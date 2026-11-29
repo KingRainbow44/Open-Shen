@@ -606,8 +606,9 @@ pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entit
 pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Entity>;
 
 /// Official onWorldPlayerChangeEvent after a player left: in multiplayer mode, not mid-entry,
-/// current avatar on the field; joiners as step 2 below, then one SceneTeamUpdateNotify.
-pub fn grow_field(world: &mut World, player: Entity);
+/// not in a dungeon, current avatar on the field; topped up from `team` (033 passes the selected
+/// preset), joiners as step 2 below, then one SceneTeamUpdateNotify; the grown field, if any.
+pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<Vec<Entity>>;
 
 /// React schedule, Phase::World.
 pub fn sync_scene_team(world: &mut World);
@@ -1494,3 +1495,8 @@ feature each proves:
   it with the unchanged current avatar, here with the share's first avatar, since `lead_with`
   already moved the lead to the trial. That lead difference is not built (057's entry). Not run
   in-game.
+- [11-29-2026] L29-1 on `fix/world-team-share-after-leave` (033's 11-29 entry): `grow_field`
+  takes the list it tops up from and returns the grown field, and leaves a dungeon field alone
+  (official `isPlayerSceneTeamIdenticalToThis`). 033's leave passes the selected preset and makes
+  the grown field the share, so the L25-4 entry rule keeps the four after a guest leaves; hide and
+  seek's end still passes `ActiveTeam`. Not run in-game.

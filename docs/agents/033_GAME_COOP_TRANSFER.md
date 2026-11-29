@@ -500,11 +500,13 @@ drops a pending quit, since the idle world is reused by the host's next login an
 is alone. After the chat leave line every remaining player's field grows back (official
 `PlayerAvatarComp::onWorldPlayerChangeEvent`, fired after `notifyLeaveWorldChatChannel`;
 world-scene `team::grow_field`, called by `coop::left` in uid order): a player in multiplayer
-mode (a guest, or the host while the flag is on), not mid-entry and with its current avatar on the
-field keeps its field in order and tops it up from `ActiveTeam` to the new `allowed_avatars`
+mode (a guest, or the host while the flag is on), not mid-entry, outside a dungeon and with its
+current avatar on the field keeps its field in order and tops it up from its selected preset's
+own avatars, trials skipped (player-core `selected_avatars`), to the new `allowed_avatars`
 (official's own bound of 4 included), then `SceneTeamUpdateNotify` goes to the world. It never
-shrinks a field. Official skips the trial avatars and walks the preset; `ActiveTeam` is the preset
-with its trials, so a trial in the team can be added back too. The cut on an arrival does not
+shrinks a field. The grown field becomes the player's co-op share (player-core
+`share_grown_field`, official `setSceneTeamAndAddToScene`), so later entries and switches keep
+it. The cut on an arrival does not
 depend on the host's jump in place: each guest's scene entry cuts every field already in that
 scene to the new count (041's `resize_fields`, official `SceneTeam::resizeAvatarTeam`), so a guest
 joining a world that stayed multiplayer, or a third or fourth player, still shrinks the fields
@@ -2461,3 +2463,19 @@ the feature each proves:
   `a_visitor_allowed_into_a_home_as_it_is_dropped_is_turned_back` and
   `a_wait_runs_out_into_a_refusal_even_after_the_clock_was_set_back`, each seen failing first,
   and `an_owners_answer_after_the_run_out_refusal_is_dropped`.
+- [11-29-2026] L29-1 on `fix/world-team-share-after-leave` (MP-24, MP-27): after the guest left,
+  a host that had picked a co-op pair in Party Setup kept the pair through a teleport and a relog.
+  `coop::left` grew the field from `ActiveTeam`, which in co-op is the share the pick had cut to
+  the pair, so nothing grew, and the L25-4 entry rule then kept the pair. Official 3.4's
+  `PlayerAvatarComp::onWorldPlayerChangeEvent` tops the scene team share up from the selected
+  team (`findAvatarTeam(cur_avatar_team_id_)`, formal avatars, temp ones skipped) and writes it
+  back with `setSceneTeamAndAddToScene`; it skips a player mid-transfer and one whose scene team
+  is not the world's (a dungeon). `left` now passes player-core's `selected_avatars` to
+  world-scene's `grow_field`, which skips a dungeon and returns the grown field, and
+  `share_grown_field` makes it the co-op share. The world stays multiplayer after the last guest,
+  as official; the four come back through the grow, not a mode change. Not built: official's
+  gallery `isForbidAppendAvatar` skip. Tests
+  `a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog`,
+  `a_cut_field_grows_from_the_team_it_is_given_not_the_active_one` and
+  `a_field_cut_in_a_dungeon_stays_cut` were seen failing first. MP-24's new check (with the L29-1
+  FAIL line) and MP-27's grow check are unticked. Not run in-game.
