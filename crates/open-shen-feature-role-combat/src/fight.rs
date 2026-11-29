@@ -141,8 +141,9 @@ pub(crate) fn act_row<'a>(
     run: &Run,
     act_index: u32,
 ) -> Option<&'a RoleCombatActRow> {
-    let key = (run.schedule.0, run.difficulty.0, act_index);
-    let mut enterable = acts.get(key).iter().filter(|act| act.dungeon_id.is_some());
+    let mut enterable = season_acts(acts, run, act_index)
+        .iter()
+        .filter(|act| act.dungeon_id.is_some());
     let first = enterable.clone().next();
     let rolled = run
         .rolled_level(act_index)
@@ -160,8 +161,7 @@ pub(crate) fn roll_levels(
 ) -> Vec<u32> {
     let mut levels = Vec::new();
     for act_index in 1.. {
-        let key = (run.schedule.0, run.difficulty.0, act_index);
-        let rows = acts.get(key);
+        let rows = season_acts(acts, run, act_index);
         if !rows.iter().any(|act| act.dungeon_id.is_some()) {
             break;
         }
@@ -170,8 +170,7 @@ pub(crate) fn roll_levels(
             rows.iter()
                 .any(|act| act.level_id == level_id && act.dungeon_id.is_some())
         };
-        let weighted: Vec<(u32, u32)> = rolls
-            .get(key)
+        let weighted: Vec<(u32, u32)> = season_roll(rolls, run, act_index)
             .into_iter()
             .flat_map(|roll| &roll.levels)
             .filter(|level| enterable(level.level_id))
@@ -181,6 +180,29 @@ pub(crate) fn roll_levels(
     }
 
     levels
+}
+
+/// The act's rows of the run's season, else of season 0, a difficulty two seasons share.
+fn season_acts<'a>(
+    acts: &'a MultiTable<RoleCombatActRow>,
+    run: &Run,
+    act_index: u32,
+) -> &'a [RoleCombatActRow] {
+    let own = acts.get((run.schedule.0, run.difficulty.0, act_index));
+    if own.is_empty() {
+        return acts.get((0, run.difficulty.0, act_index));
+    }
+    own
+}
+
+/// The act's roll row of the run's season, else of season 0, as `season_acts`.
+fn season_roll<'a>(
+    rolls: &'a Table<RoleCombatActRollRow>,
+    run: &Run,
+    act_index: u32,
+) -> Option<&'a RoleCombatActRollRow> {
+    let own = rolls.get((run.schedule.0, run.difficulty.0, act_index));
+    own.or_else(|| rolls.get((0, run.difficulty.0, act_index)))
 }
 
 fn dungeon_of_act(
@@ -362,6 +384,15 @@ mod tests {
     }
 
     #[test]
+    fn an_act_without_rows_of_the_run_s_season_takes_the_season_0_rows() {
+        let shared = acts(vec![act(0, 1, Some(160)), act(30, 1, Some(149))]);
+        let both = acts(vec![act(0, 1, Some(160)), act(31, 1, Some(150))]);
+
+        assert_eq!(dungeon_of_act(&shared, &run(), 1), Some(DungeonId(160)));
+        assert_eq!(dungeon_of_act(&both, &run(), 1), Some(DungeonId(150)));
+    }
+
+    #[test]
     fn a_won_act_pays_the_sum_of_its_entries() {
         let entry = |key, coin| open_shen_resources::RoleCombatActEntry { key, coin };
         let paying = RoleCombatActRow {
@@ -441,6 +472,38 @@ mod tests {
 
         assert_eq!((none, others), (vec![0, 0], vec![0, 0]));
         assert!(no_acts.is_empty());
+    }
+
+    #[test]
+    fn an_act_without_a_roll_row_of_the_run_s_season_rolls_the_season_0_row() {
+        let shared = |levels| RoleCombatActRollRow {
+            schedule_id: 0,
+            ..roll(1, levels)
+        };
+        let fallback = rolls(vec![shared(&[(911, 1)])]);
+        let exact = rolls(vec![shared(&[(911, 1)]), roll(1, &[(901, 1)])]);
+        let mut rng = WorldRng::from_seed(1);
+
+        let from_shared = roll_levels(&rolled_acts(), &fallback, &run(), &mut rng);
+        let from_exact = roll_levels(&rolled_acts(), &exact, &run(), &mut rng);
+
+        assert_eq!((from_shared, from_exact), (vec![911, 0], vec![901, 0]));
+    }
+
+    #[test]
+    fn season_0_act_rows_are_rolled_and_entered_without_rows_of_the_run_s_season() {
+        let level = |level_id, dungeon_id| RoleCombatActRow {
+            level_id,
+            ..act(0, 1, Some(dungeon_id))
+        };
+        let acts = acts(vec![level(901, 149), level(911, 150)]);
+        let rolls = rolls(vec![roll(1, &[(911, 1)])]);
+        let mut rolled = run();
+
+        rolled.levels = roll_levels(&acts, &rolls, &rolled, &mut WorldRng::from_seed(1));
+
+        assert_eq!(rolled.levels, [911]);
+        assert_eq!(dungeon_of_act(&acts, &rolled, 1), Some(DungeonId(150)));
     }
 
     #[test]
