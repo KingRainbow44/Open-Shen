@@ -5996,3 +5996,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
   (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
   refreshes the red points. Echoing the id on a refusal is harmless.
+- [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail` (GCG-103), static, 7.2 client:
+  the settle row callback (0x14B5EF5A0) bounds-checks the `GCGPVEDetailInfo` entry's
+  `affix_list`. Its scan for row i's affix stops at the list's count, so a row past the entry's
+  nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
+  with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
+  protocol change. Recorded in 074 "Activity duels from the 7.2 client".

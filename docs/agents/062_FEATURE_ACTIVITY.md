@@ -3406,19 +3406,27 @@ pub struct GcgPveReads {
 pub fn best_kept(world: &mut World, player: Entity); // resends the opening GCG_PVE record
 ```
 
-- The block is always sent, empty without a best or without the seam; a challenge of another
+- The block is always sent, with no level without a best or without the seam; a challenge of another
   schedule, or without a row, is left out (agent: each challenge belongs to one schedule).
-- A win that keeps a new best raises feature-gcg's `GcgPveBestKept { player }` from the settle;
-  the seam hands it to `best_kept`, which sends the opening record's `ActivityInfoNotify` after
-  the settle's `GCGSettleNotify`. A relog reads the saved bests.
-- `is_gcg_pve_mode_open` (3) is not set: the 7.2 activity page (0x150484AC0) reads it through
-  0x1517A1450 (true when the block is present and the flag is false) and passes that to
-  0x1519D4CC0, whose native body ignores its argument; only a hotfix path would read it. What
-  the flag gates is not recovered; a live trace of that method's patched body would tell.
+- A win that keeps a new best calls feature-gcg's `GcgPveHooks::best_kept` from the settle,
+  which the seam fills with `best_kept`, so the opening record's `ActivityInfoNotify` goes out
+  before the settle's `GCGSettleNotify`, as official 3.4 sends its state notifies (a level
+  challenge's `notifyChallengeFinish`) before the settle notify. The settle page labels its rows
+  from that entry, so a record's page is labelled by the record itself. A relog reads the saved
+  bests.
+- `is_gcg_pve_mode_open` (3) is sent true (agent): the 7.2 activity page (0x150484AC0) reads it
+  through 0x1517A1450 (true when the block is present and the flag is false) and passes that to
+  0x1519D4CC0, whose native body ignores its argument; only a hotfix path would read it. True
+  keeps the value the client derived before the block was sent, and 3.4's PvE switch
+  (`isGCGPveClosed`) is open by default. What the flag gates is not recovered; a live trace of
+  that method's patched body would tell.
 - Tests: `the_detail_lists_the_bests_the_seam_reads_for_the_record_s_schedule`,
-  `without_the_seam_the_detail_is_sent_empty`, `a_kept_best_resends_the_opening_record_only`;
-  feature-gcg `the_level_data_lists_each_best_of_the_schedule_with_its_game_and_affixes` and
-  `only_a_win_that_keeps_a_new_best_announces_it`. The page itself is an in-game check (GCG-103).
+  `without_the_seam_the_detail_is_sent_open_with_no_level`,
+  `a_kept_best_resends_the_opening_record_and_nothing_without_one`; feature-gcg
+  `the_level_data_lists_each_best_of_the_schedule_with_its_game_and_affixes`,
+  `only_a_win_that_keeps_a_new_best_resends_the_detail` and
+  `a_new_record_s_detail_reaches_the_client_before_its_settle`. The page itself is an in-game
+  check (GCG-103).
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -5331,3 +5339,8 @@ most need an operator calendar entry, set through admin:
   names, so the protocol is unchanged. Tests seen failing against `todo!()` first. Not set:
   `is_gcg_pve_mode_open`, whose 7.2 reader ignores it natively. In-game check under GCG-103, not
   run.
+- [11-29-2026] (03:27:56) GCG-103 review on `feat/feature-activity-gcg-pve-detail`: the resend
+  on a new best runs from feature-gcg's `GcgPveHooks` inside the settle, so the detail reaches
+  the client before `GCGSettleNotify` (official sends state notifies first); `GcgPveBestKept` is
+  gone. `is_gcg_pve_mode_open` is sent true, the client's value before the block was sent.
+  Tests seen failing first. GCG-103's settle check now expects the first win's rows; not run.

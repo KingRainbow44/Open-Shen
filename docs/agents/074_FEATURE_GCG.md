@@ -1338,14 +1338,23 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     `GCGPVEDetailInfo` with one `GCGPVELevelDataInfo` per won challenge of its schedule
     (`pve::level_data` over `GcgPve::bests`: challenge id, the best's game, total and affix
     slots), read through 062's `GcgPveReads`, which the game seam installs, so feature-activity
-    stays off feature-gcg. A new record raises `GcgPveBestKept`, and the seam resends the opening
-    record's info after the settle. `is_gcg_pve_mode_open` is left unset: the 7.2 page's only
-    reader passes it to a method whose native body ignores it (062).
+    stays off feature-gcg. A new record calls `GcgPveHooks::best_kept` from `pve::on_settle`,
+    which the seam fills to resend the opening record's info, so it reaches the client before
+    `GCGSettleNotify`, as official sends its state notifies before the settle (the level
+    challenges' `notifyChallengeFinish` already does, `apply_settle`). A record's page is so
+    labelled by the record itself, a first win included. `is_gcg_pve_mode_open` is sent true:
+    the 7.2 page's only reader passes it to a method whose native body ignores it, and 3.4's
+    PvE switch is open by default (062).
   - Client recovery (static, 11-29-2026): the client finds a level entry by `level_id` (8) for a
     challenge (0x1517A2E70) and by `game_id` (11) back to its challenge (0x1517A2680); an entry
     is only looked up, so a challenge with no best simply has none. The settle page labels its
     rows from the entry of the settled challenge, which holds the best's affixes, so a win that
     is not a record and chose other affixes than the best labels its rows by the best's affixes.
+    The row callback (0x14B5EF5A0) is bounds-safe: its scan for the (i-1)-th nonzero affix stops
+    at the end of `affix_list`, the affix lookup (0x1517A08D0) answers null for the 0 it then
+    holds, and the callback returns there. So a non-record win with more nonzero affixes than
+    the best shows its extra rows with no affix name and no score text, and no exception; its
+    `score_list[i]` read is bounds-checked too, against the settle's own list.
   - Not built: the 135
     `TRIGGER_GCG_PVE_MODE_SCROE_REACH` watchers (`ActivityGCGPVERewardConfigData`, params
     challenge id and score) are not reported: the settle is their natural source, but how the
@@ -2609,5 +2618,12 @@ proves:
   - The 7.2 mapping was already right (`gcg_pve_info` 1744, `level_data_list` 5,
     `is_gcg_pve_mode_open` 3; `level_id` 8, `max_score` 10, `game_id` 11, `affix_list` 14, the
     level, game and affix fields sharing their dump field names with `GCGPVEStartGameReq`), so
-    the protocol is unchanged. Agent picks: only won challenges are listed, those of the record's schedule.
+    the protocol is unchanged. Agent picks: only won challenges are listed, those of the
+    record's schedule.
     In-game: GCG-103 gained the activity page check, not run.
+- [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail`, GCG-103 review fixes:
+  - The new best's resend runs from `GcgPveHooks` in `pve::on_settle`, before `end_duel`, so the
+    detail precedes `GCGSettleNotify`; `GcgPveBestKept` is dropped. Tests seen failing first.
+  - `is_gcg_pve_mode_open` is sent true. Client recovery: the settle row callback is
+    bounds-safe for a win with more affixes than the best (under "PvE activity").
+    In-game: GCG-103's settle check now expects the first win's rows, not run.
