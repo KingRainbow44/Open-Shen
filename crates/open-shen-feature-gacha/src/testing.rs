@@ -1,5 +1,6 @@
 //! Test-only gacha tables over made-up items, and a `Harness` with one restored player.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -16,12 +17,13 @@ use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
     GachaBannerRow, GachaItemType, GachaNewbieCost, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
     GachaRadianceRow, GachaRestrictRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType,
-    GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset, ItemTables, ItemUse, ItemUseOp,
-    MaterialRow, MaterialType, MultiTable, OpenStateRow, QualityType, ResourcePack, Table,
-    TokenOutcome, WeaponRow, WeaponTables,
+    GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset, ItemLimitKey, ItemLimitRefresh,
+    ItemLimits, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MultiTable,
+    OpenStateRow, OutputLimit, QualityType, ResourcePack, Table, TokenOutcome, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ItemCount, ItemId, ItemLimitType, ItemType, SkillDepotId, Uid, UnixMillis,
 };
 
 use crate::banner::{RawBannerEntry, apply_banner_windows};
@@ -478,6 +480,25 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_item(item_tables());
     pack.set_gacha(gacha_tables());
+    pack
+}
+
+/// `test_pack` with a forbidding Starglitter cap of 10 under `GACHA_TOKEN_DROP`.
+pub(crate) fn capped_token_pack() -> ResourcePack {
+    let key = ItemLimitKey {
+        item_type: ItemType::Material,
+        index: STARGLITTER.0,
+    };
+    let capped = OutputLimit {
+        refresh: ItemLimitRefresh::Persistent,
+        caps: HashMap::from([(key, 10)]),
+        forbiddable: HashSet::from([key]),
+    };
+    let mut pack = test_pack();
+    pack.set_item(ItemTables {
+        item_limits: ItemLimits(HashMap::from([(ItemLimitType::GACHA_TOKEN_DROP, capped)])),
+        ..item_tables()
+    });
     pack
 }
 

@@ -7,8 +7,8 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{ActionReasonType, CombineDataNotify, CombineReq, CombineRsp, Retcode};
-use open_shen_resources::{CombineRow, RecipeType, drop};
-use open_shen_types::{Guid, ItemCount, ItemId};
+use open_shen_resources::{CombineRow, RecipeType};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType};
 use tracing::warn;
 
 use crate::cook::item_params;
@@ -109,14 +109,12 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     let mut random = BTreeMap::new();
     if row.drop_id.0 != 0 {
         let level = basic::level(world, player);
-        let mut rng = world.resource_mut::<WorldRng>();
-        let dropped = drop::roll(&data, row.drop_id, count, level, &mut |bound| {
-            rng.below(bound)
-        })
-        .map_err(|error| {
-            warn!("combine {} drop not rolled: {error}", row.combine_id);
-            Retcode::FAIL
-        })?;
+        let limit = ItemLimitType::NONE;
+        let dropped =
+            item::roll_drop(world, player, row.drop_id, count, level, limit).map_err(|error| {
+                warn!("combine {} drop not rolled: {error}", row.combine_id);
+                Retcode::FAIL
+            })?;
         for line in dropped {
             roll::add(&mut random, line.item, line.count);
         }

@@ -275,6 +275,16 @@ pub struct CaptureTag {
     pub item_id: ItemId,
 }
 
+/// `CaptureTagsExcelConfigData`: the limit type a capture tag's drop and trifle land under.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CaptureTagsRow {
+    #[serde(rename = "JKLFKOPINOA")]
+    pub id: u32,
+    #[serde(rename = "itemLimitType", deserialize_with = "capture_limit")]
+    pub item_limit_type: ItemLimitType,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum AnimalEntity {
     Monster,
@@ -282,6 +292,20 @@ pub enum AnimalEntity {
     #[default]
     #[serde(other)]
     Unknown,
+}
+
+/// The 3.4 codes of the names the 7.2 rows carry; any other name fails the row.
+fn capture_limit<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimitType, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    match name.as_str() {
+        "ITEM_LIMIT_NONE" => Ok(ItemLimitType::NONE),
+        "ITEM_LIMIT_CAPTURE_REWARD" => Ok(ItemLimitType::CAPTURE_REWARD),
+        "ITEM_LIMIT_CAPTURE_NONE_DROP" => Ok(ItemLimitType::CAPTURE_NONE_DROP),
+        _ => {
+            let message = format!("item limit type {name:?} has no known 3.4 code");
+            Err(serde::de::Error::custom(message))
+        }
+    }
 }
 
 fn hp_drops<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HpDrop>, D::Error> {
@@ -301,6 +325,13 @@ impl Row for CaptureRow {
     type Key = MonsterId;
     fn key(&self) -> MonsterId {
         self.monster_id
+    }
+}
+
+impl Row for CaptureTagsRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -396,6 +427,24 @@ mod tests {
         assert_eq!(rows[0].tags[0].drop_id, DropId(21330001));
         assert_eq!(rows[1].tags[0].item_id, ItemId(2800));
         assert_eq!(rows[0].tags[1].drop_id, DropId(0));
+    }
+
+    #[test]
+    fn a_capture_tags_row_reads_its_obfuscated_id_and_named_limit_type() {
+        let rows: Vec<CaptureTagsRow> = serde_json::from_str(
+            r#"[{"HCDEBIEEKLN": "CAPTURE_CODEX_SHOW_TYPE_CAPTURE_ANIMAL", "JKLFKOPINOA": 1001,
+                 "itemLimitType": "ITEM_LIMIT_CAPTURE_REWARD"},
+                {"JKLFKOPINOA": 1002, "itemLimitType": "ITEM_LIMIT_CAPTURE_NONE_DROP"},
+                {"JKLFKOPINOA": 1003}]"#,
+        )
+        .unwrap();
+
+        let read = |row: &CaptureTagsRow| (row.key(), row.item_limit_type);
+        assert_eq!(read(&rows[0]), (1001, ItemLimitType::CAPTURE_REWARD));
+        assert_eq!(read(&rows[1]), (1002, ItemLimitType(2303)));
+        assert_eq!(read(&rows[2]), (1003, ItemLimitType::NONE));
+        let unknown = r#"[{"JKLFKOPINOA": 1, "itemLimitType": "ITEM_LIMIT_NEVER_NAMED"}]"#;
+        assert!(serde_json::from_str::<Vec<CaptureTagsRow>>(unknown).is_err());
     }
 
     #[test]

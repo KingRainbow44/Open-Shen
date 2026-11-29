@@ -22,7 +22,9 @@ use open_shen_player_core::dungeon_records::{
     WeeklyBossRules, boss_chest_takes, discount_info, is_weekly_boss_chest,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
+use open_shen_player_core::item::{
+    ActionReason, flush_item_notifies, grant_with_stack_limit, roll_drop,
+};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily;
@@ -33,9 +35,7 @@ use open_shen_proto::game::{
     InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo,
     InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector, WeeklyBossResinDiscountInfo,
 };
-use open_shen_resources::{
-    ExplorationTables, HuntingPointType, InvestigationMonsterRow, ResourcePack, drop,
-};
+use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
 use open_shen_types::{
     ConfigId, EntityId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, Uid, Vec3,
 };
@@ -251,18 +251,16 @@ fn blossom_bag_reward(world: &mut World, intent: GrantBlossomBagReward) {
             .and_then(|avatar| world.get::<Transform>(avatar))
             .map(|transform| transform.pos);
         if pos.is_some_and(|pos| pos.xz().distance(center.xz()) <= radius) {
-            grant_bag_roll(world, player, &data, intent.reward);
+            grant_bag_roll(world, player, intent.reward);
         }
     }
 }
 
 /// Official `dropItems` once, then `addItemBatchWithStackLimit`.
-fn grant_bag_roll(world: &mut World, player: Entity, data: &ResourcePack, reward: BagReward) {
+fn grant_bag_roll(world: &mut World, player: Entity, reward: BagReward) {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(data, reward.drop_id, 1, level, &mut |bound| {
-        rng.below(bound)
-    });
+    let reason = ActionReason::new(reward.reason);
+    let rolled = roll_drop(world, player, reward.drop_id, 1, level, reason.item_limit);
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -271,7 +269,7 @@ fn grant_bag_roll(world: &mut World, player: Entity, data: &ResourcePack, reward
         }
     };
 
-    grant_with_stack_limit(world, player, &items, ActionReason::new(reward.reason));
+    grant_with_stack_limit(world, player, &items, reason);
     flush_item_notifies(world, player);
 }
 

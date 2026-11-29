@@ -99,7 +99,8 @@ monster weapons and the monster death pipeline.
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
-  script's drop, the killing ability's name) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
+  script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
@@ -310,7 +311,8 @@ monster weapons and the monster death pipeline.
   `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
   claims, three rolls where the cost is 20 original resin, else 681).
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd), inserted on
+  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd, the
+  creator's item limit type), inserted on
   a spawned gadget; appear notifies carry it as `general_reward`. The take (official
   `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
   resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
@@ -360,7 +362,8 @@ monster weapons and the monster death pipeline.
   `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
   017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
-  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`;
+  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`,
+  the row's item limit type;
   owners every player in its scene, none drops nothing) for the seam to roll; and the
   `DropSubfield` ability action on a gadget or monster target. The guest ban through
   `guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player

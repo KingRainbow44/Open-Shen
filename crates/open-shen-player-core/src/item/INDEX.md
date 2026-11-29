@@ -108,7 +108,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   nothing), `check_output_limit` (official
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
   row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
-  line cut, the rest counted), each after the daily, weekly or monthly refresh.
+  line cut, the rest counted), `roll_drop` (official `DropUtils::dropItems`, every drop roll:
+  017's roll, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, each line
+  alone, a forbidden one left out, nothing counted) and `count_output`, each after the daily,
+  weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns and the
   item limit counts; trial gear is not saved.

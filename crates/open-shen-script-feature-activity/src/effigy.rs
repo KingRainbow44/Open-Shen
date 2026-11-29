@@ -7,7 +7,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_lua::{MonsterScript, PointScript};
 use open_shen_resources::NewActivityType;
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, DungeonId, GroupId};
+use open_shen_types::{ConfigId, DungeonId, GroupId, ItemLimitType};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_gadget::GeneralReward;
@@ -185,7 +185,10 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
 
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
     let players = BTreeSet::from([cx.frame.owner_uid]);
-    let reward = GeneralReward::for_players(reward, players);
+    let reward = GeneralReward {
+        item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
+        ..GeneralReward::for_players(reward, players)
+    };
     cx.world.entity_mut(gadget).insert(reward);
 
     Ok(0)
@@ -543,7 +546,10 @@ mod tests {
         let gadget = harness.member_gadget(CAMP_GADGET).unwrap();
         let reward = harness.world.get::<GeneralReward>(gadget).unwrap();
         let owner = BTreeSet::from([Uid(1)]);
-        let expected = GeneralReward::for_players(RewardId(CAMP_REWARD), owner);
+        let expected = GeneralReward {
+            item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
+            ..GeneralReward::for_players(RewardId(CAMP_REWARD), owner)
+        };
         assert_eq!(*reward, expected);
         assert!(
             harness

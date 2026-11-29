@@ -7,7 +7,6 @@ use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActionReasonType, WinterCampActivityDetailInfo, WinterCampRaceStageInfo, WinterCampStageInfo,
 };
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     NewActivityActionType, NewActivityType, WinterCampBattleRow, WinterCampExploreRow,
     WinterCampTables,
@@ -216,12 +215,12 @@ fn pick_drop(drop_ids: &[u32], explore: &WinterCampExploreBin, roll: u32) -> Opt
 
 /// One roll of `drop_id`, past stack limits discarded, as official `addItemBatchWithStackLimit`.
 fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
-    let data = world.resource::<GameData>().0.clone();
     let level = basic::level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(&data, DropId(drop_id), 1, level, &mut |bound| {
-        rng.below(bound)
-    });
+    let reason = ActionReason::limited(
+        ActionReasonType::SNOW_DRIFTS,
+        ItemLimitType::WINTER_CAMP_DROP,
+    );
+    let rolled = item::roll_drop(world, player, DropId(drop_id), 1, level, reason.item_limit);
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -230,10 +229,6 @@ fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
         }
     };
 
-    let reason = ActionReason::limited(
-        ActionReasonType::SNOW_DRIFTS,
-        ItemLimitType::WINTER_CAMP_DROP,
-    );
     item::grant_with_stack_limit(world, player, &items, reason);
 }
 

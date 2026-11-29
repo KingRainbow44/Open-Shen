@@ -10,7 +10,9 @@ use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
 use super::pay::{Cost, CostToken, check_cost, owned_equipment, pay};
-use super::{ActionReason, ItemStacks, check_grant, check_loose, classify, grant, stack_limit};
+use super::{
+    ActionReason, ItemStacks, check_grant, check_loose, classify, grant, roll_drop, stack_limit,
+};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
 
@@ -332,7 +334,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                     grant(world, player, &[line], reason);
                 }
             }
-            ItemUseOp::OpenRandomChest => open_chest(world, player, &data, item_use, count),
+            ItemUseOp::OpenRandomChest => open_chest(world, player, item_use, count),
             ItemUseOp::MakeGadget => effects.extend(made_gadget(item_use)),
             ItemUseOp::AddElemEnergy => effects.extend(elem_energy(item_use, count)),
             ItemUseOp::AddAllEnergy => {
@@ -374,21 +376,14 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     effects
 }
 
-fn open_chest(
-    world: &mut World,
-    player: Entity,
-    data: &ResourcePack,
-    item_use: &ItemUse,
-    count: u32,
-) {
+fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32) {
     let Some(drop) = chest_drop(item_use) else {
         return;
     };
     let level = crate::basic::level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    match drop::roll(data, drop, count, level, &mut |bound| rng.below(bound)) {
+    let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+    match roll_drop(world, player, drop, count, level, reason.item_limit) {
         Ok(items) => {
-            let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
             grant(world, player, &items, reason);
         }
         Err(error) => warn!("{error}; the used chest gives nothing"),

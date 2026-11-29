@@ -372,7 +372,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
-  `itemID`); `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
+  `itemID`); `CaptureTagsRow` (`MonsterTables::capture_tag_configs`, keyed by the obfuscated tag
+  id: the limit type a tag's drop and trifle land under, by its 3.4 name);
+  `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
   `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
@@ -474,8 +476,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
-  `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked
-  through chest materials like official.
+  `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
+  lines: an item once, else `max_drop_item_map`, the most of each item one roll gives), and
+  `cycles`, the ids that close a loop, walked through chest materials like official.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows, `monster_base_props` from the monster curves (a base without a grow curve stays
   flat, as official: story Dvalin 29010101 and 29010103).
@@ -520,10 +523,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
   score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
-  reward limit type by activity type (`reward`, official `getRewardItemLimitType`, `NONE` for a
-  type without a row) from the optional `Server/NewActivityItemLimit.json` (`activityType`,
-  `rewardItemLimitType`, the unread `dropItemLimitType` and `avatarLimitType`); a type listed
-  twice fails the load.
+  reward and drop limit types by activity type (`reward` and `drop_limit`, official
+  `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row) from the
+  optional `Server/NewActivityItemLimit.json` (`activityType`, `rewardItemLimitType`,
+  `dropItemLimitType`, the unread `avatarLimitType`); a type listed twice fails the load.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
@@ -625,7 +628,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
-  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
+  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level, with its
+  `sourceType` item limit type) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
   `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional

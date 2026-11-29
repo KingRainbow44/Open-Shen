@@ -16,7 +16,7 @@ use open_shen_proto::game::{
     ForgeQueueManipulateType, ForgeStartReq, ForgeStartRsp, ItemHint, Retcode,
     TakeAllForgeOutputReq, TakeAllForgeOutputRsp,
 };
-use open_shen_resources::{ForgeRow, ForgeUpdateRow, ResourcePack, Table, drop};
+use open_shen_resources::{ForgeRow, ForgeUpdateRow, ResourcePack, Table};
 use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, UnixMillis};
 use tracing::warn;
 
@@ -361,20 +361,16 @@ pub fn manipulate(
             row.result_item_count.saturating_mul(takable),
         );
     }
+    let output_reason =
+        ActionReason::limited(ActionReasonType::FORGE_OUTPUT, ItemLimitType::FORGE_DROP);
     if row.main_random_drop_id.0 != 0 && takable > 0 {
         let level = basic::level(world, player);
-        let mut rng = world.resource_mut::<WorldRng>();
-        let dropped = drop::roll(
-            &data,
-            row.main_random_drop_id,
-            takable,
-            level,
-            &mut |bound| rng.below(bound),
-        )
-        .map_err(|error| {
-            warn!("forge {} drop not rolled: {error}", row.id);
-            Retcode::FAIL
-        })?;
+        let (drop, limit) = (row.main_random_drop_id, output_reason.item_limit);
+        let dropped =
+            item::roll_drop(world, player, drop, takable, level, limit).map_err(|error| {
+                warn!("forge {} drop not rolled: {error}", row.id);
+                Retcode::FAIL
+            })?;
         for line in dropped {
             roll::add(&mut output, line.item, line.count);
         }
@@ -407,8 +403,6 @@ pub fn manipulate(
     if take.output.is_empty() && take.returned.is_empty() {
         return Err(Retcode::FORGE_QUEUE_EMPTY);
     }
-    let output_reason =
-        ActionReason::limited(ActionReasonType::FORGE_OUTPUT, ItemLimitType::FORGE_DROP);
     let return_reason = ActionReason::new(ActionReasonType::FORGE_RETURN);
     item::check_grant(world, player, &take.output, output_reason)?;
     item::check_grant(world, player, &take.returned, return_reason)?;

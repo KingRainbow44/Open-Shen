@@ -13,7 +13,7 @@ use open_shen_player_core::dungeon_records::{
 };
 use open_shen_player_core::item::{
     ActionReason, Cost, CostToken, auto_pick_drop_info, check_cost, check_grant, check_loose,
-    classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
+    classify, flush_item_notifies, grant, grant_with_stack_limit, pay, roll_drop,
 };
 use open_shen_player_core::scene_progress::chain_buff;
 use open_shen_proto::game::{
@@ -452,12 +452,12 @@ fn pay_general_reward(
     player: Entity,
     plan: &GeneralRewardPlan,
 ) -> Result<(), Retcode> {
-    let reason = ActionReason::new(GENERAL_REWARD_REASON);
+    let reason = ActionReason::limited(GENERAL_REWARD_REASON, plan.item_limit);
     let drop = plan.drop.clone().unwrap_or_default();
     if drop.drop_id == 0 {
         grant_reward(world, player, plan.reward_id, reason)?;
     } else if drop.drop_num != 0 {
-        let items = roll_drop(world, player, DropId(drop.drop_id), drop.drop_num)?;
+        let items = roll_reward_drop(world, player, plan, DropId(drop.drop_id), drop.drop_num)?;
         if plan.auto_pick && check_grant(world, player, &items, reason).is_ok() {
             grant(world, player, &items, reason);
         } else {
@@ -467,7 +467,7 @@ fn pay_general_reward(
 
     // Official logs a failed map drop and carries on.
     for (&drop_id, &count) in drop.drop_map.iter().filter(|(_, count)| **count != 0) {
-        let dropped = roll_drop(world, player, DropId(drop_id), count)
+        let dropped = roll_reward_drop(world, player, plan, DropId(drop_id), count)
             .and_then(|items| drop_at(world, player, plan, &items, reason));
         if let Err(retcode) = dropped {
             warn!(
@@ -503,16 +503,17 @@ fn grant_reward(
     Ok(())
 }
 
-fn roll_drop(
+fn roll_reward_drop(
     world: &mut World,
     player: Entity,
+    plan: &GeneralRewardPlan,
     drop: DropId,
     count: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let roll = InteractReward::Drop {
         drop,
         count,
-        owner_items: ItemLimit::None,
+        owner_items: ItemLimit::GeneralReward(plan.item_limit),
     };
     reward_items(world, player, &roll)
 }
@@ -535,6 +536,10 @@ fn drop_at(
     }
     let origin = drop_origin(world, plan.gadget, plan.uid, GENERAL_REWARD_REASON);
     if let Some(origin) = origin {
+        let origin = DropOrigin {
+            item_limit: reason.item_limit,
+            ..origin
+        };
         trifle::spawn_world_drops(world, &origin, &drops);
     }
 
@@ -948,8 +953,8 @@ fn reward_items(
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
-    let mut rng = world.resource_mut::<WorldRng>();
-    drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound)).map_err(|error| {
+    let limit = reward.item_limit();
+    roll_drop(world, player, drop, count, level, limit).map_err(|error| {
         warn!("{error}, the interaction is refused");
         Retcode::FAIL
     })
@@ -2188,6 +2193,7 @@ mod tests {
             reward_id: RewardId(0),
             drop: Some(drop.clone()),
             auto_pick,
+            item_limit: ItemLimitType::NONE,
         };
 
         assert_eq!(pay_general_reward(&mut world, player, &plan(false)), Ok(()));

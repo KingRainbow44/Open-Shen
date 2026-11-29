@@ -26,19 +26,20 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
-    BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
-    BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
-    CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow, ConstValues,
-    CountRange, DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond, EntranceCondType,
-    ExplorationTables, ExploreAreaTotalRow, GadgetChainRow, GadgetTables, GroupLinkRewardType,
-    GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
-    HuntingDifficulty, HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
-    HuntingRefreshCond, HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
-    NatlanBountyRegionRow, OfferingAction, OfferingActionType, OfferingLevelRow,
-    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, ProudSkillRow,
+    ActivityItemLimits, ActivityTables, AranaraCollectionRow, AranaraCollectionType, AvatarRow,
+    AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
+    BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
+    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow,
+    ConstValues, CountRange, DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond,
+    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, GadgetChainRow, GadgetTables,
+    GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow,
+    HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
+    HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
+    InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, NatlanBountyRegionRow, NewActivityRow,
+    NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow,
     QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow, ReputationEntrance,
     ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
     ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
@@ -49,8 +50,8 @@ use open_shen_resources::{
     WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, PointId,
-    QuestId, RewardId, SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
+    PointId, QuestId, RewardId, SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -884,6 +885,8 @@ const LINK_REWARD: u32 = 200719;
 const LINK_DROP: DropId = DropId(21600002);
 pub(crate) const GROUP_LINK_ACTIVITY: u32 = 2016;
 pub(crate) const GROUP_LINK_SCHEDULE: u32 = 2016001;
+/// `GROUP_LINK_ACTIVITY`'s type drops under it, which forbids `GEM` past twice its cap of 20.
+pub(crate) const GROUP_LINK_DROP_LIMIT: ItemLimitType = ItemLimitType(2204);
 
 fn group_link_tables(tables: &mut ExplorationTables) {
     let paid = GroupLinksBundleRow {
@@ -910,6 +913,36 @@ fn group_link_tables(tables: &mut ExplorationTables) {
     };
     tables.group_link_bundles = Table::from_rows("bundles", vec![paid, unpaid]).unwrap();
     tables.group_link_rewards = Table::from_rows("bundle rewards", vec![reward]).unwrap();
+}
+
+fn group_link_activities() -> ActivityTables {
+    let activity_type = TypeName::Known(NewActivityType::Dig);
+    let activity = NewActivityRow {
+        activity_id: GROUP_LINK_ACTIVITY,
+        activity_type: activity_type.clone(),
+        ..NewActivityRow::default()
+    };
+    ActivityTables {
+        activities: Table::from_rows("activities", vec![activity]).unwrap(),
+        item_limits: ActivityItemLimits {
+            drops: [(activity_type, GROUP_LINK_DROP_LIMIT)].into(),
+            ..ActivityItemLimits::default()
+        },
+        ..ActivityTables::default()
+    }
+}
+
+fn group_link_drop_limit() -> ItemLimits {
+    let gem = ItemLimitKey {
+        item_type: ItemType::Material,
+        index: GEM.0,
+    };
+    let limit = OutputLimit {
+        caps: [(gem, LINK_BUNDLE_GEMS / 2)].into(),
+        forbiddable: [gem].into(),
+        ..OutputLimit::default()
+    };
+    ItemLimits([(GROUP_LINK_DROP_LIMIT, limit)].into())
 }
 
 /// An open zone over one group and a closed one over none, after 7.2's Sumeru death zones.
@@ -1286,8 +1319,10 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values: ConstValues::from_rows("consts", vec![history, revise, routine]).unwrap(),
+        item_limits: group_link_drop_limit(),
         ..ItemTables::default()
     });
+    pack.set_activity(group_link_activities());
     pack.set_quest(quest_tables());
     pack.set_scene(scene_tables());
     let rewards = vec![

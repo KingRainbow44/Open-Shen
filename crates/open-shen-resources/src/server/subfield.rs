@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_types::DropId;
+use open_shen_types::{DropId, ItemLimitType};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -9,13 +9,15 @@ use crate::error::PackError;
 #[serde(transparent)]
 pub struct DropSubfieldId(pub u32);
 
-/// `{"id": 101, "maxLevel": 1000, "dropId": 21000400}`, official `DropSubfieldExcelConfig`.
+/// Official `DropSubfieldExcelConfig`; `sourceType` is the drop's item limit type, 0 if absent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DropSubfieldRow {
     pub id: DropSubfieldId,
     pub max_level: u32,
     pub drop_id: DropId,
+    #[serde(default)]
+    pub source_type: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -97,12 +99,12 @@ impl SubfieldDrops {
     }
 
     /// Official `findSubfieldDropIdAndItemLimit`: the lowest `maxLevel` band holding `level`.
-    pub fn drop_id(&self, id: DropSubfieldId, level: u32) -> Option<DropId> {
+    pub fn drop_id(&self, id: DropSubfieldId, level: u32) -> Option<(DropId, ItemLimitType)> {
         self.bands
             .get(&id)?
             .iter()
             .find(|drop| level <= drop.max_level)
-            .map(|drop| drop.drop_id)
+            .map(|drop| (drop.drop_id, ItemLimitType(drop.source_type)))
     }
 
     pub fn len(&self) -> usize {
@@ -131,16 +133,20 @@ mod tests {
     #[test]
     fn a_subfield_drop_takes_the_lowest_band_at_or_above_the_level() {
         let bands = drops(
-            r#"[{"id": 101, "maxLevel": 1000, "dropId": 21000401},
-                {"id": 101, "maxLevel": 40, "dropId": 21000400},
+            r#"[{"id": 101, "maxLevel": 1000, "dropId": 21000401, "sourceType": 18},
+                {"id": 101, "maxLevel": 40, "dropId": 21000400, "sourceType": 25},
                 {"id": 104, "maxLevel": 1000, "dropId": 21000700}]"#,
         );
         let subfields = SubfieldDrops::from_rows(PATH, bands, Vec::new()).unwrap();
 
         let id = DropSubfieldId(101);
-        assert_eq!(subfields.drop_id(id, 1), Some(DropId(21000400)));
-        assert_eq!(subfields.drop_id(id, 40), Some(DropId(21000400)));
-        assert_eq!(subfields.drop_id(id, 41), Some(DropId(21000401)));
+        let daily = Some((DropId(21000400), ItemLimitType(25)));
+        assert_eq!(subfields.drop_id(id, 1), daily);
+        assert_eq!(subfields.drop_id(id, 40), daily);
+        let oneoff = Some((DropId(21000401), ItemLimitType(18)));
+        assert_eq!(subfields.drop_id(id, 41), oneoff);
+        let untyped = Some((DropId(21000700), ItemLimitType::NONE));
+        assert_eq!(subfields.drop_id(DropSubfieldId(104), 1), untyped);
         assert_eq!(subfields.drop_id(id, 1001), None);
         assert_eq!(subfields.drop_id(DropSubfieldId(102), 1), None);
         assert_eq!(subfields.len(), 3);

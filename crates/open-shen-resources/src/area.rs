@@ -72,9 +72,9 @@ use crate::excel::item::{
 use crate::excel::mail::MailRow;
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
-    AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRow,
-    MonsterSpecialNameRow,
+    AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
+    MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
+    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -321,6 +321,7 @@ const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcel
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfigData.json";
 const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
+const CAPTURE_TAGS_EXCEL: &str = "ExcelBinOutput/CaptureTagsExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
@@ -546,6 +547,8 @@ pub struct MonsterTables {
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
     pub captures: Table<CaptureRow>,
+    /// Keyed by capture type, `CaptureTag::capture_type`.
+    pub capture_tag_configs: Table<CaptureTagsRow>,
     pub drop_tag_limits: MonsterDropTagLimits,
 }
 
@@ -1289,6 +1292,7 @@ impl MonsterTables {
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
             captures: load.read_table(CAPTURE_EXCEL),
+            capture_tag_configs: load.read_table(CAPTURE_TAGS_EXCEL),
             drop_tag_limits,
         };
         load.finish(tables)
@@ -1330,6 +1334,7 @@ impl MonsterTables {
             self.env_animal_gathers.len(),
             self.env_animal_weights.len(),
             self.captures.len(),
+            self.capture_tag_configs.len(),
         ]
     }
 }

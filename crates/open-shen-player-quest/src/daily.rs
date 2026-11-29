@@ -11,16 +11,15 @@ use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{is_open as is_state_open, level};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant};
+use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant, roll_drop};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
     DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
-    ResourcePack, Table, TalkExec,
+    ResourcePack, Table, TalkExec, drop,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemLimitType, MonsterId, PointId, QuestId,
@@ -817,7 +816,7 @@ pub(crate) fn grant_drop(
     drop_id: DropId,
     reason: ActionReason,
 ) -> Vec<ItemCount> {
-    let Some(items) = roll(world, player, drop_id) else {
+    let Some(items) = roll(world, player, drop_id, reason.item_limit) else {
         return Vec::new();
     };
     grant(world, player, &items, reason);
@@ -825,13 +824,14 @@ pub(crate) fn grant_drop(
     items
 }
 
-fn roll(world: &mut World, player: Entity, drop_id: DropId) -> Option<Vec<ItemCount>> {
-    let data = world.resource::<GameData>().0.clone();
+fn roll(
+    world: &mut World,
+    player: Entity,
+    drop_id: DropId,
+    limit: ItemLimitType,
+) -> Option<Vec<ItemCount>> {
     let player_level = level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    match drop::roll(&data, drop_id, 1, player_level, &mut |bound| {
-        rng.below(bound)
-    }) {
+    match roll_drop(world, player, drop_id, 1, player_level, limit) {
         Ok(items) => Some(items),
         Err(error) => {
             warn!("{error}; the daily task drop gives nothing");
@@ -966,7 +966,7 @@ pub fn on_take_score_reward(
     }
 }
 
-/// Official `takeScoreReward`, marked taken before the bag check; claimed stages count as done.
+/// Official `takeScoreReward`: taken before the drop's most is checked; claimed stages count.
 pub(crate) fn take_score_reward(
     world: &mut World,
     player: Entity,
@@ -993,12 +993,13 @@ pub(crate) fn take_score_reward(
     });
     let mut items = Vec::new();
     if drop_id.0 != 0 {
-        items = roll(world, player, drop_id).unwrap_or_default();
         let reason = ActionReason::limited(
             ActionReasonType::DAILY_TASK_SCORE,
             ItemLimitType::DAILY_TASK_SCORE,
         );
-        check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+        let most = drop::max_items(&data, drop_id);
+        check_grant(world, player, &most, reason).map_err(|code| Retcode(code.0))?;
+        items = roll(world, player, drop_id, reason.item_limit).unwrap_or_default();
         grant(world, player, &items, reason);
     }
     let notify = wire::DailyTaskScoreRewardNotify {
@@ -1550,7 +1551,7 @@ fn change_var(
 mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-    use open_shen_player_core::item::count;
+    use open_shen_player_core::item::{count, count_output};
     use open_shen_resources::TypeName;
 
     use super::*;
@@ -2136,6 +2137,37 @@ mod tests {
         assert_eq!(count(&harness.world, player, MATERIAL), 1);
         let notify = harness.last_sent::<wire::DailyTaskScoreRewardNotify>();
         assert_eq!(notify.reward_id, SCORE_PREVIEW.0);
+    }
+
+    #[test]
+    fn a_score_reward_that_could_drop_a_forbidden_line_is_refused_whole_and_stays_taken() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        let held = [ItemCount {
+            item: MATERIAL,
+            count: 2,
+        }];
+        count_output(
+            &mut harness.world,
+            player,
+            &held,
+            ItemLimitType::DAILY_TASK_SCORE,
+        );
+        harness
+            .world
+            .get_mut::<DailyTasks>(player)
+            .unwrap()
+            .finished_num = 3;
+
+        let refused = take_score_reward(&mut harness.world, player);
+        let again = take_score_reward(&mut harness.world, player);
+
+        assert_eq!(
+            refused,
+            Err(Retcode(wire::Retcode::ITEM_EXCEED_OUTPUT_LIMIT.0))
+        );
+        assert_eq!(again, Err(Retcode::DAILY_TAKS_HAS_TAKEN));
+        assert_eq!(count(&harness.world, player, MATERIAL), 0);
     }
 
     #[test]

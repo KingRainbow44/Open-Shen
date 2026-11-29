@@ -8,7 +8,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
     GadgetGeneralRewardInfo, GadgetGeneralRewardInfoNotify, ResinCostType, Retcode,
 };
-use open_shen_types::{GadgetId, GroupId, ItemCount, ItemId, RewardId, Uid};
+use open_shen_types::{GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, RewardId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group};
@@ -45,6 +45,8 @@ pub struct GeneralReward {
     /// Unix time, 0 until a co-op take sets it `destroy_cd_s` ahead.
     pub dead_time_s: u32,
     pub destroy_cd_s: u32,
+    /// Its creator's, official `item_limit_type`; the take and its drops count under it.
+    pub item_limit: ItemLimitType,
 }
 
 /// `drop_num` rolls of `drop_id`, then each `drop_map` drop id rolled its count of times.
@@ -66,6 +68,7 @@ impl GeneralReward {
             resin: 0,
             dead_time_s: 0,
             destroy_cd_s: SCRIPT_DESTROY_CD,
+            item_limit: ItemLimitType::NONE,
         }
     }
 
@@ -88,6 +91,7 @@ pub struct GeneralRewardPlan {
     pub drop: Option<RewardDrop>,
     /// The script's `autopick`: a rolled `drop_id` goes to the bag when it all fits.
     pub auto_pick: bool,
+    pub item_limit: ItemLimitType,
 }
 
 /// Official `TakeGeneralRewardEvent`, to the taker's activities; `group_id` is 0 outside one.
@@ -139,6 +143,7 @@ pub fn plan(
         reward_id: reward.reward_id,
         drop: reward.drop.clone(),
         auto_pick: auto_pick(world, gadget),
+        item_limit: reward.item_limit,
     })
 }
 

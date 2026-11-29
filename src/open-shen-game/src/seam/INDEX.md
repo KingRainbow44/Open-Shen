@@ -313,50 +313,50 @@ and info hooks, and the moderation callout.
   player-core's `check_cost` and `pay` for `UseItemFromAbility` (at most the held count,
   `ACTION_REASON_ABILITY`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
-  player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled with `drop::roll` at the player's level, a chest
-  roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
-  `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked trifle,
-  under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's own
-  reason; only then `pay`, the `chain_buff` team buff read from the world owner's chain level,
-  `grant` of the bag lines (a chest's one by one through
-  `grant_with_stack_limit`, as official `Scene::dropItem`) with a `DropHintNotify` each (chests and
-  pickups), player-core's `flush_item_notifies` (so the item notifies go out before the gadget's
-  packets, as official), the chest's world drops, and world-gadget's `apply`, items first. An
-  auto-pick chest grants its whole roll instead when `check_grant` passes, with no drops and no
-  hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
+  player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled
+  with player-core's `roll_drop` (the roll less the lines its limit type forbids) at the player's
+  level, a chest roll split and landed by world-gadget's `split_drops`, then `check_loose` for a
+  chest or `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked
+  trifle, under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's
+  own reason; only then `pay`, the `chain_buff` team buff read from the world owner's chain level,
+  `grant` of the bag lines (a chest's one by one through `grant_with_stack_limit`, as official
+  `Scene::dropItem`) with a `DropHintNotify` each (chests and pickups), player-core's
+  `flush_item_notifies` (so the item notifies go out before the gadget's packets, as official),
+  the chest's world drops, and world-gadget's `apply`, items first. An auto-pick chest grants its
+  whole roll instead when `check_grant` passes, with no drops and no hint. A failed roll answers
+  `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
-  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
-  not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
+  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used, not
+  granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
   `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
   feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, one roll
-  and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's
-  item notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
-  `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
+  and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's item
+  notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's
+  drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
+  then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
-  drop reason shows it) and `statue::apply`; a `Start` op only checks.
-  A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
-  `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
-  `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
-  Primogems as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim,
-  the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
-  then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`. A boss chest takes world-gadget's `boss_chest` path
-  (`OPEN_CHEST`): `reachable`, `boss_chest::check`, then `take_boss_chest`: the week's takes from
-  player-core at or above the script's `take_num` (in a dungeon, its serial's `maxTakeNum`)
-  `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the script's `resin`, halved
-  by the weekly boss discount on a listed world boss or weekly boss dungeon), `check_cost`
+  drop reason shows it) and `statue::apply`; a `Start` op only checks. A blossom chest takes
+  world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`): `reachable`,
+  `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
+  `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official; Primogems
+  as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim, the drop rolled
+  once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`, then `pay`,
+  `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
+  `GADGET_NOT_INTERACTIVE`. A boss chest takes world-gadget's `boss_chest` path (`OPEN_CHEST`):
+  `reachable`, `boss_chest::check`, then `take_boss_chest`: the week's takes from player-core at
+  or above the script's `take_num` (in a dungeon, its serial's `maxTakeNum`)
+  `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the script's `resin`, halved by
+  the weekly boss discount on a listed world boss or weekly boss dungeon), `check_cost`
   (`RESIN_NOT_ENOUGH`), then the drop at the boss's level, `FAIL` on an empty roll, `check_loose`,
   the take counted (per serial in a dungeon), `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the
   discount counted and `boss_chest::apply`. Its appear carries each qualified player's weekly
-  discount in the scene. A
-  general reward gadget takes world-gadget's `reward` path
-  (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
-  `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through
-  `check_grant` and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit,
-  else dropped at the gadget like a chest's, and each `drop_map` drop dropped there; then `pay`
-  and `reward::apply`.
+  discount in the scene. A general reward gadget takes world-gadget's `reward` path
+  (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`),
+  then under `TAKE_GENERAL_REWARD` the reward id's items through `check_grant` and `grant`, or the
+  `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the gadget like a
+  chest's, and each `drop_map` drop dropped there; then `pay` and `reward::apply`.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
@@ -396,14 +396,15 @@ and info hooks, and the moderation callout.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
-  level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with `drop::roll` at
-  the owner's level, split, refused whole by a failed `check_loose`, bag lines granted under
-  `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
-  monster. The `MonsterHpDropped` subscriber, official `dropChangeHp`: the same per owner, under
-  `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
-  `drop_id` once at each owner's level under `GADGET_DIE`, the same way. The `SubfieldDropped`
-  subscriber, official `subfieldDropItem`: the subfield's drop once per owner under
-  `SUBFIELD_DROP`, the same way. `drop_for` returns the roll, which `tree.rs` reads.
+  level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with player-core's
+  `roll_drop` under the source's limit type at the owner's level, split, refused whole by a failed
+  `check_loose`, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the rest landed
+  by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber, official
+  `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber,
+  official `Gadget::dropDie`: the script `drop_id` once at each owner's level under `GADGET_DIE`
+  and the gadget's `DieDrop::item_limit`, the same way. The `SubfieldDropped` subscriber, official
+  `subfieldDropItem`: the subfield's drop once per owner under `SUBFIELD_DROP` and the subfield
+  row's limit type, the same way. `drop_for` returns the roll, which `tree.rs` reads.
 - `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
   answered, once official's type and destination checks pass, with a straight line from the
@@ -696,7 +697,8 @@ and info hooks, and the moderation callout.
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
-  rolled and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
+  rolled (each drop under its tag's limit type, the batch granted under the last one's, as
+  official reuses one reason) and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
   trifles at the monster, quest's `CaptureSucc`, the Archive entry with feature-achievement when
   the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.

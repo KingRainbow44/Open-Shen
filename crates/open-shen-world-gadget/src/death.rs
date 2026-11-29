@@ -1,7 +1,7 @@
 //! The gadget death pipeline in official `Gadget::onDie` order; the seam rolls the drop it names.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, Uid, Vec3};
+use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemLimitType, Uid, Vec3};
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
@@ -29,8 +29,8 @@ pub struct GadgetDied {
     pub config_id: ConfigId,
     /// The killer, else the world owner; the world owner alone when the script bans guests.
     pub owners: Vec<Uid>,
-    /// The script's `drop_id`, rolled once.
-    pub drop: Option<DropId>,
+    /// The script's `drop_id`, rolled once under its limit type.
+    pub drop: Option<DieDrop>,
     /// The killing change's ability name, for official `triggerKillGadgetsBySpecificSkill`.
     pub ability: Option<String>,
 }
@@ -43,7 +43,11 @@ pub struct GadgetDieHooks(pub Vec<fn(&mut World, Entity)>);
 
 /// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DieDrop(pub DropId);
+pub struct DieDrop {
+    pub drop: DropId,
+    /// Official `getGadgetItemLimitType`, resolved at spawn: the roll counts under it.
+    pub item_limit: ItemLimitType,
+}
 
 /// World-combat's `CreatureDied`: a gadget killed through its HP runs the pipeline.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
@@ -77,7 +81,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         owners,
-        drop: world.get::<DieDrop>(died.entity).map(|drop| drop.0),
+        drop: world.get::<DieDrop>(died.entity).copied(),
         ability: died.ability.as_ref().map(|ability| ability.name.clone()),
     };
     emit(world, event);
@@ -167,9 +171,34 @@ mod tests {
             Some(&CreatureLevel(1))
         );
         assert_eq!(
-            harness.world.get::<DieDrop>(gadget),
-            Some(&DieDrop(DropId(1000200)))
+            harness.world.get::<DieDrop>(gadget).map(|drop| drop.drop),
+            Some(DropId(1000200))
         );
+    }
+
+    #[test]
+    fn a_gadget_s_die_drop_counts_under_its_drop_tag_row_else_the_scene_s_limit() {
+        let cases = [
+            (crate_with_drop(), ItemLimitType::DAILY_BIG_WORLD_DROP),
+            (
+                format!("{}, isOneoff = true", crate_with_drop()),
+                ItemLimitType::ONEOFF_BIG_WORLD_DROP,
+            ),
+            (
+                format!("{}, drop_tag = \"low chest\"", crate_with_drop()),
+                ItemLimitType(19),
+            ),
+        ];
+
+        for (gadget, limit) in cases {
+            let (harness, _, spawned) = loaded(&gadget);
+            let die_drop = harness.world.get::<DieDrop>(spawned);
+            assert_eq!(
+                die_drop.map(|drop| drop.item_limit),
+                Some(limit),
+                "{gadget}"
+            );
+        }
     }
 
     #[test]
@@ -194,9 +223,10 @@ mod tests {
         let died = harness.events::<GadgetDied>();
         assert_eq!(died.len(), 1);
         assert_eq!(
-            (died[0].killer, died[0].owners.as_slice(), died[0].drop),
-            (Some(OWNER), &[OWNER][..], Some(DropId(1000200)))
+            (died[0].killer, died[0].owners.as_slice()),
+            (Some(OWNER), &[OWNER][..])
         );
+        assert_eq!(died[0].drop.map(|drop| drop.drop), Some(DropId(1000200)));
         assert_eq!(
             (died[0].gadget_id, died[0].group_id, died[0].config_id),
             (CRATE, GroupId(7), ConfigId(1))

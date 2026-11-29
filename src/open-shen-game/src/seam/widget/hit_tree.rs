@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::hit_tree::{check_armed, disarm, pick_trees};
-use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
+use open_shen_player_core::item::{
+    ActionReason, check_loose, flush_item_notifies, grant, roll_drop,
+};
 use open_shen_player_core::scene_progress::{self, HitTrees, QuickHitLimits};
 use open_shen_proto::game::{ActionReasonType, WidgetQuickHitTreeReq, WidgetQuickHitTreeRsp};
 use open_shen_resources::{ResourcePack, drop};
@@ -92,7 +94,7 @@ fn grant_wood(
         trees.last_drop = now;
         world.entity_mut(player).insert(trees);
 
-        let items = roll(world, uid, &data, row.drop_id, owed);
+        let items = roll(world, player, uid, row.drop_id, owed);
         grant(world, player, &items, REASON);
         flush_item_notifies(world, player);
         tree::mark_obtained(world, player, tree_type);
@@ -133,14 +135,13 @@ fn check_drop_room(
 /// Official `grantDropItems` with the owed drops as its times; a failed roll gives nothing.
 fn roll(
     world: &mut World,
+    player: Entity,
     uid: Uid,
-    data: &ResourcePack,
     drop_id: DropId,
     times: u32,
 ) -> Vec<ItemCount> {
     let level = player_level(world, uid);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(data, drop_id, times, level, &mut |bound| rng.below(bound));
+    let rolled = roll_drop(world, player, drop_id, times, level, REASON.item_limit);
     rolled.unwrap_or_else(|error| {
         warn!("the quick hit tree drops nothing: {error}");
         Vec::new()

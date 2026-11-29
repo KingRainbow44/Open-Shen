@@ -57,10 +57,11 @@ use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, TalkExec, TalkExecType, TalkRow,
-    TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, ItemLimitKey, ItemLimits,
+    OutputLimit, TalkExec, TalkExecType, TalkRow, TalkTables, TrialAvatarRow,
+    TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{DropId, EntityId, GroupId, TalkId, Vec3};
+use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, TalkId, Vec3};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -1513,6 +1514,7 @@ fn test_pack() -> ResourcePack {
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
+        item_limits: score_limit(),
         ..ItemTables::default()
     });
     let reward = RewardRow {
@@ -1531,6 +1533,20 @@ fn test_pack() -> ResourcePack {
     pack.set_gadget(GadgetTables::default());
     pack.set_dungeon(dungeon_tables());
     pack
+}
+
+/// The score reward's `DAILY_TASK_SCORE` caps `MATERIAL` at 1, so a line past 2 is forbidden.
+fn score_limit() -> ItemLimits {
+    let key = ItemLimitKey {
+        item_type: ItemType::Material,
+        index: MATERIAL.0,
+    };
+    let limit = OutputLimit {
+        caps: [(key, 1)].into(),
+        forbiddable: [key].into(),
+        ..OutputLimit::default()
+    };
+    ItemLimits([(ItemLimitType::DAILY_TASK_SCORE, limit)].into())
 }
 
 /// The temple 1001 the dungeon quests name, a daily and a weekly fight dungeon.

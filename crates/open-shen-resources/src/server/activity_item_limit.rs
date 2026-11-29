@@ -7,14 +7,23 @@ use crate::error::PackError;
 use crate::excel::activity::NewActivityType;
 use crate::excel::quest_type::TypeName;
 
-/// Official `NewActivityItemLimitExcelConfig`'s reward limit types; empty without the overlay.
+/// Official `NewActivityItemLimitExcelConfig`'s reward and drop limit types; empty without it.
 #[derive(Debug, Default, PartialEq)]
-pub struct ActivityItemLimits(pub HashMap<TypeName<NewActivityType>, ItemLimitType>);
+pub struct ActivityItemLimits {
+    pub rewards: HashMap<TypeName<NewActivityType>, ItemLimitType>,
+    pub drops: HashMap<TypeName<NewActivityType>, ItemLimitType>,
+}
 
 impl ActivityItemLimits {
     /// Official `getRewardItemLimitType`: `NONE` for a type without a row.
     pub fn reward(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
-        let limit = self.0.get(activity_type).copied();
+        let limit = self.rewards.get(activity_type).copied();
+        limit.unwrap_or(ItemLimitType::NONE)
+    }
+
+    /// Official `getDropItemLimitType`: `NONE` for a type without a row.
+    pub fn drop_limit(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
+        let limit = self.drops.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 }
@@ -26,9 +35,9 @@ pub(crate) struct ActivityItemLimitJson {
     activity_type: TypeName<NewActivityType>,
     #[serde(default)]
     reward_item_limit_type: ItemLimitType,
-    /// Official's drop and trial avatar columns; nothing reads them yet.
-    #[serde(default, rename = "dropItemLimitType")]
-    _drop_item_limit_type: ItemLimitType,
+    #[serde(default)]
+    drop_item_limit_type: ItemLimitType,
+    /// Official's trial avatar column; nothing reads it yet.
     #[serde(default, rename = "avatarLimitType")]
     _avatar_limit_type: ItemLimitType,
 }
@@ -38,13 +47,16 @@ pub(crate) fn activity_item_limits(
     path: &str,
     rows: Vec<ActivityItemLimitJson>,
 ) -> Result<ActivityItemLimits, PackError> {
-    let mut limits = HashMap::new();
+    let mut limits = ActivityItemLimits::default();
     for (row, limit) in rows.into_iter().enumerate() {
         let key = match &limit.activity_type {
             TypeName::Known(kind) => kind.excel_name().to_owned(),
             TypeName::Unknown(name) => name.to_string(),
         };
+        let drop = limit.drop_item_limit_type;
+        limits.drops.insert(limit.activity_type.clone(), drop);
         if limits
+            .rewards
             .insert(limit.activity_type, limit.reward_item_limit_type)
             .is_some()
         {
@@ -53,7 +65,7 @@ pub(crate) fn activity_item_limits(
         }
     }
 
-    Ok(ActivityItemLimits(limits))
+    Ok(limits)
 }
 
 #[cfg(test)]
@@ -83,6 +95,25 @@ mod tests {
         let sea_lamp = limits.reward(&known(NewActivityType::SeaLamp));
         let unlisted = limits.reward(&known(NewActivityType::Salesman));
         assert_eq!(crucible, ItemLimitType(60));
+        assert_eq!(
+            (sea_lamp, unlisted),
+            (ItemLimitType::NONE, ItemLimitType::NONE)
+        );
+    }
+
+    #[test]
+    fn each_activity_type_takes_its_drop_limit_type_and_an_unlisted_one_none() {
+        let limits = load(
+            r#"[{"activityType": "NEW_ACTIVITY_CRUCIBLE", "rewardItemLimitType": 60,
+                 "dropItemLimitType": 59},
+                {"activityType": "NEW_ACTIVITY_SEA_LAMP", "rewardItemLimitType": 12}]"#,
+        )
+        .unwrap();
+
+        let crucible = limits.drop_limit(&known(NewActivityType::Crucible));
+        let sea_lamp = limits.drop_limit(&known(NewActivityType::SeaLamp));
+        let unlisted = limits.drop_limit(&known(NewActivityType::Salesman));
+        assert_eq!(crucible, ItemLimitType(59));
         assert_eq!(
             (sea_lamp, unlisted),
             (ItemLimitType::NONE, ItemLimitType::NONE)

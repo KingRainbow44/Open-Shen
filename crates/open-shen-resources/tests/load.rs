@@ -454,6 +454,8 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     let lizard_tags = monster.capture_tags(MonsterId(28010201));
     assert_eq!(lizard_tags.into_iter().collect::<Vec<_>>(), [1001, 1002]);
     assert!(monster.capture_tags(MonsterId(21010101)).is_empty());
+    let none_drop = monster.capture_tag_configs.get(1002).unwrap();
+    assert_eq!(none_drop.item_limit_type, ItemLimitType::CAPTURE_NONE_DROP);
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
@@ -601,8 +603,15 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .unwrap();
     assert_eq!(ore.max_count, 1);
     let ore_dig = ore.subfield("Ore_Dig").unwrap();
-    assert_eq!(subfields.drop_id(ore_dig, 40), Some(DropId(9000000)));
-    assert_eq!(subfields.drop_id(ore_dig, 41), Some(DropId(9000100)));
+    let untyped = ItemLimitType::NONE;
+    assert_eq!(
+        subfields.drop_id(ore_dig, 40),
+        Some((DropId(9000000), untyped))
+    );
+    assert_eq!(
+        subfields.drop_id(ore_dig, 41),
+        Some((DropId(9000100), untyped))
+    );
 }
 
 fn assert_fixture_fetter_and_expedition_rows(resources: &ResourcePack) {
@@ -3179,6 +3188,15 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         crab_tags.into_iter().collect::<Vec<_>>(),
         [1001, 1002, 1003]
     );
+    let tag_limit = |tag| {
+        monster
+            .capture_tag_configs
+            .get(tag)
+            .unwrap()
+            .item_limit_type
+    };
+    assert_eq!(tag_limit(1001), ItemLimitType::CAPTURE_REWARD);
+    assert_eq!(tag_limit(1003), ItemLimitType::CAPTURE_NONE_DROP);
     let grass = monster
         .env_animal_weights
         .iter()

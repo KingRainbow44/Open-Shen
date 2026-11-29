@@ -9,7 +9,7 @@ use open_shen_feature_exploration::blossom::revise_level;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_lua::{GroupMonsterPool, MonsterScript, PointScript};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GroupId};
+use open_shen_types::{ConfigId, GroupId, ItemLimitType};
 use open_shen_world_gadget::{GeneralReward, RewardDrop};
 use open_shen_world_group::api::{member, spawn_by_config};
 use open_shen_world_group::group::{Group, MemberKind};
@@ -82,9 +82,11 @@ fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
 
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
     let players = BTreeSet::from([cx.frame.owner_uid]);
-    cx.world
-        .entity_mut(gadget)
-        .insert(GeneralReward::for_drop(drop, players));
+    let reward = GeneralReward {
+        item_limit: ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD,
+        ..GeneralReward::for_drop(drop, players)
+    };
+    cx.world.entity_mut(gadget).insert(reward);
 
     Ok(0)
 }
@@ -271,6 +273,10 @@ mod tests {
             (TREASURE_TOKEN_DROP, TREASURE_SPOT_TOKENS)
         );
         assert_eq!(reward.qualified, BTreeSet::from([OWNER]));
+        assert_eq!(
+            reward.item_limit,
+            ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD
+        );
     }
 
     #[test]

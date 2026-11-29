@@ -1,7 +1,7 @@
 //! `WidgetCaptureAnimalReq`, official `PlayerWidgetComp::doCapture` and `onDoCapture`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::capture::{self, CaptureLoot};
+use open_shen_feature_widget::capture::{self, CaptureDrop, CaptureLoot};
 use open_shen_feature_widget::config::{ConsumeMode, WidgetConfig};
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_lua::ScriptEvent;
@@ -10,10 +10,8 @@ use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
     ActionReasonType, VisionType, WidgetCaptureAnimalReq, WidgetCaptureAnimalRsp,
 };
-use open_shen_resources::{MaterialType, drop};
-use open_shen_types::{
-    DropId, EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3,
-};
+use open_shen_resources::MaterialType;
+use open_shen_types::{EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_gadget::monster::Monster;
 use open_shen_world_gadget::trifle::{self, Landed, Landing};
@@ -152,11 +150,13 @@ fn catch(
     }
     let cost = check_stock(world, ctx.player, config)?;
     let loot = capture::loot(&data, material, prey.monster)?;
-    let items = roll(world, ctx.player, &loot.drops);
+    // Official reuses one reason, so the batch lands under the last drop's limit type.
+    let last = loot.drops.last().map(|drop| drop.item_limit);
     let reason = ActionReason::limited(
         ActionReasonType::CAPTURE_ANIMAL_SUCC,
-        ItemLimitType::CAPTURE_REWARD,
+        last.unwrap_or(ItemLimitType::CAPTURE_REWARD),
     );
+    let items = roll(world, ctx.player, &loot.drops);
     item::check_loose(world, ctx.player, &items, reason)
         .map_err(|_| Retcode::WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT)?;
 
@@ -218,16 +218,14 @@ fn check_stock(
     token.map(Some).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)
 }
 
-/// Official `DropUtils::dropItems` per drop at the player's level; a broken drop yields nothing.
-fn roll(world: &mut World, player: Entity, drops: &[DropId]) -> Vec<ItemCount> {
-    let data = world.resource::<GameData>().0.clone();
+/// Official `DropUtils::dropItems` per drop, under its tag's type; a broken drop yields nothing.
+fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCount> {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
-    let mut rng = world.resource_mut::<WorldRng>();
     let mut items = Vec::new();
-    for &drop_id in drops {
-        match drop::roll(&data, drop_id, 1, level, &mut |bound| rng.below(bound)) {
+    for &CaptureDrop { drop, item_limit } in drops {
+        match item::roll_drop(world, player, drop, 1, level, item_limit) {
             Ok(rolled) => items.extend(rolled),
-            Err(error) => warn!("capture drop {drop_id} granted nothing: {error}"),
+            Err(error) => warn!("capture drop {drop} granted nothing: {error}"),
         }
     }
 

@@ -26,7 +26,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   returns its reward, never a forbidden one; proficiency as official, a level kind only on its
   first win and never with a fixed deck), `proficiency` alone, `progress` (multi's per-challenge
   counter), `all_finished`, `unfinished_challenges` and `unfinished_rewards` (a
-  level's challenges not yet done, and their rewards),
+  level's challenges not yet done, and their rewards), `reward_limit` (official
+  `isRepeatableLevel`'s pick: `GCG_REPEATABLE_CHALLENGE_REWARD` for a level a `GcgWeekLevel` row
+  names, else `GCG_CHALLENGE_REWARD`),
   `is_unlocked` over a level's `condList` (`GCG_LEVEL`, `FINISH_LEVEL_CHALLENGE`).
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current

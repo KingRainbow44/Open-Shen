@@ -509,7 +509,9 @@ handler:
    `grant` of the weapon. Token items (starglitter, stardust) are this crate's: they come from
    `GachaTokenDrop` by item type and outcome (`New` for a weapon or a new avatar, `Duplicate`
    below six constellations, `Maxed` at six or more: the first row by id whose `outcome` matches
-   or is absent) and are granted in the same call. Each pull is
+   or is absent) and are granted in the same call, less any line 055's `limit_drop` leaves out
+   under `GACHA_TOKEN_DROP` (official rolls the token drop under it), which `token_item_list`
+   then omits too. Each pull is
    checked after the previous one was granted, so two copies
    in one ten-pull convert correctly.
 4. Store the rolled pity, bump `schedule_total`, `total_ten` (10 only), and, except on the

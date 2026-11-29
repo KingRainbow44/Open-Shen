@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
 use open_shen_resources::{GachaTables, ResourcePack, TokenOutcome, WatcherTriggerType};
-use open_shen_types::{AvatarId, ItemCount, ItemId, Retcode};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, Retcode};
 use tracing::error;
 
 use crate::banner::{Banner, BannerSet, BannerWindows};
@@ -369,7 +369,18 @@ fn apply_grant(
             );
         }
     }
-    let lines: Vec<ItemCount> = grant.lines().collect();
+    let tokens = item::limit_drop(
+        world,
+        player,
+        &grant.tokens,
+        ItemLimitType::GACHA_TOKEN_DROP,
+    );
+    let lines: Vec<ItemCount> = grant
+        .item
+        .into_iter()
+        .chain(grant.transfer)
+        .chain(tokens.iter().copied())
+        .collect();
     let granted = if lines.is_empty() {
         item::GrantReport::default()
     } else {
@@ -396,7 +407,7 @@ fn apply_grant(
     GachaItem {
         gacha_item: Some(param(gacha_item)),
         transfer_items: transfer_items.into_iter().collect(),
-        token_item_list: grant.tokens.iter().copied().map(param).collect(),
+        token_item_list: tokens.into_iter().map(param).collect(),
         is_gacha_item_new: grant.outcome == TokenOutcome::New
             && (pulled.item_type.is_avatar() || is_new(pulled.item)),
         is_flash_card: pulled.flash,
@@ -794,6 +805,21 @@ mod tests {
         assert_eq!(tokens(pulled), [(STARGLITTER.0, 25)]);
         assert_eq!(harness.count(STELLA), 1);
         assert_eq!(harness.count(constellation(PROMO)), 0);
+    }
+
+    #[test]
+    fn a_token_line_past_twice_its_gacha_token_drop_cap_is_not_given_nor_listed() {
+        let mut harness = Harness::over(capped_token_pack(), &[entry(SCHEDULE, SURE_PROMO)]);
+        harness.own(PROMO, 6);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        assert_eq!(transfer(pulled), [(STELLA.0, 1)]);
+        assert!(tokens(pulled).is_empty());
+        assert_eq!(harness.count(STARGLITTER), 0);
+        assert_eq!(harness.count(STELLA), 1);
     }
 
     #[test]

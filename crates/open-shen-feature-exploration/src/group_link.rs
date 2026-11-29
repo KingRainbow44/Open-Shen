@@ -11,11 +11,10 @@ use open_shen_proto::game::{
     ActionReasonType, GroupLinkAllNotify, GroupLinkBundle, GroupLinkChangeNotify,
     GroupLinkDeleteNotify, GroupLinkMarkUpdateNotify, Vector,
 };
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     ExplorationTables, GroupLinkRewardType, GroupLinksBundleRow, ResourcePack,
 };
-use open_shen_types::{GroupId, SceneId, Uid, Vec3};
+use open_shen_types::{GroupId, ItemLimitType, SceneId, Uid, Vec3};
 use tracing::{debug, warn};
 
 use crate::events::{DropBundleReward, GroupBundleFinished};
@@ -210,7 +209,7 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
         finished.schedule_id = bundle.schedule_id;
         finished.bundles.insert(bundle_id);
     });
-    pay_reward(world, owner, &data, row);
+    pay_reward(world, owner, &data, row, bundle.activity_id);
     if let Some(uid) = uid_of(world, owner) {
         emit(world, GroupBundleFinished { uid, bundle_id });
     }
@@ -219,7 +218,13 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
 }
 
 /// Official `onGroupBundleReward`; a reward the bag refuses goes to the ground instead.
-fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &GroupLinksBundleRow) {
+fn pay_reward(
+    world: &mut World,
+    owner: Entity,
+    data: &ResourcePack,
+    row: &GroupLinksBundleRow,
+    activity_id: u32,
+) {
     if row.reward_type != GroupLinkRewardType::Finish || row.reward_id == 0 {
         return;
     }
@@ -235,10 +240,11 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
     }
 
     let level = basic::level(world, owner);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(data, reward.drop_id, 1, level, &mut |bound| {
-        rng.below(bound)
-    });
+    let reason = ActionReason::limited(
+        ActionReasonType::GROUP_LINK_BUNDLE_FINISH,
+        drop_item_limit(data, activity_id),
+    );
+    let rolled = item::roll_drop(world, owner, reward.drop_id, 1, level, reason.item_limit);
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -246,7 +252,6 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
             return;
         }
     };
-    let reason = ActionReason::new(ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
     if let Err(code) = item::check_grant(world, owner, &items, reason) {
         warn!(
             "group link bundle {} reward refused by the bag ({code:?})",
@@ -266,6 +271,15 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
         return;
     }
     item::grant(world, owner, &items, reason);
+}
+
+/// Official `getDropItemLimitTypeByActivityId`.
+fn drop_item_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
+    let tables = data.activity();
+    let row = tables.activities.get(activity_id);
+    row.map_or(ItemLimitType::NONE, |row| {
+        tables.item_limits.drop_limit(&row.activity_type)
+    })
 }
 
 /// Official `updateBundleMarkShowState`, which answers 0 even for a bundle it does not hold.
@@ -459,8 +473,9 @@ mod tests {
     use super::*;
     use crate::groups::GroupRequest;
     use crate::testing::{
-        GEM, GROUP_LINK_ACTIVITY, GROUP_LINK_SCHEDULE, Harness, LINK_BUNDLE, LINK_BUNDLE_GEMS,
-        LINK_GROUP, LINK_GROUP_PLACE, LINK_OTHER_GROUP, UID, UNPAID_BUNDLE, UNPAID_GROUP,
+        GEM, GROUP_LINK_ACTIVITY, GROUP_LINK_DROP_LIMIT, GROUP_LINK_SCHEDULE, Harness, LINK_BUNDLE,
+        LINK_BUNDLE_GEMS, LINK_GROUP, LINK_GROUP_PLACE, LINK_OTHER_GROUP, UID, UNPAID_BUNDLE,
+        UNPAID_GROUP,
     };
 
     fn held(harness: &Harness) -> GroupLinks {
@@ -648,6 +663,25 @@ mod tests {
         };
         assert_eq!(harness.intents_of::<DropBundleReward>(), [dropped]);
         assert_eq!(harness.events_of::<GroupBundleFinished>().len(), 1);
+    }
+
+    #[test]
+    fn a_reward_rolls_under_its_activity_types_drop_limit_type() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        let player = harness.player;
+        let counted = [ItemCount {
+            item: GEM,
+            count: 1,
+        }];
+        item::count_output(&mut harness.world, player, &counted, GROUP_LINK_DROP_LIMIT);
+        let before = harness.count(GEM);
+
+        assert!(finish(&mut harness.world, player, LINK_BUNDLE));
+        harness.settle();
+
+        assert_eq!(harness.count(GEM), before);
+        assert!(harness.intents_of::<DropBundleReward>().is_empty());
     }
 
     #[test]

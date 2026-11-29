@@ -199,13 +199,11 @@ pub fn take(
         Some((drop_id, count)) => {
             check_drop_room(world, player, &data, drop_id)?;
             let level = basic::level(world, player);
-            let mut rng = world.resource_mut::<WorldRng>();
-            drop::roll(&data, drop_id, count, level, &mut |bound| rng.below(bound)).map_err(
-                |error| {
-                    warn!("compound drop not rolled: {error}");
-                    Retcode::FAIL
-                },
-            )?
+            let limit = reason().item_limit;
+            item::roll_drop(world, player, drop_id, count, level, limit).map_err(|error| {
+                warn!("compound drop not rolled: {error}");
+                Retcode::FAIL
+            })?
         }
         None => roll::lines(&output),
     };
