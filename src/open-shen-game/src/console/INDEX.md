@@ -61,7 +61,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
   Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
+  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. The
+  grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
+  lost. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
   one) and temporary stamina as given. `godmode` inserts or removes
