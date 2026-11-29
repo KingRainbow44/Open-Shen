@@ -239,7 +239,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (`GCGPVEDetailInfo`, the activity block 062 does not send)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: nothing carries a client packet across games, so that friend's create is refused as with copies off)
-- [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
@@ -427,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
 - [ ] **HOM 11.13** Blueprints (two accounts) (2 tests): HOM-76
-- [ ] **HOM 11.15** Home galleries and group records (7 tests): HOM-81
+- [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (12 tests): GCG-22, GCG-102, GCG-103
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
