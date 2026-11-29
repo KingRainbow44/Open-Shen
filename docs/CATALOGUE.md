@@ -1115,7 +1115,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - [x] **In-game:** `time shift +7d` (past the next Monday reset), defeat Andrius and claim his chest, then `time reset`, relog, defeat another Mondstadt (scene 3) open-world boss and claim its chest; `time shift +7d` again and relog; Andrius's chest claim is still refused with the weekly limit message.
 - [x] **ACC-207** Domain rosters and daily domains rotate by time in the daily zone (a roster's pool for the current cycle, an entrance's domains by week day turning at the reset).
   - unit-tested: player-core `each_whole_cycle_since_the_open_moves_to_the_next_pool_and_wraps`, `the_open_time_is_read_in_the_daily_zone`, `the_week_day_turns_at_the_daily_reset_not_at_midnight`, `the_week_day_follows_the_region_time_zone`
-  - [ ] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
+  - [x] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
 
 ### 1.39 Consoles, targets and permissions
 Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 035, 066. Milestones: M2, M6.
@@ -12043,7 +12043,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** edit the deck chosen for the arena in the deck builder, then reopen the arena page; it still shows the deck as it was set.
   - [x] **In-game:** in an arena run, cancel the challenge; the page leaves its in-challenge state (`GCGCancelArenaChallengeRsp` 22671, retcode 0) and lets a deck be set again.
   - [ ] **In-game:** with a second player joined to the world, open the arena page with a deck set and start the challenge; the client shows a refusal and the page stays out of the challenge (`GCGStartArenaChallengeRsp` 27846 with retcode 12346).
-  - [ ] **In-game:** stay online with the arena page open while the server wall clock is shifted past the open schedule's close (the 1st or 16th at 04:00 region time); the client gets `GCGArenaScheduleBriefInfoNotify` 545 naming the next schedule, and setting a deck on the reopened page answers `GCGSetArenaDeckRsp` 29778 with retcode 0.
+  - [x] **In-game:** stay online with the arena page open while the server wall clock is shifted past the open schedule's close (the 1st or 16th at 04:00 region time); the client gets `GCGArenaScheduleBriefInfoNotify` 545 naming the next schedule, and setting a deck on the reopened page answers `GCGSetArenaDeckRsp` 29778 with retcode 0.
   - [ ] **In-game:** open the arena page's history; it opens without an error (`GCGGetArenaHistoryInfoRsp` 26385), and once a past schedule holds a run, picking its deck shows the run's cards (`GCGGetArenaHistoryDeckDetailInfoRsp` 25844, retcode 0).
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the run's wins out of 5 and three hearts, one dimmed per loss.
     - blocked: server data (079 "GCG arena match pool")
@@ -12252,8 +12252,8 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
-  - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
-  - [ ] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
+  - [x] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [x] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
   - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
@@ -12287,7 +12287,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-48** Phases run as official: the opening five cards each, redraw, choosing the opening character, round 1 announced before the dice roll, reroll, main, end; the first side to pass holds the End Phase (its end-phase triggers, Electric Shocks and draws go first, as official `switchHand`) and acts first next round.
   - unit-tested: gcg-engine `phases_run_draw_onstage_dice_premain_main_end_then_dice`, `the_opening_deals_five_cards_each_with_the_first_side_first`, `completing_the_opening_choice_announces_round_one_before_the_dice`, `redraw_returns_the_chosen_cards_and_draws_as_many`, `main_ends_only_after_both_controllers_pass`, `the_first_controller_to_pass_acts_first_next_round`, `the_end_phase_resolves_for_whoever_passed_first`
   - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before the dice roll.
-  - [ ] **In-game:** with a summon that deals damage at the End Phase on each side, let the opponent pass first in a round you started, then pass; the opponent's summon hits first, then yours, and both clients show the hits in that order with no desync.
+  - [x] **In-game:** with a summon that deals damage at the End Phase on each side, let the opponent pass first in a round you started, then pass; the opponent's summon hits first, then yours, and both clients show the hits in that order with no desync.
 - [x] **GCG-86** Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) is told who is still allowed (`GCGMsgUpdateController`, official `notifyControllerDone`).
   - unit-tested: gcg-engine `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`
   - see also: PRO-150
