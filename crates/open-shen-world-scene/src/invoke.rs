@@ -197,6 +197,14 @@ pub(crate) fn official_forward(argument: CombatTypeArgument) -> OfficialForward 
         | CombatTypeArgument::SYNC_TRANSFORM
         | CombatTypeArgument::LIGHT_CORE_MOVE
         | CombatTypeArgument::GRAPPLING_HOOK_MOVE => OfficialForward::Authority,
+        // Post-3.4: the ones the 7.2 client reads from a peer, checked the same way.
+        CombatTypeArgument::SPECIAL_MOTION_INFO
+        | CombatTypeArgument::FIXED_AVATAR_FLASH_MOVE
+        | CombatTypeArgument::MULTI_OVERRIDE_ANIM
+        | CombatTypeArgument::ENTITY_INTERPOLATE_MOVE
+        | CombatTypeArgument::DIE_ANIMATOR_CHANGE
+        | CombatTypeArgument::AVATAR_TRANSFER_BY_SERVER
+        | CombatTypeArgument::MONSTER_DISTURBER_SYNC_INFO => OfficialForward::Authority,
         _ => OfficialForward::Never,
     }
 }
@@ -217,6 +225,13 @@ fn payload_entity_id(data: &CombatData) -> Option<u32> {
         CombatData::SyncTransform(info) => info.entity_id,
         CombatData::LightCoreMove(info) => info.entity_id,
         CombatData::GrapplingHookMove(info) => info.entity_id,
+        CombatData::SpecialMotionInfo(info) => info.entity_id,
+        CombatData::FixedAvatarFlashMove(info) => info.entity_id,
+        CombatData::MultiOverrideAnim(info) => info.entity_id,
+        CombatData::EntityInterpolateMove(info) => info.entity_id,
+        CombatData::DieAnimatorChange(info) => info.entity_id,
+        CombatData::AvatarTransferByServer(info) => info.entity_id,
+        CombatData::MonsterDisturberSyncInfo(info) => info.entity_id,
         _ => return None,
     };
     Some(id)
@@ -313,6 +328,7 @@ mod tests {
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
+    use crate::entity::Transform;
     use crate::ids::InScene;
     use crate::testing;
 
@@ -600,6 +616,22 @@ mod tests {
                 OfficialForward::Never,
             ),
             (CombatTypeArgument::NONE, OfficialForward::Never),
+            (
+                CombatTypeArgument::SPECIAL_MOTION_INFO,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::ENTITY_INTERPOLATE_MOVE,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::MONSTER_DISTURBER_SYNC_INFO,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::DEBUG_SYNC_MOTION,
+                OfficialForward::Never,
+            ),
         ];
         for (argument, forward) in cases {
             assert_eq!(official_forward(argument), forward, "{argument:?}");
@@ -669,6 +701,128 @@ mod tests {
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner]));
+    }
+
+    /// A logged 7.2 entry under `argument`, its entity id swapped for `entity_id`.
+    fn logged_entry(argument: u8, body: &[u8], entity_id: u32) -> CombatInvokeEntry {
+        let entry_bytes = [
+            &[0x42, body.len() as u8][..],
+            body,
+            &[0x30, argument, 0x78, 0x02],
+        ]
+        .concat();
+        let bytes = [&[0x72, entry_bytes.len() as u8][..], &entry_bytes].concat();
+        let cmd_id = Version::V72
+            .cmd_id(MessageKind::CombatInvocationsNotify)
+            .unwrap();
+        let packet = Version::V72.decode(cmd_id, &bytes).unwrap();
+        let mut notify = CombatInvocationsNotify::try_from(packet).unwrap();
+
+        let mut entry = notify.invoke_list.remove(0);
+        let id = match &mut entry.combat_data {
+            CombatData::SteerMotionInfo(info) => &mut info.entity_id,
+            CombatData::ForceSetPosInfo(info) => &mut info.entity_id,
+            CombatData::MonsterDoBlink(info) => &mut info.entity_id,
+            CombatData::FixedRushMove(info) => &mut info.entity_id,
+            CombatData::SpecialMotionInfo(info) => &mut info.entity_id,
+            other => panic!("logged body decoded as {other:?}"),
+        };
+        *id = entity_id;
+
+        entry
+    }
+
+    /// Logged 7.2 bodies of steer, forced position, blink, fixed rush and special motion.
+    const LOGGED: [(u8, &[u8]); 5] = [
+        (
+            9,
+            &[
+                0x1A, 0x0F, 0x0D, 0xD3, 0x41, 0xC2, 0x44, 0x15, 0x4D, 0x17, 0x7C, 0x43, 0x1D, 0x10,
+                0x9A, 0xCC, 0xC4, 0x2A, 0x00, 0x42, 0x0A, 0x0D, 0xEC, 0x6B, 0x12, 0xBF, 0x1D, 0x01,
+                0xFE, 0x51, 0x3F, 0x70, 0xC2, 0x89, 0x80, 0x80, 0x01,
+            ],
+        ),
+        (
+            10,
+            &[
+                0x18, 0x9B, 0x99, 0x80, 0x80, 0x01, 0x4A, 0x0F, 0x0D, 0x48, 0xED, 0xAE, 0x44, 0x15,
+                0x04, 0x46, 0x88, 0x43, 0x1D, 0x60, 0xA5, 0xDB, 0xC4,
+            ],
+        ),
+        (
+            12,
+            &[
+                0x12, 0x0F, 0x0D, 0xD0, 0x37, 0x60, 0x3D, 0x15, 0x27, 0xA6, 0xD0, 0xBD, 0x1D, 0xF2,
+                0xF6, 0x4E, 0x41, 0x40, 0x8C, 0x80, 0x80, 0x80, 0x01, 0x72, 0x0A, 0x0D, 0x61, 0x5A,
+                0x7B, 0xBB, 0x1D, 0x88, 0xFF, 0x7F, 0xBF,
+            ],
+        ),
+        (
+            13,
+            &[
+                0x10, 0x8F, 0x80, 0x80, 0x80, 0x01, 0x20, 0x01, 0x35, 0x00, 0x00, 0x80, 0xBF, 0x45,
+                0x00, 0x00, 0x80, 0xBF, 0x48, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                0x01, 0x65, 0x0F, 0x33, 0x18, 0x41, 0x72, 0x0F, 0x0D, 0xE8, 0x41, 0xBA, 0xBD, 0x15,
+                0x48, 0xF7, 0xB9, 0x3D, 0x1D, 0x31, 0x5B, 0xB9, 0x41, 0x7A, 0x06, 0x00, 0xFE, 0xD6,
+                0xA6, 0xB4, 0x03,
+            ],
+        ),
+        (
+            19,
+            &[
+                0x15, 0x00, 0x00, 0xC0, 0x3F, 0x20, 0x01, 0x32, 0x0A, 0x0D, 0x00, 0x00, 0xA0, 0x40,
+                0x1D, 0x00, 0x00, 0x80, 0x3F, 0x68, 0x01, 0x70, 0xE4, 0x8A, 0x80, 0x80, 0x01,
+            ],
+        ),
+    ];
+
+    #[test]
+    fn logged_monster_motion_reaches_the_peer_only_from_the_monsters_authority() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
+
+        for (argument, body) in LOGGED {
+            let msg = CombatInvocationsNotify {
+                invoke_list: vec![logged_entry(argument, body, id)],
+                ..CombatInvocationsNotify::default()
+            };
+            harness.invoke(Uid(20), msg.clone());
+            assert!(
+                harness.sent::<CombatInvocationsNotify>().is_empty(),
+                "argument {argument} from a guest without authority"
+            );
+
+            harness.invoke(harness.owner, msg.clone());
+            let sent = harness.sent::<CombatInvocationsNotify>();
+            assert_eq!(sent.len(), 1, "argument {argument}");
+            assert_eq!(sent[0].0, Recipient::Players(vec![Uid(20)]));
+            assert_eq!(sent[0].1.invoke_list, msg.invoke_list);
+        }
+    }
+
+    #[test]
+    fn a_logged_forced_position_moves_the_monster_to_its_target() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
+        let (argument, body) = LOGGED[1];
+
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![logged_entry(argument, body, id)],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(harness.owner, msg);
+
+        let pos = harness.world.get::<Transform>(monster).unwrap().pos;
+        assert_eq!(pos.x, f32::from_bits(0x44AE_ED48));
+        assert_eq!(pos.z, f32::from_bits(0xC4DB_A560));
     }
 
     /// The gate-to-game hop or back: base bytes, as the tunnel carries them.
