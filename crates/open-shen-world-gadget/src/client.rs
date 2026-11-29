@@ -56,7 +56,7 @@ pub enum ClientGadgetLife {
 pub struct ClientGadgetEcho {
     pub target: Option<EntityId>,
     pub targets: Vec<EntityId>,
-    /// Past official 3.4's copy, whose `ClientGadgetInfo` had no lock points yet.
+    /// Not in official 3.4's copy; its `ClientGadgetInfo` had no lock points.
     pub lock_points: Vec<u32>,
     pub camp_id: u32,
     pub camp_type: u32,
