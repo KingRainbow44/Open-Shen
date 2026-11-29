@@ -725,7 +725,7 @@ Crates: player-core (`avatar/skill.rs`, `avatar/props.rs`). Plans: 056. Mileston
   - unit-tested: player-core `talents_unlock_only_after_their_previous_one`, `unlocking_a_talent_pays_its_item_and_tells_the_world`, `the_second_constellation_adds_three_levels_to_its_skill_group`, `a_constellation_s_skill_point_sends_the_new_max_charge_count`, `unlocking_a_talent_rebuilds_the_talent_source`
   - see also: CMB-81
   - [x] **In-game:** unlock an avatar's first three constellations; the constellation screen lights each one, and after the third the boosted talent shows +3 on the talents page.
-  - [ ] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental skill shows two charges without a relog.
+  - [x] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental skill shows two charges without a relog.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows Energy Recharge 16% higher than before.
 
 ### 1.23 Equipping weapons and artifacts
@@ -1003,7 +1003,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
-  - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [x] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
   - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
 ### 1.35 Waypoints, areas, world scenes and forces
