@@ -273,9 +273,9 @@ subscribe is `DispatchError::Broker`. A list answer and a change are handled one
 change that arrives while a list is in flight is applied after it. With several sdk instances
 changes can arrive out of commit order, so `change` keeps each key's last applied
 `Setting.updated_at_ms` (023: the row's stamp, never moving back) and drops an older change; an
-equal stamp applies, and 0 is an sdk from before the stamp, so it always applies. A list answer is
-applied whatever its stamps, since it heals a lost or misordered change, and raises each listed
-key's held stamp.
+equal stamp applies, and 0 is unstamped (every sdk sends the stamp, so only a hand-built change
+carries 0), so it always applies. A list answer is applied whatever its stamps, since it heals a
+lost or misordered change, and raises each listed key's held stamp.
 
 - At start, and then every 60 s, dispatch asks `G.sdk.setting.list { prefix: "maintenance/" }`
   and reloads; between those it applies each `G.sdk.setting.changed` whose key has that prefix.
@@ -714,7 +714,8 @@ Unit tests:
   `an_empty_setting_falls_back_to_the_config_window`,
   `an_unparsable_or_inverted_setting_is_skipped`, `reload_replaces_every_entry`,
   `settings_outside_the_maintenance_prefix_are_ignored`,
-  `a_change_older_than_the_region_s_last_is_dropped_and_an_unstamped_one_applies`.
+  `a_change_older_than_the_region_s_last_is_dropped_and_an_unstamped_one_applies`,
+  `a_listed_window_older_than_the_region_s_last_still_applies`.
 - `cur_region.rs`: `decide_checks_region_then_version_then_stop_window_then_gate`,
   `an_unaccepted_version_answers_force_update_with_the_configured_url`,
   `inside_the_stop_window_a_listed_ip_is_still_served`,
@@ -840,7 +841,8 @@ proves:
 - [x] `GateHeartbeatNotify`, `G.dispatch.gate.heartbeat` and the gate's sender are removed from
   `open-shen-transport` and `027_GATE_ROUTING`.
 - [x] A maintenance change older than the region's last applied one is dropped (023's setting
-  stamps), test first.
+  stamps), test first. The list heal test came after the code and was checked by making `reload`
+  skip an older entry, which fails it.
 
 ## Open questions
 

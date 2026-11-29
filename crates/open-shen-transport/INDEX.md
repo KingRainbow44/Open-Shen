@@ -114,7 +114,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
-  `clock_key`.
+  `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server

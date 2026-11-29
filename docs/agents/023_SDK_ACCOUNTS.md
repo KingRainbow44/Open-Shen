@@ -899,7 +899,8 @@ changes in commit order. A `BANNED` or `DELETED` is queued only while its row st
 or the deletion, since gate and game kick on the kind alone. Instances do not order their
 publishes against each other, so `AccountInfo.updated_at_ms` orders them for the receivers
 (human, open question 2): it is the row's `updated_at`. Every account write, `set_country` and
-014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: `$max`), so
+014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: a pipeline
+update with `$max`), so
 the stamp never moves back on a row, whatever clock or lock order wrote it (agent); the writes
 that hold the write lock take their stamp from the clock once they hold it (014's
 `set_account_ban`, `mark_account_deleted` and `reactivate_account` take one). A receiver keeps
@@ -941,14 +942,19 @@ Every successful put, and every delete that removed a setting, publishes `Settin
 the clock is read once that lock is held, so that instance's last notify for a key carries its
 stored value. Notifies from two instances can arrive out of commit order, so `updated_at_ms` is
 the row's `updated_at` as stored, which like the account stamp never moves back on a row: 014's
-`put_setting` stores `GREATEST(updated_at + 1, now)` (MongoDB `$max`), and `delete_setting`
+`put_setting` stores `GREATEST(updated_at + 1, now)` on every backend, and `delete_setting`
 keeps the row with an empty value under a stamp taken the same way, so a put after a delete still
 stamps past it (agent: a removed row would restart the stamp from the writer's clock). Every
 receiver keeps the stamp it last applied for each key and drops a notify older than it; an equal
-stamp is applied, and a 0 stamp is an sdk from before the field, so it is always applied. A list
-answer is applied whatever its stamps, since it is the heal for a lost or misordered notify, and
-raises each listed key's held stamp: 025 per `maintenance/<region>`, 011's `follow_clock` for
-`clock/<region>` (030, 036). Both share transport's `SettingStamp`. The
+stamp is applied, and a 0 stamp is unstamped: every sdk has sent `updated_at_ms`, so only a
+hand-built notify carries 0, and it is always applied. A list answer is applied whatever its
+stamps, since it is the heal for a lost or misordered notify, and raises each listed key's held
+stamp: 025 per `maintenance/<region>`, 011's `follow_clock` for `clock/<region>` (030, 036). Both
+share transport's `SettingStamp`. During a rolling upgrade an older sdk on the same database lists
+a deleted row with its empty value (receivers read that as no window and offset 0), deletes rows
+outright, and stamps a put with its own clock, which can move a row's stamp back; a receiver may
+then drop newer notifies until the stamps pass what it holds, and the 60 s list heals the value
+meanwhile. The ordering holds once every sdk runs with these stamps. The
 key families defined today are `maintenance/<region>` (`025_DISPATCH`: the value is its
 stop-server window; the admin maintenance command writes it, 035) and `clock/<region>` (`{"offset_ms":
 <i64>}`, the region's admin clock offset; 034's `time` writes it through 035's router, every game

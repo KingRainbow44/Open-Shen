@@ -651,10 +651,13 @@ The settings and audit methods are 023's semantics on 023's `0007` tables, both 
 database (the runtime settings 025 reads, the audit rows 035 writes):
 `replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at =
 GREATEST(updated_at + 1, $now) WHERE permissions = $from RETURNING *` (SQLite and Postgres share a
-`CASE` for it, as neither has the other's two-argument form; MongoDB uses `$max`) (rule 1: one statement, no transaction; the MySQL backend
+`CASE` for it, as neither has the other's two-argument form; MongoDB runs a pipeline update whose
+`$max` takes `$updated_at + 1` and `$now`, every value under `$literal`) (rule 1: one statement,
+no transaction; the MySQL backend
 selects the matching ids, then updates each guarded by `permissions = $from`). `put_setting` is
 an upsert on `key` that stores `GREATEST(updated_at + 1, $now)` like the account writes (MongoDB
-`$max`), so a setting's stamp never moves back whatever clock wrote it (023). `delete_setting`
+the same pipeline, whose `$add` on an insert's missing `updated_at` gives null, so `$max` takes
+`$now`), so a setting's stamp never moves back whatever clock wrote it (023). `delete_setting`
 keeps the row with an empty `value` and a stamp taken the same way, so a put after a delete still
 stamps past it; `list_settings` leaves those rows out. MySQL has no `RETURNING`, so it reads the
 stamp back inside the write's transaction, while the row is still locked. `list_audit` and

@@ -1035,8 +1035,9 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   dispatch health checks probe `/healthz` instead of `--health`. Built: no `serve_ping` in
   `src/open-shen-sdk/src/lib.rs` or dispatch, and `resources/deploy-compose.yml` probes `/healthz`.
 - [x] `SettingStamp` in `settings.rs`, and `follow_clock` drops a clock change older than the
-  stamp it last applied while a list applies whatever its stamp (023's setting stamps), tests
-  first.
+  stamp it last applied while a list applies whatever its stamp (023's setting stamps). The two
+  drop tests came after the code and were checked by breaking `SettingStamp::advance`, which
+  fails both; the list test was written first, against a `todo!()` `apply_listed`.
 
 ## Open questions
 
