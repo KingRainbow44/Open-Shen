@@ -4570,9 +4570,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_force_clean_members_client_gadget_is_its_sub_entity`
   - [x] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
     the gadget and it vanishes when it expires.
-  - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
+  - [x] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
-  - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
+  - [x] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
   - [ ] **In-game:** in co-op, with the guest beside the host, the host's client creates a gadget
     with lock points (a hilichurl archer's arrow at an avatar, or the host's charged aimed shot at
@@ -6780,9 +6780,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
   - [x] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
   - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`, `a_creator_property_gadget_takes_an_avatar_creators_level`, `a_recomputed_creator_property_gadget_hit_counts_its_creators_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`, `a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar`; game `a_guests_join_update_carries_the_hosts_new_resonance_embryos`
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
-    - FAIL 2026-11-29 L27-2: Kaeya's E and Zhongli's own normal attack hits matched, but the four hits of his attack gadget (41030001) recomputed to 2.4646466 for the client's 3.155224 (x1.2802). Fixed for rerun in part: the gadget took level 1 instead of Zhongli's 6, since a creator-property gadget read only `CreatureLevel`, which avatars lack; it now takes the avatar's level as official (042, 11-29 entry). The other x1.25 is the resonance's ability-layer ATK, which official 3.4's unbuffed creator copy leaves out too; open question in 042. Rerun expects the gadget lines at about 2.524 until that is answered.
-      - fix landed, rerun: under `recompute_damage` the gadget's copy now takes Zhongli's ability layer too (q336 assumed, 042 11-29 entry), so the gadget hits should log no "server damage" line (the server's number is the client's 3.155224).
+  - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
   - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
@@ -7688,7 +7686,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`
-  - [ ] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
+  - [x] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-53** Vehicle objective `ENTER_VEHICLE`: boarding the gadget `params[0]` names (any when 0), or riding it at the refresh; getting off never resets it.
   - unit-tested: player-quest `enter_vehicle_counts_its_vehicle_or_any_and_sets_while_one_is_ridden`
@@ -7865,7 +7863,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** no 7.2 quest uses `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, so with a pack edit turning step 7301415's finish exec into it with `["133303011,4", "1"]`, stand by group 133303011 in scene 3 with 73014 running and `quest finish 7301415`; the group's gadgets change to its suite 4.
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
-  - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
+  - [x] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
 - [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (50 types over 2,513 rows of the 7.2.0 pack: `UNLOCK_MIRROR_AVATAR_TEAM`, `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered. The 7.2 client runs no quest exec, so it cannot settle what one does; the top kinds each keep two readings (059 progress 11-27-2026).
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
@@ -7978,8 +7976,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_DUNGEON`: `quest accept 49011 --force @<uid>` (main 490, Master's Day Off) and enter domain 1008 from its entrance; the client sends `PlayerEnterDungeonReq` and 49011 finishes as the domain loads.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE`: `quest accept 502605 --force @<uid>` (main 5026, For the Same Land) and mount a saurian of feature tag 30014; 502605 finishes.
     - blocked: prerequisite (no handler: no vehicle gadget names tags 30011 to 30015, 059 Progress 11-27)
-  - [ ] **In-game:** `QUEST_CONTENT_ENTER_MY_HOME_WORLD`: finish 7165404 (`quest accept 7165404 --force @<uid>`, `quest finish 7165404 @<uid>`) so 7165401 (main 71654, A Teapot to Call Home: Part II) is accepted on its cond, then enter your own realm through the teapot; 7165401 finishes as the realm loads.
-    - FAIL 2026-11-29 L29-8: a forced 7165401 got no progress on the teapot entry and was missing from the realm's `QuestListNotify`. Cause: 058's begin exec deviation. Entering the realm is a login into the home world, whose rollback removes the rewind step 7165401 and accepts it again unforced, so a forced 7165401 whose cond (7165404 finished) does not hold leaves the book before the entry could move it; official 3.4 resets a rewind target with no begin exec (7165401 has none) in place, and the forced step survives. Rerun path: the check now takes the accept path.
+  - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_HOME_WORLD`: finish 7165404 (`quest accept 7165404 --force @<uid>`, `quest finish 7165404 @<uid>`) so 7165401 (main 71654, A Teapot to Call Home: Part II) is accepted on its cond, then enter your own realm through the teapot; 7165401 finishes as the realm loads.
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD`: from a domain or a room, `quest accept 46110 --force @<uid>` (main 461, Kaeya's Troubles) and leave back to Teyvat; 46110 finishes as the big world loads.
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD_SCENE`: from a room, `quest accept 1302302 --force @<uid>` (main 13023) and leave to Teyvat (scene 3); 1302302 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky Situation) and enter the roguelike dungeon at stage 1; 4002012 finishes.
@@ -8017,9 +8014,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_ITEM`: `quest accept 46204 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and pick up item 100172 where the marker points; 46204 finishes on the pick-up.
   - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE`: `quest accept 40702 --force @<uid>` (main 407, Liyue Game) and obtain a material of 3.4 material type 9; its progress rises by the amount and 40702 finishes once its plot plays too.
   - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_VARIOUS_ITEM`: `quest accept 7165202 --force @<uid>` (main 71652, Mr. Melancholy) and obtain any of the listed items (200201 to 200232); each one moves its progress and 7165202 finishes at its count.
-  - [ ] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL`: `quest accept 7604502 --force @<uid>` (main 76045), then finish main 76098 (`quest accept 7609801 --force @<uid>`, `quest finish 7609801 @<uid>`); 7604502 finishes as 76098 ends.
-    - FAIL 2026-11-29 L29-4: 7604502 never moved as 76098 finished (`FinishedParentQuestUpdateNotify` state 1); the content had no handler. Fixed for rerun: the content is recovered (059, 11-29 entry), and the check now asks for 76098 finished, the state 1 its param names, not started.
-  - [ ] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept 60214 --force @<uid>` (main 602); 60214 finishes at once on its `[70102, 0]` content, as a main with no record reads state 0.
+  - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL`: `quest accept 7604502 --force @<uid>` (main 76045), then finish main 76098 (`quest accept 7609801 --force @<uid>`, `quest finish 7609801 @<uid>`); 7604502 finishes as 76098 ends.
+  - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept 60214 --force @<uid>` (main 602); 60214 finishes at once on its `[70102, 0]` content, as a main with no record reads state 0.
   - [x] **In-game:** `QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE`: `quest accept 49008 --force @<uid>` (main 490, Master's Day Off) and enter scene 1009; 49008 finishes as it loads, and also at once when forced while standing in it.
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_CHECK_EQUAL`: `quest accept 1918220 --force @<uid>` (main 19182, Mask) and pass check 1005; 1918220 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_EQUAL`: `quest accept 1203601 --force @<uid>` (main 12036) and play it until the client's quest Lua sets var 0 to 1; the client sends `QuestUpdateQuestVarReq` and 1203601 finishes.
@@ -10799,17 +10795,17 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
   - crates: feature-activity (`effigy.rs`), world-group (`challenge/mod.rs`), game (seam `activity_dungeon.rs`)
   - see also: FEA-245, FEA-368, QST-181
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`; start
     the challenge at the worktop of group 240037001 and kill the boss inside 3:30. The result
     screen shows the score, and the gate trace shows `DungeonChallengeFinishNotify` for challenge
     1 with the effigy result at 1006: challenge 1, success, score 1080 and best 1080.
-  - [ ] **In-game:** in the same setup let the 3:30 run out, then kill the boss; the result carries
+  - [x] **In-game:** in the same setup let the 3:30 run out, then kill the boss; the result carries
     630 (the time limit pick dropped). Win again in time: the best becomes 1080.
-  - [ ] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 5014 with
+  - [x] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 5014 with
     `effigy_info` (7.2 field 340): day 1's challenge 1 with its best and `cur_score` the summed
     bests; a relog's `GetActivityInfoRsp` lists the same.
-  - [ ] **In-game:** enter the effigy dungeon and leave it from the pause menu before winning;
+  - [x] **In-game:** enter the effigy dungeon and leave it from the pause menu before winning;
     `DungeonSettleNotify` carries the effigy result at 71 (challenge 1, not a success, the score
     with its time limit and the day's best).
   - [ ] **In-game:** with battle pass schedule 1200 running, win the challenge; mission 75209
@@ -10858,13 +10854,13 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
   - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), world-group, game (seam `activity_dungeon.rs`)
   - see also: FEA-247, FEA-367, PRO-317, QST-181
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`, and
     clear every tide inside 10:00. The gate trace shows `DungeonChallengeFinishNotify` for
     challenge 101 with the slab result at 990: index 5, success, score 525, best 525, in time.
-  - [ ] **In-game:** in the same setup let the 10:00 run out before the last tide; the result
+  - [x] **In-game:** in the same setup let the 10:00 run out before the last tide; the result
     carries 375 and not in time.
-  - [ ] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 2004 whose loop
+  - [x] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 2004 whose loop
     dungeon 5 carries score 525.
   - [ ] **In-game:** with battle pass schedule 1500 running, win a loop dungeon; mission 75505
     moves to the summed bests.
@@ -10909,7 +10905,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201);
     when gallery 31001 starts, the gate trace shows a `ServerGlobalValueChangeNotify` for
     `SGV_ABILITY_Mist_Level` with value 1 on the team entity, before any floor level rise.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201);
     when group 247201001 raises the floor level, the gate trace shows a
     `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level` on the team entity, and when the
@@ -11636,8 +11632,8 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`, `accelerating_needs_a_slot_then_a_running_one_then_one_below_its_cap`, `a_speed_up_adds_the_help_to_each_running_slot_up_to_its_cap`, `help_checks_run_in_the_official_order`, `a_help_asks_the_owner_and_waits_for_multi_before_counting`, `a_queued_help_is_counted_speeds_the_copy_and_is_answered`, `a_help_multi_did_not_queue_is_answered_but_neither_counted_nor_applied`, `a_lost_help_leaves_the_copy_alone`, `a_help_asked_again_before_multi_answers_is_refused`, `a_help_past_the_daily_count_is_refused_until_a_new_day`, `a_day_start_with_no_helps_given_marks_nothing`, `an_unchanged_copy_is_not_stored_again`, `a_first_copy_is_stored_on_a_bare_root`, `the_home_craft_copy_round_trips`, `the_craft_page_lists_the_helps_given_today`, `a_craft_change_in_the_own_home_is_announced_for_the_copy`, `a_help_applied_outside_the_own_home_announces_nothing`; game `the_help_offline_op_applies_once`, `a_sent_help_applies_as_the_owner_s_offline_op`
   - [ ] **In-game:** the owner starts a furniture craft in the realm and logs out; a friend visits the realm and picks Tubby's speed up option; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
-  - [ ] **In-game:** with the owner's craft running, the visiting friend picks Tubby's speed up option; the gate trace shows `FurnitureMakeHelpReq` decoded and answered by `FurnitureMakeHelpRsp` (2044) with retcode 0, and the visitor sees the help toast; picking it again past the daily help count toasts 9758.
-  - [ ] **In-game:** after that help, the owner still in the realm gets `FurnitureMakeBeHelpedNotify`; the running craft's remaining time drops by the help seconds and the creation queue lists the friend's help.
+  - [x] **In-game:** with the owner's craft running, the visiting friend picks Tubby's speed up option; the gate trace shows `FurnitureMakeHelpReq` decoded and answered by `FurnitureMakeHelpRsp` (2044) with retcode 0, and the visitor sees the help toast; picking it again past the daily help count toasts 9758.
+  - [x] **In-game:** after that help, the owner still in the realm gets `FurnitureMakeBeHelpedNotify`; the running craft's remaining time drops by the help seconds and the creation queue lists the friend's help.
 
 ### 11.7 Companions, animals and the teapot spirit
 Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075. Milestone: M8.
@@ -11843,13 +11839,10 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - [x] **In-game:** two clients: owner A turns on owner confirmation; friend B in A's realm presses create; A gets the copy prompt naming B (`PlayerApplyCreateBlueprintNotify` 9827); A accepts; B's wait ends with the success toast and the new slot.
   - [x] **In-game:** two clients, owner confirmation on, owner A in Teyvat and friend B still in A's realm: B presses create; A gets the copy prompt in Teyvat and accepts; B's wait ends with the success toast and the new slot.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create, A teleports out of the realm and accepts the prompt from Teyvat; B's wait ends with the success toast and the new slot.
-  - [ ] **In-game:** two clients, owner confirmation on: B presses create and A refuses; B sees one toast at once, the owner rejected text of `HomeCreateBlueprintRsp` 9817 (note its text, or that none shows), B's button reads "Pending Approval" until its own 10 s and then "Generate Replica", B's slot stays empty, and B can create again then.
-    - FAIL 2026-11-29 L28-2: B got only `PlayerApplyCreateBlueprintResultNotify` 1537 refused, which the stock 7.2 client drops: no toast, the wait ran its 10 s. Fixed for rerun: the refusal is `HomeCreateBlueprintRsp` 9817 and no 1537 (075, 11-29 entry). Rerun as written.
-  - [ ] **In-game:** two clients, owner confirmation on: B presses create, A turns friend copies off on the blueprint page, then accepts the prompt; B sees the not-allowed toast once (9810) and no new slot.
-    - FAIL 2026-11-29 L28-2: B got only a 1537 refused, which the stock 7.2 client drops: no toast. Fixed for rerun: this end is `HomeCreateBlueprintRsp` 9810 and no 1537 (075, 11-29 entry). Rerun as written.
-  - [ ] **In-game:** two clients, owner confirmation on: B presses create and A leaves the prompt unanswered; at about 10 s B sees one toast, the reply timeout text of `HomeCreateBlueprintRsp` 9819 (note its text, or that none shows), and the button reads "Generate Replica"; A answering afterwards changes nothing on B.
-    - FAIL 2026-11-29 L28-2: B got only a 1537 refused at 10 s and no toast (A's late answer got 26914 retcode -1, as meant). Fixed for rerun: the run-out is `HomeCreateBlueprintRsp` 9819 and no 1537 (075, 11-29 entry). Rerun as written.
-  - [ ] **In-game:** two clients, owner confirmation on: B presses create and A logs out before answering; about 10 s after the press B sees the 9819 reply timeout toast (the same toast as the unanswered prompt), and no 9719 owner offline toast at A's logout: 9719 answers only an owner already offline at the press, and official 3.4's co-op applies too keep waiting through the host's logout.
+  - [x] **In-game:** two clients, owner confirmation on: B presses create and A refuses; B sees one toast at once, the owner rejected text of `HomeCreateBlueprintRsp` 9817 (note its text, or that none shows), B's button reads "Pending Approval" until its own 10 s and then "Generate Replica", B's slot stays empty, and B can create again then.
+  - [x] **In-game:** two clients, owner confirmation on: B presses create, A turns friend copies off on the blueprint page, then accepts the prompt; B sees the not-allowed toast once (9810) and no new slot.
+  - [x] **In-game:** two clients, owner confirmation on: B presses create and A leaves the prompt unanswered; at about 10 s B sees one toast, the reply timeout text of `HomeCreateBlueprintRsp` 9819 (note its text, or that none shows), and the button reads "Generate Replica"; A answering afterwards changes nothing on B.
+  - [x] **In-game:** two clients, owner confirmation on: B presses create and A logs out before answering; about 10 s after the press B sees the 9819 reply timeout toast (the same toast as the unanswered prompt), and no 9719 owner offline toast at A's logout: 9719 answers only an owner already offline at the press, and official 3.4's co-op applies too keep waiting through the host's logout.
   - [x] **In-game:** two clients, owner confirmation on: B presses create and leaves A's realm before A answers; B sees no refusal toast, and A accepting afterwards gives B no slot.
 
 ### 11.14 Wood exchange
@@ -12753,8 +12746,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-20, WLD-303, CMB-6
   - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
-  - [ ] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
-    - FAIL 2026-11-29 L29-1: on MAIN119 the host kept only the picked pair (Zhongli and Sucrose) after the guest left, through a teleport and a relog; its selected team 6 still listed four. Fixed for rerun: a leave tops the field up from the selected team, not the picked pair, and the grown field becomes the share.
+  - [x] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
   - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
@@ -12778,7 +12770,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
   - [x] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
@@ -14483,7 +14475,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - unit-tested: proto-v72 `v72_hangout_requests_take_their_7_2_cmd_ids_and_numbers`
   - [x] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
   - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
-  - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
+  - [x] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
 - [x] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
   - unit-tested: proto-v72 `v72_save_coop_dialog_req_is_9800_with_the_main_coop_at_13`, `v72_save_coop_dialog_rsp_is_25449_with_the_dialog_at_11`
@@ -14527,7 +14519,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-233** Story quest line and tribal chapter updates decode on their 7.2 ids: `PersonalLineNewUnlockNotify` (160). Behaviour: QST-136.
   - [ ] **In-game:** finish a quest that unlocks a story quest line; the gate trace shows `PersonalLineNewUnlockNotify` (160), never undecodable, and the line shows as unlockable without a relog.
 - [x] **PRO-234** The rest of the hangout messages decode on their 7.2 ids: `CancelCoopTaskRsp` (3565), `CoopChapterUpdateNotify` (21311), `CoopDataNotify` (7031), `CoopProgressUpdateNotify` (8104), `FinishMainCoopReq` (28348), `MainCoopFailNotify` (22035), `MainCoopUpdateNotify` (29522), `SaveMainCoopReq` (20118), `SetCoopChapterViewedRsp` (29832), `StartCoopPointReq` (5660), `StartCoopPointRsp` (7276), `TakeCoopRewardRsp` (3619), `UnlockCoopChapterRsp` (27010). Behaviour: QST-129, QST-132, QST-133, QST-131, QST-130.
-  - [ ] **In-game:** play a hangout act to its end; the gate trace shows `CoopDataNotify` (7031) at login, `StartCoopPointReq` (5660) answered on 7276, `CoopProgressUpdateNotify` (8104) and `MainCoopUpdateNotify` (29522), none undecodable.
+  - [x] **In-game:** play a hangout act to its end; the gate trace shows `CoopDataNotify` (7031) at login, `StartCoopPointReq` (5660) answered on 7276, `CoopProgressUpdateNotify` (8104) and `MainCoopUpdateNotify` (29522), none undecodable.
 - [x] **PRO-235** Item giving records decode on their 7.2 ids: `GivingRecordNotify` (27680), `GivingRecordChangeNotify` (22665), `TakeBackGivingItemReq` (9292), `TakeBackGivingItemRsp` (29228). Behaviour: QST-107, QST-109.
   - [ ] **In-game:** hand items to an NPC in a quest giving, then take them back where the giving allows it; the gate trace shows `GivingRecordChangeNotify` (22665) and `TakeBackGivingItemReq` (9292) answered on 29228, none undecodable.
 - [x] **PRO-236** The watcher snapshot decodes on their 7.2 ids: `WatcherAllDataNotify` (329). Behaviour: QST-143, QST-151.
@@ -14740,7 +14732,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [ ] **In-game:** start an open-world timed challenge and finish it; the gate trace shows `DungeonChallengeBeginNotify` (5314), `ChallengeDataNotify` (3386) and `DungeonChallengeFinishNotify` (5786), none undecodable, and the challenge banner follows.
 - [x] **PRO-317** The slab loop result decodes at its 7.2 fields: `DungeonChallengeFinishNotify` 990 and `DungeonSettleNotify` 663, the dump's `ChannellerSlabLoopDungeonResultInfo` paired with base's `ChannelerSlabLoopDungeonResultInfo`. Behaviour: FEA-368.
   - unit-tested: proto-v72 `v72_dungeon_challenge_finish_carries_the_slab_loop_result_at_990`, `v72_dungeon_settle_carries_the_slab_loop_result_at_663`
-  - [ ] **In-game:** win a slab loop dungeon (FEA-368's first check); the 7.2 client shows the loop dungeon result screen with the score, and the gate trace shows the result at 990, never undecodable.
+  - [x] **In-game:** win a slab loop dungeon (FEA-368's first check); the 7.2 client shows the loop dungeon result screen with the score, and the gate trace shows the result at 990, never undecodable.
 - [x] **PRO-260** The rest of the Spiral Abyss messages decode on their 7.2 ids: `TowerCurLevelRecordChangeNotify` (4645), `TowerFloorRecordChangeNotify` (23941), `TowerTeamSelectReq` (25913), `TowerTeamSelectRsp` (3450), `TowerBuffSelectReq` (705), `TowerBuffSelectRsp` (8282), `TowerSurrenderRsp` (2048), `TowerGetFloorStarRewardReq` (22750), `TowerGetFloorStarRewardRsp` (6516), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584), `TowerMiddleLevelChangeTeamNotify` (23124). Behaviour: DUN-57, DUN-71, DUN-61, DUN-64.
   - [ ] **In-game:** in the Abyss, pick a team for each half, pick a blessing, clear a chamber and claim a floor star reward; the gate trace shows `TowerTeamSelectReq` (25913), `TowerBuffSelectReq` (705), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584) and `TowerGetFloorStarRewardReq` (22750), none undecodable.
 - [x] **PRO-261** The rest of the matching messages decode on their 7.2 ids: `PlayerCancelMatchReq` (2937), `PlayerCancelMatchRsp` (28081), `PlayerConfirmMatchRsp` (26126), `PlayerGCGMatchConfirmNotify` (37), `PlayerGCGMatchDismissNotify` (23926), `PlayerGeneralMatchConfirmNotify` (26973), `PlayerGeneralMatchDismissNotify` (26019), `PlayerGetForceQuitBanInfoRsp` (26490), `PlayerMatchStopNotify` (5621), `PlayerMatchSuccNotify` (20579), `PlayerStartMatchRsp` (21663), `PlayerMatchAgreedResultNotify` (23917). Behaviour: FEA-207.
@@ -14841,7 +14833,7 @@ Crates: proto, feature-mail, game. Plans: 009, 065. Milestone: M6.
 - [x] **PRO-126** `ClientNewMailNotify` (1412) carries the red dot flag at 7.
   - unit-tested: proto-v72 `v72_client_new_mail_notify_sends_only_the_red_dot_flag_at_7`
   - partial: `not_read_num` and `not_got_attachment_num` are unmapped, so no unread or unclaimed counts
-  - [ ] **In-game:** send a mail to the player while the mailbox is closed; `ClientNewMailNotify` on 1412 carries the flag at 7 and the mailbox icon shows its red dot.
+  - [x] **In-game:** send a mail to the player while the mailbox is closed; `ClientNewMailNotify` on 1412 carries the flag at 7 and the mailbox icon shows its red dot.
 - [x] **PRO-272** The rest of the mail messages decode on their 7.2 ids: `ChangeMailStarNotify` (4479), `MailChangeNotify` (1675). Behaviour: FEA-70.
   - [x] **In-game:** star a mail, then receive one while the mailbox is open; the gate trace shows `ChangeMailStarNotify` (4479) and `MailChangeNotify` (1675), none undecodable, and the list updates.
 
@@ -15025,8 +15017,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** with a second account, ask to visit a realm whose owner needs to confirm and let the owner's prompt run out; the gate trace shows `PlayerApplyEnterHomeResultReq` on 7623 from the owner with the asker's uid at 3 and the answer at 10.
 - [x] **PRO-315** The owner's agreement to a friend's blueprint copy goes to the visitor on its 7.2 id: `PlayerApplyCreateBlueprintResultNotify` (1537, uid 1, agreed 3, reason 7, nickname 10; base command 1901), which the stock 7.2 client drops (its listener has no case for it); a refusal is the create's retcode instead. Behaviour: HOM-77.
   - unit-tested: proto-v72 `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`
-  - [ ] **In-game:** with owner confirmation on, a friend creates a blueprint in the owner's realm and the owner refuses; the gate trace shows `HomeCreateBlueprintRsp` (25045) with retcode 9817 to the friend and no `PlayerApplyCreateBlueprintResultNotify` on 1537; the friend sees one toast at once, and the waiting button comes back at its own 10 s.
-    - FAIL 2026-11-29 L28-2: the refusal 1537 went out and the stock 7.2 client dropped it: no toast, the page waited its 10 s. Fixed for rerun: a refusal is `HomeCreateBlueprintRsp` 9817 and no 1537 (075, 11-29 entry). Rerun as written.
+  - [x] **In-game:** with owner confirmation on, a friend creates a blueprint in the owner's realm and the owner refuses; the gate trace shows `HomeCreateBlueprintRsp` (25045) with retcode 9817 to the friend and no `PlayerApplyCreateBlueprintResultNotify` on 1537; the friend sees one toast at once, and the waiting button comes back at its own 10 s.
 - [x] **PRO-316** The 7.2 `HomeBlueprintSlotInfo` bool at field 4 decodes. It is `is_copy_need_approval`, the per-slot copy approval flag the 7.2 slot reader turns into share state 2 (corrected 11-28 from "saved from another player": the 7.0 schema and name translation, the 3.8 message and a 6.7 name translation agree). Behaviour: HOM-76 leaves it unset.
   - unit-tested: proto-v72 `v72_home_blueprint_slot_info_takes_is_copy_need_approval_at_4`
   - [x] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the saved slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 unset.
@@ -15047,7 +15038,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     and the realm plays the new track.
 - [x] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` (2237, empty) and `FurnitureMakeHelpRsp` (2044); live trace 11-28 20:02: the visitor's Tubby option sends it, 075.
   - unit-tested: proto-v72 `v72_furniture_make_help_req_is_the_empty_class_at_2237`
-  - [ ] **In-game:** with a friend's furniture craft running, visit their realm and pick Tubby's speed up option; the gate trace shows `FurnitureMakeHelpReq` (2237) decoded, never undecodable, answered on 2044, and the friend's craft time drops.
+  - [x] **In-game:** with a friend's furniture craft running, visit their realm and pick Tubby's speed up option; the gate trace shows `FurnitureMakeHelpReq` (2237) decoded, never undecodable, answered on 2044, and the friend's craft time drops.
 - [x] **PRO-277** Picking a realm layout decodes on their 7.2 ids: `HomeChooseModuleReq` (8792), `HomeChooseModuleRsp` (3766), `HomeModuleSeenReq` (28933), `HomeModuleSeenRsp` (5295), `HomeModuleUnlockNotify` (4238), `HomeChangeModuleReq` (21043), `HomeChangeModuleRsp` (6805). Behaviour: HOM-4, HOM-6, HOM-5, HOM-18.
   - [x] **In-game:** on an account with the Serenitea Pot and no realm, pick a realm, then later switch layouts from Tubby; the gate trace shows `HomeChooseModuleReq` (8792) answered on 3766 and `HomeChangeModuleReq` (21043) answered on 6805, none undecodable.
 - [x] **PRO-278** The realm entry replies, visits and kicks decode on their 7.2 ids: `TryEnterHomeRsp` (21603), `HomeBasicInfoNotify` (27499), `JoinHomeWorldFailNotify` (23646), `PlayerQuitFromHomeNotify` (731), `OtherPlayerEnterHomeNotify` (6557), `SetFriendEnterHomeOptionReq` (9937), `SetFriendEnterHomeOptionRsp` (4710), `HomeKickPlayerReq` (27541), `HomeKickPlayerRsp` (22527). Behaviour: HOM-7, HOM-65, HOM-1, HOM-19, ACC-250, HOM-9.
@@ -15267,22 +15258,19 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** pick difficulty 1 and a team of two own characters, leaving the other slots empty (and a boss, if the page asks for one), and confirm; the server answers 28510 with retcode 0 and the client enters dungeon 20003 (scene 30002); difficulty 4 enters dungeon 20000. A team holding a character the player does not own is refused with 14276 and nothing is entered, and confirming again from inside the fight is refused with 14271.
     - FAIL 2026-11-28 lead25: confirm on Normal sent `LeyLineChallengeConfirmTeamReq` with `difficulty` 1 and no teams, 28510 came back with retcode 0 and the client entered dungeon 20003 (scene 30002); the client showed no team picker and the domain's exit button sent nothing, so the refusals and difficulty 4 were not reachable.
   - [ ] **In-game:** clear the boss; the Stygian Onslaught settle page shows the clear time (counted from the fight's start, not the loading) and a new record. A second client, a friend of the first, opens its profile: the Stygian Onslaught part shows the medal of the hardest difficulty cleared this season and that clear's time, as `GetPlayerSocialDetailRsp` carries them at 37 and 38 with this season's schedule id (5269013 in November 2026) at 39; a friend with no clear this season shows the part empty. Let the team fall in another run, or leave it: the settle page shows a failed run (26544 with `is_succ` false) and no record is kept.
-  - [ ] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
-    - Unticked 2026-11-29: `dungeon_for` changed under it; without `Server/LeyLineFight.json` the path it enters is unchanged.
+  - [x] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
   - [ ] **In-game:** popular characters: on a pack whose `Server/LeyLinePopularAvatar.json` has the current season (5269013 in November 2026), log in and open the Stygian Onslaught page; 8055 carries that row's characters, the page shows them as popular, and confirming a team from the page enters the domain instead of the stale-list popup (14293). Blocked: server data (079 "Stygian Onslaught bosses and rewards").
   - [ ] **In-game:** popular list resent: on a pack whose `Server/LeyLinePopularAvatar.json` has the current season, stay logged in across the daily refresh; 8055 arrives again with that row's characters, and a confirm right after it enters the domain. Blocked: server data (079 "Stygian Onslaught bosses and rewards").
   - [ ] **In-game:** recorded dungeon: on a pack whose `Server/LeyLineFight.json` has the current season's difficulty 4 with a `dungeonId` other than 20000, confirm difficulty 4; 28510 answers 0 and the client loads that dungeon's scene, not 20000's. Blocked: server data (079 "Stygian Onslaught bosses and rewards").
   - [ ] **In-game:** on a pack with the 7.2.0 overlay's inferred cond groups, finish quest 39604 and relog; activity 5269's `meet_cond_list` in `GetActivityInfoRsp` holds 5269001, and intro quest 71670's talk takes its cond-met branch.
-  - [ ] **In-game:** with activity 5269 open, log in and open the Stygian Onslaught page; note the popular-character strip and the difficulty dropdown (its entries and its default). The login burst carries `LeyLineChallengeAvailableReliquaryNotify` (5027) with retcode 0 and the 22 `LeyLineReliquary` ids, and the artifact domain page lists all 22 domains. Pick one: the client sends `LeyLineChallengeSetReliquaryReq` (7624) with its id at 9, an `ActivityInfoNotify` for 5269 carries that id in the detail's resident info (13, then 9), 2624 comes back with retcode 0 and the page shows the domain as picked; the popular strip and the difficulty dropdown are as before the pick. Relog and reopen the page: the same domain is still picked, and the strip and the dropdown are unchanged.
-    - FAIL 2026-11-29 L28-6: 5027 arrived in the burst with the 22 ids, but the page showed no artifact domain group on any difficulty (`Subpage_Difficulty/Grprelic` inactive), so no domain could be picked. Fixed for rerun: the detail carries the artifact claim switch (4) the 7.2 client shows the group by (083, 11-29 L28-6 entry). Rerun as written.
+  - [x] **In-game:** with activity 5269 open, log in and open the Stygian Onslaught page; note the popular-character strip and the difficulty dropdown (its entries and its default). The login burst carries `LeyLineChallengeAvailableReliquaryNotify` (5027) with retcode 0 and the 22 `LeyLineReliquary` ids, and the artifact domain page lists all 22 domains. Pick one: the client sends `LeyLineChallengeSetReliquaryReq` (7624) with its id at 9, an `ActivityInfoNotify` for 5269 carries that id in the detail's resident info (13, then 9), 2624 comes back with retcode 0 and the page shows the domain as picked; the popular strip and the difficulty dropdown are as before the pick. Relog and reopen the page: the same domain is still picked, and the strip and the dropdown are unchanged.
   - [ ] **In-game:** on a pack without `Server/LeyLineReliquaryDrop.json`, with domain 3 picked (dungeon 5123, whose statue drop 85315500 the pack's drop table carries) and at least 20 original resin, claim the artifact reward; 22026 goes up with its resin cost type at 1, 9785 comes back with retcode 0 and what that domain's own reward statue gives for original resin (one roll of its `statueDrop`: artifacts, mora and the like), 20 original resin is spent, and the reward view lists the items. Claiming with one condensed resin instead spends it and lists three rolls' worth.
   - [ ] **In-game:** on a pack whose `Server/LeyLineReliquaryDrop.json` has a row for the picked domain and original resin, claim the artifact reward with 20 original resin; 9785 carries items from that row rather than the domain statue's drop.
     - blocked: server data (079 "Stygian Onslaught bosses and rewards": no pack carries `Server/LeyLineReliquaryDrop.json` yet)
     - FAIL 2026-11-29 L28-3: no 5027 at login with 5269 open (none at all on a fresh login, sent before `PlayerDataNotify` on a relog); the page showed no domain list. Fixed for rerun: 5027 now goes out in the login burst (083, 11-29 entry). Rerun as written.
-  - [ ] **In-game:** with activity 5269 open, log in fresh, then relog; each time the server log shows `LeyLineChallengePopularAvatarNotify` (8055) then `LeyLineChallengeAvailableReliquaryNotify` (5027) after `PlayerDataNotify` and `ActivityScheduleInfoNotify`, before `PlayerLoginRsp`, once each in the burst (a day's first login may add one more 8055 after `PlayerLoginRsp`, from the daily refresh; 5027 stays once), and the Stygian Onslaught page lists the artifact domains after both logins.
-    - FAIL 2026-11-29 L28-6: the burst order was right on both logins, but the page showed no artifact domain group (`Grprelic` inactive). Fixed for rerun: the detail carries the artifact claim switch (4) (083, 11-29 L28-6 entry). Rerun as written.
   - [ ] **In-game:** clear difficulty 1 (once a fight can finish: blocked, server data, 079 "Stygian Onslaught bosses and rewards"); right before 26544 an `ActivityInfoNotify` for 5269 carries the clear at 12 (difficulty 15 = 1, this season's schedule id at 11, one team record with its time) and at 2, and the page's difficulty list shows that time on Normal and the activity entry its medal and time; after a relog both still show it, and a slower clear of the same difficulty sends no `ActivityInfoNotify`.
   - [ ] **In-game:** with activity 5269 open, stay logged in across the daily refresh; an `ActivityInfoNotify` for 5269 arrives with the refresh's 8055, its detail carries only the current season's records (none before a clear this season), and the page still opens and shows them. After a season handover (10:00 on its first day), the first daily refresh drops last season's times and medal from the page without a relog.
+  - [x] **In-game:** with activity 5269 open, log in fresh, then relog; each time the server log shows `LeyLineChallengePopularAvatarNotify` (8055) then `LeyLineChallengeAvailableReliquaryNotify` (5027) after `PlayerDataNotify` and `ActivityScheduleInfoNotify`, before `PlayerLoginRsp`, once each in the burst (a day's first login may add one more 8055 after `PlayerLoginRsp`, from the daily refresh; 5027 stays once), and the Stygian Onslaught page lists the artifact domains after both logins.
   - [ ] **In-game:** with activity 5269 open, log in and open the Stygian Onslaught page; activity 5269's detail at 90 carries 4 = true, and on every difficulty the page shows the artifact domain group (`Subpage_Difficulty/Grprelic` active, `TxtNoOutput` covering the no-pick state). Its button opens the domain list with the 22 domains; pick one: 7624 goes up, 2624 comes back with retcode 0, and the group shows that domain's artifact icons (`Relic_1`, `Relic_2`).
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
   - blocked: client recovery (the 7.2 Stellar Reunion messages and client logic)

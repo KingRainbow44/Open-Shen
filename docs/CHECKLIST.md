@@ -212,41 +212,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `initEnterSceneAvatar` reads the player's avatars in the world's scene team first, which keeps
   the share over a revive, a teleport and a domain round trip. The entry now keeps the share held
   in the scene, or the one held in the last world scene left (041, 11-28 entry). Tests: MP-24.
-- [ ] **L29-1** (fixed for rerun) After the guest left, the host kept the co-op pair it had picked
-  in Party Setup instead of its selected four, through a teleport and a relog. A leave topped the
-  field up from the co-op team, which the pick had cut to the pair; official 3.4's
-  `onWorldPlayerChangeEvent` tops it up from the selected team, and the grown field becomes the
-  share (033, 11-29 entry). Tests: MP-24, MP-27.
 - [ ] **L26-2** (fixed for rerun) A Bloom core's burst under recompute logged "its caster does not
   resolve" instead of reaching the level element check: our `KillSelf` despawned the client-made
   core earlier in the same union. Official 3.4's `killSelfHandler` skips a client gadget, which
   stays until its creator's `EvtDestroyGadgetNotify`; world-gadget's `kill_self` now does too
   (044, 11-28 entry). Tests: CMB-165, WLD-266.
-- [ ] **CAT-5** (fixed for rerun) Every login dropped the last 143 commission step accepts: the
-  daily task start queues one accept per `DAILY_TASK_START` step (2143 after the live-or-queued
-  filter) in one drain, past the agent-picked 2000-op cap. The cap is now official 3.4's
-  1,000,000 (059, 11-28 12:38:14 entry). Tests: QST-14.
-- [ ] **L26-3** (fixed for rerun) A host entering freely admitted an applicant it had blacklisted:
-  neither side read a blacklist. Official 3.4 refuses on both, and now so does the server: the
-  applicant's own block of the target answers 1224, and the host's world refuses with reason
-  `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
-  card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
-  tests and a new in-game check), MP-12 (the host side's unit tests).
 - [ ] **L27-3** (fixed for rerun) A global mail reached an online player only as the badge: the
   7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
   cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
   `MailChangeNotify`, then the badge (065, 11-29 entry). Tests: FEA-74.
-- [ ] **L27-2** (fixed for rerun) Zhongli's attack gadget hits recomputed x1.2802 below the
-  client's under the Pyro resonance. The gadget now takes Zhongli's level instead of 1, as
-  official 3.4, and under `recompute_damage` its copy also takes his ability layer, so the
-  resonance's ATK counts as on the 7.2 client (q336 assumed; 042, both 11-29 entries).
-  Tests: CMB-152.
-- [ ] **L28-2** (fixed for rerun) A friend's blueprint copy refused by the owner, run out, or
-  agreed after copies were turned off showed no toast: the refusal went out only as
-  `PlayerApplyCreateBlueprintResultNotify` 1537, which the stock 7.2 client drops. Those ends now
-  answer the friend's create with `HomeCreateBlueprintRsp` 9817 (refused), 9819 (run out), 9719 (owner
-  offline or on another game) or 9810 (copies off), and no 1537; the waiting button still comes
-  back only at the client's own 10 s (075, 11-29 entry). Tests: HOM-77, PRO-315.
 - [ ] **L28-3** (fixed for rerun) The Stygian Onslaught page lists (8055 and 5027) never reached
   the client at login: activity 5269's login hook sent them, a fresh login drops every login
   hook's sends, and a relog sent them before `PlayerDataNotify`, where the 7.2 client drops them.
@@ -259,10 +233,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   scene change; the server's hint resend at every scene entry is official 3.4 and suppresses
   nothing. No server change; the check now walks up to the hinted Geoculus (072, 11-29 L28-4
   entry). Tests: FEA-196.
-- [ ] **L28-6** (fixed for rerun) The Stygian Onslaught page kept its artifact domain group hidden:
-  the 7.2 client shows it only while activity 5269's detail carries its bool at 4, which the
-  server never sent. The detail now carries it, `is_reliquary_reward_open`, true while 5269 is
-  opening (083, 11-29 L28-6 entry). Tests: FUT-12.
 - [ ] **L28-5** (fixed for rerun) The card game arena page said "This event has finished": its
   schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
   and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
@@ -284,19 +254,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
-- [ ] **L29-4** (fixed for rerun) 7604502 never finished as main 76098 did:
-  `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` had no handler. It is recovered from its
-  `QUEST_STATE_EQUAL` sibling, moved by a main's state change and read at the start; a main with
-  no record reads state 0, as official 3.4's `getQuestState` (059, 11-29 entries). Tests: QST-286.
 - [ ] **L29-5** (fixed for rerun) 4001503 failed at its accept. The check was wrong: official 3.4
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
   waits on them. The check now follows that branch. Tests: QST-286.
-- [ ] **L29-8** (fixed for rerun) A forced 7165401 got no progress on entering the realm. Cause:
-  058's begin exec deviation. The realm entry is a home world login, whose rollback accepts the
-  rewind step 7165401 again unforced and drops it while 7165404 is unfinished; official 3.4 resets
-  a target with no begin exec in place, so the forced step would survive. The check now finishes
-  7165404 first. Tests: QST-286.
 
 ## 2. Unbuilt work
 
