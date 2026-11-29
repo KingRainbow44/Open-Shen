@@ -475,7 +475,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
 - [ ] **QST 9.27** The Archive (codex) (2 tests): QST-194, QST-268
-- [ ] **FEA 10.1** Wishes (2 tests): FEA-17, FEA-19
+- [ ] **FEA 10.1** Wishes (3 tests): FEA-14, FEA-17, FEA-19
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
 - [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (9 tests): FEA-69, FEA-72, FEA-74, FEA-76
