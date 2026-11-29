@@ -6,12 +6,12 @@ use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_not
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
     RoleCombatData, RoleCombatDataNotify, RoleCombatOpenPageReq, RoleCombatOpenPageRsp,
-    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatSelectAvatarReq,
-    RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
-    RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatScheduleDetail,
+    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
+    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
-use open_shen_types::{AvatarId, Retcode};
+use open_shen_types::{AvatarId, Retcode, TimeZone};
 use tracing::debug;
 
 use crate::cast::{CastSource, validate_cast};
@@ -51,9 +51,10 @@ pub(crate) fn on_open_page(
     _req: RoleCombatOpenPageReq,
 ) -> RoleCombatOpenPageRsp {
     match open_page(world, ctx.player) {
-        Ok(data) => RoleCombatOpenPageRsp {
+        Ok((data, detail)) => RoleCombatOpenPageRsp {
             retcode: Retcode::SUCC.0,
             data: Some(data),
+            combat_detail: Some(detail),
             ..RoleCombatOpenPageRsp::default()
         },
         Err(retcode) => {
@@ -66,15 +67,29 @@ pub(crate) fn on_open_page(
     }
 }
 
-fn open_page(world: &World, player: Entity) -> Result<RoleCombatData, Retcode> {
+fn open_page(
+    world: &World,
+    player: Entity,
+) -> Result<(RoleCombatData, RoleCombatScheduleDetail), Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    if current_row(world).is_none() {
+    let Some(row) = current_row(world) else {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
-    }
+    };
 
-    Ok(data(world, player))
+    let zone = world.resource::<DailyRules>().timezone;
+    Ok((data(world, player), schedule_detail(&row, zone)))
+}
+
+/// The enter page counts down to `end_time` and reads 0 as "This event has finished".
+fn schedule_detail(row: &RoleCombatScheduleRow, zone: TimeZone) -> RoleCombatScheduleDetail {
+    let end = row.end_time.in_zone(zone).as_secs();
+    RoleCombatScheduleDetail {
+        schedule_id: row.schedule_id,
+        end_time: u32::try_from(end).unwrap_or(u32::MAX),
+        ..RoleCombatScheduleDetail::default()
+    }
 }
 
 /// 5537: 5533 releases the client's team confirm page, after the 312 carrying the new run.
@@ -503,7 +518,23 @@ mod tests {
 
             assert_eq!(rsp.retcode, retcode.0);
             assert_eq!(rsp.data, None);
+            assert_eq!(rsp.combat_detail, None);
         }
+    }
+
+    #[test]
+    fn opening_the_page_names_the_current_season_and_its_end() {
+        let mut harness = Harness::new();
+        let end = at("2026-12-01 03:59:59");
+
+        let rsp = request_page(&mut harness);
+
+        let detail = RoleCombatScheduleDetail {
+            schedule_id: SCHEDULE,
+            end_time: u32::try_from(end.as_secs()).unwrap(),
+            ..RoleCombatScheduleDetail::default()
+        };
+        assert_eq!(rsp.combat_detail, Some(detail));
     }
 
     #[test]
