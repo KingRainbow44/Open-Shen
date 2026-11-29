@@ -357,6 +357,10 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
+/// On the player while its login hook runs; `send_to` drops what is sent meanwhile.
+#[derive(Component, Debug)]
+pub(crate) struct LoggingIn;
+
 /// A world's calendar lands after its first login; `refresh_all` runs the hooks then.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if world.resource::<ActivityCalendar>().revision().is_none() {
@@ -364,9 +368,11 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 
     let now = world.resource::<WallClock>().now();
+    world.entity_mut(player).insert(LoggingIn);
     let refreshed = refresh(world, player, now, Sends::Nothing);
     replay_cond_execs(world, player, &refreshed.opened);
     run_opening_hooks(world, player, &[], |kind| kind.on_login);
+    world.entity_mut(player).remove::<LoggingIn>();
 }
 
 /// Dynamic groups are runtime only, so each opening record but `except`'s loads its own again.

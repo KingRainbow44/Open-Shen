@@ -2420,6 +2420,16 @@ impl Harness {
         self.settle();
     }
 
+    /// This crate's rank 2300 burst hooks, in `build`'s order; the watcher's needs absent tables.
+    pub(crate) fn burst(&mut self) -> Vec<Packet> {
+        self.sent();
+        crate::handlers::notify_schedule(&mut self.world, self.player);
+        crate::ley_line::notify_page_lists(&mut self.world, self.player);
+        self.settle();
+
+        self.sent()
+    }
+
     pub(crate) fn extract(&mut self) -> SaveEnvelope {
         self.registry.extract_player(&mut self.world, UID).unwrap()
     }
