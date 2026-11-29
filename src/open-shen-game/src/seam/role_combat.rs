@@ -335,6 +335,7 @@ mod tests {
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
     const OWNER: Uid = Uid(1);
+    const OTHER: Uid = Uid(2);
     /// 2026-11-18 03:00 UTC, inside the fixture season.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DIFFICULTY: u32 = 127;
@@ -851,8 +852,14 @@ mod tests {
         emit(&mut fixture.world, triggered);
     }
 
+    /// The Swirl target after `reactions` and a won act 1, with `OTHER` beside the owner.
     fn swirl_target_after(reactions: &[(ReactionType, Option<Uid>, bool)]) -> (u32, u32, bool) {
         let mut fixture = started_with(both_acts());
+        let other = SaveEnvelope::default();
+        fixture
+            .registry
+            .restore_player(&mut fixture.world, OTHER, &other, WorldRole::Guest)
+            .unwrap();
         begin_act(&mut fixture.world, fixture.player, ACT);
         arrive_in_act(&mut fixture.world, fixture.player, ACT);
         for &(reaction, by, by_avatar) in reactions {
@@ -884,7 +891,7 @@ mod tests {
 
     #[test]
     fn reactions_of_another_kind_player_or_no_avatar_leave_the_target_unfinished() {
-        let (mine, theirs) = (Some(OWNER), Some(Uid(2)));
+        let (mine, theirs) = (Some(OWNER), Some(OTHER));
 
         let target = swirl_target_after(&[
             (ReactionType::SWIRL_FIRE, mine, true),
