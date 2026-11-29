@@ -266,6 +266,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (17:03:14) Dated lines under the common Lua module bodies, random tasks, dungeon
   strengthen points, GCG AI trees and activity group loading entries: what the live pack already
   carries, and what is still missing (`docs/blocked-sweep-20261129`).
+- [11-29-2026] (16:40:31) A dated line under the Stygian Onslaught entry: the unlock value's
+  season rule, built as an agent pick (083, `feat/feature-activity-stygian-unlock`).
 
 ## Entries
 
@@ -4170,6 +4172,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7 and 14, from a player with clears this season and in a past one, and right after a clear:
   whether 12 and 2 keep a past season's records, what 10 holds, how many team records a clear
   carries, and when the record's bool at 14 (the second medal on difficulty 6) is set.
+- `[11-29-2026]` 083 (`feat/feature-activity-stygian-unlock`): the unlock value (resident info
+  14) is built as the hardest difficulty cleared this season (agent pick, one constant to flip to
+  every season's) and a confirm below a difficulty's threshold is refused with 14273. Packets:
+  `GetActivityInfoRsp` (down, 26746) for 5269, field 90 then 13 then 14, from a player whose only
+  clears are in a past season (14 is 0 under this season's rule, their hardest under every
+  season's) and right after a first clear of 3 this season (3 either way); a 20391 at a locked
+  difficulty sent by hand and its 28510 retcode give the official refusal.
 
 ### Hide and seek reply command ids
 
