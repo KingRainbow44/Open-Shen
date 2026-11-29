@@ -525,10 +525,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
   score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
-  reward and drop limit types by activity type (`reward` and `drop_limit`, official
-  `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row) from the
+  reward, drop and avatar limit types by activity type (`reward` and `drop_limit`, official
+  `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row, and
+  `activity_type`, official `checkAndFindActivityTypeByItemLimitType`) from the
   optional `Server/NewActivityItemLimit.json` (`activityType`, `rewardItemLimitType`,
-  `dropItemLimitType`, the unread `avatarLimitType`); a type listed twice fails the load.
+  `dropItemLimitType`, `avatarLimitType`); a type or a limit type listed twice fails the load.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
