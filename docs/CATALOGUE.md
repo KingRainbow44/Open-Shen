@@ -5101,10 +5101,17 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, sunny weather area 2000), then
-    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and the
-    butterflies already out fly off (WLD-288). Stand still another minute; no new butterfly
-    appears. `weather clear @<uid>`; butterflies appear within a minute.
+  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
+    weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to
+    CLIMATE_RAIN` and the butterflies already out fly off (WLD-288). Stand still another minute;
+    no new butterfly appears. `weather clear @<uid>` and keep standing; no butterfly in the first
+    minute, then butterflies come back within 10 minutes of the clear, once the zone's 600 s
+    refresh is up (as official 3.4, the rain's empty draws fill the zone's cap and the flown-off
+    butterflies give no slot back).
+    - FAIL 2026-11-29 L29-6: on MAIN120-OPT no butterfly came back in the almost 3 minutes after
+      `weather clear`. Fixed for rerun: official 3.4 behaves the same (`createAnimal` counts an
+      empty draw, `onWeatherChange` releases no slot), so the check was wrong and now waits for
+      the zone's refresh.
 - [x] **WLD-287** Scripts switch the spawner on, off, or off with the animals cleared (checked in-game
   through `SwitchSceneEnvAnimal` under WLD-200).
   - unit-tested: world-gadget `a_disabled_scene_runs_no_pass_until_enabled_again`,

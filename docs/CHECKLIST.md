@@ -254,6 +254,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
   and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
   074, 11-29 L28-5 entries). Tests: GCG-102.
+- [ ] **L29-6** (fixed for rerun) No butterfly came back within 3 minutes of `weather clear` in zone
+  165. Official 3.4 does the same: each rain pass's empty draw counts against the zone's cap and a
+  weather escape gives no slot back, so the zone refills only at its 600 s refresh. The check now
+  waits up to 10 minutes after the clear (049, 11-29 L29-6 entry). Tests: WLD-286.
 
 ## 2. Unbuilt work
 
