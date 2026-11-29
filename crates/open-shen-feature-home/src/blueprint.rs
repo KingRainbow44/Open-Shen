@@ -360,7 +360,7 @@ pub fn on_create(
         }
         Err(retcode) => {
             respond(world, ctx, create_refusal(retcode));
-            // A waiting apply's own result ends the page's wait; this one would end it early.
+            // Not while an apply waits: the apply's own answer is still to come.
             if world.get::<WaitingApply>(ctx.player).is_none() {
                 agreed_in_another_realm(world, ctx);
             }
@@ -829,7 +829,7 @@ fn published(
     }
 }
 
-/// The 7.2 create page in another player's realm waits on this after its create's answer.
+/// Follows a create's answer in another player's realm; the stock 7.2 client drops it.
 fn agreed_in_another_realm(world: &mut World, ctx: &HandlerCtx) {
     let Ok(owner) = in_a_home(world) else {
         return;
