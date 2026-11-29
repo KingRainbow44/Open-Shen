@@ -674,7 +674,9 @@ Claim flow (`R.multi.mail.claim`), the only path that grants items:
 1. Lock the mailbox, `claim(ids, now, OfflineOpRequestId::random())`; nothing claimed replies
    `{ claimed: [] }`. A mail already `Claiming` keeps its earlier request id.
 2. Save the mailbox with the mails `Claiming`. Failure: reply error, nothing granted.
-3. `offline::append(uid, request, OfflineOp::grant_items { items, reason: MAIL_ATTACHMENT })`
+3. `offline::append(uid, request, OfflineOp::grant_items { items, reason })`, one per item limit
+   type and reason (the mails' `MailBody.reason_type`, `MAIL_ATTACHMENT` when 0, as official
+   `takeMailAttachment`)
    through dbgate, getting `seq`. A broker `Timeout` retries the same append with the same
    `request` (agent: three tries, 1 s apart); a duplicate answers the original `seq`.
 4. `APPENDED` or `DUPLICATE`: `confirm(request)` and save. A definite refusal (`NoSuchPlayer`,
@@ -2073,3 +2075,8 @@ MP-56 (two partitions).
   `a_claim_that_settles_part_of_its_mails_answers_the_failure`), and
   `a_claim_over_two_item_limit_types_appends_one_grant_per_type` pins a mixed claim's two appends.
   Neither was seen failing first. No in-game check of its own (065's FEA-72).
+- [11-29-2026] (00:06:35) `feat/player-item-limit-type-sources`: `MailBody.reason_type` (7), stored
+  on `Mail` and `NewMail`; `Mailbox::claim` makes one claim per item limit type and reason, and
+  `grant_op` grants under the mails' reason, `MAIL_ATTACHMENT` when it is 0, as official
+  `takeMailAttachment` (`a_claim_grants_under_the_reason_the_mail_was_sent_with`, written with the
+  change and not seen failing first). No in-game check of its own (065's FEA-72).
