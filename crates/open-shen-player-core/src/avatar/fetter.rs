@@ -8,7 +8,9 @@ use open_shen_proto::game::{
     AvatarFetterLevelRewardRsp, FetterData, Retcode,
 };
 use open_shen_resources::{AvatarIdentityType, FetterCond, FetterCondType, FetterRow, reward};
-use open_shen_types::{AvatarId, Guid, MainQuestId, PointId, QuestId, RewardId, SceneId};
+use open_shen_types::{
+    AvatarId, Guid, ItemLimitType, MainQuestId, PointId, QuestId, RewardId, SceneId,
+};
 
 use super::{AvatarCore, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
@@ -377,7 +379,10 @@ pub fn take_level_reward(
     let Ok(items) = reward::items(&data, reward_id) else {
         return (Some(reward_id), Retcode::FAIL);
     };
-    let reason = ActionReason::new(ActionReasonType::FETTER_LEVEL_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::FETTER_LEVEL_REWARD,
+        ItemLimitType::FETTER_LEVEL_REWARD,
+    );
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return (Some(reward_id), retcode);
     }

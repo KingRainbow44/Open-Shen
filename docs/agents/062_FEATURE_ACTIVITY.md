@@ -535,8 +535,10 @@ activity id and activity id to score reward rows.
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
   and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
   it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
-  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then `grant(reward::items(rewardID),
-  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, respond. No
+  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then the strict bag check of `reward::items(rewardID)`
+  under `ActionReason::limited(ACTIVITY_WATCHER, limit)`, the limit the activity type's reward
+  limit type as for score rewards (official `checkGrantReward`, its retcode answered and nothing
+  taken), `grant` under the same reason, insert into `taken_watchers`, `update_conds`, respond. No
   `ActivityUpdateWatcherNotify`, as official: the 7.2 client's reply handler marks the watcher
   taken itself (Progress 11-28).
 - `ActivityTakeWatcherRewardBatchReq { activity_id, watcher_id_list }` (official
@@ -569,8 +571,8 @@ activity type's reward limit type (official `getRewardItemLimitType` in `takeSco
 `takeAllScoreRewards`: `NewActivityItemLimitExcelConfig`'s `reward_item_limit_type`, `NONE` for
 a type without a row), so a reward past twice its cap answers `ITEM_EXCEED_OUTPUT_LIMIT` (055).
 The rows are server-only: the pack's optional `Server/NewActivityItemLimit` (`activityType`,
-`rewardItemLimitType`, with official's `dropItemLimitType` and `avatarLimitType` unread), not yet
-seeded, so every reward is uncapped until it is (079 "Activity schedules and conditions").
+`rewardItemLimitType`, with official's `dropItemLimitType` and `avatarLimitType` unread), seeded
+with official 3.4's 89 rows since pack format 2.23 (079 "Activity schedules and conditions").
 Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
@@ -983,7 +985,8 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   dungeon, as official), then puts `ActivityDungeon` and the revise level on the returned scene.
   None of the three has a 7.2 command id, so the client never sends them; 034's `actdungeon`
   console command runs the same path.
-- Not built: the kinds' detail infos, scores, first pass and score rewards, the settle notifies,
+- Not built (the details, and effigy's and the slab loop's scores and settles, are built since,
+  under "Effigy and slab loop settles"): first pass and score rewards,
   `SelectEffigyChallengeConditionReq` and the slab buffs, camps and assist; the V2 skill's
   ability and level gating (`isLevelOpen`); effigy's `EFFIGY_CONDITION_LEVEL_CONFIG` init level
   configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
@@ -1138,6 +1141,98 @@ part of the "Not built" line above.
 - Test: `effigy_v2.rs` `the_detail_lists_every_level_open_from_its_day`.
 - In-game, unticked in the catalogue (FEA-246): `GetActivityInfoRsp`'s 5107 entry lists its
   levels. The 7.2 client draws no page for 5107 (progress, 11-26 entry).
+
+### Effigy and slab loop settles (`effigy.rs`, `slab_loop.rs`, agent, 061 gap)
+
+Read against official 3.4 `EffigyActivity` (`onPreStart`, `toClient`, `getCurScore`,
+`getChallengeScore`, `onSettleLoopDungeon`, `onSettleLoopDungeonChallenge`),
+`ChannellerSlabActivity` (`getLoopDungeonChallengeScore`, `getLoopDungeonTotalScore`, the same
+two settles, the loop part of `toClient`), `EffigyChallengeScoreWatcher`,
+`ActivityChannellerSlabLoopDungeonTotalScoreWatcher` and `ChallengeComp::finishChallenge`.
+Replaces the "scores" and "settle notifies" parts of the "Not built" line of "Effigy, effigy
+challenge V2 and slab dungeons".
+
+```rust
+// dungeon_context.rs
+/// What official's challenge settle callbacks read off the finished challenge and its group.
+pub struct ChallengeEnd { pub index: u32, pub success: bool,
+    /// The group's `IS_IN_LIMIT_TIME`, 0 when it has none.
+    pub in_limit_time: i64 }
+/// Official `getDungeonResult` as the dungeon settle callbacks read it.
+pub enum DungeonEnd { Cancelled, Settled }
+pub fn challenge_settle_detail(world: &mut World, player: Entity, context: &ActivityDungeon,
+    end: ChallengeEnd) -> Option<dungeon_challenge_finish_notify::Detail>;
+pub fn dungeon_settle_detail(world: &World, player: Entity, context: &ActivityDungeon,
+    end: DungeonEnd) -> Option<dungeon_settle_notify::Detail>;
+
+// effigy.rs, a `KINDS` entry for `NEW_ACTIVITY_EFFIGY`
+pub fn challenge_score(tables: &EffigyTables, challenge_id: u32, difficulty: u32,
+    conditions: &[u32], time_limit: TimeLimit) -> u32;
+// slab_loop.rs
+pub fn loop_score(tables: &SlabTables, dungeon_index: u32, difficulty: u32,
+    conditions: &[u32]) -> u32;
+```
+
+```proto
+// `ActivityRecordBin.detail` of an effigy; official `EffigyScheduleBin`'s daily records.
+message EffigyDetailBin {
+  // Challenge day index to that day's best challenge score.
+  map<uint32, uint32> max_scores = 1;
+}
+// ChannellerSlabDetailBin gains: loop dungeon index to its best score.
+  map<uint32, uint32> loop_scores = 2;
+```
+
+- Scores: effigy is `ceil((baseScore + each picked row's score) * scoreRatio)` of the
+  `(challengeId, difficulty)` row, in doubles, a `TIME_LIMIT` pick counted only when asked; the
+  slab loop the same over the `(stageId, difficulty)` row in floats. 0 without the difficulty (or
+  effigy challenge) row; unknown pick ids are skipped. A pick's `score` is signed (official
+  int32; 7.2's effigy level picks score -100), and a negative total clamps to 0. 017's rows gain
+  `baseScore`, `scoreRatio`, `score`, effigy's `finishChallengeIndex` and the slab's
+  `finishChallengeId`.
+- The challenge settle, per viewer with an opening activity of the context's kind (else no
+  detail): the result is empty unless the challenge index is the difficulty row's
+  `finishChallengeIndex` (effigy) or `finishChallengeId` (slab). Effigy: the score with the time
+  limit; on a win with `IS_IN_LIMIT_TIME` 0, the score without it; a win above the day's best
+  (the challenge row's `dayIndex`) records it and reports `TRIGGER_EFFIGY_CHALLENGE_SCORE`, set
+  to the summed bests (no params). The result carries the challenge, success, that score and the
+  best. Slab: a win scores the picks, less the `LIMIT` ones (and any unknown id) when a `LIMIT`
+  was picked and `IS_IN_LIMIT_TIME` is at most 0; above the dungeon's best it records it and
+  reports `TRIGGER_ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` set to the summed bests to
+  watchers whose p0 and p1 are the activity and its schedule. The result carries the index,
+  success and, on a win, the score, the best and whether it was in time. Both resend the activity
+  info once the index matches.
+- The dungeon settle, for the dungeon's creator: an empty result, filled only on a cancel:
+  effigy's challenge, the score with the time limit and the day's best; the slab's index.
+- The details: effigy lists each challenge row by day with its best and the day's begin time,
+  and `cur_score` the summed bests; the slab loop dungeons carry their best.
+- 047's `ChallengeSettleHook` (`world-group`): official sends each group viewer its own copy of
+  `DungeonChallengeFinishNotify` whenever the dungeon has a settle callback. The hook runs per
+  viewer; when it fills no viewer's detail, the one notify goes to all as before. The game seam
+  sets it to `challenge_settle_detail` on the scene's `ActivityDungeon`, with the group's
+  `IS_IN_LIMIT_TIME`; its dungeon settle adds `dungeon_settle_detail`.
+- 7.2: `DungeonChallengeFinishNotify` carries the effigy result at 1006 and the slab result at
+  990, `DungeonSettleNotify` at 71 and 663 (009, the last two mapped here with golden tests).
+- Pack seed: the 7.2 slab difficulty rows lack `finishChallengeId`. The pack seeds it from
+  official 3.4 rows (101 on ids 17 to 28, the father challenge the pack's loop group Lua
+  creates); until it does, no slab loop challenge settles.
+- Not built: first pass and score rewards, `last_difficulty_id` and the slab's last picks (set at
+  entry), the effigy start's score above 0 check, the condition pick requests (no 7.2 command
+  ids) and refreshing either watcher at its add.
+- Tests: `effigy.rs` `the_challenge_score_is_base_and_picks_times_the_ratio_rounded_up`,
+  `a_won_challenge_keeps_the_days_best_and_moves_the_score_watcher`,
+  `a_win_out_of_time_scores_without_its_time_limit`,
+  `a_loss_or_a_lower_score_keeps_the_best_and_moves_nothing`,
+  `a_challenge_other_than_the_finish_index_fills_an_empty_result`,
+  `the_detail_lists_each_challenge_day_with_its_best_and_the_total`,
+  `a_cancelled_run_reports_the_score_with_its_time_limit_and_the_best`; `slab_loop.rs`
+  `the_loop_score_is_base_and_picks_times_the_ratio_rounded_up`,
+  `a_won_loop_challenge_keeps_the_best_and_moves_its_schedules_total_watcher`,
+  `a_win_out_of_time_drops_the_limit_picks`, `a_loss_resends_the_info_and_scores_nothing`,
+  `the_detail_shows_each_loop_dungeons_best`, `a_cancelled_loop_run_names_its_dungeon`; 061's
+  leaf test; 047's `a_settle_hook_fills_each_viewers_own_finish_notify` and
+  `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; 017's score column test, with a
+  negative pick. The settles against a client are in-game checks (FEA-367, FEA-368).
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -4071,6 +4166,12 @@ most need an operator calendar entry, set through admin:
   - [ ] The chess play's settle, exp, coin and punish window, with 051's type 5 play
     (`079#tower-defense-controller-scripts`); `EnterChessDungeonReq` once its 7.2 command id is
     recovered (009).
+- [x] `effigy.rs` and `slab_loop.rs`, a `KINDS` entry for the effigy, 047's settle hook and 061's
+  two leaves, as designed under "Effigy and slab loop settles"; 017's score rows; tests first
+  (FEA-367, FEA-368).
+  - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
+    `finishChallengeId` from official 3.4 rows.
+  - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
 
 ## Open questions
 
@@ -5204,6 +5305,25 @@ most need an operator calendar entry, set through admin:
   with the gate trace on, log in, open Events Overview, each event page and the sign-in and bonus
   pages, and list every unmapped command the client sends; an empty one sent there is the
   candidate. If none is sent, the 7.2 client sends neither request.
+- [11-29-2026] (01:39:59) ACC-101 limit types (`feat/player-item-limit-type-sources`): watcher
+  claims and the sign in, expedition, trial avatar first pass, treasure map bonus level, vintage
+  present and snow drift grants pass their official 3.4 limit types (055 lists them); a watcher
+  claim now runs the strict bag check first, as official `takeWatcherReward` calls
+  `checkGrantReward`, so a refused claim answers its retcode and leaves the watcher untaken
+  (FEA-337, seen failing first; the mixed watcher fixture now pays a known material, since the
+  check refuses an unknown item). The cond exec notify mail carries `ACTIVITY_COND` and
+  `ACTIVITY_CONDITION_MAIL_REWARD`, as official `execAction` sets them (065).
+- [11-29-2026] Effigy and slab loop settles (`feat/feature-activity-effigy-slab-settle`): built as
+  designed under "Effigy and slab loop settles". The protocol pairs the dump's
+  `ChannellerSlabLoopDungeonResultInfo` with base's single-L name, so the two notifies carry the
+  slab result at 990 and 663 (PRO-317). The 7.2 slab rows lack `finishChallengeId`, so the slab
+  settle stays inert until the pack seeds it from official 3.4 rows.
+  Tests seen failing on `todo!()` first; FEA-367's and FEA-368's in-game checks are unticked.
+- [11-29-2026] Effigy and slab loop review (`feat/feature-activity-effigy-slab-settle`): pick
+  scores are read signed, as official's int32; the 7.2 effigy rows' -100 level picks failed the
+  whole pack load on `u32`. The fixtures and score tests gained a negative pick, seen failing
+  first, and the real pack loads. The slab `finishChallengeId` is a pack seed (wave59), not
+  server data, so its 079 entry is dropped and FEA-368 and PRO-317 wait on that seed.
 - [11-29-2026] (02:31:48) GCG-103 on `feat/feature-activity-gcg-pve-detail`: the `GCG_PVE` kind's
   `GCGPVEDetailInfo` is built (under "Card game PvE detail"): each won challenge of the record's
   schedule from feature-gcg's bests through `GcgPveReads`, resent on `GcgPveBestKept`. The 7.2

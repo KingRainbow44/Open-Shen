@@ -83,9 +83,12 @@ pub struct InteractCost {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemLimit {
     None,
-    Chest,
+    /// The code the chest resolved at spawn, `Chest::item_limit`.
+    Chest(ItemLimitType),
     /// The code `blossom_chest::plan` resolved from the chest's refresh row.
     Blossom(ItemLimitType),
+    /// The code of the drop that left the trifle, official `TrifleParam`'s reason.
+    Trifle(ItemLimitType),
     Gather,
     EnvAnimal,
 }
@@ -106,7 +109,7 @@ pub enum InteractReward {
 }
 
 impl InteractReward {
-    /// The official output limit code the grant counts against; a chest's own is not built.
+    /// The official output limit code the grant counts against.
     pub const fn item_limit(&self) -> ItemLimitType {
         let limit = match self {
             Self::None => return ItemLimitType::NONE,
@@ -115,8 +118,8 @@ impl InteractReward {
         };
 
         match limit {
-            ItemLimit::None | ItemLimit::Chest => ItemLimitType::NONE,
-            ItemLimit::Blossom(limit) => limit,
+            ItemLimit::None => ItemLimitType::NONE,
+            ItemLimit::Chest(limit) | ItemLimit::Blossom(limit) | ItemLimit::Trifle(limit) => limit,
             ItemLimit::Gather => ItemLimitType::GATHER,
             ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
         }
@@ -289,7 +292,7 @@ fn pick_up_plan(
     let reward = if finish && !trifle.fake {
         InteractReward::Items {
             items: vec![trifle.item],
-            limit: ItemLimit::None,
+            limit: ItemLimit::Trifle(trifle.item_limit),
         }
     } else {
         InteractReward::None

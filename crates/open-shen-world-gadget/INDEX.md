@@ -71,7 +71,9 @@ monster weapons and the monster death pipeline.
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
-  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`. The
+  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`;
+  `Chest::item_limit` is the roll's item limit type, resolved at spawn, `set_by_quest` a
+  quest-made chest's. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
   `docs/wiki/missing-resources/` at the repository root.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
@@ -181,6 +183,9 @@ monster weapons and the monster death pipeline.
   A gadget only its interact row drives (`Consume`) answers `CONSUME`, as official; a row's
   `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` puts the gadget's chain in `InteractPlan.chain_buff`.
   `InteractReward::item_limit` gives the seam the reward's official output limit code.
+- `src/item_limit.rs`: The item limit type a drop counts under: `SpawnedBy`, `gadget_limit`
+  (official `getGadgetItemLimitType`), `monster_limit` (official `getMonsterItemLimitType`) and
+  their scene one-off and daily fallbacks.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
@@ -235,7 +240,7 @@ monster weapons and the monster death pipeline.
   world's player count for co-op scaling, and `rescale_monsters`, official
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
-- `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`, `LevelRoute`,
+- `src/monster/mod.rs`: `Monster` (with the script's `drop` and its `drop_limit`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`, `LevelRoute`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props`, world-ability's
   `init_monster_abilities` and the config's `entityTags.initTags` as `EntityTags` with no notify
   (official `Monster::initWithParam`), `affix_list`, `group_names` (official `Group::createMonster`: the type
@@ -365,7 +370,7 @@ monster weapons and the monster death pipeline.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
   `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
-  room, official `Scene::dropItem`),
+  room, official `Scene::dropItem`; the drop's `item_limit`, which its trifles keep),
   `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.

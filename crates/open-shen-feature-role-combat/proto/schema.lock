@@ -12,3 +12,4 @@ message RunBin
   field 5 cast CastBin repeated
   field 6 act uint32 implicit
   field 7 team uint32 repeated
+  field 8 levels uint32 repeated

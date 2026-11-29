@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::ActionReason;
 use open_shen_player_watcher::{
     WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
@@ -18,7 +19,7 @@ use open_shen_resources::{
     ExplorationTables, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
     MapMarkConditionType, MapMarkCreateType,
 };
-use open_shen_types::{GroupId, MonsterId, Retcode, SceneId};
+use open_shen_types::{GroupId, ItemLimitType, MonsterId, Retcode, SceneId};
 use tracing::debug;
 
 use crate::{conds, open_state, reward, send_to};
@@ -399,7 +400,10 @@ fn take_reward(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode
     if row.is_reward_empty {
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReasonType::INVESTIGATION_REWARD;
+    let reason = ActionReason::limited(
+        ActionReasonType::INVESTIGATION_REWARD,
+        ItemLimitType::INVESTIGATION,
+    );
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     let mut entity = world.entity_mut(player);
@@ -439,7 +443,10 @@ fn take_target_reward(world: &mut World, player: Entity, target_id: u32) -> Resu
         .investigation_targets
         .get(target_id)
         .ok_or(Retcode::FAIL)?;
-    let reason = ActionReasonType::INVESTIGATION_TARGET_REWARD;
+    let reason = ActionReason::limited(
+        ActionReasonType::INVESTIGATION_TARGET_REWARD,
+        ItemLimitType::INVESTIGATION,
+    );
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     let chapter_id = row.investigation_id;

@@ -9,8 +9,9 @@ use open_shen_player_core::intent::{MailContent, MailImportance, OutgoingMail, S
 use open_shen_player_core::scene_progress::{lock_point, unlock_point};
 use open_shen_player_quest::intent::{AreaState, GroupUnload, SetSceneTag, SetWeatherArea, TagOp};
 use open_shen_player_quest::{AcceptSource, api};
+use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionType, TypeName};
-use open_shen_types::{GroupId, MainQuestId, PointId, QuestId, SceneId, Uid};
+use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::group_bundle;
@@ -378,6 +379,8 @@ fn send_notify_mail(
         items: Vec::new(),
         expire_days: None,
         importance: MailImportance::Normal,
+        reason: ActionReasonType::ACTIVITY_COND,
+        item_limit: ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
     };
     request(world, SendMail { to: uid, mail });
 }
@@ -680,6 +683,12 @@ mod tests {
         assert_eq!(mails[0].mail.content, content);
         assert_eq!(mails[0].mail.expire_days, None);
         assert!(mails[0].mail.items.is_empty());
+        let reason = (mails[0].mail.reason, mails[0].mail.item_limit);
+        let official = (
+            ActionReasonType::ACTIVITY_COND,
+            ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
+        );
+        assert_eq!(reason, official);
         assert!(harness.record(OTHER).notify_mail_sent);
     }
 

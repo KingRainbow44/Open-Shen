@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     TakeCompoundOutputReq, TakeCompoundOutputRsp,
 };
 use open_shen_resources::{CompoundRow, CompoundType, ResourcePack, drop};
-use open_shen_types::{DropId, ItemCount, ItemId};
+use open_shen_types::{DropId, ItemCount, ItemId, ItemLimitType};
 use tracing::{debug, warn};
 
 use crate::cook::item_params;
@@ -417,7 +417,7 @@ fn scaled(lines: &[ItemCount], count: u32) -> Option<Vec<ItemCount>> {
 }
 
 fn reason() -> ActionReason {
-    ActionReason::new(ActionReasonType::COMPOUND)
+    ActionReason::limited(ActionReasonType::COMPOUND, ItemLimitType::COMPOUND_DROP)
 }
 
 /// Official `fillCompoundDataProto`: unlocked ids, default ones too, and every non-empty queue.

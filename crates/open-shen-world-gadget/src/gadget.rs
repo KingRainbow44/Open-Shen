@@ -45,6 +45,7 @@ use crate::fish_pool::SavedFishPool;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
 use crate::guest_ban::GuestBanDrop;
+use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
 use crate::monster::level::group_spawn_level;
 use crate::persist::SavedGadgets;
 use crate::platform::{
@@ -392,7 +393,14 @@ fn insert_kind(
     }
     match kind {
         GadgetType::Chest => {
-            let chest = Chest::from_script(script, drop_fix(world, entity, scene).as_ref());
+            let mut chest = Chest::from_script(script, drop_fix(world, entity, scene).as_ref());
+            let spawned_by = script.map_or(SpawnedBy::Other, |script| SpawnedBy::Script {
+                is_oneoff: script.is_oneoff,
+            });
+            let (tag, level) = (chest.drop_tag.as_deref(), chest.level);
+            let dungeon = in_dungeon(world, scene);
+            chest.item_limit =
+                gadget_limit(spawned_by, tag, level, &data.drops().chest_drops, dungeon);
             world.entity_mut(entity).insert(chest);
         }
         GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget

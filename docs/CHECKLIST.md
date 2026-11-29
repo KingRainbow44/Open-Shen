@@ -236,7 +236,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (common chests, monster drops, boss chests, statues, investigations and the other activity grants pass no limit type yet; the pack lacks `Server/NewActivityItemLimit`, official 3.4's activity reward limit types)
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (gadget death and subfield drops, the general reward gadget, the card game challenge reward and captured animals' trifles pass no limit type yet; the drop time count is not built)
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -249,7 +249,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (18 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (47 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175
 - [ ] **Batch 4** Needs time shift / reset (39 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (54 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, PLT-175, GCG-103
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (55 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103
 - [ ] **Batch 6** Serenitea Pot (own realm) (29 tests): WLD-333, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (9 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177
@@ -273,7 +273,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-88, ACC-91
-- [ ] **ACC 1.13** Bag limits and overflow (5 tests): ACC-95, ACC-97, ACC-99, ACC-101
+- [ ] **ACC 1.13** Bag limits and overflow (10 tests): ACC-95, ACC-97, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
@@ -410,7 +410,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
-- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (3 tests): FEA-250, FEA-254
+- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (7 tests): FEA-250, FEA-254, FEA-367
 - [ ] **FEA 10.22** Open-world activities (20 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
@@ -588,12 +588,14 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
+- [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
+- [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 18 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a kind that raises an activity score, and pack 2.xx+ carrying `Server/NewActivityItemLimit`): FEA-234 (test)
-- [ ] prerequisite (a mail carrying an item limit type: no `grant_or_mail` caller passes one and admin's mail sends none): FEA-72 (test)
+- [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
@@ -643,6 +645,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
+- [ ] pack seed (finishChallengeId, wave59): FEA-368, PRO-317
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
 - [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

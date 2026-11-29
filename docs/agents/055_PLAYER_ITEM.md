@@ -579,7 +579,8 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   `UNLIMITED`, and multi's claim carries the type on its `GrantItems` op, whose executor checks
   the bag alone, then counts the items under the type with `count_output` (every capped line
   counted, none forbidden) and grants them whole, so nothing that passed the claim's check is
-  lost (065, 036). No caller passes a limit type to `grant_or_mail` yet.
+  lost (065, 036). The dungeon and tower first pass rewards and the rename audit fail's fallback
+  pass theirs to `grant_or_mail`.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
   time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
@@ -587,12 +588,73 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
-  collect (`ITEM_LIMIT_HOME_RESOURCE`) and activity score rewards (the activity type's reward
-  limit type, official `getRewardItemLimitType`, from the pack's `Server/NewActivityItemLimit`,
-  not yet seeded, so none; 062). Common chests (the `ChestDrop` row's
-  `sourceType`, else the scene type and one-off fallback of official `getGadgetItemLimitType`),
-  monster drops, boss chests, statues, investigations and the other activity grants still pass
-  none.
+  collect (`ITEM_LIMIT_HOME_RESOURCE`) and activity score and watcher rewards (the activity type's
+  reward limit type, official `getRewardItemLimitType`, from the pack's
+  `Server/NewActivityItemLimit`, official 3.4's 89 rows since pack format 2.23; 062).
+- Common and boss chests: official `getGadgetItemLimitType`, resolved when the chest spawns
+  (048's `item_limit::gadget_limit`, kept on `Chest::item_limit`, a boss chest's carried on its
+  `BossChestClaim`): a script chest with a `drop_tag` takes the tag's `Server/ChestDrop` row at the
+  script level (its `sourceType`, the official `ChestDropData` item limit column; none without a
+  row), one without a tag the scene's; a chest a quest's `QuestCreateEntityReq` made (official
+  `is_by_quest_`, `chest::set_by_quest`) the scene's as one-off; any other chest none (official
+  gives a GM-made one `GM`, just as uncapped). The scene's: a dungeon `ONEOFF_DUNGEON_DROP` (16)
+  or `DAILY_DUNGEON_DROP` (23), any other scene `ONEOFF_BIG_WORLD_DROP` (14) or
+  `DAILY_BIG_WORLD_DROP` (22). A `Server/ChestDropFix` tag stands in for the script's (agent).
+- Monster drops: the script drop under official `getMonsterItemLimitType`, resolved at spawn
+  (`item_limit::monster_limit`, `Monster::drop_limit`, on `MonsterDied::drop_limit`): with a
+  script `drop_id`, its script `drop_tag`'s limit, else the scene's by the script's `isOneoff`;
+  without one, its `drop_tag`'s limit, none without a tag. A tag's limit is its
+  `MonsterRelationshipExcelConfigData` rarity's (`MonsterTables::drop_tag_limits`, official
+  `drop_tag_item_limit_type_map_`, a tag given two fails the pack): small 32, elite 33, boss 34,
+  big boss 35, small env animal 36, else none; an unknown tag none. The excel kill drop and the HP
+  drops: `MONSTER_EXCEL_DROP` (37). Official's poly drop tags (`getOverloadMonsterDropTag`) and a
+  runtime `drop_tag_` are not built.
+- A drop carries its limit type to the ground (`DropOrigin::item_limit`, `Trifle::item_limit`, as
+  official `TrifleParam` copies the drop's `ActionReason`): its bag lines grant under it at once,
+  a trifle's pickup under it. Official also counts the whole roll at the drop
+  (`checkOutputLimitAndModifyItemParamsOnDrop`, not built), so here a trifle counts once, at its
+  pickup.
+- Constant types, as official: dungeon reward statues (`StatueComp`) `NORMAL_DUNGEON` (27); city
+  level rewards and the crystal return (the Statue of The Seven) `CITY_UPGRADE` (4); investigation
+  and investigation target rewards `INVESTIGATION` (7); achievement rewards `ACHIEVEMENT_REWARD`
+  (68) and goal rewards `ACHIEVEMENT_GOAL_REWARD` (69); push tips `PUSH_TIPS_REWARD` (9); the
+  activity sign in `SIGN_IN` (46), expedition `ACTIVITY_EXPEDITION_REWARD` (99), trial avatar
+  first pass `ACTIVITY_TRIAL_AVATAR` (62), treasure map bonus level `ACTIVITY_TREASURE_MAP_REWARD`
+  (95), vintage present `ACTIVITY_VINTAGE` (3102) and winter camp snow drifts `WINTER_CAMP_DROP`
+  (2302).
+- More constant types, as official: player level rewards `PLAYER_LEVEL_UPGRADE` (8), avatar
+  promote rewards `AVATAR_PROMOTE_REWARD` (93), fetter rewards `FETTER_LEVEL_REWARD` (73), dungeon
+  first pass `DUNGEON_FIRST_PASS_REWARD` (74), avatar expeditions `EXPEDITION` (31), destroy
+  returns `DESTROY_RETURN_MATERIAL` (70), weapon upgrade returns `UPGRADE_WEAPON_RETURN_MATERIAL`
+  (79), artifact decompose `RELIQUARY_DECOMPOSE` (1603), the rename audit fail's item
+  `AVATAR_RENAME` (3301); item use by op (`use_item::use_limit`, official `internalUseItem`):
+  `ADD_ITEM` `USE_ITEM` (54), a used chest's roll `RANDOM_CHEST` (53), its checks under the same;
+  compound output `COMPOUND_DROP` (3402), forge output `FORGE_DROP` (58); furniture make
+  `FURNITURE_MAKE` (1508), its return `HOME_FURNITURE_MAKE_RETURN` (2008), the take's combined
+  check `UNLIMITED`, cancel `FURNITURE_MAKE_CANCEL` (1506); trust rank `HOME_LEVELUP_REWARD`
+  (1507), companion events `HOME_EVENT_REWARD` (1605), wood exchange `WOOD_EXCHANGE` (3002); daily
+  task rewards `DAILY_TASK` (28) and the score reward `DAILY_TASK_SCORE` (29), random task drops
+  `RAND_TASK_DROP` (30), coop rewards `COOP_TASK_REWARD` (1403), quest finish items
+  `QUEST_ADD_ITEM` (42), a client quest item's trifle `QUEST` (3), giving take back
+  `GIVING_TAKE_BACK` (2800); city reputation level, explore, quest and request rewards (77, 82,
+  78, 80), hunting `HUNTING_REWARD` (81); card game level rewards `GCG_LEVEL_REWARD` (3302); battle
+  pass level rewards `BATTLE_PASS_LEVEL_REWARD` (45) on either track, as official's take, and paid
+  rewards `BATTLE_PASS_PAID_REWARD` (13); the month card's daily primogems `MONTH_CARD` (65); tower
+  first pass and floor star chests `TOWER_REWARD` (71) on an entrance floor, else `TOWER_MONTHLY`
+  (44), as official `isIdEntranceFloor` picks; tree wood `HIT_TREE_DROP` (1501), fishing
+  `FISH_REWARD` (2102), the capture widget's grant `CAPTURE_REWARD` (2300). Item mails carry their
+  sender's pair (065).
+- Still none, though built here: gadget death drops and the general reward gadget (official
+  `getGadgetItemLimitType` too), subfield drops (the subfield row's), the card game challenge
+  reward (official picks `GCG_CHALLENGE_REWARD` or the repeatable one by `isRepeatableLevel`,
+  not built), a captured animal's trifles (the capture row's type per item, unrecovered) and
+  tribal reputation rewards (post-3.4, no official type). The gacha token drop is typed only at
+  the roll (`GACHA_TOKEN_DROP`), which is the drop time count, not built; the pulls themselves
+  are `UNLIMITED`. Official's other typed sources are not built here: unlock point and player
+  level limit up rewards, recharge card purchases, the sign in bonus activity, rebate, birthday
+  and share rewards, reunion, home plant and fetter collects, the client trivial entity hit
+  (`DAILY_SUBFIELD_DROP`), tower commemorative rewards and the event activities without a grant
+  here.
 
 ### Store notifies and their order (`notify.rs`)
 
@@ -2018,3 +2080,19 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   game's executor counting and granting it whole through the new `count_output`, seen failing
   on a `todo!()` stub first), and activity score rewards pass their activity type's reward limit
   type (062), both as official 3.4. In-game checks under FEA-72 and FEA-234, not run.
+- [11-29-2026] (00:06:44) ACC-101 rest (`feat/player-item-limit-type-sources`): common and boss
+  chests, monster script, kill and HP drops (and the trifles they leave), reward statues, city
+  levels, investigations, achievements, push tips, activity watchers and six activity grants pass
+  their official 3.4 limit types (the sources bullets under output caps); a mail claim grants
+  under the mail's `reason_type` (036). The resources and world-gadget mapping tests were seen
+  failing on `todo!()` stubs first; the constant sites carry no test of their own. In-game checks
+  under ACC-101, not run.
+- [11-29-2026] (01:44:39) ACC-101 fixes (`feat/player-item-limit-type-sources`): every other grant
+  site official 3.4 passes a constant type for now passes it (the "More constant types" bullet),
+  diffed against every `ITEM_LIMIT_*` use in the 3.4 sources; what is left is the "Still none"
+  bullet. The op choice for item use (`use_limit`) and the tower's entrance floor choice were seen
+  failing on `todo!()` stubs first; the constant sites carry no test of their own. Item mails
+  carry their sender's reason and limit type (065). No wired type has a forbidding 3.4 row
+  (only 7 and 1512 forbid), so every new type only counts, and the ticked in-game checks over
+  these paths (common, boss and co-op chests among them) stay ticked: nothing the client sees
+  changed.

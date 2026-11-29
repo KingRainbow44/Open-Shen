@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     TrialAvatarFirstPassDungeonNotify,
 };
 use open_shen_resources::{NewActivityType, ResourcePack, TypeName, reward};
-use open_shen_types::{DungeonId, Retcode, Uid};
+use open_shen_types::{DungeonId, ItemLimitType, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
@@ -131,7 +131,10 @@ pub fn receive_reward(
         warn!("trial avatar index {index} refused, its reward does not resolve: {error}");
         Retcode::FAIL
     })?;
-    let reason = ActionReason::new(ActionReasonType::TRIAL_AVATAR_ACTIVITY_FIRST_PASS_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::TRIAL_AVATAR_ACTIVITY_FIRST_PASS_REWARD,
+        ItemLimitType::ACTIVITY_TRIAL_AVATAR,
+    );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     item::grant(world, player, &items, reason);
     detail.received.push(index);

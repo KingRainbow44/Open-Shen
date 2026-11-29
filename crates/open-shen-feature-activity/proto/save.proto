@@ -220,6 +220,8 @@ message FindHilichurlDetailBin {
 message ChannellerSlabDetailBin {
   // A round missing here is at its first camp.
   repeated SlabRoundBin rounds = 1;
+  // Loop dungeon index to its best score.
+  map<uint32, uint32> loop_scores = 2;
 }
 
 message SlabRoundBin {
@@ -227,6 +229,12 @@ message SlabRoundBin {
   uint32 round_id = 2;
   // Into the round's camps in id order; past the last, every camp is done.
   uint32 active_camp_index = 3;
+}
+
+// `ActivityRecordBin.detail` of an effigy; official `EffigyScheduleBin`'s daily records.
+message EffigyDetailBin {
+  // Challenge day index to that day's best challenge score.
+  map<uint32, uint32> max_scores = 1;
 }
 
 // `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.

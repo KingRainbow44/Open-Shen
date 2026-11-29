@@ -1127,7 +1127,9 @@ mod tests {
         AbilityTables, AvatarSkillDepotRow, FeatureTagGroupRow, FeatureTagGroups,
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
-    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId, Vec3};
+    use open_shen_types::{
+        ConfigId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, SkillDepotId, Vec3,
+    };
     use open_shen_world_gadget::vehicle::Rider;
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
@@ -1164,6 +1166,7 @@ mod tests {
                 weapons: Vec::new(),
                 ai_config_id: 0,
                 drop_tag: None,
+                drop_limit: ItemLimitType::NONE,
             })
             .id();
         (world, monster)

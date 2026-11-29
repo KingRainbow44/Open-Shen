@@ -12,7 +12,7 @@ use open_shen_resources::{
     NewActivityActionType, NewActivityType, WinterCampBattleRow, WinterCampExploreRow,
     WinterCampTables,
 };
-use open_shen_types::{DropId, GroupId};
+use open_shen_types::{DropId, GroupId, ItemLimitType};
 use tracing::{debug, warn};
 
 use crate::dungeon_context::opening_of_type;
@@ -230,7 +230,10 @@ fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
         }
     };
 
-    let reason = ActionReason::new(ActionReasonType::SNOW_DRIFTS);
+    let reason = ActionReason::limited(
+        ActionReasonType::SNOW_DRIFTS,
+        ItemLimitType::WINTER_CAMP_DROP,
+    );
     item::grant_with_stack_limit(world, player, &items, reason);
 }
 

@@ -7,11 +7,11 @@ use open_shen_proto::game::{
     ActionReasonType, ReliquaryDecomposeReq, ReliquaryDecomposeRsp, Retcode,
 };
 use open_shen_resources::{ReliquaryDecomposeRow, ResourcePack, drop};
-use open_shen_types::{Guid, ItemCount};
+use open_shen_types::{Guid, ItemCount, ItemLimitType};
 use tracing::debug;
 
 use super::pay::owned_equipment;
-use super::{Reliquary, check_equipment_cost, grant, pay};
+use super::{ActionReason, Reliquary, check_equipment_cost, grant, pay};
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::{is_open, level};
 
@@ -67,7 +67,8 @@ fn decompose(
 
     let made = roll_made(world, &data, player, recipe, req.target_count, guids.len())?;
     pay(world, paid);
-    let report = grant(world, player, &made, REASON.into());
+    let reason = ActionReason::limited(REASON, ItemLimitType::RELIQUARY_DECOMPOSE);
+    let report = grant(world, player, &made, reason);
 
     let mut made_guids: Vec<u64> = report
         .obtained

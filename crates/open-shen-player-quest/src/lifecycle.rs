@@ -12,7 +12,7 @@ use open_shen_resources::{
     LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestTables,
     SubQuestRow,
 };
-use open_shen_types::{MainQuestId, QuestId};
+use open_shen_types::{ItemLimitType, MainQuestId, QuestId};
 use tracing::{debug, warn};
 
 use crate::chapter;
@@ -444,7 +444,7 @@ fn grant_gain_items(world: &mut World, player: Entity, row: &SubQuestRow) {
         return;
     }
 
-    let reason = ActionReason::new(ActionReasonType::QUEST_ITEM);
+    let reason = ActionReason::limited(ActionReasonType::QUEST_ITEM, ItemLimitType::QUEST_ADD_ITEM);
     item::grant_with_stack_limit(world, player, &row.gain_items, reason);
 }
 

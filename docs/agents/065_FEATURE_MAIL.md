@@ -402,7 +402,7 @@ Unit tests:
   `a_send_mail_op_waits_for_multi_before_the_cursor_moves`,
   `multi_down_leaves_the_op_queued_and_the_retry_inserts_it_once`,
   `a_full_mailbox_parks_the_op_with_its_retcode`,
-  `an_overflow_mail_keeps_the_item_limit_type_of_its_grant`,
+  `an_overflow_mail_keeps_the_item_limit_type_and_reason_of_its_grant`,
   `a_cached_mail_keeps_the_item_limit_type_multi_stored`,
   `a_claim_over_two_limit_types_applies_both_grants_before_the_reply`,
   `a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted`.
@@ -593,3 +593,18 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   were seen failing first; the game's executor test and multi's two were written with the fix
   and not seen failing, and the game's mixed claim test pins behaviour that already held. No
   in-game check added; FEA-72's stay unticked and unrun.
+- [11-29-2026] (00:06:35) `feat/player-item-limit-type-sources`: an overflow mail carries its grant's
+  reason in `MailBody.reason_type` (official `addMailById` keeps it), and multi grants a claim
+  under it (036). The claim's bag check still runs under `MAIL_ATTACHMENT`, as official checks
+  it; only the grant takes the mail's reason. `an_overflow_mail_keeps_the_item_limit_type_and_reason_of_its_grant` was
+  extended with the change, not seen failing first.
+- [11-29-2026] (01:39:59) `feat/player-item-limit-type-sources` fixes: every item mail the server
+  sends now carries its sender's reason and item limit type on `OutgoingMail` (official
+  `addMailById`): overflow mails their grant's, the activity cond mail `ACTIVITY_COND` with
+  `ACTIVITY_CONDITION_MAIL_REWARD`, the battle pass notify mail `BATTLE_PASS_NOTIFY` with
+  `BATTLE_PASS_NOTIFY_MAIL_REWARD`, the rename audit fail and IP reset mails their rename reason
+  with `AVATAR_RENAME`, the other rename resets `AVATAR_RENAME_RESET` alone. First-login and admin
+  mails carry none, as official's MUIP mails, so they claim as `MAIL_ATTACHMENT`. Multi reads a
+  body's reason as `GrantReason`, none or one past `i32` as `MAIL_ATTACHMENT` (logged). The cond,
+  notify, rename and multi tests were seen failing first; no mail is left sending reason 0 that
+  official sends with one.

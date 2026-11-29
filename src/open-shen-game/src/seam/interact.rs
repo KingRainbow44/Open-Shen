@@ -21,7 +21,9 @@ use open_shen_proto::game::{
     ResinCostType, Retcode, SceneEntityInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ResourcePack, drop, reward};
-use open_shen_types::{DropId, DungeonId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
+use open_shen_types::{
+    DropId, DungeonId, EntityId, ItemCount, ItemId, ItemLimitType, RewardId, Uid, Vec3,
+};
 use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
@@ -31,7 +33,8 @@ use open_shen_world_gadget::interact::{
 };
 use open_shen_world_gadget::reward::{self as general_reward, ClaimCost, GeneralRewardPlan};
 use open_shen_world_gadget::trifle::{
-    self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
+    self, DropConfig, DropOrigin, Landed, Landing, Trifle, bag_items, drop_origin, landing,
+    split_drops,
 };
 use open_shen_world_gadget::{Interactable, blossom_chest};
 use open_shen_world_group::group::FromGroup;
@@ -44,6 +47,7 @@ use tracing::{debug, warn};
 
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 const STATUE_REASON: ActionReasonType = ActionReasonType::DUNGEON_STATUE_DROP;
+const STATUE_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 const BLOSSOM_REASON: ActionReasonType = ActionReasonType::OPEN_BLOSSOM_CHEST;
 const GENERAL_REWARD_REASON: ActionReasonType = ActionReasonType::TAKE_GENERAL_REWARD;
 const BOSS_CHEST_REASON: ActionReasonType = ActionReasonType::OPEN_WORLD_BOSS_CHEST;
@@ -298,13 +302,13 @@ fn take_boss_chest(
     let roll = InteractReward::Drop {
         drop,
         count,
-        owner_items: ItemLimit::Chest,
+        owner_items: ItemLimit::Chest(claim.item_limit),
     };
     let items = reward_items(world, player, &roll)?;
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReason::new(BOSS_CHEST_REASON);
+    let reason = ActionReason::limited(BOSS_CHEST_REASON, roll.item_limit());
     check_loose(world, player, &items, reason)?;
 
     match claim.dungeon {
@@ -573,13 +577,13 @@ fn claim_statue(
     let roll = InteractReward::Drop {
         drop: plan.drop,
         count: rolls.count,
-        owner_items: ItemLimit::Chest,
+        owner_items: ItemLimit::None,
     };
     let items = reward_items(world, player, &roll)?;
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReason::new(STATUE_REASON);
+    let reason = ActionReason::limited(STATUE_REASON, STATUE_ITEM_LIMIT);
     check_loose(world, player, &items, reason)?;
 
     pay_claim(world, player, payment);
@@ -763,6 +767,10 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if plan.kind == InteractKind::OpenChest
         && let Some(origin) = drop_origin(world, plan.gadget, plan.uid, reason_type)
     {
+        let origin = DropOrigin {
+            item_limit: reason.item_limit,
+            ..origin
+        };
         trifle::spawn_world_drops(world, &origin, &drops);
     }
     interact::apply(world, plan);
@@ -1315,7 +1323,7 @@ mod tests {
         InteractReward::Drop {
             drop: LEVEL_30_CHEST,
             count,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::None,
         }
     }
 
@@ -1342,7 +1350,7 @@ mod tests {
         let missing = InteractReward::Drop {
             drop: DropId(404),
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::None,
         };
         assert_eq!(
             reward_items(&mut world, player, &missing),
@@ -1354,7 +1362,7 @@ mod tests {
         InteractReward::Drop {
             drop,
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::None,
         }
     }
 
@@ -1475,6 +1483,7 @@ mod tests {
             level: 1,
             kind: ChestKind::Common,
             auto_pick,
+            item_limit: ItemLimitType::NONE,
         };
         world.spawn(chest).id()
     }
@@ -2206,6 +2215,7 @@ mod tests {
             take_num,
             drop: Some((LEVEL_30_CHEST, 1)),
             dungeon: None,
+            item_limit: ItemLimitType::NONE,
         }
     }
 

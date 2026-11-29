@@ -23,7 +23,7 @@ use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
     MultiTable, ProductPlayType, RewardPlanOption, ShopTables, reward,
 };
-use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
+use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
 
 use super::points::add_points;
 use super::purchase;
@@ -381,7 +381,8 @@ pub(crate) fn on_take_reward(
             Track::Free => ActionReasonType::BATTLE_PASS_LEVEL_REWARD,
             Track::Paid => ActionReasonType::BATTLE_PASS_PAID_REWARD,
         };
-        item::grant(world, player, &items, ActionReason::new(reason));
+        let reason = ActionReason::limited(reason, ItemLimitType::BATTLE_PASS_LEVEL_REWARD);
+        item::grant(world, player, &items, reason);
         if let Some(mut pass) = world.get_mut::<BattlePass>(player) {
             pass.taken.insert(tag);
         }
@@ -442,7 +443,10 @@ fn check_reward(
     }
 
     let items = reward::items(&data, tag.reward_id).map_err(|_| Retcode::FAIL)?;
-    let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::BATTLE_PASS_LEVEL_REWARD,
+        ItemLimitType::BATTLE_PASS_LEVEL_REWARD,
+    );
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     Ok((tag, items))
 }

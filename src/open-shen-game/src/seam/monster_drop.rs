@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::{ResourcePack, drop};
-use open_shen_types::{DropId, ItemCount, Uid};
+use open_shen_types::{DropId, ItemCount, ItemLimitType, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
@@ -20,16 +20,20 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
-/// The script drop, then the excel kill drop, each for its own owners.
+/// The script drop, then the excel kill drop, each for its own owners and under its own limit.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let data = world.resource::<GameData>().0.clone();
     let script = script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level);
     let kill = died.kill_drop.map(|drop| (drop, 1));
     let rolls = [
-        (script, &died.script_drop_owners),
-        (kill, &died.kill_drop_owners),
+        (script, &died.script_drop_owners, died.drop_limit),
+        (
+            kill,
+            &died.kill_drop_owners,
+            ItemLimitType::MONSTER_EXCEL_DROP,
+        ),
     ];
-    for (roll, owners) in rolls {
+    for (roll, owners, item_limit) in rolls {
         let Some((drop, count)) = roll else {
             continue;
         };
@@ -42,6 +46,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
                 born: GadgetBornType::MONSTER_DIE,
                 owner: *owner,
                 reason: ActionReasonType::MONSTER_DIE,
+                item_limit,
                 room: died.room,
             };
             let level = player_level(world, *owner);
@@ -100,6 +105,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
             born: GadgetBornType::GADGET,
             owner: *owner,
             reason: ActionReasonType::GADGET_DIE,
+            item_limit: ItemLimitType::NONE,
             room: died.room,
         };
         let level = player_level(world, *owner);
@@ -139,7 +145,7 @@ pub(super) fn drop_for(
 
     let max_split_count = world.resource::<DropConfig>().max_split_count;
     let drops = split_drops(&data, &items, max_split_count);
-    let reason = ActionReason::new(origin.reason);
+    let reason = ActionReason::limited(origin.reason, origin.item_limit);
     if check_loose(world, player, &bag_checked(&data, &drops), reason).is_err() {
         return Vec::new();
     }
@@ -155,15 +161,17 @@ pub(super) fn drop_for(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
-    use open_shen_player_core::item::{BagLimits, count};
+    use open_shen_player_core::basic::daily::DailyRules;
+    use open_shen_player_core::item::{BagLimits, ItemLimitRecords, count};
     use open_shen_resources::{
-        ChestDropRow, ChestDrops, CountRange, DropEntry, DropRow, DropTables, ItemTables,
-        MaterialRow, Table, WeaponTables,
+        ChestDropRow, ChestDrops, CountRange, DropEntry, DropRow, DropTables, ItemLimitKey,
+        ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, OutputLimit, Table, WeaponTables,
     };
     use open_shen_types::{
-        ConfigId, EntityCategory, EntityId, GroupId, ItemId, ItemType, MonsterId, Vec3,
+        ConfigId, EntityCategory, EntityId, GroupId, ItemId, ItemType, MonsterId, UnixMillis, Vec3,
     };
     use open_shen_world_gadget::MonsterKind;
 
@@ -245,6 +253,10 @@ mod tests {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", materials).unwrap(),
+            item_limits: ItemLimits(HashMap::from([
+                (ItemLimitType::SMALL_MONSTER_DIE, capping(SCRIPT_ITEM)),
+                (ItemLimitType::MONSTER_EXCEL_DROP, capping(KILL_ITEM)),
+            ])),
             ..ItemTables::default()
         });
         pack.set_weapon(WeaponTables::default());
@@ -255,12 +267,29 @@ mod tests {
         pack
     }
 
-    #[test]
-    fn a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop() {
+    fn capping(item: ItemId) -> OutputLimit {
+        OutputLimit {
+            refresh: ItemLimitRefresh::Persistent,
+            caps: HashMap::from([(material_key(item), 100)]),
+            forbiddable: HashSet::new(),
+        }
+    }
+
+    fn material_key(item: ItemId) -> ItemLimitKey {
+        ItemLimitKey {
+            item_type: ItemType::Material,
+            index: item.0,
+        }
+    }
+
+    /// A world with both players, and a kill whose kill drop bans the guest.
+    fn killed() -> (World, Entity, Entity, MonsterDied) {
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(bag_drop_pack())));
         world.insert_resource(WorldRng::from_seed(7));
         world.insert_resource(BagLimits::default());
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DailyRules>();
         world.init_resource::<DropConfig>();
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
@@ -283,10 +312,18 @@ mod tests {
             kind: MonsterKind::Ordinary,
             drop: Some(SCRIPT_DROP),
             drop_tag: None,
+            drop_limit: ItemLimitType::SMALL_MONSTER_DIE,
             level: 1,
             kill_drop: Some(KILL_DROP),
             kill_score: 0,
         };
+
+        (world, owner, guest, died)
+    }
+
+    #[test]
+    fn a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop() {
+        let (mut world, owner, guest, died) = killed();
 
         on_monster_died(&mut world, &died);
 
@@ -297,5 +334,24 @@ mod tests {
             )
         };
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
+    }
+
+    #[test]
+    fn the_script_drop_counts_under_the_monsters_limit_and_the_kill_drop_under_the_excels() {
+        let (mut world, owner, _, died) = killed();
+
+        on_monster_died(&mut world, &died);
+
+        let records = world.get::<ItemLimitRecords>(owner).unwrap();
+        let counted = |limit, item| records.0[&limit].counts.get(&material_key(item)).copied();
+        assert_eq!(
+            counted(ItemLimitType::SMALL_MONSTER_DIE, SCRIPT_ITEM),
+            Some(1)
+        );
+        assert_eq!(
+            counted(ItemLimitType::MONSTER_EXCEL_DROP, KILL_ITEM),
+            Some(1)
+        );
+        assert_eq!(counted(ItemLimitType::SMALL_MONSTER_DIE, KILL_ITEM), None);
     }
 }

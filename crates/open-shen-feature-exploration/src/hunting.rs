@@ -6,6 +6,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::ActionReason;
 use open_shen_proto::game::{
     ActionReasonType, GetCityHuntingOfferReq, GetCityHuntingOfferRsp, GetHuntingOfferRewardReq,
     GetHuntingOfferRewardRsp, HuntingFailNotify, HuntingGiveUpReq, HuntingGiveUpRsp,
@@ -18,7 +19,7 @@ use open_shen_resources::{
     HuntingFinishType, HuntingPointType, HuntingPosType, HuntingRefreshCond,
     HuntingRefreshCondType, ReputationEntrance, ResourcePack,
 };
-use open_shen_types::{ConfigId, GroupId, MonsterId, Retcode, UnixMillis, Vec3};
+use open_shen_types::{ConfigId, GroupId, ItemLimitType, MonsterId, Retcode, UnixMillis, Vec3};
 
 use crate::blossom::revise_level;
 use crate::events::{
@@ -1401,7 +1402,10 @@ fn take_reward(
         world.entity_mut(player).insert(record);
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReasonType::HUNTING_OFFER_REWARD;
+    let reason = ActionReason::limited(
+        ActionReasonType::HUNTING_OFFER_REWARD,
+        ItemLimitType::HUNTING_REWARD,
+    );
     let plan = if refresh.finish_reward_id.0 == 0 {
         None
     } else {

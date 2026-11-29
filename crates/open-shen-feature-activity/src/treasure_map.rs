@@ -20,7 +20,7 @@ use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, TreasureMapBonusRegionRow,
     TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TypeName, WatcherTriggerType,
 };
-use open_shen_types::{DropId, GadgetId, GroupId, Retcode, UnixMillis, Vec3};
+use open_shen_types::{DropId, GadgetId, GroupId, ItemLimitType, Retcode, UnixMillis, Vec3};
 use tracing::{debug, warn};
 
 use crate::calendar::ActivityCalendar;
@@ -956,7 +956,10 @@ fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
     };
     match rolled {
         Ok(items) => {
-            let reason = ActionReason::new(ActionReasonType::TREASURE_MAP_BONUS_LEVEL_REWARD);
+            let reason = ActionReason::limited(
+                ActionReasonType::TREASURE_MAP_BONUS_LEVEL_REWARD,
+                ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD,
+            );
             item::grant(world, player, &items, reason);
         }
         Err(error) => warn!("treasure bonus reward {drop_id} not rolled: {error}"),

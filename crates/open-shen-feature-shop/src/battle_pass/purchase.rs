@@ -4,12 +4,17 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, check_grant};
 use open_shen_proto::game::{ActionReasonType, BattlePassBuySuccNotify, ItemParam};
 use open_shen_resources::{BattlePassScheduleRow, ProductPlayType, reward};
-use open_shen_types::{ItemCount, Retcode};
+use open_shen_types::{ItemCount, ItemLimitType, Retcode};
 
 use super::Track;
 use super::handlers::{current, save, send_cur_schedule, unlock_paid};
 use super::points::add_points;
 use crate::send_to;
+
+const PAID_REWARD: ActionReason = ActionReason::limited(
+    ActionReasonType::BATTLE_PASS_PAID_REWARD,
+    ItemLimitType::BATTLE_PASS_PAID_REWARD,
+);
 
 /// Official `checkCanBuyBattlePass`, less the purchase close lead that 7.2's consts lack.
 pub(crate) fn check_purchase(
@@ -96,8 +101,7 @@ fn take_extra(
     };
     send_to(world, player, notify);
 
-    let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_PAID_REWARD);
-    item::grant(world, player, &items, reason);
+    item::grant(world, player, &items, PAID_REWARD);
     save(world, player);
 
     Ok(())
@@ -111,8 +115,7 @@ fn extra_reward(
 ) -> Result<Vec<ItemCount>, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let items = reward::items(&data, schedule.extra_paid_reward_id).map_err(|_| Retcode::FAIL)?;
-    let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_PAID_REWARD);
-    check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    check_grant(world, player, &items, PAID_REWARD).map_err(|code| Retcode(code.0))?;
 
     Ok(items)
 }

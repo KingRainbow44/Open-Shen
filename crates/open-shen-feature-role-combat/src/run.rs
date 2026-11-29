@@ -73,6 +73,8 @@ pub(crate) struct Run {
     pub(crate) act: u32,
     /// The last act team 24372 had accepted; fielded when the act is entered.
     pub(crate) team: Vec<AvatarId>,
+    /// The level the cast pick rolled for each act, act 1 first; 0 where nothing was rolled.
+    pub(crate) levels: Vec<u32>,
     pub(crate) fight: Fight,
 }
 
@@ -91,8 +93,15 @@ impl Run {
             coin: 0,
             act: FIRST_ACT,
             team: Vec::new(),
+            levels: Vec::new(),
             fight: Fight::Idle,
         }
+    }
+
+    /// `None` for an act the cast pick rolled nothing for.
+    pub(crate) fn rolled_level(&self, act_index: u32) -> Option<u32> {
+        let index = usize::try_from(act_index.checked_sub(1)?).ok()?;
+        self.levels.get(index).copied().filter(|level| *level != 0)
     }
 
     /// Ends the fight on a win or a quit and returns the act won; a loss keeps it for a retry.
@@ -194,6 +203,17 @@ mod tests {
         assert_eq!(run.cast, cast);
         assert_eq!(run.coin, 0);
         assert_eq!((run.act, run.team.len(), run.fight), (1, 0, Fight::Idle));
+        assert!(run.levels.is_empty());
+    }
+
+    #[test]
+    fn an_act_s_rolled_level_is_found_by_its_index_and_a_zero_is_none() {
+        let mut run = run_with_coin(0);
+        run.levels = vec![911, 0];
+
+        let rolled = [0, 1, 2, 3].map(|act_index| run.rolled_level(act_index));
+
+        assert_eq!(rolled, [None, Some(911), None, None]);
     }
 
     const ACT_DUNGEON: DungeonId = DungeonId(149);

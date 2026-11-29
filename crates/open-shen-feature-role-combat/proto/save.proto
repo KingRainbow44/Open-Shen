@@ -16,6 +16,8 @@ message RunBin {
   // The current act, 1-based; 0 in a save from before acts moved on reads as 1.
   uint32 act = 6;
   repeated uint32 team = 7;
+  // The level rolled for each act, act 1 first; 0 where none was rolled.
+  repeated uint32 levels = 8;
 }
 
 message CastBin {
