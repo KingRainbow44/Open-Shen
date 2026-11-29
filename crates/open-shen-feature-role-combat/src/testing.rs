@@ -36,11 +36,15 @@ pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
 pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
 pub(crate) const ROLLED_LEVEL: u32 = 911;
 
-/// Act 1's reaction targets, keyed like its two entries: Swirl, then Swirl or Overloaded.
+/// Act 1's targets: `TIME`, Swirl, then Swirl or Overloaded; Swirl alone has no act entry.
+pub(crate) const TIME_TARGET: u32 = 3;
 pub(crate) const SWIRL_TARGET: u32 = 1;
 pub(crate) const SWIRL_COUNT: u32 = 2;
 pub(crate) const SWIRL_OR_OVERLOADED_TARGET: u32 = 2;
 pub(crate) const SWIRL_OR_OVERLOADED_COUNT: u32 = 3;
+pub(crate) const SWIRL_OR_OVERLOADED_COIN: u32 = 30;
+/// Every target row's own coin.
+pub(crate) const TARGET_ROW_COIN: u32 = 20;
 
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -75,7 +79,10 @@ fn role_combat_tables() -> RoleCombatTables {
         level_id: 901,
         scene_id: SceneId(48_001),
         dungeon_id: Some(ACT_DUNGEON),
-        entries: vec![entry(1, ACT_COIN - 30), entry(2, 30)],
+        entries: vec![
+            entry(TIME_TARGET, ACT_COIN - SWIRL_OR_OVERLOADED_COIN),
+            entry(SWIRL_OR_OVERLOADED_TARGET, SWIRL_OR_OVERLOADED_COIN),
+        ],
         ..RoleCombatActRow::default()
     };
     let second = RoleCombatActRow {
@@ -96,11 +103,11 @@ fn role_combat_tables() -> RoleCombatTables {
     }
 }
 
-/// Level 901, act 1's, with a `TIME` target 3 beside the two reaction targets.
+/// Level 901, act 1's, with `TIME_TARGET` beside the two reaction targets.
 fn first_level() -> RoleCombatLevelRow {
     RoleCombatLevelRow {
         id: 901,
-        first_target_ids: vec![3],
+        first_target_ids: vec![TIME_TARGET],
         second_target_ids: vec![SWIRL_TARGET],
         third_target_ids: vec![SWIRL_OR_OVERLOADED_TARGET],
     }
@@ -111,10 +118,11 @@ fn reaction_targets() -> Vec<RoleCombatExtraLevelTargetRow> {
         id,
         kind: kind.to_owned(),
         params: params.to_vec(),
+        coin: TARGET_ROW_COIN,
     };
     let reaction = "TRIGGER_ELEMENT_REACTION";
     vec![
-        target(3, "TIME", ["45".to_owned(), String::new()]),
+        target(TIME_TARGET, "TIME", ["45".to_owned(), String::new()]),
         target(
             SWIRL_TARGET,
             reaction,

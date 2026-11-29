@@ -1478,6 +1478,7 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     let target = role_combat.targets.get(50).unwrap();
     assert_eq!(target.kind, "TRIGGER_ELEMENT_REACTION");
     assert_eq!(target.params, ["{1,3,10}", "20", "", ""]);
+    assert_eq!(target.coin, 20);
 }
 
 #[test]

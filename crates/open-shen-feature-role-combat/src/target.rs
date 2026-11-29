@@ -47,12 +47,13 @@ impl ReactionKind {
     }
 }
 
-/// A `TRIGGER_ELEMENT_REACTION` row: any of `kinds`, `count` times.
+/// A `TRIGGER_ELEMENT_REACTION` row: any of `kinds`, `count` times, showing its row's `coin`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ReactionTarget {
     pub(crate) id: u32,
     pub(crate) kinds: Vec<ReactionKind>,
     pub(crate) count: u32,
+    pub(crate) coin: u32,
 }
 
 /// `None` for another type, or params other than `["{1,3}", "20", ...]` with a count above 0.
@@ -75,6 +76,7 @@ pub(crate) fn reaction_target(row: &RoleCombatExtraLevelTargetRow) -> Option<Rea
         id: row.id,
         kinds,
         count,
+        coin: row.coin,
     })
 }
 
@@ -121,25 +123,25 @@ pub(crate) fn act_targets(
     progress
 }
 
-/// 677's entries: each target with the coin of the act row's entry keyed by its id.
+/// 677's entries: each target with the coin of the act entry keyed by its id, else its row's.
 pub(crate) fn settled_targets(
     progress: &[TargetProgress],
     act: Option<&RoleCombatActRow>,
 ) -> Vec<RoleCombatLevelTarget> {
-    let coin_of = |id| {
-        act.and_then(|act| act.entries.iter().find(|entry| entry.key == id))
-            .map_or(0, |entry| entry.coin)
-    };
-
     progress
         .iter()
         .map(|progress| RoleCombatLevelTarget {
             target_id: progress.target.id,
-            coin: coin_of(progress.target.id),
+            coin: entry_coin(act, progress.target.id).unwrap_or(progress.target.coin),
             is_finish: progress.is_finished(),
             ..RoleCombatLevelTarget::default()
         })
         .collect()
+}
+
+fn entry_coin(act: Option<&RoleCombatActRow>, id: u32) -> Option<u32> {
+    let entry = act?.entries.iter().find(|entry| entry.key == id)?;
+    Some(entry.coin)
 }
 
 /// For the game's seam: one reaction by the player's team; nothing while no fight is under way.
@@ -170,11 +172,14 @@ mod tests {
     use crate::settle::{ActOutcome, on_act_settled};
     use crate::testing::*;
 
+    const ROW_COIN: u32 = 20;
+
     fn row(id: u32, kind: &str, params: &[&str]) -> RoleCombatExtraLevelTargetRow {
         RoleCombatExtraLevelTargetRow {
             id,
             kind: kind.to_owned(),
             params: params.iter().map(|param| (*param).to_owned()).collect(),
+            coin: ROW_COIN,
         }
     }
 
@@ -183,11 +188,12 @@ mod tests {
             id,
             kinds: kinds.to_vec(),
             count,
+            coin: ROW_COIN,
         }
     }
 
     #[test]
-    fn a_reaction_target_reads_its_braced_kinds_and_its_count() {
+    fn a_reaction_target_reads_its_braced_kinds_its_count_and_its_row_s_coin() {
         let target = row(50, REACTION_TARGET, &["{1,3,10}", "20", "", ""]);
 
         let read = reaction_target(&target);
@@ -267,13 +273,13 @@ mod tests {
     }
 
     #[test]
-    fn a_settled_target_is_finished_at_its_count_and_shows_its_entry_s_coin() {
+    fn a_settled_target_is_finished_at_its_count_and_shows_its_entry_s_coin_over_its_row_s() {
         let progress = |id, count, reached| TargetProgress {
             target: reaction(id, &[ReactionKind::Swirl], count),
             reached,
         };
         let act = RoleCombatActRow {
-            entries: vec![RoleCombatActEntry { key: 13, coin: 20 }],
+            entries: vec![RoleCombatActEntry { key: 13, coin: 30 }],
             ..RoleCombatActRow::default()
         };
 
@@ -283,7 +289,7 @@ mod tests {
             .iter()
             .map(|target| (target.target_id, target.coin, target.is_finish))
             .collect();
-        assert_eq!(shown, [(13, 20, true), (50, 0, false)]);
+        assert_eq!(shown, [(13, 30, true), (50, ROW_COIN, false)]);
     }
 
     /// A run of Furina, standing in act 1 as 29804 leaves it.

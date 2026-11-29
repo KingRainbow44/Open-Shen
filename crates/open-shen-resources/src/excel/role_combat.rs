@@ -87,6 +87,9 @@ pub struct RoleCombatExtraLevelTargetRow {
     pub kind: String,
     #[serde(rename = "descParamList")]
     pub params: Vec<String>,
+    /// The coin shown beside the target; absent on the rows that show a text instead.
+    #[serde(rename = "IIMMOBMABBK")]
+    pub coin: u32,
 }
 
 impl Row for RoleCombatExtraLevelTargetRow {

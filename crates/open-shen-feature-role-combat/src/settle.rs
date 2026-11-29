@@ -135,8 +135,8 @@ mod tests {
             coin_num: ACT_COIN,
             use_time: 95,
             target_list: vec![
-                target(SWIRL_TARGET, ACT_COIN - 30),
-                target(SWIRL_OR_OVERLOADED_TARGET, 30),
+                target(SWIRL_TARGET, TARGET_ROW_COIN),
+                target(SWIRL_OR_OVERLOADED_TARGET, SWIRL_OR_OVERLOADED_COIN),
             ],
             ..RoleCombatSettleInfo::default()
         };

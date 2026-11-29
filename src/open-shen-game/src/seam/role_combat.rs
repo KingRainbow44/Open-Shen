@@ -354,8 +354,9 @@ mod tests {
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
-    /// A Swirl target of count 2, keyed like the first act's entry.
+    /// A Swirl target of count 2 that the first act's one entry does not name.
     const SWIRL_TARGET: u32 = 1;
+    const SWIRL_ROW_COIN: u32 = 20;
 
     struct Fixture {
         registry: Arc<Registry>,
@@ -435,6 +436,7 @@ mod tests {
             id: SWIRL_TARGET,
             kind: "TRIGGER_ELEMENT_REACTION".to_owned(),
             params: vec!["{1}".to_owned(), "2".to_owned()],
+            coin: SWIRL_ROW_COIN,
         }
     }
 
@@ -776,10 +778,10 @@ mod tests {
 
     const ACT_COIN: i64 = 120;
 
-    /// The first act pays `ACT_COIN`.
+    /// The first act pays `ACT_COIN` on an entry keyed by no target of its level.
     fn both_acts() -> Vec<RoleCombatActRow> {
         let first = RoleCombatActRow {
-            entries: vec![RoleCombatActEntry { key: 1, coin: 120 }],
+            entries: vec![RoleCombatActEntry { key: 3, coin: 120 }],
             ..act(SCHEDULE, Some(ACT))
         };
         let second = RoleCombatActRow {
@@ -879,7 +881,7 @@ mod tests {
             (ReactionType::SWIRL_ICE, mine, true),
         ]);
 
-        assert_eq!(target, (SWIRL_TARGET, 120, true));
+        assert_eq!(target, (SWIRL_TARGET, SWIRL_ROW_COIN, true));
     }
 
     #[test]
@@ -894,7 +896,7 @@ mod tests {
             (ReactionType::SWIRL_FIRE, None, true),
         ]);
 
-        assert_eq!(target, (SWIRL_TARGET, 120, false));
+        assert_eq!(target, (SWIRL_TARGET, SWIRL_ROW_COIN, false));
     }
 
     #[test]
