@@ -364,8 +364,10 @@ and info hooks, and the moderation callout.
   and `dungeon.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's first
   `ChallengeStarted` on the scene, and a `DungeonSettled` holding `LeyLineFight` for its creator
   only: `fight_won` timed from that start (`clear_time`), else `fight_lost`; the artifact claim
-  (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, priced as the domain's
-  statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`), answered by 9785.
+  (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, or without a drop row
+  the domain statue's drop through `interact.rs`'s `reward_items` (`roll_statue_drop`), priced as
+  the domain's statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`),
+  answered by 9785.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).

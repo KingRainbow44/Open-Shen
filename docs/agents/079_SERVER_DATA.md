@@ -249,6 +249,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   domain list (5027) and the pick (083, `feat/feature-activity-ley-line-domain-pick`).
 - [11-29-2026] (03:55:38) A dated line under the Stygian Onslaught entry: the artifact claim
   (22026, 9785) and its drop rows (083, `feat/feature-activity-ley-line-domain-pick`).
+- [11-29-2026] (04:42:11) A dated line under the Stygian Onslaught entry: the claim's statue drop
+  fallback is not server data (083, `feat/feature-activity-ley-line-claim-fallback`).
 
 ## Entries
 
@@ -4078,6 +4080,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the replies and `weight` the replies that gave an item. The uint32 at 4 against the items gives
   whether one request pays several claims, and the refusals (14286 to 14288, 14290) give the
   claim's own rules.
+- `[11-29-2026]` 083 (`feat/feature-activity-ley-line-claim-fallback`, q337 assumed): without a
+  row the claim no longer refuses; it pays the picked domain's statue drop (`statueDrop`, a client
+  dungeon column), as that statue's claim does. The fallback is not server data; only the rows
+  above, which win when present, still are.
 
 ### Hide and seek reply command ids
 
