@@ -28,7 +28,7 @@ pub struct ActivityDropCounts {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ActivityBeginTimes(pub HashMap<TypeName<NewActivityType>, BTreeSet<UnixMillis>>);
 
-/// Official `checkAndRecordBeforeDrop`: false, counting nothing, when the rolls pass a row's cap.
+/// Official `checkAndRecordBeforeDrop`: false, counting nothing, past a row's cap; GM only counts.
 pub(super) fn check_and_record(
     world: &mut World,
     player: Entity,
@@ -36,9 +36,6 @@ pub(super) fn check_and_record(
     rolls: u32,
     limit: ItemLimitType,
 ) -> bool {
-    if limit == ItemLimitType::GM {
-        return true;
-    }
     let data = world.resource::<GameData>().0.clone();
     let Some(caps) = data.drops().drops.get(drop).map(|row| row.count_limits) else {
         return true;
@@ -73,11 +70,12 @@ pub(super) fn check_and_record(
 
     // Official doubles the daily and activity caps, never the history one.
     let twice = |cap: Option<u32>| cap.map(|cap| cap.saturating_mul(2));
-    let past = passes(&counts.daily, drop, rolls, twice(caps.everyday))
-        || passes(&counts.history, drop, rolls, caps.history)
-        || activity_counts
-            .as_deref()
-            .is_some_and(|held| passes(held, drop, rolls, twice(caps.activity)));
+    let past = limit != ItemLimitType::GM
+        && (passes(&counts.daily, drop, rolls, twice(caps.everyday))
+            || passes(&counts.history, drop, rolls, caps.history)
+            || activity_counts
+                .as_deref()
+                .is_some_and(|held| passes(held, drop, rolls, twice(caps.activity))));
     if past {
         debug!("drop {drop} refused: {rolls} more rolls pass its row's counts");
         return false;
@@ -218,17 +216,17 @@ mod tests {
     }
 
     #[test]
-    fn a_gm_roll_and_an_unlimited_row_are_neither_capped_nor_counted() {
+    fn a_gm_roll_skips_the_check_but_counts_and_an_unlimited_row_neither_checks_nor_counts() {
         let mut harness = harness();
-        let gm = ItemLimitType::GM;
+        let (gm, none) = (ItemLimitType::GM, ItemLimitType::NONE);
 
         assert_eq!(roll(&mut harness, HISTORY_DROP, 3, gm), Some(3));
-        assert_eq!(
-            roll(&mut harness, LOOT_CHEST_DROP, 5, ItemLimitType::NONE),
-            Some(10)
-        );
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 1, none), None);
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 5, none), Some(10));
 
-        assert_eq!(harness.world.get::<DropCounts>(harness.player), None);
+        let counts = harness.world.get::<DropCounts>(harness.player).unwrap();
+        assert_eq!(counts.history, [(HISTORY_DROP, 3)].into());
+        assert!(!counts.daily.contains_key(&LOOT_CHEST_DROP));
     }
 
     #[test]
