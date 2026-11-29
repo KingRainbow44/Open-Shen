@@ -220,4 +220,13 @@ mod tests {
 
         assert!(parsed.is_err());
     }
+
+    #[test]
+    fn an_unknown_source_label_is_refused_by_name() {
+        let parsed =
+            serde_json::from_str::<Vec<QuestAcceptRow>>(r#"[{"subId": 1, "source": "Recorded"}]"#);
+
+        let message = parsed.unwrap_err().to_string();
+        assert!(message.contains("unknown variant `Recorded`"), "{message}");
+    }
 }
