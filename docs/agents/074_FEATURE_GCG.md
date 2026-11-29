@@ -1252,22 +1252,25 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
 
 **PvE activity (GCG-103, business type `PVE_ACTIVITY`).** Data: `ActivityGCGPVEExcelConfigData`
 (45 challenges: `scheduleId`, `levelList` of three levels, each a `GCGGameExcelConfigData` id
-with `gameType` `PVE`, its `baseScore` and `GCG_PVE_TYPE_SIMPLE`/`NORMAL`/`HARD`, and two affix id
-lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` with a skill id as
+with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and 1092), its
+`baseScore` and `GCG_PVE_TYPE_SIMPLE`/`NORMAL`/`HARD`, and two affix id lists),
+`ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` with a skill id as
 `param`, `GCG_AFFIX_CHALLENGE` with a small number, each with a `score`),
 `ActivityGCGPVEGeneralExcelConfigData` (`beginDay` per schedule), `ActivityGCGPVEScoreConfigData`
 (medal thresholds), `ActivityGCGPVERewardConfigData` (watchers per challenge), and the
 `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds' level, score and reward tables. The client sends
 `GCGPVEStartGameReq` (7.2 330: `level_id`, `game_id`, `affix_list`) and reads the activity's
 `GCGPVEDetailInfo` (`level_data_list`: level, game, best score, affixes; `is_gcg_pve_mode_open`).
+`GCG_PVE_INFINITE` (5148) and `GCG_PVE_PUZZLE` (5152) are separate activities, not built.
 - Start (built, 11-28-2026; official 3.4 has no PvE activity, so the shape is its
   `startSingleGame` with this design's checks): the game seam's `seam/gcg_pve.rs` finds the
   opening `NEW_ACTIVITY_GCG_PVE` record (`opening_of_type`, `NewActivityType::GcgPve` at its 7.2
   client code 3705) and hands its schedule to `duel::start_pve`, which runs
   `pve::plan_start` over `GcgTables::pve_challenges` (`ActivityGCGPVEExcelConfigData`, optional):
   - no opening activity: `ACTIVITY_CLOSE`; `level_id` not a challenge of the opening schedule
-    (`scheduleId`), `game_id` not one of its `levelList` ids, or an affix that is neither 0 nor
-    in one of its two affix lists (`DBHGLFOFDIE`): `FAIL` (agent: no PvE retcode in base);
+    (`scheduleId`), `game_id` not one of its `levelList` ids, an `affix_list` not one entry per
+    affix list (`DBHGLFOFDIE`, two on every 7.2 row), or an entry neither 0 nor in its own
+    slot's list: `FAIL` (agent: no PvE retcode in base); the checks run in that order;
   - then as a level start: a duel still being created `GCG_ALREADY_IN_DUEL`, an unknown game
     `GCG_GAME_ID_INVALID`, the valid current deck (`GCG_CUR_DECK_INVALID`); an active duel is
     given up first.
@@ -1284,7 +1287,12 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
     `id` and the entry field its game id are read from offsets, not names; the in-game check
     settles them.
   - Not built: the affixes' effects (carried nowhere; the challenge affix's extra challenge and
-    the skill affix wait, see below), the PvE settle and score, and `GCGPVEDetailInfo`.
+    the skill affix wait, see below), the PvE settle and score, and `GCGPVEDetailInfo`. A PvE
+    duel settles with business type 14 and no settle detail (`apply_settle` builds one only for
+    the arena), so whether the 7.2 settle page copes without `pve_activity_settle` is an
+    in-game check (GCG-103).
+  - A 7.2 pack whose challenge rows lack `DBHGLFOFDIE` fails the load, as the arena value row's
+    scrambled keys do; a 3.4 pack has no PvE table and loads it empty.
 - The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
   (076 "PvE intentions", built).
 - Settle: on a win the score is the level's `baseScore` plus the chosen affixes' scores;
@@ -2485,3 +2493,8 @@ proves:
   - GCG-104: the reply pairing matters only for a refusal (all four handlers do nothing on
     success), so its blocker became partial; 6993's error dialog on a size mismatch is recorded.
     GCG-104 stays blocked on open question 5 and the draft rules.
+- [11-28-2026] (19:13:21) `fix/game-gcg-pve-start-review`, GCG-103 review fixes:
+  - The start binds affix `i` to affix list `i` and refuses an `affix_list` that is not one entry
+    per list (`StartError::AffixCount`); a challenge row without `DBHGLFOFDIE` fails the load.
+  - Tests pin the refusal order and that a PvE start queues no packet. The settle and score stay
+    unbuilt; a PvE duel settles with no detail, so GCG-103 gained an in-game settle page check.

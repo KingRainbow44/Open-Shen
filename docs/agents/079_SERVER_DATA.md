@@ -3853,8 +3853,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", PvE activity affixes).
 - **Missing:** the skills a `GCG_AFFIX_SKILL` affix of `ActivityGCGPVEAffixExcelConfigData` names
   in `param` (102001 to 102006 and 102008 to 102012). Their text reads "+1 HP" to "+30 HP"; which
-  side's characters gain it, and whether every character or only some, is in no 7.2 table. No PvE
-  activity duel is built, so nothing applies them today.
+  side's characters gain it, and whether every character or only some, is in no 7.2 table. The
+  PvE activity start is built but carries the chosen affixes nowhere, so nothing applies them.
 - **Why server-side:** no 7.2 excel row, `BinOutput/GCG` file or declared value set holds those
   skill ids; the client only shows the affix text and the resulting card HP.
 - **Packets:** `GCGPVEStartGameReq` (up, 330) with its `affix_list`, then `GCGAskDuelRsp` (down,
