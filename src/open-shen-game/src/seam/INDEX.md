@@ -37,7 +37,10 @@ and info hooks, and the moderation callout.
   dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
   check after the entry); each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
-  feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`.
+  feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
+  world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
+  callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
@@ -110,7 +113,7 @@ and info hooks, and the moderation callout.
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
-  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `role_combat.rs`'s act settle; no settle shows). With player-quest, a finished sub
+  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows). With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
