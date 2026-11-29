@@ -4353,7 +4353,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `drop_hints_follow_chests_and_pickups_not_gathering`
   - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
-  - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
+  - [x] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [x] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a script
     watching `ANY_GADGET_DIE` reacts.
