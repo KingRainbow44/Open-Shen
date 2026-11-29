@@ -595,8 +595,13 @@ pub struct GadgetCombat {
   creator's base layer as `PropSource::Base` at the creator's level (official unbuffed
   `getFightPropValueMap` and `is_use_owner_level` with `Creature::getLevel`: its `CreatureLevel`,
   else an avatar's level through `DamageHooks::avatar_level`), none when the creator is missing or has no
-  `FightProps`. Not built: the obfuscated `useCreatorPropertyPartly`, the creator's ability-layer
-  `MAX_HP` and max energy that official's copy keeps, a client gadget's creator (048 passes none)
+  `FightProps`. Under `[game.combat] recompute_damage` only (q336 assumed), the copy also takes
+  the creator's ability layer at creation as `PropSource::Creator`, which `refresh` sums into the
+  gadget's ability layer, so a recomputed hit counts the creator's buffs (the Pyro resonance's
+  `Actor_AttackRatio`) as the 7.2 client does; official 3.4 leaves them out, and with the switch
+  off so does the copy. Not built: the obfuscated `useCreatorPropertyPartly`, the creator's ability-layer
+  `MAX_HP` and max energy that official's copy keeps (with `recompute_damage` they come with the
+  rest of that layer), a client gadget's creator (048 passes none)
   and the Mechanicus attack and mastery dynamic values. A prop row whose curve has no row at
   `level` makes `gadget_combat` `None` (official `assignProp` fails); 048 refuses a script gadget
   then, as official `Gadget::init` (human, 2026-11-19), and any other spawn gets no props with a
@@ -841,12 +846,8 @@ proves:
 
 ## Open questions
 
-- A `useCreatorProperty` gadget copies its creator unbuffed, as official 3.4 `assignProp`, so a
-  recomputed hit of it leaves out the creator's ability-layer buffs (the Pyro resonance's +25%
-  ATK on Zhongli's attack gadget, L27-2) that the 7.2 client counts. Options: copy the creator's
-  ability layer too, matching the client but not official (recommended: `recompute_damage` is
-  only useful if honest hits agree with the client); read the creator's live props at hit time;
-  or keep official and let such hits differ.
+None. The creator-buff question (L27-2) is answered as q336 assumed: copy the creator's ability
+layer too, under `recompute_damage` only (11-29 entry).
 
 ## Progress
 
@@ -1090,3 +1091,17 @@ proves:
   leaves the resonance out as well, while the 7.2 client keeps it. Not built, open question
   below. Test seen failing on `todo!()` first: world-combat
   `a_creator_property_gadget_takes_an_avatar_creators_level`.
+- [11-29-2026] On `fix/world-combat-gadget-creator-buffs` (L27-2, CMB-152, q336 assumed): under
+  `[game.combat] recompute_damage`, a `useCreatorProperty` gadget's copy takes its creator's
+  ability layer too, as the new `PropSource::Creator`, which `refresh` puts in the gadget's own
+  ability layer (appear info keeps leaving it out, max HP and max energy aside) and which the
+  gadget's own modifiers, writing `PropSource::Ability`, never overwrite. Copied at creation,
+  not read at hit time: the fail's timeline has the resonance added (05:38:14) a minute before
+  the gadget spawned (05:39:26) and hit (05:39:26-27), so a creation copy holds it; creation is
+  also when official `assignProp` copies, and a hit-time read would need the creator still on
+  the scene and the gadget's attack re-derived from two entities' layers. A buff the creator
+  gains or loses while the gadget lives is not followed; nothing has shown the 7.2 client
+  following it either. With the switch off nothing changes. Test seen failing on `todo!()`
+  first: world-combat `a_recomputed_creator_property_gadget_hit_counts_its_creators_resonance`
+  (Lv6 Zhongli under `Actor_AttackRatio` 0.25, one 10.75% hit of `Zhongli_Attack05` on a Lv1
+  hilichurl recomputes to the client's 3.155224).

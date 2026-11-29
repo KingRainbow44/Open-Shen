@@ -9,10 +9,11 @@ use open_shen_resources::{
 use open_shen_types::FightProp;
 use tracing::warn;
 
-use super::FightProps;
 use super::init::CreatureLevel;
 use super::recalc::refresh;
+use super::{FightProps, PropTable};
 use crate::guard::{HpGuards, PileSlot};
+use crate::hit::CombatLimits;
 use crate::life::Life;
 use crate::recompute::creature_level;
 
@@ -111,13 +112,22 @@ pub fn init_gadget_props(
     let Some(combat) = gadget_combat(data.gadget(), row, level) else {
         return;
     };
-    let (base, level) = match creator.filter(|_| combat.from_creator) {
+    let creator = creator.filter(|_| combat.from_creator);
+    let (base, level) = match creator {
         Some(creator) => creator_bases(world, creator, level),
         None => (combat.base, level),
     };
     if base.is_empty() {
         return;
     }
+
+    let recompute = world
+        .get_resource::<CombatLimits>()
+        .is_some_and(|limits| limits.recompute_damage);
+    let buffs = match creator {
+        Some(creator) if recompute => creator_buffs(world, creator),
+        _ => Vec::new(),
+    };
 
     let mut guards = HpGuards::default();
     guards.lock_hp.set(PileSlot::Base, combat.lock_hp);
@@ -126,6 +136,9 @@ pub fn init_gadget_props(
     let mut entity = world.entity_mut(gadget);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, PropMap(base));
+    if !buffs.is_empty() {
+        PropSources::set(&mut sources, PropSource::Creator, PropMap(buffs));
+    }
     let mut fight = FightProps::default();
     refresh(&mut fight, &sources);
     let alive = fight.cur_hp() >= MIN_ALIVE_HP;
@@ -143,13 +156,22 @@ fn creator_bases(world: &World, creator: Entity, level: u32) -> (Vec<(FightProp,
         return (Vec::new(), level);
     };
 
-    let base = props
-        .base
+    (prop_list(&props.base), level)
+}
+
+/// The creator's ability layer, which the 7.2 client counts on the copy and official 3.4 drops.
+fn creator_buffs(world: &World, creator: Entity) -> Vec<(FightProp, f32)> {
+    world
+        .get::<FightProps>(creator)
+        .map(|props| prop_list(&props.ability))
+        .unwrap_or_default()
+}
+
+fn prop_list(table: &PropTable) -> Vec<(FightProp, f32)> {
+    table
         .iter()
         .filter_map(|(code, value)| Some((FightProp::from_code(code)?, value)))
-        .collect();
-
-    (base, level)
+        .collect()
 }
 
 #[cfg(test)]
@@ -162,12 +184,21 @@ mod tests {
     use super::*;
     use crate::props::Layer;
     use crate::props::testing::{sources, with_base};
-    use crate::recompute::DamageHooks;
+    use crate::recompute::{AttackConfig, DamageConsts, DamageHooks, Inputs, formula};
     use crate::testing::Scene;
 
     const LEAVES: GadgetId = GadgetId(70220001);
     const ORE: GadgetId = GadgetId(70520001);
     const PLAIN: GadgetId = GadgetId(70000001);
+
+    /// The 7.2 pack's `CONST_VALUE_DEFENSE_RESIST_RATIO` and `CONST_VALUE_CRITICAL_LIMIT`.
+    const PACK_CONSTS: DamageConsts = DamageConsts {
+        a1: 5.0,
+        b1: 500.0,
+        c: 99_999_999.0,
+        critical_min: 0.0,
+        critical_max: 1.0,
+    };
 
     fn row(id: GadgetId, json_name: &str) -> GadgetRow {
         GadgetRow {
@@ -427,6 +458,55 @@ mod tests {
             scene.world.get::<CreatureLevel>(gadget),
             Some(&CreatureLevel(6))
         );
+    }
+
+    #[test]
+    fn a_recomputed_creator_property_gadget_hit_counts_its_creators_resonance() {
+        let attack = GadgetCombatProperty {
+            use_creator_property: true,
+            ..GadgetCombatProperty::default()
+        };
+        let mut scene = scene(&[("Zhongli_Attack05", attack)]);
+        scene.world.resource_mut::<CombatLimits>().recompute_damage = true;
+        scene.world.resource_mut::<DamageHooks>().avatar_level = Some(|_, _| Some(6));
+        // Lv6 Zhongli (19.551 x 1.417) with a Lv1 polearm (23.245), under the Pyro resonance.
+        let base: &[(FightProp, f32)] = &[
+            (FightProp::BaseHp, 1300.0),
+            (FightProp::BaseAttack, 27.7038 + 23.245),
+            (FightProp::Critical, 0.05),
+            (FightProp::CriticalHurt, 0.5),
+        ];
+        let resonance: &[(FightProp, f32)] = &[(FightProp::AttackPercent, 0.25)];
+        let sources = sources(&[(PropSource::Base, base), (PropSource::Ability, resonance)]);
+        let mut props = FightProps::default();
+        refresh(&mut props, &sources);
+        let zhongli = scene.avatar(props);
+        let gadget = scene.world.spawn_empty().id();
+        let attack_row = row(GadgetId(41030001), "Zhongli_Attack05");
+
+        init_gadget_props(&mut scene.world, gadget, &attack_row, 1, Some(zhongli));
+
+        // One 10.75% hit of the gadget on a Lv1 hilichurl (505 defense, 10% resistance).
+        let config = AttackConfig {
+            damage_percentage: 0.1075,
+            ..AttackConfig::default()
+        };
+        let props = scene.world.get::<FightProps>(gadget).unwrap();
+        assert_eq!(props.get(FightProp::AttackPercent, Layer::Base), 0.0);
+        let inputs = Inputs {
+            attack: props.get(FightProp::CurAttack, Layer::WithAbility),
+            critical: props.get(FightProp::Critical, Layer::WithAbility),
+            critical_hurt: props.get(FightProp::CriticalHurt, Layer::WithAbility),
+            defense: 505.0,
+            defense_elem: 0.1,
+            attacker_level: scene.world.get::<CreatureLevel>(gadget).unwrap().0,
+            level_factor: 1.0,
+            attenuation: 1.0,
+            critical_rand: 9999,
+            ..Inputs::default()
+        };
+        let damage = formula(&config, &inputs, &PACK_CONSTS).damage;
+        assert!((damage - 3.155224).abs() < 1e-4, "{damage} != 3.155224");
     }
 
     #[test]

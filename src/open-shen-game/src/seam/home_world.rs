@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::blueprint::{self, CreateHome, FriendCopyOption, PreviewHome};
 use open_shen_feature_home::companion;
+use open_shen_feature_home::make::{self, MakeSlotsChanged};
 use open_shen_feature_home::snapshot::{self, LayoutChange};
 use open_shen_feature_home::unlock::{self, HomeModuleId, unlocks};
 use open_shen_feature_home::watchers;
@@ -15,14 +16,14 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeCreateBlueprintReq,
-    HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp, HomeFishFarmingInfo, HomeLimitedShop,
-    HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
-    HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq,
-    HomeSceneInitFinishReq, HomeSceneInitFinishRsp, HomeScenePointFishFarmingInfo,
-    HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, HomeUpdateFishFarmingInfoReq,
-    HomeUpdateFishFarmingInfoRsp, HomeUpdateScenePointFishFarmingInfoReq,
-    HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
+    ActionReasonType, FurnitureMakeHelpReq, HomeChangeModuleReq, HomeChangeModuleRsp,
+    HomeCreateBlueprintReq, HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp,
+    HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
+    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
+    HomePreviewBlueprintReq, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
+    HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
+    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
+    HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{AvatarId, ItemCount, ItemId, QuestId, SceneId, Uid};
@@ -56,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(level_unlocked_blocks);
     r.on_event(layout_saved);
     r.on_event(plant_gathered);
+    r.on_event(make_slots_changed);
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
@@ -67,6 +69,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_buy_goods);
     r.on_notify(on_create_blueprint);
     r.on_notify(on_preview_blueprint);
+    r.on_notify(on_make_help);
     r.on_player(PlayerPhase::Leaving, owner_leaving_home);
     r.on_event(companion_costume_changed);
 }
@@ -255,6 +258,23 @@ fn plant_gathered(world: &mut World, event: &HomePlantGathered) {
     watchers::plant_gathered(world, player, event.furniture_id, event.home_gather_id);
 }
 
+/// Official `onFurnitureMakeHelpReq`: the helper reads the owner's slots off this home's root.
+fn on_make_help(world: &mut World, ctx: &HandlerCtx, _: FurnitureMakeHelpReq) {
+    let root = home_root(world);
+    make::help_owner(world, ctx, root);
+}
+
+/// Official `syncHomeCompData`: the owner's slots copied onto its home for a visitor's help.
+fn make_slots_changed(world: &mut World, event: &MakeSlotsChanged) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    if event.owner != world.resource::<WorldOwner>().uid {
+        return;
+    }
+    make::store_copy(world, root, event.slots.clone());
+}
+
 /// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct LayoutSaved {
@@ -276,6 +296,12 @@ fn sync_owner_facts(world: &mut World, player: Entity) {
     basic::open_state::set(world, player, open_shen_feature_home::OPEN_STATE, 1);
     let facts = owner_facts(world, player);
     apply_owner_facts(world, &facts);
+
+    // A home saved before the copy existed gets it here; official copies only on a craft change.
+    let slots = make::making(world, player).slots;
+    if let Some(root) = home_root(world) {
+        make::store_copy(world, root, slots);
+    }
 }
 
 /// What the owner's player side tells its home, read where the owner stands.

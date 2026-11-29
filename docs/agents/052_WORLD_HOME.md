@@ -165,7 +165,7 @@ official `home_no_player_destroy_time`, never on the owner's logout); this crate
 | `HomeBasicComp` (level, exp, name, home time) | 052 | `HomeLevel`, `HomeClock`, `HomeOwnerCard` | `world-home/basic` |
 | `HomeSceneComp` (modules, scenes, arrangements) | 052 | `HomeModules` | `world-home/scene` |
 | `HomeOfflineMsgComp` | 036 offline msg, 033 applies | none | none |
-| `HomeFurnitureMakeComp` | 075 | none | 075's tag |
+| `HomeFurnitureMakeComp` | 075 | `HomeMakeCopy` (075's, on the root) | `feature-home/make-copy` |
 | `HomeLimitedShopComp` | 052 | `HomeLimitedShop` | `world-home/limited-shop` |
 | `HomePlantComp` | 052 | `HomeFields` | `world-home/plant` |
 | `HomeFishFarmingComp` | 052 | `HomeFish` | `world-home/fish` |

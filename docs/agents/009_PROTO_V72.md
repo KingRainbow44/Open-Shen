@@ -5901,6 +5901,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-28-2026] (23:34:27) `feat/feature-home-craft-help` (HOM-42, PRO-158): `FurnitureMakeHelpReq` is
+  7.2 2237, empty, from the 11-28 20:02 live trace (075): the visitor's Tubby speed up option
+  sends it about 0.1 s after the `NpcTalkReq` 6890112 reply, and its class's cmd id getter
+  (0x1490510B0) returns 2237. Base gets command 1902 (lock blessed), the 7.2 override maps it at
+  2237, and the golden test `v72_furniture_make_help_req_is_the_empty_class_at_2237` was seen
+  failing (`UnknownCmdId`) before the regeneration. Neither 5161 nor 7994 was ever mapped to it.
+  The 7.2 dump lists no class at 2237, so `name_translation.toml` gains no name. Protocol
+  `93522bf`. Generator `--check` clean, bun tests and prettier pass.
 - [11-28-2026] (23:44:40) `feat/feature-gcg-pve-activity-settle`, `GCGPVEActivitySettle`
   (GCG-103), static, 7.2 client: no protocol change, the three fields (3, 13, 9) were already
   mapped. The settle page's PvE layout (0x14B5EC7C0) settles what they mean: `level_id` is the
@@ -6021,3 +6029,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
   changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
   reaches the open list only through `MailChangeNotify` (065).
+- [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail` (GCG-103), static, 7.2 client:
+  the settle row callback (0x14B5EF5A0) bounds-checks the `GCGPVEDetailInfo` entry's
+  `affix_list`. Its scan for row i's affix stops at the list's count, so a row past the entry's
+  nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
+  with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
+  protocol change. Recorded in 074 "Activity duels from the 7.2 client".

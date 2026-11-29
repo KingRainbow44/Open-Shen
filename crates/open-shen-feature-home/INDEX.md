@@ -12,7 +12,8 @@ is 052's.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
-- `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save messages `HomeCompBin` and its parts, `HomeMakeCopyBin`; pinned by
+  `proto/schema.lock`.
 - `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement`, `CopyOption` and
   `SlotOrigin`, and the `FriendCopyOption`), the slot list from the slot table, create (called
   by the game's seam with `CreateHome`: the layout check this side can read, in a friend's realm
@@ -34,10 +35,14 @@ is 052's.
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
   (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` (with the taken
-  make ids) and slot unlock count, cancel, friend help, the finish timer, `on_clock_rewound`
-  (every craft moved back by a live rewind).
+  make ids) and slot unlock count, cancel, friend help (`apply_help`), the visitor's help
+  (`check_help`, `check_can_accelerate`, `speed_up`, `help_owner`, `SendFurnitureHelp`,
+  `help_sent` counting only a queued help), the home root's `HomeMakeCopy` fed by
+  `MakeSlotsChanged` through `store_copy`, the finish timer, `on_clock_rewound` (every
+  craft moved back by a live rewind).
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
-  the blueprint slots, the wood exchange counts).
+  the blueprint slots, the wood exchange counts, the helps given) and the home root's
+  `feature-home/make-copy` (`HomeMakeCopy`).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/resource.rs`: `Accrual`, `RealmResources`, `Terms`, `accrue`, `take_all`, `next_refresh`,
   the refresh timer, both take requests and `on_clock_rewound` (both stores moved back by a live
