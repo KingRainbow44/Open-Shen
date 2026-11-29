@@ -879,10 +879,10 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
 - [x] **ACC-165** Collecting a reward (`AvatarExpeditionGetRewardReq`) rolls the hours' drop once, frees the avatar and lists the items per avatar (the 7.2 `item_data_list` with its guid).
   - unit-tested: player-core `taking_the_reward_rolls_its_drop_and_frees_the_avatar`, `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`
-  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
+  - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
 - [x] **ACC-267** Claim-all takes every finished expedition in guid order in one answer, past a refused one.
   - unit-tested: player-core `claim_all_picks_every_waiting_avatar_in_guid_order`, `claim_all_takes_every_finished_expedition_in_one_answer`, `claim_all_takes_the_rest_past_a_refused_expedition`
-  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button; both avatars come back free and the reward screen lists both rewards.
+  - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button; both avatars come back free and the reward screen lists both rewards.
 - [x] **ACC-166** A passive that raises expedition output (`PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT`) adds its share of the reward as extra items.
   - unit-tested: player-core `the_extra_ratio_is_the_best_hit_for_the_city_and_the_hours`, `the_extra_share_takes_the_ratio_of_each_item`, `an_extra_output_passive_adds_its_share_of_the_reward`
   - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill 602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that passive's city and collect it; the reward screen shows the extra items (about a quarter of the drop) apart from the drop, and the bag gains both.
@@ -2414,15 +2414,15 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_fractional_damping_time_rounds_to_the_millisecond`,
     `a_type_two_templates_name_or_an_unknown_type_fails_the_read`,
     `a_template_without_a_climate_type_reads_as_normal`
-  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
+  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
   the debuffs drop.
-  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
+  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
     meter drains and the debuffs drop.
 - [x] **WLD-363** The meter rides in the player props (10035 to 10038) and resumes from its saved
   value after a relog.
-  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - [x] **WLD-84** Climate resistance (world-ability's resist sum) scales the meter's rise and fade,
@@ -2436,7 +2436,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_change_reads_the_resist_hook_as_another_source`,
     `with_the_meter_off_an_ability_change_does_nothing`
   - see also: CMB-114
-  - [ ] **In-game:** with `climate_meter = true`, eat a cold-resist dish, then walk into
+  - [x] **In-game:** with `climate_meter = true`, eat a cold-resist dish, then walk into
     Dragonspine's cold; the meter fills visibly slower than without it.
 - [x] **WLD-85** A full trans climate meter (`TransClimate`, `TsurumiMist`) moves the player to the
   area's nearest unlocked trans point and starts the meter again.
@@ -3810,7 +3810,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of group
     133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it turns
     (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it.
-  - [ ] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the unlit
+  - [x] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the unlit
     torch 360001 (`ImmortalFire`, not a monument) with a Hydro attack, then a Pyro one; Hydro does
     nothing, Pyro lights it (`GearStart`) and chest 360004 appears.
 - [x] **WLD-196** Elemental monuments light only on their own element (their `OnBeHurt` controller),
@@ -3841,7 +3841,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   - unit-tested: script-world-gadget `set_hp_takes_a_percent_of_max_hp_and_refuses_zero`,
     `hp_getters_read_the_percent_and_ceil_the_monster_values`,
     `lock_and_unlock_set_the_base_invincible_slot_of_an_own_group_monster`
-  - [ ] **In-game:** walk to group 133303431 (scene 3, near x -1400, y 182, z 3472); when its
+  - [x] **In-game:** walk to group 133303431 (scene 3, near x -1400, y 182, z 3472); when its
     monster 431003 appears, `ANY_MONSTER_LIVE_431004` calls `SetMonsterHp` at 51 %, so its HP bar
     shows just over half before it is hit.
   - [ ] **In-game:** with suite 4 of group 133003504 up (scene 3, near x 2758, y 195, z -1734),
@@ -5109,7 +5109,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at the
     end of their 60 s alive time, new ones appear within a minute, long before the zone's 600 s
     refresh.
-  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
+  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
   - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
@@ -11689,7 +11689,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
-  - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
+  - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
   - blocked: prerequisite (the 7.2 client handles no `HomePlantInfoRsp`: 26057 is in none of its dispatchers, so it has no use for the request and reads the plant data from `HomePlantInfoNotify` (5720) alone)
@@ -12546,7 +12546,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 248 @<uid>` (alone, it unlocks at once), challenge weekly guest 248 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 264 @<uid>` (alone, it unlocks at once), challenge weekly guest 264 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
   - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
   - [ ] **In-game:** `give` The Overflow, build a deck with Candace holding it and duel an NPC guest; played with Candace active and 2 energy, she equips it and uses her Burst, and after her next Normal Attack the opposing active character takes 1 more Hydro, once that round.
@@ -12563,7 +12563,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 296 @<uid>` (alone, it unlocks at once), challenge weekly guest 296 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 272 @<uid>` (alone, it unlocks at once), challenge weekly guest 272 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 275 @<uid>` (alone, it unlocks at once), challenge weekly guest 275 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 283 @<uid>` (alone, it unlocks at once), challenge weekly guest 283 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
@@ -12587,7 +12587,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 295 @<uid>` (alone, it unlocks at once), challenge weekly guest 295 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 282 @<uid>` (alone, it unlocks at once), challenge weekly guest 282 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 288 @<uid>` (alone, it unlocks at once), challenge weekly guest 288 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
