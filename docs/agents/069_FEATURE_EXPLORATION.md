@@ -665,6 +665,15 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
   - `max_level`: the 7.2 client counts a tribe as full when its level reaches the value (agent
     name, the field is obfuscated); its finished tribe count reads the same comparison, which
     `finish_num` already follows.
+  - The Natlan total reward (`ReputationCityTotalReward`, recovered 11-29, not built): the tribal
+    page sends `GetCityTribalReputationInfoReq` (5191, the city) on opening and reads
+    `GetCityTribalReputationInfoRsp` (28423: the city's tribe simple infos, the taken total
+    reward ids, the city, retcode). A row's claim button sends `TakeCityReputationTotalRewardReq`
+    (26462, the city and the row id as `config_id`), answered by `TakeCityReputationTotalRewardRsp`
+    (4144, the same pair and a retcode), on which the client adds the id to its taken list. The
+    client shows a row claimable when it is not taken and the city's tribes at their max level
+    number at least its `LLJPGFLHBBJ`; the refusal retcodes are server rules
+    (`079#tribal-reputation-refusals-and-info-extras`).
   - Unmapped and not sent: the info's sub-message at 213 (`is_open` and an unread uint32), its
     uint32 at 15, and `TribalReputationHuntInfo`'s uint32 at 4. Their meaning is server data, as
     are the requests the 7210 and 7203 refusals answer
@@ -1575,7 +1584,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)) |
 | `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
 | `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
-| `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6); not built until the field and its claim are recovered (Tasks) |
+| `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs); the claim is recovered and not built (Tasks) |
 | `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
 
@@ -1943,8 +1952,11 @@ feature each proves:
   (Progress 11-25-2026 23:30:00); the info's sub-message at 213, its uint32 at 15 and the hunt
   info's uint32 at 4 stay unread.
 - [ ] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
-  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`) and the Natlan `ReputationCityTotalReward` rows'
-  `LLJPGFLHBBJ` with the request that claims them; each is built once recovered.
+  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. The Natlan
+  `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
+  recovered (Progress 11-29-2026 01:30:00).
+- [ ] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
+  recovered claim rule (FEA-315); tests first.
 - [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
   (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, and the
   `tribal_open_when_unresolved` switch is removed (Progress 11-24-2026 19:59:15).
@@ -2676,3 +2688,20 @@ None.
   `a_default_activated_bundle_registers_active_with_no_activate_call` covers the `true` path
   (held active, `GroupLinkChangeNotify` says so, `activate` refused). In-game check under PLT-175,
   not run.
+- [11-29-2026] (01:30:00) `docs/proto-v72-recovery-batch-11-29` (FEA-315), static analysis of the
+  7.2 client:
+  - `LLJPGFLHBBJ` is the number of the city's tribes at their max level a total reward row needs:
+    the rows' state (0x14EBABA50) counts the city's tribes whose level has reached their max level
+    and shows the row claimable at `LLJPGFLHBBJ` or more, taken once its id is in the taken list.
+    The other row fields: `KODFINONKBK`, when set, makes the row show an entry of another table
+    in place of its reward preview (row 6, 33507).
+  - The claim and the info it reads are mapped (009, 11-29 entry): 5191 and 28423 on the page's
+    opening, 26462 and 4144 for a claim. Nothing answers them yet; the Tasks box above holds the
+    build, and the refusal retcodes stay server rules (079).
+  - Not settled, live trace wanted: the unused `TribalReputation` fields. Their row class keeps
+    `CADGKKNAGKF` at 0x30, `LBDENHFGIFO` at 0x70, `LMDHIMJPCMJ` at 0x7C, `HLJNNCJBMMA` at 0x98 and
+    `OAOIJDKDCHM` at 0x9C; no reader was located statically. Trace: with a memory read watch on
+    those five offsets of one tribe's row (the row the tribal page's constructor, 0x14AEC34E0,
+    looks its tribe up to), open that tribe's page, its reward dialog, its chapter page and its
+    hunter, donation and explore entrances, and log the code address of every read; the code
+    that reads each value names it.

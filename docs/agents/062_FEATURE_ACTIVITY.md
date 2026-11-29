@@ -5163,3 +5163,10 @@ most need an operator calendar entry, set through admin:
   `NewActivityItemLimitData` rows is the pack repository's work (018). The score test was seen
   failing first; the loader's two tests were written with it and not seen failing. FEA-234's
   new in-game check is unticked.
+- [11-29-2026] (01:37:00) FEA-228 on `docs/proto-v72-recovery-batch-11-29`: the 7.2 op activity
+  module (0x14A753BE0 to 0x14A757730) has a single network send (0x14A7568A0, a request with one
+  uint32), and the 3417 handler belongs to the level module (0x14ED6AE70), so neither module
+  sends `GetActivityScheduleReq` or `GetOpActivityInfoReq` (009, 11-29 entry). Live trace wanted:
+  with the gate trace on, log in, open Events Overview, each event page and the sign-in and bonus
+  pages, and list every unmapped command the client sends; an empty one sent there is the
+  candidate. If none is sent, the 7.2 client sends neither request.

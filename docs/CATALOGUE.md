@@ -2000,7 +2000,7 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
   - partial: `PlayerEyePointStateNotify` sent, 10 of its 12 fields mapped for 7.2 with the region
     entity id at 15, the key the client stores its eye point region by / no config id or group id
     (the client leaves 13 and 14 unread)
-  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids)
+  - blocked: server data (079 "Eye point region ids")
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -3279,9 +3279,9 @@ Crates: script. Plans: 053. Milestones: M2, M8.
 - [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [ ] **WLD-160** `StopReminder` stops the reminder it names (`StopReminderNotify`).
-  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
+  - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
 - [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
-  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
+  - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
 - [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-367** The reference-only name `SetVariableValue` is bound as Grasscutter and AstaPS do:
@@ -10004,7 +10004,13 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
     shows as open and leads to the Natlan bounty board.
 - [ ] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
-  - blocked: client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them)
+  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`
+  - partial: the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144), the city info it reads (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level) are recovered and mapped (009 11-29) / nothing answers them yet
+  - blocked: client recovery (the unused `TribalReputation` fields; 069's live trace 11-29)
+  - [ ] **In-game:** with the gate trace on and at least one Natlan tribe at its max level, open a
+    tribe's reputation page; 5191 for city 6 is answered by 28423. Claim the total reward row
+    needing one tribe; 26462 is answered by 4144 with retcode 0, the reward arrives once and the
+    row shows as taken, also after a relog.
 - [x] **FEA-316** Tribe records are saved in the `feature-exploration/tribal` save part.
   - unit-tested: feature-exploration `tribes_round_trip`
 
@@ -10157,7 +10163,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     and set a heal food; quick use is accepted instead of refused as an invalid material.
 - [ ] **FEA-182** The 20 remaining 7.2 widget `$type` names (the background widgets among those still read through aliases or unresolved).
   - partial: 25 of 45 recovered / the rest need the client's type registry read at runtime
-  - blocked: client recovery (the 7.2 widget type registry)
+  - blocked: client recovery (the 7.2 widget type registry: filled at run time, no static string names a `$type`; 072's live trace 11-29)
 - [x] **FEA-183** Slots (`GetWidgetSlotReq`, `SetWidgetSlotReq`, the 7.2 `GetWidgetQuickSlotListReq` and `SetWidgetQuickSlotListReq`): the config's tags pick the quick-use or attach-avatar slot, an owned widget with a config is needed, and the slot survives a relog (`AllWidgetDataNotify` in the login burst).
   - unit-tested: feature-widget `setting_quick_use_needs_an_owned_widget_with_a_config`, `an_activity_widget_still_takes_its_slot`, `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`, `the_slot_list_names_both_slots_in_official_order`, `the_quick_slot_list_is_answered_and_kept_as_sent`, `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`, `the_burst_ranks_match_the_game_table`
   - partial: `AllWidgetDataNotify` and `QuickUseWidgetReq` are partly mapped on 7.2
@@ -10330,7 +10336,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `toggling_a_background_widget_lists_it_and_asks_for_its_ability`
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect appears
     on the active character and survives a character switch.
-    - blocked: client recovery (the background widget's kind)
+    - blocked: client recovery (the background widget's kind; 072's live trace 11-29)
 - [x] **FEA-202** The lunch box (`SetUpLunchBoxWidgetReq`) takes only its own food and is answered with the stored box.
   - unit-tested: feature-widget `a_lunch_box_slot_takes_only_its_own_food`, `setting_up_the_lunch_box_answers_with_the_stored_box`
   - [x] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
@@ -10428,7 +10434,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
-  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28)
+  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28; official answers it from the current hide and seek multistage play's match, so its sender is that play's leave flow, which no 7.2 play reaches, 071 11-29)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -10545,7 +10551,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
 - [ ] **FEA-228** `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq` and `GetOpActivityInfoReq` answered.
   - unit-tested: feature-activity `take_all_grants_every_reached_row_in_id_order`, `take_all_answers_every_taken_row_in_claim_order_and_pays_the_reached_ones`, `take_all_with_nothing_reached_answers_the_earlier_rows_and_pays_nothing`, `a_full_bag_refuses_every_claim_and_marks_nothing_taken`, `each_claim_sends_the_activity_info_with_the_rows_in_claim_order`, `take_all_refuses_a_closed_activity_and_fails_one_without_score_rows`, `every_cmd_activity_request_has_a_handler_or_a_stub`; proto-v72 `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`, `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`
   - partial: the take-all on 7388 (every reached score row in id order after one bag check over them all, the info resent, answered with every row taken so far in claim order, as official) is built / `GetActivityScheduleReq` and `GetOpActivityInfoReq` are not: the 7.2 client's 3417 handler is empty and no 7.2 sender of either is known
-  - blocked: client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38)
+  - blocked: client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38; 11-29: neither the activity nor the op activity module sends one, 062's live trace)
   - [ ] **In-game:** with a calendar entry for Film Festival 2027 and its score past its first score reward row, open its event page and press the lit claim-all button; the gate trace shows 7388 for 2027 answered by 5544 with retcode 0 listing the row, the reward popup shows its items and the button goes dark.
     - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-229** Every official activity type has its type code (the 128 post-3.4 codes recovered from the 7.2 client); a registered kind is found before the base, and any other scheduled activity runs on the base kind (its conds, watchers and score rewards).
@@ -13838,7 +13844,8 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
   - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / `GetPlayerTokenReq` and `GetPlayerTokenRsp` keep unmapped fields (PRO-16, PLT-92) and `PlayerEyePointStateNotify` its region config and group ids (PRO-34)
-  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids, `GetPlayerTokenRsp` white list flags)
+  - blocked: client recovery (`GetPlayerTokenRsp` white list flags)
+  - blocked: server data (079 "Eye point region ids")
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
@@ -13935,7 +13942,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - partial: 10 of 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
     shape at 12 and the region entity id at 15 by the client's handler) / no config id or group
     id (the 7.2 client never reads 13 or 14, so nothing orders them)
-  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids)
+  - blocked: server data (079 "Eye point region ids")
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
