@@ -48,15 +48,15 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows;
   `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules),
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
-  disconnect timeouts, `setup_retcode`.
-- `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
-  rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
+  disconnect timeouts and its `Server/Gcg/RuleAi.json` think times, `setup_retcode`.
+- `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees, restores each
+  partition's rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
   init, operate (packs, then the operator's answer), ask (the first ask from a seated player
   starts the duel, as the 7.2 client leaves `START` while loading only through an asked
   snapshot; before any start, `START` allows each player seat still loading, as official), back,
-  `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (the engine's
-  `default` AI tree after the think time), heartbeats, settles and the operation log; the side
+  `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (its deck's AI tree
+  after the think time drawn for the wait), heartbeats, settles and the operation log; the side
   whose turn opens gets the engine's skill preview as `GCGSkillPreviewNotify` after its packs
   (nothing when its active character cannot attack). An operation's die
   indices are client slots, turned into engine positions before `apply`.
@@ -73,6 +73,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   it) and `failed_settles`.
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
+- `src/gcg/think.rs`: `ThinkTimes`, the AI seat's delay per wait (official `getThinkTime`, a
+  whole-second draw from the rule's range), or `gcg.ai_think_ms` for a rule without a row.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its

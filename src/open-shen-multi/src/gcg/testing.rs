@@ -5,6 +5,7 @@ use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use open_shen_gcg_engine::ai::AiTrees;
 use open_shen_gcg_engine::{CardCatalog, TestCatalog};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -260,6 +261,7 @@ async fn serve(bus: &InProcessBus) -> Tasks {
     pack.set_gcg(tables());
     let shared = Arc::new(Shared {
         catalog: CardCatalog::load(&tables()).unwrap(),
+        ai: AiTrees::default(),
         pack,
         default_pvp_game: None,
         config: GcgConfig::default(),

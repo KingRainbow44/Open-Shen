@@ -11,6 +11,7 @@ use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
 
 use super::room::{Link, RoomTimes, Seat};
+use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
 
@@ -109,7 +110,7 @@ pub(crate) fn plan(
     })
 }
 
-/// The rule's init and disconnect timeouts, `[multi.gcg]` for the rest.
+/// The rule's init and disconnect timeouts and AI think times, `[multi.gcg]` for the rest.
 pub(crate) fn room_times(
     tables: &GcgTables,
     catalog: &CardCatalog,
@@ -132,7 +133,10 @@ pub(crate) fn room_times(
     RoomTimes {
         init,
         disconnect,
-        ai_think: Duration::from_millis(config.ai_think_ms),
+        ai_think: match tables.rule_ais.get(rule.0) {
+            Some(row) => ThinkTimes::Rule(*row),
+            None => ThinkTimes::Fixed(Duration::from_millis(config.ai_think_ms)),
+        },
         heartbeat: Duration::from_millis(config.heartbeat_ms),
         linger: Duration::from_millis(config.linger_ms),
     }

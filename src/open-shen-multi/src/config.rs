@@ -152,7 +152,7 @@ pub struct GcgConfig {
     pub shards: usize,
     /// Only for a rule row without `disconnectTimeOut`.
     pub reconnect_window_ms: u64,
-    /// The 7.2 rule rows carry no think time this matches, so it is ours.
+    /// For a rule without a `Server/Gcg/RuleAi.json` row.
     pub ai_think_ms: u64,
     pub heartbeat_ms: u64,
     /// How long a finished room still answers `ask` and `back`.
