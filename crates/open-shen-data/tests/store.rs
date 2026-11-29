@@ -26,6 +26,9 @@ const MYSQL_URL_VAR: &str = "OPEN_SHEN_TEST_MYSQL_URL";
 const MONGODB_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_URL";
 #[cfg(feature = "mongodb")]
 const MONGODB_STANDALONE_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_STANDALONE_URL";
+/// mongod's own startup warning threshold; a run opens thousands of WiredTiger files.
+#[cfg(feature = "mongodb")]
+const MONGODB_MIN_OPEN_FILES: i32 = 64_000;
 const FIRST_UID: Uid = Uid(100_000_000);
 
 static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
@@ -106,6 +109,56 @@ fn mongodb_url(base: &str, database: &str) -> String {
     }
 }
 
+/// WiredTiger aborts mongod when it runs out of files, so every later test fails on an EOF.
+#[cfg(feature = "mongodb")]
+async fn assert_mongodb_open_files(base: &str) {
+    static CHECKED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+
+    CHECKED.get_or_init(|| check_mongodb_open_files(base)).await;
+}
+
+#[cfg(feature = "mongodb")]
+async fn check_mongodb_open_files(base: &str) {
+    use ::mongodb::bson::Bson;
+    use ::mongodb::error::{CommandError, ErrorKind};
+
+    const UNAUTHORIZED: i32 = 13;
+
+    let client = ::mongodb::Client::with_uri_str(base).await.unwrap();
+    let admin = client.database("admin");
+
+    // mongos answers for itself, never for the shards' mongod.
+    let hello = admin.run_command(doc! { "hello": 1 }).await.unwrap();
+    if hello.get_str("msg").is_ok_and(|msg| msg == "isdbgrid") {
+        return;
+    }
+
+    let host = match admin.run_command(doc! { "hostInfo": 1 }).await {
+        Ok(host) => host,
+        Err(error) => match &*error.kind {
+            // hostInfo needs clusterMonitor; a user without it runs unchecked.
+            ErrorKind::Command(CommandError {
+                code: UNAUTHORIZED, ..
+            }) => return,
+            _ => panic!("hostInfo failed: {error}"),
+        },
+    };
+
+    // Only Linux reports the limit.
+    let extra = host.get_document("extra").ok();
+    let limit = match extra.and_then(|extra| extra.get("maxOpenFiles")) {
+        None => return,
+        Some(Bson::Int32(limit)) => *limit,
+        Some(other) => panic!("hostInfo reports maxOpenFiles as {other:?}, not an int32"),
+    };
+    assert!(
+        limit >= MONGODB_MIN_OPEN_FILES,
+        "mongod may open {limit} files, the suite needs {MONGODB_MIN_OPEN_FILES}: raise its \
+         limit, with `--ulimit nofile={MONGODB_MIN_OPEN_FILES}:{MONGODB_MIN_OPEN_FILES}` on \
+         `docker run`"
+    );
+}
+
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "mongodb"))]
 fn test_database_name() -> String {
     format!(
@@ -180,6 +233,7 @@ impl TestDb {
     #[cfg(feature = "mongodb")]
     async fn mongodb() -> Option<Self> {
         let base = std::env::var(MONGODB_URL_VAR).ok()?;
+        assert_mongodb_open_files(&base).await;
         Some(Self {
             url: mongodb_url(&base, &test_database_name()),
             backend: Backend::MongoDb,

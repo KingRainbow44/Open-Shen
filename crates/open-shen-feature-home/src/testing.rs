@@ -378,6 +378,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record::<crate::AddHomeExp>);
         registrar.on_intent(record::<crate::EnterHome>);
         registrar.on_intent(record::<crate::blueprint::BlueprintCall>);
+        registrar.on_intent(record::<crate::blueprint::AwayOwnerCall>);
         registrar.on_event(record_event::<crate::HomeCreated>);
         registrar.on_event(record_event::<crate::HomeUnlocksChanged>);
         registrar.on_event(record_event::<crate::FriendEnterHomeOptionChanged>);
@@ -520,6 +521,34 @@ impl Harness {
             .into_iter()
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
+    }
+
+    /// Every sent message with its recipient, taken, in send order.
+    pub fn outbound(&mut self) -> Vec<(Recipient, Packet)> {
+        let outbound = self.world.resource_mut::<Outbox>().take();
+        outbound
+            .into_iter()
+            .map(|sent| (sent.to, sent.packet))
+            .collect()
+    }
+
+    /// Another player restored into this world with an empty save, packets dropped.
+    pub fn join(&mut self, uid: Uid) -> Entity {
+        let save = SaveEnvelope::default();
+        let player = self
+            .registry
+            .restore_player(&mut self.world, uid, &save, WorldRole::Guest)
+            .unwrap();
+        self.settle();
+        self.sent();
+        player
+    }
+
+    /// The `PlayerPhase::Leaving` hooks a leave runs before its save.
+    pub fn leave(&mut self, player: Entity) {
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Leaving, player);
+        self.settle();
     }
 
     /// Every recorded event or intent of type `T` so far, taken.

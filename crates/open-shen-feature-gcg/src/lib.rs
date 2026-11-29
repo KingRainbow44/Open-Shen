@@ -54,6 +54,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::TAVERN);
     r.persist(persist::ACTIVE_DUEL);
     r.persist(persist::ARENA);
+    r.persist(persist::PVE);
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);

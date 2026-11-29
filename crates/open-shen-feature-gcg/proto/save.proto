@@ -147,3 +147,22 @@ message GcgArenaHistoryBin {
   uint32 best_win_count = 2;
   repeated GcgArenaRunBin runs = 3;
 }
+
+// The `feature-gcg/pve` part; official 3.4 has no card game PvE activity.
+message GcgPveCompBin {
+  repeated GcgPveLevelBin levels = 1;
+  GcgPveRunBin running = 2;
+}
+
+message GcgPveLevelBin {
+  uint32 level_id = 1;
+  uint32 max_score = 2;
+  uint32 game_id = 3;
+  repeated uint32 affixes = 4;
+}
+
+message GcgPveRunBin {
+  uint32 duel_id = 1;
+  uint32 level_id = 2;
+  repeated uint32 affixes = 3;
+}

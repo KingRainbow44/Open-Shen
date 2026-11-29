@@ -11,8 +11,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_gcg`.
 - `proto/save.proto`: Save messages `GcgDeckSystemCompBin`, `GcgProgressCompBin`,
-  `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin` and their
-  parts; pinned by `proto/schema.lock`.
+  `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin`,
+  `GcgPveCompBin` and their parts; pinned by `proto/schema.lock`.
 - `src/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
   `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
   while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
@@ -45,7 +45,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; `GCGLevelChallengeFinishNotify` for the newly finished
   challenges; notifies the challenges forbidden at the start, which
-  multi carries back, the winner's controller and an arena duel's `arena_settle`, and ends only
+  multi carries back, the winner's controller, an arena duel's `arena_settle` and a won PvE
+  duel's `pve_activity_settle`, and ends only
   the matching duel, then reports
   the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
   the bag refuses; a week start needs its guest (`week::start_params`);
@@ -100,9 +101,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
-  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `BusinessType` (with `Arena`
+  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (each challenge's `PveBest`,
+  score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`
   and `PveActivity`) and its proto number.
-- `src/persist.rs`: The six `feature-gcg/*` save parts with golden tests.
+- `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
@@ -116,7 +118,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
-  affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel.
+  affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
+  carrying its `PveChoice`. `on_created` keeps the choice, `on_settle` scores a win (the level's
+  base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
+  keeps the challenge's best (`is_new_record`).
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
@@ -138,7 +143,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
   tavern broadcasts captured, the tavern unlock item 107020, a tavern of three regulars on
   two seatings with their invite points, two arena schedules with 7.2's value row, and one PvE
-  challenge playing game 1;
+  challenge playing game 1 with a challenge and a skill affix and the round limit challenge;
   `advance_to` moves the wall clock and fires the timers due.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
@@ -165,4 +170,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
   both arena tables load with rows, the value row with its fail and win limits (3, 5), and every
-  PvE challenge offers three levels that are game rows and two affix lists.
+  PvE challenge offers three levels that are game rows and two affix lists, every level and
+  offered affix scores above 0, and every affix is a skill or names a challenge row.
