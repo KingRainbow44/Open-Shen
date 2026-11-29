@@ -160,11 +160,15 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
     }
 }
 
+/// Official `Scene::getNextMassiveEntityOpIndex`: one count per scene, from 0.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct MassiveOpIndex(u32);
+
 /// Official `onMassiveEntityElementOpBatchNotify`: grass and foliage element hits, to everyone.
 fn on_massive_element_op(
     world: &mut World,
     ctx: &HandlerCtx,
-    msg: MassiveEntityElementOpBatchNotify,
+    mut msg: MassiveEntityElementOpBatchNotify,
 ) {
     if !msg.attack_element_durability.is_finite()
         || !msg.check_shape.as_ref().is_none_or(shape_is_finite)
@@ -172,6 +176,16 @@ fn on_massive_element_op(
         debug!("element op from {} is not finite, dropped", ctx.uid);
         return;
     }
+
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let Ok(mut scene) = world.get_entity_mut(scene) else {
+        return;
+    };
+    let mut next = scene.entry::<MassiveOpIndex>().or_default().into_mut();
+    msg.op_idx = next.0;
+    next.0 = next.0.wrapping_add(1);
 
     on_to_whole_scene(world, ctx, msg);
 }
@@ -707,6 +721,31 @@ mod tests {
         let everyone = Recipient::Players(vec![OWNER, GUEST]);
         let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
         assert_eq!(sent, vec![(everyone, burn)]);
+    }
+
+    #[test]
+    fn a_massive_element_op_gets_the_scene_op_index_and_keeps_the_sender_fields() {
+        let (mut scene, ctx) = setup();
+        let fire = MassiveEntityElementOpBatchNotify {
+            source_element_type: 1,
+            reaction_source_type: 2,
+            user_id: OWNER.into(),
+            op_idx: 7,
+            attack_element_durability: 25.0,
+            ..MassiveEntityElementOpBatchNotify::default()
+        };
+
+        on_massive_element_op(&mut scene.world, &ctx, fire.clone());
+        on_massive_element_op(&mut scene.world, &ctx, fire.clone());
+
+        let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
+        let first = MassiveEntityElementOpBatchNotify {
+            op_idx: 0,
+            ..fire.clone()
+        };
+        let second = MassiveEntityElementOpBatchNotify { op_idx: 1, ..fire };
+        let everyone = Recipient::Players(vec![OWNER, GUEST]);
+        assert_eq!(sent, vec![(everyone.clone(), first), (everyone, second)]);
     }
 
     #[test]

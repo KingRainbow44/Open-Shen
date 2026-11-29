@@ -69,7 +69,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` hands its
   alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene;
   `MassiveEntityElementOpBatchNotify` to the whole scene, sender included, unless its durability
-  or shape is not finite (no `op_idx`: 7.2 maps no field for it).
+  or shape is not finite, with the scene's next op index (`MassiveOpIndex`, from 0) at `op_idx`.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
