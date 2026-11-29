@@ -3,17 +3,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDetail;
+use open_shen_proto::game::dungeon_settle_notify::Detail as SettleDetail;
 use open_shen_resources::{
     ActivityTables, EffigyConditionType, NewActivityType, SlabConditionType, TypeName,
 };
 use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 
 use crate::calendar::schedule_day_index;
+use crate::effigy::EffigyRun;
 use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::ley_line::LeyLineFight;
 use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
+use crate::slab_loop::LoopRun;
 
 /// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -63,6 +67,98 @@ pub struct DungeonStart {
     pub context: ActivityDungeon,
     /// Official `setReviseLevel` of effigy `initLevel` and V2 challenge entry, for the scene.
     pub revise_level: Option<u32>,
+}
+
+/// What official's challenge settle callbacks read off the finished challenge and its group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChallengeEnd {
+    pub index: u32,
+    pub success: bool,
+    /// The group's `IS_IN_LIMIT_TIME`, 0 when it has none.
+    pub in_limit_time: i64,
+}
+
+/// Official `getDungeonResult` as the dungeon settle callbacks read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DungeonEnd {
+    Cancelled,
+    Settled,
+}
+
+/// Official's effigy and slab loop challenge settle callbacks; `None` in any other dungeon.
+pub fn challenge_settle_detail(
+    world: &mut World,
+    player: Entity,
+    context: &ActivityDungeon,
+    end: ChallengeEnd,
+) -> Option<FinishDetail> {
+    match context {
+        ActivityDungeon::Effigy {
+            challenge_id,
+            difficulty,
+            conditions,
+        } => {
+            let run = EffigyRun {
+                challenge_id: *challenge_id,
+                difficulty: *difficulty,
+                conditions,
+            };
+            let result = crate::effigy::settle_challenge(world, player, run, end)?;
+            Some(FinishDetail::EffigyChallengeDungeonResultInfo(result))
+        }
+        ActivityDungeon::SlabLoop {
+            dungeon_index,
+            difficulty,
+            conditions,
+        } => {
+            let run = LoopRun {
+                dungeon_index: *dungeon_index,
+                difficulty: *difficulty,
+                conditions,
+            };
+            let result = crate::slab_loop::settle_challenge(world, player, run, end)?;
+            Some(FinishDetail::ChannelerSlabLoopDungeonResultInfo(result))
+        }
+        _ => None,
+    }
+}
+
+/// Official's effigy and slab loop dungeon settle callbacks; `None` in any other dungeon.
+pub fn dungeon_settle_detail(
+    world: &World,
+    player: Entity,
+    context: &ActivityDungeon,
+    end: DungeonEnd,
+) -> Option<SettleDetail> {
+    match context {
+        ActivityDungeon::Effigy {
+            challenge_id,
+            difficulty,
+            conditions,
+        } => {
+            let run = EffigyRun {
+                challenge_id: *challenge_id,
+                difficulty: *difficulty,
+                conditions,
+            };
+            let result = crate::effigy::settle_dungeon(world, player, run, end)?;
+            Some(SettleDetail::EffigyChallengeDungeonResultInfo(result))
+        }
+        ActivityDungeon::SlabLoop {
+            dungeon_index,
+            difficulty,
+            conditions,
+        } => {
+            let run = LoopRun {
+                dungeon_index: *dungeon_index,
+                difficulty: *difficulty,
+                conditions,
+            };
+            let result = crate::slab_loop::settle_dungeon(world, player, run, end)?;
+            Some(SettleDetail::ChannelerSlabLoopDungeonResultInfo(result))
+        }
+        _ => None,
+    }
 }
 
 /// Official `findOpenningActivity<T>`: the player's opening record of that type.

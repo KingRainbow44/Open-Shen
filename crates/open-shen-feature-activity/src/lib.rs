@@ -10,6 +10,7 @@ mod cond_exec;
 mod delivery;
 pub mod dig;
 pub mod dungeon_context;
+mod effigy;
 pub mod effigy_v2;
 pub mod event;
 pub mod exhibition;
@@ -41,6 +42,7 @@ mod sale;
 mod save;
 pub mod score;
 mod sign_in;
+mod slab_loop;
 mod stubs;
 mod summer_time;
 #[cfg(test)]
