@@ -1078,7 +1078,6 @@ achievements) under the feature each proves:
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
-  producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 00:58).
   producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 01:07).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
