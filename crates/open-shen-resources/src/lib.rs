@@ -203,7 +203,7 @@ pub use excel::gcg::{
     GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgCost,
     GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
     GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow,
-    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPointMotionType,
+    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPointMotionType,
     GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel,
     GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
     GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
@@ -347,6 +347,9 @@ pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_card_limit::GcgCardLimitRow;
+pub use server::gcg_pick_draft::{
+    GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
+};
 pub use server::gcg_pve_intention::GcgPveIntentionRow;
 pub use server::group_var_writer::{GroupVarEvent, GroupVarOp, GroupVarWriterRow};
 pub use server::home_auto_gen::HomeBlockCenter;

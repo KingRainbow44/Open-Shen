@@ -13,6 +13,7 @@ pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
 pub(crate) mod gcg_card_limit;
+pub(crate) mod gcg_pick_draft;
 pub(crate) mod gcg_pve_intention;
 pub(crate) mod group_link_default;
 pub(crate) mod group_var_writer;
