@@ -1,4 +1,4 @@
-//! The Theater's acts: 29804 into the act's dungeon with its team, 23111 out, and its settle info.
+//! The Theater's acts: 29804 into the act's dungeon with its team, 23111 or 29278 out, settle info.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
@@ -11,8 +11,8 @@ use open_shen_player_core::avatar::{self, TrialId};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
-    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
-    RoleCombatStartFightRsp,
+    RoleCombatBackToRestReq, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
+    RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
 use open_shen_world_dungeon::{
@@ -36,6 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_request(start_fight);
     r.on_request(quit_stage);
+    r.on_notify(back_to_rest);
     r.on_event(on_left_scene);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
@@ -85,15 +86,24 @@ fn quit_stage(
     ctx: &HandlerCtx,
     _req: RoleCombatQuitStageReq,
 ) -> RoleCombatQuitStageRsp {
-    if stands_in(world, ctx.player, ROLE_COMBAT_DUNGEON)
-        && let Err(error) = quit(world, ctx.player, QuitReason::Client)
-    {
-        debug!("{} stays in the act: {error}", ctx.uid);
-    }
+    leave_act_dungeon(world, ctx);
 
     RoleCombatQuitStageRsp {
         retcode: Retcode::SUCC.0,
         ..RoleCombatQuitStageRsp::default()
+    }
+}
+
+/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
+fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
+    leave_act_dungeon(world, ctx);
+}
+
+fn leave_act_dungeon(world: &mut World, ctx: &HandlerCtx) {
+    if stands_in(world, ctx.player, ROLE_COMBAT_DUNGEON)
+        && let Err(error) = quit(world, ctx.player, QuitReason::Client)
+    {
+        debug!("{} stays in the act: {error}", ctx.uid);
     }
 }
 
@@ -546,6 +556,22 @@ mod tests {
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
+    /// Runs the registered handler of the notify `msg`, as the client sent it.
+    fn notify<M: Command>(fixture: &mut Fixture, msg: M) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: fixture.player,
+            client_seq: ClientSeq(2),
+            sent_ms: None,
+        };
+        let registry = fixture.registry.clone();
+        let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
+            panic!("no notify handler for {:?}", M::KIND);
+        };
+
+        handler(&mut fixture.world, &ctx, msg.into());
+    }
+
     fn heading(fixture: &Fixture) -> Option<DungeonId> {
         fixture
             .world
@@ -912,6 +938,34 @@ mod tests {
             ACT_COIN
         );
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn back_to_rest_after_a_won_act_heads_back_into_the_lounge() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let won = win_act_by_gm(&mut fixture.world, player);
+        settle_signals(&mut fixture);
+        let settled = heading(&fixture);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+
+        assert_eq!(won, Ok(ACT));
+        assert_eq!(settled, None);
+        assert_eq!(heading(&fixture), Some(REST));
+        assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn back_to_rest_outside_an_act_moves_nothing() {
+        let mut fixture = started();
+        stand_in(&mut fixture, PLAIN);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+
+        assert_eq!(heading(&fixture), None);
     }
 
     #[test]
