@@ -208,6 +208,28 @@ pub struct ArenaHistory {
     pub runs: Vec<ArenaRun>,
 }
 
+/// A PvE start's `ActivityGCGPVEExcelConfigData` id and its affixes, one per list, 0 for none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PveChoice {
+    pub level_id: u32,
+    pub affixes: Vec<u32>,
+}
+
+/// The card game PvE activity from the 7.2 client; official 3.4 has none.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GcgPve {
+    /// Challenge id to its best winning score.
+    pub best_scores: BTreeMap<u32, u32>,
+    /// The PvE duel created last, until it settles.
+    pub running: Option<PveDuel>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PveDuel {
+    pub duel_id: u32,
+    pub choice: PveChoice,
+}
+
 /// Saved, so a player who relogs mid-duel is told about it.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GcgActiveDuel {

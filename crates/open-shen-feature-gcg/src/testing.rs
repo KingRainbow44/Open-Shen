@@ -11,10 +11,10 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
     GcgCardFaceRow, GcgCardRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
-    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveChallengeRow,
-    GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables,
-    GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime, MaterialRow, OpenStateRow,
-    QuestTables, ResourcePack, Table, WeaponTables,
+    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveAffixRow,
+    GcgPveChallengeRow, GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow,
+    GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime,
+    MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -152,6 +152,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
         arena_schedules: Table::from_rows("arena schedules", arena_schedules()).unwrap(),
         arena_values: Table::from_rows("arena values", vec![arena_value()]).unwrap(),
         pve_challenges: Table::from_rows("pve challenges", vec![pve_challenge()]).unwrap(),
+        pve_affixes: Table::from_rows("pve affixes", pve_affixes()).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -178,9 +179,17 @@ fn pve_challenge() -> GcgPveChallengeRow {
     GcgPveChallengeRow {
         id: PVE_CHALLENGE,
         schedule_id: PVE_SCHEDULE,
-        level_list: vec![GcgPveLevel { id: 1 }],
+        level_list: vec![GcgPveLevel {
+            id: 1,
+            base_score: 1000,
+        }],
         affix_lists: vec![vec![101], vec![100_121]],
     }
+}
+
+fn pve_affixes() -> Vec<GcgPveAffixRow> {
+    let affix = |id, score| GcgPveAffixRow { id, score };
+    vec![affix(101, 500), affix(100_121, 1500)]
 }
 
 /// 7.2's row: three losses or five wins end a run.

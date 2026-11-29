@@ -1,12 +1,15 @@
-//! Card game PvE activity duels from the 7.2 client: the start's checks.
+//! Card game PvE activity duels from the 7.2 client: the start's checks and the settle's score.
 
-use open_shen_proto::game::GCGPVEStartGameReq;
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{GCGPVEActivitySettle, GCGPVEStartGameReq};
 use open_shen_resources::{GcgPveChallengeRow, GcgTables};
 use open_shen_types::PointId;
+use tracing::debug;
 
+use crate::challenge::Settle;
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
-use crate::model::{BusinessType, GameId, GcgDeckSystem};
+use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveChoice, PveDuel};
 
 /// The player's side of a PvE start; `schedule` is the opening `GCG_PVE` activity's.
 pub struct PveView<'a> {
@@ -54,6 +57,10 @@ pub fn plan_start(
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
         forbid_finish_challenges: Vec::new(),
+        pve: Some(PveChoice {
+            level_id: req.level_id,
+            affixes: req.affix_list.clone(),
+        }),
     })
 }
 
@@ -72,9 +79,76 @@ fn check_affixes(challenge: &GcgPveChallengeRow, affixes: &[u32]) -> Result<(), 
     }
 }
 
+/// Keeps the created PvE duel's choice, saved, until its settle.
+pub(crate) fn on_created(world: &mut World, player: Entity, duel_id: u32, choice: PveChoice) {
+    let mut entity = world.entity_mut(player);
+    let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
+    pve.running = Some(PveDuel { duel_id, choice });
+}
+
+/// `pve_activity_settle` for the running PvE duel's settle; a loss carries none.
+pub(crate) fn on_settle(
+    world: &mut World,
+    player: Entity,
+    settle: &Settle,
+) -> Option<GCGPVEActivitySettle> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut pve = world.get_mut::<GcgPve>(player)?;
+    let running = pve.running.take_if(|duel| duel.duel_id == settle.duel_id)?;
+    if !settle.is_win {
+        return None;
+    }
+
+    let level_id = running.choice.level_id;
+    let Some(challenge) = data.gcg().pve_challenges.get(level_id) else {
+        debug!("PvE challenge {level_id} is gone, its win scores nothing");
+        return None;
+    };
+    let score_list = score_list(
+        challenge,
+        settle.game_id,
+        &running.choice.affixes,
+        data.gcg(),
+    );
+    let is_new_record = record(&mut pve, level_id, score_list.iter().sum());
+
+    Some(GCGPVEActivitySettle {
+        level_id,
+        score_list,
+        is_new_record,
+        ..GCGPVEActivitySettle::default()
+    })
+}
+
+/// The level's `baseScore`, then each chosen affix's `score` in slot order, 0 entries skipped.
+fn score_list(
+    challenge: &GcgPveChallengeRow,
+    game: GameId,
+    affixes: &[u32],
+    tables: &GcgTables,
+) -> Vec<u32> {
+    let level = challenge.level_list.iter().find(|level| level.id == game.0);
+    let base = level.map_or(0, |level| level.base_score);
+    let chosen = affixes.iter().filter(|affix| **affix != 0);
+    let affix_scores =
+        chosen.map(|affix| tables.pve_affixes.get(*affix).map_or(0, |row| row.score));
+
+    std::iter::once(base).chain(affix_scores).collect()
+}
+
+/// Keeps `total` as the challenge's best when it beats it; true for a new record.
+fn record(pve: &mut GcgPve, level_id: u32, total: u32) -> bool {
+    let best = pve.best_scores.get(&level_id).copied().unwrap_or(0);
+    if total <= best {
+        return false;
+    }
+    pve.best_scores.insert(level_id, total);
+    true
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgGameRow, GcgPveLevel, Table};
+    use open_shen_resources::{GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -84,7 +158,10 @@ mod tests {
     const CHALLENGE: u32 = 1001;
 
     fn pve_tables() -> GcgTables {
-        let level = |id| GcgPveLevel { id };
+        let level = |id| GcgPveLevel {
+            id,
+            base_score: (id % 10) * 1000,
+        };
         let challenge = |id, schedule_id, games: [u32; 2]| GcgPveChallengeRow {
             id,
             schedule_id,
@@ -100,8 +177,12 @@ mod tests {
             ..GcgGameRow::default()
         };
 
+        let affix = |id, score| GcgPveAffixRow { id, score };
+        let affixes = vec![affix(101, 500), affix(102, 800), affix(100_121, 1500)];
+
         GcgTables {
             pve_challenges: Table::from_rows("pve", challenges).unwrap(),
+            pve_affixes: Table::from_rows("affixes", affixes).unwrap(),
             games: Table::from_rows("games", vec![game(60111), game(60121)]).unwrap(),
             ..tables()
         }
@@ -247,5 +328,59 @@ mod tests {
             game_and_affix,
             Err(StartError::PveGameNotOffered(GameId(60121)))
         );
+    }
+
+    #[test]
+    fn a_start_keeps_its_challenge_and_affixes_for_the_settle() {
+        let start = req(CHALLENGE, 60111, vec![101, 0]);
+
+        let started = plan(&valid_deck_owner(), &start).unwrap();
+
+        let choice = PveChoice {
+            level_id: CHALLENGE,
+            affixes: vec![101, 0],
+        };
+        assert_eq!(started.pve, Some(choice));
+    }
+
+    #[test]
+    fn a_win_scores_the_level_s_base_then_each_chosen_affix_in_slot_order() {
+        let tables = pve_tables();
+        let challenge = tables.pve_challenges.get(CHALLENGE).unwrap();
+        let scores = |game, affixes: &[u32]| score_list(challenge, GameId(game), affixes, &tables);
+
+        assert_eq!(scores(60112, &[102, 100_121]), [2000, 800, 1500]);
+        assert_eq!(scores(60111, &[101, 0]), [1000, 500]);
+        assert_eq!(scores(60111, &[0, 100_121]), [1000, 1500]);
+        assert_eq!(scores(60112, &[0, 0]), [2000]);
+    }
+
+    #[test]
+    fn an_affix_without_a_row_keeps_its_place_at_zero() {
+        let tables = pve_tables();
+        let challenge = tables.pve_challenges.get(CHALLENGE).unwrap();
+
+        let scores = score_list(challenge, GameId(60111), &[103, 100_121], &tables);
+
+        assert_eq!(scores, [1000, 0, 1500]);
+    }
+
+    #[test]
+    fn only_a_total_above_the_kept_best_is_a_new_record() {
+        let mut pve = GcgPve::default();
+
+        let nothing = record(&mut pve, CHALLENGE, 0);
+        let first = record(&mut pve, CHALLENGE, 1500);
+        let equal = record(&mut pve, CHALLENGE, 1500);
+        let lower = record(&mut pve, CHALLENGE, 1000);
+        let other_level = record(&mut pve, 1002, 900);
+        let higher = record(&mut pve, CHALLENGE, 3000);
+
+        assert_eq!(
+            [nothing, first, equal, lower, other_level, higher],
+            [false, true, false, false, true, true]
+        );
+        assert_eq!(pve.best_scores.get(&CHALLENGE), Some(&3000));
+        assert_eq!(pve.best_scores.get(&1002), Some(&900));
     }
 }

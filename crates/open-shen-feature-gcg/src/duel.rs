@@ -33,8 +33,8 @@ use crate::intent::{
 };
 use crate::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
-    GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest,
-    TavernScene, WeekState,
+    GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, PveChoice,
+    StartRequest, TavernScene, WeekState,
 };
 use crate::pve::{self, PveView};
 use crate::week::{self, WeekFinish};
@@ -128,6 +128,8 @@ pub struct DuelPlan {
     pub point_id: PointId,
     /// Official `fillGCGDuelExtra`'s set: unfinished challenges whose reward the bag refuses.
     pub forbid_finish_challenges: Vec<ChallengeId>,
+    /// A PvE activity start's choice, kept for its settle's score.
+    pub pve: Option<PveChoice>,
 }
 
 /// What multi shows of the player on the duel table.
@@ -240,6 +242,7 @@ pub fn plan_start(
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
         forbid_finish_challenges: Vec::new(),
+        pve: None,
     })
 }
 
@@ -627,6 +630,9 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
         custom_params: created.plan.custom_params.clone(),
     };
     begin_duel(world, player, uid, active, created.brief);
+    if let Some(choice) = created.plan.pve {
+        pve::on_created(world, player, created.duel_id, choice);
+    }
     if let Some((ctx, start)) = start_req {
         answer_start(world, &ctx, &start, Retcode::SUCC);
     }
@@ -964,8 +970,13 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
     world.entity_mut(player).insert(ch);
     let business = BusinessType::from_wire(settle.business_type);
-    let arena_settle = match business {
-        Some(BusinessType::Arena) if ends_active => arena::on_settle(world, player, settle.is_win),
+    let detail = match business {
+        Some(BusinessType::Arena) if ends_active => {
+            arena::on_settle(world, player, settle.is_win).map(SettleDetail::ArenaSettle)
+        }
+        Some(BusinessType::PveActivity) if ends_active => {
+            pve::on_settle(world, player, settle).map(SettleDetail::PveActivitySettle)
+        }
         _ => None,
     };
     if business == Some(BusinessType::TavernChallenge) {
@@ -1000,7 +1011,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         week::send_info(world, player, uid, false);
     }
     if ends_active {
-        let detail = arena_settle.map(SettleDetail::ArenaSettle);
         end_duel(world, player, uid, settle, &result, &rewarded, detail);
         if business == Some(BusinessType::Arena) {
             arena::refresh(world, player);
@@ -1230,6 +1240,7 @@ fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use open_shen_proto::game::GCGPVEActivitySettle;
     use open_shen_resources::{
         GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgSceneConstNpcRow,
         GcgWorldLevelRow, Table,
@@ -1239,7 +1250,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
-    use crate::model::DeckSlot;
+    use crate::model::{DeckSlot, GcgPve};
     use crate::testing::{Harness, PVE_CHALLENGE, PVE_SCHEDULE, UID};
 
     #[test]
@@ -1751,6 +1762,7 @@ pub(crate) mod tests {
             dungeon_id: DUEL_DUNGEON,
             point_id: PointId(0),
             forbid_finish_challenges: Vec::new(),
+            pve: None,
         }
     }
 
@@ -1979,6 +1991,7 @@ pub(crate) mod tests {
             dungeon_id: DUEL_DUNGEON,
             point_id: PointId(0),
             forbid_finish_challenges: Vec::new(),
+            pve: None,
         };
         let refused = Created {
             retcode: Retcode::GCG_CUR_DECK_INVALID,
@@ -2245,6 +2258,93 @@ pub(crate) mod tests {
 
         assert!(harness.captured().creates.is_empty());
         assert!(harness.world.get::<GcgDuelLink>(harness.player).is_none());
+    }
+
+    /// Starts challenge `PVE_CHALLENGE`'s game 1 with affix 101 and no skill affix.
+    fn running_pve_duel(harness: &mut Harness) {
+        with_valid_deck(harness);
+        let ctx = harness.ctx(9);
+        start_pve(&mut harness.world, &ctx, pve_req(1), Some(PVE_SCHEDULE));
+        harness.settle();
+
+        let create = harness.captured().creates.remove(0);
+        on_created(&mut harness.world, UID, created(create.plan));
+        harness.sent();
+    }
+
+    fn pve_settle(is_win: bool) -> Settle {
+        Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: u32::try_from(BusinessType::PveActivity.wire().0).unwrap(),
+            game_id: GameId(1),
+            is_win,
+            ..Settle::default()
+        }
+    }
+
+    fn settle_details(harness: &mut Harness) -> Vec<Option<SettleDetail>> {
+        let sent = harness.sent_of::<GCGSettleNotify>();
+        sent.into_iter().map(|notify| notify.detail).collect()
+    }
+
+    fn best_score(harness: &Harness) -> Option<u32> {
+        let pve = harness.world.get::<GcgPve>(harness.player)?;
+        pve.best_scores.get(&PVE_CHALLENGE).copied()
+    }
+
+    #[test]
+    fn a_won_pve_duel_settles_with_its_scores_and_keeps_the_best() {
+        let mut harness = Harness::new();
+        running_pve_duel(&mut harness);
+
+        apply_settle(&mut harness.world, UID, &pve_settle(true));
+        let first = settle_details(&mut harness);
+        running_pve_duel(&mut harness);
+        apply_settle(&mut harness.world, UID, &pve_settle(true));
+        let again = settle_details(&mut harness);
+
+        let scored = |is_new_record| {
+            Some(SettleDetail::PveActivitySettle(GCGPVEActivitySettle {
+                level_id: PVE_CHALLENGE,
+                score_list: vec![1000, 500],
+                is_new_record,
+                ..GCGPVEActivitySettle::default()
+            }))
+        };
+        assert_eq!(first, [scored(true)]);
+        assert_eq!(again, [scored(false)]);
+        assert_eq!(best_score(&harness), Some(1500));
+    }
+
+    #[test]
+    fn a_lost_pve_duel_settles_with_no_scores_and_keeps_no_best() {
+        let mut harness = Harness::new();
+        running_pve_duel(&mut harness);
+
+        apply_settle(&mut harness.world, UID, &pve_settle(false));
+
+        assert_eq!(settle_details(&mut harness), [None]);
+        assert_eq!(best_score(&harness), None);
+        let pve = harness.world.get::<GcgPve>(harness.player);
+        assert_eq!(pve.and_then(|pve| pve.running.as_ref()), None);
+    }
+
+    #[test]
+    fn a_settle_naming_another_duel_scores_nothing_and_keeps_the_running_choice() {
+        let mut harness = Harness::new();
+        running_pve_duel(&mut harness);
+        let stale = Settle {
+            duel_id: 6,
+            ..pve_settle(true)
+        };
+
+        apply_settle(&mut harness.world, UID, &stale);
+
+        assert_eq!(settle_details(&mut harness), []);
+        assert_eq!(best_score(&harness), None);
+        let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
+        assert_eq!(pve.running.as_ref().map(|duel| duel.duel_id), Some(5));
     }
 
     #[test]
