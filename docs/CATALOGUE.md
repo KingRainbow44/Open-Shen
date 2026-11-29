@@ -12743,8 +12743,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-20, WLD-303, CMB-6
   - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
-  - [ ] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
-    - FAIL 2026-11-29 L29-1: on MAIN119 the host kept only the picked pair (Zhongli and Sucrose) after the guest left, through a teleport and a relog; its selected team 6 still listed four. Fixed for rerun: a leave tops the field up from the selected team, not the picked pair, and the grown field becomes the share.
+  - [x] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
   - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
@@ -12768,7 +12767,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
   - [x] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no

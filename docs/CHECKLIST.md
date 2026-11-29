@@ -212,26 +212,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `initEnterSceneAvatar` reads the player's avatars in the world's scene team first, which keeps
   the share over a revive, a teleport and a domain round trip. The entry now keeps the share held
   in the scene, or the one held in the last world scene left (041, 11-28 entry). Tests: MP-24.
-- [ ] **L29-1** (fixed for rerun) After the guest left, the host kept the co-op pair it had picked
-  in Party Setup instead of its selected four, through a teleport and a relog. A leave topped the
-  field up from the co-op team, which the pick had cut to the pair; official 3.4's
-  `onWorldPlayerChangeEvent` tops it up from the selected team, and the grown field becomes the
-  share (033, 11-29 entry). Tests: MP-24, MP-27.
 - [ ] **L26-2** (fixed for rerun) A Bloom core's burst under recompute logged "its caster does not
   resolve" instead of reaching the level element check: our `KillSelf` despawned the client-made
   core earlier in the same union. Official 3.4's `killSelfHandler` skips a client gadget, which
   stays until its creator's `EvtDestroyGadgetNotify`; world-gadget's `kill_self` now does too
   (044, 11-28 entry). Tests: CMB-165, WLD-266.
-- [ ] **CAT-5** (fixed for rerun) Every login dropped the last 143 commission step accepts: the
-  daily task start queues one accept per `DAILY_TASK_START` step (2143 after the live-or-queued
-  filter) in one drain, past the agent-picked 2000-op cap. The cap is now official 3.4's
-  1,000,000 (059, 11-28 12:38:14 entry). Tests: QST-14.
-- [ ] **L26-3** (fixed for rerun) A host entering freely admitted an applicant it had blacklisted:
-  neither side read a blacklist. Official 3.4 refuses on both, and now so does the server: the
-  applicant's own block of the target answers 1224, and the host's world refuses with reason
-  `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
-  card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
-  tests and a new in-game check), MP-12 (the host side's unit tests).
 - [ ] **L27-3** (fixed for rerun) A global mail reached an online player only as the badge: the
   7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
   cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
