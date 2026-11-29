@@ -10,7 +10,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
 
-use crate::element::ReactionType;
+use crate::element::ElementReactionTriggered;
 use crate::hit::AcceptedHit;
 use crate::hp::HpReason;
 use crate::kill::top_owner;
@@ -320,12 +320,12 @@ pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: 
     });
 }
 
-/// Official `onMonsterTriggerElementReaction`, fed by the server's reactions on a monster.
-pub fn on_reaction(world: &mut World, target: Entity, uid: Uid, reaction: ReactionType) {
-    if world.get::<EntityKind>(target).map(|kind| kind.0) != Some(EntityCategory::Monster) {
+/// Official `onMonsterTriggerElementReaction`; the server's own hit reactions reach only watchers.
+pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
+    let Some(uid) = triggered.source_uid.filter(|_| triggered.by_avatar) else {
         return;
-    }
-    let Some(scene) = world.get::<InScene>(target).map(|at| at.scene) else {
+    };
+    let Some(scene) = world.get::<InScene>(triggered.target).map(|at| at.scene) else {
         return;
     };
 
@@ -333,7 +333,7 @@ pub fn on_reaction(world: &mut World, target: Entity, uid: Uid, reaction: Reacti
         if stats.settled {
             return Vec::new();
         }
-        stats.reaction(uid, reaction.0)
+        stats.reaction(uid, triggered.reaction.0)
     });
 }
 
@@ -499,6 +499,7 @@ mod tests {
     use open_shen_types::{ElementType, FightProp};
 
     use super::*;
+    use crate::element::ReactionType;
     use crate::hit::{PendingHits, apply_pending_hits};
     use crate::props::testing::with_base;
     use crate::testing::{GUID, OWNER, Scene};
@@ -716,6 +717,40 @@ mod tests {
 
         let stats = held(&scene);
         assert_eq!(stats.player_values(OWNER), BTreeMap::from([(11, 1)]));
+    }
+
+    fn reported(target: Entity, source: Entity, by_avatar: bool) -> ElementReactionTriggered {
+        ElementReactionTriggered {
+            target,
+            source,
+            reaction: ReactionType::STREAM,
+            source_uid: Some(OWNER),
+            by_avatar,
+        }
+    }
+
+    #[test]
+    fn a_reported_reaction_counts_for_the_triggering_avatars_player() {
+        let (mut scene, avatar, monster) = dungeon();
+
+        on_reaction(&mut scene.world, &reported(monster, avatar, true));
+
+        let stats = held(&scene);
+        assert_eq!(
+            stats.player_values(OWNER),
+            BTreeMap::from([(17, 1), (20, 1)])
+        );
+        assert_eq!(stats.reaction_counts, BTreeMap::from([(2, 1)]));
+    }
+
+    #[test]
+    fn a_reaction_a_monster_triggered_counts_nothing() {
+        let (mut scene, _, monster) = dungeon();
+        let other = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
+
+        on_reaction(&mut scene.world, &reported(monster, other, false));
+
+        assert_eq!(held(&scene), stats());
     }
 
     #[test]

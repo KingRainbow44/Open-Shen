@@ -97,7 +97,7 @@ pub struct ReactionReport {
     pub reaction: ReactionType,
 }
 
-/// A reaction on a monster, for its group's challenge and the watchers.
+/// A client-reported reaction on a monster, counted by the scene's mist trial stats.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ElementReactionTriggered {
     pub target: Entity,

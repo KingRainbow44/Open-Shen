@@ -74,7 +74,10 @@ pub(crate) fn record(
 #[cfg(test)]
 mod tests {
     use open_shen_types::{EntityId, Vec3};
-    use open_shen_world_combat::{ReactionSite, ReactionType, ShockSource, WatchedReaction};
+    use open_shen_world_combat::{
+        MistTrialStats, ReactionReport, ReactionSite, ReactionType, ShockSource, WatchedReaction,
+        record_reaction,
+    };
 
     use super::*;
     use crate::testing::{Harness, OWNER};
@@ -149,6 +152,28 @@ mod tests {
             site: ReactionSite::Modifier,
         };
         assert_eq!(level.harness.events::<WatchedReaction>(), [expected]);
+    }
+
+    #[test]
+    fn a_reported_freeze_reaches_the_mist_trial_stats() {
+        let mut level = Level::new();
+        level
+            .harness
+            .world
+            .entity_mut(level.scene)
+            .insert(MistTrialStats::default());
+        let report = ReactionReport {
+            target: level.monster,
+            trigger: EntityId::from_raw(level.harness.entity_id(level.avatar)),
+            reaction: ReactionType::FREEZE,
+        };
+
+        record_reaction(&mut level.harness.world, report);
+        level.harness.settle();
+
+        let stats = level.harness.world.get::<MistTrialStats>(level.scene);
+        let counts = stats.map(|stats| stats.reaction_counts.clone());
+        assert_eq!(counts, Some([(ReactionType::FREEZE.0, 1)].into()));
     }
 
     #[test]

@@ -108,10 +108,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `set_life_state`, `revive`, the life state notifies.
 - `src/mist_trial.rs`: `MistTrialStats` on a mist trial dungeon's scene entity (official
   `MistTrialDungeonStatProxy`): per-player stat values keyed from the level's statistics rows,
-  counted from avatar and monster hurts, monster kills by attack tag, heals, bursts, server
-  reactions on monsters, gear stops and won challenges, with `damage_borne`, `reaction_counts`,
-  `burst_count` and the strongest blow and its avatar; every move raises `MistTrialStatRaised`.
-  Only hurts and bursts count after `settle`.
+  counted from avatar and monster hurts, monster kills by attack tag, heals, bursts, client
+  reported reactions on monsters (`ElementReactionTriggered`), gear stops and won challenges,
+  with `damage_borne`, `reaction_counts`, `burst_count` and the strongest blow and its avatar;
+  every move raises `MistTrialStatRaised`. Only hurts and bursts count after `settle`.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
   satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
   avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
