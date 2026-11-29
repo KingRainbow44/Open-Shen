@@ -313,8 +313,8 @@ of R4 mostly prescribe what official does; R2 and the `finishParent` half of R4 
 a different way than official most of the time, which is why they stay `Inferred` until seen.
 
 A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
-finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
-`Curated` row stops the batch for that main and sends it to capture.
+finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired,
+`Curated` or `Captured` row stops the batch for that main and sends it to capture.
 
 ### Curated rows
 
@@ -335,8 +335,8 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
   answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
   No server rule reads the label. The pack repository's build gains `Captured` in its accepted
-  source list behind a `format_minor` bump with the first captured batch; an older server refuses
-  the label, so this server change merges first.
+  source list with the first captured batch. No `format_minor` bump (a label is not a field), but
+  a pack carrying it needs a server that reads it, so this server change merges first.
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
 Provenance lives where it does today (human answer 2026-11-28: "README sentence per batch"),
@@ -904,7 +904,8 @@ first:
 - `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`.
 - `a_co_accepted_row_clears_its_finding`: the R1 fix of a fixture main leaves no finding.
 - Talk rows: `talk_begin_conds_drop_blank_padding` in `open-shen-resources`.
-- The `Captured` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`.
+- The `Captured` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`;
+  an unknown label is refused by name: `an_unknown_source_label_is_refused_by_name`.
 
 Real pack tests in `crates/open-shen-player-quest/tests/pack.rs`, one group per batch, like the
 statue and ascension tests: each fixed main is startable, its co-accepted steps are live together
@@ -1831,5 +1832,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: "New
   'Captured' label (recommended)"): `OverlaySource::Captured` added to the reader, with
   `every_source_label_the_pack_writes_parses` covering it (seen failing first). The pack
-  repository's accepted source list and its `format_minor` bump land with the first captured
-  batch there. QST-96 waits only on recordings now.
+  repository's accepted source list gains it with the first captured batch there; no
+  `format_minor` bump, but a pack carrying it needs a server that reads it. QST-96 waits only on
+  recordings now.
+- [11-28-2026] (18:55:40) Review fixes for `Captured`: no `format_minor` bump (a label is not a
+  field, as 018's `Inferred` and `Extracted` precedent has it), a batch rule never rewrites a
+  `Captured` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
+  reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Captured`.
