@@ -57,6 +57,62 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
     items
 }
 
+/// Official `checkGrantDropItems`' lines: an item once, else the drop's `max_drop_item_map`.
+pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
+    if is_item(pack, drop.0) {
+        return vec![ItemCount {
+            item: ItemId(drop.0),
+            count: 1,
+        }];
+    }
+
+    let most = max_of(pack, drop.0, &mut BTreeMap::new());
+    most.into_iter()
+        .map(|(item, count)| ItemCount { item, count })
+        .collect()
+}
+
+/// Official `rewriteMaxDropItemMap`: a weighted row keeps each item's largest pick, levels ignored.
+fn max_of(
+    pack: &ResourcePack,
+    id: u32,
+    memo: &mut BTreeMap<u32, BTreeMap<ItemId, u32>>,
+) -> BTreeMap<ItemId, u32> {
+    if let Some(most) = memo.get(&id) {
+        return most.clone();
+    }
+    // Seeded empty so a cycle the load let through ends here.
+    memo.insert(id, BTreeMap::new());
+
+    let mut most: BTreeMap<ItemId, u32> = BTreeMap::new();
+    let drops = &pack.drops().drops;
+    let row = drops.get(DropId(id));
+    let independent = row.is_some_and(|row| row.random_type == RANDOM_EACH);
+    let entries = row
+        .filter(|row| [RANDOM_BY_WEIGHT, RANDOM_EACH].contains(&row.random_type))
+        .map_or(&[][..], |row| &row.entries);
+    for entry in entries.iter().filter(|entry| entry.weight > 0) {
+        let node_max = max_count(entry.count);
+        if !drops.contains(DropId(entry.id)) {
+            let held = most.entry(ItemId(entry.id)).or_default();
+            *held = (*held).max(node_max);
+            continue;
+        }
+        for (item, count) in max_of(pack, entry.id, memo) {
+            let count = count.saturating_mul(node_max);
+            let held = most.entry(item).or_default();
+            *held = if independent {
+                held.saturating_add(count)
+            } else {
+                (*held).max(count)
+            };
+        }
+    }
+    memo.insert(id, most.clone());
+
+    most
+}
+
 /// Ids a walk reaches again while still under them, official `checkIsDropTreeHasLoop`'s refusal.
 pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSet<u32> {
     let children = |id: u32| loop_children(drops, materials, id);
@@ -641,6 +697,51 @@ mod tests {
             [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
         assert!(reachable_items(&pack, DropId(404)).is_empty());
+    }
+
+    #[test]
+    fn max_items_takes_the_largest_pick_of_a_weighted_row_and_sums_an_independent_one() {
+        let pack = pack(vec![
+            row(
+                1,
+                RANDOM_EACH,
+                vec![fixed(2, 2, 1), fixed(3, 1, 1), fixed(MORA, 5, 0)],
+            ),
+            row(
+                2,
+                RANDOM_BY_WEIGHT,
+                vec![
+                    fixed(ORE, 3, 1),
+                    entry(ORE, CountRange::Uniform(1, 4), 1),
+                    entry(
+                        MORA,
+                        CountRange::Fractional {
+                            floor: 1,
+                            up_weight: 1,
+                        },
+                        1,
+                    ),
+                ],
+            ),
+            row(
+                3,
+                RANDOM_BY_WEIGHT,
+                vec![fixed(ORE, 1, 1), fixed(MORA, 10, 1)],
+            ),
+        ]);
+
+        let most = max_items(&pack, DropId(1));
+
+        assert_eq!(most, items(&[(MORA, 14), (ORE, 9)]).unwrap());
+    }
+
+    #[test]
+    fn max_items_of_an_item_is_one_of_it_and_of_an_unknown_id_nothing() {
+        let pack = pack(vec![row(1, 7, vec![fixed(ORE, 1, 1)])]);
+
+        assert_eq!(max_items(&pack, DropId(ORE)), items(&[(ORE, 1)]).unwrap());
+        assert!(max_items(&pack, DropId(404)).is_empty());
+        assert!(max_items(&pack, DropId(1)).is_empty());
     }
 
     fn cycles_of(drops: Vec<DropRow>) -> Vec<u32> {
