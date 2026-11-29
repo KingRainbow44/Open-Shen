@@ -1168,3 +1168,9 @@ each proves:
   human-answered best guess. The ninth flag's server use (official `onGroupExitPlayerView`: a
   flagged child fails once its last related player looks away) is built (DUN-111). No code
   changed; DUN-15's row byte half is closed and its client half is an unticked in-game check.
+- [11-29-2026] `ChallengeSettleHook` (`feat/feature-activity-effigy-slab-settle`, designed in 062
+  "Effigy and slab loop settles"): official `ChallengeComp::finishChallenge` runs the dungeon's
+  challenge settle callback per group viewer and sends each its own `DungeonChallengeFinishNotify`.
+  The hook is a resource the game seam sets; when it fills no viewer's detail, the one notify
+  goes to all as before. Tests `a_settle_hook_fills_each_viewers_own_finish_notify` and
+  `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all` were seen failing on `todo!()` first.

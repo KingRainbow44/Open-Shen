@@ -2703,3 +2703,8 @@ achievements) under the feature each proves:
   - The 51 battle pass activity kinds: feature-activity's commits since 15:14 add only the score
     reward claims and the card game PvE type, neither of which raises one, so all 51 still wait as
     11-28 00:02 lists them. QST-181 now names only what waits and on what.
+- [11-29-2026] Two of the 51 battle pass activity kinds are built with their settles
+  (`feat/feature-activity-effigy-slab-settle`, 062): `EFFIGY_CHALLENGE_SCORE` (no params, set to
+  the summed daily bests) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the
+  activity, p1 its schedule, set to the summed loop dungeon bests), both leaves. The slab's
+  waits on `079#slab-loop-dungeon-finish-challenge` to move on the 7.2 pack. 49 remain.

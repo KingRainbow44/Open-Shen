@@ -410,7 +410,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
-- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (3 tests): FEA-250, FEA-254
+- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (7 tests): FEA-250, FEA-254, FEA-367
 - [ ] **FEA 10.22** Open-world activities (20 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
@@ -591,6 +591,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
+- [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
+- [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 18 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
@@ -741,6 +743,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test)
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
+- [ ] server data (079 "Slab loop dungeon finish challenge"): FEA-368, PRO-317
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12

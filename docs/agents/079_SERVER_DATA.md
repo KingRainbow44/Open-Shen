@@ -242,6 +242,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (19:32:36) A dated line under the challenge settle entry: the
   `isSuccessWhenNotSettled` row byte is settled on the 7.2 client, the server's use is not (047,
   `feat/world-group-challenge-flag-bytes`).
+- [11-29-2026] The slab loop dungeon finish challenge entry (062,
+  `feat/feature-activity-effigy-slab-settle`).
 
 ## Entries
 
@@ -4122,3 +4124,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   whether deleting a saved slot touches the author's record. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 075, `feat/feature-home-answered-decisions`.
+
+### Slab loop dungeon finish challenge
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `slab_loop.rs`),
+  `017_RESOURCES_TABLES.md` (`excel/effigy.rs`' `SlabLoopDifficultyRow::finish_challenge_id`).
+- **Missing:** `finishChallengeId` of `ChannellerSlabLoopDungeonDifficultyExcelConfigData`, the
+  challenge index whose finish settles a loop dungeon run (official
+  `onSettleLoopDungeonChallenge`). The server reads it under that name and gets 0 from the 7.2
+  rows, so no loop challenge settles, records a score or moves
+  `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` until the pack seeds it. Official 3.4's
+  server rows hold 101 on every row (ids 17 to 28), which the 7.2 rows' ids and dungeons match.
+- **Why server-side:** the 7.2 row carries only `baseScore`, `difficulty`, `dungeonId`, `id`,
+  `scoreRatio` and `stageId`, no unnamed key; the effigy difficulty row keeps its
+  `finishChallengeIndex`, the slab's was stripped.
+- **Packets:** with the Channeller Slab event open, enter a loop dungeon and win it:
+  `DungeonChallengeBeginNotify` (down, 5314) for each challenge the run starts, then
+  `DungeonChallengeFinishNotify` (down, 5786) whose field 990 (the slab loop result) is filled.
+- **Derivation:** the `challenge_index` of the finish notify that carries a filled field 990 is
+  the row's `finishChallengeId`; one recording per loop dungeon stage (5, 6 and 7), as the group
+  Lua's father challenge index is shared by all its difficulties.
+- **Recoverable:** full.
+- **Recorded:** `[11-29-2026]` plan 062, `feat/feature-activity-effigy-slab-settle`.
