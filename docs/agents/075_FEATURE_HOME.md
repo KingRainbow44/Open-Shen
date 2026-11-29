@@ -1544,3 +1544,32 @@ marked blocked in the crate's `INDEX.md`.
 - [11-28-2026] (20:07:25) `fix/proto-v72-blueprint-copy-approval-flag` (HOM-76, PRO-316): the
   slot info's field 4 is `is_copy_need_approval` in base and every version (009). The save to slot
   test now asserts that flag stays unset; nothing else in `blueprint.rs` changed.
+- [11-28-2026] (20:02:37) Live trace result, HOM-42 and PRO-158 (a runtime trace of the 7.2 client
+  on MAIN104-OPT): owner uid 12 in its realm with craft make 43 running, uid 9 visiting through
+  "Request to visit Serenitea Pot" and choosing Tubby's "Improve friendship to make creation
+  quicker", twice. Hooked on the visitor: the client's packet send (0x15121ADF0, with its stack)
+  and the gate trace. After `NpcTalkReq` 6890112 is answered, the visitor sends an empty command
+  2237 about 0.1 s later each time (the gate logs it undecodable, `len=0`), then nothing else for
+  the help; no page opens. 2237's id getter is 0x1490510B0. Its sender, 0x151B6E1A0, is reached
+  from the talk's action dispatcher (0x150EF6610, through 0x14D136B80 from the dialog runner
+  0x15894EE20), so it is the `open_homeworld_build_page_visitor` action: it asks 0x1507DE2E0
+  whether the current world's owner differs from the player, and if so sends 2237 (0x151B6E300)
+  and runs the dialog's continuation; only in the player's own realm does it build and open a
+  page. The same 2237 is in the 11-28 18:16 trace's log after each 6890112, missed then.
+  Conclusion: `FurnitureMakeHelpReq` is 7.2 2237, empty as in 3.4, sent by the visitor's Tubby
+  option itself; neither 5161 nor 7994 is involved, and nothing gates the send but being in
+  another player's realm. The reply the client takes is 2044's handler (toasts 9756 to 9760,
+  success toast). Shots and log (session scratch `agents/trace665/`): c2-b8.png (the option),
+  c2-a5.png (uid 9 in uid 12's realm), hom42-log.txt, hom42-send.json.
+- [11-28-2026] (20:17:00) Live trace, the save to slot (HOM-76, open question 1's note), not
+  settled (a runtime trace of the 7.2 client on MAIN104-OPT): uid 12 made a Replica of its realm
+  from the Serenitea Pot page's Replica tab (`HomeCreateBlueprintReq`, slot 1, code 1384896759);
+  uid 9 in its own realm (its slot 1 holds its own code 0907762711) used "Use Replica ID", searched
+  the code (`HomeSearchBlueprintReq` 1311, answered on 7944), previewed it (21622 on 27937) and
+  pressed Transfer, which sends `HomeSaveBlueprintToSlotReq` 2900 with only `share_code`. The
+  reply handler (0x151B84DE0) and the slot store (0x14C240F50) were hooked; the server never
+  answered 2900, because MAIN104 predates the merge holding the save handler, so neither hook
+  fired and the preview page stayed open with no toast. So the client's save path is: Use Replica
+  ID, search, Preview, Transfer. The trace has to run again on a build holding the save handler;
+  uid 12's code 1384896759 stays published for it. Shots (session scratch `agents/trace665/`):
+  c1-h10.png (uid 12's Replica), c2-h8.png (the search), c2-h11.png (after Transfer).
