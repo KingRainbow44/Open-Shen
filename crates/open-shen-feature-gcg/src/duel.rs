@@ -2290,7 +2290,7 @@ pub(crate) mod tests {
 
     fn best_score(harness: &Harness) -> Option<u32> {
         let pve = harness.world.get::<GcgPve>(harness.player)?;
-        pve.best_scores.get(&PVE_CHALLENGE).copied()
+        pve.bests.get(&PVE_CHALLENGE).map(|best| best.max_score)
     }
 
     #[test]

@@ -157,6 +157,8 @@ message GcgPveCompBin {
 message GcgPveLevelBin {
   uint32 level_id = 1;
   uint32 max_score = 2;
+  uint32 game_id = 3;
+  repeated uint32 affixes = 4;
 }
 
 message GcgPveRunBin {

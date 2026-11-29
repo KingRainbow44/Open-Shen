@@ -80,6 +80,8 @@ message GcgPveCompBin
 message GcgPveLevelBin
   field 1 level_id uint32 implicit
   field 2 max_score uint32 implicit
+  field 3 game_id uint32 implicit
+  field 4 affixes uint32 repeated
 message GcgPveRunBin
   field 1 duel_id uint32 implicit
   field 2 level_id uint32 implicit

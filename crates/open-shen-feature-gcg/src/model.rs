@@ -218,10 +218,18 @@ pub struct PveChoice {
 /// The card game PvE activity from the 7.2 client; official 3.4 has none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgPve {
-    /// Challenge id to its best winning score.
-    pub best_scores: BTreeMap<u32, u32>,
+    /// Challenge id to its best win.
+    pub bests: BTreeMap<u32, PveBest>,
     /// The PvE duel created last, until it settles.
     pub running: Option<PveDuel>,
+}
+
+/// Kept with the score, as `GCGPVEDetailInfo` echoes the game and affixes of each best.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PveBest {
+    pub max_score: u32,
+    pub game_id: GameId,
+    pub affixes: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

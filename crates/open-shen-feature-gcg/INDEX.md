@@ -101,8 +101,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
-  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (PvE best scores and
-  the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`
+  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (each challenge's `PveBest`,
+  score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`
   and `PveActivity`) and its proto number.
 - `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),

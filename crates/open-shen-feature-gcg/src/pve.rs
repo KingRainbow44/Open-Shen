@@ -9,7 +9,7 @@ use tracing::debug;
 use crate::challenge::Settle;
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
-use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveChoice, PveDuel};
+use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel};
 
 /// The player's side of a PvE start; `schedule` is the opening `GCG_PVE` activity's.
 pub struct PveView<'a> {
@@ -110,7 +110,8 @@ pub(crate) fn on_settle(
         &running.choice.affixes,
         data.gcg(),
     );
-    let is_new_record = record(&mut pve, level_id, score_list.iter().sum());
+    let total = score_list.iter().sum();
+    let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
 
     Some(GCGPVEActivitySettle {
         level_id,
@@ -136,13 +137,23 @@ fn score_list(
     std::iter::once(base).chain(affix_scores).collect()
 }
 
-/// Keeps `total` as the challenge's best when it beats it; true for a new record.
-fn record(pve: &mut GcgPve, level_id: u32, total: u32) -> bool {
-    let best = pve.best_scores.get(&level_id).copied().unwrap_or(0);
+/// Keeps the win as the challenge's best when `total` beats it; true for a new record.
+fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> bool {
+    let best = pve
+        .bests
+        .get(&choice.level_id)
+        .map_or(0, |best| best.max_score);
     if total <= best {
         return false;
     }
-    pve.best_scores.insert(level_id, total);
+
+    let kept = PveBest {
+        max_score: total,
+        game_id,
+        affixes: choice.affixes,
+    };
+    pve.bests.insert(choice.level_id, kept);
+
     true
 }
 
@@ -366,21 +377,33 @@ mod tests {
     }
 
     #[test]
-    fn only_a_total_above_the_kept_best_is_a_new_record() {
+    fn only_a_total_above_the_kept_best_is_a_new_record_and_keeps_its_game_and_affixes() {
         let mut pve = GcgPve::default();
+        let choice = |level_id, affixes: [u32; 2]| PveChoice {
+            level_id,
+            affixes: affixes.to_vec(),
+        };
+        let mut win = |level_id, affixes, game, total| {
+            record(&mut pve, choice(level_id, affixes), GameId(game), total)
+        };
 
-        let nothing = record(&mut pve, CHALLENGE, 0);
-        let first = record(&mut pve, CHALLENGE, 1500);
-        let equal = record(&mut pve, CHALLENGE, 1500);
-        let lower = record(&mut pve, CHALLENGE, 1000);
-        let other_level = record(&mut pve, 1002, 900);
-        let higher = record(&mut pve, CHALLENGE, 3000);
+        let nothing = win(CHALLENGE, [0, 0], 60111, 0);
+        let first = win(CHALLENGE, [101, 0], 60111, 1500);
+        let equal = win(CHALLENGE, [0, 100_121], 60111, 1500);
+        let lower = win(CHALLENGE, [0, 0], 60112, 1000);
+        let other_level = win(1002, [0, 0], 60121, 900);
+        let higher = win(CHALLENGE, [102, 100_121], 60112, 3000);
 
         assert_eq!(
             [nothing, first, equal, lower, other_level, higher],
             [false, true, false, false, true, true]
         );
-        assert_eq!(pve.best_scores.get(&CHALLENGE), Some(&3000));
-        assert_eq!(pve.best_scores.get(&1002), Some(&900));
+        let best = PveBest {
+            max_score: 3000,
+            game_id: GameId(60112),
+            affixes: vec![102, 100_121],
+        };
+        assert_eq!(pve.bests.get(&CHALLENGE), Some(&best));
+        assert_eq!(pve.bests.get(&1002).map(|best| best.max_score), Some(900));
     }
 }
