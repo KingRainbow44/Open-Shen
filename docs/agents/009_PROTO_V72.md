@@ -6174,3 +6174,63 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     info is at 0x1458B4FC8), the social module's use of the kept friend briefs (0x14B74D6C0), the
     readers of `OnlinePlayerInfo`'s 112-byte record (the MP module's list at 0x1B0), then the
     `ContentAuditInfo` module fields at 0xA8 and 0xB0.
+- [11-29-2026] (05:53:49) `docs/proto-v72-field-audit-26`, PRO-148's batch 26: the groups batch 25
+  left, in its order, then the server-filled groups earlier batches left on the dump's labels, read
+  by static analysis of the 7.2 client with about eight reads per group. Instance offsets come from
+  the single-file export. Nothing was wrong, so no override, v72 line or golden test changes.
+  - `SocialDetail`, settled: `ley_line_challenge_last_schedule_id` 39 (0x94). The profile converter
+    (0x14B748400) compares it with the schedule id of the type 5701 activity's info (0x147E279C0
+    returns that info's 0xA8, `ActivityInfo.schedule_id`) and copies 37 (0xC0), 38 (0xD0) and the
+    bool 40 into the 208-byte record only when they match, so 39 is the schedule. 37 against 38
+    (record 0xB8 and 0xBC) is not settled. The record lands at 0x230 of the profile page
+    (0x150AB8FD0, and 0x150AA9170 for the same page), but the page type info 0x1458B4FC8 has no
+    other reference and no load of the record's slots (0x248 level, 0x278 world level, 0x280
+    `param`, 0x288 name card, 0x2E8 and 0x2EC the ley line pair) was found near either opener,
+    so 3, 7, 10 and 14 rest on the dump's names. The record's map, for the next pass: 0 uid, 0x18
+    level 3, 0x1C to 0x30 the profile picture, 0x48 world level 7, 0x4C online state 9, 0x50
+    `param` 10, 0x54 `is_friend` 11, 0x55 `is_mp_mode_available` 12, 0x56 `is_in_blacklist` 15,
+    0x58 name card 14, 0x5C 18, 0x60 19, 0x64 20, 0x68 27, 0x6C 28, 0x70 32, 0x74 41, 0x78
+    `is_show_avatar` 21, 0x79 33, 0x7C 34, 0x80 35, 0x84 36. 4 (`avatar_id`) is not copied.
+  - `FriendBrief`, settled: `uid` 1 (0x88). The social module's list apply (0x14B74D6C0) keys its
+    friend dictionary and its uid list by 0x88 for each kept brief. The 128-byte record builder
+    (0x14B749340) copies 3 (0x78), 5 (0x8C), 8 (0x7C), 13 (0x64), 10 (0x62), 2, 7, 6, 17 and the
+    picture, and copies `is_duel_observable` 29 (0x5F) only when `is_in_duel` 28 (0x63) is set,
+    which fits those two names; the server fills neither. 4 (0x74), 12 (0x80), 14 (0x68) and 16
+    (0x70) are not copied there, and 25 against 26 stays as batch 25 left it.
+  - `TowerBriefDataNotify`, settled: `total_star_num` 6 (0x1C). The 8853 handler (0x149BA4F00, case
+    of 0x149BA9300) stores 6 at 0x108 of the tower module and hands the unmapped 10 (0x34) to
+    0x149BA5020, which tests its bit 0 and resets a list on it, so 10 is a flag mask and 6 the
+    only count left. `schedule_start_time` 4 (0x2C) and `next_schedule_change_time` 7 (0x30) are
+    both widened into 64-bit slots (0xF0, 0x128), which fits two times, but which is which rests
+    on the dump's names. `tower_schedule_id` 13 goes to 0x100.
+  - `DungeonChallengeFinishNotify`, read, not settled: the 5786 handler (0x148B628B0, case of the
+    dungeon dispatcher 0x148B63440) compares `challenge_index` 4 (0x3C) with the module's current
+    challenge, which the begin notify handler (0x148B61D20) sets from its index 3 (0x30), and on
+    both paths stores 14 (0x40) in the module's dictionary at 0x18 keyed by the index. 5 (0x30)
+    and `time_cost` 13 (0x34) are not read there; the notify goes on whole to UI events 149 and
+    151. A value kept per challenge fits `current_value`, but a record type would read the same,
+    so 5 against 14 stays on AstaPS's labels.
+  - `TeamMoonPhaseChangeNotify`, read, not settled: the 29960 handler (0x151AAB190) stores 5 (0x20)
+    and 7 (0x1C) into the team record and raises events 2623 and 2624 for a changed 5 and 2625 for
+    a changed 7, each with the old and new value. The unmapped 11 (0x18) is kept apart at 0xF0 of
+    the module and only tested for zero, beside the bool 6, to open the free moon phase popup
+    (0x14B533B10). Nothing tells the type at 7 from the value at 11.
+  - Read only as copied, as batch 25 left them: `OnlinePlayerInfo` (the scene player list apply,
+    0x148DD7630, builds the 112-byte record with 0x150694560 and keys two dictionaries, at 0xE0
+    and 0x2D0 of the MP module, by the list entry's own uid, not the record's; the record holds 1
+    at 0, 3 (0x6C) at 0x10, 9 (0x88) at 0x28, 7 (0x7C) at 0x24, 22 (0x78) at 0x48, 23 (0x84) at
+    0x4C and `platform_type` 16 at 0x68; 4 and 6 are not copied), `ContentAuditInfo` (the 7718
+    apply copies the info as one struct, `is_open` at 0x98, the content at 0xA0, `submit_count`
+    at 0xA8, `audit_state` at 0xAC and `submit_limit` at 0xB0; no load of one followed by a
+    compare with the other was found anywhere in the binary, and the module's own methods, from
+    its method table at 0x14298F7C0, were not read past one) and `HomeExchangeWoodInfo`
+    (0x151B84280 keeps each info as 0x20, 0x24, 0x18, 0x1C in a list at 0x58, sorted, then raises
+    UI event 1404).
+  - Not settled, the handler not reached within the budget: `ChatInfo.sequence` 15 (0x48) against
+    the uint32 at 4 (0x58). The chat dispatcher (0x14E65B8D0) routes 29757 to a retcode toast and
+    its success branch was not followed, nor was 28274's case (compared at 0x14E65BB5A).
+  - Batch 27 resumes at `ChatInfo`'s 15 against 4 (the 29757 success branch at 0x14E65C3AE and the
+    28274 case), then the profile page's methods (find them through the page's method table, as
+    the player module's table at 0x14298F7C0 was found from a handler's data reference), then
+    `SceneTeamAvatar` 549 against 15, `CoopChapter` 8 against 15, `ChallengeRecord` 7 against 12,
+    `ActivityInfo` 6 against 15 and `TowerBriefDataNotify` 4 against 7.
