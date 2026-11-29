@@ -138,6 +138,9 @@ pub struct OutgoingMail {
     /// `None`: the template's `expireDays`, else multi's default.
     pub expire_days: Option<u32>,
     pub importance: MailImportance,
+    /// Official `addMailById` keeps both for the claim; `NONE` claims as a mail attachment.
+    pub reason: ActionReasonType,
+    pub item_limit: ItemLimitType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -20,6 +20,15 @@ const AUTO_FAIL_HOUR: &str = "CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR";
 const COOL_DOWN: &str = "CONST_VALUE_AVATAR_RENAME_COOL_DOWM";
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
+const AUDIT_FAILED_REASON: ActionReason = ActionReason::limited(
+    ActionReasonType::AVATAR_RENAME_AUDIT_FAILED,
+    ItemLimitType::AVATAR_RENAME,
+);
+const IP_RESET_REASON: ActionReason = ActionReason::limited(
+    ActionReasonType::AVATAR_RENAME_RESET,
+    ItemLimitType::AVATAR_RENAME,
+);
+const RESET_REASON: ActionReason = ActionReason::new(ActionReasonType::AVATAR_RENAME_RESET);
 
 /// Player entity: official `avatar_rename_during_last_time_count_` and its two times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -199,15 +208,11 @@ pub fn on_audit_result(
     if fail_mail == 0 {
         warn!("rename {rename_id} failed with no fail mail id (server data), item to the bag");
         let line = ItemCount { item, count: 1 };
-        let reason = ActionReason::limited(
-            ActionReasonType::AVATAR_RENAME_AUDIT_FAILED,
-            ItemLimitType::AVATAR_RENAME,
-        );
-        grant_or_mail(world, player, &[line], reason);
+        grant_or_mail(world, player, &[line], AUDIT_FAILED_REASON);
     } else if let Some(to) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let mail = SendKeyedMail {
             to,
-            mail: template_mail(fail_mail, Some(item)),
+            mail: template_mail(fail_mail, Some(item), AUDIT_FAILED_REASON),
             key: fail_mail_key(rename_id, audit.submitted),
         };
         request(world, mail);
@@ -325,8 +330,12 @@ pub fn reset(
 
     notify_renames(world, player);
     match reason {
-        ResetReason::IpBlackList => mail(world, player, ip_reset_mail, Some(item)),
-        ResetReason::QuestAudit | ResetReason::Active => mail(world, player, reset_mail, None),
+        ResetReason::IpBlackList => {
+            mail(world, player, ip_reset_mail, Some(item), IP_RESET_REASON);
+        }
+        ResetReason::QuestAudit | ResetReason::Active => {
+            mail(world, player, reset_mail, None, RESET_REASON);
+        }
         ResetReason::None => {}
     }
 
@@ -350,7 +359,13 @@ fn clear_name(world: &mut World, player: Entity, avatar: AvatarId) -> bool {
 }
 
 /// Official `addMailById` with no arguments; a row the pack seeded no mail id for sends none.
-fn mail(world: &mut World, player: Entity, config_id: u32, item: Option<ItemId>) {
+fn mail(
+    world: &mut World,
+    player: Entity,
+    config_id: u32,
+    item: Option<ItemId>,
+    reason: ActionReason,
+) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -359,11 +374,11 @@ fn mail(world: &mut World, player: Entity, config_id: u32, item: Option<ItemId>)
         return;
     }
 
-    let mail = template_mail(config_id, item);
+    let mail = template_mail(config_id, item, reason);
     request(world, SendMail { to: uid, mail });
 }
 
-fn template_mail(config_id: u32, item: Option<ItemId>) -> OutgoingMail {
+fn template_mail(config_id: u32, item: Option<ItemId>, reason: ActionReason) -> OutgoingMail {
     let items = item
         .into_iter()
         .map(|item| MailAttachment {
@@ -383,6 +398,8 @@ fn template_mail(config_id: u32, item: Option<ItemId>) -> OutgoingMail {
         items,
         expire_days: None,
         importance: MailImportance::Normal,
+        reason: reason.reason_type,
+        item_limit: reason.item_limit,
     }
 }
 
@@ -452,7 +469,7 @@ mod tests {
         renames.0.get(&avatar).cloned().unwrap()
     }
 
-    fn mail(config_id: u32, items: Vec<MailAttachment>) -> SendMail {
+    fn mail(config_id: u32, items: Vec<MailAttachment>, reason: ActionReason) -> SendMail {
         let content = MailContent::Template {
             config_id,
             arguments: Vec::new(),
@@ -464,14 +481,36 @@ mod tests {
                 items,
                 expire_days: None,
                 importance: crate::intent::MailImportance::Normal,
+                reason: reason.reason_type,
+                item_limit: reason.item_limit,
             },
         }
     }
 
+    fn ip_reset_mail() -> SendMail {
+        let reason = ActionReason::limited(
+            ActionReasonType::AVATAR_RENAME_RESET,
+            ItemLimitType::AVATAR_RENAME,
+        );
+        mail(IP_RESET_MAIL, one_ore(), reason)
+    }
+
+    fn reset_mail() -> SendMail {
+        mail(
+            RESET_MAIL,
+            Vec::new(),
+            ActionReasonType::AVATAR_RENAME_RESET.into(),
+        )
+    }
+
     fn fail_mail(submitted: UnixMillis) -> SendKeyedMail {
+        let reason = ActionReason::limited(
+            ActionReasonType::AVATAR_RENAME_AUDIT_FAILED,
+            ItemLimitType::AVATAR_RENAME,
+        );
         SendKeyedMail {
             to: UID,
-            mail: mail(AUDIT_FAIL_MAIL, one_ore()).mail,
+            mail: mail(AUDIT_FAIL_MAIL, one_ore(), reason).mail,
             key: fail_mail_key(ITEM_RENAME, submitted),
         }
     }
@@ -795,18 +834,15 @@ mod tests {
         let reset = rename(&harness, OTHER_AVATAR);
         assert_eq!((reset.name.as_str(), reset.by_quest), ("", true));
         assert_eq!(rename(&harness, UNARMED_AVATAR).name, INAPPROPRIATE_NAME);
-        assert_eq!(harness.posted(), [mail(IP_RESET_MAIL, one_ore())]);
+        assert_eq!(harness.posted(), [ip_reset_mail()]);
     }
 
     #[test]
     fn each_reset_reason_clears_the_name_and_mails_as_official() {
         let cases = [
-            (
-                ResetReason::IpBlackList,
-                Some(mail(IP_RESET_MAIL, one_ore())),
-            ),
-            (ResetReason::QuestAudit, Some(mail(RESET_MAIL, Vec::new()))),
-            (ResetReason::Active, Some(mail(RESET_MAIL, Vec::new()))),
+            (ResetReason::IpBlackList, Some(ip_reset_mail())),
+            (ResetReason::QuestAudit, Some(reset_mail())),
+            (ResetReason::Active, Some(reset_mail())),
             (ResetReason::None, None),
         ];
         for (reason, expected) in cases {
