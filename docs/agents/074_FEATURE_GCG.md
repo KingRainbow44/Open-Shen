@@ -2985,3 +2985,11 @@ proves:
     pick page's start (static). Tests seen failing against `todo!()` first.
   - Not done: the replies (protocol repository), the first hand from `initHand`, open question
     6. In-game: GCG-104's checks reworded, GCG-110 and GCG-111 gained draft checks, not run.
+- [11-29-2026] (15:59:03) L30-4 on `fix/feature-gcg-arena-shifted-clock`: after `time shift +1d`
+  no `GCGArenaScheduleBriefInfoNotify` came and a relog still named schedule 90. Not a fault:
+  the arena's lookup and timer read `WallClock`, which carries the admin offset, and the region
+  zone was `Etc/GMT+5`, so schedule 90 closes at 2026-12-01 09:00Z (its end 1796115599, read as
+  +08 in the report) while the shifted clock read 2026-11-30 20:29Z. Earlier in the same log a
+  shift to 2026-12-01 09:55Z sent 545 naming schedule 91 at once and on relog. No server change,
+  no test added (`the_schedule_close_rolls_the_arena_over_and_re_sends_the_brief` already covers a
+  forward jump). In-game: GCG-102's clock shift check stays open for a rerun past 09:00Z.

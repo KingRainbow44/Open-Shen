@@ -256,6 +256,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   which the server could not decode, and every button and the close wait on the Theater's request
   lock until its answer. 29957 is answered by 25789 and Supporting Cast's 21938 by 3785 (082 and
   009, 11-29 L30-1 entries). Tests: FUT-11.
+- [ ] **L30-4** (rerun, no server change) After `time shift +1d` the card game arena sent no 545
+  and a relog still named schedule 90. The region zone is `Etc/GMT+5`, so schedule 90 closes at
+  2026-12-01 09:00Z and the shifted clock (2026-11-30 20:29Z) had not reached it; a shift past
+  that in the same log sent 545 naming 91 at once. Rerun with the region clock past 09:00Z on the
+  1st (074, 11-29 L30-4 entry). Tests: GCG-102.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
