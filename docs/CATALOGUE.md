@@ -478,7 +478,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
 - [x] **ACC-91** Use-on-gain items are used at once and never stored: name cards (ACC-56), profile pictures, weapon skins, costumes, avatar cards, 7.2 talent materials, books (the codex unlocks them) and card game cards (the card game unlocks them).
   - unit-tested: player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`, `every_card_game_gain_op_is_used_on_gain`, `a_city_s_virtual_item_is_applied_as_that_city_s_reputation_exp`
-  - [ ] **In-game:** Book item (use on gain): with feature-achievement's books codex merged, grant book item 100178 through a command; the Archive's books page lists entry 50001001 with the new-entry dot, the bag holds no 100178, and the entry stays after a relog.
+  - [x] **In-game:** Book item (use on gain): with feature-achievement's books codex merged, grant book item 100178 through a command; the Archive's books page lists entry 50001001 with the new-entry dot, the bag holds no 100178, and the entry stays after a relog.
 - [x] **ACC-92** Genesis Crystals and home exp cannot be granted as items (official `addVirtualItem`); Genesis comes only from recharge (`add_mcoin`), which repays any debt first.
   - unit-tested: player-core `genesis_crystals_and_home_exp_are_refused_as_official_add_virtual_item_does`, `check_grant_refuses_genesis_and_home_exp_so_a_reward_with_them_is_mailed`, `add_mcoin_repays_the_debt_before_adding_crystals`
   - [x] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
@@ -529,7 +529,7 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
   - unit-tested: player-core `one_settle_round_sends_one_store_change_with_every_item`, `currency_props_precede_the_store_change_and_the_hint`, `each_grant_sends_its_own_hint`, `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`, `auto_recover_grants_send_no_hint`, `paying_a_material_sends_its_count_then_deletes_an_emptied_stack`
   - [ ] **In-game:** give costume item 340000 and book 100178; the client shows no add hint for either (official sends none for a used-on-gain item), yet the costume unlocks and the book's codex entry opens.
   - [x] **In-game:** send the server contact `mail Card Test 210001:1` and claim the mail (a console `give` hint, reason 38, is never drawn by the 7.2 client); the claim's add hint shows the name card (its row sets `isForceGetHint`) and the name card unlocks.
-  - [ ] **In-game:** send the server contact `mail Bag Test 104001:1 104002:1 104003:1` and claim the mail; the claim lists all three and each material tab entry shows its new count without a relog.
+  - [x] **In-game:** send the server contact `mail Bag Test 104001:1 104002:1 104003:1` and claim the mail; the claim lists all three and each material tab entry shows its new count without a relog.
 - [x] **ACC-104** An item pickup's popup list (`GadgetAutoPickDropInfoNotify`) names equipment and stacks by guid and sums the rest per id.
   - unit-tested: player-core `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.
@@ -4765,7 +4765,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
       `weapon_list` and both drew the shield again.
       Resolved as procedure: the shield seen was the Mitachurl's own regrown one (17:06:19); look
       closer, right after the join.
-  - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
+  - [x] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
     a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw (gadget
     42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in its hand
     for the partner too.
