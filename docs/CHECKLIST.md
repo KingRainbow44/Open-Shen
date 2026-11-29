@@ -535,7 +535,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Imaginarium Theater extra targets: which client event lets the server count a `TRIGGER_ELEMENT_REACTION` target; its params and its report, 677's target list with `is_finish`, are recovered, 082 open question 27): QST-240
 - [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8, 446 and 555 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
-- [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's season rule is server data): FUT-12
+- [ ] client recovery (Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's season rule is server data): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
@@ -649,7 +649,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
-- [ ] prerequisite (a kind that raises an activity score, and pack 2.xx+ carrying `Server/NewActivityItemLimit`): FEA-234 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
