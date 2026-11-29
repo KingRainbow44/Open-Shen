@@ -1543,7 +1543,11 @@ fn the_fixture_ley_line_overlays_load() {
         .unwrap();
 
     let ley_line = &resources.activity().ley_line;
-    let fights: Vec<_> = ley_line.fights.iter().map(|fight| fight.level_config_id).collect();
+    let fights: Vec<_> = ley_line
+        .fights
+        .iter()
+        .map(|fight| fight.level_config_id)
+        .collect();
     assert_eq!(fights, [1, 2]);
     let fight = ley_line.fights.get((1, 1, 1)).unwrap();
     assert_eq!(fight.dungeon_id, Some(DungeonId(20001)));
@@ -1587,11 +1591,20 @@ fn a_ley_line_overlay_with_a_repeated_key_or_an_unknown_field_fails_the_load() {
 
     let errors = pack.load_areas(&[Area::Activity]).unwrap_err();
 
-    assert_eq!(errors.len(), 2, "{errors:?}");
-    assert!(errors.iter().any(|error| matches!(error, PackError::DuplicateKey { path, .. }
-        if path == "Server/LeyLinePopularAvatar.json")));
-    assert!(errors.iter().any(|error| matches!(error, PackError::Json { path, .. }
-        if path == "Server/LeyLineReliquaryDrop.json")));
+    let failed: Vec<_> = errors.iter().map(failed_file).collect();
+    let expected = [
+        ("duplicate", "Server/LeyLinePopularAvatar.json"),
+        ("json", "Server/LeyLineReliquaryDrop.json"),
+    ];
+    assert_eq!(failed, expected, "{errors:?}");
+}
+
+fn failed_file(error: &PackError) -> (&'static str, &str) {
+    match error {
+        PackError::DuplicateKey { path, .. } => ("duplicate", path),
+        PackError::Json { path, .. } => ("json", path),
+        _ => ("other", ""),
+    }
 }
 
 #[test]
