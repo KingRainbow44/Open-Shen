@@ -2312,6 +2312,33 @@ fn the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes() {
 }
 
 #[test]
+fn the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let skill = resources
+        .ability()
+        .configs
+        .get("Avatar_Columbina_ElementalArt")
+        .unwrap();
+    let Some(Site::Mixin(combat)) = skill.sites.get(1084) else {
+        panic!("no mixin at 1084");
+    };
+    assert_eq!(combat.type_name.0.as_ref(), "AvatarCombatMixin");
+    let Some(LocalId::ModifierMixin { config, action, .. }) = LocalId::decode(4_228_156) else {
+        panic!("4228156 is no modifier mixin id");
+    };
+    assert_eq!((config, action), (1, 2));
+    let Some(Site::Action(exit)) = skill.sites.get(4_228_156) else {
+        panic!("no action at 4228156");
+    };
+    assert_eq!(exit.type_name.0.as_ref(), "SendEffectTrigger");
+}
+
+#[test]
 fn the_hookwalker_hold_charge_lists_take_the_3_4_member_order() {
     let Some(config) = real_pack() else {
         return;

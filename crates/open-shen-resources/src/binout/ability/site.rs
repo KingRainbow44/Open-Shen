@@ -1,8 +1,8 @@
 //! Invoke sites: every action and mixin of an ability config by the local id the client sends.
 
 use std::collections::{BTreeMap, HashMap};
-use std::slice;
 use std::sync::Arc;
+use std::{iter, slice};
 
 use serde_json::{Map, Value};
 
@@ -75,7 +75,21 @@ impl Member {
             List(key) | Lists(key) | One(key) | States(key) | Batches(key) | Dict(key) => key,
         }
     }
+
+    /// The 3.4 key, then the obfuscated one the 7.2 pack may still spell it with.
+    fn keys(self) -> impl Iterator<Item = &'static str> {
+        let key = self.key();
+        let obfuscated = OBFUSCATED_MEMBERS
+            .iter()
+            .find(|(member, _)| *member == key)
+            .map(|(_, obfuscated)| *obfuscated);
+
+        iter::once(key).chain(obfuscated)
+    }
 }
+
+/// 3.4 member keys the 7.2 pack still spells obfuscated, each traced from a client invoke.
+const OBFUSCATED_MEMBERS: &[(&str, &str)] = &[("onExitCombat", "DALABPIBIAE")];
 
 /// The 3.4 `foreachMember` order of every action and mixin class holding actions, parents first.
 const ACTION_NESTING: &[(&str, &[Member])] = &[
@@ -624,12 +638,18 @@ impl Numbering<'_> {
 
         let mut lists = Vec::new();
         for member in known {
-            push_member(object.get(member.key()), *member, &mut lists);
+            let value = member.keys().find_map(|key| object.get(key));
+            push_member(value, *member, &mut lists);
         }
 
         let present: Vec<(&String, Shape)> = object
             .iter()
-            .filter(|(key, _)| !known.iter().any(|member| member.key() == *key))
+            .filter(|(key, _)| {
+                !known
+                    .iter()
+                    .flat_map(|member| member.keys())
+                    .any(|member_key| member_key == *key)
+            })
             .filter(|(key, value)| is_action_lists(key, value) || is_one_action(value))
             .map(|(key, value)| (key, Shape::of(value)))
             .collect();
@@ -1035,6 +1055,28 @@ mod tests {
         assert_eq!(type_at(&sites, mixin(0, 1)), "ServerLuaTriggerEvent");
         assert_eq!(type_at(&sites, mixin(1, 2)), "Z");
         assert_eq!(sites.len(), 3);
+    }
+
+    #[test]
+    fn a_3_4_member_under_its_7_2_obfuscated_key_takes_the_member_config_id() {
+        let mut names = TypeNames::default();
+        let mut extra_lists = ExtraLists::default();
+        let mut number = |exit_key: &str| {
+            let json = format!(
+                r#"{{ "abilityMixins": [{{ "$type": "AvatarCombatMixin",
+                    "{exit_key}": [{{ "$type": "X" }}], "onEnterCombat": [{{ "$type": "E" }}] }}] }}"#
+            );
+            let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+            number_sites(&ability, [], &mut names, &mut extra_lists)
+        };
+
+        let (obfuscated, numbered) = number("DALABPIBIAE");
+        let (renamed, _) = number("onExitCombat");
+
+        assert_eq!(numbered, Numbered::Final);
+        assert_eq!(obfuscated, renamed);
+        assert_eq!(type_at(&obfuscated, mixin(1, 2)), "X");
+        assert_eq!(obfuscated.len(), 3);
     }
 
     #[test]
