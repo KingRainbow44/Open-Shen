@@ -39,7 +39,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     props.ability.clear();
     for (source, map) in sources.iter() {
         let layer = match source {
-            PropSource::Ability => &mut props.ability,
+            PropSource::Ability | PropSource::Creator => &mut props.ability,
             _ => &mut props.base,
         };
         for (prop, value) in &map.0 {
