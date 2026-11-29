@@ -35,7 +35,8 @@ reference.
 
 Round 1 maps the detail, the team confirm and its reply, the settle notify and the popular list,
 and builds the season, the confirm into a dungeon and the clear records (see "Protocol mapping"
-and "Progress").
+and "Progress"). The overlay round loads the mode's three server resources and reads the popular
+list and each boss's recorded dungeon from them.
 
 ## The client module
 
@@ -252,9 +253,25 @@ rewards are 062's (orchestrator assumption, q273, open question 7). `NewActivity
 `LeyLineChallenge` at its 7.2 client code 5701, the only way `KINDS` keys a post-3.4 type. The
 tables are 017's `ActivityTables.ley_line` (`LeyLineTables`: the season, level and dungeon
 tables, read by obfuscated column where the pack keeps it, each column pinned by a loader test),
-not an area of their own, as the other kinds' tables are. The team confirm's handler and the
-dungeon settle live in the game seam (`seam/ley_line.rs`), since feature-activity does not reach
-050.
+not an area of their own, as the other kinds' tables are. The overlay round adds three optional
+server resources to `LeyLineTables` (absent: empty; `deny_unknown_fields`, a repeated key fails
+the load; `079#stygian-onslaught-bosses-and-rewards`):
+
+- `fights`, `Server/LeyLineFight.json`, keyed by (`scheduleId`, `difficultyId`,
+  `levelConfigId`): one boss of a season and difficulty, its `levelId`, `sceneId`, optional
+  `dungeonId`, `monsters` (`wave`, `groupId`, `configId`, `monsterId`, `level`, `affixIds`),
+  `challenges` (`challengeId`, `groupId`, `paramIds`) and `galleryIds`. Rows are expected to
+  gain a round or team index for the difficulties with several teams; until that field is in
+  the shape, a row carrying it fails the load.
+- `popular_avatars`, `Server/LeyLinePopularAvatar.json`, keyed by `scheduleId`: the season's
+  popular characters (`avatarIds`).
+- `reliquary_drops`, `Server/LeyLineReliquaryDrop.json`, keyed by (`reliquaryId`, `costType`):
+  an artifact claim's items (`itemId`, `count`, `weight`) per domain and resin cost type, with
+  the domain's `dungeonId` and the `claims` counted. Loaded only: the claim is not built, and its
+  domain key is not trusted until the domain pick request is mapped, so nothing reads it.
+
+The team confirm's handler and the dungeon settle live in the game seam (`seam/ley_line.rs`),
+since feature-activity does not reach 050.
 
 ### Types
 
@@ -322,14 +339,18 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 - **Login and refresh.** The kind's `detail` is always an empty `LeyLineChallengeDetailInfo`
   (field 90 present, nothing inside): which of its fields carry the records is open question 4,
   so round 1 sets none of fields 2 to 14. The kind's `on_login` sends the popular-character list
-  notify (8055) empty.
+  notify (8055) empty. Overlay round: 8055 carries the current season's `avatarIds` from
+  `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it. The detail's resident
+  info (13), where the client also reads the list, stays unsent: its fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
   `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when
   activity 5269 is not opening for the player or no season's window holds now;
   `_POPULAR_AVATAR_CHANGED` (14293) when the request carries any popular character, since the
-  list this server sends is empty; `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
+  list this server sends is empty (overlay round: when the request's list and the season's list
+  from the pack differ as sets, order ignored, agent pick; with no row the season's list is
+  empty, as before); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
   that difficulty (the unlock rule is open question 5, so no other lock is checked);
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
@@ -340,10 +361,16 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   client sends one from a second path (0x14BF26E40), and the player enters with the current team.
   On success the player enters the dungeon the `LeyLineDifficulty` row names (`JNNKOLOIOMP`:
   20003 to 20005 on difficulties 1 to 3), else the season's first `LeyLineDungeon` row's (20000
-  in every season), through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
+  in every season); from the overlay round a `Server/LeyLineFight.json` row of the season and
+  difficulty naming a dungeon comes first, the lowest `levelConfigId`'s (agent pick, open
+  question 9), through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
   the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
   recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
   kept for the record, not fielded. No team count limit is checked (open question 10).
+- **Overlay round: what stays unread.** The fight rows' `monsters`, `challenges` and
+  `galleryIds` are loaded and not spawned or started: the fight runs from its scenes' group
+  scripts (`079#server-group-block-and-scene-lua`), and which boss a confirm fights is not
+  recovered. The claim drops wait on the claim (open question 8).
 - **Settle.** On 050's `DungeonSettled` for a scene holding `LeyLineFight`, only the instance's
   creator (the confirming player) settles, and only while among the settled players. A success
   records the clear (`record_clear`, under the fight's own activity id, so a clear that settles
@@ -383,6 +410,12 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `fight_won` (the notify and the record through a relog, a 0-second clear, after the activity
   closed), `fight_lost`, the empty detail and the empty 8055 at login; each table loader against
   a fixture row (resources `ley_line.rs`).
+- Unit (overlay round): `popular_is_stale` (same set in another order, both empty, a missing or
+  an extra character); a confirm carrying the season's list passes and a past season's or an
+  empty one is refused with 14293; 8055 at login carries the current season's list, and stays
+  empty without a row; a confirm enters the lowest boss's recorded dungeon over the tables, a
+  difficulty without a recorded dungeon and another season's rows keep the tables' pick. 017:
+  the three overlays' fixture rows, their absence, a repeated key and an unknown field.
 - Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
   co-op world (14283); a settle on a win and on a loss, and on a loss whose scene despawned
   first.
@@ -448,7 +481,11 @@ with the empty detail and the empty popular list, a team confirm with empty slot
 difficulty's dungeon (20003 on difficulty 1, 20000 on 4) and a re-confirm from inside refused with
 14271, and a clear reaching the settle page with its time and a loss reaching it as a failure (a
 later round, once a fight can finish), with a friend's profile showing that clear's difficulty
-and time this season. Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
+and time this season. From the overlay round (blocked: server data,
+`079#stygian-onslaught-bosses-and-rewards`): on a pack carrying `Server/LeyLinePopularAvatar.json`
+for the season, the page shows its popular characters and a confirm from it is not refused as
+stale; on a pack carrying `Server/LeyLineFight.json`, a confirm enters the recorded dungeon.
+Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
 the intro quest's talk taking its cond-met branch once a pack carries group 526901.
 
 ## Open questions
@@ -476,7 +513,9 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
    4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
    counts this season's clears or every season's is not in the client, so neither is built. A
    recording of a 5269 detail from a player with a past-season clear only settles it (079).
-6. Answered (orchestrator assumption, q272): the popular-character list is sent empty.
+6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
+   round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
+   empty without one.
 7. Answered (orchestrator assumption, q273): a kind of feature-activity.
 8. The co-op team builder: the order of 29787's operations, the builder's state messages (558,
    28561) and which world (`WORLD`, `NEXT_ROUND`) each step runs in. Round 1 answers nothing for
@@ -485,7 +524,9 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
 9. Which dungeon each boss runs in: the confirm names no boss and every season lists dungeons 1
    to 3. Answered for difficulties 1 to 3 (orchestrator assumption, no human answer): the
    `LeyLineDifficulty` row's `JNNKOLOIOMP` (20003 to 20005) is entered; difficulties 4 to 6 name
-   none and enter the season's first.
+   none and enter the season's first. Overlay round (agent pick): a recorded fight's dungeon
+   comes first, the lowest `levelConfigId`'s of the season and difficulty, since the confirm
+   still names no boss.
 10. The team count limit. 14258 (`DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID`) exists, but no table
     or client value read so far gives the number, so no count is checked. A team is capped at
     four avatars (14256, orchestrator assumption).
@@ -580,3 +621,11 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
   (instance 0x38) reads null. Conclusion: confirms round 5, the button waits on 21710's context; the
   dialog's request stays unnamed until 21710 is sent. Log (session scratch `agents/trace632/`):
   q14-traces.json.
+- [11-29-2026] (02:10:00) Overlay round on `feat/resources-theater-stygian-overlays`:
+  `Server/LeyLineFight.json`, `Server/LeyLinePopularAvatar.json` and
+  `Server/LeyLineReliquaryDrop.json` loaded into `LeyLineTables`. 8055 at login carries the
+  season's popular list and a confirm is stale (14293) only when its list differs from it as a
+  set; a confirm enters the lowest boss's recorded dungeon before the tables' pick. Without the
+  files nothing changes. Not built: the detail's resident info (unmapped), spawning the fights'
+  monsters or starting their challenges, and the claim drops (the claim is unbuilt, its domain
+  key untrusted); the fight rows' round or team index is not in the shape yet.

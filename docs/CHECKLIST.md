@@ -713,7 +713,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Home group follow members"): HOM-100
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
-- [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
+- [ ] server data (079 "Imaginarium Theater acts and scenes": a pack carrying `Server/RoleCombatAct.json` and `Server/RoleCombatActRoll.json`): FUT-11
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Lua key server messages"): WLD-174
@@ -743,7 +743,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264
-- [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
+- [ ] server data (079 "Stygian Onslaught bosses and rewards": a pack carrying `Server/LeyLineFight.json` and `Server/LeyLinePopularAvatar.json`): FUT-12
 - [ ] server data (079 "Subfield drops"): WLD-250
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summer time sprint boat race groups"): FEA-342

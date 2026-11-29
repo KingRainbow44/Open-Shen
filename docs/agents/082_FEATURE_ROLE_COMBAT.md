@@ -42,7 +42,8 @@ and the coin prop. Round 2 adds the act team, the start fight and stage quit req
 changes with 7853 and the act settle's field 677. Round 3 loads the act table
 `Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Round 4 moves the run past
 act 1, pays each won act's coin from the act table, fields the act team and refuses the
-Theater's dungeons in co-op. Rewards, rentals, cards and settings are later rounds.
+Theater's dungeons in co-op. The overlay round rolls each act's level at the cast pick from
+`Server/RoleCombatActRoll.json`. Rewards, rentals, cards and settings are later rounds.
 
 ## The client module
 
@@ -292,6 +293,24 @@ entered); `waves` are the monsters the act spawned and `entries` a won act's set
 empty when absent. From round 4 a won act pays the sum of its row's `entries` coin; `waves`
 are loaded but not read yet.
 
+The overlay round adds `RoleCombatTables::act_rolls`, a `Table<RoleCombatActRollRow>` over the
+optional server resource `Server/RoleCombatActRoll.json` (absent: empty; `deny_unknown_fields`,
+a repeated key fails the load), one row per act of a season and difficulty with the levels it
+rolls from, weighted (`079#imaginarium-theater-acts-and-scenes`):
+
+```json
+[{"scheduleId": 31, "difficultyId": 127, "actIndex": 1,
+  "levels": [{"levelId": 901, "weight": 3}, {"levelId": 911, "weight": 1}]}]
+```
+
+A `Server/RoleCombatAct.json` level listed twice for one act now fails the load too.
+
+The Theater's rewards are the 7.2 client's own tables, not server-only: `RoleCombatReward`,
+`RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows, keyed
+by the season's reward group plus the round or medal count, not by difficulty. Nothing grants
+them yet: the request that takes a reward is not paired (open question 2), so no reward table
+is loaded.
+
 Round 4 reads the 7.2 dungeon excel's scrambled `NLDNHHFINMF` column as
 `DungeonRow::forbid_mp_type` (`DUNGEON_FORBID_MP_PLOT`, `DUNGEON_FORBID_MP_ACTIVITY` or absent),
 and 050's `DungeonDef` keeps it as `ForbidMp`. Dungeons 149 to 151 and 156 carry
@@ -360,7 +379,9 @@ team: Vec<AvatarId>,
 in_act: bool,
 ```
 
-and makes `CastSource` public for the game's seam. The round 4 review replaces `in_act` with
+and makes `CastSource` public for the game's seam. The overlay round adds the saved
+`levels: Vec<u32>`, the level the cast pick rolled for each act (act 1 first, 0 where nothing
+was rolled; empty in an older save). The round 4 review replaces `in_act` with
 the unsaved `fight: Fight`:
 
 ```rust
@@ -421,9 +442,15 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool;
 /// and (round 4 review) when one avatar has no cast slot, so the own team fights.
 pub fn act_team(world: &World, player: Entity) -> Vec<CastSource>;
 
-/// Round 4: the first row of the key naming a dungeon, the one entered and paid.
+/// Round 4: the first row of the key naming a dungeon, the one entered and paid. Overlay
+/// round: the row of the act's rolled level when it names a dungeon comes first.
 pub(crate) fn act_row<'a>(acts: &'a MultiTable<RoleCombatActRow>, run: &Run, act_index: u32)
     -> Option<&'a RoleCombatActRow>;
+
+/// Overlay round: one level per act with a row naming a dungeon, by weight, among the roll
+/// row's levels that have such a row; 0 for an act with none.
+pub(crate) fn roll_levels(acts: &MultiTable<RoleCombatActRow>,
+    rolls: &Table<RoleCombatActRollRow>, run: &Run, rng: &mut WorldRng) -> Vec<u32>;
 
 /// Round 4: the sum of the row's `entries` coin.
 pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64;
@@ -468,6 +495,17 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   the 312 that carries the new run, or with the refusal's retcode and nothing else. The difficulty
   open states 5017 and 6021 and a cast size per difficulty are not checked yet: the size column is
   unconfirmed.
+- **Overlay round: the act roll.** A cast pick that starts a run rolls a level for each act with
+  a row naming a dungeon (`roll_levels`, `WorldRng::pick_weighted`), act 1 up to the first act
+  without one, as the 7.2 run's level list arrives right after the pick
+  (`079#imaginarium-theater-acts-and-scenes`). An act rolls among its roll row's levels whose
+  `Server/RoleCombatAct.json` row names a dungeon (agent pick: a level that cannot be entered is
+  never rolled); weight 0 is never picked. The rolled levels are saved on the run, and
+  `act_row` takes the rolled level's row, so the entered dungeon, the paid coin, 312's act list
+  and its current act all follow the roll. An act with no roll row, no enterable rolled level, or
+  a rolled level whose row has since left the pack falls back to its first row naming a dungeon,
+  which is the behaviour before the roll: a pack without `Server/RoleCombatActRoll.json` keeps
+  it exactly, and so does a run from an older save.
 - **Act team.** 24372 answers 1375: `SUCC` for a team `check_fight_team` accepts, `FAIL` outside
   a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
   cast. Round 4 keeps an accepted team on the run (saved; a refused one keeps the last), and no
@@ -635,6 +673,14 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run (one
   whose act still has a row too) and rows of another season or difficulty or missing an act; a won act's 312 carries act 1 finished and act 2
   current. Golden: 312 with the act list at 10 and the current act at 14.
+- Unit, overlay round: `roll_levels` picks only a weighted level whose row names a dungeon (weight
+  0 never, a level without an enterable row never), rolls each weighted level over many seeds,
+  and rolls nothing without roll rows or with another run's; `act_row` takes the rolled level's
+  row and falls back to the first for an unrolled or vanished level; `Run::rolled_level` by act
+  index; the save keeps the rolled levels and an older save has none. Through the registry: a cast
+  pick on a pack whose act 1 always rolls its second level saves it, 312 lists it as act 1 and
+  the current act, and `act_dungeon` names its dungeon. 017: the roll table's fixture row, its
+  absence, a repeated key and an unknown field; a repeated act level.
 - Unit, round 5: a valid cast pick is answered `SUCC`; a refused one with its refusal (a closed
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
@@ -685,7 +731,9 @@ that asks whether it is one of the current schedule's difficulty ids, so field 1
 The Theater's act scenes and their scripts, the dungeon each act enters, the monster roll per act,
 the opening coin, each act's coin and the rewards actually paid are only on the official server:
 `079#imaginarium-theater-acts-and-scenes`. The dungeon, scene, waves and coin entries per act land
-in `Server/RoleCombatAct.json`; a pack without it enters no act.
+in `Server/RoleCombatAct.json`; a pack without it enters no act. The levels each act rolls from
+land in `Server/RoleCombatActRoll.json`; without it each act enters its first row. The rewards
+are the client's tables, not server-only (see "Crate and data").
 
 ## In-game checks
 
@@ -704,7 +752,10 @@ finishing the run and a new cast pick starting at act 1, `rolecombat reset`, a r
 act leaving no copy in the character list, and a die retry keeping the copies. From the
 follow-up: the Theater page showing act 2 as the current act after winning act 1. From round 5:
 the cast pick check expects 5533 `SUCC` after 312 and the team confirm page moving on, and a
-refused pick's popup.
+refused pick's popup. From the overlay round (blocked: server data,
+`079#imaginarium-theater-acts-and-scenes`): on a pack carrying `Server/RoleCombatActRoll.json`
+rows for the season, the page shows each act's rolled level after the cast pick and the act
+entered is that level's.
 
 ## Open questions
 
@@ -959,3 +1010,12 @@ refused pick's popup.
   target lookup. Open questions 4, 6, 26 and 27 now say what that proves; nothing they leave
   open moved. The refusal tests check that no 312 goes out and test a run already going apart
   from a wrong difficulty.
+- [11-29-2026] (02:10:00) Overlay round on `feat/resources-theater-stygian-overlays`:
+  `Server/RoleCombatActRoll.json` loaded (`RoleCombatTables::act_rolls`), and a cast pick rolls
+  each act's level by weight among the levels with a row naming a dungeon, saved on the run
+  (`levels`), so the entered act, its coin and 312 follow the roll; without rows nothing changes.
+  A `Server/RoleCombatAct.json` level listed twice fails the load. The Theater's rewards are
+  the client's tables (`RoleCombatReward`, `_MedalReward`, `_OneoffReward` into
+  `RewardExcelConfigData`), not server-only (079's dated line); granting them waits on the reward
+  request's pairing (open question 2). The rows' `waves` stay unread: the act's monsters come from
+  its scene's group scripts (079).

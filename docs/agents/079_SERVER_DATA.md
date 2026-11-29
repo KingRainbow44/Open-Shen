@@ -242,6 +242,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (19:32:36) A dated line under the challenge settle entry: the
   `isSuccessWhenNotSettled` row byte is settled on the 7.2 client, the server's use is not (047,
   `feat/world-group-challenge-flag-bytes`).
+- [11-29-2026] (01:50:58) Dated lines under the Imaginarium Theater and Stygian Onslaught
+  entries: the overlay shapes the pack carries, and the Theater's rewards moved to the client
+  tables (082, 083, `feat/resources-theater-stygian-overlays`).
 
 ## Entries
 
@@ -3968,6 +3971,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
   show stay a guess; the coin amounts and rewards are full.
 - **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`.
+- `[11-29-2026]` 082 (`feat/resources-theater-stygian-overlays`): the act roll is the server
+  resource `Server/RoleCombatActRoll.json`, one row per act of a season and difficulty:
+  `{"scheduleId", "difficultyId", "actIndex", "levels": [{"levelId", "weight"}]}` (absent:
+  nothing rolled, each act enters its first row naming a dungeon). The rewards are not
+  server-only, correcting "Missing" above: the 7.2 client's `RoleCombatReward`,
+  `RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows,
+  keyed by the season's reward group plus the round or medal count, not by difficulty, so they
+  come from the client tables (082) and no reward overlay exists.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -4016,6 +4027,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- `[11-29-2026]` 083 (`feat/resources-theater-stygian-overlays`): three server resources, each
+  absent meaning empty. `Server/LeyLineFight.json`, one row per boss of a season and difficulty,
+  keyed by (`scheduleId`, `difficultyId`, `levelConfigId`): `{"scheduleId", "difficultyId",
+  "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"wave", "groupId",
+  "configId", "monsterId", "level", "affixIds"}], "challenges": [{"challengeId", "groupId",
+  "paramIds"}], "galleryIds"}`, `dungeonId` optional; a round or team index for difficulties
+  with several teams is expected later and is not in the shape yet. `Server/LeyLinePopularAvatar.json`,
+  one row per season: `{"scheduleId", "avatarIds"}`. `Server/LeyLineReliquaryDrop.json`, one row
+  per artifact domain and resin cost type: `{"reliquaryId", "dungeonId", "costType", "claims",
+  "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 wire value, `weight` the claims
+  that gave the item; its domain key is not trusted until the domain pick request is mapped, so
+  nothing reads it yet.
 
 ### Hide and seek reply command ids
 
