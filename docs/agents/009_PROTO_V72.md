@@ -6454,3 +6454,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   from the open-page switch 0x150F2A730), and the 27786 handler fills that same page class;
   26854 is `GCGGetReplayListReq` (empty in the dump, sent by the replay page), left unmapped.
   The 11-26 entry's 26854 was the wrong empty request. Override and golden test changed.
+- [11-29-2026] (15:10:00) Correction to the 11-28 1537 entries: the stock 7.2 client registers
+  `PlayerApplyCreateBlueprintResultNotify` 1537 but its listener (`GEJJFABBMBL`) has no case for
+  it, so the notify is dropped (in-game L28-2); 0x151B74D90 is not reached for it. The override's
+  evidence text says so now. The field numbers stand.
