@@ -6242,3 +6242,56 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `GroupLinkBundle.map_layer_id`; Starlight-Protocol's 6.6 and 7.0 schemas and AstaPS number it 8
   too, so base adds it to the shared `define.proto` for every version. Official 3.4 stops at 7.
   Golden test `v72_map_mark_point_carries_the_map_layer_at_8`; the server keeps it (057, PRO-318).
+- [11-29-2026] (06:33:00) `docs/proto-v72-field-audit-27`, PRO-148's batch 27: the groups batch 26
+  left, in its order, then `AttackResult` and `EvtBeingHitInfo` from the fifth batch's list, read
+  by static analysis of the 7.2 client with about eight reads per group. Instance offsets come from
+  the single-file export. Nothing was wrong, so no override, v72 line or golden test changes.
+  - `ChatInfo`, settled: `sequence` 15 (0x48). The `PrivateChatNotify` 28274 handler (0x14E65C520)
+    drops a line whose `uid` 1 (0x38) is blacklisted (0x14B74D580), clones the info field for field
+    (0x14D797F60) and hands it to the chat module's add (0x14EDC0CB0). That finds the partner by 1
+    against the own uid, else `to_uid` 6 (0x30), and passes 4 (0x58) with the uint64 at 10 (0x50)
+    to 0x14EDC2960, which keeps 4 in a dictionary keyed by 10 and raises events 880 and 863 when it
+    changes; 0x14EDCAC20 tests that stored value (against 2 and 0) for the gacha gift (91) and room
+    recruitment (2030) contents. So 4 is a per-entry state beside 10, not a line counter, and 15,
+    the only uint32 left (`platform_type` 11 by name), is `sequence`. The `PullPrivateChatRsp`
+    29757 success branch (0x14E666050) only clones each line through the same copy; 15 itself is
+    not read natively.
+  - `AttackResult`, settled: `attacker_id` 1 (0xAC) and `defense_id` 4 (0xA4). The hit's to-proto
+    copy (0x14D13F880) writes its second argument at 0xAC and its third at 0xA4; its caller, the
+    being hit event's send (0x14772C630), passes the event's 0x38 and its target id at 0x10, the
+    entity the event is delivered to. The hit from proto (0x14D141200) looks both up
+    (0x1531F9C40), takes the hit's owner from the 0xA4 entity and its direction as that entity's
+    position minus the 0xAC entity's. The server's hit validation keys the defender on 4, so it
+    reads the target where the client writes it. `is_crit` 7 (0x6C) is the only bool the copy
+    writes that no client pin holds (626 at 0xB8 is not written). `attack_count` 905 (0x88),
+    `critical_rand` 1564 (0xC8) and `attack_timestamp_ms` 1075 (0xD0) come from the hit's 0x238,
+    0x2C0 and 0x2C4; the from-proto copies 0x88 back, hands 0xC8 only to an empty hotfix hook
+    (0x14D1453C0) with the two entities and never reads 0xD0, so the three rest on the dump's
+    labels.
+  - `EvtBeingHitInfo`, read, fits the names: the send fills `peer_id` 1 (0x20) from a global and
+    `frame_num` 9 (0x24) from the event's 0x3C. Not settled by a reader.
+  - `SceneTeamAvatar`, one more read, not settled: the local avatar apply (0x1507E5F60, which the
+    team builder calls for an avatar in the current scene) reads 15 (0x69) alone and sets the
+    avatar entity's flag at 0x28C when it is clear; every other read in the builder tests 549
+    (0x68) and 15 together. What the flag at 0x28C means was not followed.
+  - Not settled, a clone and no reader reached: `CoopChapter` 8 against 15 (the
+    `CoopChapterUpdateNotify` 21311 case of the coop dispatcher, 0x14EA51DA0, reaches 0x1514CACA0,
+    which stores each chapter by `id` 6 through a field for field clone, 0x147F9A8A0), and
+    `ChallengeRecord` 7 against 12 (the 28097 case of the dungeon dispatcher, compared at
+    0x148B6347F, stores the notify whole as a clone, 0x151EE1150, at 0x10 of the dungeon module).
+  - Not settled, no reader reached within the budget: `TowerBriefDataNotify` 4 against 7 (the 8853
+    handler widens 4 into 0xF0 and 7 into 0x128 of the tower module, then sends a request through
+    0x149BA4DE0; no `[rcx+0xF0]` or `[rcx+0x128]` getter lies in the module's code range,
+    0x149B98000 to 0x149BB8000), `ActivityInfo` 6 against 15 (the day start getter's callers,
+    0x14A077800 among them, read only 0x8C) and the profile page (the opener 0x150AA9170 has one
+    data reference, 0x142CD8848, in a method pointer table whose neighbours, 0x150AB7830 and
+    0x150AB4C30, are static helpers of another class, not the page's methods).
+  - Batch 28 resumes at the avatar entity's flag at 0x28C (its other writers and readers, to tell
+    549 from 15), where a client-built hit sets its 0x238, 0x2C0 and 0x2C4 (for 905, 1564 and
+    1075), the tower page's reads of the tower module's 0xF0 and 0x128, then the groups no batch
+    has settled: `HomeExchangeWoodInfo` 2 against 14 (the list at 0x58 that 0x151B84280 fills),
+    `TeamMoonPhaseChangeNotify` 7 against the unmapped 11 (the listeners of UI event 2625),
+    `DungeonChallengeFinishNotify` 5 against 14 (UI events 149 and 151), `DungeonReviseLevelNotify`
+    3 against 12, `OnlinePlayerInfo`'s record readers, `SocialDetail` 3, 7, 10, 14, 37 and 38,
+    `FriendBrief` 4, 12, 14 and 16, `ContentAuditInfo`, `HomeLimitedShopInfo` and
+    `GetPlayerTokenRsp`'s strings.
