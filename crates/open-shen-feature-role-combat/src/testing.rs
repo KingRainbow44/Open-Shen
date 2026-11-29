@@ -5,15 +5,17 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify};
+use open_shen_proto::game::role_combat_avatar_pick::Detail;
 use open_shen_proto::game::{
-    ActionReasonType, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+    ActionReasonType, RoleCombatAvatarPick, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow,
     ResourcePack, RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow,
-    RoleCombatAvatarConfigRow, RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table,
-    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow, WeaponTables,
+    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
+    RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
+    TrialAvatarTemplateRow, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ItemId, SceneId, SkillDepotId, TimeZone, Uid, UnixMillis,
@@ -28,7 +30,7 @@ pub(crate) const DIFFICULTY: u32 = 127;
 pub(crate) const GUEST: u32 = 6062;
 pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
 pub(crate) const GUEST_LEVEL: u32 = 70;
-/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`, which pays `ACT_COIN`.
+/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`; pays `ACT_COIN` with no target finished.
 pub(crate) const ACT_DUNGEON: DungeonId = DungeonId(149);
 pub(crate) const ACT_COIN: u32 = 150;
 /// The second act's dungeon; the act pays nothing.
@@ -36,6 +38,16 @@ pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
 /// After `roll_first_act`, the dungeon of the level the first act always rolls.
 pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
 pub(crate) const ROLLED_LEVEL: u32 = 911;
+
+/// Act 1's targets: `TIME`, Swirl, then Swirl or Overloaded; Swirl alone has no act entry.
+pub(crate) const TIME_TARGET: u32 = 3;
+pub(crate) const SWIRL_TARGET: u32 = 1;
+pub(crate) const SWIRL_COUNT: u32 = 2;
+pub(crate) const SWIRL_OR_OVERLOADED_TARGET: u32 = 2;
+pub(crate) const SWIRL_OR_OVERLOADED_COUNT: u32 = 3;
+pub(crate) const SWIRL_OR_OVERLOADED_COIN: u32 = 30;
+/// Every target row's own coin.
+pub(crate) const TARGET_ROW_COIN: u32 = 20;
 
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -71,7 +83,10 @@ fn role_combat_tables() -> RoleCombatTables {
         level_id: 901,
         scene_id: SceneId(48_001),
         dungeon_id: Some(ACT_DUNGEON),
-        entries: vec![entry(1, ACT_COIN - 30), entry(2, 30)],
+        entries: vec![
+            entry(TIME_TARGET, ACT_COIN),
+            entry(SWIRL_OR_OVERLOADED_TARGET, SWIRL_OR_OVERLOADED_COIN),
+        ],
         ..RoleCombatActRow::default()
     };
     let second = RoleCombatActRow {
@@ -85,9 +100,62 @@ fn role_combat_tables() -> RoleCombatTables {
     RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+        levels: Table::from_rows("levels", vec![first_level()]).unwrap(),
+        targets: Table::from_rows("targets", reaction_targets()).unwrap(),
         acts: MultiTable::from_rows("acts", vec![act, second]),
         act_rolls: Table::default(),
     }
+}
+
+/// Level 901, act 1's, with `TIME_TARGET` beside the two reaction targets.
+fn first_level() -> RoleCombatLevelRow {
+    RoleCombatLevelRow {
+        id: 901,
+        first_target_ids: vec![TIME_TARGET],
+        second_target_ids: vec![SWIRL_TARGET],
+        third_target_ids: vec![SWIRL_OR_OVERLOADED_TARGET],
+    }
+}
+
+fn reaction_targets() -> Vec<RoleCombatExtraLevelTargetRow> {
+    let target = |id, kind: &str, params: [String; 2]| RoleCombatExtraLevelTargetRow {
+        id,
+        kind: kind.to_owned(),
+        params: params.to_vec(),
+        coin: TARGET_ROW_COIN,
+    };
+    let reaction = "TRIGGER_ELEMENT_REACTION";
+    vec![
+        target(TIME_TARGET, "TIME", ["45".to_owned(), String::new()]),
+        target(
+            SWIRL_TARGET,
+            reaction,
+            ["{1}".to_owned(), SWIRL_COUNT.to_string()],
+        ),
+        target(
+            SWIRL_OR_OVERLOADED_TARGET,
+            reaction,
+            ["{1,3}".to_owned(), SWIRL_OR_OVERLOADED_COUNT.to_string()],
+        ),
+    ]
+}
+
+/// A run of Furina alone at `DIFFICULTY`, standing in act 1 as 29804 leaves it.
+pub(crate) fn in_act() -> Harness {
+    let pick = RoleCombatAvatarPick {
+        detail: Some(Detail::AvatarId(FURINA.0)),
+        ..RoleCombatAvatarPick::default()
+    };
+    let req = RoleCombatSelectAvatarReq {
+        pick_list: vec![pick],
+        difficulty_id: DIFFICULTY,
+        ..RoleCombatSelectAvatarReq::default()
+    };
+    let mut harness = Harness::new();
+    harness.select(req);
+    harness.fight_in(ACT_DUNGEON);
+    harness.sent();
+    harness
 }
 
 fn avatar_tables() -> AvatarTables {

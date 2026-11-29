@@ -84,7 +84,10 @@ use crate::excel::player::{
 use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 use crate::excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 use crate::excel::reward::RewardRow;
-use crate::excel::role_combat::{RoleCombatAvatarConfigRow, RoleCombatScheduleRow};
+use crate::excel::role_combat::{
+    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
+    RoleCombatScheduleRow,
+};
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapLayerFloorRow,
@@ -365,6 +368,9 @@ const TOWER_BUFF_EXCEL: &str = "ExcelBinOutput/TowerBuffExcelConfigData.json";
 const ROLE_COMBAT_SCHEDULE_EXCEL: &str = "ExcelBinOutput/RoleCombatScheduleExcelConfigData.json";
 const ROLE_COMBAT_AVATAR_CONFIG_EXCEL: &str =
     "ExcelBinOutput/RoleCombatAvatarConfigExcelConfigData.json";
+const ROLE_COMBAT_LEVEL_EXCEL: &str = "ExcelBinOutput/RoleCombatLevelExcelConfigData.json";
+const ROLE_COMBAT_TARGET_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatExtraLevelTargetExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -653,6 +659,8 @@ pub struct TowerTables {
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
     pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
+    pub levels: Table<RoleCombatLevelRow>,
+    pub targets: Table<RoleCombatExtraLevelTargetRow>,
     /// The optional `Server/RoleCombatAct.json`, keyed by season, difficulty and act index.
     pub acts: MultiTable<RoleCombatActRow>,
     /// The optional `Server/RoleCombatActRoll.json`, keyed by season, difficulty and act index.
@@ -1532,6 +1540,8 @@ impl RoleCombatTables {
         let tables = Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
+            levels: load.read_table(ROLE_COMBAT_LEVEL_EXCEL),
+            targets: load.read_table(ROLE_COMBAT_TARGET_EXCEL),
             acts: MultiTable::from_rows(ROLE_COMBAT_ACT_OVERLAY, acts),
             act_rolls: load.optional_table(ROLE_COMBAT_ACT_ROLL_OVERLAY),
         };
@@ -1543,6 +1553,8 @@ impl RoleCombatTables {
         vec![
             self.schedules.len(),
             self.avatar_configs.len(),
+            self.levels.len(),
+            self.targets.len(),
             self.acts.len(),
             self.act_rolls.len(),
         ]

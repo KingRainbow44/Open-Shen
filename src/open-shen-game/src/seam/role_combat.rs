@@ -2,8 +2,8 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
-    ActOutcome, CastSource, act_dungeon, act_team, act_under_way, arrive_in_act, begin_act,
-    leave_act, on_act_settled, season_over,
+    ActOutcome, CastSource, ReactionKind, act_dungeon, act_team, act_under_way, arrive_in_act,
+    begin_act, count_reaction, leave_act, on_act_settled, season_over,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -15,6 +15,7 @@ use open_shen_proto::game::{
     RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
+use open_shen_world_combat::{ElementReactionTriggered, ReactionType};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason, dungeon_of,
     enter, enter_from, quit, settle,
@@ -38,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(quit_stage);
     r.on_notify(back_to_rest);
     r.on_event(on_left_scene);
+    r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
 }
@@ -207,6 +209,48 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
+/// The client's own reaction report, as official challenges count it; a no-op outside an act.
+fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
+    let Some(uid) = event.source_uid.filter(|_| event.by_avatar) else {
+        return;
+    };
+    let Some(kind) = theater_kind(event.reaction) else {
+        return;
+    };
+
+    if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+        count_reaction(world, player, kind);
+    }
+}
+
+/// The 7.2 text map's names for the target codes; the Moon and Star reactions count for none.
+fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
+    Some(match reaction {
+        ReactionType::SWIRL_FIRE
+        | ReactionType::SWIRL_WATER
+        | ReactionType::SWIRL_ELECTRIC
+        | ReactionType::SWIRL_ICE => ReactionKind::Swirl,
+        ReactionType::CRYSTALLIZE_FIRE
+        | ReactionType::CRYSTALLIZE_WATER
+        | ReactionType::CRYSTALLIZE_ELECTRIC
+        | ReactionType::CRYSTALLIZE_ICE => ReactionKind::Crystallize,
+        ReactionType::EXPLODE => ReactionKind::Overloaded,
+        ReactionType::STREAM => ReactionKind::Vaporize,
+        ReactionType::MELT => ReactionKind::Melt,
+        ReactionType::BURNING => ReactionKind::Burning,
+        ReactionType::SHOCK => ReactionKind::ElectroCharged,
+        ReactionType::SUPERCONDUCTOR => ReactionKind::Superconduct,
+        ReactionType::OVERDOSE | ReactionType::OVERDOSE_ELECTRIC | ReactionType::OVERDOSE_GRASS => {
+            ReactionKind::Catalyze
+        }
+        ReactionType::FREEZE => ReactionKind::Frozen,
+        ReactionType::OVERGROW
+        | ReactionType::OVERGROW_MUSHROOM_FIRE
+        | ReactionType::OVERGROW_MUSHROOM_ELECTRIC => ReactionKind::Bloom,
+        _ => return None,
+    })
+}
+
 /// The console's `rolecombat win`: the act the player stands in settles won, as its pass would.
 pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<DungeonId, String> {
     let scene = dungeon_of(world, player).ok_or("the player is in no dungeon")?;
@@ -277,8 +321,8 @@ mod tests {
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
-        RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables,
-        SceneRow, SceneTables, Table,
+        RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow,
+        RoleCombatLevelRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table,
     };
     use open_shen_types::{AvatarId, ClientSeq, DungeonId, SceneId, SceneType, Uid, UnixMillis};
     use open_shen_world_dungeon::{FailReason, RestartReason, ReturnPoint, SettleResult, restart};
@@ -291,6 +335,7 @@ mod tests {
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
     const OWNER: Uid = Uid(1);
+    const OTHER: Uid = Uid(2);
     /// 2026-11-18 03:00 UTC, inside the fixture season.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DIFFICULTY: u32 = 127;
@@ -308,6 +353,9 @@ mod tests {
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
+    /// A Swirl target of count 2 that the first act's one entry does not name.
+    const SWIRL_TARGET: u32 = 1;
+    const SWIRL_ROW_COIN: u32 = 20;
 
     struct Fixture {
         registry: Arc<Registry>,
@@ -331,6 +379,8 @@ mod tests {
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+            levels: Table::from_rows("levels", vec![swirl_level()]).unwrap(),
+            targets: Table::from_rows("targets", vec![swirl_target()]).unwrap(),
             acts: MultiTable::from_rows("acts", acts),
             act_rolls: Table::default(),
         });
@@ -369,6 +419,24 @@ mod tests {
             ..SceneTables::default()
         });
         pack
+    }
+
+    /// Level 901, the first act's, whose one target is `SWIRL_TARGET`.
+    fn swirl_level() -> RoleCombatLevelRow {
+        RoleCombatLevelRow {
+            id: 901,
+            second_target_ids: vec![SWIRL_TARGET],
+            ..RoleCombatLevelRow::default()
+        }
+    }
+
+    fn swirl_target() -> RoleCombatExtraLevelTargetRow {
+        RoleCombatExtraLevelTargetRow {
+            id: SWIRL_TARGET,
+            kind: "TRIGGER_ELEMENT_REACTION".to_owned(),
+            params: vec!["{1}".to_owned(), "2".to_owned()],
+            coin: SWIRL_ROW_COIN,
+        }
     }
 
     /// The owner with the hero in scene 3, before any cast pick; `acts` is the act table.
@@ -709,10 +777,10 @@ mod tests {
 
     const ACT_COIN: i64 = 120;
 
-    /// The first act pays `ACT_COIN`.
+    /// The first act pays `ACT_COIN` on an entry keyed by no target of its level.
     fn both_acts() -> Vec<RoleCombatActRow> {
         let first = RoleCombatActRow {
-            entries: vec![RoleCombatActEntry { key: 1, coin: 120 }],
+            entries: vec![RoleCombatActEntry { key: 3, coin: 120 }],
             ..act(SCHEDULE, Some(ACT))
         };
         let second = RoleCombatActRow {
@@ -721,6 +789,119 @@ mod tests {
             ..act(SCHEDULE, Some(SECOND_ACT))
         };
         vec![first, second]
+    }
+
+    #[test]
+    fn each_theater_kind_takes_the_reactions_its_name_covers() {
+        let kinds = [
+            (ReactionType::SWIRL_FIRE, ReactionKind::Swirl),
+            (ReactionType::SWIRL_WATER, ReactionKind::Swirl),
+            (ReactionType::SWIRL_ELECTRIC, ReactionKind::Swirl),
+            (ReactionType::SWIRL_ICE, ReactionKind::Swirl),
+            (ReactionType::CRYSTALLIZE_FIRE, ReactionKind::Crystallize),
+            (ReactionType::CRYSTALLIZE_WATER, ReactionKind::Crystallize),
+            (
+                ReactionType::CRYSTALLIZE_ELECTRIC,
+                ReactionKind::Crystallize,
+            ),
+            (ReactionType::CRYSTALLIZE_ICE, ReactionKind::Crystallize),
+            (ReactionType::EXPLODE, ReactionKind::Overloaded),
+            (ReactionType::STREAM, ReactionKind::Vaporize),
+            (ReactionType::MELT, ReactionKind::Melt),
+            (ReactionType::BURNING, ReactionKind::Burning),
+            (ReactionType::SHOCK, ReactionKind::ElectroCharged),
+            (ReactionType::SUPERCONDUCTOR, ReactionKind::Superconduct),
+            (ReactionType::OVERDOSE, ReactionKind::Catalyze),
+            (ReactionType::OVERDOSE_ELECTRIC, ReactionKind::Catalyze),
+            (ReactionType::OVERDOSE_GRASS, ReactionKind::Catalyze),
+            (ReactionType::FREEZE, ReactionKind::Frozen),
+            (ReactionType::OVERGROW, ReactionKind::Bloom),
+            (ReactionType::OVERGROW_MUSHROOM_FIRE, ReactionKind::Bloom),
+            (
+                ReactionType::OVERGROW_MUSHROOM_ELECTRIC,
+                ReactionKind::Bloom,
+            ),
+        ];
+        let none = [
+            ReactionType(0),
+            ReactionType::BURNED,
+            ReactionType::FROZEN_BROKEN,
+            ReactionType::MOON_SHOCK,
+            ReactionType::MOON_OVERGROW,
+            ReactionType::MOON_CRYSTALLIZE_WATER,
+            ReactionType::STAR_SUPERCONDUCTOR_ICE,
+            ReactionType::STAR_SWIRL_WIND,
+        ];
+
+        for (reaction, kind) in kinds {
+            assert_eq!(theater_kind(reaction), Some(kind), "{reaction:?}");
+        }
+        for reaction in none {
+            assert_eq!(theater_kind(reaction), None, "{reaction:?}");
+        }
+    }
+
+    fn react(fixture: &mut Fixture, reaction: ReactionType, by: Option<Uid>, by_avatar: bool) {
+        let triggered = ElementReactionTriggered {
+            target: fixture.world.spawn_empty().id(),
+            source: fixture.world.spawn_empty().id(),
+            reaction,
+            source_uid: by,
+            by_avatar,
+        };
+        emit(&mut fixture.world, triggered);
+    }
+
+    /// The Swirl target after `reactions` and a won act 1, with `OTHER` beside the owner.
+    fn swirl_target_after(reactions: &[(ReactionType, Option<Uid>, bool)]) -> (u32, u32, bool) {
+        let mut fixture = started_with(both_acts());
+        let other = SaveEnvelope::default();
+        fixture
+            .registry
+            .restore_player(&mut fixture.world, OTHER, &other, WorldRole::Guest)
+            .unwrap();
+        begin_act(&mut fixture.world, fixture.player, ACT);
+        arrive_in_act(&mut fixture.world, fixture.player, ACT);
+        for &(reaction, by, by_avatar) in reactions {
+            react(&mut fixture, reaction, by, by_avatar);
+        }
+        settle_signals(&mut fixture);
+
+        let detail = settle(&mut fixture, ACT, DungeonOutcome::Success);
+        let Some(Detail::RoleCombatSettleInfo(info)) = detail else {
+            panic!("no Theater settle info: {detail:?}");
+        };
+        let [target] = info.target_list.as_slice() else {
+            panic!("not one target: {:?}", info.target_list);
+        };
+        (target.target_id, target.coin, target.is_finish)
+    }
+
+    #[test]
+    fn the_player_s_avatar_reactions_in_the_act_finish_its_reaction_target() {
+        let mine = Some(OWNER);
+
+        let target = swirl_target_after(&[
+            (ReactionType::SWIRL_FIRE, mine, true),
+            (ReactionType::SWIRL_ICE, mine, true),
+        ]);
+
+        assert_eq!(target, (SWIRL_TARGET, SWIRL_ROW_COIN, true));
+    }
+
+    #[test]
+    fn reactions_of_another_kind_player_or_no_avatar_leave_the_target_unfinished() {
+        let (mine, theirs) = (Some(OWNER), Some(OTHER));
+
+        let target = swirl_target_after(&[
+            (ReactionType::SWIRL_FIRE, mine, true),
+            (ReactionType::MELT, mine, true),
+            (ReactionType::SWIRL_FIRE, theirs, true),
+            (ReactionType::SWIRL_FIRE, mine, false),
+            (ReactionType::SWIRL_FIRE, None, true),
+        ]);
+
+        assert_eq!(target, (SWIRL_TARGET, SWIRL_ROW_COIN, false));
     }
 
     #[test]

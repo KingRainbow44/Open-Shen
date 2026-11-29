@@ -91,6 +91,7 @@ fn run_from_bin(bin: RunBin) -> Run {
         team: bin.team.into_iter().map(AvatarId).collect(),
         levels: bin.levels,
         fight: Fight::Idle,
+        targets: Vec::new(),
     }
 }
 
@@ -113,6 +114,7 @@ mod tests {
             team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
             levels: vec![911, 0, 903],
             fight: Fight::Idle,
+            targets: Vec::new(),
         };
 
         let mut bytes = Vec::new();
