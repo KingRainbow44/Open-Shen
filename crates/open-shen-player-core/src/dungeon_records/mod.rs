@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::reward;
-use open_shen_types::{ConfigId, DungeonId, GroupId, ItemCount, SceneId, UnixMillis};
+use open_shen_types::{
+    ConfigId, DungeonId, GroupId, ItemCount, ItemLimitType, SceneId, UnixMillis,
+};
 use tracing::warn;
 
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
@@ -189,7 +191,10 @@ fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> Se
         }
     };
 
-    let reason = ActionReason::new(ActionReasonType::DUNGEON_FIRST_PASS);
+    let reason = ActionReason::limited(
+        ActionReasonType::DUNGEON_FIRST_PASS,
+        ItemLimitType::DUNGEON_FIRST_PASS_REWARD,
+    );
     grant_or_mail(world, player, &items, reason);
 
     SettleRewards { first_pass: items }

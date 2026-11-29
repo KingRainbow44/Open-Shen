@@ -12,7 +12,7 @@ use open_shen_resources::{
     AvatarPromoteRow, AvatarTables, ConstValues, ItemUseOp, MaterialRow, MaterialType, QualityType,
     reward,
 };
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, RewardId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemLimitType, RewardId};
 
 use super::{AvatarCore, AvatarDepots, by_guid, info, props};
 use crate::basic::open_state::OpenStateId;
@@ -560,7 +560,10 @@ pub fn take_promote_reward(
     }
 
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
-    let reason = ActionReason::new(ActionReasonType::AVATAR_PROMOTE_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::AVATAR_PROMOTE_REWARD,
+        ItemLimitType::AVATAR_PROMOTE_REWARD,
+    );
     check_grant(world, player, &items, reason)?;
     grant(world, player, &items, reason);
     let mut entity = world.entity_mut(avatar);

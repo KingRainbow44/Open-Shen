@@ -5,7 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{AvatarRenameRow, ConstValues};
-use open_shen_types::{AvatarId, ItemCount, ItemId, UnixMillis};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, UnixMillis};
 use tracing::{debug, warn};
 
 use super::rename::{AvatarRenames, RenameAudit, notify_renames};
@@ -199,7 +199,10 @@ pub fn on_audit_result(
     if fail_mail == 0 {
         warn!("rename {rename_id} failed with no fail mail id (server data), item to the bag");
         let line = ItemCount { item, count: 1 };
-        let reason = ActionReason::new(ActionReasonType::AVATAR_RENAME_AUDIT_FAILED);
+        let reason = ActionReason::limited(
+            ActionReasonType::AVATAR_RENAME_AUDIT_FAILED,
+            ItemLimitType::AVATAR_RENAME,
+        );
         grant_or_mail(world, player, &[line], reason);
     } else if let Some(to) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let mail = SendKeyedMail {
