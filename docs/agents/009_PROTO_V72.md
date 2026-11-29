@@ -6458,3 +6458,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `PlayerApplyCreateBlueprintResultNotify` 1537 but its listener (`GEJJFABBMBL`) has no case for
   it, so the notify is dropped (in-game L28-2); 0x151B74D90 is not reached for it. The override's
   evidence text says so now. The field numbers stand.
+- [11-29-2026] (17:30:00) L29-3 and L29-7 (protocol 7c80135): `GCGArenaScheduleDetailInfo`'s
+  `schedule_end_time` at 12 (writer 0x148446290, tag 96; the arena page counts down to it), and
+  the Theater's season detail, base `RoleCombatScheduleDetail` (`schedule_id`, `end_time`) on
+  `RoleCombatOpenPageRsp.combat_detail`, mapped on 28867 at 11 with the season at 1 and its end
+  at 15 (parser 0x14C002D00, tags 8 and 120; the enter page counts down to 15). Overrides,
+  `names.toml`, goldens and the base lock; generator `--check` clean. 163, the detail's other
+  fields and its notify stay unmapped.

@@ -2646,6 +2646,7 @@ proves:
   once server time reaches that value. Field 12 is `schedule_end_time` (base 8); the server
   never set it, so it went out as 0. Built: `arena::detail` fills `schedule_end_time` from the
   schedule row (`schedule_end_time`, 0 for an unknown schedule). Tests first, seen failing.
-  Not built: the 7.2 mapping of `schedule_end_time` at 12, a protocol change this task was not
-  cleared for; until it lands the field stays off the 7.2 wire and the label stays.
   In-game: GCG-102's page check reworded, not run.
+- [11-29-2026] (17:30:00) Same branch: v72 maps `schedule_end_time` at 12 (protocol 7c80135, 009
+  entry), so the arena schedule's end reaches the 7.2 page. GCG-102's page check is fixed for
+  rerun.

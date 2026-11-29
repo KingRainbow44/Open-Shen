@@ -248,14 +248,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
   and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
   074, 11-29 L28-5 entries). Tests: GCG-102.
-- [ ] **L29-3** (cause found, waits on a protocol mapping) The Imaginarium Theater enter page read
-  "This event has finished": it counts down to the season detail's end (28867's 11, field 15),
-  which the server never sends. Fix: 28867 carries the detail with the season (1) and its end
-  (15), once the protocol maps them (082, 11-29 L29-3 entry). Tests: FUT-11.
-- [ ] **L29-7** (cause found, waits on a protocol mapping) The card game arena page kept "This
-  event has finished": it counts down to the detail's `schedule_end_time` (7.2 12), sent as 0.
-  The server now fills it from the schedule row; the 7.2 mapping at 12 is still missing (074,
-  11-29 L29-7 entry). Tests: GCG-102.
+- [ ] **L29-3** (fixed for rerun) The Imaginarium Theater enter page read "This event has
+  finished": it counts down to the season detail's end (28867's 11, field 15), which the server
+  never sent. 28867 now carries the detail with the season at 1 and its end at 15 (082 and 009,
+  11-29 L29-3 entries). Tests: FUT-11.
+- [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
+  counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
+  the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
 
 ## 2. Unbuilt work
 

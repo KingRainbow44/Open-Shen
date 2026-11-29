@@ -342,7 +342,8 @@ other reference is the method table) and opens it. Every way to the page goes th
   parser's tag 120: field 15, the season's end in unix seconds. 28867's handler (0x149D77A90)
   applies its detail at 11 only when present, before the run at 15; 163 reaches the same apply.
   The apply runs the season end (0x149D81A80) when field 1 changes from a non-zero season, so a
-  detail naming the current season on every 28867 never fires it. `SetupView` (0x14B6A64A0)
+  detail naming the current season on every 28867 never fires it. Built (L29-3): 28867 carries
+  the detail (base `RoleCombatScheduleDetail`) with the season at 1 and its end at 15. `SetupView` (0x14B6A64A0)
   hands the page the detail's bool at 7 (module 0x204).
 
 Built in the enter page round (`handlers::on_open_page`, a request handler of the plugin):
@@ -356,7 +357,7 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
 - Protocol: base `RoleCombatOpenPageReq` (command 1910, bool `flag`) and
   `RoleCombatOpenPageRsp` (command 1911, `retcode`, `data` a `RoleCombatData`), v72 on 26752
   (`flag` 1) and 28867 (`retcode` 12, `data` 15, cmd id getter 0x14795C630); the detail at 11
-  stays unmapped. Goldens for both.
+  was mapped later (L29-3, below). Goldens for both.
 - Behaviour: `OPEN_STATE_NOT_OPEN` while 4700 is closed, `ROLE_COMBAT_SCHEDULE_NOT_MEET`
   without a current season, as the cast pick and `act_dungeon` refuse (agent pick, open question
   32); otherwise `SUCC` with the current run, the empty run with state `NONE` when none is going,
@@ -364,11 +365,10 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
 - Tests through the registry: a valid request answers `SUCC` with the empty run, a run going is
   carried as it stands, a closed open state and no current season answer their retcodes. In-game:
   FUT-11, the book spawned by hand in the lounge, since its group is missing.
-- Risks, not checked against a client. The reply carries no season detail (11) and 163 is never
-  sent, so the module's season (0x1CC) and every detail-derived field stay 0: the page may show a
-  blank or default season (its bool at 7 is never set). Seen in-game (L29-3): the page's header
-  reads "Time Remaining: This event has finished", since it counts down to the detail's 15
-  (below, open question 30). After a finished run the page cannot be
+- Risks, not checked against a client. 163 is never sent and 28867's season detail (11) carries
+  only the season (1) and its end (15), so every other detail-derived field stays 0 (its bool at
+  7 is never set). Before L29-3 the reply carried no detail and the page's header read "Time
+  Remaining: This event has finished" (below, open question 30). After a finished run the page cannot be
   reached for the rest of the season: the run survives login within its season in state
   `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`, and
   only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from the
@@ -880,12 +880,13 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatSettleInfo` (round 6) | `LNHPNLGHINM` | `target_list` 5 | parser 0x14B6AB530 (tag 42) |
 | `RoleCombatLevelTarget` (round 6) | `MJKCKLKJGOD` | `coin` 4, `target_id` 10, `is_finish` 15 | writer 0x15252E0E0 (tags 32, 80, 120) |
 | `RoleCombatOpenPageReq`, `Rsp` (enter page) | 26752 `APIGMAFAIEL`, 28867 `MKGEEABCKKJ` | `flag` 1, `retcode` 12, `data` 15 | writer 0x148CDE720 (tag 8), parser 0x14795C400 (tags 96, 122) |
+| `RoleCombatOpenPageRsp.combat_detail`, `RoleCombatScheduleDetail` (L29-3) | 28867 at 11, `JAPEBHGGEMD` | `schedule_id` 1, `end_time` 15 | parser 0x14795C400 (tag 90), parser 0x14C002D00 (tags 8, 120) |
 
 Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
 555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
 `RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
 at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
-4, 9, 11, 13, 14 and 15, the rest of the act result, 28867's season detail at 11 and the
+4, 9, 11, 13, 14 and 15, the rest of the act result, the season detail's other fields and the
 season detail notify 163 (open question 30). The parser of `DEOJOFKEACJ` confirms
 every field number of the layout table
 above.
@@ -1122,7 +1123,8 @@ lands the player at the Theater's entrance; the client's own season end cannot s
 30. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
     963 (a time the Events entry is listed for 7 days after; the season's opening is the likely
     reading), and when official sends 163. Answered for 15 (L29-3, static): the season's end in
-    unix seconds, which the enter page counts down to ("The enter page's time remaining"). Neither 163 nor any detail field is built until a
+    unix seconds, which the enter page counts down to ("The enter page's time remaining"); 28867
+    now carries 1 and 15. Neither 163 nor any detail field is built until a
     recording of an official 163 settles them. Without 163 no player sees the entry, and with an
     empty detail a player past parent quest 70676 would not either.
 31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
@@ -1300,3 +1302,9 @@ lands the player at the Theater's entrance; the client's own season end cannot s
   not cleared for, so nothing is built. Performance Prep, Season Rules and the close doing
   nothing on that page were not traced; rerun them once the detail is sent. In-game: FUT-11's
   enter page and login checks reworded, not run.
+- [11-29-2026] (17:30:00) Same branch, protocol cleared: base `RoleCombatScheduleDetail`
+  (`schedule_id`, `end_time`) on `RoleCombatOpenPageRsp.combat_detail`, v72 28867 at 11 with 1
+  and 15 (protocol 7c80135, 009 entry). `on_open_page` fills it from the current
+  `RoleCombatSchedule` row (its `scheduleId` and end time in unix seconds); a refusal carries
+  none. Tests first, seen failing. Performance Prep, Season Rules and the close still untraced.
+  FUT-11's enter page and login checks are fixed for rerun.
