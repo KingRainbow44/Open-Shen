@@ -131,14 +131,49 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     if boundaries == 0 {
         return 0;
     }
+    roll_over(world, player, last_boundary, boundaries);
+    boundaries
+}
+
+/// The console's `daily refresh`: today's reset now, a later saved boundary pulled back to now's.
+pub fn force_refresh(world: &mut World, player: Entity) -> Option<UnixMillis> {
+    let held = world.get::<DailyReset>(player)?.last_boundary;
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+
+    roll_over(world, player, last_boundary(now, rules), 1);
+    announce_refresh(world, player);
+    audit::auto_pass(world, player, now);
+
+    Some(held)
+}
+
+fn roll_over(world: &mut World, player: Entity, last_boundary: UnixMillis, boundaries: u32) {
+    let month = local_month(last_boundary, *world.resource::<DailyRules>());
+
     let mut entity = world.entity_mut(player);
     entity.insert(DailyReset { last_boundary });
     if let Some(mut resin) = entity.get_mut::<ResinRecord>() {
         resin.bought_today = 0;
     }
-    audit::monthly_refresh(world, player, local_month(last_boundary, rules));
+
+    audit::monthly_refresh(world, player, month);
     emit_player(world, player, PlayerEventKind::DailyRefresh { boundaries });
-    boundaries
+}
+
+/// What a player online at a boundary is sent: the resin buy count, then the server time.
+fn announce_refresh(world: &mut World, player: Entity) {
+    resin::on_changed(world, player);
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let server_time = world.resource::<WallClock>().now().0;
+    let notify = ServerTimeNotify {
+        server_time,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 fn schedule_next(world: &mut World, player: Entity) {
@@ -159,17 +194,8 @@ fn schedule_next(world: &mut World, player: Entity) {
 
 fn on_boundary(world: &mut World, fired: Fired) {
     let player = fired.owner;
-    let refreshed = refresh(world, player) > 0;
-    if refreshed {
-        resin::on_changed(world, player);
-    }
-    if refreshed && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let server_time = world.resource::<WallClock>().now().0;
-        let notify = ServerTimeNotify {
-            server_time,
-            ..Default::default()
-        };
-        send(world, Recipient::Player(uid), notify);
+    if refresh(world, player) > 0 {
+        announce_refresh(world, player);
     }
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
@@ -376,6 +402,49 @@ mod tests {
         }
 
         assert_eq!(seen, [(0, 2), (0, 2), (1, 0)]);
+    }
+
+    #[test]
+    fn a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let future = hours(MIDNIGHT, 4 + 10 * 24);
+        harness.world.entity_mut(player).insert(DailyReset {
+            last_boundary: future,
+        });
+        let mut resin = harness.world.get_mut::<ResinRecord>(player).unwrap();
+        resin.bought_today = 2;
+        harness.settle();
+        harness.sent();
+        let before = refreshes(&harness);
+
+        let held = force_refresh(&mut harness.world, player);
+        harness.settle();
+
+        let reset = harness.world.get::<DailyReset>(player).unwrap();
+        let resin = harness.world.get::<ResinRecord>(player).unwrap();
+        assert_eq!(held, Some(future));
+        assert_eq!(reset.last_boundary, hours(MIDNIGHT, 4));
+        assert_eq!(resin.bought_today, 0);
+        assert_eq!(refreshes(&harness), before + 1);
+        let mut events = harness.events().into_iter();
+        let last = events.rfind(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }));
+        assert_eq!(last, Some(PlayerEventKind::DailyRefresh { boundaries: 1 }));
+        let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::ResinChangeNotify,
+                MessageKind::ServerTimeNotify
+            ]
+        );
+
+        harness.set_now(hours(MIDNIGHT, 28));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+        let reset = harness.world.get::<DailyReset>(player).unwrap();
+        assert_eq!(reset.last_boundary, hours(MIDNIGHT, 28));
+        assert_eq!(refreshes(&harness), before + 2);
     }
 
     #[test]
