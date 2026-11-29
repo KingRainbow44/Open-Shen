@@ -252,9 +252,9 @@ mod tests {
     fn an_act_counts_its_level_s_reaction_targets_once_each_in_list_order() {
         let level = RoleCombatLevelRow {
             id: 901,
-            main_target_ids: vec![3, 50],
-            extra_target_ids: vec![12, 13, 404],
-            bonus_target_ids: vec![50],
+            first_target_ids: vec![3, 50],
+            second_target_ids: vec![12, 13, 404],
+            third_target_ids: vec![50],
         };
         let tables = tables_with(level);
 

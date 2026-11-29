@@ -100,9 +100,9 @@ fn role_combat_tables() -> RoleCombatTables {
 fn first_level() -> RoleCombatLevelRow {
     RoleCombatLevelRow {
         id: 901,
-        main_target_ids: vec![3],
-        extra_target_ids: vec![SWIRL_TARGET],
-        bonus_target_ids: vec![SWIRL_OR_OVERLOADED_TARGET],
+        first_target_ids: vec![3],
+        second_target_ids: vec![SWIRL_TARGET],
+        third_target_ids: vec![SWIRL_OR_OVERLOADED_TARGET],
     }
 }
 

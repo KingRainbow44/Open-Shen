@@ -425,7 +425,7 @@ mod tests {
     fn swirl_level() -> RoleCombatLevelRow {
         RoleCombatLevelRow {
             id: 901,
-            extra_target_ids: vec![SWIRL_TARGET],
+            second_target_ids: vec![SWIRL_TARGET],
             ..RoleCombatLevelRow::default()
         }
     }

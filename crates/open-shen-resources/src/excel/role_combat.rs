@@ -48,22 +48,24 @@ impl Row for RoleCombatAvatarConfigRow {
 #[serde(default)]
 pub struct RoleCombatLevelRow {
     pub id: u32,
-    /// The `TIME` and main objective targets in most rows.
+    /// Mostly `TIME` and `KILL_MONSTER` targets.
     #[serde(rename = "PBGOACNMCHD")]
-    pub main_target_ids: Vec<u32>,
+    pub first_target_ids: Vec<u32>,
+    /// Mostly `DIE` and reaction targets.
     #[serde(rename = "KFCPHNCBOJD")]
-    pub extra_target_ids: Vec<u32>,
+    pub second_target_ids: Vec<u32>,
+    /// Mostly reaction targets.
     #[serde(rename = "BLAFCNLKNJI")]
-    pub bonus_target_ids: Vec<u32>,
+    pub third_target_ids: Vec<u32>,
 }
 
 impl RoleCombatLevelRow {
     /// Every list in order; which one the client shows where is not recovered.
     pub fn target_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.main_target_ids
+        self.first_target_ids
             .iter()
-            .chain(&self.extra_target_ids)
-            .chain(&self.bonus_target_ids)
+            .chain(&self.second_target_ids)
+            .chain(&self.third_target_ids)
             .copied()
     }
 }
