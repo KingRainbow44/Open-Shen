@@ -753,6 +753,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   until the pack carries `ItemLimitConstValueData`.
 - `[11-28-2026]` 055: the caps are applied (ACC-101) from the pack's official 3.4 rows; only
   newer items and limit types stay uncapped.
+- `[11-29-2026]` 055: the drop row counts (`everydayLimit`, `historyLimit`, `activityLimit`) are
+  applied from `Server/DropTable.json`, whose columns match the official 3.4 drop trees row for
+  row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
+  To record: in the same farming session, the roll at which a newer source stops dropping
+  anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
 
 ### Gather respawn and gather point lists
 
