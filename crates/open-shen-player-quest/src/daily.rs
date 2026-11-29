@@ -19,7 +19,7 @@ use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
     DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
-    ResourcePack, Table, TalkExec,
+    ResourcePack, Table, TalkExec, drop,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemLimitType, MonsterId, PointId, QuestId,
@@ -966,7 +966,7 @@ pub fn on_take_score_reward(
     }
 }
 
-/// Official `takeScoreReward`, marked taken before the bag check; claimed stages count as done.
+/// Official `takeScoreReward`: taken before the drop's most is checked; claimed stages count.
 pub(crate) fn take_score_reward(
     world: &mut World,
     player: Entity,
@@ -997,8 +997,9 @@ pub(crate) fn take_score_reward(
             ActionReasonType::DAILY_TASK_SCORE,
             ItemLimitType::DAILY_TASK_SCORE,
         );
+        let most = drop::max_items(&data, drop_id);
+        check_grant(world, player, &most, reason).map_err(|code| Retcode(code.0))?;
         items = roll(world, player, drop_id, reason.item_limit).unwrap_or_default();
-        check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
         grant(world, player, &items, reason);
     }
     let notify = wire::DailyTaskScoreRewardNotify {
@@ -1550,7 +1551,7 @@ fn change_var(
 mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-    use open_shen_player_core::item::count;
+    use open_shen_player_core::item::{count, count_output};
     use open_shen_resources::TypeName;
 
     use super::*;
@@ -2136,6 +2137,37 @@ mod tests {
         assert_eq!(count(&harness.world, player, MATERIAL), 1);
         let notify = harness.last_sent::<wire::DailyTaskScoreRewardNotify>();
         assert_eq!(notify.reward_id, SCORE_PREVIEW.0);
+    }
+
+    #[test]
+    fn a_score_reward_that_could_drop_a_forbidden_line_is_refused_whole_and_stays_taken() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        let held = [ItemCount {
+            item: MATERIAL,
+            count: 2,
+        }];
+        count_output(
+            &mut harness.world,
+            player,
+            &held,
+            ItemLimitType::DAILY_TASK_SCORE,
+        );
+        harness
+            .world
+            .get_mut::<DailyTasks>(player)
+            .unwrap()
+            .finished_num = 3;
+
+        let refused = take_score_reward(&mut harness.world, player);
+        let again = take_score_reward(&mut harness.world, player);
+
+        assert_eq!(
+            refused,
+            Err(Retcode(wire::Retcode::ITEM_EXCEED_OUTPUT_LIMIT.0))
+        );
+        assert_eq!(again, Err(Retcode::DAILY_TAKS_HAS_TAKEN));
+        assert_eq!(count(&harness.world, player, MATERIAL), 0);
     }
 
     #[test]
