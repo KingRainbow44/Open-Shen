@@ -2312,6 +2312,34 @@ fn the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes() {
 }
 
 #[test]
+fn the_hookwalker_hold_charge_lists_take_the_3_4_member_order() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let configs = &resources.ability().configs;
+    let type_at = |ability: &str, modifier, config, action| {
+        let local_id = LocalId::ModifierMixin {
+            modifier,
+            mixin: 1,
+            config,
+            action,
+        };
+        match configs.get(ability).unwrap().sites.get(local_id.encode()) {
+            Some(Site::Action(action)) => action.type_name.0.to_string(),
+            other => panic!("{ability} {local_id:?}: {other:?}"),
+        }
+    };
+    let free = "Vehicle_Natsaurus_Hookwalker_ElementalArt_Free";
+    let held = "Vehicle_Natsaurus_Hookwalker_ElementalArt_01";
+    assert_eq!(type_at(free, 3, 0, 1), "ApplyModifier");
+    assert_eq!(type_at(held, 6, 0, 1), "SetGlobalValue");
+    assert_eq!(type_at(held, 6, 4, 7), "RemoveUniqueModifier");
+}
+
+#[test]
 fn the_waverider_repair_heal_site_matches_the_7_2_client_invoke() {
     let Some(config) = real_pack() else {
         return;

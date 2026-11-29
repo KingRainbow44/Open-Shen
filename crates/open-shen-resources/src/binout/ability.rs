@@ -6,6 +6,7 @@ pub(crate) mod predicate;
 pub(crate) mod site;
 
 use std::collections::{BTreeMap, HashMap};
+use std::mem;
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
@@ -14,7 +15,7 @@ use serde_json::{Map, Value};
 use tracing::debug;
 
 use crate::binout::ability::dynamic::DynamicFloat;
-use crate::binout::ability::site::{ExtraLists, Sites, TypeNames, number_sites};
+use crate::binout::ability::site::{ExtraLists, Numbered, Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{
     DefaultAbilities, ElementReactions, EliteShieldTable, GLOBAL_COMBAT, GlobalCombatFile,
@@ -557,19 +558,26 @@ const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
 type Lists = Map<String, Value>;
 
-/// Configs in path order; one holding 7.2 lists is numbered again once every file has been read.
+/// Configs in path order; one holding a 7.2 list key is numbered again at the end.
 #[derive(Default)]
 struct Loaded {
     configs: Vec<(Dump, ConfigAbility)>,
-    renumber: Vec<(usize, Lists, Vec<Lists>)>,
+    provisional: Vec<Provisional>,
     type_names: TypeNames,
     extra_lists: ExtraLists,
+}
+
+/// The lists of `configs[index]`, kept until every file has named its 7.2 list keys.
+struct Provisional {
+    index: usize,
+    lists: Lists,
+    modifiers: Vec<Lists>,
 }
 
 impl Loaded {
     fn add(&mut self, file: AbilityFile) {
         for mut entry in file {
-            let Some(raw) = entry.remove(DEFAULT_OVERRIDE) else {
+            let Some(mut raw) = entry.remove(DEFAULT_OVERRIDE) else {
                 continue;
             };
 
@@ -578,17 +586,20 @@ impl Loaded {
             } else {
                 Dump::Plain
             };
-            let modifiers = || raw.modifiers.values().map(|modifier| &modifier.lists);
-            let (sites, reads_extra_lists) = number_sites(
+            let (sites, numbered) = number_sites(
                 &raw.lists,
-                modifiers(),
+                raw.modifiers.values().map(|modifier| &modifier.lists),
                 &mut self.type_names,
                 &mut self.extra_lists,
             );
-            if reads_extra_lists {
-                let modifiers = modifiers().cloned().collect();
-                self.renumber
-                    .push((self.configs.len(), raw.lists.clone(), modifiers));
+            if numbered == Numbered::Provisional {
+                let modifiers = raw.modifiers.values_mut();
+                let modifiers = modifiers.map(|modifier| mem::take(&mut modifier.lists));
+                self.provisional.push(Provisional {
+                    index: self.configs.len(),
+                    lists: mem::take(&mut raw.lists),
+                    modifiers: modifiers.collect(),
+                });
             }
 
             self.configs.push((dump, config_of(raw, sites)));
@@ -596,14 +607,14 @@ impl Loaded {
     }
 
     fn finish(mut self) -> Vec<(Dump, ConfigAbility)> {
-        for (index, lists, modifiers) in &self.renumber {
+        for config in &self.provisional {
             let (sites, _) = number_sites(
-                lists,
-                modifiers,
+                &config.lists,
+                &config.modifiers,
                 &mut self.type_names,
                 &mut self.extra_lists,
             );
-            self.configs[*index].1.sites = sites;
+            self.configs[config.index].1.sites = sites;
         }
 
         self.configs
@@ -811,13 +822,22 @@ mod tests {
                       "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
                       "LFFPKMPAFGA": [{ "$type": "C" }] }] } }]"#,
         );
-        let set = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 3,
-            action: 1,
+        let type_at = |ability: &ConfigAbility, config, action| {
+            let local_id = LocalId::AbilityMixin {
+                mixin: 0,
+                config,
+                action,
+            };
+            match ability.sites.get(local_id.encode()) {
+                Some(Site::Action(action)) => action.type_name.0.to_string(),
+                other => panic!("{local_id:?}: {other:?}"),
+            }
         };
-        assert!(configs[0].sites.get(set.encode()).is_some());
-        assert_eq!(configs[1].name, "Sigewinne");
+
+        assert_eq!(type_at(&configs[0], 3, 1), "SetOverrideMapValue");
+        assert_eq!(type_at(&configs[1], 0, 1), "A");
+        assert_eq!(type_at(&configs[1], 1, 2), "B");
+        assert_eq!(type_at(&configs[1], 2, 3), "C");
     }
 
     #[test]

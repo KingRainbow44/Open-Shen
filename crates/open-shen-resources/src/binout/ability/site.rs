@@ -1,6 +1,6 @@
 //! Invoke sites: every action and mixin of an ability config by the local id the client sends.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::slice;
 use std::sync::Arc;
 
@@ -345,6 +345,25 @@ const MIXIN_NESTING: &[(&str, &[Member])] = &[
     ("WindZoneMixin", &[List("onThinkInterval")]),
 ];
 
+/// 7.2 mixins holding only list keys of the 3.4 class named, numbered in that class's order.
+const MIXIN_SIBLINGS: &[(&str, &str)] = &[
+    ("ALANFIMKEMJ", "DoActionByStateIDMixin"),
+    ("ActivityButtonHoldChargeMixin", "ButtonHoldChargeMixin"),
+    ("AvatarDieTeleportReviveMixin", "DoReviveMixin"),
+    ("CKJHGFBPGCF", "DoActionByStateIDMixin"),
+    ("CalamityCrystalGrowManagerMixin", "WidgetMpSupportMixin"),
+    ("DoActionByAimMixinV2", "DoActionByAimMixin"),
+    ("FEOKPPCNNDN", "ButtonHoldChargeMixin"),
+    ("FirmamentPaintMixin", "ModifyDamageCountMixin"),
+    ("ModifyBeHitDamageCountMixin", "ModifyDamageCountMixin"),
+    (
+        "ModifyBeHitNewElementReactionDamageCountMixin",
+        "ModifyDamageCountMixin",
+    ),
+    ("PGGDOIHBPFA", "AttachActionToModifierMixin"),
+    ("VehicleButtonHoldChargeMixin", "ButtonHoldChargeMixin"),
+];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Site {
     Action(ConfigAction),
@@ -447,9 +466,36 @@ impl TypeNames {
     }
 }
 
-/// The action list keys each `$type` holds outside the 3.4 table, gathered over a whole load.
+/// Each `$type`'s list keys outside the 3.4 table, gathered over the whole load.
 #[derive(Default)]
-pub(crate) struct ExtraLists(HashMap<String, BTreeSet<String>>);
+pub(crate) struct ExtraLists(HashMap<String, BTreeMap<String, Shape>>);
+
+/// How a 7.2 list key a config leaves out counts: one empty list, or none like a 3.4 `Lists`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    List,
+    Lists,
+}
+
+impl Shape {
+    fn of(value: &Value) -> Self {
+        if value
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_array))
+        {
+            Self::Lists
+        } else {
+            Self::List
+        }
+    }
+}
+
+/// `Provisional` when a config holds a 7.2 list key, so its ids move as the load learns keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Numbered {
+    Final,
+    Provisional,
+}
 
 /// Official `ConfigAbilityImpl::onLoaded`; `modifiers` in name byte order, as their local ids.
 pub(crate) fn number_sites<'a>(
@@ -457,12 +503,12 @@ pub(crate) fn number_sites<'a>(
     modifiers: impl IntoIterator<Item = &'a Map<String, Value>>,
     names: &mut TypeNames,
     extra_lists: &mut ExtraLists,
-) -> (Sites, bool) {
+) -> (Sites, Numbered) {
     let mut numbering = Numbering {
         sites: HashMap::new(),
         names,
         extra_lists,
-        reads_extra_lists: false,
+        numbered: Numbered::Final,
     };
 
     for (config, key) in (0u8..).zip(ABILITY_LISTS) {
@@ -504,14 +550,14 @@ pub(crate) fn number_sites<'a>(
         }
     }
 
-    (Sites::new(numbering.sites), numbering.reads_extra_lists)
+    (Sites::new(numbering.sites), numbering.numbered)
 }
 
 struct Numbering<'n> {
     sites: HashMap<i32, Site>,
     names: &'n mut TypeNames,
     extra_lists: &'n mut ExtraLists,
-    reads_extra_lists: bool,
+    numbered: Numbered,
 }
 
 impl Numbering<'_> {
@@ -565,18 +611,14 @@ impl Numbering<'_> {
         }
     }
 
-    /// The 3.4 members, then each list key the type holds anywhere in the load, absent or not.
+    /// The 3.4 members, then every list key the type holds anywhere in the load.
     fn nested_lists<'v>(
         &mut self,
         object: &'v Map<String, Value>,
         owner: Owner,
     ) -> Vec<Vec<&'v Value>> {
         let type_name = type_of(object);
-        let known: &[Member] = owner
-            .table()
-            .iter()
-            .find(|(name, _)| *name == type_name)
-            .map_or(&[], |(_, members)| members);
+        let known = owner.members(type_name);
         let is_one_action =
             |value: &Value| owner == Owner::Mixin && value.as_object().is_some_and(is_action);
 
@@ -585,26 +627,29 @@ impl Numbering<'_> {
             push_member(object.get(member.key()), *member, &mut lists);
         }
 
-        let present: Vec<&String> = object
+        let present: Vec<(&String, Shape)> = object
             .iter()
             .filter(|(key, _)| !known.iter().any(|member| member.key() == *key))
             .filter(|(key, value)| is_action_lists(key, value) || is_one_action(value))
-            .map(|(key, _)| key)
+            .map(|(key, value)| (key, Shape::of(value)))
             .collect();
         if !present.is_empty() {
-            self.reads_extra_lists = true;
+            self.numbered = Numbered::Provisional;
             let keys = self.extra_lists.0.entry(type_name.to_owned()).or_default();
-            keys.extend(present.into_iter().cloned());
+            for (key, shape) in present {
+                keys.entry(key.clone()).or_insert(shape);
+            }
         }
 
         let Some(keys) = self.extra_lists.0.get(type_name) else {
             return lists;
         };
-        for key in keys {
-            match object.get(key) {
-                Some(value) if is_action_lists(key, value) => push_lists(value, &mut lists),
-                Some(value) if is_one_action(value) => lists.push(vec![value]),
-                _ => lists.push(Vec::new()),
+        for (key, shape) in keys {
+            match (object.get(key), shape) {
+                (Some(value), _) if is_action_lists(key, value) => push_lists(value, &mut lists),
+                (Some(value), _) if is_one_action(value) => lists.push(vec![value]),
+                (value, Shape::Lists) => push_inner_lists(value, &mut lists),
+                (_, Shape::List) => lists.push(Vec::new()),
             }
         }
 
@@ -645,11 +690,22 @@ enum Owner {
 }
 
 impl Owner {
-    fn table(self) -> &'static [(&'static str, &'static [Member])] {
-        match self {
-            Self::Action => ACTION_NESTING,
-            Self::Mixin => MIXIN_NESTING,
-        }
+    /// The 3.4 members of `type_name`, or of the 3.4 class a 7.2 sibling mixin follows.
+    fn members(self, type_name: &str) -> &'static [Member] {
+        let (table, class) = match self {
+            Self::Action => (ACTION_NESTING, type_name),
+            Self::Mixin => {
+                let class = MIXIN_SIBLINGS
+                    .iter()
+                    .find(|(sibling, _)| *sibling == type_name)
+                    .map_or(type_name, |(_, class)| *class);
+                (MIXIN_NESTING, class)
+            }
+        };
+        table
+            .iter()
+            .find(|(name, _)| *name == class)
+            .map_or(&[], |(_, members)| members)
     }
 }
 
@@ -657,7 +713,7 @@ impl Owner {
 fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<Vec<&'v Value>>) {
     match member {
         List(_) => lists.push(list(value)),
-        Lists(_) => lists.extend(elements(value).iter().map(|inner| list(Some(inner)))),
+        Lists(_) => push_inner_lists(value, lists),
         One(_) => lists.push(value.into_iter().collect()),
         States(_) => {
             for state in elements(value) {
@@ -679,6 +735,11 @@ fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<Vec
 
 fn list(value: Option<&Value>) -> Vec<&Value> {
     elements(value).iter().collect()
+}
+
+/// A config id per inner list, so an absent or empty list of lists takes none.
+fn push_inner_lists<'v>(value: Option<&'v Value>, lists: &mut Vec<Vec<&'v Value>>) {
+    lists.extend(elements(value).iter().map(|inner| list(Some(inner))));
 }
 
 /// A list of lists is several lists in order, as official `getAllSubActions` flattens it.
@@ -910,7 +971,7 @@ mod tests {
             let ability: Map<String, Value> = serde_json::from_str(json).unwrap();
             number_sites(&ability, [], &mut names, &mut extra_lists)
         };
-        let (_, reads_extra_lists) = number(
+        let (_, numbered) = number(
             r#"{ "abilityMixins": [{ "$type": "HPDebtsMixin",
                     "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
                     "LFFPKMPAFGA": [{ "$type": "C" }], "PCHKKPAMFJL": [{ "$type": "D" }] }] }"#,
@@ -922,8 +983,8 @@ mod tests {
                                     { "$type": "SetGlobalValueToOverrideMap" }] }] }"#,
         );
 
-        assert!(reads_extra_lists);
-        // Arlecchino's Bond of Life burst invokes the 7.2 client sent.
+        assert_eq!(numbered, Numbered::Provisional);
+        // Local ids the 7.2 client sent for Arlecchino's Bond of Life burst.
         assert_eq!(LocalId::decode(34_306), Some(mixin(3, 1)));
         assert_eq!(LocalId::decode(165_378), Some(mixin(3, 5)));
         assert_eq!(type_at(&arlecchino, mixin(3, 1)), "SetOverrideMapValue");
@@ -931,6 +992,36 @@ mod tests {
             type_at(&arlecchino, mixin(3, 5)),
             "SetGlobalValueToOverrideMap"
         );
+    }
+
+    #[test]
+    fn a_7_2_mixin_holding_a_3_4_class_list_keys_takes_that_class_member_order() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "VehicleButtonHoldChargeMixin",
+                    "onBeginCharged": [{ "$type": "B" }], "onBeginUncharged": [{ "$type": "U" }] }] }"#,
+        );
+        assert_eq!(type_at(&sites, mixin(0, 1)), "U");
+        assert_eq!(type_at(&sites, mixin(2, 2)), "B");
+    }
+
+    #[test]
+    fn a_7_2_list_of_lists_absent_or_empty_takes_no_config_id() {
+        let mut names = TypeNames::default();
+        let mut extra_lists = ExtraLists::default();
+        let mut number = |lists: &str| {
+            let json = format!(r#"{{ "abilityMixins": [{{ "$type": "NewMixin", {lists} }}] }}"#);
+            let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+            number_sites(&ability, [], &mut names, &mut extra_lists).0
+        };
+
+        number(r#""AAA": [[{ "$type": "A" }], [{ "$type": "B" }]], "ZZZ": [{ "$type": "Z" }]"#);
+        let absent = number(r#""ZZZ": [{ "$type": "Z" }]"#);
+        let empty = number(r#""AAA": [], "ZZZ": [{ "$type": "Z" }]"#);
+        let two_empty = number(r#""AAA": [[], []], "ZZZ": [{ "$type": "Z" }]"#);
+
+        assert_eq!(type_at(&absent, mixin(0, 1)), "Z");
+        assert_eq!(type_at(&empty, mixin(0, 1)), "Z");
+        assert_eq!(type_at(&two_empty, mixin(2, 1)), "Z");
     }
 
     #[test]
