@@ -6919,3 +6919,13 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   cmd id read from its getter (0x1495D3730, 0x14B674E00, 0x15377D7F0, 0x152A69400). Overrides,
   `names.toml`, goldens and the base lock; generator `--check` clean. 25789's map<uint32, float>
   at 6 stays unmapped (082 open question 33).
+- [11-29-2026] (16:12:34) `feat/feature-gcg-pick-replies` (GCG-104), static, 7.2 client: base
+  `GCGPickSelectRsp` and `GCGPickConfirmRsp` take commands 1919 and 1920 and map to 6993
+  (`cur_pick_list` 8, `retcode` 15) and 24510 (`cur_pick_list` 13, `retcode` 2); cmd ids from
+  their getters (0x14E86A170, 0x152353CB0). 6993's handler (0x1505D28E0) applies a refused
+  reply's list to the round's tentative list through the same checks and event 1459 as the
+  select notify 5387's handler (0x1512C39A0), so it answers select; 24510's (0x1512C4260) only
+  toasts. Golden tests `v72_gcg_pick_select_rsp_is_6993_with_the_list_at_8_and_the_retcode_at_15`
+  and `v72_gcg_pick_confirm_rsp_is_24510_with_the_list_at_13_and_the_retcode_at_2`, seen failing
+  first. Still unmapped: `GCGPickDetailRsp` and `GCGPickGiveUpRsp`, 25599 and 21488, whose
+  handlers both only toast (074 "Pick duels", live trace).
