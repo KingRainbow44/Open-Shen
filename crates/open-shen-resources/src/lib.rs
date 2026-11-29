@@ -371,6 +371,9 @@ pub use server::role_combat_act::{
     RoleCombatActWave, RoleCombatRollLevel,
 };
 pub use server::sign_in_schedule::SignInScheduleRow;
+pub use server::strengthen::{
+    StrengthenBasePointRow, StrengthenBaseScore, StrengthenPointRow, StrengthenPointType,
+};
 pub use server::subfield::{
     DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
     SubfieldEntry,

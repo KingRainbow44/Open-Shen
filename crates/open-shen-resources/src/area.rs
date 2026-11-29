@@ -117,6 +117,7 @@ use crate::server::item_limit::{ItemLimits, item_limits};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
+use crate::server::strengthen::{StrengthenBasePointRow, StrengthenPointRow, StrengthenPointType};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::viewpoint_oneoff::ViewpointOneoffs;
@@ -402,6 +403,8 @@ const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
+const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
+const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
@@ -582,6 +585,10 @@ pub struct DungeonTables {
     pub drafts: Table<DraftRow>,
     /// Scene minigames; 051's galleries run in dungeons and the big world alike.
     pub galleries: Table<GalleryRow>,
+    /// The optional `Server/StrengthenBasePoint.json`; official 3.4's, no newer dungeon.
+    pub strengthen_bases: Table<StrengthenBasePointRow>,
+    /// The optional `Server/StrengthenPoint.json`.
+    pub strengthen_points: Table<StrengthenPointRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1746,8 +1753,16 @@ impl DungeonTables {
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
             galleries: load.read_table(GALLERY_EXCEL),
+            strengthen_bases: load.optional_table(STRENGTHEN_BASE_POINT_OVERLAY),
+            strengthen_points: load.optional_table(STRENGTHEN_POINT_OVERLAY),
         };
         load.finish(tables)
+    }
+
+    /// Official `getStrengthenPoint`: 0 for a type, rank or level without a row.
+    pub fn strengthen_point(&self, point_type: StrengthenPointType, rank: u32, level: u32) -> u32 {
+        let row = self.strengthen_points.get((point_type, rank, level));
+        row.map_or(0, |row| row.point)
     }
 
     /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
@@ -1772,6 +1787,8 @@ impl DungeonTables {
             self.match_new_rules.len(),
             self.drafts.len(),
             self.galleries.len(),
+            self.strengthen_bases.len(),
+            self.strengthen_points.len(),
         ]
     }
 }

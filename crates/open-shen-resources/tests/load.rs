@@ -19,9 +19,10 @@ use open_shen_resources::{
     Presence, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType, ResourcePack,
     ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    VintageTraderDemand, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
-    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
+    Site, SpecialFurnitureType, StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType,
+    Token, TypeName, VintageTraderDemand, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1992,6 +1993,27 @@ fn the_real_pack_marks_the_bartender_room_single_player() {
     assert_eq!(room.mp_type, SceneMpType::SinglePlayerSingleMode);
     let teyvat = scenes.get(SceneId(3)).unwrap();
     assert_eq!(teyvat.mp_type, SceneMpType::Default);
+}
+
+#[test]
+fn the_real_pack_carries_official_3_4_strengthen_points() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
+
+    let dungeon = resources.dungeon();
+    assert_eq!(dungeon.strengthen_bases.len(), 369);
+    assert_eq!(dungeon.strengthen_points.len(), 620);
+    let base = dungeon.strengthen_bases.get(DungeonId(103)).unwrap();
+    assert_eq!(
+        base.base_scores[0].strengthen_point_type,
+        StrengthenPointType::Avatar
+    );
+    assert_eq!(base.base_scores[0].base_score, 55548);
+    let point = dungeon.strengthen_point(StrengthenPointType::Talent, 0, 2);
+    assert_eq!(point, 1605);
 }
 
 #[test]
