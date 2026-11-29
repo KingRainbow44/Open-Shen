@@ -295,16 +295,17 @@ pub fn start_ley_line(
     })
 }
 
-/// Below the difficulty row's threshold, as the 7.2 client locks it; a row without one is open.
+/// Below the difficulty row's threshold, or without a row, as the 7.2 client locks it.
 fn is_locked(
     tables: &LeyLineTables,
     clears: &[LeyLineClearBin],
     schedule_id: u32,
     difficulty: u32,
 ) -> bool {
-    let row = tables.difficulties.get(difficulty);
-    let threshold = row.map_or(0, |row| row.unlock_threshold);
-    unlock_value(clears, Some(schedule_id), UNLOCK_CLEARS) < threshold
+    let Some(row) = tables.difficulties.get(difficulty) else {
+        return true;
+    };
+    unlock_value(clears, Some(schedule_id), UNLOCK_CLEARS) < row.unlock_threshold
 }
 
 /// The season's popular characters from the pack, empty without its row.
@@ -956,6 +957,17 @@ mod tests {
         let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
 
         assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    #[test]
+    fn a_confirm_at_a_difficulty_without_its_row_is_refused_as_the_client_locks_it() {
+        let mut tables = ley_line_tables();
+        tables.difficulties = Table::default();
+        let harness = opened_with(tables);
+
+        let refused = start(&harness, &confirm(6, &[], &[])).unwrap_err();
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
     }
 
     #[test]
