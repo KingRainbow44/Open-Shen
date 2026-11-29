@@ -7686,7 +7686,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`
-  - [ ] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
+  - [x] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-53** Vehicle objective `ENTER_VEHICLE`: boarding the gadget `params[0]` names (any when 0), or riding it at the refresh; getting off never resets it.
   - unit-tested: player-quest `enter_vehicle_counts_its_vehicle_or_any_and_sets_while_one_is_ridden`
@@ -7863,7 +7863,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** no 7.2 quest uses `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, so with a pack edit turning step 7301415's finish exec into it with `["133303011,4", "1"]`, stand by group 133303011 in scene 3 with 73014 running and `quest finish 7301415`; the group's gadgets change to its suite 4.
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
-  - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
+  - [x] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
 - [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (50 types over 2,513 rows of the 7.2.0 pack: `UNLOCK_MIRROR_AVATAR_TEAM`, `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered. The 7.2 client runs no quest exec, so it cannot settle what one does; the top kinds each keep two readings (059 progress 11-27-2026).
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
@@ -14478,7 +14478,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-233** Story quest line and tribal chapter updates decode on their 7.2 ids: `PersonalLineNewUnlockNotify` (160). Behaviour: QST-136.
   - [ ] **In-game:** finish a quest that unlocks a story quest line; the gate trace shows `PersonalLineNewUnlockNotify` (160), never undecodable, and the line shows as unlockable without a relog.
 - [x] **PRO-234** The rest of the hangout messages decode on their 7.2 ids: `CancelCoopTaskRsp` (3565), `CoopChapterUpdateNotify` (21311), `CoopDataNotify` (7031), `CoopProgressUpdateNotify` (8104), `FinishMainCoopReq` (28348), `MainCoopFailNotify` (22035), `MainCoopUpdateNotify` (29522), `SaveMainCoopReq` (20118), `SetCoopChapterViewedRsp` (29832), `StartCoopPointReq` (5660), `StartCoopPointRsp` (7276), `TakeCoopRewardRsp` (3619), `UnlockCoopChapterRsp` (27010). Behaviour: QST-129, QST-132, QST-133, QST-131, QST-130.
-  - [ ] **In-game:** play a hangout act to its end; the gate trace shows `CoopDataNotify` (7031) at login, `StartCoopPointReq` (5660) answered on 7276, `CoopProgressUpdateNotify` (8104) and `MainCoopUpdateNotify` (29522), none undecodable.
+  - [x] **In-game:** play a hangout act to its end; the gate trace shows `CoopDataNotify` (7031) at login, `StartCoopPointReq` (5660) answered on 7276, `CoopProgressUpdateNotify` (8104) and `MainCoopUpdateNotify` (29522), none undecodable.
 - [x] **PRO-235** Item giving records decode on their 7.2 ids: `GivingRecordNotify` (27680), `GivingRecordChangeNotify` (22665), `TakeBackGivingItemReq` (9292), `TakeBackGivingItemRsp` (29228). Behaviour: QST-107, QST-109.
   - [ ] **In-game:** hand items to an NPC in a quest giving, then take them back where the giving allows it; the gate trace shows `GivingRecordChangeNotify` (22665) and `TakeBackGivingItemReq` (9292) answered on 29228, none undecodable.
 - [x] **PRO-236** The watcher snapshot decodes on their 7.2 ids: `WatcherAllDataNotify` (329). Behaviour: QST-143, QST-151.
@@ -14792,7 +14792,7 @@ Crates: proto, feature-mail, game. Plans: 009, 065. Milestone: M6.
 - [x] **PRO-126** `ClientNewMailNotify` (1412) carries the red dot flag at 7.
   - unit-tested: proto-v72 `v72_client_new_mail_notify_sends_only_the_red_dot_flag_at_7`
   - partial: `not_read_num` and `not_got_attachment_num` are unmapped, so no unread or unclaimed counts
-  - [ ] **In-game:** send a mail to the player while the mailbox is closed; `ClientNewMailNotify` on 1412 carries the flag at 7 and the mailbox icon shows its red dot.
+  - [x] **In-game:** send a mail to the player while the mailbox is closed; `ClientNewMailNotify` on 1412 carries the flag at 7 and the mailbox icon shows its red dot.
 - [x] **PRO-272** The rest of the mail messages decode on their 7.2 ids: `ChangeMailStarNotify` (4479), `MailChangeNotify` (1675). Behaviour: FEA-70.
   - [x] **In-game:** star a mail, then receive one while the mailbox is open; the gate trace shows `ChangeMailStarNotify` (4479) and `MailChangeNotify` (1675), none undecodable, and the list updates.
 
