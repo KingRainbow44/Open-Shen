@@ -6,6 +6,7 @@ use open_shen_common::proto::{
 };
 use open_shen_data::OfflineOpSeq;
 use open_shen_ecs::prelude::{Entity, GameData, HandlerCtx, PlayerIndex, Registrar, World};
+use open_shen_feature_mail::cache::CachedMail;
 use open_shen_feature_mail::intent::{ClaimMails, FetchMailbox, MailOp, UpdateMails};
 use open_shen_feature_mail::reply::{self, Claimed, Updated};
 use open_shen_player_core::intent::MailAttachment;
@@ -16,7 +17,7 @@ use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     ClaimMailsReq, ClaimMailsRsp, GetMailsReq, MailUpdateOp, UpdateMailsReq,
 };
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, Uid};
 use tracing::{debug, warn};
 
 use super::calls;
@@ -49,7 +50,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
         let mails = answered(uid, "list", listed, |rsp| rsp.retcode).map(|rsp| {
             rsp.mails
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect()
         });
         reply::on_mailbox_fetched(cx.world, player, generation, mails);
@@ -80,7 +81,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
             mails: rsp
                 .mails
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
 
@@ -160,7 +161,7 @@ impl ClaimAnswer {
             mails: rsp
                 .claimed
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
         reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
@@ -214,6 +215,15 @@ fn update_op(op: MailOp) -> MailUpdateOp {
         MailOp::Star => MailUpdateOp::STAR,
         MailOp::Unstar => MailUpdateOp::UNSTAR,
         MailOp::Delete => MailUpdateOp::DELETE,
+    }
+}
+
+/// Multi's stored mail for the cache, with the item limit type its claim counts against.
+pub(crate) fn cached_mail(pack: &ResourcePack, bin: MailBin) -> CachedMail {
+    let item_limit = bin.body.as_ref().map_or(0, |body| body.item_limit_type);
+    CachedMail {
+        data: mail_data(pack, bin),
+        item_limit: ItemLimitType(item_limit),
     }
 }
 
@@ -465,6 +475,20 @@ mod tests {
         );
         assert_eq!(data.mail_text_content, Some(MailTextContent::default()));
         assert_eq!(data.importance, 0);
+    }
+
+    #[test]
+    fn a_cached_mail_keeps_the_item_limit_type_multi_stored() {
+        let pack = test_pack();
+        let mut limited = bin(4, MailAttachmentState::UNCLAIMED);
+        limited.body.as_mut().unwrap().item_limit_type = 56;
+
+        let cached = cached_mail(&pack, limited);
+
+        assert_eq!(cached.item_limit, ItemLimitType::BLOSSOM_CHEST_DROP);
+        assert_eq!(cached.data.mail_id, 4);
+        let unset = cached_mail(&pack, MailBin::default());
+        assert_eq!(unset.item_limit, ItemLimitType::NONE);
     }
 
     fn with_item(mut mail: MailBin, item: u32) -> MailBin {

@@ -9,7 +9,7 @@ use open_shen_proto::game::{
 use open_shen_types::Retcode;
 use tracing::debug;
 
-use crate::cache::{CacheState, Collected, MailboxCache, Waiting, pages};
+use crate::cache::{CacheState, CachedMail, Collected, MailboxCache, Waiting, pages};
 use crate::intent::{FetchMailbox, MailOp};
 
 /// Official pages by multiserver's `max_batch_mail_count` and a byte budget; this stands in.
@@ -19,12 +19,12 @@ const PAGE_SIZE: usize = 100;
 #[derive(Clone, Debug, Default)]
 pub struct Updated {
     pub ids: Vec<u32>,
-    pub mails: Vec<MailData>,
+    pub mails: Vec<CachedMail>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Claimed {
-    pub mails: Vec<MailData>,
+    pub mails: Vec<CachedMail>,
     pub items: Vec<MailAttachment>,
 }
 
@@ -39,7 +39,7 @@ pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
     generation: u32,
-    result: Result<Vec<MailData>, Retcode>,
+    result: Result<Vec<CachedMail>, Retcode>,
 ) {
     let mut cache = cache_mut(world, player);
     if generation != cache.fetch_gen {
@@ -105,7 +105,7 @@ pub fn on_mails_updated(
     } else {
         cache.merge(updated.mails.iter().cloned());
         MailChangeNotify {
-            mail_list: updated.mails,
+            mail_list: client_mails(updated.mails),
             ..MailChangeNotify::default()
         }
     };
@@ -146,11 +146,11 @@ pub fn on_mails_claimed(
         Err(retcode) => return refuse(world, &ctx, retcode),
     };
 
-    let mail_id_list = claimed.mails.iter().map(|mail| mail.mail_id).collect();
+    let mail_id_list = claimed.mails.iter().map(|mail| mail.data.mail_id).collect();
     cache.merge(claimed.mails.iter().cloned());
     refetch_if_loading(world, player);
     let change = MailChangeNotify {
-        mail_list: claimed.mails,
+        mail_list: client_mails(claimed.mails),
         ..MailChangeNotify::default()
     };
     send_to(world, player, change);
@@ -166,12 +166,12 @@ pub fn on_mails_claimed(
 }
 
 /// `NewMailNotify`: mails multi added or settled for this player.
-pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<MailData>) {
+pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>) {
     cache_mut(world, player).merge(mails.iter().cloned());
     refetch_if_loading(world, player);
 
     let change = MailChangeNotify {
-        mail_list: mails,
+        mail_list: client_mails(mails),
         ..MailChangeNotify::default()
     };
     send_to(world, player, change);
@@ -275,6 +275,10 @@ pub(crate) fn cache_mut(world: &mut World, player: Entity) -> Mut<'_, MailboxCac
     world
         .get_mut::<MailboxCache>(player)
         .expect("inserted above")
+}
+
+fn client_mails(mails: Vec<CachedMail>) -> Vec<MailData> {
+    mails.into_iter().map(|mail| mail.data).collect()
 }
 
 fn listed(world: &World, player: Entity, collected: Collected) -> Vec<MailData> {

@@ -4,19 +4,35 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{MailCollectState, MailData};
-use open_shen_types::UnixMillis;
+use open_shen_types::{ItemLimitType, UnixMillis};
 
 /// Runtime only: refetched from multi on every spawn.
 #[derive(Component, Debug, Default)]
 pub struct MailboxCache {
     pub(crate) state: CacheState,
-    mails: BTreeMap<u32, MailData>,
+    mails: BTreeMap<u32, CachedMail>,
     pub(crate) waiting: Vec<Waiting>,
     /// Mail ids with a claim in flight.
     pub(crate) claiming: BTreeSet<u32>,
     pub(crate) next_transaction: u32,
     /// The latest fetch asked; a reply to an older one is dropped.
     pub(crate) fetch_gen: u32,
+}
+
+/// One mail in the client's shape, with the item limit type multi stored on it.
+#[derive(Clone, Debug, Default)]
+pub struct CachedMail {
+    pub data: MailData,
+    pub item_limit: ItemLimitType,
+}
+
+impl From<MailData> for CachedMail {
+    fn from(data: MailData) -> Self {
+        Self {
+            data,
+            item_limit: ItemLimitType::NONE,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,13 +77,20 @@ impl MailboxCache {
     }
 
     pub fn get(&self, id: u32) -> Option<&MailData> {
-        self.mails.get(&id)
+        self.mails.get(&id).map(|mail| &mail.data)
+    }
+
+    /// `NONE` for a mail the cache lacks.
+    pub fn item_limit(&self, id: u32) -> ItemLimitType {
+        self.mails
+            .get(&id)
+            .map_or(ItemLimitType::NONE, |mail| mail.item_limit)
     }
 
     /// Inserts or replaces by mail id, so a push and a refetch of one mail never duplicate.
-    pub fn merge(&mut self, mails: impl IntoIterator<Item = MailData>) {
+    pub fn merge(&mut self, mails: impl IntoIterator<Item = CachedMail>) {
         for mail in mails {
-            self.mails.insert(mail.mail_id, mail);
+            self.mails.insert(mail.data.mail_id, mail);
         }
     }
 
@@ -93,11 +116,12 @@ impl MailboxCache {
     pub fn list(&self, collected: Collected, now: UnixMillis) -> Vec<&MailData> {
         self.mails
             .values()
+            .map(|mail| &mail.data)
             .filter(|mail| is_collected(mail) == collected.flag() && !is_expired(mail, now))
             .collect()
     }
 
-    pub(crate) fn replace(&mut self, mails: Vec<MailData>) {
+    pub(crate) fn replace(&mut self, mails: Vec<CachedMail>) {
         self.mails.clear();
         self.merge(mails);
     }
@@ -163,6 +187,10 @@ pub(crate) mod tests {
         mail
     }
 
+    pub(crate) fn cached(mails: Vec<MailData>) -> Vec<CachedMail> {
+        mails.into_iter().map(CachedMail::from).collect()
+    }
+
     pub(crate) fn expired(mut mail: MailData) -> MailData {
         mail.expire_time = NOW_SECS;
         mail
@@ -175,11 +203,11 @@ pub(crate) mod tests {
     #[test]
     fn merge_replaces_a_mail_with_the_same_id() {
         let mut cache = MailboxCache::default();
-        cache.merge([mail(1), mail(2)]);
+        cache.merge([mail(1), mail(2)].map(CachedMail::from));
 
         let mut read = mail(2);
         read.is_read = true;
-        cache.merge([read]);
+        cache.merge([read.into()]);
 
         assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 2]);
         assert!(cache.get(2).unwrap().is_read);
@@ -196,13 +224,14 @@ pub(crate) mod tests {
         claimed.is_attachment_got = true;
         claimed.is_read = true;
         let mut cache = MailboxCache::default();
-        cache.merge([
+        let mails = [
             mail(1),
             with_items(mail(2), &[(201, 1)]),
             expired(with_items(mail(3), &[(201, 1)])),
             collected,
             claimed,
-        ]);
+        ];
+        cache.merge(mails.map(CachedMail::from));
 
         assert_eq!(cache.counts(NOW), (1, 2));
     }
@@ -214,7 +243,8 @@ pub(crate) mod tests {
         let mut uncollected = mail(3);
         uncollected.collect_state = MailCollectState::COLLECTIBLE_UNCOLLECTED;
         let mut cache = MailboxCache::default();
-        cache.merge([mail(1), collected, uncollected, expired(mail(4))]);
+        let mails = [mail(1), collected, uncollected, expired(mail(4))];
+        cache.merge(mails.map(CachedMail::from));
 
         assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 3]);
         assert_eq!(ids(&cache.list(Collected::Collection, NOW)), [2]);
