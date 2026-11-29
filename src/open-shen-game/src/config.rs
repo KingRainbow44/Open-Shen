@@ -291,6 +291,8 @@ pub struct AuditSection {
     pub nickname_monthly_limit: u32,
     pub signature_monthly_limit: u32,
     pub auto_pass_hours: u32,
+    /// The item rename callout's `queue_key`; official `item_queue_key` defaults to empty.
+    pub rename_queue_key: String,
 }
 
 impl Default for AuditSection {
@@ -302,6 +304,7 @@ impl Default for AuditSection {
             nickname_monthly_limit: 5,
             signature_monthly_limit: 5,
             auto_pass_hours: 72,
+            rename_queue_key: String::new(),
         }
     }
 }
@@ -1001,6 +1004,7 @@ mod tests {
         assert_eq!(game.audit.nickname_monthly_limit, 5);
         assert_eq!(game.audit.signature_monthly_limit, 5);
         assert_eq!(game.audit.auto_pass_hours, 72);
+        assert_eq!(game.audit.rename_queue_key, "");
         assert_eq!(game.daily.timezone, TimeZone::host());
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);

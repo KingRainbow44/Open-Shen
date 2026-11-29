@@ -8,7 +8,8 @@ use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
 use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
-use super::rename::{AvatarRename, AvatarRenames};
+use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
+use super::rename_audit::RenameCooldown;
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
     FlycloakId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar,
@@ -17,8 +18,9 @@ use super::{
 use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon};
 use crate::proto::{
-    AvatarBin, AvatarCompBin, AvatarRenameBin, DepotBin, EquipAffixCdBin, ExpeditionBin, FetterBin,
-    MirrorBin, ReliquaryBin, SkillCdBin, TrialAvatarBin, WeaponBin,
+    AvatarBin, AvatarCompBin, AvatarRenameAuditBin, AvatarRenameBin, DepotBin, EquipAffixCdBin,
+    ExpeditionBin, FetterBin, MirrorBin, ReliquaryBin, RenameCooldownBin, SkillCdBin,
+    TrialAvatarBin, WeaponBin,
 };
 
 const SKILL_CD_MIN_PRESERVE_TIME: &str = "CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME";
@@ -41,6 +43,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_root::<AvatarRenames>(cx)
+        || changed_on_root::<RenameCooldown>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
         || changed_on_objects::<TakenPromoteRewards>(cx)
         || changed_on_objects::<AvatarFetter>(cx)
@@ -110,6 +113,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .flat_map(|renames| &renames.0)
         .map(|(avatar, rename)| rename_to_bin(*avatar, rename))
         .collect();
+    let rename_cooldown = cx.root().get::<RenameCooldown>().map(cooldown_to_bin);
     AvatarCompBin {
         avatars,
         costumes,
@@ -119,6 +123,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         weapon_skins,
         choose_avatar_guid: choose,
         renames,
+        rename_cooldown,
         ..Default::default()
     }
     .encode(out);
@@ -229,6 +234,15 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let renames = bin.renames.into_iter().map(rename_from_bin).collect();
         cx.world().entity_mut(root).insert(AvatarRenames(renames));
     }
+    if let Some(cooldown) = bin.rename_cooldown {
+        let root = cx.root();
+        let cooldown = RenameCooldown {
+            count: cooldown.count,
+            window_end: UnixMillis(cooldown.window_end_ms),
+            next_rename: UnixMillis(cooldown.next_rename_ms),
+        };
+        cx.world().entity_mut(root).insert(cooldown);
+    }
     Ok(())
 }
 
@@ -237,16 +251,35 @@ fn rename_to_bin(avatar: AvatarId, rename: &AvatarRename) -> AvatarRenameBin {
         avatar_id: avatar.0,
         name: rename.name.clone(),
         by_quest: rename.by_quest,
+        audit: rename.audit.as_ref().map(|audit| AvatarRenameAuditBin {
+            name: audit.name.clone(),
+            submit_time_ms: audit.submitted.0,
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
 
 fn rename_from_bin(bin: AvatarRenameBin) -> (AvatarId, AvatarRename) {
+    let audit = bin.audit.map(|audit| RenameAudit {
+        name: audit.name,
+        submitted: UnixMillis(audit.submit_time_ms),
+    });
     let rename = AvatarRename {
         name: bin.name,
         by_quest: bin.by_quest,
+        audit,
     };
     (AvatarId(bin.avatar_id), rename)
+}
+
+fn cooldown_to_bin(cooldown: &RenameCooldown) -> RenameCooldownBin {
+    RenameCooldownBin {
+        count: cooldown.count,
+        window_end_ms: cooldown.window_end.0,
+        next_rename_ms: cooldown.next_rename.0,
+        ..Default::default()
+    }
 }
 
 /// The rest of the trial avatar is rebuilt from its rows on `Spawned`.

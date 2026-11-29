@@ -7,9 +7,10 @@ use open_shen_proto::game::{
     ActionReasonType, AvatarRenameInfo, AvatarRenameInfoNotify, ItemRenameAvatarReq,
     ItemRenameAvatarRsp, Retcode,
 };
-use open_shen_types::{AvatarId, ItemCount, ItemId};
+use open_shen_types::{AvatarId, ItemCount, ItemId, UnixMillis};
 use tracing::debug;
 
+use super::rename_audit;
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::profile::{NameLimits, check_nickname};
 use crate::item::{Cost, CostToken, check_cost, pay};
@@ -22,6 +23,14 @@ pub struct AvatarRenames(pub BTreeMap<AvatarId, AvatarRename>);
 pub struct AvatarRename {
     pub name: String,
     pub by_quest: bool,
+    pub audit: Option<RenameAudit>,
+}
+
+/// Official `AvatarRenameAuditData` in state 1: an item rename waiting for its verdict.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenameAudit {
+    pub name: String,
+    pub submitted: UnixMillis,
 }
 
 /// Official `has_set_by_quest` of the avatar's rename data; false without one.
@@ -34,27 +43,26 @@ pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool
 
 /// Official `setAvatarRenameByQuest`'s store; call `notify_renames` after the quest event.
 pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str) {
-    let rename = AvatarRename {
-        name: name.trim().to_owned(),
-        by_quest: true,
-    };
     let mut player_entity = world.entity_mut(player);
     let mut renames = player_entity
         .entry::<AvatarRenames>()
         .or_default()
         .into_mut();
-    renames.0.insert(avatar, rename);
+    let rename = renames.0.entry(avatar).or_default();
+    rename.name = name.trim().to_owned();
+    rename.by_quest = true;
 }
 
 /// A checked item rename, paid by `rename_with_item`.
 #[derive(Debug)]
 pub(crate) struct ItemRenamePlan {
+    rename_id: u32,
     avatar: AvatarId,
     name: String,
     cost: CostToken,
 }
 
-/// Official `checkItemAvatarRename`, refusals in its order; no audit runs, so none is pending.
+/// Official `checkItemAvatarRename`, refusals in its order.
 pub(crate) fn check_item_rename(
     world: &World,
     player: Entity,
@@ -77,8 +85,13 @@ pub(crate) fn check_item_rename(
     let name = name.trim();
     check_nickname(name, *world.resource::<NameLimits>()).map_err(|error| error.retcode())?;
     let avatar = row.related_avatar_id;
-    if current_name(world, player, avatar) == Some(name) {
-        return Err(Retcode::NICKNAME_NOT_CHANGED);
+    if let Some(rename) = rename_of(world, player, avatar) {
+        if rename.audit.is_some() {
+            return Err(Retcode::AVATAR_RENAME_IN_AUDIT);
+        }
+        if rename.name == name {
+            return Err(Retcode::NICKNAME_NOT_CHANGED);
+        }
     }
     let pre_quest = CondKey {
         kind: CondKind::QuestFinished,
@@ -92,20 +105,29 @@ pub(crate) fn check_item_rename(
     }
 
     Ok(ItemRenamePlan {
+        rename_id,
         avatar,
         name: name.to_owned(),
         cost,
     })
 }
 
-fn current_name(world: &World, player: Entity, avatar: AvatarId) -> Option<&str> {
-    let renames = world.get::<AvatarRenames>(player)?;
-    renames.0.get(&avatar).map(|rename| rename.name.as_str())
+fn rename_of(world: &World, player: Entity, avatar: AvatarId) -> Option<&AvatarRename> {
+    world.get::<AvatarRenames>(player)?.0.get(&avatar)
 }
 
-/// Pays the item, then official `setAuditAvatarData` with the item rename audit closed.
-pub(crate) fn rename_with_item(world: &mut World, player: Entity, plan: ItemRenamePlan) {
+/// Pays the item, then official `setAuditAvatarData`: parked for a verdict, or set at once.
+pub(crate) fn rename_with_item(
+    world: &mut World,
+    player: Entity,
+    plan: ItemRenamePlan,
+    now: UnixMillis,
+) {
     pay(world, plan.cost);
+    if rename_audit::is_open(world, plan.rename_id) {
+        rename_audit::park(world, player, plan.rename_id, plan.avatar, plan.name, now);
+        return;
+    }
 
     let mut player_entity = world.entity_mut(player);
     let mut renames = player_entity
@@ -117,16 +139,27 @@ pub(crate) fn rename_with_item(world: &mut World, player: Entity, plan: ItemRena
     notify_renames(world, player);
 }
 
-/// Official `onItemRenameAvatarReq`; without the audit no cooldown starts, so none refuses.
+/// Official `onItemRenameAvatarReq`: a running cooldown refuses before any check.
 pub(crate) fn on_item_rename(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ItemRenameAvatarReq,
 ) -> ItemRenameAvatarRsp {
+    let now = world.resource::<WallClock>().now();
+    let mut rsp = ItemRenameAvatarRsp {
+        rename_id: req.rename_id,
+        ..Default::default()
+    };
+    if let Some(next_rename) = rename_audit::cooling_until(world, ctx.player, now) {
+        rsp.cd_time = u32::try_from(next_rename.as_secs()).unwrap_or(u32::MAX);
+        rsp.retcode = Retcode::AVATAR_RENAME_IN_CD.0;
+        return rsp;
+    }
+
     let checked = check_item_rename(world, ctx.player, req.rename_id, &req.avatar_name);
     let retcode = match checked {
         Ok(plan) => {
-            rename_with_item(world, ctx.player, plan);
+            rename_with_item(world, ctx.player, plan, now);
             Retcode::SUCC
         }
         Err(retcode) => {
@@ -134,12 +167,9 @@ pub(crate) fn on_item_rename(
             retcode
         }
     };
+    rsp.retcode = retcode.0;
 
-    ItemRenameAvatarRsp {
-        rename_id: req.rename_id,
-        retcode: retcode.0,
-        ..Default::default()
-    }
+    rsp
 }
 
 /// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
@@ -257,6 +287,7 @@ mod tests {
         let expected = AvatarRename {
             name: "Scara".to_owned(),
             by_quest: false,
+            audit: None,
         };
         assert_eq!(renames.0.get(&OTHER_AVATAR), Some(&expected));
         let sent = harness.sent();
@@ -351,6 +382,7 @@ mod tests {
         let expected = AvatarRename {
             name: "Kunikuzushi".to_owned(),
             by_quest: true,
+            audit: None,
         };
         assert_eq!(renames.unwrap().0.get(&WANDERER), Some(&expected));
     }

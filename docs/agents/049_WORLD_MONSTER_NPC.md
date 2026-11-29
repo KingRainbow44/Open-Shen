@@ -1762,3 +1762,19 @@ feature each proves:
   Static difference: 133002114's region raises `ShowReminder` 1003, 133001112's creates the monster
   with a camera look. Log and shots (session scratch `agents/trace632/`): wld300-diff2.txt,
   c2-28.png, c1-34.png.
+- [11-28-2026] (20:35:29) Live trace result, WLD-300 (a runtime trace of the 7.2 client on
+  MAIN104-OPT, HUD reader side): the named top bar is `BossHPBar(Clone)` (`MonoCombatBars`), filled
+  by the HUD page `BFIFKIIDFKN` (0x148A29650) from its boss list (`FMMPMKOLAHN`, offset 0x478).
+  Entries join that list through `OLMCOLHEOBC.ANANENBIIJL(entityId, CIPDMGDJEDH)`, called on monster
+  ready (0x14F739B10) only when the monster's `CIPDMGDJEDH.AMNJIIIALIG` (bool, 0x16D) is set. Seen:
+  group 133002114's monster (config 290) passed with the flag set and got the bar; a GM spawn of
+  20020101 near the ruins made no boss list entry and showed no named bar (c2-w4.png). The flag is
+  written in `CIPDMGDJEDH.FOCDBPDGOEJ` (0x15116BBB0) from an override row (`INIMJOBCFNK`, sub-object
+  at 0xE0, byte 444) that 0x1483E0570 looks up in a static client table
+  (`IMFEBCHPLOE.EDAOOGFHFCF`, 27833 rows keyed by scene, group and config id); a missing row leaves
+  the flag untouched. The table holds no row for 133002114 or 133001112, and the lookup returned
+  null every frame for the GM spawn and the monsters around it. Conclusion: not settled; the bar
+  is decided entirely on the client, but not by that override table for this monster, so the flag's
+  other writer (set before ready, likely from the monster's own config) is the next thing to trace.
+  Nothing the server sends was seen to touch it. Shots and key dump (session scratch
+  `agents/trace665/`): c2-w1.png to c2-w4.png, dictkeys.txt.

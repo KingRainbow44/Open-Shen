@@ -11,7 +11,8 @@ use open_shen_ecs::prelude::{Component, GameData, PlayerIndex, Registrar, World}
 use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::system::{MailSettings, overflow_mails};
 use open_shen_player_core::intent::{
-    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SendOverflowMail,
+    MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail, SendMail,
+    SendOverflowMail,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -50,6 +51,7 @@ pub(crate) enum Relayed {
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(send_mail);
+    r.on_intent(send_keyed_mail);
     r.on_intent(send_overflow_mail);
     super::mailbox::register(r);
 }
@@ -80,6 +82,17 @@ fn send_mail(world: &mut World, mut intent: SendMail) {
     });
 }
 
+fn send_keyed_mail(world: &mut World, mut intent: SendKeyedMail) {
+    let data = world.resource::<GameData>().0.clone();
+    template_expiry_and_star(&data, &mut intent.mail);
+    if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
+        return warn!("keyed mail to {} dropped: {error}", intent.to);
+    }
+
+    let op = send_mail_op(mail_body(&intent.mail));
+    queue(world, intent.to, op, Some(intent.key));
+}
+
 /// A first login before the first save repeats its mails, so dbgate sees the same request ids.
 fn unsaved_request(world: &mut World, uid: Uid, op: &OfflineOp) -> Option<u64> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
@@ -107,7 +120,11 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
         .cloned()
         .unwrap_or_default();
     for mail in overflow_mails(&settings, &intent.items, intent.reason) {
-        queue(world, intent.uid, send_mail_op(mail_body(&mail)), None);
+        let body = MailBody {
+            item_limit_type: intent.item_limit.0,
+            ..mail_body(&mail)
+        };
+        queue(world, intent.uid, send_mail_op(body), None);
     }
 }
 
@@ -565,6 +582,24 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_keyed_mail_is_appended_under_its_key_also_in_an_unsaved_session() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        let mail = SendKeyedMail {
+            to: Uid(UID),
+            mail: outgoing(&[]),
+            key: 42,
+        };
+
+        push(&harness, mail).await;
+
+        let append = harness.dbgate.next_append().await.message;
+        assert_eq!((append.uid, append.request_id), (UID, 42));
+        let op = OfflineOp::decode(&append.payload).unwrap();
+        assert!(matches!(op.op, Some(offline_op::Op::SendMail(_))));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn an_append_dbgate_fails_is_sent_again_under_the_same_request_id() {
         let (mut harness, _multi) = logged_in(&[]).await;
         push(
@@ -657,6 +692,30 @@ mod tests {
         }
         sizes.sort_unstable();
         assert_eq!(sizes, [10, 50]);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_overflow_mail_keeps_the_item_limit_type_of_its_grant() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        let overflow = SendOverflowMail {
+            uid: Uid(UID),
+            items: vec![ItemCount {
+                item: ItemId(104_001),
+                count: 1,
+            }],
+            reason: ActionReasonType::GM,
+            item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+        };
+
+        push(&harness, overflow).await;
+
+        let append = harness.dbgate.next_append().await.message;
+        let op = OfflineOp::decode(&append.payload).unwrap();
+        let Some(offline_op::Op::SendMail(send)) = op.op else {
+            panic!("a SendMail op expected, got {op:?}");
+        };
+        assert_eq!(send.mail.unwrap().item_limit_type, 56);
         harness.shutdown().await;
     }
 

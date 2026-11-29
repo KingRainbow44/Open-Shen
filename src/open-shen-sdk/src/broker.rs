@@ -601,22 +601,24 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     let settings = &shared.sdk.settings;
     let _writing = shared.setting_writes.lock().await;
     let now = UnixMillis::now();
-    if request.value_json.is_empty() {
-        if !settings.delete(&key).await.map_err(internal)? {
+    let stamp = if request.value_json.is_empty() {
+        let deleted = settings.delete(&key, &request.updated_by, now).await;
+        let Some(stamp) = deleted.map_err(internal)? else {
             return Ok(reply(SUCC));
-        }
+        };
+        stamp
     } else {
         let put = settings.put(&key, &request.value_json, &request.updated_by, now);
         match put.await {
-            Ok(_) => {}
+            Ok(row) => row.updated_at,
             Err(SettingError::Store(error)) => return Err(internal(error)),
             Err(SettingError::NotJson(_) | SettingError::TooLarge(_)) => return Ok(reply(FAIL)),
         }
-    }
+    };
     let setting = Setting {
         key: request.key,
         value_json: request.value_json,
-        updated_at_ms: now.0,
+        updated_at_ms: stamp.0,
         updated_by: request.updated_by,
         ..Setting::default()
     };

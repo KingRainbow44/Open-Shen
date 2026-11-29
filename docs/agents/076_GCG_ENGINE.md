@@ -2514,15 +2514,17 @@ skill, status and summon row in the `GCG*ExcelConfigData` tables carries text ma
 name and description, and the description states what the ability does in the game's own words.
 The work has two parts:
 
-1. **Extract.** A pack tool walks the `GCG*` excel tables, collects every text map hash they
-   reference, and writes only those strings (one language is enough; English) next to the id of
-   the card or skill they belong to, with the description's value placeholders resolved from
-   `Gcg_DeclaredValueSet`. How to pull exactly this subset and nothing else from the text maps is
-   not designed yet; it belongs to `018_RESOURCE_PACK`.
-2. **Author.** One agent per card reads the extracted description and writes that card's skill
-   script in the effect language of this plan, with a unit test built from the description's
-   numbers. A description the effect language cannot express is a request to extend the language,
-   not a reason to approximate the card.
+1. **Extract.** Built: `tools/gcg-text/`, a Bun script in Open Shen designed in
+   `018_RESOURCE_PACK` (Design, "Card game text"; PLT-179). From a raw 7.2 dump it reads the
+   card, character card and skill tables and writes one entry per row that carries text, with its
+   name, description, table tooltip and skill ids. Placeholders are resolved, the description's
+   values included (from the skill's `Gcg_DeclaredValueSet`), and any it cannot resolve are listed
+   under `unresolved`. An English run adds the wiki's raw effect text under `wiki` where the 7.2
+   description is empty or still holds a placeholder. Its output stays local, never committed.
+2. **Author.** One agent per card reads that card's entry and writes its skill script in the
+   effect language of this plan, with a unit test built from the description's numbers. A
+   description the effect language cannot express is a request to extend the language, not a
+   reason to approximate the card.
 
 A script written this way is Open Shen's reading of the description, not recovered official
 logic. Mark it as such in the overlay so it can be corrected against the real client later.
@@ -2669,9 +2671,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [ ] Rule 3's reaction skills 121 to 137: built-ins; until then rule 3 duels stay refused at
   setup. The rule text is read (Rule 3 reactions (7.2)). Blocked: prerequisite, Automatic
   Artistry, rule 3's only game (GCG-65).
-- [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
-  reminder under Data), then author the remaining cards from their descriptions, one card per
-  agent sitting.
+- [x] Stage 3: build the text map extraction for the card game tables (see the reminder under
+  Data). Built in Open Shen as `tools/gcg-text/` (018, Design, "Card game text"; PLT-179).
+- [ ] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
+  entries, one card per agent sitting.
 - [x] Recover the trigger collection order; record how it was obtained and replace the fallback
   order where it differs. Taken from official 3.4 `foreachCardOnControllerId` (Resolution, step
   3), which official-first ranks above a 7.2 client reading.

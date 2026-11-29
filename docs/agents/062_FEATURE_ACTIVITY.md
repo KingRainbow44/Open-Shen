@@ -564,7 +564,14 @@ taken so far in claim order (official `taken_score_reward_vec_`), as official
 `getTakenScoreRewardVec` does; an activity without score rows `FAIL`. Both run the bag check
 (official `checkGrantRewards`, an unknown reward `FAIL`) over every row's items first and answer
 its code, paying and marking nothing; a paid claim resends the info (official
-`notifyClientData`). Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
+`notifyClientData`). Grants use `ActionReason::limited(ACTIVITY_SCORE, limit)`, the limit the
+activity type's reward limit type (official `getRewardItemLimitType` in `takeScoreReward` and
+`takeAllScoreRewards`: `NewActivityItemLimitExcelConfig`'s `reward_item_limit_type`, `NONE` for
+a type without a row), so a reward past twice its cap answers `ITEM_EXCEED_OUTPUT_LIMIT` (055).
+The rows are server-only: the pack's optional `Server/NewActivityItemLimit` (`activityType`,
+`rewardItemLimitType`, with official's `dropItemLimitType` and `avatarLimitType` unread), not yet
+seeded, so every reward is uncapped until it is (079 "Activity schedules and conditions").
+Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
 
@@ -5148,3 +5155,11 @@ most need an operator calendar entry, set through admin:
   paid claim, and taken rows kept in claim order, so the take-all reply lists them as official.
   Still open: the reason's item limit type (official `getRewardItemLimitType` of the activity
   type); this branch's `ActionReason` has no limit field to carry it.
+- [11-28-2026] (20:26:34) Score reward limit types (`feat/feature-mail-item-limit-types`): the
+  open item above (11-28 16:50) is built. Score claims pass the activity type's reward item limit
+  type as official `takeScoreReward` and `takeAllScoreRewards` do, read from the new optional
+  `Server/NewActivityItemLimit` overlay (resources `server/activity_item_limit.rs`,
+  `ActivityTables::item_limits`). The pack does not carry it yet: seeding official 3.4's
+  `NewActivityItemLimitData` rows is the pack repository's work (018). The score test was seen
+  failing first; the loader's two tests were written with it and not seen failing. FEA-234's
+  new in-game check is unticked.

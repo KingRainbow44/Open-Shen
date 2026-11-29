@@ -574,6 +574,14 @@ impl AdminRouter {
                 let op = offline_op::Op::ChargeBack(charge.clone());
                 self.queue(scope, uid, op).await
             }
+            (admin_op::Op::AvatarRenameAuditResult(verdict), Some(uid)) => {
+                let op = offline_op::Op::AvatarRenameAuditResult(verdict.clone());
+                self.queue(scope, uid, op).await
+            }
+            (admin_op::Op::ResetAvatarRename(reset), Some(uid)) => {
+                let op = offline_op::Op::ResetAvatarRename(reset.clone());
+                self.queue(scope, uid, op).await
+            }
             (admin_op::Op::GrantItems(grant), Some(uid)) => {
                 match self.on_game(scope, uid, request).await {
                     Err(AdminError::PlayerOffline(offline)) if offline == uid => {
@@ -1629,6 +1637,8 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::QuestReport(_)) => "quest_report",
         Some(admin_op::Op::AuditResult(_)) => "audit_result",
         Some(admin_op::Op::ChargeBack(_)) => "charge_back",
+        Some(admin_op::Op::AvatarRenameAuditResult(_)) => "avatar_rename_audit_result",
+        Some(admin_op::Op::ResetAvatarRename(_)) => "reset_avatar_rename",
         Some(admin_op::Op::Clock(_)) => "clock",
         None => "none",
     }
@@ -1763,17 +1773,17 @@ mod tests {
     use crate::incoming::Service;
     use crate::proto::{
         AccountIdReq, AccountRsp, AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp,
-        AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, BlockData, BlockSaveResult,
-        CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp, DeleteBlocksReq,
-        DeleteBlocksRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry,
-        FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportPlayerReq,
-        ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListDeadOfflineOpsRsp, ListServersRsp,
-        LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp,
-        OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp,
-        PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp,
-        RevokeGlobalMailRsp, RunCommandRsp, SaveBlocksReq, SaveBlocksRsp, SaveResult,
-        SendGlobalMailRsp, SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp,
-        UidReq, online_count_rsp,
+        AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
+        BlockSaveResult, CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp,
+        DeleteBlocksReq, DeleteBlocksRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp,
+        FieldRemapEntry, FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp,
+        ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListDeadOfflineOpsRsp,
+        ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
+        LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq,
+        ProtoRemapRsp, PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp,
+        ReplacePermissionsRsp, ResetAvatarRename, ResetAvatarRenameReason, RevokeGlobalMailRsp,
+        RunCommandRsp, SaveBlocksReq, SaveBlocksRsp, SaveResult, SendGlobalMailRsp, SendMailRsp,
+        ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq, online_count_rsp,
     };
     use crate::subject::{Delivery, QueueGroup};
 
@@ -3117,6 +3127,47 @@ mod tests {
         assert_eq!(
             second.op.unwrap().op,
             Some(offline_op::Op::ChargeBack(charge))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rename_verdict_and_a_rename_reset_are_appended_through_the_uids_partition() {
+        let bus = InProcessBus::new();
+        let _servers = multi_servers(&bus, 2).await;
+        let mut adds = offline_adds(&bus, Retcode::SUCC).await;
+        let _audits = answered_audits(&bus).await;
+        let verdict = AvatarRenameAuditResult {
+            rename_id: 1,
+            name: "Scara".to_owned(),
+            pass: false,
+            ..AvatarRenameAuditResult::default()
+        };
+        let reset = ResetAvatarRename {
+            avatar_id: 10_000_075,
+            reason: ResetAvatarRenameReason::ACTIVE,
+            ..ResetAvatarRename::default()
+        };
+
+        let judged = router(&bus)
+            .run(request(admin_op::Op::AvatarRenameAuditResult(
+                verdict.clone(),
+            )))
+            .await;
+        let cleared = router(&bus)
+            .run(request(admin_op::Op::ResetAvatarRename(reset.clone())))
+            .await;
+
+        assert!(judged.is_ok() && cleared.is_ok());
+        let first = adds.recv().await.unwrap();
+        assert_eq!(first.uid, UID.0);
+        assert_eq!(
+            first.op.unwrap().op,
+            Some(offline_op::Op::AvatarRenameAuditResult(verdict))
+        );
+        let second = adds.recv().await.unwrap();
+        assert_eq!(
+            second.op.unwrap().op,
+            Some(offline_op::Op::ResetAvatarRename(reset))
         );
     }
 

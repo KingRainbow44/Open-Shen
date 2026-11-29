@@ -128,6 +128,8 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::QuestReport(_) => "command.questreport",
         admin_op::Op::AuditResult(_) => "admin.player.audit",
         admin_op::Op::ChargeBack(_) => "admin.player.chargeback",
+        admin_op::Op::AvatarRenameAuditResult(_) => "admin.player.audit",
+        admin_op::Op::ResetAvatarRename(_) => "admin.player.rename",
         admin_op::Op::Clock(_) => "command.time",
         // The game checks the registered spec's node when it parses the line.
         admin_op::Op::Custom(_) => return None,
@@ -207,7 +209,8 @@ mod tests {
     };
     use crate::identity::ServerId;
     use crate::proto::{
-        AuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
+        AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
+        ProtoRemapReq, ResetAvatarRename,
     };
 
     const OWN: Uid = Uid(100_000_001);
@@ -264,6 +267,14 @@ mod tests {
             (
                 admin_op::Op::ChargeBack(ChargeBack::default()),
                 "admin.player.chargeback",
+            ),
+            (
+                admin_op::Op::AvatarRenameAuditResult(AvatarRenameAuditResult::default()),
+                "admin.player.audit",
+            ),
+            (
+                admin_op::Op::ResetAvatarRename(ResetAvatarRename::default()),
+                "admin.player.rename",
             ),
         ]
     }
@@ -387,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn audit_result_and_charge_back_need_their_admin_nodes_without_others() {
+    fn offline_ops_need_their_admin_nodes_without_others() {
         let callers = [Caller::Token("ops".to_owned()), Caller::Player(OWN)];
         for caller in callers {
             for (op, node) in offline_ops() {

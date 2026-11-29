@@ -899,7 +899,8 @@ changes in commit order. A `BANNED` or `DELETED` is queued only while its row st
 or the deletion, since gate and game kick on the kind alone. Instances do not order their
 publishes against each other, so `AccountInfo.updated_at_ms` orders them for the receivers
 (human, open question 2): it is the row's `updated_at`. Every account write, `set_country` and
-014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: `$max`), so
+014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: a pipeline
+update with `$max`), so
 the stamp never moves back on a row, whatever clock or lock order wrote it (agent); the writes
 that hold the write lock take their stamp from the clock once they hold it (014's
 `set_account_ban`, `mark_account_deleted` and `reactivate_account` take one). A receiver keeps
@@ -927,18 +928,33 @@ pub struct Settings { store: Store }
 
 impl Settings {
     pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
-    /// `value` must parse as JSON and be at most 16 KiB.
+    /// `value` must parse as JSON and be at most 16 KiB; the row comes back with its stored stamp.
     pub async fn put(&self, key: &SettingKey, value: &str, by: &str, now: UnixMillis)
         -> Result<SettingRow, SettingError>;
-    /// `false` when no such setting was stored.
-    pub async fn delete(&self, key: &SettingKey) -> Result<bool, DataError>;
+    /// The stored stamp, never below the row's last; `None` when no such setting was stored.
+    pub async fn delete(&self, key: &SettingKey, by: &str, now: UnixMillis)
+        -> Result<Option<UnixMillis>, DataError>;
 }
 ```
 
 Every successful put, and every delete that removed a setting, publishes `SettingChangedNotify` on
 `G.sdk.setting.changed`. Within one sdk instance puts are serialised from commit to publish, and
-`updated_at_ms` is stamped under that lock, so that instance's last notify for a key carries its
-stored value; notifies from two instances can arrive out of commit order (open question). The
+the clock is read once that lock is held, so that instance's last notify for a key carries its
+stored value. Notifies from two instances can arrive out of commit order, so `updated_at_ms` is
+the row's `updated_at` as stored, which like the account stamp never moves back on a row: 014's
+`put_setting` stores `GREATEST(updated_at + 1, now)` on every backend, and `delete_setting`
+keeps the row with an empty value under a stamp taken the same way, so a put after a delete still
+stamps past it (agent: a removed row would restart the stamp from the writer's clock). Every
+receiver keeps the stamp it last applied for each key and drops a notify older than it; an equal
+stamp is applied, and a 0 stamp is unstamped: every sdk has sent `updated_at_ms`, so only a
+hand-built notify carries 0, and it is always applied. A list answer is applied whatever its
+stamps, since it is the heal for a lost or misordered notify, and raises each listed key's held
+stamp: 025 per `maintenance/<region>`, 011's `follow_clock` for `clock/<region>` (030, 036). Both
+share transport's `SettingStamp`. During a rolling upgrade an older sdk on the same database lists
+a deleted row with its empty value (receivers read that as no window and offset 0), deletes rows
+outright, and stamps a put with its own clock, which can move a row's stamp back; a receiver may
+then drop newer notifies until the stamps pass what it holds, and the 60 s list heals the value
+meanwhile. The ordering holds once every sdk runs with these stamps. The
 key families defined today are `maintenance/<region>` (`025_DISPATCH`: the value is its
 stop-server window; the admin maintenance command writes it, 035) and `clock/<region>` (`{"offset_ms":
 <i64>}`, the region's admin clock offset; 034's `time` writes it through 035's router, every game
@@ -1097,7 +1113,7 @@ pub struct AccountRow {
 }
 pub enum TokenKind { /* 014 kinds */ Authkey = 4 }
 pub struct SettingRow { pub key: String, pub value: String, pub updated_at: UnixMillis,
-                        pub updated_by: String }
+                        pub updated_by: String }   // value "": deleted, never listed
 pub struct AuditRow { pub id: u64, pub at: UnixMillis, pub caller: String, pub op: String,
                       pub region: String, pub target_uid: Option<Uid>, pub outcome: String }
 
@@ -1105,8 +1121,9 @@ impl Store {
     pub async fn replace_account_permissions(&self, from: &str, to: &str, now: UnixMillis)
         -> Result<Vec<AccountRow>, DataError>;
     pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError>;
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError>;
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError>;
+    pub async fn delete_setting(&self, key: &str, by: &str, now: UnixMillis)
+        -> Result<Option<UnixMillis>, DataError>;
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError>;
     pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError>;
     pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError>;
@@ -1226,6 +1243,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `setting_permissions_publishes_account_changed`
 - `replace_permissions_changes_only_accounts_holding_the_old_set` (asked as game)
 - `a_setting_put_is_listed_by_prefix_and_published_as_changed`
+- `a_setting_change_carries_the_row_s_stamp_past_a_later_stamped_write`
 - `an_empty_setting_value_deletes_it`
 - `audit_entries_list_newest_first_with_the_filters_applied`
 - `the_sweep_deletes_audit_rows_older_than_the_retention`
@@ -1316,6 +1334,9 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
   assumed, recommended); tests first.
 - [x] A ban refuses at the gate, not at login (human answer 023#ban-vs-login): logins check only
   a delete, `ban` revokes only authkeys, `combo_refusal` and `BannedUnproven` removed; tests first.
+- [x] Setting stamps (open question 2's follow-up): `Setting.updated_at_ms` from the stored row,
+  a delete keeps an empty-value row, receivers drop an older notify; store, sdk and receiver tests
+  first.
 
 ## Open questions
 
@@ -1335,7 +1356,10 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
   Answered (human, 11-28-2026): "Add updated_at/version to AccountInfo (recommended)". Built as
-  `updated_at_ms` from the row's `updated_at` (Broker operations, above).
+  `updated_at_ms` from the row's `updated_at` (Broker operations, above). Follow-up for settings,
+  answered (coordinator, 11-28-2026): "yes", order setting notifies by a row-derived stamp the same
+  way. Built: `Setting.updated_at_ms` is the stored row's stamp, which never moves back, and 025
+  and 011's `follow_clock` drop an older notify (Runtime settings, above).
 
 ## Progress
 

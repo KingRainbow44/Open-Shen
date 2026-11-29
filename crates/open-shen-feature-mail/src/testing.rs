@@ -6,18 +6,21 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::intent::SendMail;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AvatarTables, ItemTables, MaterialRow, NameIndex, ResourcePack, SceneTables, Table,
-    WeaponTables,
+    AvatarTables, ItemLimitKey, ItemLimits, ItemTables, MaterialRow, NameIndex, OutputLimit,
+    ResourcePack, SceneTables, Table, WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemId, ItemType, Uid};
+use open_shen_types::{ClientSeq, ItemId, ItemLimitType, ItemType, Uid};
 
-use crate::cache::tests::NOW;
+use crate::cache::CachedMail;
+use crate::cache::tests::{NOW, cached};
 use crate::intent::{ClaimMails, FetchMailbox, UpdateMails};
 use crate::reply;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// Stacks up to 10.
 pub(crate) const ORE: ItemId = ItemId(104_001);
+/// Caps `ORE` at 1 and forbids past twice that.
+pub(crate) const CAPPED: ItemLimitType = ItemLimitType::BLOSSOM_CHEST_DROP;
 
 #[derive(Resource, Default)]
 pub(crate) struct Pushed {
@@ -50,8 +53,18 @@ fn test_pack() -> ResourcePack {
         stack_limit: 10,
         ..MaterialRow::default()
     };
+    let ore_key = ItemLimitKey {
+        item_type: ItemType::Material,
+        index: ORE.0,
+    };
+    let capped = OutputLimit {
+        caps: [(ore_key, 1)].into(),
+        forbiddable: [ore_key].into(),
+        ..OutputLimit::default()
+    };
     let items = ItemTables {
         materials: Table::from_rows("materials", vec![ore]).unwrap(),
+        item_limits: ItemLimits([(CAPPED, capped)].into()),
         ..ItemTables::default()
     };
     let mut pack = ResourcePack::for_tests("7.2.0");
@@ -157,6 +170,10 @@ impl Harness {
 
     /// Answers the first fetch with `mails`, dropping what that sends.
     pub(crate) fn ready(&mut self, mails: Vec<open_shen_proto::game::MailData>) {
+        self.ready_cached(cached(mails));
+    }
+
+    pub(crate) fn ready_cached(&mut self, mails: Vec<CachedMail>) {
         let generation = self.generation();
         self.run(|world, player| reply::on_mailbox_fetched(world, player, generation, Ok(mails)));
         self.pushed();

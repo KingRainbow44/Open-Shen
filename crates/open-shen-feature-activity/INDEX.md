@@ -262,7 +262,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
-  exec's row), `take_score_reward` and `take_all_score_rewards`.
+  exec's row), `take_score_reward` and `take_all_score_rewards` (paid under the activity
+  type's reward item limit type, official `getRewardItemLimitType`).
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,

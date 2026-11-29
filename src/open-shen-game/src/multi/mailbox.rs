@@ -6,6 +6,7 @@ use open_shen_common::proto::{
 };
 use open_shen_data::OfflineOpSeq;
 use open_shen_ecs::prelude::{Entity, GameData, HandlerCtx, PlayerIndex, Registrar, World};
+use open_shen_feature_mail::cache::CachedMail;
 use open_shen_feature_mail::intent::{ClaimMails, FetchMailbox, MailOp, UpdateMails};
 use open_shen_feature_mail::reply::{self, Claimed, Updated};
 use open_shen_player_core::intent::MailAttachment;
@@ -16,7 +17,7 @@ use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     ClaimMailsReq, ClaimMailsRsp, GetMailsReq, MailUpdateOp, UpdateMailsReq,
 };
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, Uid};
 use tracing::{debug, warn};
 
 use super::calls;
@@ -49,7 +50,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
         let mails = answered(uid, "list", listed, |rsp| rsp.retcode).map(|rsp| {
             rsp.mails
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect()
         });
         reply::on_mailbox_fetched(cx.world, player, generation, mails);
@@ -80,7 +81,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
             mails: rsp
                 .mails
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
 
@@ -160,7 +161,7 @@ impl ClaimAnswer {
             mails: rsp
                 .claimed
                 .into_iter()
-                .map(|bin| mail_data(&data, bin))
+                .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
         reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
@@ -214,6 +215,15 @@ fn update_op(op: MailOp) -> MailUpdateOp {
         MailOp::Star => MailUpdateOp::STAR,
         MailOp::Unstar => MailUpdateOp::UNSTAR,
         MailOp::Delete => MailUpdateOp::DELETE,
+    }
+}
+
+/// Multi's stored mail for the cache, with the item limit type its claim counts against.
+pub(crate) fn cached_mail(pack: &ResourcePack, bin: MailBin) -> CachedMail {
+    let item_limit = bin.body.as_ref().map_or(0, |body| body.item_limit_type);
+    CachedMail {
+        data: mail_data(pack, bin),
+        item_limit: ItemLimitType(item_limit),
     }
 }
 
@@ -306,7 +316,7 @@ mod tests {
     use open_shen_common::proto::{ItemCount as CountBin, MailBody, MailTemplate, MailText};
     use open_shen_ecs::prelude::{HandlerCtx, Intent, Plugin, Registry, request};
     use open_shen_feature_mail::cache::{CacheState, MailboxCache};
-    use open_shen_transport::proto::{ClaimMailsRsp, GetMailsRsp};
+    use open_shen_transport::proto::{ClaimMailsRsp, GetMailsRsp, offline_op};
     use open_shen_types::ClientSeq;
 
     use super::*;
@@ -467,6 +477,20 @@ mod tests {
         assert_eq!(data.importance, 0);
     }
 
+    #[test]
+    fn a_cached_mail_keeps_the_item_limit_type_multi_stored() {
+        let pack = test_pack();
+        let mut limited = bin(4, MailAttachmentState::UNCLAIMED);
+        limited.body.as_mut().unwrap().item_limit_type = 56;
+
+        let cached = cached_mail(&pack, limited);
+
+        assert_eq!(cached.item_limit, ItemLimitType::BLOSSOM_CHEST_DROP);
+        assert_eq!(cached.data.mail_id, 4);
+        let unset = cached_mail(&pack, MailBin::default());
+        assert_eq!(unset.item_limit, ItemLimitType::NONE);
+    }
+
     fn with_item(mut mail: MailBin, item: u32) -> MailBin {
         let attachment = &mut mail.body.as_mut().unwrap().items[0];
         attachment.item.as_mut().unwrap().item = item;
@@ -595,6 +619,38 @@ mod tests {
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (5, OfflineOpSeq(3)));
         assert_eq!(harness.dbgate.lists(), 3);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_over_two_limit_types_applies_both_grants_before_the_reply() {
+        let (harness, mut multi) = logged_in().await;
+        let mut capped = grant_op(2, 0);
+        if let Some(offline_op::Op::GrantItems(grant)) = &mut capped.op {
+            grant.item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
+        }
+        let rows = [row(1, &grant_op(3, 0)), row(2, &capped)];
+        harness.dbgate.queue_offline_ops(&rows);
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4, 5],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        let mut capped_mail = bin(5, MailAttachmentState::CLAIMED);
+        capped_mail.body.as_mut().unwrap().item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
+        let claimed = ClaimMailsRsp {
+            claimed: vec![bin(4, MailAttachmentState::CLAIMED), capped_mail],
+            seq: 2,
+            op: Some(capped),
+            ..ClaimMailsRsp::default()
+        };
+        multi.next_claim().await.reply(&claimed).await.unwrap();
+        settles(&harness, 5, (Some(CacheState::Empty), Some(true))).await;
+        assert_eq!(cached(&harness, 4).await.1, Some(true));
+        assert_eq!(state(&harness).await, (5, OfflineOpSeq(2)));
         harness.shutdown().await;
     }
 
