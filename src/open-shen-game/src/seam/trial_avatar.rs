@@ -22,6 +22,8 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use crate::login::burst::RANK_TRIAL_AVATAR;
+
 const GRANT: TrialGrant = TrialGrant::TrialAvatarActivity;
 
 /// The reward needs no dungeon, and its stub is gone.
@@ -34,7 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
     r.on_event(on_left_scene);
-    r.on_player(PlayerPhase::Login, on_login);
+    r.login_notify(RANK_TRIAL_AVATAR, notify_index);
 }
 
 /// The reply echoes the index and the activity only on success, as official's does.
@@ -61,8 +63,8 @@ fn received_trial_avatar_activity_reward(
     }
 }
 
-/// Official `PlayerTrialAvatarComp::onLogin`; only a relogin to a held player has a scene yet.
-fn on_login(world: &mut World, player: Entity) {
+/// Official `PlayerTrialAvatarComp::onLogin`, from the burst; only a relogin has a scene yet.
+fn notify_index(world: &mut World, player: Entity) {
     let Some(notify) = index_notify(world, player) else {
         return;
     };
