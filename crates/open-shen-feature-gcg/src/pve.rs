@@ -6,10 +6,13 @@ use open_shen_resources::{GcgPveChallengeRow, GcgTables};
 use open_shen_types::PointId;
 use tracing::debug;
 
-use crate::challenge::Settle;
+use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
 use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel};
+
+/// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
+const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
 
 /// The player's side of a PvE start; `schedule` is the opening `GCG_PVE` activity's.
 pub struct PveView<'a> {
@@ -104,12 +107,7 @@ pub(crate) fn on_settle(
         debug!("PvE challenge {level_id} is gone, its win scores nothing");
         return None;
     };
-    let score_list = score_list(
-        challenge,
-        settle.game_id,
-        &running.choice.affixes,
-        data.gcg(),
-    );
+    let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
 
@@ -121,20 +119,39 @@ pub(crate) fn on_settle(
     })
 }
 
-/// The level's `baseScore`, then each chosen affix's `score` in slot order, 0 entries skipped.
+/// The level's `baseScore`, then each chosen affix's score in slot order, 0 entries skipped.
 fn score_list(
     challenge: &GcgPveChallengeRow,
-    game: GameId,
+    settle: &Settle,
     affixes: &[u32],
     tables: &GcgTables,
 ) -> Vec<u32> {
-    let level = challenge.level_list.iter().find(|level| level.id == game.0);
+    let game = settle.game_id.0;
+    let level = challenge.level_list.iter().find(|level| level.id == game);
+    if level.is_none() {
+        debug!(
+            "game {game} is not a level of PvE challenge {}, its base scores 0",
+            challenge.id
+        );
+    }
     let base = level.map_or(0, |level| level.base_score);
+
     let chosen = affixes.iter().filter(|affix| **affix != 0);
-    let affix_scores =
-        chosen.map(|affix| tables.pve_affixes.get(*affix).map_or(0, |row| row.score));
+    let affix_scores = chosen.map(|affix| affix_score(*affix, settle, tables));
 
     std::iter::once(base).chain(affix_scores).collect()
+}
+
+/// The affix row's `score`; a challenge affix the duel missed scores 0, which 7.2 shows as text.
+fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
+    let Some(row) = tables.pve_affixes.get(affix) else {
+        return 0;
+    };
+    let judged = tables.challenges.get(row.param);
+    let met = row.affix_type != CHALLENGE_AFFIX
+        || judged.is_some_and(|challenge| challenge::judge(challenge, settle));
+
+    if met { row.score } else { 0 }
 }
 
 /// Keeps the win as the challenge's best when `total` beats it; true for a new record.
@@ -159,7 +176,7 @@ fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> b
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
+    use open_shen_resources::{GcgChallengeRow, GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -188,12 +205,30 @@ mod tests {
             ..GcgGameRow::default()
         };
 
-        let affix = |id, score| GcgPveAffixRow { id, score };
-        let affixes = vec![affix(101, 500), affix(102, 800), affix(100_121, 1500)];
+        let affix = |id, affix_type: &str, param, score| GcgPveAffixRow {
+            id,
+            affix_type: affix_type.into(),
+            param,
+            score,
+        };
+        let affixes = vec![
+            affix(101, CHALLENGE_AFFIX, 16, 500),
+            affix(102, "GCG_AFFIX_SKILL", 102_001, 800),
+            affix(104, CHALLENGE_AFFIX, 99, 1000),
+            affix(100_121, "GCG_AFFIX_SKILL", 102_003, 1500),
+        ];
+        let at_most_6_rounds = GcgChallengeRow {
+            id: 16,
+            challenge_type: "GCG_CHALLENGE_ROUND_NUM".into(),
+            param_list: vec![String::new(); 4],
+            progress: 7,
+            is_achieve_fail: true,
+        };
 
         GcgTables {
             pve_challenges: Table::from_rows("pve", challenges).unwrap(),
             pve_affixes: Table::from_rows("affixes", affixes).unwrap(),
+            challenges: Table::from_rows("challenges", vec![at_most_6_rounds]).unwrap(),
             games: Table::from_rows("games", vec![game(60111), game(60121)]).unwrap(),
             ..tables()
         }
@@ -205,6 +240,15 @@ mod tests {
             game_id,
             affix_list,
             ..GCGPVEStartGameReq::default()
+        }
+    }
+
+    fn won(game: u32, rounds: u32) -> Settle {
+        Settle {
+            game_id: GameId(game),
+            is_win: true,
+            rounds,
+            ..Settle::default()
         }
     }
 
@@ -358,7 +402,7 @@ mod tests {
     fn a_win_scores_the_level_s_base_then_each_chosen_affix_in_slot_order() {
         let tables = pve_tables();
         let challenge = tables.pve_challenges.get(CHALLENGE).unwrap();
-        let scores = |game, affixes: &[u32]| score_list(challenge, GameId(game), affixes, &tables);
+        let scores = |game, affixes: &[u32]| score_list(challenge, &won(game, 3), affixes, &tables);
 
         assert_eq!(scores(60112, &[102, 100_121]), [2000, 800, 1500]);
         assert_eq!(scores(60111, &[101, 0]), [1000, 500]);
@@ -371,9 +415,22 @@ mod tests {
         let tables = pve_tables();
         let challenge = tables.pve_challenges.get(CHALLENGE).unwrap();
 
-        let scores = score_list(challenge, GameId(60111), &[103, 100_121], &tables);
+        let scores = score_list(challenge, &won(60111, 3), &[103, 100_121], &tables);
 
         assert_eq!(scores, [1000, 0, 1500]);
+    }
+
+    #[test]
+    fn a_challenge_affix_scores_only_when_the_duel_meets_its_challenge() {
+        let tables = pve_tables();
+        let challenge = tables.pve_challenges.get(CHALLENGE).unwrap();
+        let scores =
+            |rounds, affixes: &[u32]| score_list(challenge, &won(60111, rounds), affixes, &tables);
+
+        assert_eq!(scores(6, &[101, 100_121]), [1000, 500, 1500]);
+        assert_eq!(scores(7, &[101, 100_121]), [1000, 0, 1500]);
+        assert_eq!(scores(7, &[102, 0]), [1000, 800]);
+        assert_eq!(scores(1, &[104, 0]), [1000, 0]);
     }
 
     #[test]

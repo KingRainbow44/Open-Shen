@@ -120,7 +120,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
   affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
   carrying its `PveChoice`. `on_created` keeps the choice, `on_settle` scores a win (the level's
-  base score, then each chosen affix's) and keeps the challenge's best (`is_new_record`).
+  base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
+  keeps the challenge's best (`is_new_record`).
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
@@ -142,7 +143,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
   tavern broadcasts captured, the tavern unlock item 107020, a tavern of three regulars on
   two seatings with their invite points, two arena schedules with 7.2's value row, and one PvE
-  challenge playing game 1 with its two affix scores;
+  challenge playing game 1 with a challenge and a skill affix and the round limit challenge;
   `advance_to` moves the wall clock and fires the timers due.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,

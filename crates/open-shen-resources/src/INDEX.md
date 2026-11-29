@@ -298,7 +298,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   clock times, `GcgArenaValueRow` with the run limits through their scrambled 7.2 keys, a row
   without them failing the load), the optional PvE activity challenge rows
   (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids with their
-  base scores and the scrambled affix lists) and affix scores (`GcgPveAffixRow`,
+  base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
   `ActivityGCGPVEAffixExcelConfigData`), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,

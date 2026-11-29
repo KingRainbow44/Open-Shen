@@ -791,6 +791,10 @@ pub struct GcgPveLevel {
 #[serde(rename_all = "camelCase")]
 pub struct GcgPveAffixRow {
     pub id: u32,
+    /// `GCG_AFFIX_CHALLENGE` (`param` a `GCGChallengeExcelConfigData` id) or `GCG_AFFIX_SKILL`.
+    #[serde(rename = "type")]
+    pub affix_type: String,
+    pub param: u32,
     #[serde(default)]
     pub score: u32,
 }
@@ -1312,13 +1316,15 @@ mod tests {
     }
 
     #[test]
-    fn a_pve_affix_row_reads_its_score() {
+    fn a_pve_affix_row_reads_its_type_param_and_score() {
         let json = r#"{"descTextMapHash": 958734136, "id": 101, "param": 16, "score": 500,
             "type": "GCG_AFFIX_CHALLENGE"}"#;
 
         let row: GcgPveAffixRow = serde_json::from_str(json).unwrap();
 
-        assert_eq!((row.id, row.score), (101, 500));
+        assert_eq!(row.id, 101);
+        assert_eq!(row.affix_type, "GCG_AFFIX_CHALLENGE");
+        assert_eq!((row.param, row.score), (16, 500));
     }
 
     #[test]
