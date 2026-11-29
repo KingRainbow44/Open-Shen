@@ -358,6 +358,7 @@ message GcgInitFinishNotify
 message GcgMatchDeck
   field 1 deck bytes implicit
   field 2 ai_deck_id uint32 implicit
+  field 3 game_id uint32 implicit
 message GcgOperateNotify
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit

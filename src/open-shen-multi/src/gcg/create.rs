@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, DeckList, DuelSetup, FirstHand, PhaseTimers,
+    CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
     PlannedIntention, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
-use open_shen_resources::GcgTables;
+use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
@@ -13,6 +13,9 @@ use open_shen_types::{Retcode, Uid};
 use super::room::{Link, RoomTimes, Seat};
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
+
+/// Omnipotent Guide's mode card; its skill fixes each roll to eight Omni.
+const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
 
 /// What a create request turns into before a room is built around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +53,7 @@ pub(crate) fn plan(
     if data.catalog.rule(rule).is_none() {
         return Err(Retcode::GCG_GAME_ID_INVALID);
     }
+    let mode = duel_mode(game)?;
 
     let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
         let uid = Uid(player.uid);
@@ -98,6 +102,7 @@ pub(crate) fn plan(
             first: FirstHand::Random,
             seats: [first_setup, second_setup],
             timers,
+            mode,
         },
         seats: [first_seat, second_seat],
         shows: [first_show, second_show],
@@ -142,13 +147,34 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
         | SetupError::TooManyCopies(seat, ..)
         | SetupError::UnknownCard(seat, ..)
         | SetupError::Unplayable(seat, ..) => Some(*seat),
-        SetupError::UnknownRule(_) | SetupError::UnrunnableReactions(..) => None,
+        SetupError::UnknownRule(_)
+        | SetupError::UnrunnableReactions(..)
+        | SetupError::UnplayableMode(_) => None,
     };
 
     match seat.map(|seat: Controller| &seats[seat.index()]) {
         Some(Seat::Player { .. }) => Retcode::GCG_CUR_DECK_INVALID,
         _ => Retcode::GCG_GAME_ID_INVALID,
     }
+}
+
+/// Any game row's mode cards and reroll skip; a Heated Battle Mode not built refuses the game.
+fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
+    let combat_statuses = match game.mode_type {
+        GcgFestivalMode::None => Vec::new(),
+        GcgFestivalMode::Paimon => vec![OMNIPOTENT_GUIDE],
+        GcgFestivalMode::CostReduction
+        | GcgFestivalMode::Fast
+        | GcgFestivalMode::Pick
+        | GcgFestivalMode::RushPick
+        | GcgFestivalMode::Abc
+        | GcgFestivalMode::Unknown => return Err(Retcode::GCG_GAME_ID_INVALID),
+    };
+
+    Ok(DuelMode {
+        combat_statuses,
+        skip_reroll: game.is_ignore_dice_phase,
+    })
 }
 
 fn player_setup(player: &GcgPlayerData) -> SeatSetup {
@@ -216,12 +242,14 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgGameRow, GcgPveIntentionRow, Table};
+    use open_shen_resources::{GcgDeckRow, GcgPveIntentionRow, Table};
 
     use super::*;
     use crate::config::OperationTimers;
 
     const ENEMY: u32 = 7;
+    const GUIDE_GAME: u32 = 21;
+    const REINFORCEMENTS_GAME: u32 = 23;
 
     fn tables() -> GcgTables {
         let deck = TestCatalog::deck();
@@ -238,7 +266,17 @@ mod tests {
         };
         let mut tables = CardCatalog::for_tests().tables();
         tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
-        tables.games = Table::from_rows("games", vec![game(1101), game(10)]).unwrap();
+        let guide = GcgGameRow {
+            mode_type: GcgFestivalMode::Paimon,
+            is_ignore_dice_phase: true,
+            ..game(GUIDE_GAME)
+        };
+        let reinforcements = GcgGameRow {
+            mode_type: GcgFestivalMode::Fast,
+            ..game(REINFORCEMENTS_GAME)
+        };
+        let games = vec![game(1101), game(10), guide, reinforcements];
+        tables.games = Table::from_rows("games", games).unwrap();
         let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
             game_id,
             round,
@@ -365,6 +403,55 @@ mod tests {
             Err(Retcode::GCG_GAME_ID_INVALID)
         );
         assert_eq!(planned(&twice, &GcgConfig::default()), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_omnipotent_guide_game_starts_both_sides_on_its_status_with_no_reroll() {
+        let two = request(GUIDE_GAME, vec![player(1), player(2)]);
+        let plain = request(10, vec![player(1), player(2)]);
+
+        let guide = planned(&two, &GcgConfig::default()).unwrap().setup.mode;
+        let plain = planned(&plain, &GcgConfig::default()).unwrap().setup.mode;
+
+        let expected = DuelMode {
+            combat_statuses: vec![CardId(510_101)],
+            skip_reroll: true,
+        };
+        assert_eq!(guide, expected);
+        assert_eq!(plain, DuelMode::default());
+    }
+
+    #[test]
+    fn a_heated_battle_mode_whose_rules_are_not_built_is_refused() {
+        let two = request(REINFORCEMENTS_GAME, vec![player(1), player(2)]);
+
+        let refused = planned(&two, &GcgConfig::default());
+
+        assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID));
+    }
+
+    #[test]
+    fn duel_mode_runs_exactly_the_festival_modes_resources_call_built() {
+        let modes = [
+            GcgFestivalMode::None,
+            GcgFestivalMode::Paimon,
+            GcgFestivalMode::CostReduction,
+            GcgFestivalMode::Fast,
+            GcgFestivalMode::Pick,
+            GcgFestivalMode::RushPick,
+            GcgFestivalMode::Abc,
+            GcgFestivalMode::Unknown,
+        ];
+
+        for mode_type in modes {
+            let game = GcgGameRow {
+                mode_type,
+                ..GcgGameRow::default()
+            };
+            let runs = duel_mode(&game).is_ok();
+            let built = mode_type == GcgFestivalMode::None || mode_type.is_built();
+            assert_eq!(runs, built, "{mode_type:?}");
+        }
     }
 
     #[test]

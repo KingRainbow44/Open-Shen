@@ -1,11 +1,11 @@
-//! The reaction skills and the cards they create, for any the pack's `Server/Gcg/Skill/` lacks.
+//! The reaction skills, the cards they create and Omnipotent Guide's dice, for any the pack lacks.
 
 use std::collections::BTreeMap;
 
 use open_shen_resources::GcgTables;
 
 /// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
-const SCRIPTS: [(&str, &str); 19] = [
+const SCRIPTS: [(&str, &str); 20] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),
     ("Reaction_103", include_str!("builtin/Reaction_103.json")),
@@ -24,6 +24,10 @@ const SCRIPTS: [(&str, &str); 19] = [
     ("Reaction_1151", include_str!("builtin/Reaction_1151.json")),
     ("Reaction_1161", include_str!("builtin/Reaction_1161.json")),
     ("Reaction_1171", include_str!("builtin/Reaction_1171.json")),
+    (
+        "Effect_Fix_Paimon_8",
+        include_str!("builtin/Effect_Fix_Paimon_8.json"),
+    ),
     (
         "_Global_LifeAsShield",
         include_str!("builtin/_Global_LifeAsShield.json"),
@@ -455,6 +459,26 @@ mod tests {
             let script: crate::script::SkillScript = serde_json::from_str(json).unwrap();
             assert_eq!(script.name, name);
         }
+    }
+
+    #[test]
+    fn the_test_pack_s_omnipotent_guide_status_runs_on_the_builtin_eight_omni() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let pack = PackDir::open(&ResourcesConfig {
+            path: PathBuf::from(path),
+        })
+        .unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        assert!(catalog.is_playable(CardId(510_101)));
+        assert_eq!(
+            catalog.script(SkillId(77)).unwrap().name,
+            "Effect_Fix_Paimon_8"
+        );
     }
 
     #[test]

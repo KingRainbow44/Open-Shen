@@ -745,12 +745,16 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
-    use open_shen_proto::game::{
-        GCGDiceSideType, GCGMessagePack, GCGOperationOnStageSelect, GCGOperationPass,
-        GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw, GCGOperationReroll,
-        GCGPhaseType, gcg_message, gcg_operation,
+    use open_shen_gcg_engine::{
+        Awaiting, CostKind, DeckList, DuelMode, FirstHand, Phase, SeatKind, SeatSetup, SkillTag,
+        TestCatalog,
     };
+    use open_shen_proto::game::{
+        GCGCard, GCGDiceSideType, GCGMessagePack, GCGOperationDiscover, GCGOperationOnStageSelect,
+        GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw,
+        GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
+    };
+    use open_shen_resources::GcgCardType;
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -818,6 +822,7 @@ pub(crate) mod tests {
                 first: FirstHand::Fixed(Controller::A),
                 seats: [seat_setup(SeatKind::Built), seat_setup(second)],
                 timers: None,
+                mode: DuelMode::default(),
             },
             seats,
             seed: 1,
@@ -1458,6 +1463,68 @@ pub(crate) mod tests {
 
         assert!(duel.history_msg_pack_list.is_empty());
         assert!(duel.history_card_list.is_empty());
+    }
+
+    #[test]
+    fn a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick() {
+        let (skill, offers) = (900_020, [900_021, 900_022]);
+        let script = r#"{"name": "Test_Discover", "on_use": [{"type": "Discover",
+            "cards": [900021, 900022], "offer": 2, "place": {"type": "Hand"}}]}"#;
+        let catalog = offers
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, offer| {
+                catalog.card(offer, GcgCardType::Event, &[], &[])
+            })
+            .skill(skill, "Test_Discover", SkillTag::Passive, &[], 0)
+            .script("Test_Discover", script);
+        let discovering = (0..TestCatalog::FILLER_EVENTS).fold(catalog, |catalog, n| {
+            let cost = [(CostKind::Unaligned, 1)];
+            catalog.card(
+                TestCatalog::EVENT.0 + n,
+                GcgCardType::Event,
+                &cost,
+                &[skill],
+            )
+        });
+        let catalog = discovering.build();
+
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let current = to_first_turn(&mut room, &catalog, now);
+        let (picker, opponent) = (Uid(current.wire()), Uid(current.other().wire()));
+        let play = op(gcg_operation::Op::OpPlayCard(GCGOperationPlayCard {
+            cost_dice_index_list: vec![0],
+            card_guid: room.duel.field(current).hand[0].get(),
+            ..GCGOperationPlayCard::default()
+        }));
+        room.operate(picker, 4, &play, &catalog, now);
+        let Awaiting::Discover { offered, .. } = room.duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", room.duel.awaiting());
+        };
+
+        room.disconnected(picker, now);
+        room.back(picker, ServerId::new(GAME).unwrap());
+        let on_offer = |uid| -> Vec<GCGCard> {
+            let duel = room.ask(uid, &catalog).unwrap().duel.unwrap();
+            let offer = |card: &GCGCard| offered.iter().any(|guid| guid.get() == card.guid);
+            duel.card_list.into_iter().filter(offer).collect()
+        };
+        let own = on_offer(picker);
+        let theirs = on_offer(opponent);
+
+        let ids: Vec<u32> = own.iter().map(|card| card.id).collect();
+        assert_eq!(ids, offers);
+        assert!(own.iter().all(|card| card.is_show));
+        assert_eq!(theirs.len(), 2);
+        assert!(theirs.iter().all(|card| card.id == 0 && !card.is_show));
+        let pick = op(gcg_operation::Op::OpDiscover(GCGOperationDiscover {
+            card_guid: offered[0].get(),
+            ..GCGOperationDiscover::default()
+        }));
+        let picked = room.operate(picker, 5, &pick, &catalog, now);
+        let answer = picked.iter().find_map(|delivery| delivery.answer.clone());
+        assert_eq!(answer.map(|answer| answer.retcode), Some(Retcode::SUCC.0));
+        assert!(!matches!(room.duel.awaiting(), Awaiting::Discover { .. }));
     }
 
     #[test]

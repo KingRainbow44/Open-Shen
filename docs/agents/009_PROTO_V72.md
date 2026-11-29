@@ -6707,3 +6707,157 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `QueryFilter`, `FriendBrief`, `UgcActivityDetailInfo`, `UgcMusicBriefInfo`,
     `VintageMarketStoreInfo`, `OneoffGatherPointDetectorData`, `EvtAvatarStandUpNotify`), and
     last the groups above left unsettled.
+- [11-29-2026] (14:20:00) `docs/proto-v72-field-audit-32`, PRO-148's batch 32: the scene groups
+  batch 30 left, then the announce, version, GM, query filter, chair, detector, ugc and friend
+  groups, read by static analysis of the 7.2 client, by the obfuscated names the dump shares
+  across messages, by the client's obfuscated class and parameter names (one obfuscated name per
+  source identifier, so a field and a parameter of one meaning share it) against the 2.8 client's
+  real ones, and by the server's logged 7.2 bodies. Nothing was wrong, so no override, v72 line
+  or golden test changes.
+  - `SceneEntityInfo`, settled: 0x1490E82B0 is not a reader (it syncs a dictionary of small
+    records and loads no entity info). Both avatar create paths (0x1507C8D10 and 0x1507CAD30,
+    oneof case 10) pass `motion_info` 4, 0x98 and 0x8C to the move sync setter 0x15185F3D0,
+    which stores the first uint32 at 0xD0 and the second at 0xD4 of the entity's `MoveSyncTask`
+    (held at 0x50; the struct's own names put `time` at 0xD0 and `reliableSeq` at 0xD4). So
+    `last_move_scene_time_ms` 17 (0x98) and `last_move_reliable_seq` 18 (0x8C) hold.
+  - `SceneMonsterInfo`, read through the monster create path (0x14F7A9B70, oneof case 11), which
+    copies the info into the monster's data record and calls the monster factory 0x15154C610,
+    the 2.8 client's `CreateMonster` with two arguments more:
+    - `is_elite` 7, settled: 0x5C goes to the record's 0xA0 and the factory's twelfth argument,
+      both under the obfuscated name of the components builder's `isElite` (0x147C449E0 takes
+      entity, target type, that bool, the affix list, the AI data and a pose, the 2.8 client's
+      `CreateMonsterComponents`).
+    - `is_light` 22, settled: 0x5D is the factory's nineteenth argument, the second of the two
+      bools after the ability sync info, which the 2.8 client names `isSummoned` and
+      `lightWeight`.
+    - `mark_flag` 14, settled with `SceneGadgetInfo.mark_flag` 21: the monster record and the
+      gadget record (filled by 0x14B323F00 from 0xB4) share four uint32 names, as the 2.8
+      client's monster and gadget data items share `configId`, `mapInstId`, `groupId` and
+      `markFlag`; three are fed by the monster or gadget id, `config_id` and `group_id`, so the
+      fourth, fed by 14 and 21, is `markFlag`.
+    - 11 against 21, not settled: 11 (0x7C) is the factory's fifth argument and goes to 0x6C of
+      the AI data; 21 (0x40) is its sixth, whose obfuscated name the components builder's pose
+      (the 2.8 client's `currentPoseID`) and the gadget record's pose (from
+      `SceneGadgetInfo.init_pose_id` 28) carry. The server fills both from the one script pose,
+      as official 3.4 does at creation, so a swap would show only after a pose change.
+    - Read, not settled: 9 (0x38) goes to the record's 0x60, whose obfuscated name the summon
+      helpers take beside the owner id; 19 (0x6C) to the record's 0x70, passed with the group
+      and config ids to an AI config lookup (0x154416670); 20 (0x4C) to 0x4C of the AI data,
+      the class the 2.8 client calls `LCAIBetaData` and which holds its `levelRouteID`. Each fits
+      the v72 name; none is pinned.
+  - `SceneFishInfo`, settled for 1 and 2: the monster create path copies the fish oneof's 0x28 to
+    the record slot whose obfuscated name the home fish dialog's handlers take as the fish id and
+    0x2C to another, so `fish_id` 1 and `fish_pool_entity_id` 2 hold. 4 and 5 are not read.
+  - `SceneGadgetInfo` 11, read, not settled: the gadget record's 0x118 takes it, and the one
+    static lookup keyed by that name (0x150074810) fills a dictionary from a data file, as an
+    interaction table would. 7 and 26 are not read on the create path.
+  - `EvtAvatarStandUpNotify`, settled by its logged 7.2 bodies: `direction` 9 is 1 or -1 and
+    `performID` 3 is 101 or -1 in all of them. The lock chair request's 11 (always 1) and the
+    sit down notify's 7 share 9's name.
+  - Settled by name: `GmTalkRsp.msg` 2 (shared with `QueryCurrRegionHttpRsp` 2,
+    `GetPlayerTokenRsp` 13, `AntiAddictNotify` 12 and `PlayerLoginRsp` 154, all `msg`), so
+    `retmsg` 12 is the other string; `QueryFilter.type_id` 8 (its name's only other holder,
+    `SetCodexPushtipsReadRsp` 3, shares only `type_id` with it in 3.4), so `area_mask` 9 is the
+    other int32; `OneoffGatherPointDetectorData`'s `scene_id` 4 (90 fields) and `material_id` 9
+    (31), and `is_hint_valid` 3 (shared with `SkyCrystalDetectorData` 3, its only bool), so
+    `is_all_collected` 15 is the other bool; `AnnounceData`'s `begin_time` 4 (32) and `end_time`
+    15 (44); `UgcMusicBriefInfo`'s `max_score` 11 and `version` 12.
+  - `DataResVersionNotify`, consistent by name, not pinned: `client_version_suffix` 7,
+    `client_silence_version_suffix` 14, `client_silence_data_version` 11 and
+    `client_data_version` 1 share their names with `RegionInfo` 26, 27, 18 and 14 and
+    `PlayerLoginRsp` 1792, 744, 10 and 11, each pair as v72 maps it. ACC-10's ticked hotfix login
+    entered the world without a download with these fields filled.
+  - `AnnounceData`'s two texts and two frequencies are filled alike by the server (the same text,
+    1 and 1), so a swap inside either pair shows nothing.
+  - Not settled, no shared name and no reader reached: `VehicleLocationInfo` 5 against 9 (9's
+    name is held only by unnamed or obfuscated fields), `TowerLevelStarCondData` (no function
+    takes the type but its own and the list's copy; 15's name is held only by unnamed
+    messages), `AbilityMixinRecoverInfo` 1 against 2 (no new reader),
+    `OneoffGatherPointDetectorData` 11 against the unmapped 1 (both shared only with the
+    unnamed 7387 command), `VintageMarketStoreInfo` 1 against 2 and `FriendBrief` 12, 14 and 16.
+    The server sends neither the vintage market nor `GmTalkRsp`.
+  - Batch 33 resumes at `PlayerLoginRsp`, `QueryCurrRegionHttpRsp`, `RegionInfo`'s strings
+    (the URLs; only `gateserver_ip` 1 and `gateserver_port` 2 are pinned, by the ticked logins),
+    `UgcActivityDetailInfo` and `UgcMusicBriefInfo`'s other uint32s and bools, then the groups
+    batch 31 left unsettled (`GachaItem` 14 against 15, `DoGachaRsp` 7 against 11 with
+    `GachaInfo` 15 against 12, `HomeAvatarSummonEventInfo`, `SocialDetail`'s bools, `ShopGoods`'
+    goods id, levels and discount times), and last this batch's open ones above (the monster's
+    11 against 21 through the AI data's 0x68 and 0x6C readers, the gadget's 7 and 26, the fish's
+    4 and 5).
+- [11-29-2026] (14:20:40) `docs/proto-v72-field-audit-33`, PRO-148's batch 33: the login and region
+  groups batch 32 left, the ugc groups, then batch 31's and batch 32's unsettled groups, read by
+  static analysis of the 7.2 client (its `GlobalVars` statics keep their real names), by the
+  obfuscated names the dump shares across messages, by the server's logged 7.2 bodies and by the
+  official 3.4 numbering. One swap found and fixed (protocol 93a55da).
+  - `PlayerLoginRsp` md5 pair, swapped, now fixed: the 20835 handler (0x150803AE0) stores 437
+    (0x40) into `GlobalVars.DATA_MD5` and 1255 (0x60) into `SILENCE_DATA_MD5`, the slots the region
+    dispatch fills from `RegionInfo`'s `client_data_md5` 19 and `client_silence_data_md5` 20. v72
+    had `client_md5` at 1255 and `client_silence_md5` at 437 (AstaPS's numbers), so a hotfix login
+    handed the client its silence md5 as the data md5. Override and golden test
+    `v72_player_login_rsp_carries_the_data_md5_at_437_and_the_silence_md5_at_1255`; ACC-10's login
+    check is unticked until it runs again. `DataResVersionNotify` 5 and 9 carry the two names and
+    stay unmapped (the server never sends the notify).
+  - `PlayerLoginRsp`, the rest of the handler, consistent: 1792 and 744 go to
+    `DATA_VERSION_SUFFIX` and `SILENCE_DATA_VERSION_SUFFIX`, `res_version_config` 61 to
+    `RES_VERSION_SUFFIX`, `RESOURCE_MD5` and `RESOURCE_VERSION_SIZE`, `next_res_version_config`
+    1337 to the `NEXT_*` three, 831 to `NEXT_RESOURCE_URL`, 1805 to `registerCPS`, and 11 and 10
+    are compared with the two data versions the region dispatch stored from `RegionInfo` 14 and
+    18. `game_biz` 3 shares `RegionInfo` 36's name. Not read there: `player_data_version` 7 and
+    `is_new_player` 15, each the only field of its group the server fills.
+  - `RegionInfo`, settled by the region dispatch (0x15123D0F0, the coroutine that opens the
+    reply): it copies `resource_url` 8, `resource_url_bak` 12, `data_url` 9 (to `DATA_URL` and
+    `SILENCE_DATA_URL`), `data_url_bak` 13 (to both backups), `area_type` 7, `feedback_url` 10,
+    `bulletin_url` 11, `handbook_url` 16, the md5s 19 and 20, `official_community_url` 24, the
+    suffixes 26 and 27, `account_bind_url` 31, `cdkey_url` 32 (`EXCHANGE_CODE_URL`),
+    `privacy_policy_url` 33 and `next_resource_url` 34 into the `GlobalVars` statics of those
+    names, and the two `ResVersionConfig`s' 3, 5 and 7 into the resource and next resource md5,
+    suffix and script version. The unmapped 38 to 47 go to the ten `BEYOND_*` urls. The message
+    keeps official 3.4's numbering for all 29 fields it shares with it.
+  - `QueryCurrRegionHttpRsp`, settled: the dispatch decrypts 12 (0x18) and 13 (0x28) with 11
+    (0x48) as the key, passing the client's own enum values `Region` and `RegionClient`; it
+    formats `msg` 2 with the retcode when the region info is absent and keeps
+    `connect_gate_ticket` 14 for the token request, which the server's logs show coming back
+    (`version V72 detected by Ticket`).
+  - `GetAuthkeyRsp.game_biz` 5, settled by name (shared with `RegionInfo` 36 and
+    `PlayerLoginRsp` 3), so `authkey` 1 is the other string.
+  - `UgcMusicBriefInfo`, settled by name: 5's obfuscated name is held by 46 fields and 8's by
+    none, as `ugc_guid` sits in 21 official 3.4 messages and `import_from_ugc_guid` in 3, so
+    `ugc_guid` 5 and `import_from_ugc_guid` 8 hold (the dump's labels have them the other way).
+    The server fills neither this message nor `UgcActivityDetailInfo`, so their other fields are
+    left.
+  - `HomeAvatarSummonEventInfo`, settled: `suit_id` 3 shares the summon request's 3, which the
+    7.2 client's logged requests carry as 33 (a suit id), `random_position` 4 shares
+    `HomeAvatarRewardEventInfo` 5, so `event_over_time` 14 is the uint32 left.
+  - Settled by the official 3.4 numbering: `SceneMonsterInfo`, `SceneGadgetInfo`,
+    `SceneEntityInfo`, `SceneAvatarInfo`, `SceneFishInfo`, `SceneWeaponInfo`, `ClientGadgetInfo`,
+    `SocialDetail`, `FriendBrief`, `RegionInfo` and `QueryCurrRegionHttpRsp` carry every field
+    they share with official 3.4 at its 3.4 number (5 to 39 fields each), and every field of
+    them a reader or log has pinned (the monster's 7, 14, 15, 16, 17 and 22, the gadget's 21, 22
+    and 28, the entity's 17 and 18, the fish's 1 and 2, the profile's uid, the region's 17
+    strings) sits there too; a renumbered message keeps almost none (`PlayerLoginRsp` 3 of 33). So
+    the monster's 9, 11, 19, 20 and 21, the gadget's `gadget_type` 7, `interact_id` 11 and
+    `gadget_talk_state` 26, the fish's 4 and 5, `SocialDetail`'s bools and uint32s and
+    `FriendBrief` 12, 14 and 16 hold at their 3.4 numbers. `AbilityMixinRecoverInfo` keeps six of
+    seven (the seventh, 3.4's bool 5, became the source enum at 10), so its oneof pair 1 and 2
+    holds too. `HomeLimitedShopGoods` shows the numbering is per field, not per message (four of
+    six kept); its two moved fields are told apart by type and name.
+  - Read, not settled: `GachaItem` 14 against 15 (the wish step, 0x147BC99B0, takes the current
+    item whole; no reader of 0x30 or 0x31 found), `DoGachaRsp` 7 against 11 and `GachaInfo` 15
+    against 12 (no reader of the banner record's 0x88 or 0x6C among the record's methods),
+    `ShopGoods` 1 (the goods cell, 0x14B6810C0, keys a uint table by it, as a goods id would) and
+    4 against 12 (no reader reached; if the client gates a buy by level, a swap would lock every
+    row the server sends with 1 and 99, and the 7.2 client sent buys for such rows).
+  - Left as batch 30 and 32 left them: `VehicleLocationInfo` 5 against 9,
+    `TowerLevelStarCondData` 2 against 15, `CrystalLinkDungeonSettleInfo` 6 against the unmapped
+    5, `OneoffGatherPointDetectorData` 11, `SceneTeamAvatar` 549 against 15 and
+    `TeamMoonPhaseChangeNotify` 11.
+  - Overall, 17 server-filled same-typed fields stay unsettled: `PlayerLoginRsp` 7 and 15,
+    `GachaItem` 14 and 15, `DoGachaRsp` 7 and 11, `GachaInfo` 15 and 12, `ShopGoods` 4 and 12,
+    `VehicleLocationInfo` 5 and 9, `TowerLevelStarCondData` 2 and 15, `CrystalLinkDungeonSettleInfo`
+    6, `OneoffGatherPointDetectorData` 11 and `SceneTeamAvatar` 549 (beside 15). Only two would
+    show at once: `GachaItem` (a first pull would flash and lose its new mark; FEA-19's new check)
+    and `ShopGoods`' levels (every row locked). The rest show only in corners (a vehicle's hp bar,
+    a tower star's fail or pause, a settle count, a banner's limit) or not at all. Batch 34 is
+    worth one pass over `GachaItem` (the result page's readers of 0x30 and 0x31, from the wish
+    result UI rather than the module) and `ShopGoods`' levels (the goods wrapper 0x14C6AC670 and
+    the buy button's level check), then the audit can close on its in-game checks.

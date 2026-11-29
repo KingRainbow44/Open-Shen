@@ -14,6 +14,8 @@ pub enum SetupError {
     UnknownCard(Controller, CardId),
     #[error("seat {0:?}: cards not playable yet: {1:?}")]
     Unplayable(Controller, Vec<CardId>),
+    #[error("mode cards not playable yet: {0:?}")]
+    UnplayableMode(Vec<CardId>),
     #[error("unknown rule {0:?}")]
     UnknownRule(RuleId),
     #[error("rule {0:?}: reaction skills not playable yet: {1:?}")]

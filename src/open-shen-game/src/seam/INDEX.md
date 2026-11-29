@@ -223,6 +223,8 @@ and info hooks, and the moderation callout.
   `GachaReload` and `reload`, the console's `gacha reload` (the gacha area read again from
   `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
   one reload at a time), and the world init that swaps in the tables last reloaded.
+- `gcg_festival.rs`: With feature-activity and feature-gcg, feature-gcg's `GcgFestivalReads`
+  answered from 062's `open_mode_schedule`, for the festival match check.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
