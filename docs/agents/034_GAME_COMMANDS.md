@@ -442,12 +442,14 @@ form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `S
 `RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
-reset now as a crossed boundary does (one `DailyRefresh` with `boundaries` 1, `bought_today`
-cleared, the monthly audit roll, the resin and `ServerTimeNotify` packets, the audit auto pass)
-and saves now's boundary over the one it held, even one on a later day. 054's later clock rule
-still holds such a save at login and at the boundary timer; this is how a tester clears one a
-`time shift` then `time reset` left. It answers `refreshed the day of <uid>; its saved reset was
-at <ms> ms`. Online targets only, as every custom command, since the offline op is not built.
+reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll
+when the month moved on, the resin and `ServerTimeNotify` packets, the audit auto pass) and saves
+now's boundary over the one it held, even one on a later day. 054's later clock rule still holds
+such a save at login and at the boundary timer; this is how a tester clears one a `time shift`
+then `time reset` left. It is not everything a crossed boundary undoes: the monthly audit roll
+never moves back, and feature stamps the shift pushed forward (forge's `last_point_refresh`)
+still hold. It answers `refreshed the day of <uid>; its saved reset was at <ms> ms`. Online
+targets only, as every custom command, since the offline op is not built.
 
 `dungeon <dungeon_id>` is official GM `DUNGEON <id>` (`procDungeon`'s last branch):
 `PlayerDungeonComp::enterDungeon` with point 0 and no level config, so the seam's
