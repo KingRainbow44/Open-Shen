@@ -127,6 +127,12 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
         Msg::CardUpdate { card } => Msg::CardUpdate {
             card: redact(card, viewer),
         },
+        Msg::CardHenshin { card, skills } => {
+            let card = redact(card, viewer);
+            let skills = if card.show { skills } else { Vec::new() };
+
+            Msg::CardHenshin { card, skills }
+        }
         Msg::DiceRoll {
             controller, count, ..
         } if controller != viewer => Msg::DiceRoll {
@@ -177,6 +183,7 @@ mod tests {
     use super::*;
     use crate::catalog::CardCatalog;
     use crate::dice::{Dice, Element};
+    use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::output::ActionKind;
     use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started};
@@ -222,6 +229,45 @@ mod tests {
             .count();
         assert_eq!(hidden, 5);
         assert_eq!(view.fields[1].hand.len(), 5);
+    }
+
+    #[test]
+    fn a_henshin_in_the_opponents_hand_renders_as_a_card_back() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let card = CardSnapshot {
+            guid: duel.field(Controller::B).hand[0],
+            id: TestCatalog::SUPPORT,
+            controller: Controller::B,
+            zone: Zone::Hand,
+            face: 0,
+            tokens: Vec::new(),
+            show: true,
+            revealed: false,
+        };
+        let skills = vec![SkillId(1)];
+        let henshin = Pack {
+            action: ActionKind::PlayCard,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::CardHenshin {
+                card: card.clone(),
+                skills: skills.clone(),
+            }],
+        };
+
+        let seen_by_a = duel.render(&henshin, Controller::A);
+
+        let hidden = CardSnapshot {
+            id: CardId(0),
+            show: false,
+            ..card
+        };
+        let back = Msg::CardHenshin {
+            card: hidden,
+            skills: Vec::new(),
+        };
+        assert_eq!(seen_by_a.msgs, [back]);
+        assert_eq!(duel.render(&henshin, Controller::B), henshin);
     }
 
     #[test]
