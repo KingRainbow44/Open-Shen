@@ -391,7 +391,10 @@ mod tests {
         assert_eq!(answered.retcode, 0);
     }
 
-    fn card_game_unit(uid: u32) -> AddMatchUnitReq {
+    /// Heated Battle Mode: Omnipotent Guide's game.
+    const GUIDE_GAME: u32 = 21;
+
+    fn card_game_unit(uid: u32, game_id: u32) -> AddMatchUnitReq {
         let deck = GcgPlayerData {
             characters: vec![1101, 1201, 1301],
             nickname: format!("player {uid}"),
@@ -406,6 +409,7 @@ mod tests {
             }],
             gcg: Some(GcgMatchDeck {
                 deck: deck.encode_to_vec(),
+                game_id,
                 ..GcgMatchDeck::default()
             }),
             ..AddMatchUnitReq::default()
@@ -413,7 +417,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games() {
+    async fn a_formed_card_game_team_creates_one_duel_of_its_match_s_game_for_both_games() {
         use match_result_notify::Event;
 
         let region = region().await;
@@ -422,8 +426,20 @@ mod tests {
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
         let mut creates = gcg.serve(&route, delivery).await.unwrap();
         let (mut four, mut five) = (results(&region, 4).await, results(&region, 5).await);
-        call(&region, 4, &multi::MATCH_UNIT_ADD, &card_game_unit(1)).await;
-        call(&region, 5, &multi::MATCH_UNIT_ADD, &card_game_unit(2)).await;
+        call(
+            &region,
+            4,
+            &multi::MATCH_UNIT_ADD,
+            &card_game_unit(1, GUIDE_GAME),
+        )
+        .await;
+        call(
+            &region,
+            5,
+            &multi::MATCH_UNIT_ADD,
+            &card_game_unit(2, GUIDE_GAME),
+        )
+        .await;
         tokio::time::sleep(DEAL_EVERY).await;
         assert!(matches!(event(&mut four).await, (1, Event::TeamConfirm(_))));
         assert!(matches!(event(&mut five).await, (2, Event::TeamConfirm(_))));
@@ -456,7 +472,7 @@ mod tests {
             .map(|player| (player.uid, player.game))
             .collect();
         assert_eq!(seated, [(1, 4), (2, 5)]);
-        assert_eq!((request.business_type, request.game_id), (2, 0));
+        assert_eq!((request.business_type, request.game_id), (2, GUIDE_GAME));
         for inbox in [&mut four, &mut five] {
             let formed = loop {
                 if let (_, Event::Formed(formed)) = event(inbox).await {

@@ -1018,7 +1018,7 @@ fn enum_value(wire: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::{
-        ActionKind, CardId, CostItem, DamageDetail, DuelSetup, Element, FirstHand,
+        ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
         PlannedIntention, Reason, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
@@ -1436,6 +1436,7 @@ mod tests {
             first: FirstHand::Fixed(Controller::A),
             seats: [seat_setup(SeatKind::Built), opponent],
             timers: None,
+            mode: DuelMode::default(),
         };
         let mut duel = Duel::new(&catalog, setup, 1).unwrap();
         duel.start(&catalog, DuelTime(0));
