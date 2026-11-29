@@ -21,6 +21,8 @@ message GrantItems {
   repeated open_shen.common.ItemCount items = 1;
   // The `ActionReasonType` the grant is logged under.
   uint32 reason = 2;
+  // The `ItemLimitType` the grant counts against, 0 none.
+  uint32 item_limit_type = 3;
 }
 
 // One player's result of a card game duel, appended by the multi that hosted it.
