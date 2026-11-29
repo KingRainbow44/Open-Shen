@@ -387,7 +387,7 @@ pub struct GcgGameRow {
     pub init_hand: String,
     /// The Heated Battle Mode rule set a festival match plays (7.2 only).
     pub mode_type: GcgFestivalMode,
-    /// No reroll after the roll: the 7.2 Omnipotent Guide and pick duel games.
+    /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
     pub is_ignore_dice_phase: bool,
 }
 

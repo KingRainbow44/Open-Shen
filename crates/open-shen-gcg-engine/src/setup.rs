@@ -58,7 +58,7 @@ pub struct PhaseTimers {
     pub round_bonus_ms: u64,
 }
 
-/// A game row's Heated Battle Mode rules, the same for both sides.
+/// Any game row's own rules for both sides: Heated Battle Mode cards and `isIgnoreDicePhase`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuelMode {
     /// In each side's combat statuses before the first draw.

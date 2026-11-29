@@ -158,7 +158,7 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     }
 }
 
-/// A Heated Battle Mode game's rules; a rule set not built yet refuses the game.
+/// Any game row's mode cards and reroll skip; a Heated Battle Mode not built refuses the game.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     let combat_statuses = match game.mode_type {
         GcgFestivalMode::None => Vec::new(),
