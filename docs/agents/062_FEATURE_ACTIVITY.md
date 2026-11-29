@@ -3293,6 +3293,38 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`. The client side of the
   lending, recall and settle are in-game checks (FEA-362).
 
+### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
+
+Official 3.4 has no card game PvE activity, so the block follows the 7.2 client (074 "PvE
+activity", client recovery) and 074's design. The `GCG_PVE` kind (7.2 client code 3705) fills
+`ActivityInfo.gcg_pve_info` (7.2 1744, `GCGPVEDetailInfo`): `level_data_list` (5) holds one
+`GCGPVELevelDataInfo` per won challenge of the record's schedule, `level_id` (8) the challenge
+id, `game_id` (11) the game of the best win, `max_score` (10) its total and `affix_list` (14) the
+start's affix slots as sent, 0 for an empty slot. The bests live in feature-gcg (074 "Save"), so
+the kind reads them through a seam resource, as `WinterCampReads` does:
+
+```rust
+// gcg_pve.rs; the game seam (seam/gcg_pve.rs) installs it from feature-gcg's `pve::level_data`
+pub struct GcgPveReads {
+    pub level_data: fn(&World, Entity, ActivityScheduleId) -> Vec<GCGPVELevelDataInfo>,
+}
+pub fn best_kept(world: &mut World, player: Entity); // resends the opening GCG_PVE record
+```
+
+- The block is always sent, empty without a best or without the seam; a challenge of another
+  schedule, or without a row, is left out (agent: each challenge belongs to one schedule).
+- A win that keeps a new best raises feature-gcg's `GcgPveBestKept { player }` from the settle;
+  the seam hands it to `best_kept`, which sends the opening record's `ActivityInfoNotify` after
+  the settle's `GCGSettleNotify`. A relog reads the saved bests.
+- `is_gcg_pve_mode_open` (3) is not set: the 7.2 activity page (0x150484AC0) reads it through
+  0x1517A1450 (true when the block is present and the flag is false) and passes that to
+  0x1519D4CC0, whose native body ignores its argument; only a hotfix path would read it. What
+  the flag gates is not recovered; a live trace of that method's patched body would tell.
+- Tests: `the_detail_lists_the_bests_the_seam_reads_for_the_record_s_schedule`,
+  `without_the_seam_the_detail_is_sent_empty`, `a_kept_best_resends_the_opening_record_only`;
+  feature-gcg `the_level_data_lists_each_best_of_the_schedule_with_its_game_and_affixes` and
+  `only_a_win_that_keeps_a_new_best_announces_it`. The page itself is an in-game check (GCG-103).
+
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
 Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
@@ -3838,6 +3870,7 @@ Unit tests:
   Resources `excel/op_activity.rs` covers the overlay loads.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
+- `gcg_pve.rs`: the three tests under "Card game PvE detail".
 
 In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feature each proves;
 most need an operator calendar entry, set through admin:
@@ -3848,6 +3881,7 @@ most need an operator calendar entry, set through admin:
 - `exhibition.rs`: FEA-289 (blocked with it on 079 "Exhibition keys, series and displays").
 - `op.rs`, `sign_in.rs`: FEA-242, FEA-243.
 - `stubs.rs`: FEA-238.
+- `gcg_pve.rs`: GCG-103.
 
 ## References
 
@@ -5170,3 +5204,10 @@ most need an operator calendar entry, set through admin:
   with the gate trace on, log in, open Events Overview, each event page and the sign-in and bonus
   pages, and list every unmapped command the client sends; an empty one sent there is the
   candidate. If none is sent, the 7.2 client sends neither request.
+- [11-29-2026] (02:31:48) GCG-103 on `feat/feature-activity-gcg-pve-detail`: the `GCG_PVE` kind's
+  `GCGPVEDetailInfo` is built (under "Card game PvE detail"): each won challenge of the record's
+  schedule from feature-gcg's bests through `GcgPveReads`, resent on `GcgPveBestKept`. The 7.2
+  mapping (1744, 5, 3; 8, 10, 11, 14) was already in the protocol and matches the dump's field
+  names, so the protocol is unchanged. Tests seen failing against `todo!()` first. Not set:
+  `is_gcg_pve_mode_open`, whose 7.2 reader ignores it natively. In-game check under GCG-103, not
+  run.
