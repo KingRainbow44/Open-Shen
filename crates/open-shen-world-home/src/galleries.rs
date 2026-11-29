@@ -6,19 +6,20 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    BalloonGallerySettleInfo, GalleryStopReason, HomeBalloonGalleryScoreNotify,
+    BalloonGallerySettleInfo, GalleryStopNotify, GalleryStopReason, HomeBalloonGalleryScoreNotify,
     HomeBalloonGallerySettleNotify, HomeGalleryInPlayingNotify, HomeGroupPlayerInfo,
     HomeRacingGallerySettleNotify, HomeSeekFurnitureGalleryScoreNotify, RacingGallerySettleInfo,
     SceneGalleryHomeBalloonInfo, SceneGalleryHomeSeekFurnitureInfo, SceneGalleryInfo,
     scene_gallery_info,
 };
 use open_shen_types::{GroupId, Retcode, Uid};
-use open_shen_world_play::gallery::{mark_info, recipients, scene_s};
+use open_shen_world_play::gallery::{SceneGalleries, mark_info, recipients, scene_s};
 use open_shen_world_play::{
     Gallery, GalleryKind, GalleryKindDef, GalleryStage, ScoreUpdate, StopReason,
     register_gallery_kind,
 };
-use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
 use crate::records::{
     Rank, Run, SeekRound, SeekScore, add_run, add_seek_round, group_player, now_s, seek_to_client,
@@ -135,6 +136,39 @@ fn tell_in_playing(world: &mut World, gallery: Entity, uid: Uid) {
         ..HomeGalleryInPlayingNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `BaseHomeGallery::onPlayerLeaveScene`; after 051's, so its leave event still fires.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let Some(scene) = scene_entity(world, left.scene_id) else {
+        return;
+    };
+    let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
+        return;
+    };
+
+    for gallery in galleries.0.into_values() {
+        let Some(held) = world.get::<Gallery>(gallery) else {
+            continue;
+        };
+        let stopped = matches!(held.stage, GalleryStage::Stopped(_));
+        if stopped || !held.kind.is_home() || held.owner == left.uid {
+            continue;
+        }
+        let id = held.id;
+        if starter(world, gallery).is_none() {
+            continue;
+        }
+
+        if let Some(mut held) = world.get_mut::<Gallery>(gallery) {
+            held.players.retain(|uid| *uid != left.uid);
+        }
+        let notify = GalleryStopNotify {
+            gallery_id: id.0,
+            ..GalleryStopNotify::default()
+        };
+        send(world, Recipient::Player(left.uid), notify);
+    }
 }
 
 fn stop_reason(reason: StopReason) -> GalleryStopReason {
@@ -649,6 +683,47 @@ mod tests {
         let refused = score(&mut world, gallery, GUEST, &[("score", 1)]);
 
         assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    fn leave(world: &mut World, uid: Uid) {
+        let left = LeftScene {
+            uid,
+            scene_id: EXTERIOR,
+        };
+        on_left_scene(world, &left);
+    }
+
+    #[test]
+    fn a_guest_leaving_a_running_home_gallery_drops_out_and_is_told_it_stopped() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, BALLOON_GALLERY, &[OWNER, GUEST]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().players, [OWNER]);
+        let sent = world.resource_mut::<Outbox>().take();
+        let [entry] = sent.as_slice() else {
+            panic!("one notify expected: {sent:?}");
+        };
+        assert_eq!(entry.to, Recipient::Player(GUEST));
+        let notify = GalleryStopNotify::try_from(entry.packet.clone()).unwrap();
+        assert_eq!(notify.gallery_id, BALLOON_GALLERY.0);
+    }
+
+    #[test]
+    fn the_starter_leaving_keeps_their_place_and_is_told_nothing_here() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, RACING_GALLERY, &[OWNER, GUEST]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, OWNER);
+
+        assert_eq!(
+            world.get::<Gallery>(gallery).unwrap().players,
+            [OWNER, GUEST]
+        );
+        assert!(world.resource_mut::<Outbox>().take().is_empty());
     }
 
     #[test]
