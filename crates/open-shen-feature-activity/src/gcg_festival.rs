@@ -91,8 +91,17 @@ mod tests {
     }
 
     #[test]
+    fn practice_and_reinforcements_schedules_open_their_modes() {
+        for mode_type in [GcgFestivalMode::CostReduction, GcgFestivalMode::Fast] {
+            let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, mode_type));
+
+            assert_eq!(mode_open(&harness), Some(true), "{mode_type:?}");
+        }
+    }
+
+    #[test]
     fn a_mode_whose_rules_are_not_built_stays_closed() {
-        let pack = festival_pack(1, GcgFestivalMode::CostReduction);
+        let pack = festival_pack(1, GcgFestivalMode::Pick);
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
         let schedule = open_mode_schedule(&harness.world, harness.player);
