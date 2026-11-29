@@ -374,7 +374,7 @@ monster weapons and the monster death pipeline.
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
   `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
   room, official `Scene::dropItem`; the drop's `item_limit`, which its trifles keep),
-  `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
+  `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:

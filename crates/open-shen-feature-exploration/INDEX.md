@@ -55,7 +55,8 @@ list).
   reports `report_succ` (`Caught`), `report_fail`, `report_shock` and `report_empty_pool`.
 - `src/group_link.rs`: `GroupLinks` (the bundle half of official `PlayerGroupLinkComp`) on the
   world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
-  under `GROUP_LINK_BUNDLE_FINISH`, a refused one as `DropBundleReward`, then
+  under its activity's bundle reason, a Lantern Rite's `LANTERN_RITE_GROUP_REWARD`, else
+  `GROUP_LINK_BUNDLE_FINISH`, a refused one as `DropBundleReward`, then
   `GroupBundleFinished`), `is_finished`, `set_mark_shown`, `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles (skipped on a relogin, as
   official), `GroupLinkReads` and

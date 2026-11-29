@@ -437,9 +437,8 @@ official `addItemBatch`), each trifle item lies at the monster as an owner-only 
 goes to the monster's group, the Rsp names the entity, the monster leaves with vision
 `CAPTURE_DISAPPEAR` (param the uid) and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR` follows. Both
 group events carry the entity as source, `param1` the material, `param2` the monster id and `param4`
-its monster type (official skips `param3`). The `CaptureTagsExcelConfigData` row of each tag is not
-read: it only gives the reason's item limit type, which no limit here reads, and every 7.2 tag has
-one (agent). `CaptureSuccEvent`'s codex observer (official `onCaptureSuccEvent`) is the seam's
+its monster type (official skips `param3`). Each tag's `CaptureTagsExcelConfigData` row gives its
+drop and its trifle their item limit type, and a tag without one yields nothing, as official (055). `CaptureSuccEvent`'s codex observer (official `onCaptureSuccEvent`) is the seam's
 `record_catch` after the quest trigger, for a widget whose row sets `isEnterCodex` (017's
 `is_enter_codex`, `WidgetConfig::enters_codex`): 067 unlocks the animal's entry. Its per-monster
 count observer is not built (067's open question 4), nor 061's `CAPTURE_ANIMAL` watcher (Open

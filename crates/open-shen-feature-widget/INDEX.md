@@ -33,8 +33,8 @@ and fireworks.
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
   `can_capture` (official `checkMonsterCanCapture`), `loot` (official `checkAndGetDropResult`:
-  each tag with a `CaptureTagsRow` gives its drop, as a `CaptureDrop` with the row's limit type,
-  and its trifle item).
+  each tag with a `CaptureTagsRow` gives its drop and its trifle item, as a `CaptureDrop` and a
+  `CaptureTrifle` with the row's limit type).
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and

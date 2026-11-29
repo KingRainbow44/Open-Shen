@@ -593,8 +593,11 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   its `dropItems` and its grant. The daily score reward is the exception: official
   `takeScoreReward` runs `checkGrantDropItems` first, a strict check of the drop's most
   (017's `drop::max_items`, official `max_drop_item_map`), so a line that could be forbidden
-  refuses the whole reward with 649 before any roll, and the reward stays taken. A trifle that dropped while under its cap still meets the grant's
-  filter at its pickup, so one picked up after the cap filled is lost then.
+  refuses the whole reward with 649 before any roll, and the reward stays taken. It is official
+  3.4's only `checkGrantDropItems` caller, so no other grant checks the drop's most; the
+  `checkFrontLooseGrantDropItems` callers check bag room by item id alone, never a cap. A trifle
+  that dropped while under its cap still meets the grant's filter at its pickup, so one picked up
+  after the cap filled is lost then.
 - The gacha token items pass `limit_drop` under `GACHA_TOKEN_DROP` (20) before their grant, as
   official `doGacha` rolls the token drop under it and grants under the pull's own reason: the
   type filters and never counts, and `token_item_list` lists what is left. Here the tokens come
@@ -681,11 +684,17 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   `checkAndGetDropResult` pairs each drop with `CaptureTagsExcelConfig.item_limit_type`; the 7.2
   rows give `CAPTURE_REWARD` (2300) or `CAPTURE_NONE_DROP` (2303)), and a tag without a row gives
   nothing, as official. Official reuses one reason across the drops, so the bag grant lands under
-  the last drop's type, `CAPTURE_REWARD` when there is none.
+  the last drop's type, `CAPTURE_REWARD` when there is none. Each trifle drops under its own tag
+  row's type (`CaptureTrifle::item_limit`), as official `tryCreateTrifleGadget` builds a
+  `CAPTURE_ANIMAL_SUCC` reason per trifle.
 - The group link bundle reward: its activity type's `dropItemLimitType` in
   `Server/NewActivityItemLimit` (official `getDropItemLimitTypeByActivityId`), `NONE` for an
-  activity without one, under `GROUP_LINK_BUNDLE_FINISH`. Official also swaps in the open
-  activity's own reason type, which is not built.
+  activity without one, under the activity's `getActivityBundleReason`: `LANTERN_RITE_GROUP_REWARD`
+  (1131) for a Lantern Rite (`SEA_LAMP_2_4`, official 3.4's only override), else
+  `GROUP_LINK_BUNDLE_FINISH`. A reward the bag refuses drops under the same reason
+  (`DropBundleReward::reason`), as official `Scene::dropItems`. Official asks the activity the
+  player holds (`findBaseActivity`); here the activity must be open (`GroupLinkReads`), which
+  differs only for a bundle finished after its activity closed, before the login drop (agent).
 - The card game challenge reward: `GCG_CHALLENGE_REWARD` (3303), or
   `GCG_REPEATABLE_CHALLENGE_REWARD` (3304) for a level some `GcgWeekLevel` row's `levelCondList`
   names (official `isRepeatableLevel`, its `repeatable_level_set_`), under `GCG_CHALLENGE_FINISH`.
@@ -693,9 +702,7 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   here, so by the settled level, the one its rewards are read from. The duel start's check of
   the unfinished challenges' rewards passes none: official builds the same reason there, but
   `checkFrontLooseGrantRewards` reads it only for the exceed notify, which that call turns off.
-- Still none, though built here: a captured animal's trifles (their tag row's type, read for the
-  drops, is not passed to the trifles yet) and tribal reputation rewards (post-3.4, no official
-  type). Official's other typed sources are not built here: unlock point and player level limit up
+- Still none, though built here: tribal reputation rewards (post-3.4, no official type). Official's other typed sources are not built here: unlock point and player level limit up
   rewards, recharge card purchases, the sign in bonus activity, rebate, birthday and share
   rewards, reunion, home plant and fetter collects, the client trivial entity hit
   (`DAILY_SUBFIELD_DROP`), tower commemorative rewards and the event activities without a grant
@@ -2149,3 +2156,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   the drop, so the brief's drop time count is the filter alone. The general reward's type is its
   creator's, not `getGadgetItemLimitType`. Tests were seen failing on `todo!()` stubs or the old
   behaviour first. In-game checks under ACC-101, not run.
+- [11-29-2026] ACC-101 follow-ups (`feat/player-item-limit-drop-followups`): a captured animal's
+  trifles drop under their tag row's type, and the group link bundle reward pays under a Lantern
+  Rite's own reason (the sources bullets above). No other grant moves its check before the roll:
+  official 3.4 calls `checkGrantDropItems` from `takeScoreReward` alone. The loot pairing and the
+  reason choice were seen failing on the old behaviour and a `todo!()` stub first. In-game checks
+  under ACC-101, not run.
