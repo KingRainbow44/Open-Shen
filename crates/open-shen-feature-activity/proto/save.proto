@@ -303,6 +303,8 @@ message TrialAvatarDetailBin {
 message LeyLineDetailBin {
   // The fastest clear of each season and difficulty.
   repeated LeyLineClearBin best_clears = 1;
+  // The artifact domain picked for the claim, a `LeyLineReliquary` id; 0 before any pick.
+  uint32 reliquary_id = 2;
 }
 
 message LeyLineClearBin {

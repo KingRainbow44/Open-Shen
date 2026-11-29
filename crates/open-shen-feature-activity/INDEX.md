@@ -29,7 +29,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
-  `LeyLineTeamBin` (best clear per season and difficulty), the sign-ins' `SignInsCompBin` and
+  `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the sign-ins' `SignInsCompBin` and
   `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and `OpActivityRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
@@ -195,8 +195,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `current_schedule`, `level_for`, `validate_teams`, `dungeon_for` and `start_ley_line` (20391's
   checks, then the difficulty's dungeon, else the season's first, at the level's revise level,
   `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best clear, then 26544) and
-  `fight_lost` (26544 unsuccessful); an empty detail at 90 and an empty popular list (8055) at
-  login.
+  `fight_lost` (26544 unsuccessful); `on_set_reliquary` (7624: the artifact domain pick, any
+  `LeyLineReliquary` row, saved and resent, answered on 2624); the detail at 90 empty but for the
+  picked domain in its resident info, and an empty popular list (8055) at login.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

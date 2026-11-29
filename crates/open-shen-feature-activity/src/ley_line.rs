@@ -8,8 +8,9 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     LeyLineChallengeConfirmTeamReq, LeyLineChallengeDetailInfo,
-    LeyLineChallengePopularAvatarNotify, LeyLineChallengeSettleNotify, LeyLineChallengeTeam,
-    LeyLineChallengeTeamRecord,
+    LeyLineChallengePopularAvatarNotify, LeyLineChallengeResidentInfo,
+    LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify,
+    LeyLineChallengeTeam, LeyLineChallengeTeamRecord,
 };
 use open_shen_resources::{
     LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, NewActivityType, Table, TypeName,
@@ -18,6 +19,7 @@ use open_shen_types::{AvatarId, DungeonId, Retcode, TimeZone, UnixMillis};
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
+use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{LeyLineClearBin, LeyLineDetailBin, LeyLineTeamBin};
 use crate::record::{Activities, read_detail, write_detail};
@@ -270,6 +272,41 @@ pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     send_to(world, player, notify);
 }
 
+/// 7624: the artifact domain the claim pays from, kept on the record and resent in the detail.
+pub(crate) fn on_set_reliquary(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: LeyLineChallengeSetReliquaryReq,
+) -> LeyLineChallengeSetReliquaryRsp {
+    let retcode = match set_reliquary(world, ctx.player, req.reliquary_id) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
+    LeyLineChallengeSetReliquaryRsp {
+        retcode: retcode.0,
+        ..LeyLineChallengeSetReliquaryRsp::default()
+    }
+}
+
+/// Every `LeyLineReliquary` row counts as open: the 7.2 client gets the open list from 5027.
+fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result<(), Retcode> {
+    let not_open = Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN;
+    let (activity, _) =
+        opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    if tables.reliquaries.get(reliquary_id).is_none() {
+        return Err(Retcode::LEY_LINE_CHALLENGE_RELIQUARY_DUNGEON_LOCKED);
+    }
+
+    let mut detail = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    detail.reliquary_id = reliquary_id;
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
 /// Sent empty: official draws it from every player's clears, which this server does not pool.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(
@@ -279,15 +316,24 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     );
 }
 
-/// Empty: which of the detail's record fields the page reads is not recovered (083).
-fn detail(_: &World, _: Entity, _: ActivityId) -> Option<Detail> {
-    let empty = LeyLineChallengeDetailInfo::default();
-    Some(Detail::LeyLineChallengeDetailInfo(empty))
+/// Only the picked domain: which of the detail's record fields the page reads is not recovered.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
+        reliquary_id: saved.reliquary_id,
+        ..LeyLineChallengeResidentInfo::default()
+    });
+
+    let detail = LeyLineChallengeDetailInfo {
+        resident_info,
+        ..LeyLineChallengeDetailInfo::default()
+    };
+    Some(Detail::LeyLineChallengeDetailInfo(detail))
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::LeyLineChallengeTeamSlot;
+    use open_shen_proto::game::{ActivityInfoNotify, LeyLineChallengeTeamSlot};
     use open_shen_resources::LocalTime;
 
     use super::*;
@@ -723,6 +769,73 @@ mod tests {
 
         let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
         assert_eq!(sent, [LeyLineChallengePopularAvatarNotify::default()]);
+    }
+
+    fn pick(harness: &mut Harness, reliquary_id: u32) -> Retcode {
+        let req = LeyLineChallengeSetReliquaryReq {
+            reliquary_id,
+            ..LeyLineChallengeSetReliquaryReq::default()
+        };
+        let rsp: LeyLineChallengeSetReliquaryRsp = harness.request(req.into());
+        Retcode(rsp.retcode)
+    }
+
+    fn picked(harness: &Harness) -> Option<u32> {
+        let detail = detail(&harness.world, harness.player, ActivityId(LEY_LINE));
+        let Some(Detail::LeyLineChallengeDetailInfo(detail)) = detail else {
+            panic!("the Stygian Onslaught detail");
+        };
+        detail.resident_info.map(|info| info.reliquary_id)
+    }
+
+    fn sent_picks(harness: &mut Harness) -> Vec<Option<u32>> {
+        let pick = |notify: ActivityInfoNotify| {
+            let info = notify.activity_info.unwrap_or_default();
+            let Some(Detail::LeyLineChallengeDetailInfo(detail)) = info.detail else {
+                return None;
+            };
+            detail.resident_info.map(|resident| resident.reliquary_id)
+        };
+        harness
+            .sent_of::<ActivityInfoNotify>()
+            .into_iter()
+            .map(pick)
+            .collect()
+    }
+
+    #[test]
+    fn a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        assert_eq!(pick(&mut harness, 3), Retcode::SUCC);
+        assert_eq!(sent_picks(&mut harness), [Some(3)]);
+        assert_eq!(pick(&mut harness, 1), Retcode::SUCC);
+        harness.relog();
+
+        assert_eq!(picked(&harness), Some(1));
+    }
+
+    #[test]
+    fn a_domain_outside_the_table_is_refused_and_the_pick_kept() {
+        let mut harness = Harness::open(LEY_LINE);
+        pick(&mut harness, 3);
+        harness.sent();
+
+        let locked = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_DUNGEON_LOCKED;
+        assert_eq!(pick(&mut harness, 2), locked);
+        assert_eq!(pick(&mut harness, 0), locked);
+
+        assert!(sent_picks(&mut harness).is_empty());
+        assert_eq!(picked(&harness), Some(3));
+    }
+
+    #[test]
+    fn a_pick_is_refused_while_the_activity_is_closed() {
+        let mut closed = Harness::open(BANNER);
+
+        let refused = pick(&mut closed, 3);
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
     }
 
     #[test]
