@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    GCGPickConfirmReq, GCGPickDetailNotify, GCGPickDetailReq, GCGPickFinishNotify,
-    GCGPickGiveUpReq, GCGPickInfoNotify, GCGPickPlayerInfo, GCGPickRoundInfo,
-    GCGPickRoundInfoUpdateNotify, GCGPickSelectNotify, GCGPickSelectReq, OnlinePlayerInfo,
+    GCGPickConfirmReq, GCGPickConfirmRsp, GCGPickDetailNotify, GCGPickDetailReq,
+    GCGPickFinishNotify, GCGPickGiveUpReq, GCGPickInfoNotify, GCGPickPlayerInfo, GCGPickRoundInfo,
+    GCGPickRoundInfoUpdateNotify, GCGPickSelectNotify, GCGPickSelectReq, GCGPickSelectRsp,
+    OnlinePlayerInfo,
 };
 use open_shen_resources::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource,
@@ -432,8 +433,7 @@ impl PickDraft {
 
     /// The current round as the client takes it, the last one once finished; `cur_uid` 0 for both.
     fn round_info(&self) -> GCGPickRoundInfo {
-        let round = self.current().or_else(|| self.rounds.last());
-        let round = round.copied().unwrap_or_default();
+        let round = self.shown_round();
         let players = self.seats.iter().map(|seat| GCGPickPlayerInfo {
             uid: seat.uid.0,
             pick_list: seat.picks.clone(),
@@ -441,9 +441,7 @@ impl PickDraft {
         });
         let turn = turn_seat(round.picker);
         let cur_uid = turn.map_or(BOTH_PICK, |seat| self.seats[seat].uid);
-        let mut cur_pick_list =
-            turn.map_or_else(Vec::new, |seat| self.seats[seat].selected.clone());
-        cur_pick_list.resize(size(round.pick_num), 0);
+        let cur_pick_list = self.tentative(&round, turn);
 
         GCGPickRoundInfo {
             player_pick_info_list: players.collect(),
@@ -454,6 +452,25 @@ impl PickDraft {
             expire_time: self.expire_at.unwrap_or_default(),
             ..GCGPickRoundInfo::default()
         }
+    }
+
+    /// The round's tentative list `uid`'s client shows: its own in a `both` round.
+    fn held_list(&self, uid: Uid) -> Vec<u32> {
+        let round = self.shown_round();
+        let own = self.seats.iter().position(|seat| seat.uid == uid);
+        self.tentative(&round, turn_seat(round.picker).or(own))
+    }
+
+    fn shown_round(&self) -> GcgPickRoundRow {
+        let round = self.current().or_else(|| self.rounds.last());
+        round.copied().unwrap_or_default()
+    }
+
+    /// The seat's choice padded with empty slots to the round's pick number, all empty for none.
+    fn tentative(&self, round: &GcgPickRoundRow, seat: Option<usize>) -> Vec<u32> {
+        let mut list = seat.map_or_else(Vec::new, |seat| self.seats[seat].selected.clone());
+        list.resize(size(round.pick_num), 0);
+        list
     }
 
     fn current(&self) -> Option<&GcgPickRoundRow> {
@@ -670,48 +687,80 @@ pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some()
 }
 
-/// No reply: base gives `GCGPickSelectRsp` no command id, so a refusal is only logged.
-pub(crate) fn on_select(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) {
+/// A refusal carries the requester's tentative list as held, which the 7.2 client puts back.
+pub(crate) fn on_select(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGPickSelectReq,
+) -> GCGPickSelectRsp {
     let Some(room) = room_of(world, ctx.uid) else {
-        return refused(ctx.uid, "select", &PickError::NoDraft);
+        refused(ctx.uid, "select", &PickError::NoDraft);
+        return select_rsp(PickError::NoDraft.retcode(), req.pick_list);
     };
     let mut state = world
         .get_mut::<PickRoom>(room)
         .expect("room_of found the room");
     if let Err(error) = state.draft.select(ctx.uid, &req.pick_list) {
-        return refused(ctx.uid, "select", &error);
+        refused(ctx.uid, "select", &error);
+        return select_rsp(error.retcode(), state.draft.held_list(ctx.uid));
     }
 
     let others: Vec<Uid> = humans(&state.draft).filter(|&uid| uid != ctx.uid).collect();
     let notify = GCGPickSelectNotify {
-        cur_pick_list: req.pick_list,
+        cur_pick_list: req.pick_list.clone(),
         uid: ctx.uid.0,
         ..GCGPickSelectNotify::default()
     };
     for uid in others {
         send(world, Recipient::Player(uid), notify.clone());
     }
+
+    select_rsp(Retcode::SUCC, req.pick_list)
 }
 
-pub(crate) fn on_confirm(world: &mut World, ctx: &HandlerCtx, req: GCGPickConfirmReq) {
-    let Some(room) = room_of(world, ctx.uid) else {
-        return refused(ctx.uid, "confirm", &PickError::NoDraft);
+fn select_rsp(retcode: Retcode, cur_pick_list: Vec<u32>) -> GCGPickSelectRsp {
+    GCGPickSelectRsp {
+        retcode: retcode.0,
+        cur_pick_list,
+        ..GCGPickSelectRsp::default()
+    }
+}
+
+pub(crate) fn on_confirm(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGPickConfirmReq,
+) -> GCGPickConfirmRsp {
+    let retcode = match confirm_picks(world, ctx.uid, &req.cur_pick_list) {
+        Ok(()) => Retcode::SUCC,
+        Err(error) => {
+            refused(ctx.uid, "confirm", &error);
+            error.retcode()
+        }
     };
 
+    GCGPickConfirmRsp {
+        retcode: retcode.0,
+        cur_pick_list: req.cur_pick_list,
+        ..GCGPickConfirmRsp::default()
+    }
+}
+
+fn confirm_picks(world: &mut World, uid: Uid, list: &[u32]) -> Result<(), PickError> {
+    let room = room_of(world, uid).ok_or(PickError::NoDraft)?;
+
     let now_s = now_s(world);
-    let confirmed = world.resource_scope(|world, mut rng: Mut<WorldRng>| {
+    let ended = world.resource_scope(|world, mut rng: Mut<WorldRng>| {
         let mut state = world
             .get_mut::<PickRoom>(room)
             .expect("room_of found the room");
-        state
-            .draft
-            .confirm(ctx.uid, &req.cur_pick_list, now_s, &mut rng)
-    });
-    match confirmed {
-        Ok(true) => next_round(world, room),
-        Ok(false) => {}
-        Err(error) => refused(ctx.uid, "confirm", &error),
+        state.draft.confirm(uid, list, now_s, &mut rng)
+    })?;
+    if ended {
+        next_round(world, room);
     }
+
+    Ok(())
 }
 
 pub(crate) fn on_detail(world: &mut World, ctx: &HandlerCtx, _: GCGPickDetailReq) {
@@ -1078,6 +1127,21 @@ mod tests {
         assert!(draft.is_finished());
         assert_eq!(draft.picks(PLAYER), [11, 16]);
         assert_eq!(draft.picks(RIVAL), [12, 13, 14]);
+    }
+
+    #[test]
+    fn the_held_list_is_the_picker_s_or_in_a_both_round_the_requester_s_own() {
+        let mut draft = human_draft();
+        let mut rng = rng();
+        draft.select(PLAYER, &[11]).unwrap();
+
+        assert_eq!(draft.held_list(RIVAL), [11]);
+        draft.confirm(PLAYER, &[11], NOW_S, &mut rng).unwrap();
+        draft.confirm(RIVAL, &[12, 13], NOW_S, &mut rng).unwrap();
+        draft.select(PLAYER, &[14]).unwrap();
+
+        assert_eq!(draft.held_list(PLAYER), [14]);
+        assert_eq!(draft.held_list(RIVAL), [0]);
     }
 
     #[test]
@@ -1615,7 +1679,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_draft_the_requests_change_and_send_nothing() {
+    fn without_a_draft_the_requests_change_nothing_and_are_answered_no_game() {
         let mut harness = harness_with(Vec::new());
         let player = harness.player;
 
@@ -1630,11 +1694,65 @@ mod tests {
             ..GCGPickSelectReq::default()
         };
         let ctx = harness.ctx(4);
-        on_select(&mut harness.world, &ctx, select);
+        let selected = on_select(&mut harness.world, &ctx, select);
+        let confirm = GCGPickConfirmReq {
+            cur_pick_list: vec![1],
+            ..GCGPickConfirmReq::default()
+        };
+        let ctx = harness.ctx(5);
+        let confirmed = on_confirm(&mut harness.world, &ctx, confirm);
         harness.settle();
 
+        assert_eq!(Retcode(selected.retcode), Retcode::GCG_PICK_BACK_NO_GAME);
+        assert_eq!(selected.cur_pick_list, [1]);
+        assert_eq!(Retcode(confirmed.retcode), Retcode::GCG_PICK_BACK_NO_GAME);
         assert!(harness.sent().is_empty());
         assert!(harness.captured().creates.is_empty());
+    }
+
+    fn first_candidate(harness: &mut Harness) -> u32 {
+        let detail = harness.sent_of::<GCGPickDetailNotify>();
+        detail[0].candidate_pick_list[0]
+    }
+
+    #[test]
+    fn a_select_answers_its_list_and_a_refused_one_the_round_s_list_as_held() {
+        let mut harness = opened();
+        let pick = first_candidate(&mut harness);
+        let select = |pick_list| GCGPickSelectReq {
+            pick_list,
+            ..GCGPickSelectReq::default()
+        };
+        let ctx = harness.ctx(2);
+
+        let chosen = on_select(&mut harness.world, &ctx, select(vec![pick]));
+        let oversized = on_select(&mut harness.world, &ctx, select(vec![pick, pick]));
+
+        assert_eq!(Retcode(chosen.retcode), Retcode::SUCC);
+        assert_eq!(chosen.cur_pick_list, [pick]);
+        assert_eq!(
+            Retcode(oversized.retcode),
+            Retcode::GCG_PICK_SELECT_PARAM_ERROR
+        );
+        assert_eq!(oversized.cur_pick_list, [pick]);
+    }
+
+    #[test]
+    fn a_confirm_answers_success_with_its_list_or_the_refusal() {
+        let mut harness = opened();
+        let pick = first_candidate(&mut harness);
+        let confirm = |cur_pick_list| GCGPickConfirmReq {
+            cur_pick_list,
+            ..GCGPickConfirmReq::default()
+        };
+        let ctx = harness.ctx(2);
+
+        let empty = on_confirm(&mut harness.world, &ctx, confirm(vec![0]));
+        let confirmed = on_confirm(&mut harness.world, &ctx, confirm(vec![pick]));
+
+        assert_eq!(Retcode(empty.retcode), Retcode::GCG_PICK_CONFIRM_ERROR);
+        assert_eq!(Retcode(confirmed.retcode), Retcode::SUCC);
+        assert_eq!(confirmed.cur_pick_list, [pick]);
     }
 
     #[test]

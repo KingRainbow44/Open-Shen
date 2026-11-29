@@ -5,7 +5,7 @@ use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
     PlannedIntention, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
-use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgTables};
+use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
@@ -44,9 +44,10 @@ pub(crate) fn plan(
     data: &CreateData<'_>,
     config: &GcgConfig,
 ) -> Result<Plan, Retcode> {
-    let game_id = match request.game_id {
-        0 => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
-        id => id,
+    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
+        (Some(id), _) => id,
+        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
+        (None, id) => id,
     };
     let Some(game) = data.tables.games.get(game_id) else {
         return Err(Retcode::GCG_GAME_ID_INVALID);
@@ -98,7 +99,7 @@ pub(crate) fn plan(
         game_id,
         setup: DuelSetup {
             rule,
-            first: FirstHand::Random,
+            first: first_hand(game),
             seats: [first_setup, second_setup],
             timers,
             mode,
@@ -157,6 +158,12 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     }
 }
 
+/// Official `getAIGameIdByMatchId`: the match row's `aiGameId`, `None` without one.
+fn match_ai_game(request: &CreateGcgDuelReq, tables: &GcgTables) -> Option<u32> {
+    let row = tables.matches.get(request.ai_match_id)?;
+    Some(row.ai_game_id).filter(|&id| id != 0)
+}
+
 /// `ai_deck`, else the game's enemy deck, from the catalog.
 fn ai_deck(
     request: &CreateGcgDuelReq,
@@ -200,6 +207,15 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
         combat_statuses,
         skip_reroll: game.is_ignore_dice_phase,
     })
+}
+
+/// Official `GCGPhaseStart`: the game's `initHand`; the player is the first seat.
+fn first_hand(game: &GcgGameRow) -> FirstHand {
+    match game.init_hand {
+        GcgInitHand::Random => FirstHand::Random,
+        GcgInitHand::First => FirstHand::Fixed(Controller::A),
+        GcgInitHand::Second => FirstHand::Fixed(Controller::B),
+    }
 }
 
 fn deck_list(player: &GcgPlayerData) -> DeckList {
@@ -271,7 +287,9 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgPickGroupRow, GcgPveIntentionRow, Table};
+    use open_shen_resources::{
+        GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow, Table,
+    };
 
     use super::*;
     use crate::config::OperationTimers;
@@ -280,6 +298,8 @@ mod tests {
     const GUIDE_GAME: u32 = 21;
     const REINFORCEMENTS_GAME: u32 = 23;
     const TACTICAL_GAME: u32 = 24;
+    const AI_GAME_MATCH: u32 = 1;
+    const PLAIN_MATCH: u32 = 2;
 
     fn tables() -> GcgTables {
         let deck = TestCatalog::deck();
@@ -324,6 +344,17 @@ mod tests {
             intention(10, 1, 0, vec![12011]),
         ];
         tables.pve_intentions = Table::from_rows("intentions", intentions).unwrap();
+        let matches = vec![
+            GcgMatchRow {
+                id: AI_GAME_MATCH,
+                ai_game_id: 1101,
+            },
+            GcgMatchRow {
+                id: PLAIN_MATCH,
+                ai_game_id: 0,
+            },
+        ];
+        tables.matches = Table::from_rows("matches", matches).unwrap();
         tables
     }
 
@@ -419,6 +450,23 @@ mod tests {
     }
 
     #[test]
+    fn a_match_ai_fallback_plays_its_match_row_s_ai_game_else_the_match_s_game() {
+        let fallback = |ai_match_id| CreateGcgDuelReq {
+            ai_match_id,
+            ..request(10, vec![player(1)])
+        };
+        let config = GcgConfig::default();
+
+        let ai_game = planned(&fallback(AI_GAME_MATCH), &config).unwrap();
+        let without_ai_game = planned(&fallback(PLAIN_MATCH), &config).unwrap();
+        let without_row = planned(&fallback(99), &config).unwrap();
+
+        assert_eq!(ai_game.game_id, 1101);
+        assert_eq!(without_ai_game.game_id, 10);
+        assert_eq!(without_row.game_id, 10);
+    }
+
+    #[test]
     fn playable_pick_groups_leave_out_a_group_with_a_card_the_engine_cannot_run() {
         let deck = TestCatalog::deck();
         let ids = |cards: &[CardId]| -> Vec<u32> { cards.iter().map(|card| card.0).collect() };
@@ -498,6 +546,24 @@ mod tests {
         };
         assert_eq!(guide, expected);
         assert_eq!(plain, DuelMode::default());
+    }
+
+    #[test]
+    fn the_first_hand_is_the_games_init_hand_and_random_without_one() {
+        let game = |init_hand| GcgGameRow {
+            init_hand,
+            ..GcgGameRow::default()
+        };
+
+        assert_eq!(first_hand(&game(GcgInitHand::Random)), FirstHand::Random);
+        assert_eq!(
+            first_hand(&game(GcgInitHand::First)),
+            FirstHand::Fixed(Controller::A)
+        );
+        assert_eq!(
+            first_hand(&game(GcgInitHand::Second)),
+            FirstHand::Fixed(Controller::B)
+        );
     }
 
     #[test]

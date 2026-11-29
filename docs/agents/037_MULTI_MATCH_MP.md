@@ -1256,9 +1256,11 @@ each proves:
     seated uid (checked within the process).
   - `GcgPlayerData.game` names each player's game (0: the request's sender), `CreateGcgDuelReq`
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
-    lone player, and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a
-    fixed deck; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's
-    festival game, else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
+    lone player, whose `ai_match_id` (a match AI fallback's match) plays the match row's
+    `aiGameId` instead of `game_id` when the row has one (official `getAIGameIdByMatchId`),
+    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck;
+    `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's festival game,
+    else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
     is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create
     for its team's draft instead (`pick_match_id`, the match id): one player gets `GcgPickStart`
     (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room, two
@@ -1501,3 +1503,8 @@ each proves:
   calling 0x153F2BC10) read the one stored `match_begin_time` as Unix seconds (a fourth only
   stores a float from it), so the v72 mapping (009, 11-29 L30-5 entry) is the whole fix and
   multi's matching is unchanged. In-game: GCG-106's match check, not run.
+- [11-29-2026] `feat/feature-gcg-pick-replies` (074 "Pick duels", GCG-112): a lone player's
+  create names its match (`CreateGcgDuelReq.ai_match_id`, from `MatchService::duel_request`),
+  and the create plays the match row's `aiGameId` when it has one, as official
+  `onServerGCGCreateMatchAIGameNotify` does, else the request's game. No 7.2 match row carries
+  `aiGameId` (079 "GCG Heated Battle Mode rules"). Tests seen failing first. In-game: none new.
