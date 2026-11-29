@@ -3919,7 +3919,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    assert_eq!(drops.drops.len(), 13823 + 1885);
+    assert_eq!(drops.drops.len(), 13823 + 1885 + 830);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
     assert_eq!(empty.count(), 1409);
