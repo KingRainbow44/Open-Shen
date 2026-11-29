@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     ActionReasonType, CityInfo, GetSceneAreaRsp, LevelupCityReq, LevelupCityRsp,
 };
 use open_shen_resources::{CityLevelupRow, ResourcePack, WorldAreaAction, WorldAreaType};
-use open_shen_types::{ItemCount, ItemId, Retcode, SceneId};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, SceneId};
 use tracing::warn;
 
 use crate::events::{CityActionRequested, CityLevelChanged};
@@ -162,7 +162,10 @@ pub(crate) fn on_levelup(
             item,
             count: leftover,
         };
-        let reason = ActionReason::new(ActionReasonType::CITY_LEVELUP_RETURN);
+        let reason = ActionReason::limited(
+            ActionReasonType::CITY_LEVELUP_RETURN,
+            ItemLimitType::CITY_UPGRADE,
+        );
         item::grant(world, ctx.player, &[line], reason);
     }
 
@@ -214,7 +217,10 @@ fn on_level(world: &mut World, player: Entity, city: CityId, scene: SceneId, row
     emit(world, changed);
 
     if row.reward_id.0 != 0 {
-        let reason = ActionReasonType::CITY_LEVELUP_REWARD;
+        let reason = ActionReason::limited(
+            ActionReasonType::CITY_LEVELUP_REWARD,
+            ItemLimitType::CITY_UPGRADE,
+        );
         reward::grant(world, player, row.reward_id, reason);
     }
     for action in &row.action_vec {
