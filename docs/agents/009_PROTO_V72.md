@@ -6021,3 +6021,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
   changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
   reaches the open list only through `MailChangeNotify` (065).
+- [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail` (GCG-103), static, 7.2 client:
+  the settle row callback (0x14B5EF5A0) bounds-checks the `GCGPVEDetailInfo` entry's
+  `affix_list`. Its scan for row i's affix stops at the list's count, so a row past the entry's
+  nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
+  with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
+  protocol change. Recorded in 074 "Activity duels from the 7.2 client".
