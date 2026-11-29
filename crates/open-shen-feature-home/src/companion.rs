@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     ItemParam, Retcode,
 };
 use open_shen_resources::{HomeEventRow, HomeEventType, formula::reward};
-use open_shen_types::{AvatarId, ItemCount};
+use open_shen_types::{AvatarId, ItemCount, ItemLimitType};
 use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
@@ -133,7 +133,10 @@ pub fn take_reward(
         warn!("home event {event_id} reward: {error}");
         Retcode::FAIL
     })?;
-    let reason = ActionReason::new(ActionReasonType::HOME_EVENT_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::HOME_EVENT_REWARD,
+        ItemLimitType::HOME_EVENT_REWARD,
+    );
     item::check_grant(world, player, &items, reason)?;
     let mut companions = companions_mut(world, player);
     companions.pending.remove(&order);

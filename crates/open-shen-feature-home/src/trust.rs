@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     ActionReasonType, GetHomeLevelUpRewardReq, GetHomeLevelUpRewardRsp, Retcode,
 };
 use open_shen_resources::formula::reward;
-use open_shen_types::{ItemCount, Uid};
+use open_shen_types::{ItemCount, ItemLimitType, Uid};
 use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
@@ -60,7 +60,10 @@ pub fn take_level_reward(
         warn!("trust rank {level} reward: {error}");
         Retcode::FAIL
     })?;
-    let reason = ActionReason::new(ActionReasonType::GET_HOME_LEVELUP_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::GET_HOME_LEVELUP_REWARD,
+        ItemLimitType::HOME_LEVELUP_REWARD,
+    );
     item::check_grant(world, player, &items, reason)?;
     crate::part_mut::<TrustRewards>(world, player)
         .taken
