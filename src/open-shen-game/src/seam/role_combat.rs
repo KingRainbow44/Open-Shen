@@ -225,7 +225,7 @@ fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
 
 /// The 7.2 text map's names for the target codes; the Moon and Star reactions count for none.
 fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
-    let kind = match reaction {
+    Some(match reaction {
         ReactionType::SWIRL_FIRE
         | ReactionType::SWIRL_WATER
         | ReactionType::SWIRL_ELECTRIC
@@ -248,9 +248,7 @@ fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
         | ReactionType::OVERGROW_MUSHROOM_FIRE
         | ReactionType::OVERGROW_MUSHROOM_ELECTRIC => ReactionKind::Bloom,
         _ => return None,
-    };
-
-    Some(kind)
+    })
 }
 
 /// The console's `rolecombat win`: the act the player stands in settles won, as its pass would.
