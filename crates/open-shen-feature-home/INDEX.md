@@ -15,12 +15,14 @@ is 052's.
 - `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
 - `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement`, `CopyOption` and
   `SlotOrigin`, and the `FriendCopyOption`), the slot list from the slot table, create (the
-  layout check this side can read, a friend's home refused), slot option, delete (a saved slot
-  only locally), search (`LastSearch`), save to slot (the first empty slot keeps the searched
-  code) and `preview`
+  layout check this side can read, in a friend's realm the owner's option and realm, followed
+  there by the agreed `PlayerApplyCreateBlueprintResultNotify`), slot option, delete (a saved
+  slot only locally), search (`LastSearch`), save to slot (the first empty slot keeps the
+  searched code) and `preview`
   (called by the game's seam with `PreviewHome`), each answered from `on_blueprint_reply` after
-  the game's `BlueprintCall`; the friend option (own home, sent to the whole home), the owner's
-  apply answer (`FAIL`: no apply can wait on 7.2) and `notify_info` (the home owner's option).
+  the game's `BlueprintCall`; the friend option (own home, sent to the whole home), the
+  owner-confirm apply (`WaitingApply`, the owner's answer, the 10 s run-out and `on_leaving`)
+  and `notify_info` (the home owner's option).
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
   events keyed by order and served highest first with the suite's guid,
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).
@@ -48,7 +50,8 @@ is 052's.
   `GetFurnitureCurModuleArrangeCountReq`), `basic_info`, `comfort_info` and `mark_points` (the
   realm map `on_owner_left` kept) for a player outside the home; `on_companion_costume` dresses a
   companion in the kept map and sends it (official `modifySnapShotAvatarCostume`).
-- `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
+- `src/testing.rs`: Test-only `Harness` over a hand-built home pack, with `join`, `leave` and
+  `outbound` for a second player.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
 - `src/unlock.rs`: `HomeUnlock` (with the home scenes entered and their blocks granted, filled by

@@ -522,6 +522,34 @@ impl Harness {
             .collect()
     }
 
+    /// Every sent message with its recipient, taken, in send order.
+    pub fn outbound(&mut self) -> Vec<(Recipient, Packet)> {
+        let outbound = self.world.resource_mut::<Outbox>().take();
+        outbound
+            .into_iter()
+            .map(|sent| (sent.to, sent.packet))
+            .collect()
+    }
+
+    /// Another player restored into this world with an empty save, packets dropped.
+    pub fn join(&mut self, uid: Uid) -> Entity {
+        let save = SaveEnvelope::default();
+        let player = self
+            .registry
+            .restore_player(&mut self.world, uid, &save, WorldRole::Guest)
+            .unwrap();
+        self.settle();
+        self.sent();
+        player
+    }
+
+    /// The `PlayerPhase::Leaving` hooks a leave runs before its save.
+    pub fn leave(&mut self, player: Entity) {
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Leaving, player);
+        self.settle();
+    }
+
     /// Every recorded event or intent of type `T` so far, taken.
     pub fn recorded<T: Send + Sync + 'static>(&mut self) -> Vec<T> {
         self.world
