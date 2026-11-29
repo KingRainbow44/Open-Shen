@@ -249,6 +249,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   domain list (5027) and the pick (083, `feat/feature-activity-ley-line-domain-pick`).
 - [11-29-2026] (03:55:38) A dated line under the Stygian Onslaught entry: the artifact claim
   (22026, 9785) and its drop rows (083, `feat/feature-activity-ley-line-domain-pick`).
+- [11-29-2026] (04:42:11) A dated line under the Stygian Onslaught entry: the claim's statue drop
+  fallback is not server data (083, `feat/feature-activity-ley-line-claim-fallback`).
+- [11-29-2026] (05:13:37) A dated line under the drop trees entry: the statue drops the pack lacks
+  for `LeyLineReliquary` ids 12 to 22; the fallback line now points there (083,
+  `feat/feature-activity-ley-line-claim-fallback`).
 
 ## Entries
 
@@ -548,6 +553,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   nothing. To record: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
   and read the wood its `DropHintNotify` (down, 24196) and `ItemAddHintNotify` (down, 5662) name;
   the item and count fill that type's drop row.
+- [11-29-2026] Stygian Onslaught artifact domains (`083_FEATURE_LEY_LINE.md`): the statue drops of
+  `LeyLineReliquary` ids 12 to 22 are missing from `Server/DropTable.json`: 12 (dungeon 5063,
+  drop 85245500), 13 (5067, 85345500), 14 (4483, 85155500), 15 (4487, 85255500), 16 (4513,
+  85355500), 17 (5021, 85165500), 18 (5025, 85265500), 19 (4668, 85175500), 20 (4686, 85275500),
+  21 (4690, 85375500) and 22 (4706, 85185500). The Stygian Onslaught claim without a drop row and
+  the reward statue claim in those dungeons (DUN-42) both refuse with `FAIL`, charging nothing.
 
 ### Chest drop tags
 
@@ -4052,7 +4063,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the fight scripts' logic beyond what the notifies show and the drop
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
-- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
+  round 6: 21710's owner and player list and the exit dialog's requests.
 - `[11-29-2026]` 083 (`feat/resources-theater-stygian-overlays`): three server resources, each
   absent meaning empty. `Server/LeyLineFight.json`, one row per boss of a season and difficulty,
   keyed by (`scheduleId`, `difficultyId`, `levelConfigId`): `{"scheduleId", "difficultyId",
@@ -4081,8 +4093,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the replies and `weight` the replies that gave an item. The uint32 at 4 against the items gives
   whether one request pays several claims, and the refusals (14286 to 14288, 14290) give the
   claim's own rules.
-- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
-  round 6: 21710's owner and player list and the exit dialog's requests.
+- `[11-29-2026]` 083 (`feat/feature-activity-ley-line-claim-fallback`, q337 assumed): without a
+  row the claim no longer refuses; it pays the picked domain's statue drop (`statueDrop`, a client
+  dungeon column), as that statue's claim does. Only the drop id is client data: the tree it rolls
+  is server data under [Drop trees](#drop-trees), which the pack lacks for `LeyLineReliquary` ids
+  12 to 22. The rows above, which win when present, are server data too.
 
 ### Hide and seek reply command ids
 

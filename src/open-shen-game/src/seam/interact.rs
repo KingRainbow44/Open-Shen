@@ -937,7 +937,7 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
 }
 
 /// Rolled at the player's level; loot nobody could pick refuses first, so a retry can't dodge it.
-fn reward_items(
+pub(super) fn reward_items(
     world: &mut World,
     player: Entity,
     reward: &InteractReward,

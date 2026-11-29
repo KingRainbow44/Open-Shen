@@ -310,8 +310,9 @@ the load; `079#stygian-onslaught-bosses-and-rewards`):
   popular characters (`avatarIds`).
 - `reliquary_drops`, `Server/LeyLineReliquaryDrop.json`, keyed by (`reliquaryId`, `costType`):
   an artifact claim's items (`itemId`, `count`, `weight`) per domain and resin cost type, with
-  the domain's `dungeonId` and the `claims` counted. Loaded only: the claim is not built, so
-  nothing reads it; its `reliquaryId` is the `LeyLineReliquary` id the domain pick (7624) carries.
+  the domain's `dungeonId` and the `claims` counted. Read by the artifact claim, which falls back
+  to the domain's statue drop without a row (q337 assumed); its `reliquaryId` is the
+  `LeyLineReliquary` id the domain pick (7624) carries.
 
 The team confirm's handler and the dungeon settle live in the game seam (`seam/ley_line.rs`),
 since feature-activity does not reach 050.
@@ -443,17 +444,24 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   this order: `_LEY_LINE_NOT_ACTIVE` (14291) when activity 5269 is not opening (agent pick: the
   reply's handler gives 14291 its own text); `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) with no
   pick, or a pick with no `LeyLineReliquary` row (agent pick, the closest name among 14286 to
-  14288 and 14290); `NOT_FOUND_CONFIG` (5) with no `Server/LeyLineReliquaryDrop.json` row for
-  the domain and the request's cost type (agent pick; `079#stygian-onslaught-bosses-and-rewards`),
-  or a domain dungeon with no statue cost; `_PARAM_ERROR` (14289) for a cost type other than
-  original resin and its stand-ins. The price follows 3.4's domain statue (`StatueComp`): the
-  domain dungeon's `statueCostID` and `statueCostCount` (20 original resin in the 7.2 pack), or
-  the one condensed, fragile or transient resin, or today's primogem resin price, that replaces
-  it. Then each row item lands with `weight` in `claims` odds (agent pick), an empty roll is
-  `FAIL`, the loose bag check runs, the cost is paid and the items granted under
+  14288 and 14290); `NOT_FOUND_CONFIG` (5) for a domain dungeon with no statue cost;
+  `_PARAM_ERROR` (14289) for a cost type other than original resin and its stand-ins. The price
+  follows 3.4's domain statue (`StatueComp`): the domain dungeon's `statueCostID` and
+  `statueCostCount` (20 original resin in the 7.2 pack), or the one condensed, fragile or
+  transient resin, or today's primogem resin price, that replaces it. Then the roll. With a
+  `Server/LeyLineReliquaryDrop.json` row for the domain and the request's cost type, the row wins:
+  each item lands with `weight` in `claims` odds (agent pick), and a stand-in claim rolls its own
+  cost type's row once, since that row already counts what one such claim gave. Without one (q337
+  assumed), the claim grants what the domain's own statue claim grants for that cost type: the
+  dungeon's `statueDrop`, rolled through the statue path's `reward_items` at the player's level,
+  once for original resin and `CONDENSED_ROLLS` (3) times for a stand-in, refused with
+  `GADGET_INTERACT_COND_NOT_MEET` when the drop can reach loot nobody could pick, as the statue
+  is, and with `FAIL`, charging nothing, when the pack's drop table lacks the statue drop
+  (`LeyLineReliquary` 12 to 22 in the 7.2 pack: `079#drop-trees`). An empty roll is `FAIL`, the
+  loose bag check runs, the cost is paid and the items granted under
   `ACTION_REASON_LEY_LINE_CHALLENGE` (1202) at item limit `NORMAL_DUNGEON` (the statue's; agent
-  pick), and 9785 carries 0 and the rolled items. A stand-in claim rolls its own cost type's row
-  once, since that row already counts what one such claim gave. 22026's field 4 is not read and
+  pick), and 9785 carries 0 and the rolled items. The statue's drop info notify and its
+  claim events are not sent: 9785 is the claim's own reply. 22026's field 4 is not read and
   9785's 1 and 12 stay 0; no clear, level, trial character or repeat check runs (open question
   16).
 
@@ -461,7 +469,7 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 // feature-activity
 pub struct ReliquaryClaim {
     pub dungeon_id: DungeonId,
-    pub drops: LeyLineReliquaryDropRow,
+    pub drops: Option<LeyLineReliquaryDropRow>, // None: the seam rolls the statue drop
 }
 pub fn reliquary_claim(world: &World, player: Entity, cost_type: ResinCostType)
     -> Result<ReliquaryClaim, Retcode>;
@@ -539,9 +547,13 @@ pub(crate) fn on_set_reliquary(
 - Unit (claim round): feature-activity `the_login_lists_every_reliquary_as_open`,
   `an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none`,
   `a_claim_pays_from_the_picked_domain_row_of_its_cost_type`,
-  `a_claim_without_a_pick_a_row_or_the_open_activity_is_refused`,
+  `a_claim_without_a_pick_or_the_open_activity_is_refused`,
+  `a_claim_without_a_row_of_its_cost_type_names_only_the_domain`,
   `each_claim_item_lands_with_its_weight_in_the_claims_odds`; game
-  `a_reliquary_claim_pays_the_domain_statue_resin_and_grants_its_roll`,
+  `a_reliquary_claim_pays_the_statue_resin_and_grants_its_drop_rows_over_the_statue_drop`,
+  `a_reliquary_claim_without_drop_rows_grants_the_domain_statue_roll`,
+  `a_stand_in_claim_without_drop_rows_grants_three_statue_rolls`,
+  `a_claim_whose_statue_drop_the_drop_table_lacks_fails_and_charges_nothing`,
   `a_reliquary_claim_without_a_pick_or_enough_resin_pays_nothing`,
   `a_claim_cost_is_the_statue_resin_or_its_stand_in_and_refuses_the_rest`.
 - Golden (claim round): proto-v72
@@ -616,10 +628,12 @@ difficulty best; round 1 leaves it unset as instructed, for open question 4.
 ## Server-only data
 
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
-popular-character list, the artifact claim's drops, which artifact domains are open (5027's list,
-11-29 line) and how the clear time is measured are only on the official server:
-`079#stygian-onslaught-bosses-and-rewards`. Activity 5269's cond group (526901)
-is the official server's too; its row is inferred for now: `079#activity-schedules-and-conditions`.
+popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
+list, 11-29 line) and how the clear time is measured are only on the official server:
+`079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
+statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
+Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
+`079#activity-schedules-and-conditions`.
 
 ## In-game checks
 
@@ -636,9 +650,10 @@ Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
 the intro quest's talk taking its cond-met branch once a pack carries group 526901. From the
 domain pick round: a domain picked on the page answered with 2624 retcode 0 and shown as picked,
 still picked after a relog, with the popular strip and the difficulty dropdown unchanged by the
-pick. From the claim round: a claim paying the domain's resin from its drop rows (blocked:
-server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
-`Server/LeyLineReliquaryDrop.json`).
+pick. From the claim round: a claim with no drop rows paying the domain's resin for its statue's
+drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack carrying
+`Server/LeyLineReliquaryDrop.json` a claim paid from its rows instead (blocked: server data,
+`079#stygian-onslaught-bosses-and-rewards`).
 
 ## Open questions
 
@@ -726,11 +741,6 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
     and `DHABIHPMOAH.DGJAPCHJMLN` (0x15122CDA0) with `stack` 4, press the exit button and read
     the module's `HJMKDFPEIPP` (the context); then, once 21710 is mapped and sent, trace the
     dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
-    request.
-15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
-    resident info (13), which this server sends only once a domain is picked, without the list;
-    official fills both. Until an in-game
-    check settles it, an empty list in a confirm is not refused as stale (agent pick).
     request. Answered in part (round 6, static, the 7.2 client's metadata usages naming each
     dialog option's callback): `GBGNGIMADJM` (0x15291EB00) reads the owner as 21710's `owner_uid` at
     0x68 against the player's uid and the stage at 0x60. For the owner in `BATTLE` the dialog
@@ -758,15 +768,19 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
     `GGALLPHJMBL` (1139) and `LAKJFOKFHHC` (8502) with `stack` 2; log 21710's stage, owner and
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
-16. The artifact claim (22026, answered by 9785). Answered in part (claim round): it pays from
-    the picked domain's rows of `Server/LeyLineReliquaryDrop.json`, keyed by the same
-    `LeyLineReliquary` id 7624 carries, priced as the domain's statue, and refuses with no rows
-    (`NOT_FOUND_CONFIG`, agent pick). Still open: what 22026's uint32 at 4 holds (a claim count,
-    as `GadgetInteractReq.claim_times`, is the likely reading; the sender's callers were not
-    found), what 9785's 1 and 12 feed the reward view, and when official refuses with 14286 to
-    14288 and 14290 (player level, trial characters, a claim already taken, a difficulty that
-    pays no artifacts), which suggests the claim follows a cleared fight; none of those checks is
-    built.
+15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
+    resident info (13), which this server sends only once a domain is picked, without the list;
+    official fills both. Until an in-game
+    check settles it, an empty list in a confirm is not refused as stale (agent pick).
+16. The artifact claim (22026, answered by 9785). Answered in part (claim round): it pays from the
+    picked domain's rows of `Server/LeyLineReliquaryDrop.json`, keyed by the same `LeyLineReliquary`
+    id 7624 carries, priced as the domain's statue. Answered (q337 assumed, fallback round): with no
+    row for the domain and cost type it pays the domain statue's drop, as that statue's claim does,
+    instead of refusing with `NOT_FOUND_CONFIG`. Still open: what 22026's uint32 at 4 holds (a claim
+    count, as `GadgetInteractReq.claim_times`, is the likely reading; the sender's callers were not
+    found), what 9785's 1 and 12 feed the reward view, and when official refuses with 14286 to 14288
+    and 14290 (player level, trial characters, a claim already taken, a difficulty that pays no
+    artifacts), which suggests the claim follows a cleared fight; none of those checks is built.
 
 ## Progress
 
@@ -858,3 +872,11 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
   priced as the domain's statue and paid from `Server/LeyLineReliquaryDrop.json` (open question
   16). Not built: 22026's field 4, 9785's fields 1 and 12, and the claim's level, trial, repeat
   and difficulty refusals.
+- [11-29-2026] (04:42:11) Fallback round on `feat/feature-activity-ley-line-claim-fallback`
+  (q337 assumed): a claim with no `Server/LeyLineReliquaryDrop.json` row for the picked domain
+  and its cost type pays the domain statue's drop as that statue's claim rolls it, through the
+  statue path's `reward_items`; rows win when present. `ReliquaryClaim.drops` is now optional.
+- [11-29-2026] (05:13:37) Fallback review fixes on `feat/feature-activity-ley-line-claim-fallback`:
+  the statue's tree is server data (`079#drop-trees`), and the 7.2 pack lacks it for
+  `LeyLineReliquary` 12 to 22, whose claims refuse with `FAIL` and charge nothing; the statue is
+  resolved once per claim; the stand-in roll count and the missing tree are unit-tested.

@@ -328,14 +328,15 @@ fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result
     Ok(())
 }
 
-/// What a 22026 claim pays from: the picked domain's dungeon and its row of the claim's cost type.
+/// What a 22026 claim pays from: the picked domain's dungeon and its drop row, if any.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReliquaryClaim {
     pub dungeon_id: DungeonId,
-    pub drops: LeyLineReliquaryDropRow,
+    /// `None` without a pack row; the claim then pays the domain statue's drop.
+    pub drops: Option<LeyLineReliquaryDropRow>,
 }
 
-/// The claim's checks before its resin: the activity, the pick, then the pack's row for the pair.
+/// The claim's checks before its resin (the activity, then the pick) and the pack's row, if any.
 pub fn reliquary_claim(
     world: &World,
     player: Entity,
@@ -353,11 +354,10 @@ pub fn reliquary_claim(
     let cost_key =
         u32::try_from(cost_type.0).map_err(|_| Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR)?;
     let drops = tables.reliquary_drops.get((saved.reliquary_id, cost_key));
-    let drops = drops.ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
     Ok(ReliquaryClaim {
         dungeon_id: reliquary.dungeon_id,
-        drops: drops.clone(),
+        drops: drops.cloned(),
     })
 }
 
@@ -1134,29 +1134,41 @@ mod tests {
 
         let expected = |drops| ReliquaryClaim {
             dungeon_id: DungeonId(5123),
-            drops,
+            drops: Some(drops),
         };
         assert_eq!(by_normal, Ok(expected(normal)));
         assert_eq!(by_condensed, Ok(expected(condensed)));
     }
 
     #[test]
-    fn a_claim_without_a_pick_a_row_or_the_open_activity_is_refused() {
+    fn a_claim_without_a_pick_or_the_open_activity_is_refused() {
         let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
         let unpicked = claim(&harness, ResinCostType::NORMAL);
         pick(&mut harness, 3);
-        let no_row = claim(&harness, ResinCostType::FRAGILE);
         let closed = Harness::open(BANNER);
 
         let not_active = claim(&closed, ResinCostType::NORMAL);
 
         let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
         assert_eq!(unpicked, Err(no_pick));
-        assert_eq!(no_row, Err(Retcode::NOT_FOUND_CONFIG));
         assert_eq!(
             not_active,
             Err(Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE)
         );
+    }
+
+    #[test]
+    fn a_claim_without_a_row_of_its_cost_type_names_only_the_domain() {
+        let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
+        pick(&mut harness, 3);
+
+        let no_row = claim(&harness, ResinCostType::FRAGILE);
+
+        let domain_only = ReliquaryClaim {
+            dungeon_id: DungeonId(5123),
+            drops: None,
+        };
+        assert_eq!(no_row, Ok(domain_only));
     }
 
     #[test]
