@@ -1128,8 +1128,11 @@ fn take_apply(world: &mut World, player: Entity) -> Option<WaitingApply> {
     Some(apply)
 }
 
-/// The held create publishes as if just sent; its reply and the agreed result follow.
+/// The held create publishes as if just sent, unless the home stopped allowing copies.
 fn agree(world: &mut World, player: Entity) {
+    if !home_friend_copy(world).allow_copy {
+        return refuse(world, player, Reason::PLAYER_JUDGE);
+    }
     if let Some(apply) = take_apply(world, player) {
         ask(world, &apply.ctx, apply.publish);
     }
@@ -2495,6 +2498,23 @@ mod tests {
         assert!(matches!(sent[0].1, Packet::HomeCreateBlueprintRsp(_)));
         assert_eq!(results(&sent), vec![(Recipient::Player(UID), agreed())]);
         assert_eq!(answer(&mut harness, owner, true), Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn an_agreement_after_copies_were_turned_off_refuses_the_apply() {
+        let (mut harness, owner) = visiting(CONFIRM);
+        create(&mut harness, 1, friend_layout());
+        harness.outbound();
+
+        keep_home_option(&mut harness.world, FriendCopyOption::default());
+        let answered = answer(&mut harness, owner, true);
+        let sent = harness.outbound();
+
+        assert_eq!(answered, 0);
+        assert!(calls(&mut harness).is_empty());
+        let refusal = refused(Reason::PLAYER_JUDGE);
+        assert_eq!(results(&sent), vec![(Recipient::Player(UID), refusal)]);
+        assert!(!is_held(&harness.world, harness.player, BlueprintSlotId(1)));
     }
 
     #[test]
