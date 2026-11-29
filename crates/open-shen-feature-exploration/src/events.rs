@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::item::ActionReason;
 use open_shen_types::{GroupId, ItemCount, SceneId, Uid};
 
 use crate::CityId;
@@ -159,6 +160,8 @@ pub struct DropBundleReward {
     pub items: Vec<ItemCount>,
     /// Where it lands when the owner has no current avatar.
     pub hint_group: GroupId,
+    /// The roll's reason; its bag lines and trifles take it, as official `Scene::dropItems`.
+    pub reason: ActionReason,
 }
 
 impl Intent for DropBundleReward {}

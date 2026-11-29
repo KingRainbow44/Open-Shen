@@ -36,9 +36,7 @@ use open_shen_proto::game::{
     InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector, WeeklyBossResinDiscountInfo,
 };
 use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
-use open_shen_types::{
-    ConfigId, EntityId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, Uid, Vec3,
-};
+use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
@@ -698,8 +696,7 @@ fn bundle_reward_drop(world: &mut World, intent: DropBundleReward) {
             landing: landing(&data, item.item),
         })
         .collect();
-    let reason = ActionReason::new(ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
-    grant_with_stack_limit(world, player, &bag_items(&landed), reason);
+    grant_with_stack_limit(world, player, &bag_items(&landed), intent.reason);
     flush_item_notifies(world, player);
     spawn_world_drops(world, &origin, &landed);
 }
@@ -710,11 +707,18 @@ fn bundle_reward_origin(
     player: Entity,
     intent: &DropBundleReward,
 ) -> Option<DropOrigin> {
-    let reason = ActionReasonType::GROUP_LINK_BUNDLE_FINISH;
+    let ActionReason {
+        reason_type,
+        item_limit,
+        ..
+    } = intent.reason;
     let avatar = current_avatar(world, player);
-    let at_avatar = avatar.and_then(|avatar| drop_origin(world, avatar, intent.uid, reason));
-    if at_avatar.is_some() {
-        return at_avatar;
+    let at_avatar = avatar.and_then(|avatar| drop_origin(world, avatar, intent.uid, reason_type));
+    if let Some(origin) = at_avatar {
+        return Some(DropOrigin {
+            item_limit,
+            ..origin
+        });
     }
 
     let (scene_id, pos) = group_place(world, intent.hint_group)?;
@@ -725,8 +729,8 @@ fn bundle_reward_origin(
         source: EntityId::from_raw(0),
         born: GadgetBornType::NONE,
         owner: intent.uid,
-        reason,
-        item_limit: ItemLimitType::NONE,
+        reason: reason_type,
+        item_limit,
         room: 0,
     })
 }
