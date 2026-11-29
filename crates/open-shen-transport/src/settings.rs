@@ -60,7 +60,7 @@ pub fn clock_key(region: &Region) -> String {
     format!("{CLOCK_PREFIX}{}", region.as_str())
 }
 
-/// The `Setting.updated_at_ms` a receiver last applied for one key; 0 is an sdk from before it.
+/// The `Setting.updated_at_ms` a receiver last applied for one key; 0 is unstamped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SettingStamp(u64);
 
