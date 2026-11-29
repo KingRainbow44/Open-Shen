@@ -264,6 +264,8 @@ pub struct Duel {
     pub(crate) attaches: Option<Vec<Attach>>,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
+    /// The game mode's combat statuses, both sides'.
+    pub(crate) mode_cards: Vec<CardGuid>,
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -330,6 +332,7 @@ impl Duel {
             discovers: Vec::new(),
             attaches: None,
             skip_reroll: setup.mode.skip_reroll,
+            mode_cards: Vec::new(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
@@ -346,6 +349,7 @@ impl Duel {
             for id in &setup.mode.combat_statuses {
                 let guid = duel.add_card(*id, controller, Zone::OnStage);
                 duel.fields[controller.index()].combat_statuses.push(guid);
+                duel.mode_cards.push(guid);
             }
         }
 

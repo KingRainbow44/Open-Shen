@@ -770,8 +770,8 @@ mod tests {
     use crate::script::{Effect, Place, Side, Target};
     use crate::setup::{DuelMode, DuelSetup};
     use crate::testing::{
-        T0, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed, to_main,
-        with_card,
+        T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed,
+        to_main, with_card,
     };
     use crate::{Operation, Zone};
 
@@ -808,9 +808,11 @@ mod tests {
     /// Omnipotent Guide, the 7.2 combat status of Heated Battle Mode game 21.
     const GUIDE: u32 = 510_101;
     const GUIDE_SKILL: u32 = 77;
+    /// A 7.2 artifact whose skill fixes two Pyro dice each roll.
+    const ARTIFACT: u32 = 312_302;
 
-    fn guide_catalog() -> CardCatalog {
-        CardCatalog::for_tests()
+    fn with_guide(catalog: TestCatalog) -> TestCatalog {
+        catalog
             .skill(
                 GUIDE_SKILL,
                 "Effect_Fix_Paimon_8",
@@ -819,7 +821,10 @@ mod tests {
                 0,
             )
             .card(GUIDE, GcgCardType::OnStage, &[], &[GUIDE_SKILL])
-            .build()
+    }
+
+    fn guide_catalog() -> CardCatalog {
+        with_guide(CardCatalog::for_tests()).build()
     }
 
     fn guide_setup() -> DuelSetup {
@@ -880,6 +885,28 @@ mod tests {
             let faces = duel.field(controller).dice.faces().to_vec();
             assert_eq!(faces, [DieFace::Omni; 8], "{controller:?}");
         }
+    }
+
+    #[test]
+    fn omnipotent_guide_s_omni_win_over_the_active_character_s_fixed_dice_next_round() {
+        let pyro = r#"{"type": "FixRerollDice", "face": {"Of": "Pyro"}}"#;
+        let body = format!(r#""modifiers": [{pyro}, {pyro}]"#);
+        let artifact = with_card(CardCatalog::for_tests(), ARTIFACT, GcgCardType::Modify, &body);
+        let catalog = with_guide(artifact).build();
+        let mut duel = started(&catalog, guide_setup(), 1);
+        to_dice(&catalog, &mut duel);
+        let on_character = Place::Status {
+            on: Target::Character,
+        };
+        create(&mut duel, &catalog, Controller::A, ARTIFACT, on_character);
+
+        let first = duel.current();
+        duel.apply(&catalog, first, Operation::Pass, T0).unwrap();
+        duel.apply(&catalog, first.other(), Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(duel.round(), 2);
+        assert_eq!(duel.field(Controller::A).dice.faces(), [DieFace::Omni; 8]);
     }
 
     #[test]
