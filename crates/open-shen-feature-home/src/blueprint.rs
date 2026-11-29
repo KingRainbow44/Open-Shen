@@ -1060,12 +1060,18 @@ fn agree(world: &mut World, player: Entity) {
     }
 }
 
+/// The apply taken and its slot freed, which nothing then answers.
+fn end_apply(world: &mut World, player: Entity) -> Option<WaitingApply> {
+    let apply = take_apply(world, player)?;
+    release(world, player, apply.slot);
+    Some(apply)
+}
+
 /// The requester hears only the refusal, no create reply: the 7.2 client would toast both.
 fn refuse(world: &mut World, player: Entity, reason: Reason) {
-    let Some(apply) = take_apply(world, player) else {
+    let Some(apply) = end_apply(world, player) else {
         return;
     };
-    release(world, player, apply.slot);
     let refusal = apply_result(world, apply.owner, Verdict::Refused(reason));
     send(world, Recipient::Player(apply.ctx.uid), refusal);
 }
@@ -1075,9 +1081,9 @@ fn apply_ran_out(world: &mut World, fired: Fired) {
     refuse(world, fired.owner, Reason::PLAYER_JUDGE);
 }
 
-/// A requester leaving drops its own apply; an owner leaving ends every apply waiting on it.
+/// A requester leaving drops its apply unanswered; an owner leaving ends every apply on it.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
-    refuse(world, player, Reason::PLAYER_JUDGE);
+    end_apply(world, player);
 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -2380,7 +2386,7 @@ mod tests {
     }
 
     #[test]
-    fn the_requester_leaving_ends_its_apply() {
+    fn the_requester_leaving_drops_its_apply_without_a_word() {
         let (mut harness, owner) = visiting(CONFIRM);
         create(&mut harness, 1, friend_layout());
         harness.outbound();
@@ -2389,8 +2395,8 @@ mod tests {
         harness.leave(requester);
         let sent = harness.outbound();
 
-        let refusal = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&sent), vec![(Recipient::Player(UID), refusal)]);
+        assert!(sent.is_empty(), "{sent:?}");
+        assert!(!is_held(&harness.world, requester, BlueprintSlotId(1)));
         assert_eq!(answer(&mut harness, owner, true), Retcode::FAIL.0);
     }
 
