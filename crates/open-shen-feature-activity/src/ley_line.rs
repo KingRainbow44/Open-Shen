@@ -28,6 +28,8 @@ use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: send_page_lists,
+    // Silent at login, where the burst sends them; this covers a calendar landing after it.
+    on_login: send_page_lists,
     on_daily_refresh: send_popular_avatars,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
@@ -1148,6 +1150,16 @@ mod tests {
         harness.login();
 
         assert!(page_lists(&harness.burst()).is_empty());
+    }
+
+    #[test]
+    fn a_calendar_landing_after_the_login_sends_both_page_lists_once() {
+        let mut before = Harness::open(LEY_LINE);
+        let mut harness = Harness::restored(&before.extract());
+
+        harness.apply_next(vec![month(1, LEY_LINE)]);
+
+        assert_eq!(page_lists(&harness.sent()), BOTH_LISTS);
     }
 
     #[test]
