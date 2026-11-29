@@ -1557,3 +1557,15 @@ marked blocked in the crate's `INDEX.md`.
   another player's realm. The reply the client takes is 2044's handler (toasts 9756 to 9760,
   success toast). Shots and log (session scratch `agents/trace665/`): c2-b8.png (the option),
   c2-a5.png (uid 9 in uid 12's realm), hom42-log.txt, hom42-send.json.
+- [11-28-2026] (20:17:00) Live trace, the save to slot (HOM-76, open question 1's note), not
+  settled (a runtime trace of the 7.2 client on MAIN104-OPT): uid 12 made a Replica of its realm
+  from the Serenitea Pot page's Replica tab (`HomeCreateBlueprintReq`, slot 1, code 1384896759);
+  uid 9 in its own realm (its slot 1 holds its own code 0907762711) used "Use Replica ID", searched
+  the code (`HomeSearchBlueprintReq` 1311, answered on 7944), previewed it (21622 on 27937) and
+  pressed Transfer, which sends `HomeSaveBlueprintToSlotReq` 2900 with only `share_code`. The
+  reply handler (0x151B84DE0) and the slot store (0x14C240F50) were hooked; the server never
+  answered 2900, because MAIN104 predates the merge holding the save handler, so neither hook
+  fired and the preview page stayed open with no toast. So the client's save path is: Use Replica
+  ID, search, Preview, Transfer. The trace has to run again on a build holding the save handler;
+  uid 12's code 1384896759 stays published for it. Shots (session scratch `agents/trace665/`):
+  c1-h10.png (uid 12's Replica), c2-h8.png (the search), c2-h11.png (after Transfer).
