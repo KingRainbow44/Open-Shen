@@ -6295,3 +6295,80 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     3 against 12, `OnlinePlayerInfo`'s record readers, `SocialDetail` 3, 7, 10, 14, 37 and 38,
     `FriendBrief` 4, 12, 14 and 16, `ContentAuditInfo`, `HomeLimitedShopInfo` and
     `GetPlayerTokenRsp`'s strings.
+- [11-29-2026] (06:54:53) `docs/proto-v72-field-audit-28`, PRO-148's batch 28: the groups batch 27
+  left, in its order, read by static analysis of the 7.2 client with about eight reads per group,
+  then settled where no reader was reached by the dump's obfuscated field names. The dump gives
+  every field of one real name the same obfuscated name in every message (the method the `dump`
+  overrides already use), so a field that shares its obfuscated name with fields of other
+  messages carries a name all of them have in official 3.4. Instance offsets come from the
+  single-file export. Nothing was wrong, so no override, v72 line or golden test changes.
+  - Already pinned, the partial line was stale: `TowerBriefDataNotify` 4 and 7 (`client`, the 6.7
+    handler's store order; `TowerAllDataRsp`'s 257 (0x54) and 5 (0x68) fill the same module
+    slots, 0xF0 and 0x128, in its handler 0x149BA83D0), `CoopChapter` 8 and 15 (`client`, the
+    co-op page row's endings template, 11-27), `DungeonReviseLevelNotify` 3 and 12 (`client`, the
+    level readers of 0x2B4), `SocialDetail` 37 and 38 (`client`, the profile converter's medal and
+    clear time), `TeamMoonPhaseChangeNotify` 7 (`client`, beside the unmapped 11) and
+    `InvestigationMonsterInfo.is_area_locked` 3, which is mapped.
+  - `AttackResult`, settled: `attack_timestamp_ms` 1075 (0xD0). The hit to-proto copy
+    (0x14D13F880) writes the hit's 0x2C4 at 0xD0 and its 0x2C0 at 0xC8. The client hit builder
+    (0x14D145FF0) sets 0x2C4 to the difference of two 64-bit tick counters times 0.0001, 100 ns
+    ticks in milliseconds. `attack_count` 905 against `critical_rand` 1564 is not settled: no
+    writer of the hit's 0x238 or 0x2C0 lies in the hit code (0x14D0C0000 to 0x14D160000) besides
+    the from-proto copy, and neither field shares its obfuscated name.
+  - `DungeonChallengeFinishNotify`, settled: `challenge_record_type` 5 and `current_value` 14.
+    5 shares its obfuscated name with `ChallengeRecord`'s 7, and 4 (settled by its reader in
+    batch 26) shares `challenge_index`'s with `ChallengeRecord`'s 11; in official 3.4 the two
+    messages share only `challenge_index` and `challenge_record_type`. 13 shares `time_cost`'s
+    with `FallPlayerInfo` 5 and `CustomDungeonResultInfo` 10, so 14 is the one uint32 left.
+    `ChallengeRecord` follows: 7 is `challenge_record_type`, 9 `challenge_id` (shared with 26
+    messages), so 12 is `best_value`, as its two `dump` overrides say.
+  - `HomeExchangeWoodInfo`, settled: `wood_id` 13, `exchanged_count` 2, `exchange_limit` 14. 13
+    shares its obfuscated name with `HomeExchangeWoodReq`'s 2, the request's only uint32, and 2
+    with `HomeExchangeWoodRsp`'s 7, the other name the reply shares with the info in 3.4; 14 is
+    the uint32 left. The 5942 reply handler (0x151B845F0) only hands 0x1C to 0x27 to UI event
+    1405 and asks for the info again.
+  - `ContentAuditInfo`, settled: `submit_limit` 5 and `submit_count` 3. 5 shares its obfuscated
+    name with `NicknameAuditConfigNotify` 13 and `SignatureAuditConfigNotify` 9, whose only
+    uint32 is `submit_limit`.
+  - `OnlinePlayerInfo`, settled: `player_level` 3 (shared with `HomeGroupPlayerInfo` 8, whose other
+    uint32 is the uid at 1), `avatar_id` 4 (shared with 42 messages), `world_level` 7 and
+    `name_card_id` 9 (with `SetNameCardReq`'s only uint32); the strings `nickname` 2,
+    `signature` 11 and `psn_id` 13 and `profile_picture` 12 the same way. 6 shares no name; the
+    type is shared and 7.2 numbers it as 3.4 does. 8 against 15 is not settled (both share
+    `online_id`'s messages only).
+  - `SocialDetail`, settled: `level` 3, `world_level` 7, `param` 10 (16 of the 19 named messages
+    sharing it have a `param`) and `name_card_id` 14. `FriendBrief`, settled: `level` 3,
+    `avatar_id` 4, `world_level` 5, `param` 8 and `name_card_id` 13. `FriendBrief`'s 12, 14 and
+    16 and its source bools 25, 26 and 30 share no named message, so they stay on the dump's
+    labels.
+  - `ActivityInfo`, settled: `begin_time` 6 (19 named messages, `ActivityScheduleInfo` 4 among
+    them) and `end_time` 15 (27). `MapMarkPoint`, settled: `monster_id` 5 and `quest_id` 7.
+  - `SceneEntityMoveNotify`, settled: `entity_id` 15 (99 of 100 named messages), `scene_time` 1
+    (13 of 13, `SceneTimeNotify` among them) and `reliable_seq` 2, the uint32 left.
+  - `HomeLimitedShopInfo`, settled: `djinn_pos` 14 (shared with `HomeSceneArrangementInfo` 14) and
+    `djinn_rot` 7. Its three fixed32 times at 1, 3 and 5 share no name and have no native
+    handler, not settled.
+  - `GetPlayerTokenRsp`'s strings, settled: `account_uid` 5 (shared with the request's 9, which
+    the gate decodes as the SDK's numeric account id), `token` 6 (shared with `PlayerLoginReq` 1,
+    which the gate matches against the issued token), `client_ip_str` 1508 (shared with the
+    request's 6; the other names both have in 3.4 are taken), `country_code` 1847 (shared with
+    the request's 8 and `PlayerLoginReq` 1719; `birthday` is 1417's) and `msg` 13 (shared with
+    `GmTalkRsp` 2). `server_rand_key` 477 and `sign` 208 rest on the ticked login checks, which
+    fail if either moves. `client_version_random_key` 658 and `secret_key` 8 are not settled.
+    The 27808 handler (0x1507E6370) is a thunk into the packed section, so no reader was read.
+  - Not settled within the budget: `SceneTeamAvatar` 549 against 15. The flag at 0x28C of the
+    avatar entity has no load in the entity code (0x151800000 to 0x151900000; the two hits
+    there, 0x15189D140 and 0x15189EE00, are another class), and neither bool shares a name.
+    `TeamMoonPhaseChangeNotify` 11: UI event 2625 is raised only by the handler and the queue
+    drain 0x151AA9B70; no native listener.
+  - `MassiveEntityElementOpBatchNotify`, a gap: the server decodes the client's notify and sends
+    it again, so the four fields v72 leaves unmapped (the int32s 1 and 8, the uint32s 6 and 10)
+    never reach the scene. In 3.4 they are `source_element_type`, `reaction_source_type`,
+    `user_id` and `op_idx`, and the fifth batch's live bodies carried the sender's uid at 6. The
+    class's methods sit at 0x14E3F2350 to 0x14E3F32C0 (cmd id getter 0x14E3F3D30, method table
+    0x142C04A98); its handler was not reached.
+  - Batch 29 resumes at the `MassiveEntityElementOpBatchNotify` handler (through the method table
+    at 0x142C04A98 and the scene dispatcher's 3101 case), then `AttackResult` 905 against 1564,
+    `SceneTeamAvatar` 549 against 15, `FriendBrief` 12, 14 and 16, `OnlinePlayerInfo` 8 against
+    15, `GetPlayerTokenRsp` 658, `HomeLimitedShopInfo`'s three times and
+    `TeamMoonPhaseChangeNotify` 11.
