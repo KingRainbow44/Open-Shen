@@ -250,16 +250,17 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   074, 11-29 L28-5 entries). Tests: GCG-102.
 - [ ] **L29-4** (fixed for rerun) 7604502 never finished as main 76098 did:
   `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` had no handler. It is recovered from its
-  `QUEST_STATE_EQUAL` sibling, moved by a main's state change and read at the start; a main never
-  accepted stays unread (059, 11-29 entry). Tests: QST-286.
+  `QUEST_STATE_EQUAL` sibling, moved by a main's state change and read at the start; a main with
+  no record reads state 0, as official 3.4's `getQuestState` (059, 11-29 entries). Tests: QST-286.
 - [ ] **L29-5** (fixed for rerun) 4001503 failed at its accept. The check was wrong: official 3.4
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
   waits on them. The check now follows that branch. Tests: QST-286.
-- [ ] **L29-8** (fixed for rerun) A forced 7165401 got no progress on entering the realm. The check
-  was wrong: the realm entry is a home world login, whose rollback accepts the rewind step 7165401
-  again unforced and drops it while 7165404 is unfinished. The check now finishes 7165404 first.
-  Tests: QST-286.
+- [ ] **L29-8** (fixed for rerun) A forced 7165401 got no progress on entering the realm. Cause:
+  058's begin exec deviation. The realm entry is a home world login, whose rollback accepts the
+  rewind step 7165401 again unforced and drops it while 7165404 is unfinished; official 3.4 resets
+  a target with no begin exec in place, so the forced step would survive. The check now finishes
+  7165404 first. Tests: QST-286.
 
 ## 2. Unbuilt work
 
@@ -425,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (22 tests): QST-61, QST-62, QST-217, QST-290, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (66 tests): QST-85, QST-88, QST-258, QST-282, QST-286
+- [ ] **QST 9.7** The startability gate and quest accept data (67 tests): QST-85, QST-88, QST-258, QST-282, QST-286
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108

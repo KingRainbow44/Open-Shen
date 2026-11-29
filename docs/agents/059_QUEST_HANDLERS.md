@@ -3043,3 +3043,30 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     (`content/quest.rs`), `a_main_finishing_finishes_a_step_waiting_on_its_parent_state` and
     `a_step_on_an_already_finished_parent_finishes_as_it_starts` (`content.rs`, harness main 976
     in 76045's shape). In-game: QST-286's reworded checks for the three contents and `TEAM_DEAD`.
+- [11-29-2026] (13:19:33) Review fixes on `fix/player-quest-content-conds-l29`, each new test seen
+  failing first.
+  - The 11-20 question is settled by official 3.4's `PlayerQuestComp::getQuestState`, which reads
+    `QUEST_STATE_NONE` (0) for a quest with no record and for one whose parent has none, and
+    `PARENT_QUEST_STATE_NONE` is 0 too (3.4 `ConfigQuestType`; the 7.2 `parent_quest_state` is a
+    bare `uint32`). A main with no record (never accepted, or dropped by a fail, cancel or clear)
+    now reads 0, so 60214's `[70102, 0]` and 7700003's `[77001..77004, 0]` move at the start and
+    602 no longer stalls at 60214; the 17 `[main, 1]` uses are unchanged.
+  - `ContentEvent::ParentQuestState` now also fires with state `None` as a main's record is made
+    (`begin_parent`) and as it is removed (`remove_parent`, which every fail, cancel, GM clear and
+    exec drop goes through), besides the finish, fail and cancel `emit_parent_state` queues.
+    Official 3.4 raises only its finish, fail and cancel parent events, and has no content reading
+    a main's state; the two extra points cover every change of what the content reads.
+    `ParentQuestStateChanged` still fires only at official's three.
+  - L29-8: the FAIL is 058's begin exec deviation (official resets 7165401 in place), not a wrong
+    check; the CATALOGUE FAIL line and CHECKLIST say so, and the reworded check stays as the rerun.
+  - Login hooks on every world entry match official: 3.4's `LoginHandler` runs `Player::login`
+    for a transfer too (the `PlayerLoginRsp`'s `target_uid` and `target_home_owner_uid`), and it
+    calls every component's `onLogin`, so `PlayerQuestComp::onLogin` -> `refreshQuestComp` ->
+    `tryRollbackAllParentQuest` runs on a co-op join, a realm entry and the way back, as our
+    `PlayerPhase::Login` hooks do. Nothing changed.
+  - Tests: `a_step_on_state_0_of_a_never_accepted_main_finishes_as_it_starts` and
+    `a_main_s_record_removed_moves_a_step_waiting_on_its_state_0` (`content.rs`, harness main 977
+    in 60214's shape); `parent_quest_state_equal_reads_a_live_or_finished_parent_and_never_an_absent_one`
+    is renamed `parent_quest_state_equal_reads_an_absent_main_as_state_0`, its absent case now
+    `Some(1)`. The event on a made record has no test: an absent main already reads 0, so it moves
+    nothing a test can see. In-game: QST-286's new state 0 check (60214).
