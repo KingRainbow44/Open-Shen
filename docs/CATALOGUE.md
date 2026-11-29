@@ -9464,7 +9464,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `a_blank_line_to_the_contact_is_refused`, `a_line_past_80_characters_is_too_long_after_the_trim`, `an_icon_to_the_contact_is_not_supported`
   - [x] **In-game:** send the server contact a line of only spaces; no command runs and no reply
     arrives.
-  - [ ] **In-game:** send the server contact a sticker; the client shows the send failed and no
+  - [x] **In-game:** send the server contact a sticker; the client shows the send failed and no
     command runs.
   - [x] **In-game:** type a line of 81 characters to the server contact; the client's field stops at
     80, or the send shows the client's too-long message. A line of exactly 80 is answered. If the
