@@ -6361,9 +6361,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     there, 0x15189D140 and 0x15189EE00, are another class), and neither bool shares a name.
     `TeamMoonPhaseChangeNotify` 11: UI event 2625 is raised only by the handler and the queue
     drain 0x151AA9B70; no native listener.
-  - `MassiveEntityElementOpBatchNotify`, a gap: the server decodes the client's notify and sends
-    it again, so the four fields v72 leaves unmapped (the int32s 1 and 8, the uint32s 6 and 10)
-    never reach the scene. In 3.4 they are `source_element_type`, `reaction_source_type`,
+  - `MassiveEntityElementOpBatchNotify`: the four fields v72 leaves unmapped (the int32s 1 and 8,
+    the uint32s 6 and 10) reach 7.2 peers only as unknown fields of the 7.2 numbering, so other
+    versions and the server's own reads miss them (corrected 11-29; mapped the same day). In 3.4 they are `source_element_type`, `reaction_source_type`,
     `user_id` and `op_idx`, and the fifth batch's live bodies carried the sender's uid at 6. The
     class's methods sit at 0x14E3F2350 to 0x14E3F32C0 (cmd id getter 0x14E3F3D30, method table
     0x142C04A98); its handler was not reached.
@@ -6372,3 +6372,24 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `SceneTeamAvatar` 549 against 15, `FriendBrief` 12, 14 and 16, `OnlinePlayerInfo` 8 against
     15, `GetPlayerTokenRsp` 658, `HomeLimitedShopInfo`'s three times and
     `TeamMoonPhaseChangeNotify` 11.
+- [11-29-2026] (07:12:50) `fix/proto-v72-massive-element-op-fields`, PRO-148's batch 28 gap:
+  `MassiveEntityElementOpBatchNotify`'s four unmapped fields, read by static analysis of the 7.2
+  client and mapped by `client` overrides with the golden test
+  `v72_massive_element_op_keeps_the_reaction_source_user_element_and_op_index`.
+  - The 3101 class's parser (0x14E3F2670) is plain: tag 8 (field 1) to the int32 at 0x24, 16 (2)
+    to 0x38, 48 (6) to the uint32 at 0x34, 64 (8) to the int32 at 0x28, 80 (10) to the uint32 at
+    0x30, 104 (13) to 0x2C and 125 (15) to the float at 0x20, all unmasked.
+  - `source_element_type` 8: the massive hit builder (0x14D144700) copies 0x28 into the hit's
+    0x324, a field of the client's element type enum (None, Fire, Water...), and the handler
+    (0x14BDB2E30) hands it to the shape query. `reaction_source_type` 1 is the other int32 left;
+    neither the handler nor the builder reads 0x24.
+  - `op_idx` 10: the handler passes 0x30, with the attacker id at 0x2C, into the `MASSIVE_SYNC`
+    event (0x150040B20) of every massive entity the shape hits. `user_id` 6: 0x34 is not read by
+    the handler; the fifth batch's live bodies carried the sender's uid there.
+  - Before this, the four rode through to 7.2 peers as unknown fields of the same numbering and
+    were lost to other versions. Official 3.4 `onMassiveEntityElementOpBatchNotify` sets `op_idx`
+    from `Scene::getNextMassiveEntityOpIndex` (a per-scene count from 0) and neither fills nor
+    checks `user_id`; world-combat now stamps the same count (043, 11-29).
+  - Batch 29 resumes at `AttackResult` 905 against 1564, then `SceneTeamAvatar` 549 against 15,
+    `FriendBrief` 12, 14 and 16, `OnlinePlayerInfo` 8 against 15, `GetPlayerTokenRsp` 658,
+    `HomeLimitedShopInfo`'s three times and `TeamMoonPhaseChangeNotify` 11.

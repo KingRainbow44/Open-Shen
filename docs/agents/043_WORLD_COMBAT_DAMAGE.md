@@ -1585,6 +1585,13 @@ None.
 - [11-21-2026] (06:55:00) In-game: in co-op the guest's Amber set the host's grass on fire and both
   clients showed it burning, with `MassiveEntityElementOpBatchNotify` sent to both; the
   `forward.rs` check is ticked.
+- [11-29-2026] (07:12:50) `fix/proto-v72-massive-element-op-fields`: v72 now maps the notify's
+  `reaction_source_type` 1, `user_id` 6, `source_element_type` 8 and `op_idx` 10 (009, 11-29).
+  `on_massive_element_op` stamps `op_idx` from the scene's `MassiveOpIndex` (from 0, as official
+  `Scene::getNextMassiveEntityOpIndex`) before the whole-scene send; official neither fills nor
+  checks `user_id`, so it goes out as the client sent it. Test
+  `a_massive_element_op_gets_the_scene_op_index_and_keeps_the_sender_fields`, seen failing first.
+  CMB-78's grass check is unticked for the change.
 - [11-21-2026] (04:12:34) `del_all_buffs` added on `feat/feature-tower-abyss` for 050's tower
   levels (official `delAllBuffs`: the team buffs cleared, then each field avatar's buffs deleted
   with a `DEL` notify apiece; an off-field avatar keeps its own buffs). Test
