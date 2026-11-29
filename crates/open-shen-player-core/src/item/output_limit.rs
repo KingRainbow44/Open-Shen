@@ -104,6 +104,15 @@ pub fn count_output(world: &mut World, player: Entity, items: &[ItemCount], limi
     });
 }
 
+/// Official `dropItems` fails both ways, so a refused roll stays as much a failure as a broken one.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum RollError {
+    #[error(transparent)]
+    Drop(#[from] DropError),
+    #[error("drop {0} refused: the rolls pass its row's counts")]
+    Refused(DropId),
+}
+
 /// Official `DropUtils::dropItems`: the roll at `level`, none past its row's counts, filtered.
 pub fn roll_drop(
     world: &mut World,
@@ -112,14 +121,14 @@ pub fn roll_drop(
     count: u32,
     level: u32,
     limit: ItemLimitType,
-) -> Result<Vec<ItemCount>, DropError> {
+) -> Result<Vec<ItemCount>, RollError> {
     let data = world.resource::<GameData>().0.clone();
     let rolled = {
         let mut rng = world.resource_mut::<WorldRng>();
         drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))?
     };
     if !drop_count::check_and_record(world, player, drop, count, limit) {
-        return Ok(Vec::new());
+        return Err(RollError::Refused(drop));
     }
 
     Ok(limit_drop(world, player, &rolled, limit))

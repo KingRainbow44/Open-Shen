@@ -122,7 +122,7 @@ mod tests {
     use crate::basic::testing::{
         ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW, test_pack,
     };
-    use crate::item::roll_drop;
+    use crate::item::{RollError, roll_drop};
 
     const DAY: Duration = Duration::from_secs(86_400);
     /// Winter camp's 3.4 drop limit type, as its snow drifts roll under.
@@ -145,10 +145,14 @@ mod tests {
         Harness::restored_on(pack(), &Default::default(), NOW, true)
     }
 
-    fn roll(harness: &mut Harness, drop: DropId, rolls: u32, limit: ItemLimitType) -> u32 {
+    /// The items rolled, `None` when the row's counts refuse the roll.
+    fn roll(harness: &mut Harness, drop: DropId, rolls: u32, limit: ItemLimitType) -> Option<u32> {
         let player = harness.player;
-        let rolled = roll_drop(&mut harness.world, player, drop, rolls, 1, limit).unwrap();
-        rolled.iter().map(|line: &ItemCount| line.count).sum()
+        match roll_drop(&mut harness.world, player, drop, rolls, 1, limit) {
+            Ok(rolled) => Some(rolled.iter().map(|line: &ItemCount| line.count).sum()),
+            Err(RollError::Refused(refused)) if refused == drop => None,
+            Err(error) => panic!("{error}"),
+        }
     }
 
     fn begins(harness: &mut Harness, times: &[UnixMillis]) {
@@ -162,13 +166,13 @@ mod tests {
         let mut harness = harness();
         let none = ItemLimitType::NONE;
 
-        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), 1);
-        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 2, none), 0);
-        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), 1);
-        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), 0);
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), Some(1));
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 2, none), None);
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), Some(1));
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, none), None);
         harness.set_now(NOW.saturating_add(DAY));
 
-        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 2, none), 2);
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 2, none), Some(2));
         let counts = harness.world.get::<DropCounts>(harness.player).unwrap();
         assert_eq!(counts.daily[&EVERYDAY_DROP], 2);
         assert_eq!(counts.history[&EVERYDAY_DROP], 4);
@@ -179,11 +183,11 @@ mod tests {
         let mut harness = harness();
         let none = ItemLimitType::NONE;
 
-        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, none), 0);
-        assert_eq!(roll(&mut harness, HISTORY_DROP, 2, none), 2);
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, none), None);
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 2, none), Some(2));
         harness.set_now(NOW.saturating_add(DAY * 400));
 
-        assert_eq!(roll(&mut harness, HISTORY_DROP, 1, none), 0);
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 1, none), None);
     }
 
     #[test]
@@ -192,21 +196,22 @@ mod tests {
         let later = NOW.saturating_add(DAY * 30);
         begins(&mut harness, &[NOW, later]);
 
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 2, CAMP_LIMIT), 2);
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 1, CAMP_LIMIT), 0);
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 2, CAMP_LIMIT), Some(2));
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 1, CAMP_LIMIT), None);
         harness.set_now(later.saturating_sub(Duration::from_secs(1)));
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 1, CAMP_LIMIT), 0);
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 1, CAMP_LIMIT), None);
         harness.set_now(later);
 
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 2, CAMP_LIMIT), 2);
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 2, CAMP_LIMIT), Some(2));
     }
 
     #[test]
     fn an_activity_limit_caps_nothing_under_a_limit_type_no_activity_names() {
         let mut harness = harness();
+        let none = ItemLimitType::NONE;
 
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 5, ItemLimitType::NONE), 5);
-        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 5, ItemLimitType::NONE), 5);
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 5, none), Some(5));
+        assert_eq!(roll(&mut harness, ACTIVITY_DROP, 5, none), Some(5));
 
         let counts = harness.world.get::<DropCounts>(harness.player).unwrap();
         assert!(counts.activities.is_empty());
@@ -217,10 +222,10 @@ mod tests {
         let mut harness = harness();
         let gm = ItemLimitType::GM;
 
-        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, gm), 3);
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, gm), Some(3));
         assert_eq!(
             roll(&mut harness, LOOT_CHEST_DROP, 5, ItemLimitType::NONE),
-            10
+            Some(10)
         );
 
         assert_eq!(harness.world.get::<DropCounts>(harness.player), None);
