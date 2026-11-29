@@ -593,7 +593,6 @@ pub fn take_total_reward(
     Ok(plan.shown)
 }
 
-/// The tribal page's city info: every tribe of the city and the city's taken total rewards.
 fn city_info(
     world: &World,
     player: Entity,
