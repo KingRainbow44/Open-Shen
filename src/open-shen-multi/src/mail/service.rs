@@ -178,10 +178,7 @@ impl MailService {
             .into_iter()
             .filter(|claim| claim.claimed.iter().any(|id| ids.contains(id)))
             .collect();
-        let fresh = mailbox.claim(&ids, now, random_request());
-        if !fresh.claimed.is_empty() {
-            claims.push(fresh);
-        }
+        claims.extend(mailbox.claim(&ids, now, random_request));
         self.save_if_changed(uid, &mut guard, mailbox).await?;
         let delivered = bins(loaded(&guard), &delivered);
 
@@ -674,6 +671,7 @@ fn grant_op(claim: &Claim) -> OfflineOp {
     let grant = GrantItems {
         items,
         reason: MAIL_ATTACHMENT_REASON,
+        item_limit_type: claim.item_limit.0,
         ..GrantItems::default()
     };
     OfflineOp {
@@ -750,6 +748,26 @@ mod tests {
         let again = fixture.service.claim(claim_request(7, &[1])).await.unwrap();
         assert!(again.claimed.is_empty());
         assert_eq!(fixture.db().appends.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with() {
+        let fixture = Fixture::new().await;
+        let request = SendMailReq {
+            mail: Some(MailBody {
+                item_limit_type: 56,
+                ..item_body(201, 3)
+            }),
+            ..send_request(7, 0)
+        };
+        fixture.service.send(request, fixture.game()).await.unwrap();
+
+        let claimed = fixture.service.claim(claim_request(7, &[1])).await.unwrap();
+
+        let Some(offline_op::Op::GrantItems(grant)) = claimed.op.unwrap().op else {
+            panic!("a claim grants items");
+        };
+        assert_eq!(grant.item_limit_type, 56);
     }
 
     #[tokio::test(start_paused = true)]

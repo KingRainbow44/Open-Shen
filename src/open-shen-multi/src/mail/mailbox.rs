@@ -6,7 +6,7 @@ use std::time::Duration;
 use open_shen_common::proto::{MailAttachment, MailBody, MailImportance, MailText, mail_body};
 use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_data::OfflineOpRequestId;
-use open_shen_types::{ItemId, UnixMillis};
+use open_shen_types::{ItemId, ItemLimitType, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
@@ -88,6 +88,7 @@ pub(crate) struct Mail {
     pub(crate) attachment: Attachment,
     pub(crate) collect: CollectState,
     pub(crate) source: MailSource,
+    pub(crate) item_limit: ItemLimitType,
 }
 
 /// A mail before a mailbox gives it an id and a send time.
@@ -98,6 +99,7 @@ pub(crate) struct NewMail {
     pub(crate) lifetime: Duration,
     pub(crate) importance: Importance,
     pub(crate) source: MailSource,
+    pub(crate) item_limit: ItemLimitType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,11 +121,12 @@ pub(crate) enum MailUpdate {
     Delete,
 }
 
-/// Mails moved to `Claiming` under one request id and their items, merged by item id.
+/// Mails of one item limit type moved to `Claiming` under one request id, items merged by id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Claim {
     pub(crate) claimed: Vec<MailId>,
     pub(crate) items: Vec<MailItem>,
+    pub(crate) item_limit: ItemLimitType,
     pub(crate) request: OfflineOpRequestId,
 }
 
@@ -182,6 +185,7 @@ impl NewMail {
             lifetime: DAY * days,
             importance,
             source,
+            item_limit: ItemLimitType(body.item_limit_type),
         })
     }
 }
@@ -311,6 +315,7 @@ impl Mailbox {
             attachment,
             collect: CollectState::NotCollectible,
             source: mail.source,
+            item_limit: mail.item_limit,
         };
 
         let counted = self
@@ -393,18 +398,14 @@ impl Mailbox {
         changed
     }
 
-    /// Marks the unclaimed, unexpired mails among `ids` `Claiming(request)`.
+    /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per limit type.
     pub(crate) fn claim(
         &mut self,
         ids: &[MailId],
         now: UnixMillis,
-        request: OfflineOpRequestId,
-    ) -> Claim {
-        let mut claim = Claim {
-            claimed: Vec::new(),
-            items: Vec::new(),
-            request,
-        };
+        mut next_request: impl FnMut() -> OfflineOpRequestId,
+    ) -> Vec<Claim> {
+        let mut claims: BTreeMap<ItemLimitType, Claim> = BTreeMap::new();
         for &id in ids {
             let Some(mail) = self.mails.get_mut(&id) else {
                 continue;
@@ -413,12 +414,18 @@ impl Mailbox {
                 continue;
             }
 
-            mail.attachment = Attachment::Claiming(request);
+            let claim = claims.entry(mail.item_limit).or_insert_with(|| Claim {
+                claimed: Vec::new(),
+                items: Vec::new(),
+                item_limit: mail.item_limit,
+                request: next_request(),
+            });
+            mail.attachment = Attachment::Claiming(claim.request);
             claim.claimed.push(id);
             merge_items(&mut claim.items, &mail.items);
         }
 
-        claim
+        claims.into_values().collect()
     }
 
     /// Every claim still waiting on its append, one per request id.
@@ -434,6 +441,7 @@ impl Mailbox {
                     claims.push(Claim {
                         claimed: Vec::new(),
                         items: Vec::new(),
+                        item_limit: mail.item_limit,
                         request,
                     });
                     claims.len() - 1
@@ -540,6 +548,7 @@ pub(crate) mod tests {
             lifetime: DAY,
             importance: Importance::Normal,
             source: MailSource::Game,
+            item_limit: ItemLimitType::NONE,
         }
     }
 
@@ -667,7 +676,7 @@ pub(crate) mod tests {
 
         let refused = mailbox.insert(bulky(vec![]), NOW, caps(10));
         assert_eq!(refused, Err(MailError::Full));
-        mailbox.claim(&[id(1)], NOW, request(1));
+        mailbox.claim(&[id(1)], NOW, || request(1));
         mailbox.confirm(request(1));
         mailbox.insert(bulky(vec![]), NOW, caps(10)).unwrap();
         assert_eq!(ids(&mailbox), [2, 3, 4]);
@@ -721,7 +730,7 @@ pub(crate) mod tests {
             mailbox.insert(mail, NOW, caps(10)).unwrap();
         }
         mailbox.update(MailUpdate::Star, &[id(3)]);
-        mailbox.claim(&[id(4)], NOW, request(1));
+        mailbox.claim(&[id(4)], NOW, || request(1));
         mailbox.confirm(request(1));
 
         let late = NewMail {
@@ -757,7 +766,7 @@ pub(crate) mod tests {
     fn a_claiming_mail_is_never_removed_to_make_room_or_by_expiry() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)]]);
         mailbox.update(MailUpdate::MarkRead, &[id(1)]);
-        mailbox.claim(&[id(1)], NOW, request(9));
+        mailbox.claim(&[id(1)], NOW, || request(9));
 
         let refused = mailbox.insert(new_mail(vec![]), NOW, caps(1));
         assert_eq!(refused, Err(MailError::Full));
@@ -784,7 +793,7 @@ pub(crate) mod tests {
     fn delete_skips_unclaimed_and_starred_mails() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![], vec![], vec![item(202, 1)]]);
         mailbox.update(MailUpdate::Star, &[id(2)]);
-        mailbox.claim(&[id(4)], NOW, request(1));
+        mailbox.claim(&[id(4)], NOW, || request(1));
         mailbox.confirm(request(1));
 
         let deleted = mailbox.update(MailUpdate::Delete, &[id(1), id(2), id(3), id(4), id(9)]);
@@ -823,10 +832,13 @@ pub(crate) mod tests {
             ..new_mail(vec![item(204, 1)])
         };
         mailbox.insert(short, NOW, caps(10)).unwrap();
-        mailbox.claim(&[id(4)], NOW, request(1));
+        mailbox.claim(&[id(4)], NOW, || request(1));
 
         let later = NOW.saturating_add(Duration::from_secs(5));
-        let claim = mailbox.claim(&[id(1), id(2), id(3), id(4), id(5)], later, request(2));
+        let asked = [id(1), id(2), id(3), id(4), id(5)];
+        let [claim] = &mailbox.claim(&asked, later, || request(2))[..] else {
+            panic!("one claim expected");
+        };
         assert_eq!(claim.claimed, [id(1), id(2)]);
         assert_eq!(claim.items, [item(201, 4), item(202, 2)]);
         assert_eq!(claim.request, request(2));
@@ -844,8 +856,8 @@ pub(crate) mod tests {
     fn claiming_a_mail_marks_it_read_unless_starred() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![item(202, 1)], vec![item(203, 1)]]);
         mailbox.update(MailUpdate::Star, &[id(2)]);
-        mailbox.claim(&[id(1), id(2)], NOW, request(1));
-        mailbox.claim(&[id(3)], NOW, request(2));
+        mailbox.claim(&[id(1), id(2)], NOW, || request(1));
+        mailbox.claim(&[id(3)], NOW, || request(2));
         mailbox.confirm(request(1));
         mailbox.unclaim(request(2));
 
@@ -856,10 +868,50 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_claim_takes_one_request_per_item_limit_type() {
+        let capped = |items| NewMail {
+            item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+            ..new_mail(items)
+        };
+        let mut mailbox = Mailbox::default();
+        for mail in [
+            new_mail(vec![item(201, 1)]),
+            capped(vec![item(202, 2)]),
+            new_mail(vec![item(201, 3)]),
+        ] {
+            mailbox.insert(mail, NOW, caps(10)).unwrap();
+        }
+        let mut drawn = 0;
+        let next_request = || {
+            drawn += 1;
+            request(drawn)
+        };
+
+        let claims = mailbox.claim(&[id(2), id(1), id(3)], NOW, next_request);
+
+        let expected = [
+            Claim {
+                claimed: vec![id(1), id(3)],
+                items: vec![item(201, 4)],
+                item_limit: ItemLimitType::NONE,
+                request: request(2),
+            },
+            Claim {
+                claimed: vec![id(2)],
+                items: vec![item(202, 2)],
+                item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+                request: request(1),
+            },
+        ];
+        assert_eq!(claims, expected);
+        assert_eq!(mailbox.pending_claims(), expected);
+    }
+
+    #[test]
     fn pending_claims_are_grouped_by_request_and_settle_by_it() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![item(201, 2)], vec![item(202, 1)]]);
-        mailbox.claim(&[id(1), id(2)], NOW, request(5));
-        mailbox.claim(&[id(3)], NOW, request(4));
+        mailbox.claim(&[id(1), id(2)], NOW, || request(5));
+        mailbox.claim(&[id(3)], NOW, || request(4));
         assert!(mailbox.is_claiming());
 
         let pending = mailbox.pending_claims();
@@ -867,11 +919,13 @@ pub(crate) mod tests {
             Claim {
                 claimed: vec![id(1), id(2)],
                 items: vec![item(201, 3)],
+                item_limit: ItemLimitType::NONE,
                 request: request(5),
             },
             Claim {
                 claimed: vec![id(3)],
                 items: vec![item(202, 1)],
+                item_limit: ItemLimitType::NONE,
                 request: request(4),
             },
         ];
@@ -1021,7 +1075,7 @@ pub(crate) mod tests {
                 }))
             };
             let mut mailbox = mailbox_of(&[vec![item(201, 1)]]);
-            mailbox.claim(&[id(1)], NOW, request(1));
+            mailbox.claim(&[id(1)], NOW, || request(1));
             mailbox.confirm(request(1));
             for item_id in 202..205 {
                 let mail = NewMail {
@@ -1052,7 +1106,7 @@ pub(crate) mod tests {
                 mailbox.deliver_global(std::slice::from_ref(&window), UnixMillis(0), NOW, caps(1));
             assert!(full.is_empty());
 
-            mailbox.claim(&[id(1)], NOW, request(1));
+            mailbox.claim(&[id(1)], NOW, || request(1));
             mailbox.confirm(request(1));
             let delivered = mailbox.deliver_global(&[window], UnixMillis(0), NOW, caps(1));
             assert_eq!(delivered, [id(2)]);
