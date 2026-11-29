@@ -122,6 +122,7 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
     for mail in overflow_mails(&settings, &intent.items, intent.reason) {
         let body = MailBody {
             item_limit_type: intent.item_limit.0,
+            reason_type: intent.reason.0 as u32,
             ..mail_body(&mail)
         };
         queue(world, intent.uid, send_mail_op(body), None);
@@ -696,7 +697,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_overflow_mail_keeps_the_item_limit_type_of_its_grant() {
+    async fn an_overflow_mail_keeps_the_item_limit_type_and_reason_of_its_grant() {
         let (mut harness, _multi) = logged_in(&[]).await;
         let overflow = SendOverflowMail {
             uid: Uid(UID),
@@ -715,7 +716,9 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
-        assert_eq!(send.mail.unwrap().item_limit_type, 56);
+        let mail = send.mail.unwrap();
+        assert_eq!(mail.item_limit_type, 56);
+        assert_eq!(mail.reason_type, ActionReasonType::GM.0 as u32);
         harness.shutdown().await;
     }
 
