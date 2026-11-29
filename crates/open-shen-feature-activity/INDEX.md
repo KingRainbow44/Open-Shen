@@ -211,8 +211,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   resent, answered on 2624);
   `reliquary_claim` and `roll_reliquary_items` (the claim's row of
   `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
-  detail at 90 with the picked domain in its resident info and `season_records` (the current
-  season's best clear per difficulty at 12, the hardest at 2; resent at the daily refresh);
+  detail at 90 with its resident info, always sent (the picked domain), and `season_records`
+  (the current season's best clear per difficulty at 12, the hardest at 2; resent at the daily
+  refresh);
   `unlock_value` (resident info 14, this season's clears under `UNLOCK_CLEARS`) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
   season edge, re-checked on `WallClockShifted`, resending 8055 and the detail);

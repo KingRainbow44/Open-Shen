@@ -606,13 +606,12 @@ fn watch_season(world: &mut World, player: Entity) {
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let season = current_season(world).map(|schedule| schedule.schedule_id);
-    let unlocked = unlock_value(&saved.best_clears, season, UNLOCK_CLEARS);
-    let resident_info =
-        (saved.reliquary_id != 0 || unlocked != 0).then(|| LeyLineChallengeResidentInfo {
-            reliquary_id: saved.reliquary_id,
-            unlock_value: unlocked,
-            ..LeyLineChallengeResidentInfo::default()
-        });
+    // Always sent: without one the 7.2 client locks every difficulty, Normal included.
+    let resident_info = LeyLineChallengeResidentInfo {
+        reliquary_id: saved.reliquary_id,
+        unlock_value: unlock_value(&saved.best_clears, season, UNLOCK_CLEARS),
+        ..LeyLineChallengeResidentInfo::default()
+    };
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
     let records = season
@@ -621,7 +620,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
-        resident_info,
+        resident_info: Some(resident_info),
         is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity),
         best_record: records.best,
         difficulty_record_list: records.by_difficulty,
@@ -1576,6 +1575,7 @@ mod tests {
         let mut harness = Harness::open(LEY_LINE);
         let open = Some(Detail::LeyLineChallengeDetailInfo(
             LeyLineChallengeDetailInfo {
+                resident_info: Some(LeyLineChallengeResidentInfo::default()),
                 is_reliquary_reward_open: true,
                 ..LeyLineChallengeDetailInfo::default()
             },
@@ -1659,11 +1659,12 @@ mod tests {
     }
 
     #[test]
-    fn the_detail_carries_this_season_unlock_value_in_a_resident_info_with_or_without_a_pick() {
+    fn the_detail_always_carries_a_resident_info_with_this_season_unlock_value() {
         let mut harness = Harness::open(LEY_LINE);
         let resident = |harness: &Harness| detail_info(harness).resident_info;
         won_in(&mut harness, LEY_LINE_SEASON - 1, 6, 60);
-        assert_eq!(resident(&harness), None);
+        let none_yet = LeyLineChallengeResidentInfo::default();
+        assert_eq!(resident(&harness), Some(none_yet));
 
         won(&mut harness, 3, 90);
         won(&mut harness, 1, 90);
@@ -1778,7 +1779,10 @@ mod tests {
         harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
 
         let shut = Some(Detail::LeyLineChallengeDetailInfo(
-            LeyLineChallengeDetailInfo::default(),
+            LeyLineChallengeDetailInfo {
+                resident_info: Some(LeyLineChallengeResidentInfo::default()),
+                ..LeyLineChallengeDetailInfo::default()
+            },
         ));
         assert_eq!(sent_detail(&harness), shut);
     }
