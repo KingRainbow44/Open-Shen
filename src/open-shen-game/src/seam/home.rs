@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_home::blueprint::{self, AwayOwnerCall, AwayStep};
+use open_shen_feature_home::blueprint::{self, AwayOwnerCall};
 use open_shen_feature_home::make::{self, HelpRecord, SendFurnitureHelp};
 use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
@@ -82,28 +82,22 @@ fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
     let AwayOwnerCall {
         owner,
         requester,
-        step,
+        ask,
     } = call;
     defer(world, move |cx| {
-        let found = cx.env().login.locator.world_of(owner);
-        match (step, found) {
-            (AwayStep::Ask(ask), Some(handle)) => {
-                cx.env().login.spawn(async move {
-                    let asked = handle.run(move |cx| {
-                        if cx.world.resource::<PlayerIndex>().get(owner).is_some() {
-                            send(cx.world, Recipient::Player(owner), ask);
-                        }
-                    });
-                    if let Err(error) = asked.await {
-                        debug!("blueprint apply to {owner} not delivered: {error}");
-                    }
-                });
+        let Some(handle) = cx.env().login.locator.world_of(owner) else {
+            return blueprint::owner_unreachable(cx.world, requester);
+        };
+        cx.env().login.spawn(async move {
+            let asked = handle.run(move |cx| {
+                if cx.world.resource::<PlayerIndex>().get(owner).is_some() {
+                    send(cx.world, Recipient::Player(owner), ask);
+                }
+            });
+            if let Err(error) = asked.await {
+                debug!("blueprint apply to {owner} not delivered: {error}");
             }
-            (AwayStep::Ask(_), None) => blueprint::owner_unreachable(cx.world, requester),
-            (AwayStep::RanOut(refusal), found) => {
-                blueprint::ran_out_away(cx.world, requester, refusal, found.is_some());
-            }
-        }
+        });
     });
 }
 
