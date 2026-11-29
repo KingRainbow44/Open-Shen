@@ -26,6 +26,7 @@ open-shen-protobuf-compiler = { workspace = true }
 [dev-dependencies]
 open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-protobuf-compiler = { workspace = true }
+open-shen-world-ability = { workspace = true }
 
 [lints]
 workspace = true
