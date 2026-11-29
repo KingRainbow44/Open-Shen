@@ -53,6 +53,7 @@ fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Op
         success: settle.success,
         in_limit_time,
     };
+
     challenge_settle_detail(world, player, &context, end)
 }
 
@@ -66,7 +67,6 @@ pub(super) fn settle_detail(world: &World, settled: &DungeonSettled) -> Option<S
         DungeonOutcome::Cancel => DungeonEnd::Cancelled,
         DungeonOutcome::Success | DungeonOutcome::Fail(_) => DungeonEnd::Settled,
     };
-
     dungeon_settle_detail(world, player, context, end)
 }
 

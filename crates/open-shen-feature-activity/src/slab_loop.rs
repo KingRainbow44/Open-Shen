@@ -121,6 +121,7 @@ fn settle_win(
         let kind = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
         watcher::report_with(world, player, kind, &total, loop_total_step);
     }
+
     won
 }
 
@@ -135,7 +136,6 @@ struct LoopTotal {
 fn loop_total_step(config: &WatcherConfig, done: &LoopTotal) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];
-
     (params == wanted).then_some(Step::Set(done.total))
 }
 
@@ -151,7 +151,6 @@ pub(crate) fn settle_dungeon(
     if end == DungeonEnd::Cancelled {
         result.dungeon_index = run.dungeon_index;
     }
-
     Some(result)
 }
 

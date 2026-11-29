@@ -1791,6 +1791,7 @@ function action_tagged(context, evt) return 0 end
             });
             (to, detail)
         };
+
         finished.map(filled).collect()
     }
 
