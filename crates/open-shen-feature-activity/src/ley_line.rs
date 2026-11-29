@@ -910,7 +910,6 @@ mod tests {
     fn login_burst_of<M: TryFrom<Packet>>(harness: &mut Harness) -> Vec<M> {
         harness.login();
         let burst = harness.burst().into_iter();
-
         burst
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
