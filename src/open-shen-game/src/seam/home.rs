@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_home::blueprint::{self, AwayOwnerCall, AwayStep};
 use open_shen_feature_home::make::{self, HelpRecord, SendFurnitureHelp};
 use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
@@ -10,12 +11,15 @@ use open_shen_feature_home::{
     AddHomeExp, ArrangementFacts, FriendEnterHomeOptionChanged, HomeCreated, HomeExpReason,
     HomeSnapshot, HomeUnlocksChanged, snapshot,
 };
-use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify, HomeLimitedShopInfo};
+use open_shen_proto::game::{
+    HomeBasicInfo, HomeBasicInfoNotify, HomeLimitedShopInfo, PlayerApplyCreateBlueprintResultReq,
+    Retcode,
+};
 use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
 use open_shen_transport::proto::{
     AddOfflineOpReq, AddOfflineOpRsp, FurnitureMakeHelp, OfflineOp, offline_op,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
@@ -41,6 +45,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(scene_list_sent);
     r.on_intent(add_exp);
     r.on_intent(send_furniture_help);
+    r.on_intent(away_owner_call);
+    r.on_notify(on_blueprint_apply_result);
     r.login_notify(RANK_HOME, notify_all_data);
     super::home_world::register(r);
     crate::multi::blueprint::register(r);
@@ -66,6 +72,71 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
             );
             if let Err(error) = ran.await {
                 debug!("home event for {owner} not delivered: {error}");
+            }
+        });
+    });
+}
+
+/// 075's friend copy apply, home side: no path reaches an owner on another game.
+fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
+    let AwayOwnerCall {
+        owner,
+        requester,
+        step,
+    } = call;
+    defer(world, move |cx| {
+        let found = cx.env().login.locator.world_of(owner);
+        match (step, found) {
+            (AwayStep::Ask(ask), Some(handle)) => {
+                cx.env().login.spawn(async move {
+                    let asked = handle.run(move |cx| {
+                        if cx.world.resource::<PlayerIndex>().get(owner).is_some() {
+                            send(cx.world, Recipient::Player(owner), ask);
+                        }
+                    });
+                    if let Err(error) = asked.await {
+                        debug!("blueprint apply to {owner} not delivered: {error}");
+                    }
+                });
+            }
+            (AwayStep::Ask(_), None) => blueprint::owner_unreachable(cx.world, requester),
+            (AwayStep::RanOut(refusal), found) => {
+                blueprint::ran_out_away(cx.world, requester, refusal, found.is_some());
+            }
+        }
+    });
+}
+
+/// The owner's answer to a friend's copy apply: in its home, else relayed there and back.
+fn on_blueprint_apply_result(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerApplyCreateBlueprintResultReq,
+) {
+    if is_home_of(world, ctx.uid) {
+        let rsp = blueprint::on_apply_result(world, ctx, req);
+        return world.resource_mut::<Outbox>().respond(ctx, rsp);
+    }
+
+    let (owner, ctx) = (ctx.uid, *ctx);
+    defer(world, move |cx| {
+        let key = WorldKey {
+            kind: WorldKind::Home,
+            owner,
+        };
+        let Some(home) = cx.env().directory.get(key) else {
+            let rsp = blueprint::apply_rsp(&req, Err(Retcode::FAIL));
+            return cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
+        };
+        cx.env().login.spawn(async move {
+            let answered = home.run(move |cx| {
+                let rsp = blueprint::on_apply_result_away(cx.world, owner, req);
+                on_owner(cx.world, owner, move |world, _| {
+                    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+                });
+            });
+            if let Err(error) = answered.await {
+                debug!("blueprint apply answer of {owner} not delivered: {error}");
             }
         });
     });

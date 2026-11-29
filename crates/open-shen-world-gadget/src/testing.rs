@@ -18,11 +18,12 @@ use open_shen_resources::{
     EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
     InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash,
-    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
-    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig,
-    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow, MonsterRow, MonsterTables,
+    MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint,
+    PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Sites,
+    SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -744,6 +745,10 @@ fn monster_tables() -> MonsterTables {
         escape_time_s: 3,
         ..EnvAnimalGatherRow::default()
     };
+    let hilichurl_relationship = MonsterRelationshipRow {
+        tag_str: "丘丘人".to_owned(),
+        monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".to_owned(),
+    };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
         curves: ResourceTable::from_rows(
@@ -756,6 +761,11 @@ fn monster_tables() -> MonsterTables {
         env_animal_gathers: ResourceTable::from_rows(
             "EnvAnimalGatherExcelConfigData.json",
             vec![lizard, same_id_gadget, butterfly, firefly],
+        )
+        .unwrap(),
+        drop_tag_limits: MonsterDropTagLimits::from_rows(
+            "MonsterRelationshipExcelConfigData.json",
+            vec![hilichurl_relationship],
         )
         .unwrap(),
         ..MonsterTables::default()

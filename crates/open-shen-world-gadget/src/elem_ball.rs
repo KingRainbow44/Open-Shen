@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{ActionReasonType, GadgetBornType, Vector};
 use open_shen_resources::{ActionParams, ConfigAction, DropElemBallType, ItemUseOp, MaterialRow};
-use open_shen_types::{EntityId, ItemCount, Vec3};
+use open_shen_types::{EntityId, ItemCount, ItemLimitType, Vec3};
 use open_shen_world_ability::exec::eval;
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::{EnergyGain, item_energy};
@@ -84,6 +84,7 @@ pub(crate) fn generate_elem_ball(
             born: GadgetBornType::IN_AIR,
             owner,
             reason: ActionReasonType::ABILITY,
+            item_limit: ItemLimitType::NONE,
             room: payload.room_id,
         };
         for _ in 0..count {

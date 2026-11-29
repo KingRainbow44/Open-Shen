@@ -371,6 +371,10 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         if notify.detail.is_none() {
             notify.detail = super::trial_avatar::settle_detail(world, settled);
         }
+        #[cfg(feature = "feature-activity")]
+        if notify.detail.is_none() {
+            notify.detail = super::activity_dungeon::settle_detail(world, settled);
+        }
         #[cfg(feature = "feature-role-combat")]
         if notify.detail.is_none() {
             notify.detail = super::role_combat::settle_detail(world, settled);

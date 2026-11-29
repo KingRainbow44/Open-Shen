@@ -14,7 +14,7 @@ use open_shen_resources::{GadgetCombatProperty, LevelOption};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{
-    CreatureDied, CreatureLevel, HpOutcome, HpReason, Life, init_gadget_props, kill,
+    CreatureDied, HpOutcome, HpReason, Life, creature_level, init_gadget_props, kill,
 };
 use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_scene::aoi::{SpawnRoom, Visibility, VisionLevel};
@@ -420,8 +420,7 @@ fn init_props(
     };
 
     let property = data.gadget().configs.property(&row.json_name);
-    let creator_level =
-        owner.map(|owner| world.get::<CreatureLevel>(owner).map_or(1, |level| level.0));
+    let creator_level = owner.map(|owner| creature_level(world, owner).unwrap_or(1));
     let world_level = world.get::<WorldLevel>(sender).map(|level| level.0);
     let dungeon_level = world
         .get::<ScenePresence>(sender)
@@ -509,7 +508,9 @@ mod tests {
         SceneEntityDisappearNotify, Vector, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::{ConfigId, EntityId, PeerId, Vec3};
-    use open_shen_world_combat::{AcceptedHit, CombatLimits, FightProps, HitVerdict, validate_hit};
+    use open_shen_world_combat::{
+        AcceptedHit, CombatLimits, CreatureLevel, FightProps, HitVerdict, validate_hit,
+    };
     use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
     use open_shen_world_scene::authority::force_authority;
     use open_shen_world_scene::entity::{Transform, hide_avatar};

@@ -10,7 +10,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{MaterialType, ResourcePack};
 use open_shen_types::{
-    EntityCategory, EntityId, GadgetId, ItemCount, ItemId, LifeState, Uid, Vec3,
+    EntityCategory, EntityId, GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, Uid, Vec3,
 };
 use open_shen_world_combat::Life;
 use open_shen_world_scene::aoi::{SpawnRoom, Visibility, room_of};
@@ -73,6 +73,8 @@ pub struct Trifle {
     pub source: EntityId,
     /// The drop's reason, which the pickup grants under.
     pub reason: ActionReasonType,
+    /// The drop's item limit type, which the pickup counts under.
+    pub item_limit: ItemLimitType,
     pub fake: bool,
 }
 
@@ -86,6 +88,8 @@ pub struct DropOrigin {
     pub born: GadgetBornType,
     pub owner: Uid,
     pub reason: ActionReasonType,
+    /// The item limit type the drop counts under; `drop_origin` leaves it none.
+    pub item_limit: ItemLimitType,
     /// Official `Scene::dropItem` takes the source's room.
     pub room: u32,
 }
@@ -184,6 +188,7 @@ pub fn drop_origin(
         born,
         owner,
         reason,
+        item_limit: ItemLimitType::NONE,
         room: room_of(world, source),
     })
 }
@@ -238,6 +243,7 @@ pub fn spawn_trifle(
         item,
         source: origin.source,
         reason: origin.reason,
+        item_limit: origin.item_limit,
         fake,
     };
     let begin = StateBeginTime(now_s(world));
@@ -404,6 +410,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 7.0, 150.0);
     const SOURCE: EntityId = EntityId::from_raw(0x0800_0123);
     const REASON: ActionReasonType = ActionReasonType::OPEN_CHEST;
+    const LIMIT: ItemLimitType = ItemLimitType::BOSS_MONSTER_DIE;
 
     fn count(item: ItemId, count: u32) -> ItemCount {
         ItemCount { item, count }
@@ -521,6 +528,7 @@ mod tests {
                 born: GadgetBornType::GADGET,
                 owner: OWNER,
                 reason: REASON,
+                item_limit: LIMIT,
                 room: 0,
             }
         }
@@ -556,6 +564,7 @@ mod tests {
             ai_config_id: 0,
             drop: None,
             drop_tag: None,
+            drop_limit: ItemLimitType::NONE,
             weapons: Vec::new(),
         };
         let in_scene = InScene {
@@ -605,6 +614,7 @@ mod tests {
                 item: count(MORA, 5),
                 source: SOURCE,
                 reason: REASON,
+                item_limit: LIMIT,
                 fake: false,
             }
         );
@@ -774,7 +784,7 @@ mod tests {
         assert_eq!(planned.kind, InteractKind::PickItem);
         assert_eq!(planned.effect, InteractEffect::PickUp);
         let items = vec![count(ORE, 1)];
-        let limit = crate::interact::ItemLimit::None;
+        let limit = crate::interact::ItemLimit::Trifle(LIMIT);
         assert_eq!(planned.reward, InteractReward::Items { items, limit });
     }
 

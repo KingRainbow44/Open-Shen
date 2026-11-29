@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     PushTipsChangeNotify, PushTipsData, PushTipsReadFinishReq, PushTipsReadFinishRsp, Retcode,
 };
 use open_shen_resources::reward;
-use open_shen_types::RewardId;
+use open_shen_types::{ItemLimitType, RewardId};
 
 use crate::api::is_announced;
 use crate::event::PushTipsChanged;
@@ -179,7 +179,10 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
     for reward_id in rewards {
         items.extend(reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?);
     }
-    let reason = ActionReason::new(ActionReasonType::PUSH_TIPS_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::PUSH_TIPS_REWARD,
+        ItemLimitType::PUSH_TIPS_REWARD,
+    );
     item::check_grant(world, player, &items, reason)?;
 
     finish(world, player, tips);

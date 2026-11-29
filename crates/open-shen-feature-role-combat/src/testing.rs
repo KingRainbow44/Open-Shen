@@ -11,8 +11,9 @@ use open_shen_proto::game::{
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow, ResourcePack,
-    RoleCombatActEntry, RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatScheduleRow,
-    RoleCombatTables, Table, TrialAvatarRow, WeaponRow, WeaponTables,
+    RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow, RoleCombatAvatarConfigRow,
+    RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{AvatarId, ClientSeq, DungeonId, ItemId, SceneId, TimeZone, Uid, UnixMillis};
 
@@ -30,6 +31,9 @@ pub(crate) const ACT_DUNGEON: DungeonId = DungeonId(149);
 pub(crate) const ACT_COIN: u32 = 150;
 /// The second act's dungeon; the act pays nothing.
 pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
+/// After `roll_first_act`, the dungeon of the level the first act always rolls.
+pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
+pub(crate) const ROLLED_LEVEL: u32 = 911;
 
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -79,6 +83,7 @@ fn role_combat_tables() -> RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
         acts: MultiTable::from_rows("acts", vec![act, second]),
+        act_rolls: Table::default(),
     }
 }
 
@@ -213,6 +218,31 @@ impl Harness {
         let mut avatars = avatar_tables();
         avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
         pack.set_avatar(avatars);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    /// Gives act 1 a second level, `ROLLED_LEVEL`, and a roll that always picks it.
+    pub fn roll_first_act(&mut self) {
+        let mut tables = role_combat_tables();
+        let mut acts: Vec<_> = tables.acts.iter().cloned().collect();
+        let rolled = RoleCombatActRow {
+            level_id: ROLLED_LEVEL,
+            dungeon_id: Some(ROLLED_ACT_DUNGEON),
+            ..acts[0].clone()
+        };
+        acts.push(rolled);
+        let level = |level_id, weight| RoleCombatRollLevel { level_id, weight };
+        let roll = RoleCombatActRollRow {
+            schedule_id: SCHEDULE,
+            difficulty_id: DIFFICULTY,
+            act_index: 1,
+            levels: vec![level(901, 0), level(ROLLED_LEVEL, 1)],
+        };
+        tables.acts = MultiTable::from_rows("acts", acts);
+        tables.act_rolls = Table::from_rows("rolls", vec![roll]).unwrap();
+
+        let mut pack = test_pack();
+        pack.set_role_combat(tables);
         self.world.resource_mut::<GameData>().0 = Arc::new(pack);
     }
 

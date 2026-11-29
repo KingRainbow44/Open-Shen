@@ -3,7 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop};
-use open_shen_types::{DropId, GadgetId, Guid, ItemCount, ItemId, ItemType, LifeState};
+use open_shen_types::{
+    DropId, GadgetId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, LifeState,
+};
 use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
@@ -244,7 +246,7 @@ fn check_op(
             let line = added_item(item_use, count).ok_or(Retcode::FAIL)?;
             let reason = ActionReason {
                 is_show_check_add_item_exceed_limit_notify: false,
-                ..ActionReasonType::NONE.into()
+                ..ActionReason::limited(ActionReasonType::NONE, use_limit(item_use.use_op))
             };
             match check_grant(world, player, &[line], reason) {
                 Err(Retcode::RESIN_EXCEED_LIMIT) => Err(Retcode::RESIN_GAIN_FAILED),
@@ -260,7 +262,8 @@ fn check_op(
                 classify(data, item).ok_or(Retcode::FAIL)?;
                 reachable.push(ItemCount { item, count: 1 });
             }
-            check_loose(world, player, &reachable, REASON.into())
+            let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+            check_loose(world, player, &reachable, reason)
         }
         ItemUseOp::ReliveAvatar => check_relive(targets),
         ItemUseOp::UnlockCookRecipe | ItemUseOp::UnlockForge | ItemUseOp::UnlockCombine => {
@@ -325,7 +328,8 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
         match item_use.use_op {
             ItemUseOp::AddItem => {
                 if let Some(line) = added_item(item_use, count) {
-                    grant(world, player, &[line], REASON.into());
+                    let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+                    grant(world, player, &[line], reason);
                 }
             }
             ItemUseOp::OpenRandomChest => open_chest(world, player, &data, item_use, count),
@@ -384,7 +388,8 @@ fn open_chest(
     let mut rng = world.resource_mut::<WorldRng>();
     match drop::roll(data, drop, count, level, &mut |bound| rng.below(bound)) {
         Ok(items) => {
-            grant(world, player, &items, REASON.into());
+            let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+            grant(world, player, &items, reason);
         }
         Err(error) => warn!("{error}; the used chest gives nothing"),
     }
@@ -398,6 +403,15 @@ fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
         item,
         count: each.saturating_mul(count),
     })
+}
+
+/// Official `internalUseItem`'s limit per op that grants; a chest's roll counts apart.
+fn use_limit(op: ItemUseOp) -> ItemLimitType {
+    match op {
+        ItemUseOp::AddItem => ItemLimitType::USE_ITEM,
+        ItemUseOp::OpenRandomChest => ItemLimitType::RANDOM_CHEST,
+        _ => ItemLimitType::NONE,
+    }
 }
 
 fn chest_drop(item_use: &ItemUse) -> Option<DropId> {
@@ -869,6 +883,16 @@ mod tests {
         try_use(&mut harness, LOOT_CHEST, 3).unwrap();
         assert_eq!(count(&harness.world, harness.player, ORE), 6);
         assert_eq!(count(&harness.world, harness.player, LOOT_CHEST), 0);
+    }
+
+    #[test]
+    fn an_added_item_counts_as_a_used_item_and_a_chest_roll_as_a_random_chest() {
+        assert_eq!(use_limit(ItemUseOp::AddItem), ItemLimitType::USE_ITEM);
+        assert_eq!(
+            use_limit(ItemUseOp::OpenRandomChest),
+            ItemLimitType::RANDOM_CHEST
+        );
+        assert_eq!(use_limit(ItemUseOp::AddCurHp), ItemLimitType::NONE);
     }
 
     #[test]

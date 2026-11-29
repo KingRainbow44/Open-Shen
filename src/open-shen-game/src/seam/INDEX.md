@@ -37,7 +37,10 @@ and info hooks, and the moderation callout.
   dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
   check after the entry); each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
-  feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`.
+  feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
+  world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
+  callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
@@ -110,7 +113,7 @@ and info hooks, and the moderation callout.
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
-  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `role_combat.rs`'s act settle; no settle shows). With player-quest, a finished sub
+  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows). With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
@@ -246,7 +249,12 @@ and info hooks, and the moderation callout.
   075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
-  and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`).
+  and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`); 075's `AwayOwnerCall`
+  executor (the copy apply to an owner outside its home, through the locator to the owner's
+  world here, else `owner_unreachable`, and the run-out reason by whether the owner is online
+  here) and `PlayerApplyCreateBlueprintResultReq` (075's `on_apply_result` in the own home, else
+  relayed into the owner's home with `on_apply_result_away` and its reply sent back, `FAIL` with
+  no home of the owner here).
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
   052's `check_update` with the owner's furniture, avatars, suites, bgms, open state and granted blocks,
@@ -258,12 +266,14 @@ and info hooks, and the moderation callout.
   then 075's `HomeBlueprintInfoNotify`), `HomePreviewBlueprintReq` (075's `blueprint::preview`
   with 052's edit mode, the current realm and its unlocked exterior blocks, and the scene the
   player stands in),
-  `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
+  `HomeCreateBlueprintReq` (075's `blueprint::on_create` with 052's current realm and room and
+  the owner card's nickname), `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and
   `OwnerFacts` applied first), the basic info alone on each later home scene entry (the 7.2
   client asks for the scene's arrangement on it) and both after a room change. `OwnerFacts`,
-  `owner_facts` and `apply_owner_facts`: unlocks, friend option and nickname, and for a home
+  `owner_facts` and `apply_owner_facts`: unlocks, friend option, nickname and the blueprint
+  friend option (075's `keep_home_option`), and for a home
   without a realm the owner's current realm (else the first) at its trust rank, from the default
   save. After a successful save or realm change, `LayoutSaved` queues behind 052's facts and
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
@@ -492,7 +502,8 @@ and info hooks, and the moderation callout.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
-  quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
+  and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon, on joining a
+  `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
   run's `act_team` fielded as mirrors of own avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
   `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's

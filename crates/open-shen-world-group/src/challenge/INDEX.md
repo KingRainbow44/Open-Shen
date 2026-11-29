@@ -27,7 +27,9 @@ finish and record notifies, the success, fail and pause events, father and child
   father's end (a still running child flagged `isSuccessWhenNotSettled` settles as a success, a
   best guess), view enters and exits (an effigy or amusement dungeon's `SceneDungeonType` keeps
   its challenges unless the last viewer leaves the scene), `finish_players_challenges` (official
-  `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
+  `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`,
+  `ChallengeSettleHook` (official `challenge_settle_callback_`: each viewer gets its own finish
+  notify once the hook fills one, else one notify goes to all).
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).

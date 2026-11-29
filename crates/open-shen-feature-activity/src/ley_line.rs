@@ -24,7 +24,9 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start: send_popular_avatars,
     on_login: send_popular_avatars,
+    on_daily_refresh: send_popular_avatars,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
@@ -166,8 +168,7 @@ pub fn start_ley_line(
     let now = world.resource::<WallClock>().now();
     let schedule = current_schedule(tables.schedules.iter(), zone, now).ok_or(not_open)?;
 
-    // The list this server sends is always empty, so any popular avatar is a stale one.
-    if !req.popular_avatar_list.is_empty() {
+    if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
     let level = level_for(schedule, &tables.levels, req.difficulty)
@@ -192,6 +193,19 @@ pub fn start_ley_line(
     })
 }
 
+/// The season's popular characters from the pack, empty without its row.
+fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<AvatarId> {
+    let row = tables.popular_avatars.get(schedule.schedule_id);
+    row.map(|row| row.avatar_ids.clone()).unwrap_or_default()
+}
+
+/// An empty list passes: the client may read it from the unsent resident info (083).
+pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
+    let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
+    let current: BTreeSet<AvatarId> = current.iter().copied().collect();
+    !sent.is_empty() && sent != current
+}
+
 /// Avatar id 0 is an empty slot and dropped.
 fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
     let team = |team: &LeyLineChallengeTeam| {
@@ -201,15 +215,21 @@ fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
     req.team_list.iter().map(team).collect()
 }
 
-/// The difficulty row's dungeon, else the season's first, as no boss is tied to a dungeon yet.
+/// The confirm names no boss, so the lowest boss with a recorded dungeon, else the tables' pick.
 pub(crate) fn dungeon_for(
     tables: &LeyLineTables,
     schedule: &LeyLineScheduleRow,
     difficulty: u32,
 ) -> Option<DungeonId> {
+    let mut fights = tables.fights.iter().filter(|fight| {
+        fight.schedule_id == schedule.schedule_id && fight.difficulty_id == difficulty
+    });
+    let recorded = fights.find_map(|fight| fight.dungeon_id);
+
     let named = tables.difficulties.get(difficulty);
     let named = named.and_then(|row| row.dungeon_id);
-    named.or_else(|| {
+
+    recorded.or(named).or_else(|| {
         let first = schedule.dungeon_list.first()?;
         tables.dungeons.get(*first).map(|row| row.dungeon_id)
     })
@@ -270,13 +290,19 @@ pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     send_to(world, player, notify);
 }
 
-/// Sent empty: official draws it from every player's clears, which this server does not pool.
+/// The current season's list from the pack; empty without one, as this server pools no clears.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
-    send_to(
-        world,
-        player,
-        LeyLineChallengePopularAvatarNotify::default(),
-    );
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let schedule = current_schedule(tables.schedules.iter(), zone, now);
+    let popular = schedule.map(|schedule| season_popular(tables, schedule));
+
+    let notify = LeyLineChallengePopularAvatarNotify {
+        popular_avatar_list: popular.into_iter().flatten().map(|id| id.0).collect(),
+        ..LeyLineChallengePopularAvatarNotify::default()
+    };
+    send_to(world, player, notify);
 }
 
 /// Empty: which of the detail's record fields the page reads is not recovered (083).
@@ -288,7 +314,7 @@ fn detail(_: &World, _: Entity, _: ActivityId) -> Option<Detail> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::LeyLineChallengeTeamSlot;
-    use open_shen_resources::LocalTime;
+    use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
 
     use super::*;
     use crate::testing::*;
@@ -715,8 +741,133 @@ mod tests {
         assert_eq!(profile(&harness), Some(expected));
     }
 
+    fn popular_row(schedule_id: u32, avatar_ids: &[u32]) -> LeyLinePopularAvatarRow {
+        LeyLinePopularAvatarRow {
+            schedule_id,
+            avatar_ids: avatar_ids.iter().copied().map(AvatarId).collect(),
+        }
+    }
+
+    fn with_popular(rows: Vec<LeyLinePopularAvatarRow>) -> Harness {
+        let mut tables = ley_line_tables();
+        tables.popular_avatars = Table::from_rows("ley line popular", rows).unwrap();
+        opened_with(tables)
+    }
+
     #[test]
-    fn the_login_sends_the_popular_list_empty() {
+    fn a_sent_popular_list_is_stale_unless_it_holds_the_same_characters() {
+        let current = [AvatarId(10_000_089), AvatarId(10_000_096)];
+
+        assert!(!popular_is_stale(&[10_000_096, 10_000_089], &current));
+        assert!(!popular_is_stale(&[], &[]));
+        assert!(!popular_is_stale(&[], &current));
+        assert!(popular_is_stale(&[10_000_089], &current));
+        assert!(popular_is_stale(&[10_000_089], &[]));
+    }
+
+    #[test]
+    fn a_confirm_carrying_the_season_popular_list_or_none_passes_and_another_is_stale() {
+        let harness = with_popular(vec![
+            popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]),
+            popular_row(LEY_LINE_SEASON - 1, &[10_000_002]),
+        ]);
+
+        let current = start(&harness, &confirm(1, &[], &[10_000_096, 10_000_089]));
+        let none = start(&harness, &confirm(1, &[], &[]));
+        let past = start(&harness, &confirm(1, &[], &[10_000_002])).unwrap_err();
+
+        assert_eq!(current.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
+        assert_eq!(none.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
+        assert_eq!(past, Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
+    }
+
+    #[test]
+    fn the_login_sends_the_current_season_popular_list() {
+        let mut harness = with_popular(vec![
+            popular_row(LEY_LINE_SEASON - 1, &[10_000_002]),
+            popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]),
+        ]);
+
+        harness.login();
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        let expected = LeyLineChallengePopularAvatarNotify {
+            popular_avatar_list: vec![10_000_089, 10_000_096],
+            ..LeyLineChallengePopularAvatarNotify::default()
+        };
+        assert_eq!(sent, [expected]);
+    }
+
+    fn season_popular_notify() -> LeyLineChallengePopularAvatarNotify {
+        LeyLineChallengePopularAvatarNotify {
+            popular_avatar_list: vec![10_000_089, 10_000_096],
+            ..LeyLineChallengePopularAvatarNotify::default()
+        }
+    }
+
+    #[test]
+    fn the_daily_refresh_sends_the_current_season_popular_list_again() {
+        let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
+        let mut harness = with_popular(vec![row]);
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        assert_eq!(sent, [season_popular_notify()]);
+    }
+
+    #[test]
+    fn an_activity_opening_mid_session_sends_the_season_popular_list() {
+        let mut tables = ley_line_tables();
+        let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
+        tables.popular_avatars = Table::from_rows("ley line popular", vec![row]).unwrap();
+        let mut harness = Harness::with_ley_line(tables);
+        harness.apply_next(vec![month(1, BANNER)]);
+        harness.sent();
+
+        harness.apply_next(vec![month(1, BANNER), month(2, LEY_LINE)]);
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        assert_eq!(sent, [season_popular_notify()]);
+    }
+
+    fn fight_row(
+        schedule_id: u32,
+        difficulty: u32,
+        boss: u32,
+        dungeon: Option<u32>,
+    ) -> LeyLineFightRow {
+        LeyLineFightRow {
+            schedule_id,
+            difficulty_id: difficulty,
+            level_config_id: boss,
+            dungeon_id: dungeon.map(DungeonId),
+            ..LeyLineFightRow::default()
+        }
+    }
+
+    #[test]
+    fn a_confirm_enters_the_lowest_boss_with_a_recorded_dungeon_over_the_tables() {
+        let mut tables = ley_line_tables();
+        let rows = vec![
+            fight_row(LEY_LINE_SEASON, 1, 87, Some(20_002)),
+            fight_row(LEY_LINE_SEASON, 1, 86, None),
+            fight_row(LEY_LINE_SEASON, 1, 88, Some(20_001)),
+            fight_row(LEY_LINE_SEASON, 6, 85, None),
+            fight_row(LEY_LINE_SEASON - 1, 6, 85, Some(20_001)),
+        ];
+        tables.fights = Table::from_rows("ley line fights", rows).unwrap();
+        let harness = opened_with(tables);
+
+        let recorded = start(&harness, &confirm(1, &[], &[])).unwrap();
+        let unrecorded = start(&harness, &confirm(6, &[], &[])).unwrap();
+
+        assert_eq!(recorded.dungeon_id, DungeonId(20_002));
+        assert_eq!(unrecorded.dungeon_id, LEY_LINE_DUNGEON);
+    }
+
+    #[test]
+    fn the_login_sends_the_popular_list_empty_without_a_row() {
         let mut harness = Harness::open(LEY_LINE);
 
         harness.login();

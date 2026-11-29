@@ -7,7 +7,7 @@ use open_shen_proto::game::{
     ActionReasonType, DestroyMaterialReq, DestroyMaterialRsp, DropItemReq, DropItemRsp, Retcode,
 };
 use open_shen_resources::{DestroyRule, ResourcePack};
-use open_shen_types::{Guid, ItemCount, ItemId};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType};
 
 use super::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
 use super::stacks::ItemStacks;
@@ -76,7 +76,7 @@ pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
 
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
-        ..ActionReason::new(REASON)
+        ..ActionReason::limited(REASON, ItemLimitType::DESTROY_RETURN_MATERIAL)
     };
     let mut returned = Vec::with_capacity(returns.len());
     for (item, count) in returns {

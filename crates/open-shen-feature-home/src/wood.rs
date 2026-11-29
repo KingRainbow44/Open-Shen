@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     ActionReasonType, GetHomeExchangeWoodInfoReq, GetHomeExchangeWoodInfoRsp, HomeExchangeWoodReq,
     HomeExchangeWoodRsp, Retcode, get_home_exchange_wood_info_rsp::HomeExchangeWoodInfo,
 };
-use open_shen_types::{ItemCount, ItemId, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, UnixMillis};
 
 use crate::{now_secs, part_mut};
 
@@ -114,9 +114,10 @@ pub fn exchange(
         item: wood,
         count: gained,
     }];
-    item::check_grant(world, player, &woods, ActionReason::new(reason))?;
+    let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
+    item::check_grant(world, player, &woods, limited)?;
     item::pay(world, paid);
-    item::grant(world, player, &woods, ActionReason::new(reason));
+    item::grant(world, player, &woods, limited);
     let kept = WoodRecord {
         exchanged,
         ..record

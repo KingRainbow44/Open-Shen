@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
-use open_shen_feature_home::blueprint::{self, PreviewHome};
+use open_shen_feature_home::blueprint::{self, CreateHome, FriendCopyOption, PreviewHome};
 use open_shen_feature_home::companion;
 use open_shen_feature_home::make::{self, MakeSlotsChanged};
 use open_shen_feature_home::snapshot::{self, LayoutChange};
@@ -17,13 +17,13 @@ use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, FurnitureMakeHelpReq, HomeChangeModuleReq, HomeChangeModuleRsp,
-    HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp, HomeFishFarmingInfo, HomeLimitedShop,
-    HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
-    HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq,
-    HomeSceneInitFinishReq, HomeSceneInitFinishRsp, HomeScenePointFishFarmingInfo,
-    HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, HomeUpdateFishFarmingInfoReq,
-    HomeUpdateFishFarmingInfoRsp, HomeUpdateScenePointFishFarmingInfoReq,
-    HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
+    HomeCreateBlueprintReq, HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp,
+    HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
+    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
+    HomePreviewBlueprintReq, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
+    HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
+    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
+    HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{AvatarId, ItemCount, ItemId, QuestId, SceneId, Uid};
@@ -67,6 +67,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
+    r.on_notify(on_create_blueprint);
     r.on_notify(on_preview_blueprint);
     r.on_notify(on_make_help);
     r.on_player(PlayerPhase::Leaving, owner_leaving_home);
@@ -313,6 +314,7 @@ pub(crate) struct OwnerFacts {
     pub unlocks: HomeUnlocks,
     pub nickname: String,
     pub enter_option: u32,
+    pub blueprint_option: FriendCopyOption,
 }
 
 pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
@@ -335,6 +337,7 @@ pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
         },
         nickname: basic::summary(world, player).nickname,
         enter_option: unlock.friend_option.0 as u32,
+        blueprint_option: blueprint::blueprints(world, player).friend_copy,
     }
 }
 
@@ -349,6 +352,7 @@ pub(crate) fn apply_owner_facts(world: &mut World, facts: &OwnerFacts) {
         card.enter_option = facts.enter_option;
         card.nickname = facts.nickname.clone();
     }
+    blueprint::keep_home_option(world, facts.blueprint_option);
     if current_module(world).is_some() {
         return;
     }
@@ -625,6 +629,23 @@ fn on_scene_init_finish(
     notify_after_init(world, ctx.uid);
     blueprint::notify_info(world, ctx.player);
     HomeSceneInitFinishRsp::default()
+}
+
+fn on_create_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBlueprintReq) {
+    let home = create_home(world);
+    blueprint::on_create(world, ctx, req, &home);
+}
+
+/// Official reads a create's realm off the home, so the owner may be elsewhere.
+fn create_home(world: &World) -> CreateHome {
+    let module = current_module(world);
+    let card = home_root(world).and_then(|root| world.get::<HomeOwnerCard>(root));
+
+    CreateHome {
+        module: module.map(|module| HomeModuleId(module.module_id)),
+        room: module.map_or(SceneId(0), |module| module.room_scene),
+        owner_nickname: card.map(|card| card.nickname.clone()).unwrap_or_default(),
+    }
 }
 
 fn on_preview_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomePreviewBlueprintReq) {

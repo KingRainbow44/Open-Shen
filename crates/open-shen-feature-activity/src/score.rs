@@ -170,7 +170,7 @@ fn grant(
 }
 
 /// Official `getRewardItemLimitTypeByActivityId`.
-fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
+pub(crate) fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity.0);
     row.map_or(ItemLimitType::NONE, |row| {

@@ -14,7 +14,7 @@ use open_shen_types::{AvatarId, Retcode};
 use tracing::debug;
 
 use crate::cast::{CastSource, validate_cast};
-use crate::fight::{check_fight_team, cur_level, level_list};
+use crate::fight::{check_fight_team, cur_level, level_list, roll_levels};
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -209,7 +209,9 @@ fn start_run(
     let cast = validate_cast(&req.pick_list, config, &owned, &trial_avatar)?;
 
     let schedule = ScheduleId(row.schedule_id);
-    let run = Run::start(schedule, DifficultyId(req.difficulty_id), cast);
+    let mut run = Run::start(schedule, DifficultyId(req.difficulty_id), cast);
+    let mut rng = world.resource_mut::<WorldRng>();
+    run.levels = roll_levels(&tables.acts, &tables.act_rolls, &run, &mut rng);
     world
         .entity_mut(player)
         .insert(RoleCombat { run: Some(run) });
@@ -293,7 +295,7 @@ mod tests {
 
     use super::*;
     use crate::cast::CastSource;
-    use crate::fight::act_team;
+    use crate::fight::{act_dungeon, act_team};
     use crate::run::{Run, RunState};
     use crate::testing::*;
     use crate::{DifficultyId, ScheduleId, TrialAvatarId};
@@ -377,6 +379,26 @@ mod tests {
         );
         let coin = prop(&harness.world, harness.player, PlayerProp::RoleCombatCoin);
         assert_eq!(coin, 0);
+    }
+
+    #[test]
+    fn a_cast_pick_rolls_each_act_s_level_and_the_run_enters_and_lists_it() {
+        let mut harness = Harness::new();
+        harness.roll_first_act();
+
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+
+        assert_eq!(run(&harness).unwrap().levels, [ROLLED_LEVEL, 0]);
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        let data = sent[0].data.clone().unwrap();
+        let listed: Vec<_> = data.level_list.iter().map(|level| level.level_id).collect();
+        assert_eq!(listed, [ROLLED_LEVEL, 902]);
+        assert_eq!(
+            data.cur_level.map(|level| level.level_id),
+            Some(ROLLED_LEVEL)
+        );
+        let entered = act_dungeon(&harness.world, harness.player);
+        assert_eq!(entered, Ok(ROLLED_ACT_DUNGEON));
     }
 
     #[test]

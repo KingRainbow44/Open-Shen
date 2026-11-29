@@ -472,8 +472,10 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishSpecifedTypeBlossomClimateMeter),
     leaf(T::FinishBlossomGroupVariableGt),
+    leaf(T::EffigyChallengeScore),
     leaf(T::FinishRoutine),
     leaf(T::ActivityChannellerSlabFinishAllCamp),
+    leaf(T::ActivityChannellerSlabLoopDungeonTotalScore),
     server(
         T::WeeklyBossKill,
         On::WeeklyBossKilled,
@@ -929,6 +931,17 @@ mod tests {
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
         assert!(handler(T::ActivityChannellerSlabFinishAllOneoffDungeon).is_none());
+    }
+
+    #[test]
+    fn the_effigy_and_slab_loop_score_kinds_are_leaves_their_settles_report() {
+        for kind in [
+            T::EffigyChallengeScore,
+            T::ActivityChannellerSlabLoopDungeonTotalScore,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]

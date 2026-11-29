@@ -455,7 +455,11 @@ repository's scripting language and Starlight-Protocol's own tooling is bun. Ste
 6. Mark `option (open_shen.command) = N;` on every base message whose marker-stripped name
    carries a cmd id in any ported version, numbering them `1..=n` in name order. Mark
    `QueryCurrRegionHttpRsp` standalone and add the `force_udpate` alternative.
-7. Mark entity id fields by the patterns and hand list in "Entity id marks".
+7. Mark entity id fields by the patterns and hand list in "Entity id marks". Each hand list
+   entry must name one field. Two entries name types 009 moved into `define_base.proto`
+   (`SceneEntityAiInfo.ai_threat_map`, `SceneMonsterInfo.attack_target_id`); that file carries
+   their marks by hand, so the port only checks that each names one field in the shared
+   `define.proto` it reads.
 8. Apply the fix table; each entry must match exactly once or the script fails. The protox probe of
    2026-11-16 found these, all of which protobuf-net accepted:
    - `base/proto/cmd_widget.proto`: drop the duplicate enum `WIDGET_EXTRA_CD_TYPE`; its values
@@ -1169,3 +1173,7 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
   `ClientPauseNotify`, and the contested `detail` and `player_info_list`, which another key now
   holds or loses). 3364 stays out of `BartenderGetFormulaRsp`, as ff2972f left it. Generator
   `--check` clean.
+- [11-28-2026] (23:24:56) The port runs again against Starlight-Protocol `163eb6f`. Its two hand
+  list entries on shared `define.proto` types, which 009 moved to `define_base.proto` and marks by
+  hand there, are now checked against the shared files and left unmarked, so the port output is
+  unchanged. Bun test `markBaseEntityIds` seen failing first.

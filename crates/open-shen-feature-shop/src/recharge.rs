@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     ShopMcoinProduct, TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
 use open_shen_resources::{CardProductType, ProductCardRow, ProductPlayType, ResourcePack};
-use open_shen_types::{ItemCount, Retcode, UnixMillis};
+use open_shen_types::{ItemCount, ItemLimitType, Retcode, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::battle_pass;
@@ -412,7 +412,10 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
-    let reason = ActionReason::new(ActionReasonType::RECHARGE_CARD_DAILY);
+    let reason = ActionReason::limited(
+        ActionReasonType::RECHARGE_CARD_DAILY,
+        ItemLimitType::MONTH_CARD,
+    );
 
     let mut rewarded = false;
     for (&config_id, card) in &mut state.cards {

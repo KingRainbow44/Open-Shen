@@ -59,11 +59,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/ability/predicate.rs`: `ConfigPredicate` with `PredicateKind` and `PredicateParams`
   (the 16 Stage 1 `By*` predicates, the four hit ones and 7.2's heal tag check, nested ones parsed), `ActionTarget`, `RelationalOperator`,
   `RelationType` and `HasShieldType`.
-- `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
-  the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
-  action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
-  order for types and fields 3.4 lacks, and `AttackReviveEnergyMixin`'s `fireEffectActions` map
-  as one list in key order (the 7.2 client numbers it, 3.4's server did not).
+- `binout/ability/site.rs`: `Sites` by local id, 3.4 member order (`OBFUSCATED_MEMBERS` renames),
+  then 7.2 keys; `AttackReviveEnergyMixin`'s `fireEffectActions` map is one list in key order.
 - `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
   name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
@@ -297,8 +294,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   rows (074), the optional arena schedule and value rows (`GcgArenaScheduleRow` with its wall
   clock times, `GcgArenaValueRow` with the run limits through their scrambled 7.2 keys, a row
   without them failing the load), the optional PvE activity challenge rows
-  (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids and the
-  scrambled affix lists), padding
+  (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids with their
+  base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
+  `ActivityGCGPVEAffixExcelConfigData`), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
@@ -353,7 +351,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
   dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
-  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3).
+  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3), and the three
+  `Server/LeyLine*` overlays of `server/ley_line.rs`.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
@@ -372,7 +371,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
-  `itemID`).
+  `itemID`); `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
+  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
@@ -455,8 +455,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `index_of_dungeon` (official `dungeon_to_trial_map`); both files optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
-  tribe and page) and `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
-  obfuscated key).
+  tribe and page), `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
+  obfuscated key) and `CityTotalRewardRow` (`ReputationCityTotalReward`, `finish_num` read from
+  the obfuscated key).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
@@ -589,6 +590,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isForbidOutput`) and `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`)
   overlays, read into `ItemTables::item_limits`; a key capped twice under one type, or a type
   given two refresh rows, fails the load.
+- `server/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
+  `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
+  season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a
+  season's popular characters; `LeyLineReliquaryDropRow` (with `LeyLineDropItem`) of
+  `Server/LeyLineReliquaryDrop.json`, an artifact claim's items per domain and resin cost type.
 - `server/material_delete.rs`: `MaterialDeleteRow`, `ExpireRule` and `RoundType`, the optional
   `Server/MaterialDelete.json` overlay of expiring materials (official 3.4
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
@@ -613,7 +619,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/role_combat_act.rs`: `RoleCombatActRow` (with `RoleCombatActWave`, `RoleCombatActMonster`
   and `RoleCombatActEntry`), a row of the optional `Server/RoleCombatAct.json`: one Imaginarium
   Theater act of a season and difficulty, its scene, optional dungeon, and optional monster waves
-  and coin.
+  and coin. `RoleCombatActRollRow` (with `RoleCombatRollLevel`), a row of the optional
+  `Server/RoleCombatActRoll.json`: the levels one act rolls from, weighted.
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official

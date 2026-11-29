@@ -9,7 +9,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     ConstValues, LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table, reward,
 };
-use open_shen_types::{ItemCount, ItemId, MainQuestId, RewardId, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, MainQuestId, RewardId, UnixMillis};
 use tracing::warn;
 
 use super::cond::{self, CondKey, CondKind};
@@ -400,7 +400,10 @@ pub fn take_level_reward(
         return Err(Retcode::FAIL);
     }
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
-    let reason = ActionReason::new(ActionReasonType::PLAYER_UPGRADE_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::PLAYER_UPGRADE_REWARD,
+        ItemLimitType::PLAYER_LEVEL_UPGRADE,
+    );
     check_grant(world, player, &items, reason)?;
 
     let mut entity = world.entity_mut(player);

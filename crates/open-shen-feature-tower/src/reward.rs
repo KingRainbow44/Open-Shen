@@ -9,14 +9,23 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::formula::reward;
 use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerScheduleRow, TowerTables};
-use open_shen_types::{ItemCount, ItemId, Retcode, RewardId};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, RewardId};
 use tracing::warn;
 
 use crate::record::TowerRecords;
-use crate::{TowerFloorId, handlers};
+use crate::{TowerFloorId, handlers, schedule};
 
 /// The stars each floor chest needs; a chest's official index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
+
+/// Official `isIdEntranceFloor` picks it for both a first pass and a floor's star chests.
+pub(crate) fn item_limit(tables: &TowerTables, floor: TowerFloorId) -> ItemLimitType {
+    if schedule::entrance(tables).contains(&floor) {
+        ItemLimitType::TOWER_REWARD
+    } else {
+        ItemLimitType::TOWER_MONTHLY
+    }
+}
 
 /// The `tier`-star chest (3, 6 or 9) of a floor in a schedule.
 pub fn star_reward(
@@ -122,7 +131,8 @@ pub fn claim_star_rewards(
         .into_iter()
         .map(|(item, count)| ItemCount { item, count })
         .collect();
-    let reason = ActionReason::new(ActionReasonType::TOWER_FLOOR_STAR_REWARD);
+    let limit = item_limit(tables, floor_id);
+    let reason = ActionReason::limited(ActionReasonType::TOWER_FLOOR_STAR_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
     let mut entity = world.entity_mut(player);
@@ -185,6 +195,17 @@ mod tests {
     fn progress(harness: &Harness, floor_id: u32) -> u32 {
         let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
         records.floors[&TowerFloorId(floor_id)].star_reward_progress
+    }
+
+    #[test]
+    fn an_entrance_floor_pays_under_tower_reward_and_a_schedule_floor_under_tower_monthly() {
+        let tables = tower_tables();
+
+        let entrance = item_limit(&tables, TowerFloorId(FLOOR_2));
+        let monthly = item_limit(&tables, TowerFloorId(FLOOR_3));
+
+        assert_eq!(entrance, ItemLimitType::TOWER_REWARD);
+        assert_eq!(monthly, ItemLimitType::TOWER_MONTHLY);
     }
 
     #[test]

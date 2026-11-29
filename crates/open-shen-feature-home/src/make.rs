@@ -15,7 +15,7 @@ use open_shen_proto::game::{
     FurnitureMakeSlotUnlockRsp, FurnitureMakeStartReq, FurnitureMakeStartRsp, ItemParam, Retcode,
     TakeFurnitureMakeAllReq, TakeFurnitureMakeAllRsp, TakeFurnitureMakeReq, TakeFurnitureMakeRsp,
 };
-use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, Uid};
 use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
@@ -267,14 +267,24 @@ pub fn take(
         item: row.furniture_item_id,
         count: row.count,
     }];
-    let take_reason = ActionReason::new(ActionReasonType::FURNITURE_MAKE_TAKE);
+    let take_reason = ActionReason::limited(
+        ActionReasonType::FURNITURE_MAKE_TAKE,
+        ItemLimitType::FURNITURE_MAKE,
+    );
     item::check_grant(world, player, &output, take_reason)?;
     let returned = return_share::furniture_return(world, player, slot.avatar_id, row);
-    let return_reason = ActionReason::new(ActionReasonType::FURNITURE_MAKE_RETURN);
+    let return_reason = ActionReason::limited(
+        ActionReasonType::FURNITURE_MAKE_RETURN,
+        ItemLimitType::HOME_FURNITURE_MAKE_RETURN,
+    );
     if !returned.is_empty() {
         item::check_grant(world, player, &returned, return_reason)?;
         let both = [&output[..], &returned[..]].concat();
-        item::check_grant(world, player, &both, take_reason)?;
+        let both_reason = ActionReason::limited(
+            ActionReasonType::FURNITURE_MAKE_TAKE,
+            ItemLimitType::UNLIMITED,
+        );
+        item::check_grant(world, player, &both, both_reason)?;
     }
 
     if let Some(paid) = fast_cost {
@@ -365,7 +375,10 @@ pub fn cancel_make(
     let Some(row) = data.home().furniture_makes.get(make_id) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
-    let reason = ActionReason::new(ActionReasonType::FURNITURE_MAKE_CANCEL);
+    let reason = ActionReason::limited(
+        ActionReasonType::FURNITURE_MAKE_CANCEL,
+        ItemLimitType::FURNITURE_MAKE_CANCEL,
+    );
     item::check_grant(world, player, &row.material_items, reason)?;
     making_mut(world, player).slots.remove(index as usize);
     item::grant(world, player, &row.material_items, reason);

@@ -701,6 +701,30 @@ mod tests {
     }
 
     #[test]
+    fn a_global_mail_reaches_an_open_mailbox_as_a_change_then_the_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1)]);
+        harness.run(|world, _| reply::on_global_mail(world));
+        harness.pushed();
+
+        let generation = harness.generation();
+        let mails = cached(vec![mail(1), unread_with_items(2)]);
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Ok(mails));
+        });
+
+        assert_eq!(
+            kinds(&sent),
+            [MailChangeNotify::KIND, ClientNewMailNotify::KIND]
+        );
+        let Packet::MailChangeNotify(change) = &sent[0].packet else {
+            panic!("{sent:?}");
+        };
+        let ids: Vec<u32> = change.mail_list.iter().map(|mail| mail.mail_id).collect();
+        assert_eq!(ids, [2]);
+    }
+
+    #[test]
     fn an_older_fetch_answering_last_is_dropped() {
         let mut harness = Harness::new();
         let older = harness.pushed().fetches.remove(0).generation;

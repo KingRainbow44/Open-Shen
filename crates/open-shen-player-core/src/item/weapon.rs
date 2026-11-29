@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     Retcode, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
 };
 use open_shen_resources::{ConstValues, ItemUseOp, MaterialRow, ResourcePack, WeaponPromoteRow};
-use open_shen_types::{Guid, ItemCount, ItemId};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType};
 
 use super::equipment::summary;
 use super::notify::queue_change;
@@ -175,6 +175,10 @@ const OPEN_STATE_WEAPON_UPGRADE: OpenStateId = OpenStateId(10);
 const LEVELUP_COST: &str = "CONST_VALUE_WEAPON_LEVELUP_COST";
 const FOOD_DISCOUNT: &str = "CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM";
 const RETURN_ORES: &str = "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID";
+const RETURN_REASON: ActionReason = ActionReason::limited(
+    ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL,
+    ItemLimitType::UPGRADE_WEAPON_RETURN_MATERIAL,
+);
 
 /// The `unlockMaxLevel` of the weapon's current promote row.
 fn max_level(pack: &ResourcePack, weapon: &Weapon) -> Option<u32> {
@@ -309,7 +313,7 @@ fn check_returns(
 ) -> Result<bool, Retcode> {
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
-        ..ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL.into()
+        ..RETURN_REASON
     };
     match check_grant(world, player, returns, reason) {
         Ok(()) => Ok(true),
@@ -408,9 +412,8 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     changed(world, player, entity, after);
 
     let returns = clip_to_stack_room(world, player, &returns);
-    let reason = ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL;
     if !returns.is_empty() {
-        grant(world, player, &returns, reason.into());
+        grant(world, player, &returns, RETURN_REASON);
     }
     if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
         let kind = PlayerEventKind::WeaponUpgraded {

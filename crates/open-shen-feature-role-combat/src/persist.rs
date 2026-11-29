@@ -69,6 +69,7 @@ fn run_to_bin(run: &Run) -> RunBin {
         cast: cast.collect(),
         act: run.act,
         team: run.team.iter().map(|avatar| avatar.0).collect(),
+        levels: run.levels.clone(),
         ..RunBin::default()
     }
 }
@@ -88,6 +89,7 @@ fn run_from_bin(bin: RunBin) -> Run {
         cast: cast.collect(),
         act: bin.act.max(FIRST_SAVED_ACT),
         team: bin.team.into_iter().map(AvatarId).collect(),
+        levels: bin.levels,
         fight: Fight::Idle,
     }
 }
@@ -109,6 +111,7 @@ mod tests {
             coin: 40,
             act: 2,
             team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
+            levels: vec![911, 0, 903],
             fight: Fight::Idle,
         };
 
@@ -137,12 +140,15 @@ mod tests {
     }
 
     #[test]
-    fn a_save_from_before_acts_moved_on_is_on_act_one() {
+    fn a_save_from_before_acts_moved_on_or_rolls_is_on_act_one_with_nothing_rolled() {
         let old = RunBin {
             schedule_id: 31,
             ..RunBin::default()
         };
 
-        assert_eq!(run_from_bin(old).act, 1);
+        let run = run_from_bin(old);
+
+        assert_eq!(run.act, 1);
+        assert!(run.levels.is_empty());
     }
 }

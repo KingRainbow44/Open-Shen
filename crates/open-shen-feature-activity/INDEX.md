@@ -23,7 +23,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
-  amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`
+  amusement's `CharAmusementDetailBin` (best finish time by stage), the effigy's
+  `EffigyDetailBin` (best score by challenge day), the chess's `ChessDetailBin`
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
@@ -52,13 +53,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   through 058's `RegisterDynamicGroup`, a stage open from its chapter's `openDay` (079), again at
   each login and daily refresh, all unregistered at settle. The camp rotation on 048's
   `GeneralRewardTaken` of the activity's `levelRewardGadgetID`: the taken camp unregistered when
-  out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`,
-  the activity's conds rechecked, and the `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watchers set
+  out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`
+  (with each loop dungeon's best), the activity's conds rechecked, and the `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watchers set
   to whether every camp is done.
   The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
   reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
-  stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on
-  each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
+  stage and each loop dungeon a difficulty row names, with its best score; the play end time;
+  resent on each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
   start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
   begin. Buffs and tokens are not built.
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
@@ -101,7 +102,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   level with no trial avatars is refused), and the
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
   camp reward; `check_enter_activity_dungeon` (official `checkEnterActivityDungeon` for 050's
-  candidate team).
+  candidate team); `ChallengeEnd`, `DungeonEnd`, `challenge_settle_detail` and
+  `dungeon_settle_detail`, which route an effigy or slab loop context to its settle.
+- `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
+  score, the finish challenge's settle keeping each challenge day's best and setting
+  `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
 - `src/effigy_v2.rs`: `room_finished`, official
   `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
@@ -192,11 +197,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
   galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
-  `current_schedule`, `level_for`, `validate_teams`, `dungeon_for` and `start_ley_line` (20391's
-  checks, then the difficulty's dungeon, else the season's first, at the level's revise level,
-  `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best clear, then 26544) and
-  `fight_lost` (26544 unsuccessful); an empty detail at 90 and an empty popular list (8055) at
-  login.
+  `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
+  `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
+  `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
+  level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
+  clear, then 26544) and `fight_lost` (26544 unsuccessful); an empty detail at 90 and the
+  season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at
+  the daily refresh.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
@@ -264,6 +271,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards` (paid under the activity
   type's reward item limit type, official `getRewardItemLimitType`).
+- `src/slab_loop.rs`: The slab loop dungeon settle (official `ChannellerSlabActivity`): the loop
+  score, the finish challenge's settle keeping each loop dungeon's best and setting
+  `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,
