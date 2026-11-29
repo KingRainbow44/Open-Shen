@@ -7,6 +7,7 @@ use open_shen_types::{AvatarId, DungeonId, Retcode};
 use crate::cast::CastSource;
 use crate::handlers::{current_row, lent_avatar};
 use crate::run::{Fight, RoleCombat, Run, RunState};
+use crate::target::act_targets;
 use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 
 /// The act team page's slot count.
@@ -84,9 +85,19 @@ pub fn begin_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     with_fight(world, player, |run| run.fight = Fight::Entering(dungeon));
 }
 
-/// For the game's seam on joining a Theater act's scene, a die retry's rejoin included.
+/// For the game's seam on joining a Theater act's scene; each arrival, a rejoin too, recounts.
 pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
-    with_fight(world, player, |run| run.arrive(dungeon));
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.role_combat();
+
+    with_fight(world, player, |run| {
+        run.arrive(dungeon);
+        if run.fight == Fight::UnderWay {
+            run.targets = act_row(&tables.acts, run, run.act)
+                .map(|act| act_targets(tables, act))
+                .unwrap_or_default();
+        }
+    });
 }
 
 /// For the game's seam on leaving a scene: a fight a loss kept for its retry ends.

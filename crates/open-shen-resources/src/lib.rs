@@ -275,7 +275,10 @@ pub use excel::random_quest::{
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
-pub use excel::role_combat::{RoleCombatAvatarConfigRow, RoleCombatScheduleRow};
+pub use excel::role_combat::{
+    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
+    RoleCombatScheduleRow,
+};
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
 };

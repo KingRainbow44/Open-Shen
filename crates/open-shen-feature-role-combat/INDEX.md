@@ -23,7 +23,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   (the kept team as cast slots, none when one has no slot), `roll_levels` (each act's level by
   weight from `Server/RoleCombatActRoll.json`), `act_row` (the rolled level's row, else the
   first; the run's season, else season 0) and `act_coin` (the row's entries), `level_list` and
-  `cur_level` (the run's acts and current act for 312).
+  `cur_level` (the run's acts and current act for 312); `arrive_in_act` also resets the act's
+  reaction targets.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
   (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq`
@@ -37,12 +38,17 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Fight` (the unsaved act
-  fight: entering, under way), `Run` (with its current act, act team and rolled `levels`),
+  fight: entering, under way), `Run` (with its current act, act team, rolled `levels` and the
+  unsaved reaction `targets`),
   `Run::start`, `Run::rolled_level`,
   `Run::change_coin`, `Run::end_act` (a loss keeps the fight for a retry), `Run::move_on` (past
   the last act row the run is finished), the `RoleCombat` player component.
 - `src/schedule.rs`: `current_schedule`, the season whose window holds now.
 - `src/settle.rs`: `ActOutcome` and `on_act_settled`, a won act's coin paid once and the run
   moved to the next act (a refused coin keeps it), and the `RoleCombatSettleInfo` the seam puts
-  in `DungeonSettleNotify`.
+  in `DungeonSettleNotify`, with the act's reaction targets at 5.
+- `src/target.rs`: `ReactionKind` (the target codes 1 to 11), `reaction_target` over a
+  `TRIGGER_ELEMENT_REACTION` row's params, `act_targets` (the act level's reaction targets),
+  `count_reaction` for the game's seam, and `settled_targets` (677's target list with each
+  target's entry coin).
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.

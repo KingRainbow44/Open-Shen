@@ -1041,12 +1041,13 @@ achievements) under the feature each proves:
   - [x] M5: `UNLOCK_AREA`, `OPEN_WORLD_CHEST`, the weapon and artifact level kinds with their
     upgrade counters, `SPECIFIED_WEAPON_AWAKEN` and the three challenge kinds;
     `WORLD_GATHER` and the `ANY_*_UPGRADE*` kinds stay out (Progress, 11-22).
-- [ ] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
+- [x] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
   `RoleCombatExtraLevelTargetExcelConfigData` targets; out of this crate's scope.
-  Blocked on client recovery (Progress, 11-26; QST-240): 082 now runs the Theater's acts, but who
-  counts such a target and what its params mean is still not recovered. 082 round 5 recovered
-  the params (a set of reaction kinds and a count) and found no native client reader, so the
-  count is the server's; which message reports the progress is still open (082 open question 27).
+  Built in feature-role-combat (Progress, 11-29; QST-240): the 7.2 client reports each reaction
+  through `AbilityMetaTriggerElementReaction`, already decoded into 043's
+  `ElementReactionTriggered`, and 082's act counts its reaction targets from it and reports them
+  in 677 (082 "Round 7: reaction targets"). Whether the 7.2 Moon and Star reactions count is 082
+  open question 33.
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
@@ -2769,3 +2770,9 @@ achievements) under the feature each proves:
   the summed daily bests) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the
   activity, p1 its schedule, set to the summed loop dungeon bests), both leaves. The slab's
   waits on the pack seed of `finishChallengeId` (062) to move on the 7.2 pack. 49 remain.
+- [11-29-2026] `ELEMENT_REACTION` (QST-240) on `feat/feature-role-combat-reaction-targets`: no
+  watcher entry, as all 29 rows are Theater act targets. Static recovery on the 7.2 client: the
+  ability meta `AbilityMetaTriggerElementReaction` is sent for every reaction the client
+  resolves (one sender, 0x14D63DA10, behind the generic reaction path 0x14D6461A0, no Theater
+  gate), with its `ElementReactionType` at 11; 043 decodes it into `ElementReactionTriggered`.
+  082 counts an act's reaction targets from it and reports them in 677's target list.

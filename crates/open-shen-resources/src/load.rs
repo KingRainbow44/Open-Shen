@@ -485,6 +485,11 @@ impl ResourcePack {
             .expect("activity tables requested at startup")
     }
 
+    /// `None` only in a test pack built without them; startup always requests them.
+    pub fn try_activity(&self) -> Option<&ActivityTables> {
+        self.activity.as_ref()
+    }
+
     pub fn home(&self) -> &HomeTables {
         self.home
             .as_ref()
