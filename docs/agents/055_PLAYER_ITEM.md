@@ -571,12 +571,15 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   official counts every key, which nothing reads).
 - `grant_or_mail` mails the whole batch on any `check_grant` refusal, 649 included, as official
   `grantRewardsOrSendMail`; `SendOverflowMail` carries the reason's `item_limit`, as official
-  `addMailById` stores it on the mail (`MailBody.item_limit_type`). Its claim is checked and
-  counted under that type, as official `takeMailAttachment`: 065's `check_claim` checks each
-  type's items strictly under it, then the whole claim under `UNLIMITED`, and multi's claim
-  carries the type on its `GrantItems` op, whose executor checks the bag alone and grants under
-  the type, cutting a line past its cap (065, 036). No caller passes a limit type to
-  `grant_or_mail` yet.
+  `addMailById` stores it on the mail (`MailBody.item_limit_type`), a mail the cap itself
+  refused included: official stamps it too, so such a mail is refused under the same cap until
+  the type refreshes (never, for a persistent type, so it waits out its expiry). Its claim is
+  checked and counted under that type, as official `takeMailAttachment`: 065's `check_claim`
+  checks each type's items, summed by item id, strictly under it, then the whole claim under
+  `UNLIMITED`, and multi's claim carries the type on its `GrantItems` op, whose executor checks
+  the bag alone, then counts the items under the type with `count_output` (every capped line
+  counted, none forbidden) and grants them whole, so nothing that passed the claim's check is
+  lost (065, 036). No caller passes a limit type to `grant_or_mail` yet.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
   time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
@@ -2012,6 +2015,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   save in `ItemCompBin.item_limits`; the caps are official 3.4 rows in the pack.
 - [11-28-2026] ACC-101 follow-ups (`feat/feature-mail-item-limit-types`): mail claims check and
   count the mail's item limit type (065's `check_claim`, multi's per-type `GrantItems`, the
-  game's executor cutting a line past its cap), and activity score rewards pass their activity
-  type's reward limit type (062), both as official 3.4. In-game checks under FEA-72 and FEA-234,
-  not run.
+  game's executor counting and granting it whole through the new `count_output`, seen failing
+  on a `todo!()` stub first), and activity score rewards pass their activity type's reward limit
+  type (062), both as official 3.4. In-game checks under FEA-72 and FEA-234, not run.

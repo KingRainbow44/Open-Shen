@@ -769,9 +769,10 @@ Mail slice shapes and picks (agent, from slice B):
   014's `offline_op_trimmed_request` (0010) until the player purge, so a claim resent by the
   retry task or after a restart answers `DUPLICATE` with the original seq. No multi-only fix is
   sound: multi cannot tell its own trimmed op from another op the game trimmed after it.
-- A claim that confirmed some of its mails while another of its appends was refused or left
-  unsettled answers `{ claimed, seq, op }` for what it confirmed; it fails only when it
-  confirmed nothing.
+- A claim any of whose appends was refused or left unsettled fails, even when another append
+  confirmed its mails, as official answers a claim one of whose checks fails (065). The game's
+  lost-claim path then refetches the mailbox and lists the offline ops, so a confirmed grant
+  still applies (agent; until 11-28 it answered `{ claimed, seq, op }` for what it confirmed).
 - A grant the retry task settles is pushed as `OfflineOpNotify { uid, seq }` on
   `game::PUSH_OFFLINE_OP` (015 step 2), next to the `NewMailNotify`.
 - A global send whose save reply was lost (a broker failure) still drops the cached list and
@@ -1597,7 +1598,8 @@ and the offline op subjects (time paused):
 - `a_publish_keeps_the_layouts_block`, `an_update_by_its_owner_sets_the_copy_flag`,
   `an_update_of_an_unknown_or_unowned_code_is_refused`
 - `a_mailbox_loaded_with_a_claiming_mail_joins_the_retry_set`
-- `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed`
+- `a_claim_over_two_item_limit_types_appends_one_grant_per_type`
+- `a_claim_that_settles_part_of_its_mails_answers_the_failure`
 - `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
 - `a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart`
 - `a_global_mail_whose_save_reply_is_lost_is_still_announced`
@@ -2063,5 +2065,11 @@ MP-56 (two partitions).
   stored on `Mail` and `NewMail` and round-tripped through `MailBin`; `Mailbox::claim` makes one
   claim per item limit type (`a_claim_takes_one_request_per_item_limit_type`), and `grant_op`
   sets `GrantItems.item_limit_type` (`a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with`),
-  as official `takeMailAttachment` grants each mail under its type (065). Tests seen failing on a
-  `todo!()` stub first. No in-game check of its own (065's FEA-72).
+  as official `takeMailAttachment` grants each mail under its type (065). Said seen failing on a
+  `todo!()` stub first, but the branch's commits hold no stub, so the history shows only the
+  finished tests. No in-game check of its own (065's FEA-72).
+- [11-28-2026] (20:48:04) Review fixes, same branch: a claim any of whose appends fails now fails
+  whole (rules above; `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed` becomes
+  `a_claim_that_settles_part_of_its_mails_answers_the_failure`), and
+  `a_claim_over_two_item_limit_types_appends_one_grant_per_type` pins a mixed claim's two appends.
+  Neither was seen failing first. No in-game check of its own (065's FEA-72).

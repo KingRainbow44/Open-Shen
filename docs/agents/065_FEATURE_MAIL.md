@@ -247,20 +247,37 @@ pub(crate) fn check_claim(cache: &MailboxCache, ids: &[u32], now: UnixMillis,
 
 `check_claim` keeps ids that are in the cache, have attachments not yet got, are unexpired and
 not already `claiming`; none left is `MAIL_ITEM_NOT_GET` (all expired: `MAIL_EXPIRED`). Then, as
-official `takeMailAttachment`, the kept mails' items are checked strictly (`fits` wraps
-`check_grant` with `ActionReason::limited(MAIL_ATTACHMENT, limit)`): first the items of each
-item limit type, in ascending type order, under that type (a line past twice its cap answers
-`ITEM_EXCEED_OUTPUT_LIMIT`), then the whole claim under `UNLIMITED` (the bag alone). The first
-refusal's retcode is the answer (a full stack: `ITEM_EXCEED_LIMIT`) and nothing is claimed,
-rather than letting the claim overflow into another mail; the player frees space and claims
-again. A claim never goes through `grant_or_mail`.
+official `takeMailAttachment`, the kept mails' items are summed by item id per item limit type
+(official's `map<ItemLimitType, map<item_id, count>>`) and checked strictly (`fits` wraps
+`check_grant` with `ActionReason::limited(MAIL_ATTACHMENT, limit)`): first each type's sums, in
+ascending type order, under that type (a sum past twice its cap answers
+`ITEM_EXCEED_OUTPUT_LIMIT`), then the whole claim's sums under `UNLIMITED` (the bag alone). The
+first refusal's retcode is the answer, passed through as official sets `checkAddItemBatch`'s ret
+(a full stack `ITEM_EXCEED_LIMIT`, a currency its own exceed code, an unknown item `FAIL`), and
+nothing is claimed, rather than letting the claim overflow into another mail; the player frees
+space and claims again. A claim never goes through `grant_or_mail`.
 
-Multi splits a claim into one `GrantItems` op per item limit type, each carrying its type
-(036). The game's `GrantItems` executor checks the bag alone (the claim checked the caps) and
-grants under the op's type, so a line that passed its cap since the claim's check is cut from the
-grant, as official `addItemBatch` cuts it (`checkOutputLimitAndModifyItemParams`); the mail stays
-claimed. Official's rebate mails (limit type 64) and its `OUTPUT_CONTROL_OTHER` count for limit
-type 41 are not built; no mail here carries either type.
+Official checks and grants in one step; here the grant lands after multi answers, so two rules
+(agent) keep that gap from losing items:
+
+- The mails of a claim still in flight (`claiming`) count as granted: their items join their
+  type's sums when the new claim checks that type, and the whole claim's sums always. A second
+  claim of one capped type sent before the first's answer is refused as official would refuse it
+  after the first grant.
+- Multi splits a claim into one `GrantItems` op per item limit type, each carrying its type
+  (036). The game's `GrantItems` executor checks the bag alone, then counts the op's items under
+  its type and grants them whole (`count_output`, 055): a line past its cap since the claim's
+  check (another grant under the type, an op applied at a later login, a claim multi settles
+  again) is counted, never cut, so `GetMailItemRsp`'s `item_list`, the claimed mails' attachments,
+  is what was added, as official answers with the added items. A bag refusal at apply time parks
+  the op, as before.
+
+A claim multi settles only in part (one type's append confirmed, another's refused or left
+unsettled) is answered as a failure, as official answers a claim one of whose checks fails: the
+game answers `SVR_ERROR` with empty lists, then refetches the mailbox and lists the offline ops,
+so the confirmed part's grant still applies and its mails show claimed. Official's rebate mails
+(limit type 64) and its `OUTPUT_CONTROL_OTHER` count for limit type 41 are not built; no mail
+here carries either type.
 
 ### System mails
 
@@ -371,6 +388,8 @@ Unit tests:
   `a_claim_checks_each_limit_type_then_the_whole_claim_unlimited`,
   `the_first_refused_check_answers_its_retcode`,
   `an_attachment_past_its_output_cap_is_refused_and_an_uncapped_one_claimed`,
+  `two_capped_mails_claimed_together_are_checked_as_their_sum`,
+  `a_claim_counts_the_items_of_a_claim_still_in_flight`,
   `a_delete_answers_only_the_ids_multi_deleted`,
   `a_claim_reply_sends_change_then_badge_then_response`.
 - `system.rs`: `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`,
@@ -385,7 +404,8 @@ Unit tests:
   `a_full_mailbox_parks_the_op_with_its_retcode`,
   `an_overflow_mail_keeps_the_item_limit_type_of_its_grant`,
   `a_cached_mail_keeps_the_item_limit_type_multi_stored`,
-  `a_grant_past_its_output_cap_cuts_the_line_and_is_not_parked`.
+  `a_claim_over_two_limit_types_applies_both_grants_before_the_reply`,
+  `a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted`.
 
 In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
 
@@ -556,5 +576,20 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   under `UNLIMITED`, and answers the first refusal's retcode (`ITEM_EXCEED_OUTPUT_LIMIT` past a
   cap); multi takes one claim, and one `GrantItems` op carrying its `item_limit_type` (3), per
   type; the game's executor checks the bag alone and cuts a line past its cap from the grant.
-  Tests seen failing on `todo!()` stubs first. FEA-72's three ticked checks are unticked (the
-  claim path changed) and a capped claim check added; none was run.
+  Said seen failing on `todo!()` stubs first, but the branch's commits hold no stub, so the
+  history shows only the finished tests. FEA-72's three ticked checks are unticked (the claim
+  path changed) and a capped claim check added; none was run.
+- [11-28-2026] (20:48:04) Review fixes, same branch: `check_claim` sums each type's items by item
+  id before the checks, as official, and counts the mails of a claim still in flight as granted;
+  the `GrantItems` executor counts the op's items under its type (`count_output`, 055) and
+  grants them whole instead of cutting a line past its cap, so nothing that left a mail is lost
+  and `GetMailItemRsp`'s items are what was added (design (b) of the review: reserve, then grant
+  uncut; parking on `ITEM_EXCEED_OUTPUT_LIMIT` was not chosen, since a parked op leaves a claimed
+  mail's items in the dead-letter list); a claim multi settles only in part now fails (036). An
+  overflow mail the cap refused keeps its limit type: official `addMailById` stamps it too (055).
+  The feature-mail tests (`a_claim_checks_each_limit_type_then_the_whole_claim_unlimited` fixed,
+  `two_capped_mails_claimed_together_are_checked_as_their_sum`,
+  `a_claim_counts_the_items_of_a_claim_still_in_flight`) and player-core's `count_output` test
+  were seen failing first; the game's executor test and multi's two were written with the fix
+  and not seen failing, and the game's mixed claim test pins behaviour that already held. No
+  in-game check added; FEA-72's stay unticked and unrun.

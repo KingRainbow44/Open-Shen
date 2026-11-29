@@ -17,8 +17,8 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   `DelMailReq` and `GetMailItemReq`, all as notifies answered with `Outbox::respond` (`SVR_ERROR`
   at once past eight waiting for the first fetch); `check_claim` (`MAIL_ITEM_NOT_GET`,
   `MAIL_EXPIRED`, then official `takeMailAttachment`'s strict `check_grant` under
-  `MAIL_ATTACHMENT` per item limit type and over the whole claim `UNLIMITED`, the first refusal's
-  retcode answered).
+  `MAIL_ATTACHMENT` over each item limit type's items summed by item id and over the whole claim
+  `UNLIMITED`, the first refusal's retcode answered; a claim still in flight counts as granted).
 - `src/intent.rs`: The multi intents `FetchMailbox`, `UpdateMails`, `ClaimMails` and `MailOp`.
 - `src/lib.rs`: `PLUGIN` (`feature-mail`).
 - `src/reply.rs`: Multi's answers back on the world task: `on_mailbox_fetched` (drops an older
