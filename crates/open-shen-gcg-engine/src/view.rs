@@ -161,10 +161,11 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     }
 }
 
-/// A card in the opponent's hand or deck shows as a card back unless it was revealed.
+/// The opponent's unrevealed card in hand, deck or no zone (a `Discover` offer) shows as a back.
 fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
-    let hidden =
-        card.controller != viewer && !card.revealed && matches!(card.zone, Zone::Hand | Zone::Deck);
+    let hidden = card.controller != viewer
+        && !card.revealed
+        && matches!(card.zone, Zone::Hand | Zone::Deck | Zone::Removed);
     if !hidden {
         return card;
     }
@@ -180,13 +181,15 @@ fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::catalog::CardCatalog;
     use crate::dice::{Dice, Element};
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::output::ActionKind;
-    use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started};
+    use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started, with_card};
 
     #[test]
     fn opponent_hand_cards_render_with_id_zero() {
@@ -268,6 +271,61 @@ mod tests {
         };
         assert_eq!(seen_by_a.msgs, [back]);
         assert_eq!(duel.render(&henshin, Controller::B), henshin);
+    }
+
+    #[test]
+    fn a_discover_offer_and_its_pick_show_only_to_the_picker() {
+        let (event, offers) = (900_020, [900_021, 900_022]);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022],
+            "offer": 2, "place": {"type": "Hand"}}]"#;
+        let catalog = offers
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, offer| {
+                catalog.card(offer, GcgCardType::Event, &[], &[])
+            });
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = duel.add_card(CardId(event), Controller::A, Zone::Hand);
+        duel.fields[0].hand.push(card);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let mut packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+        let pick = Operation::Discover { card: offered[0] };
+        packs.extend(duel.apply(&catalog, Controller::A, pick, T0).unwrap());
+
+        let new_cards = |viewer| -> Vec<CardSnapshot> {
+            packs
+                .iter()
+                .flat_map(|pack| duel.render(pack, viewer).msgs)
+                .filter_map(|msg| match msg {
+                    Msg::NewCard { card } => Some(card),
+                    _ => None,
+                })
+                .collect()
+        };
+        let seen_by_b = new_cards(Controller::B);
+        let seen_by_a = new_cards(Controller::A);
+
+        assert_eq!(seen_by_b.len(), 3);
+        assert!(
+            seen_by_b
+                .iter()
+                .all(|card| card.id == CardId(0) && !card.show)
+        );
+        assert_eq!(seen_by_a.len(), 3);
+        assert!(
+            seen_by_a
+                .iter()
+                .all(|card| card.id != CardId(0) && card.show)
+        );
     }
 
     #[test]
