@@ -2227,13 +2227,10 @@ pub(crate) enum Plan { Attack { .. }, PlayCard { .. }, Switch { .. }, Tune { .. 
   and `GCGActionReboot::exec` check only the index, so the engine no longer refuses those dice.
 - Tree loading refuses a tree that inlines to more than 65 536 nodes (agent): includes are copied,
   so a diamond of includes inside the depth limit would grow exponentially. `AiError` keeps the
-  `serde_json` error as its source and names a non-numeric deck id apart.
-- Trees are pack data: `Server/Gcg/Ai/<name>.json` in this crate's node schema, and
-  `Server/Gcg/AiDecks.json` mapping a deck id to its tree, since the official
-  `behavior_tree_file_name` of each card group and the tree files are server-only config that no
-  reference holds (`079#gcg-ai-trees-and-timing`). A deck with no entry uses `default`: the pack's
-  `default.json` when present, else the built-in `ai/default.json`, reconstructed from the official
-  node set and marked as such so it can be tuned per deck against tavern challenges in-game.
+  `serde_json` error as its source.
+- Trees are pack data: the official XML files and `DeckAi` rows (see "Official trees and AI rows"
+  below). A deck with no row uses the built-in `ai/default.json`, reconstructed from the official
+  node set.
 
 Unit tests cover the runtime, every pricing and payment rule and the never-illegal property;
 the tree's play against a real client is an in-game check (037's NPC duel).
@@ -2242,15 +2239,92 @@ Stage 4 agent picks:
 
 - `decide` takes no `DuelRng`: no official node draws a random number (think time is the host's).
 - Ties in official `std::sort` (plans, candidates, dice and hand cards) keep generation order.
-- `PROTECTED_PRIOR` and the card-row fields `block_ai_card_id`, `pay_card_ai_min_dice_num`,
-  `pay_card_ai_max_dice_num` and `revise_priority` read as 0: no 7.2 table carries them
-  (`079#gcg-ai-trees-and-timing`). Skill AI blocks (`getBlockAIMaxSummonNum`,
+- Superseded by "Official trees and AI rows": `PROTECTED_PRIOR` and the card-row fields
+  `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num` and
+  `revise_priority` read as 0 until the pack carried them. Skill AI blocks (`getBlockAIMaxSummonNum`,
   `getConfigAIBlockSet`) live in the server skill configs (`079#gcg-skill-configs`) and never block.
 - `RoundVars.skills` counts skills used this round, for the official
   `getAIDirectUseSkillTotalNum` limit.
 - `GenPlayCardPlan` plans no card that needs a target: `GCGChooseExcelConfigData` is not loaded,
-  so equipment and energy-cost cards are skipped. Its per-tag `max_times_per_round` is not in the
-  schema, since the engine keeps no per-tag play count; a tree using it fails to load.
+  so equipment and energy-cost cards are skipped. Its per-tag `max_times_per_round` is read since
+  "Official trees and AI rows".
+
+### Official trees and AI rows (GCG-67)
+
+The live pack carries official 3.4's AI config: `Server/Gcg/Ai/*.xml` (the `card_ai` tree
+files `ai_easy_1` to `ai_easy_3`, `ai_easy_noob`, `ai_hard`, `ai_hard_nocard`, `default_ai`),
+`Server/Gcg/DeckAi.json` (per deck `behaviorTree` and `protectPriority`, 284 rows),
+`Server/Gcg/CardAi.json` (per card `aiPriorityFix`, `minDice`, `maxDice`, `blockingCardIds`,
+`targetExcludeTags`, 145 rows) and `Server/Gcg/RuleAi.json` (per rule think time ranges).
+
+```rust
+// resources (017): optional tables and the raw tree files
+pub struct GcgDeckAiRow { pub deck_id: u32, pub behavior_tree: String, pub protect_priority: Vec<u32> }
+pub struct GcgCardAiRow { pub card_id: u32, pub ai_priority_fix: i32, pub min_dice: u32,
+    pub max_dice: u32, pub blocking_card_ids: Vec<u32>, pub target_exclude_tags: Vec<u32> }
+pub struct GcgRuleAiRow { pub rule_id: u32, pub reroll_think_secs: [u32; 2],
+    pub onstage_think_secs: [u32; 2], pub swap_think_secs: [u32; 2],
+    pub first_action_think_secs: [u32; 2], pub later_action_think_secs: [u32; 2] }
+// GcgTables: deck_ais, card_ais, rule_ais, ai_trees (raw `Server/Gcg/Ai/*.xml` by stem)
+
+// ai/xml.rs
+pub(super) fn parse(tree: &str, bytes: &[u8]) -> Result<AiNode, AiError>;
+// ai/tree.rs
+pub struct AiTree { root: AiNode, protected: BTreeMap<CardId, u32> }
+impl AiTrees {
+    pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> Result<Self, AiError>;
+}
+// catalog.rs
+pub struct CardAi { pub priority_fix: i32, pub min_dice: usize, pub max_dice: usize,
+    pub blocking: Vec<CardId> }
+impl CardCatalog { pub fn card_ai(&self, id: CardId) -> Option<&CardAi>; }
+// state.rs, RoundVars
+pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
+```
+
+- Reader (agent pick: the engine reads the XML, since every node the files use maps onto an
+  existing node type; converting in the pack tool would leave two schemas to keep in step).
+  `<root entry_id>` holds `<BehaviorTree ID>` elements, and the entry tree's one child is the
+  root. `Selector`, `Sequence`, `Condition name=` (the four phase checks) and `Action name=` (the
+  14 official action classes, `DoPassNode` included) with `param1` to `param6`; a missing param
+  reads as empty, as official `parseNode`. Param kinds follow each official
+  `BTAction*Config::parseFrom`: an empty number reads 0 (`strToNum` with `allow_empty`), lists
+  split on `;` and revise pairs on `:`, and a tag, skill tag, sort or revise name the official
+  enum lacks fails the load. `Switch`, `Subtree`, `ForceSuccess` and `AssignInt32` elements are
+  not read: no official file uses them and their XML attributes are not known; a file holding one
+  fails to load.
+- Deck lookup: official `GCGAIController::init` takes the deck row's `behavior_tree_file_name`.
+  Each `DeckAi` row loads its named file (a missing file fails the load); a deck without a row
+  keeps the reconstructed `default` (agent pick: official refuses the AI's init there, and
+  `default_ai.xml` passes in every phase, so it would leave post-3.4 decks idle). No row names
+  `default_ai`. The pack's `default.json` and `AiDecks.json` are no longer read.
+- Protected priority: official `rewriteDeckConfig` pairs `protectPriority[i]` with the deck's
+  `characterList[i]` by card id, as far as both lists go; `getDeckCardProtectedPriority` reads 0
+  for any other card. `GenCandidateOnstageCharacter`'s `PROTECTED_PRIOR` revise multiplies it,
+  so the most protected character goes on stage first; `GenChangeCharacterPlan`'s
+  `PROTECTED_PRIOR` sort orders ascending, so a plain switch goes to the least protected one.
+- Card plans (`createPlayCardPlan`): `param2` is `max_times_per_round`: a card is skipped when any
+  of its tags already counts that many plays this round (`getRoundPlayCardTimesWithCardTag`:
+  plays this round by card id, summed over the ids carrying the tag); 0 is no limit. A card is
+  skipped while its owner has a card in play whose id `blockingCardIds` lists (official
+  `checkPlayCardIntentionNeedBlock` on 3.4's single `block_ai_card_id`), or while the dice count
+  is below `minDice` or above `maxDice` (0 is no bound). `aiPriorityFix` adds to the priority.
+- `targetExcludeTags` (official `checkTargetCharacterModifyValid`) only steers the target of a
+  card that needs one, and the engine plans no such card (stage 4 pick above, pending
+  `GCGChooseExcelConfigData` target choice): the rows load into `GcgTables`, nothing reads them.
+- Think time (multi, 037): official `GCGAIController::getThinkTime`, a uniform whole-second
+  draw from the rule's `[min, max]`, inclusive, once per wait: redraw `swapThinkSecs`, reroll
+  `rerollThinkSecs`, an opening or replacement character `onstageThinkSecs`, the first Action
+  wait of each round `firstActionThinkSecs`, later ones `laterActionThinkSecs`. A wait no tree
+  phase covers acts at once, as official `doDefaultOp`. A rule without a `RuleAi` row keeps
+  `gcg.ai_think_ms` (agent pick). The think time is only the AI's delay; the player's operation
+  timer is untouched, so rule 2 NPC duels stay untimed.
+
+Tests: the XML reader on `ai_hard`'s shape, refused elements, action names, tags and revise
+pairs; the deck lookup, the default and the protected pairing; the onstage choice and the plain
+switch by protected priority; the card plan's tag limit, blocking card, dice bounds and priority
+fix; the play count by id; multi's think range per wait. In-game (CATALOGUE GCG-67): a deck with a
+`DeckAi` row plays by its tree, and the NPC waits within its rule's think time.
 
 ### Skill preview (stage 5)
 
@@ -2703,9 +2777,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
   3), which official-first ranks above a 7.2 client reading.
 - [x] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree, with
   the never-illegal property test.
-- [ ] Stage 4 (pack repository): the tavern NPC deck trees and `AiDecks.json`, once captures
-  exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack. Blocked:
-  server data (GCG-67).
+- [x] Stage 4: official 3.4's trees and AI rows from the pack (`Server/Gcg/Ai/*.xml`,
+  `DeckAi.json`, `CardAi.json`, `RuleAi.json`) loaded into `AiTrees`, the catalog and multi's
+  think times (see "Official trees and AI rows"), tests first.
+- [ ] Stage 4: the AI rows of post-3.4 decks, cards and rules (`079#gcg-ai-trees-and-timing`).
+  Blocked: server data (GCG-67).
+- [ ] Stage 4: target choice for cards that need one (`getPlayCardTarget`, reading
+  `GCGChooseExcelConfigData` and `targetExcludeTags`), so `GenPlayCardPlan` plans equipment,
+  talents and targeted events.
 - [x] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime`, then
   read the rule's timer keys into `RuleConfig` through 017 aliases. `DuelSetup.timers` (multi's
   `operation_timers`) overrides them when set (orchestrator decision: official is the default,
@@ -3433,3 +3512,13 @@ proves; 037 (duel play) and 074 (player side) have their own:
   character order (7.2)"), so the engine gains neither operation until that mode is built
   (GCG-65's prerequisite). A normal `Discover` offer keeps `is_can_refresh` and 6 unset, which
   hides the refresh button and keeps the phase-entry turn tips.
+- [11-29-2026] (22:52:21) GCG-67 on `feat/gcg-engine-official-ai`: the engine reads official
+  3.4's `card_ai` XML trees per `DeckAi` row (agent pick: read in the engine, not converted in the
+  pack tool), with each deck's protected priorities, the `CardAi` card plan fields and
+  `GenPlayCardPlan`'s per-tag round limit; multi draws each rule's `RuleAi` think time per wait.
+  Agent picks: a deck without a row keeps the reconstructed `default`, not the all-pass
+  `default_ai.xml`; a rule without a row keeps `gcg.ai_think_ms`; `Switch`, `Subtree`,
+  `ForceSuccess` and `AssignInt32` XML elements fail the load (no official file uses them);
+  `targetExcludeTags` loads unread until targeted cards are planned. The pack test plays every
+  scripted deck's official tree for four rounds over three seeds, never refused. Two in-game
+  checks under GCG-67, unrun.

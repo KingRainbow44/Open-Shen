@@ -263,6 +263,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   journey stage lists (074, `feat/feature-gcg-pick-draft`).
 - [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
   rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
+- [11-29-2026] (22:21:54) The GCG AI trees and timing entry reworded: the official 3.4 trees and
+  AI rows the pack carries are read, and the entry covers post-3.4 decks, cards and rules (076,
+  `feat/gcg-engine-official-ai`).
 
 ## Entries
 
@@ -1842,29 +1845,34 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### GCG AI trees and timing
 
-- **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/`,
-  `Server/Gcg/AiDecks.json`, `gcg.ai_think_ms`).
-- **Missing:** official `behavior_tree_file_name` per card group and the tree files, and the
-  five `ai_*_think_time` lists no 7.2 rule row carries (1 s today). A `default` tree rebuilt
-  from the official node set stands in. Also the NPC deck row's `protected_priority_list` and
-  the card row's `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num` and
-  `revise_priority`, which the plan nodes read as 0.
-- **Why server-side:** server config for the AI opponent; the think times may instead be an
-  obfuscated 7.2 rule column.
-- **Packets:** `GCGMessagePackNotify` (down, 24089) against each NPC opponent, with the capture
-  clock between the AI's turn starting and its operation. Its opening and fallen-character
+- **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/*.xml`,
+  `Server/Gcg/DeckAi.json`, `Server/Gcg/CardAi.json`, `Server/Gcg/RuleAi.json`; 076 "Official
+  trees and AI rows").
+- **Missing:** nothing for decks, cards and rules official 3.4 knew: the pack carries its tree
+  files, each deck's `behavior_tree_file_name` and `protected_priority_list`, each card's
+  `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num`, `revise_priority`
+  and target exclude tags, and the rules' five `ai_*_think_time` lists, all read since GCG-67.
+  Still missing: the same rows for decks, cards and rules added after 3.4 (deck 14206 and the
+  later NPC decks play the reconstructed `default` tree with no protected priorities; later cards
+  have no AI row; a rule without a `RuleAi` row waits `gcg.ai_think_ms`).
+- **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
+  protected priority or a think time.
+- **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
+  capture clock between the AI's turn starting and its operation. Its opening and fallen-character
   choices, kept hand cards and dice, and which card it plays or skips with which dice, give the
-  protected priorities and the card AI fields.
-- **Derivation:** the AI's chosen operation per board state, over many turns, approximates its
-  tree; the delay per operation kind gives the think times. Several duels per opponent deck.
-- **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
-  measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
-  in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
+  deck's tree among the seven official files, its protected priorities and the card AI fields.
+- **Derivation:** the AI's chosen operation per board state, over many turns, picks the official
+  tree file it matches; the delay per operation kind gives the think times. Several duels per
+  opponent deck.
+- **Recoverable:** partial: the tree choice and protected priorities by matching the official
+  files' behaviour; think times only as measured delays, which include network time.
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-23-2026]` 076 stage 4 (deck and card AI
   fields).
 - `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
   rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
   column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
+- `[11-29-2026]` 076, `feat/gcg-engine-official-ai` (GCG-67): the official 3.4 trees, deck,
+  card and rule AI rows in the live pack are read; the entry now covers post-3.4 rows only.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
