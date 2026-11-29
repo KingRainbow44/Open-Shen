@@ -215,7 +215,7 @@ fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
     req.team_list.iter().map(team).collect()
 }
 
-/// The confirm names no boss, so the lowest boss id's recorded dungeon, else the tables' pick.
+/// The confirm names no boss, so the lowest boss with a recorded dungeon, else the tables' pick.
 pub(crate) fn dungeon_for(
     tables: &LeyLineTables,
     schedule: &LeyLineScheduleRow,
@@ -847,7 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn a_confirm_enters_the_first_boss_s_recorded_dungeon_over_the_tables() {
+    fn a_confirm_enters_the_lowest_boss_with_a_recorded_dungeon_over_the_tables() {
         let mut tables = ley_line_tables();
         let rows = vec![
             fight_row(LEY_LINE_SEASON, 1, 87, Some(20_002)),
