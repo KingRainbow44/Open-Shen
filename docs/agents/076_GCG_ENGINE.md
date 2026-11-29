@@ -3367,3 +3367,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
     hand card previews (`079#gcg-card-preview-flags`, GCG-68).
   - GAP, not built: the stage 3 text map extraction and the remaining cards (GCG-81), large:
     pack repository work whose extraction is still undesigned in 018, then one card per sitting.
+- [11-28-2026] (18:03:00) From 018 (human answer 2026-11-28): the stage 3 text map extraction is
+  built in Open Shen as `tools/gcg-text/`, a Bun script (018, Design, "Card game text";
+  PLT-179). It writes each card, character card and skill with its name and description,
+  placeholders resolved (declared values from `Gcg_DeclaredValueSet` included), and the wiki's
+  effect text where the 7.2 text leaves a gap. The remaining cards (GCG-81) can be authored from
+  it.

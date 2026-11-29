@@ -1872,3 +1872,6 @@ its permission node).
   failing on a mutant that always names the lock. The PRO-164 in-game check now asks for the
   second window the 7.2 client opens for 11's bool (009 entry of the same time), since the notice
   dialog works out its Adventure Rank line itself.
+- [11-28-2026] (18:13:18) From 080 (human answer 2026-11-28): accept rows rebuilt from a recording of the official
+  server take the new `OverlaySource::Captured`; no quest rule reads it, and an older server
+  refuses a pack carrying it.

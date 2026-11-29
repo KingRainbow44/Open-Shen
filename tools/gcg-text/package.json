@@ -1,0 +1,13 @@
+{
+    "name": "gcg-text",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "bun test"
+    },
+    "devDependencies": {
+        "@types/bun": "1.4.5",
+        "prettier": "3.10.1",
+        "typescript": "7.0.2"
+    }
+}

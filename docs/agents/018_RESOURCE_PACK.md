@@ -32,7 +32,7 @@ distribution.
 
 Left to other plans: the reader inside the server (`016_RESOURCES_READER`) and the typed tables
 (`017_RESOURCES_TABLES`). This plan describes work in another repository; nothing here is built
-inside Open Shen except the format pin in 016.
+inside Open Shen except the format pin in 016 and `gcg-text` (Design, "Card game text").
 
 ## Depends on
 
@@ -76,7 +76,6 @@ Open-Shen-Resources/
   overlay/common/<Table>.json
   overlay/<version>/<Table>.json
   packs/<version>/           build output, not committed (see distribution)
-  text/<version>/gcg-<lang>.json   card-game text for card authors, not read by the server
 ```
 
 The tool depends on `open-shen-resources` by git revision, so `validate` is the server's own
@@ -387,7 +386,6 @@ open-shen-pack build    --version 7.2.0 --excel-root <dir> --scripts-root <dir> 
                         [--zip packs/7.2.0.zip]
 open-shen-pack validate packs/7.2.0 [--strict]
 open-shen-pack schema   packs/7.2.0/ExcelBinOutput/MonsterExcelConfigData.json
-open-shen-pack gcg-text --version 7.2.0 --excel-root <dir> --lang EN --out text/7.2.0/gcg-en.json
 ```
 
 `build` steps, in order, each writing into a fresh temporary directory that replaces `--out` only
@@ -480,16 +478,127 @@ with server-mode rows are not reported; 061 keys them apart.
 `schema`: for one table, every key path seen, its JSON types, and the number of rows carrying it,
 so a server plan can declare its row struct (017) in minutes.
 
-`gcg-text`: the card-game text an agent needs to author card behaviour (human, GCG card text). It
-reads `GCGCardExcelConfigData` and `GCGSkillExcelConfigData` (and the card face and view tables for
-names), collects their name and description text hashes, resolves them against one language's text
-maps (both sets and split files, read as for the name index), and writes `[{ "cardId", "skillId",
-"name", "description" }]` sorted by id. Only hashes referenced from `GCG*` tables are written, so
-the file holds card-game strings exclusively. It is an authoring aid for `Server/Gcg/Skill/` (076);
-the server never reads it and it is not part of a pack. animegamedata2 at 7.2 has `TextMap` for
-CHS, CHT, DE, EN, ES, FR, ID, IT, JP, KR, PT, RU, TH, TR and VI, plus the `TextMap_Medium*` set.
-Which description fields carry the text and how placeholders such as `$[D__KEY__DAMAGE]` resolve is
-read from the 7.2 rows when the command is written; it is undesigned beyond this.
+### Card game text (`gcg-text`)
+
+Human (2026-11-28): "Design and build gcg-text now (recommended)", with the note "If you’re
+referring to pulling textmap strings, it’s best to make this a Bun script that also considers the
+wiki and it’s cache."
+
+`gcg-text` writes the card-game text an agent needs to author card behaviour (human, GCG card
+text) for `Server/Gcg/Skill/` (076). It is a Bun script in Open Shen, `tools/gcg-text/`, not a
+pack tool command: the server never reads its output, no pack carries it, and the TypeScript
+rules live in Open Shen (agent). Its output is game text, so it is written where `--out` says
+and never committed (Licensing).
+
+```
+bun run src/main.ts --dump <dir> --wiki-cache <dir> --out <file> [--lang EN]
+```
+
+`--dump` is a raw 7.2 dump root in animegamedata2's layout (`ExcelBinOutput/`,
+`BinOutput/GCG/Gcg_DeclaredValueSet/`, `TextMap/`); the pack carries no text maps. A `--lang`
+that names no text map file is refused. The keys it
+reads are plain in the 7.2 dump. `--wiki-cache` is a folder of Fandom wiki pages, `pages/<slug>.json`
+per page (`{ title, wikitext }`, or `{ title, missing: true }`) and `meta/cat_<slug>.json` per
+category (a title list), the slug being the title with every run of characters outside
+`[A-Za-z0-9._-]` turned into `_`, trimmed of `_` and cut to 180; the script reads it and adds
+what it fetches.
+
+Rows, read from the 7.2 tables:
+
+- `GCGCardExcelConfigData`: action cards, statuses and summons. `nameTextMapHash`,
+  `descTextMapHash`, `descOnTableTextMapHash` (the table tooltip, which may hold live counters)
+  and `skillList`.
+- `GCGCharExcelConfigData`: character cards. `nameTextMapHash`, `descTextMapHash`, `skillList`.
+- `GCGSkillExcelConfigData`: skills. `nameTextMapHash`, `descTextMapHash`, `skillJson` (the
+  declared value set's name).
+- A row whose name and texts are all empty is left out (internal skills such as
+  `_Global_LifeAsShield`). The card face and card view tables hold skins and prefabs, not
+  behaviour, and are not read.
+
+Text maps: every `TextMap<LANG>.json`, `TextMap_Medium<LANG>.json` and their split files
+(`TextMapRU_0.json`, `_1`) of the one language, merged. Only hashes these rows reference are
+written, so the file holds card-game strings exclusively.
+
+Placeholders, read from the 7.2 rows (every reference of a letter names a row of one table):
+
+| Form | Resolves to |
+|------|-------------|
+| `$[C<id>]` | the `GCGCardExcelConfigData` row's name |
+| `$[A<id>]` | the `GCGCharExcelConfigData` row's name |
+| `$[S<id>]` | the `GCGSkillExcelConfigData` row's name |
+| `$[K<id>]` | the `GCGKeywordExcelConfigData` row's title, up to its first `\|` |
+| `$[K<id>\|s1]` | the title's `s1:` variant (`Prepare Skill\|s1:prepares` gives `prepares`) |
+| `$[D<key>]` | the declared value keyed by the signed 131 string hash of `<key>` in the skill's `Gcg_DeclaredValueSet/<skillJson>.json` (`__KEY__DAMAGE` hashes to -2060930438; the `D` is not hashed) |
+| `$[G<id>]`, anything else | left as written (`G` is a live counter on the table tooltip) |
+
+A `GCGDeclaredValueDamage` writes its `value`; a `GCGDeclaredValueElement` writes the title of
+its element's `GCGElementExcelConfigData` `keywordId`. An element declared with no `value` is
+left as written rather than read as the typeless Physical row, since nothing in 7.2 says so (202
+skills; the wiki says Physical DMG for each of the 142 it fills). Other declared kinds are left
+as written; no 7.2 description uses one. 1,081 of the 1,287 `$[D` placeholders in 7.2 resolve;
+the other 206 are 199 valueless elements and 7 keys their set lacks. After resolving, `<color=…>`, `</color>` and
+`{SPRITE_PRESET#<n>}` are dropped and the text maps' literal `\n` becomes a newline. Every
+placeholder or template still in an entry's text, the player-named `#{REALNAME[..]}` of the
+Wanderer included, is listed once under `unresolved`, with no guess.
+
+Wiki: 7.2 text wins and the wiki fills its gaps. Only an English run looks an entry up, only a
+card or a skill (a character card's page has no effect; its skills have pages of their own), and
+only when its description is empty or still holds a `$[` after resolving. The page title comes
+from the cached category listings, `Genius Invokation TCG Cards` for cards and
+`Character Card Skills` for skills: the one title equal to the name or starting with
+`<name> (`, or, when a skill fits several, the one that is `<name> (<its character's name>)`
+(a skill several character cards list takes the lowest card id's name). No single title, no
+lookup. An entry another entry of its kind shares a name with is not looked up at all: 7.2's
+same-named rows are often variants with other effects (PvE and boss copies), so the page would
+be a guess. It carries `sameName`, the other ids, instead. The page's infobox `effect` is written raw (wikitext) under `wiki`,
+beside the 7.2 text, never merged into it. A page or listing missing from the cache is fetched
+from the wiki's API with a generic user agent, at most one request a second shared with other
+users of the cache through `meta/.rate` (the last request's Unix time, read and written under the
+exclusive `flock` the other cache users take), with a 30 second timeout and one retry on a 5xx,
+and cached by writing a temporary file and renaming it. Only a `missingtitle` reply is cached as
+a missing page; any other API error stops the run and caches nothing.
+
+Output: a JSON array sorted by `kind` (`card`, `character`, `skill`), then `id`, empty fields
+left out:
+
+```json
+[
+  { "kind": "card", "id": 331101, "name": "Elemental Resonance: Woven Ice",
+    "description": "Create 1 Cryo Die.\n(You must have at least 2 Cryo characters ...)" },
+  { "kind": "character", "id": 1101, "name": "Ganyu", "skills": [11011, 11012, 11013, 11014] },
+  { "kind": "skill", "id": 11012, "name": "Trail of the Qilin",
+    "description": "Deals 1 Cryo DMG, creates 1 Ice Lotus." }
+]
+```
+
+An entry the wiki filled also carries `"wiki": { "title": "<page>", "effect": "<wikitext>" }`;
+one it skipped for a namesake carries `"sameName": [<id>, ..]`, and one whose text kept a
+placeholder `"unresolved": ["$[D__KEY__ELEMENT]"]`.
+
+Unit-tested with `bun test` on hand-written rows (no in-game check: the client never sees the
+output): `merges the split and medium text maps of one language and no other`,
+`refuses a language no text map file has, reading it literally`,
+`hashes a declared value key as the 7.2 sets do`,
+`resolves card, character, skill and keyword references to their names`,
+`picks a keyword title's variant when the reference names it`,
+`writes a declared damage value and its element's keyword title`,
+`leaves an element the set declares without a value as written`,
+`leaves a live counter and an unknown key as written`,
+`drops colour tags and sprites and turns literal newlines into newlines`,
+`writes only card game rows that carry text, with their skills`,
+`lists the placeholders and templates it left as written, once each`,
+`sorts entries by kind then id`, `names a cache file as the shared cache does`,
+`finds the one fitting title, or the one naming the skill's character`,
+`reads the effect from a card game infobox`,
+`looks up the wiki only for cards and skills whose 7.2 text leaves a gap`,
+`skips the wiki for a gap entry whose name another entry of its kind carries, naming them`,
+`titles a skill two character cards list after the first of them`,
+`reads a cached page without fetching`,
+`fetches a missing page once and caches it as missing`,
+`refuses an API error other than a missing page and caches nothing`,
+`caches a fetched page under the title asked and the one it redirects to`,
+`fetches every batch of a category listing once`,
+`retries a request the wiki answered with a 5xx once, a second later`.
 
 ### `Server/` overlay format
 
@@ -704,8 +813,6 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `a_type_entry_renames_only_the_type_values_it_names`
 - `world_spawn_rows_are_keyed_by_scene_and_group`
 - `directory_overlay_files_replace_common_files_by_name`
-- `gcg_text_writes_only_strings_referenced_from_gcg_tables`
-- `gcg_text_merges_split_text_maps`
 - `names_are_read_from_both_text_map_sets`
 - `a_monster_name_comes_through_its_describe_row`
 - `an_unresolved_name_is_left_out_and_counted`
@@ -749,9 +856,9 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
   `QuestAccept` and `WorldSpawns` (Grasscutter's `Spawns.json` shape) with provenance in
   `overlay/README.md`.
-- [ ] Design the extraction of card-game-only text map strings, still undesigned (which
-  description fields carry the text, how placeholders resolve), in this plan from the 7.2 rows;
-  then the `gcg-text` command and its tests; write `text/7.2.0/gcg-en.json` for 076's authors.
+- [x] Design the extraction of card-game-only text map strings from the 7.2 rows (Design, "Card
+  game text"), then `gcg-text` and its tests, a Bun script in Open Shen that also reads the wiki
+  and its cache (human, 2026-11-28). Its output is written where `--out` says, never committed.
 - [x] Real path hashes in `Index/PathHash.json`: the client's path hash function, proven on the
   7.2 dump, with the conventions kept as the marked fallback; tests first.
 - [x] Licensing as the human answered: AGPL-3.0 for the tool, no game data committed, the data's
@@ -804,12 +911,13 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
 
 ## Open questions
 
-- `resolvedHashes` counts, per followed field, the rows resolved by each index `source`. Is that
-  the count meant?
-- `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
-  `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
-  the intended shape?
-- Settled: overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool
+- Answered (human, 2026-11-28: "Confirm all three (recommended)"): `resolvedHashes` counts, per
+  followed field, the rows resolved by each index `source`. Is that the count meant? Yes, as
+  built.
+- Answered (human, 2026-11-28, the same answer): `namesUnresolved` is now counted per language,
+  `{ "<LANG>": { "<KIND>": n } }`, since each `Names/<LANG>.json` leaves different rows out; the
+  example above shows one map. Is per language the intended shape? Yes, as built.
+- Settled, and confirmed by the same answer: overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool
   has no per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that
   the intended stand-in? The row structs exist and the build now keys each table by its row's
   key fields (SPEC.md rule 3), so no stand-in remains.
@@ -1379,3 +1487,26 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   from "read the glider id as `flycloakId`, aliasing the 7.2 key" on, and an older server reads
   no gliders from a 2.21 pack. The entries table's `ItemLimit`, `OutputControlLimit` and
   `GroupLinksBundleDefault` rows no longer claim a `source` field their rows do not carry.
+- [11-28-2026] (17:49:50) Open questions 1 to 3 answered (human, 2026-11-28: "Confirm all three
+  (recommended)"): the `resolvedHashes` count per index source, the per-language
+  `namesUnresolved` and the per-row key fields stay as built. No code changed; PLT-181 is done.
+- [11-28-2026] (18:13:04) `gcg-text` designed and built (human answer 2026-11-28, Design, "Card game text"):
+  `tools/gcg-text/` in Open Shen, a Bun script, with the house `.prettierrc.json` at the
+  repository root (the first TypeScript to land). 17 `bun test` tests, all seen failing on
+  stubs first; prettier, `tsc --noEmit` and the tests pass. Run on the 7.2 dump: 3,641 entries
+  (1,985 cards, 354 character cards, 1,302 skills), 21 with wiki text. Checked against 15 random
+  skill pages of the wiki: every resolved damage value and element agrees where the wiki has the
+  same skill; the misses were wording, a skill the wiki holds at another version, and 7.2 texts
+  that carry no number themselves (`Deals $[K150].`). The output is not committed (game text).
+  PLT-179 is done.
+- [11-28-2026] (18:55:40) `gcg-text` review fixes: an element declared with no value is left as
+  written, not read as Physical; placeholders and templates left as written (the Wanderer's
+  `#{REALNAME[..]}` included) are listed under `unresolved`; a gap entry with a same-named 7.2
+  row of its kind skips the wiki and lists the namesakes under `sameName`; a skill several
+  character cards list takes the first card's name; JSON reads go through one documented cast; a
+  `--lang` with no text map is refused; requests take the shared cache's `flock` on
+  `meta/.rate`, time out after 30 seconds and retry a 5xx once; only a `missingtitle` reply is
+  cached as missing, and cache files are written then renamed. 24 `bun test` tests, the new ones
+  seen failing first; prettier, `tsc --noEmit` and the tests pass. Run on the 7.2 dump: 3,641
+  entries, 142 with wiki text (every one a valueless-element skill the wiki gives as Physical
+  DMG), 178 with `sameName` (all 21 earlier wiki matches among them), 205 with `unresolved`.

@@ -1158,6 +1158,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104 and 76653). Recoverable per main
   as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
   finishes shows whether the whole set and the step after it are accepted in it.
+- [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
+  `source: Captured`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
+  read `Captured`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
 
 ### Post-3.4 quest, talk and watcher server types
 

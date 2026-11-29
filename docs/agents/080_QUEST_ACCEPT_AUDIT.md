@@ -313,8 +313,8 @@ of R4 mostly prescribe what official does; R2 and the `finishParent` half of R4 
 a different way than official most of the time, which is why they stay `Inferred` until seen.
 
 A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
-finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
-`Curated` row stops the batch for that main and sends it to capture.
+finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired,
+`Curated` or `Captured` row stops the batch for that main and sends it to capture.
 
 ### Curated rows
 
@@ -332,10 +332,15 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - `source` is `Inferred` for every row this plan produces until its in-game check is seen working
   or the maintainer confirms it, then `Curated` (058's human answer of 11-22 21:43:58, which
   postdates this plan's first draft).
+- A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
+  answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
+  No server rule reads the label. The pack repository's build gains `Captured` in its accepted
+  source list with the first captured batch. No `format_minor` bump (a label is not a field), but
+  a pack carrying it needs a server that reads it, so this server change merges first.
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
-Provenance lives where it does today, since the server reads overlay rows with
-`deny_unknown_fields` and a new row field needs a pack format bump:
+Provenance lives where it does today (human answer 2026-11-28: "README sentence per batch"),
+with no row field:
 
 - the `QuestAccept` paragraph of `overlay/README.md` gains one sentence per batch: the mains, the
   rule or recording, the evidence class from "Evidence", and the row count;
@@ -899,6 +904,8 @@ first:
 - `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`.
 - `a_co_accepted_row_clears_its_finding`: the R1 fix of a fixture main leaves no finding.
 - Talk rows: `talk_begin_conds_drop_blank_padding` in `open-shen-resources`.
+- The `Captured` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`;
+  an unknown label is refused by name: `an_unknown_source_label_is_refused_by_name`.
 
 Real pack tests in `crates/open-shen-player-quest/tests/pack.rs`, one group per batch, like the
 statue and ascension tests: each fixed main is startable, its co-accepted steps are live together
@@ -1048,12 +1055,14 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 
 ## Open questions
 
-- `source` for rows rebuilt from an official recording: `Curated` (default until answered, so no
-  format change) or a new `Captured` value of `OverlaySource`, which needs a server change and a
-  pack format bump.
-- Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
-  `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
-  answered).
+- Answered (human, 2026-11-28: "New 'Captured' label (recommended)"): `source` for rows rebuilt
+  from an official recording: `Curated` (default until answered, so no format change) or a new
+  `Captured` value of `OverlaySource`, which needs a server change and a pack format bump? A new
+  `Captured` value, as Design, "Curated rows" now has it.
+- Answered (human, 2026-11-28: "README sentence per batch (recommended)"): per-row provenance: a
+  row field (`curatedFrom`, accepted and ignored by the server like `seededFrom`, behind a pack
+  format bump) or the README sentence per batch (default until answered)? The README sentence
+  per batch, as Design, "Curated rows" has it; no row field and no format bump.
 - Dialog branch combs (q253, pending): does a finish list of talks that are all `nextTalks` of
   one talk, none running on into another, take `LOGIC_OR`? Built on that assumption (Design,
   "Dialog branch combs", B8), since AND leaves the step unfinishable and official 3.4 to 4.0 give
@@ -1817,3 +1826,16 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   and forces the entrance only when the task start did not accept it. The four pass on
   7.2.0-wave53 and 7.2.0-wave54. The QST-284 check on 24007 starts with
   `dailytask set 43150 @<uid>`; L25-3 is up for rerun on wave54.
+- [11-28-2026] (17:50:23) Open question "Per-row provenance" answered (human, 2026-11-28:
+  "README sentence per batch (recommended)"): provenance stays one `overlay/README.md` sentence
+  per batch, with no row field and no pack format bump. No code changed.
+- [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: "New
+  'Captured' label (recommended)"): `OverlaySource::Captured` added to the reader, with
+  `every_source_label_the_pack_writes_parses` covering it (seen failing first). The pack
+  repository's accepted source list gains it with the first captured batch there; no
+  `format_minor` bump, but a pack carrying it needs a server that reads it. QST-96 waits only on
+  recordings now.
+- [11-28-2026] (18:55:40) Review fixes for `Captured`: no `format_minor` bump (a label is not a
+  field, as 018's `Inferred` and `Extracted` precedent has it), a batch rule never rewrites a
+  `Captured` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
+  reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Captured`.

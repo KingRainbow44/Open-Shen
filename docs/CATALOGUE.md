@@ -8101,9 +8101,6 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   withdrawn and its batches redone.
   - plan: 080 (task C2)
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (080 open question on the `source` of rows that replace derived ones:
-    `Curated` or a new source value)
-  - blocked: human decision (080 open question "Per-row provenance": a row field or the README sentence)
 - [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
@@ -12396,7 +12393,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` Beidou, build a deck holding her and duel an NPC guest; her Elemental Skill makes Tidecaller: Surf Embrace showing 2 shield points, a 3-damage hit on her takes 1 HP and empties it, and on her next turn she still uses Wavestrider.
   - [ ] **In-game:** `give` Beidou, build a deck holding her and duel an NPC guest; her Elemental Burst makes Thunderbeast's Targe showing its 2 rounds, a 2-damage hit on your active character takes 2 HP, and a 3-damage hit takes 2.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
-  - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
+  - partial: a deck with an unwritten card is refused at setup, and the card game text is extracted (PLT-179) / the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")
 
 ### 12.14 Card game achievements and quests
@@ -13457,8 +13454,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: server data (079 "Card game card count limits"), server data (079 "GCG skill configs")
 - [x] **PLT-280** A home area's load is capped at the 7.2 high limit, not the field named high (HOM).
   - unit-tested: resources `an_area_row_caps_its_load_at_the_7_2_high_limit_not_the_field_named_high`
-- [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred` or `Extracted`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.
-  - unit-tested: resources `an_accept_row_parses_and_drops_begin_exec_padding`, `a_gain_item_with_an_unknown_key_is_refused`, `a_misspelt_comb_key_is_refused`, `every_source_label_the_pack_writes_parses`, `an_accept_row_without_a_source_is_refused`, `the_real_pack_quest_rows_match_the_7_2_data`
+- [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred`, `Extracted` or `Captured`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.
+  - unit-tested: resources `an_accept_row_parses_and_drops_begin_exec_padding`, `a_gain_item_with_an_unknown_key_is_refused`, `a_misspelt_comb_key_is_refused`, `every_source_label_the_pack_writes_parses` (`Captured` included), `an_accept_row_without_a_source_is_refused`, `an_unknown_source_label_is_refused_by_name`, `the_real_pack_quest_rows_match_the_7_2_data`
   - [x] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
   - blocked: server data (079 "Quest accept data")
   - plan: 017, 058
@@ -13511,14 +13508,13 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - plan: 018
   - partial: `names/SOURCES.md` is on the resource pack repository's main with a row for every `names/` entry, the located excel keys and the 3 card game declared value kinds the plans read by alias included (`feat/resources-name-sources` merged), and the live 7.2.0 pack carries them / the entries only the 7.2 client can place are missing
   - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
-- [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
-  - blocked: human decision (018: the extraction is still undesigned)
+- [x] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`, the Bun script in `tools/gcg-text/`), placeholders resolved, with the wiki's card text beside each card or skill whose 7.2 text leaves a gap.
+  - unit-tested: gcg-text `merges the split and medium text maps of one language and no other`, `refuses a language no text map file has, reading it literally`, `hashes a declared value key as the 7.2 sets do`, `resolves card, character, skill and keyword references to their names`, `picks a keyword title's variant when the reference names it`, `writes a declared damage value and its element's keyword title`, `leaves an element the set declares without a value as written`, `leaves a live counter and an unknown key as written`, `drops colour tags and sprites and turns literal newlines into newlines`, `writes only card game rows that carry text, with their skills`, `lists the placeholders and templates it left as written, once each`, `sorts entries by kind then id`, `names a cache file as the shared cache does`, `finds the one fitting title, or the one naming the skill's character`, `reads the effect from a card game infobox`, `looks up the wiki only for cards and skills whose 7.2 text leaves a gap`, `skips the wiki for a gap entry whose name another entry of its kind carries, naming them`, `titles a skill two character cards list after the first of them`, `reads a cached page without fetching`, `fetches a missing page once and caches it as missing`, `refuses an API error other than a missing page and caches nothing`, `caches a fetched page under the title asked and the one it redirects to`, `fetches every batch of a category listing once`, `retries a request the wiki answered with a 5xx once, a second later`
   - plan: 018, 076
+  - crates: tools/gcg-text
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
-- [ ] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
-  - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
-  - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
+- [x] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [x] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand; an operator entry on a pack schedule id replaces the row, and removing that entry restores it (calendar: MP 13.7, FEA events menu).
   - unit-tested: resources `a_schedule_row_reads_its_window_as_utc_instants`, `an_empty_table_reads_as_no_schedules`, `a_zone_less_time_or_an_unknown_field_is_refused`, `a_schedule_id_given_twice_fails_the_load`; multi `a_schedule_row_is_a_pack_activity_entry`, `a_row_naming_an_unknown_activity_or_an_empty_window_is_returned_not_loaded`, `an_operator_entry_on_a_pack_schedule_id_replaces_it_and_its_removal_restores_it`, `an_operator_entry_of_another_kind_leaves_the_pack_entry_with_its_id`, `pack_entries_are_served_until_an_operator_entry_takes_their_id`
