@@ -104,8 +104,10 @@ pub(crate) fn act_targets(
 
     let mut progress: Vec<TargetProgress> = Vec::new();
     for id in level.target_ids() {
-        let listed = progress.iter().any(|known| known.target.id == id);
-        let Some(row) = tables.targets.get(id).filter(|_| !listed) else {
+        if progress.iter().any(|known| known.target.id == id) {
+            continue;
+        }
+        let Some(row) = tables.targets.get(id) else {
             continue;
         };
         match reaction_target(row) {
