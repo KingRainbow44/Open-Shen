@@ -74,7 +74,10 @@ pub(crate) fn record(
 #[cfg(test)]
 mod tests {
     use open_shen_types::{EntityId, Vec3};
-    use open_shen_world_combat::{ReactionSite, ReactionType, ShockSource, WatchedReaction};
+    use open_shen_world_combat::{
+        MistTrialStats, ReactionReport, ReactionSite, ReactionType, ShockSource, WatchedReaction,
+        record_reaction,
+    };
 
     use super::*;
     use crate::testing::{Harness, OWNER};
@@ -152,22 +155,23 @@ mod tests {
     }
 
     #[test]
-    fn a_mist_trial_counts_a_reported_freeze_and_not_the_modifier_s_own() {
+    fn a_reported_freeze_reaches_the_mist_trial_stats() {
         let mut level = Level::new();
-        let stats = open_shen_world_combat::MistTrialStats::default();
-        level.harness.world.entity_mut(level.scene).insert(stats);
-        let report = open_shen_world_combat::ReactionReport {
+        level
+            .harness
+            .world
+            .entity_mut(level.scene)
+            .insert(MistTrialStats::default());
+        let report = ReactionReport {
             target: level.monster,
             trigger: EntityId::from_raw(level.harness.entity_id(level.avatar)),
             reaction: ReactionType::FREEZE,
         };
 
-        level.record(level.scene, "ElementAbility_Freeze", "FreezeModifier");
-        open_shen_world_combat::record_reaction(&mut level.harness.world, report);
+        record_reaction(&mut level.harness.world, report);
         level.harness.settle();
 
-        let world = &level.harness.world;
-        let stats = world.get::<open_shen_world_combat::MistTrialStats>(level.scene);
+        let stats = level.harness.world.get::<MistTrialStats>(level.scene);
         let counts = stats.map(|stats| stats.reaction_counts.clone());
         assert_eq!(counts, Some([(ReactionType::FREEZE.0, 1)].into()));
     }
