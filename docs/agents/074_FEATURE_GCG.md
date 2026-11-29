@@ -1305,17 +1305,23 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     when its duel id matches. A win sends `level_id` (the challenge id), `score_list` (the
     level's `baseScore` from the challenge's `levelList` entry of the settled game, then
     `ActivityGCGPVEAffixExcelConfigData.score` of each chosen affix in slot order, 0 entries
-    skipped; an affix without a row scores 0) and `is_new_record` when the list's sum beats
-    `GcgPve::best_scores[level_id]` (agent: strictly greater, none read as 0, so a first win
-    scoring more than 0 is a record); a record keeps the sum. A loss or a give up sends no detail
-    and keeps the best (agent: official has none; the 7.2 page takes its plain layout without
-    the detail). A settle of another duel leaves `running` alone; the next PvE start replaces it.
+    skipped; an affix without a row scores 0, and so does a `GCG_AFFIX_CHALLENGE` affix whose
+    `param` challenge `challenge::judge` does not finish on the settle's rounds, or that has no
+    challenge row) and `is_new_record` when the list's sum beats `GcgPve::bests[level_id]`
+    (agent: strictly greater, none read as 0, so a first win scoring more than 0 is a record); a
+    record keeps the sum with the settled game and the chosen affixes. A settled game outside
+    the challenge's `levelList` scores a base of 0 and logs it. A loss or a give up sends no
+    detail and keeps the best (agent: official has none; the 7.2 page takes its plain layout
+    without the detail). A settle of another duel leaves `running` alone; the next PvE start
+    replaces it.
   - Save (agent): `GcgPveCompBin`, part tag `feature-gcg/pve`: `levels` (`level_id`,
-    `max_score`) and `running` (`duel_id`, `level_id`, `affixes`). It lives in feature-gcg, not
-    in the activity record's `detail`, because the settle that reads the best for
-    `is_new_record` runs in feature-gcg, which does not depend on feature-activity; a later
-    `GCGPVEDetailInfo` reads it through the seam. Each challenge id belongs to one schedule, so
-    a new schedule starts with no best. A player who never started a PvE level saves no part.
+    `max_score`, `game_id`, `affixes`, one per challenge as `GCGPVELevelDataInfo` holds them)
+    and `running` (`duel_id`, `level_id`, `affixes`). It lives in feature-gcg, not in the
+    activity record's `detail`, because the settle that reads the best for `is_new_record` runs
+    in feature-gcg, which does not depend on feature-activity; a later `GCGPVEDetailInfo` reads
+    it through the seam, game and affixes included. Each challenge id belongs to one schedule,
+    so a new schedule starts with no best. A player who never started a PvE level saves no
+    part.
   - Client recovery (static, 11-28-2026): the settle page's PvE layout (0x14B5EC7C0) reads the
     settle model's `GCGPVEActivitySettle`. `level_id` finds the `ActivityGCGPVEExcelConfigData`
     row by `id` (0x1517A30E0) for the subtitle, so it is the challenge id; the score list gets
@@ -1325,13 +1331,15 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     challenge (0x1517A2E70, the activity's `GCGPVEDetailInfo` entry), and row i >= 1 with the
     i-th nonzero affix of that level data's `affix_list`, valued `score_list[i]` (a 0 shows a
     fixed text instead of a number, the missed challenge affix). With no level data the
-    callback leaves the rows unlabelled and the subtitle without its difficulty. Without
-    `pve_activity_settle`, or past the activity's end, the page takes its plain layout
-    (0x14B5EC0B0) with no score group.
-  - Not built: judging a challenge affix (a chosen one scores on every win; the 0 a missed one
-    shows waits on the affix's extra challenge, an affix effect) and `GCGPVEDetailInfo`: 062's
-    activity handlers send no `GCG_PVE` block, so the activity page's best score and the settle
-    rows' labels wait on it.
+    callback hides every row, row 0 included (0x141464FC0 with false), and the subtitle is set
+    to the empty string, so only the total and the badge show. Without `pve_activity_settle`,
+    past the activity's end, or with no activity info for the PvE activity at all
+    (0x1517A0690), the page takes its plain layout (0x14B5EC0B0) with no score group.
+  - Not built: `GCGPVEDetailInfo`: 062's activity handlers send no `GCG_PVE` block, so the
+    activity page's best score and the settle page's rows and subtitle wait on it. The 135
+    `TRIGGER_GCG_PVE_MODE_SCROE_REACH` watchers (`ActivityGCGPVERewardConfigData`, params
+    challenge id and score) are not reported: the settle is their natural source, but how the
+    watcher counts is not recovered (061 recovery order, `GCG_PVE_*`).
 - Affixes (7.2 tables and text map, 11-27-2026): a `GCG_AFFIX_CHALLENGE` affix's `param` is a
   `GCGChallengeExcelConfigData` id, 13 to 17, each `GCG_CHALLENGE_ROUND_NUM` with
   `isAchieveFail` and `progressShow` 3 to 7, matching its text "No more than N rounds"; the design
@@ -1430,6 +1438,7 @@ many cards that select must carry.
 | `feature-gcg/tavern` | `GcgTavern` | `GcgTavernCompBin` |
 | `feature-gcg/active-duel` | `GcgActiveDuel` | `GcgActiveDuelCompBin` |
 | `feature-gcg/arena` | `GcgArena` | `GcgArenaCompBin` (no official twin; 3.4 has no card game arena) |
+| `feature-gcg/pve` | `GcgPve` | `GcgPveCompBin` (no official twin; 3.4 has no card game PvE activity) |
 
 All scope `Player`, `SchemaVersion(1)`, each with a golden test. Field shapes follow the official
 `GCGDeckSystemBin`, `GCGBasicBin`, `GCGLevelChallengeBin`, `GCGTavernBin`, `GCGWeekChallengeBin`
@@ -1512,6 +1521,32 @@ Unit tests:
 - `an_arena_value_row_without_its_limit_keys_fails_to_load`
 - `both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits` (real pack)
 - `the_arena_part_encoding_matches_the_golden_bytes`
+- `a_level_of_an_open_challenge_starts_a_pve_activity_duel_of_its_game`
+- `no_open_activity_answers_activity_close`
+- `a_challenge_of_another_schedule_or_none_is_refused`
+- `a_game_outside_the_challenges_levels_is_refused`
+- `each_slot_takes_none_or_an_affix_of_its_own_list`
+- `an_affix_of_another_slot_or_none_a_repeat_or_a_wrong_count_is_refused`
+- `a_duel_being_created_an_unknown_game_or_no_valid_deck_is_refused`
+- `of_two_faults_the_earlier_check_answers`
+- `a_pve_start_creates_its_duel_records_no_restart_and_sends_nothing`
+- `a_refused_pve_start_creates_nothing`
+- `a_start_keeps_its_challenge_and_affixes_for_the_settle`
+- `a_win_scores_the_level_s_base_then_each_chosen_affix_in_slot_order`
+- `an_affix_without_a_row_keeps_its_place_at_zero`
+- `a_challenge_affix_scores_only_when_the_duel_meets_its_challenge`
+- `only_a_total_above_the_kept_best_is_a_new_record_and_keeps_its_game_and_affixes`
+- `a_won_pve_duel_settles_with_its_scores_and_keeps_the_best`
+- `a_lost_pve_duel_settles_with_no_scores_and_keeps_no_best`
+- `a_settle_of_another_duel_than_the_active_one_leaves_the_pve_run_unscored`
+- `the_active_duel_s_settle_scores_nothing_when_the_pve_run_names_another_duel`
+- `the_pve_part_encoding_matches_the_golden_bytes`
+- `a_pve_challenge_row_reads_its_levels_and_its_obfuscated_affix_lists` (resources)
+- `a_pve_challenge_row_without_its_affix_key_fails_to_load` (resources)
+- `a_pve_affix_row_reads_its_type_param_and_score` (resources)
+- `every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_lists` (real pack)
+- `every_7_2_pve_level_and_offered_affix_scores_above_zero` (real pack)
+- `every_7_2_pve_affix_is_a_skill_or_names_a_challenge_row` (real pack)
 - `check_start_refuses_a_locked_level_and_an_invalid_deck`
 - `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
 - `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
@@ -2546,3 +2581,13 @@ proves:
     give up sends no detail; an affix without a row keeps its place at 0. Not built: challenge
     affix judgement (affix effect) and `GCGPVEDetailInfo` (062 sends no `GCG_PVE` block).
     In-game: GCG-103, not run.
+- [11-29-2026] (00:40:17) `feat/feature-gcg-pve-activity-settle`, GCG-103 review fixes:
+  - A chosen `GCG_AFFIX_CHALLENGE` affix is judged at the settle with `challenge::judge` on its
+    `param` challenge row and the settle's rounds; a missed one scores 0 in its slot.
+    `GcgPveAffixRow` gains `affix_type` and `param`, both required.
+  - Each challenge's best keeps its game and affixes (`PveBest`, `GcgPveLevelBin` fields 3 and
+    4), so `GCGPVEDetailInfo` can be filled later; a settled game outside the challenge's levels
+    logs. Real pack tests pin every level's and offered affix's score above 0.
+  - Client recovery corrected: without level data the settle page hides every row and empties
+    the subtitle. The `TRIGGER_GCG_PVE_MODE_SCROE_REACH` watchers are listed as not built.
+    In-game: GCG-103 gained a challenge affix check, not run.
