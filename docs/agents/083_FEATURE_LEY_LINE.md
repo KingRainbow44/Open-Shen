@@ -247,9 +247,22 @@ Read statically from the 7.2 client for the domain pick round:
   and by 0x15291E810, which takes detail 13 of the 5701-type activity (5269) whenever the
   client's activity info events (716, 720) name the activity. So an `ActivityInfoNotify`
   carrying the detail refreshes the pick.
-- **What is not sent.** 5027's request is not paired (open question 2), so the module's open list
-  stays empty and the page sends 7624 for no domain; which domains official lists is server-side
-  (079).
+- **The open list (5027, `KCGMPOCIJEA`).** Cmd id getter 0x14A910E00; the parser (0x14A910D10)
+  reads tag 32 (4) into the int32 retcode at 0x20 and tags 72 or 74 (9, packed or not) into the
+  uint32 list at 0x18. The handler shows a non-zero retcode's text and returns, and keeps no
+  request state, so 5027 may arrive unasked. Its request is still unpaired (open question 2);
+  which domains official lists is server-side (079).
+- **The claim (22026, `OJIHGNOBEJC`).** Cmd id getter 0x14AD96620. The module's sender
+  (0x1529206B0) allocates it through the handle its clone (0x14AD96930) loads and stores its two
+  arguments at 0x1C and 0x18, which the writer (0x14AD96730) writes as tag 8 (1, the 7.2
+  `ResinCostType`) and tag 32 (4, a uint32), each only when not 0. The sender's only reference
+  is the method table, so its callers and what 4 holds were not read.
+- **The claim reply (9785, `IOOBGELKNKL`).** Cmd id getter 0x15093B190; the parser (0x15093AFF0)
+  reads tags 8 (1, a uint32 at 0x28), 80 (10, the int32 retcode at 0x20), 96 (12, a uint32 at
+  0x24) and 106 (13, an `ItemParam` list at 0x18). The handler (0x15291BA70) shows 14291's own
+  text or any other non-zero retcode's and returns; on 0 it gathers the items by id
+  (0x152918020) and opens a reward view built (0x151746E20) from fields 1 and 12. Paired with
+  22026 by shape alone.
 
 ## Client tables
 
@@ -408,16 +421,60 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 - **Overlay round: what stays unread.** The fight rows' `monsters`, `challenges` and
   `galleryIds` are loaded and not spawned or started: the fight runs from its scenes' group
   scripts (`079#server-group-block-and-scene-lua`), and which boss a confirm fights is not
-  recovered. The claim drops wait on the claim (open question 8).
+  recovered. The claim drops are read by the claim (claim round).
 - **Domain pick (7624, domain pick round).** `on_set_reliquary` answers 2624 with the retcode:
   `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when activity 5269 is not opening for the player;
-  `LEY_LINE_CHALLENGE_RELIQUARY_DUNGEON_LOCKED` (14285) for an id that is no `LeyLineReliquary`
-  row (0 included; agent pick, the closest of the mode's retcodes, `_PARAM_ERROR` 14289 the
-  other candidate); else the id is saved in `reliquary_id`, `ActivityInfoNotify` resends the
-  detail (before the reply, so the client's resident info already holds the pick when 2624
-  raises `SetReliquary`) and 2624 carries 0. Every row counts as open: which domains official
-  lists in 5027 is server-side (079), and the flag every row sets is not read. No season is
-  needed, and the pick outlives the season, as the detail it rides does.
+  `LEY_LINE_CHALLENGE_PARAM_ERROR` (14289) for an id that is no `LeyLineReliquary` row, 0
+  included (q335 assumed); `_RELIQUARY_DUNGEON_LOCKED` (14285) stays for a row that exists but
+  is not open, which none is today; else the id is saved in `reliquary_id`,
+  `ActivityInfoNotify` resends the detail (before the reply, so the client's resident info
+  already holds the pick when 2624 raises `SetReliquary`) and 2624 carries 0. Every row counts
+  as open: which domains official lists in 5027 is server-side (079), and the flag every row sets
+  is not read. No season is needed, and the pick outlives the season, as the detail it rides
+  does.
+- **Open list (5027, q334 assumed).** The kind's `on_login` and `on_start` send
+  `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
+  id at 9, the same set 7624 accepts; `on_daily_refresh` does not. The resident info still goes
+  out only once a pick is saved, so the client's auto-pick (a resident info with no domain) never
+  fires and the player picks on the page: an always-present empty resident info would put the
+  popular list's other source in play (open question 15). The login send also lands before the
+  client's `GetActivityInfoReq`, so it could not auto-pick either way.
+- **Artifact claim (22026, claim round).** The seam's `take_reliquary_reward` answers 9785, in
+  this order: `_LEY_LINE_NOT_ACTIVE` (14291) when activity 5269 is not opening (agent pick: the
+  reply's handler gives 14291 its own text); `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) with no
+  pick, or a pick with no `LeyLineReliquary` row (agent pick, the closest name among 14286 to
+  14288 and 14290); `NOT_FOUND_CONFIG` (5) with no `Server/LeyLineReliquaryDrop.json` row for
+  the domain and the request's cost type (agent pick; `079#stygian-onslaught-bosses-and-rewards`),
+  or a domain dungeon with no statue cost; `_PARAM_ERROR` (14289) for a cost type other than
+  original resin and its stand-ins. The price follows 3.4's domain statue (`StatueComp`): the
+  domain dungeon's `statueCostID` and `statueCostCount` (20 original resin in the 7.2 pack), or
+  the one condensed, fragile or transient resin, or today's primogem resin price, that replaces
+  it. Then each row item lands with `weight` in `claims` odds (agent pick), an empty roll is
+  `FAIL`, the loose bag check runs, the cost is paid and the items granted under
+  `ACTION_REASON_LEY_LINE_CHALLENGE` (1202) at item limit `NORMAL_DUNGEON` (the statue's; agent
+  pick), and 9785 carries 0 and the rolled items. A stand-in claim rolls its own cost type's row
+  once, since that row already counts what one such claim gave. 22026's field 4 is not read and
+  9785's 1 and 12 stay 0; no clear, level, trial character or repeat check runs (open question
+  16).
+
+```rust
+// feature-activity
+pub struct ReliquaryClaim {
+    pub dungeon_id: DungeonId,
+    pub drops: LeyLineReliquaryDropRow,
+}
+pub fn reliquary_claim(world: &World, player: Entity, cost_type: ResinCostType)
+    -> Result<ReliquaryClaim, Retcode>;
+pub fn roll_reliquary_items(drops: &LeyLineReliquaryDropRow, below: impl FnMut(u32) -> u32)
+    -> Vec<ItemCount>;
+
+// game seam
+fn take_reliquary_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: LeyLineChallengeTakeReliquaryRewardReq,
+) -> LeyLineChallengeTakeReliquaryRewardRsp;
+```
 
 ```rust
 pub(crate) fn on_set_reliquary(
@@ -450,10 +507,8 @@ pub(crate) fn on_set_reliquary(
   season, so a past season's record needs no check here. The own uid's detail is built from
   feature-social's `brief` alone, as its home and co-op parts are, so it carries none; the 7.2
   own profile reads its own data, not that detail.
-- Not built in the domain pick round: the artifact claim (22026, 9785) and its drops from the
-  picked domain. The claim is unbuilt, so nothing reads the pick, though
-  `Server/LeyLineReliquaryDrop.json` is loaded and keyed by the same id; 5027 and its request
-  (open question 2); the resident info's other fields.
+- Not built in the domain pick round: 5027's request (open question 2) and the resident info's
+  other fields. Built in the claim round: 5027 sent unasked and the artifact claim.
 - Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
   `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
   claim and the other requests. Their replies are not paired (open question 2), so no plain
@@ -476,10 +531,25 @@ pub(crate) fn on_set_reliquary(
   mid-session opening carries the current season's list, and stays empty without a row; a confirm enters the lowest boss's recorded dungeon over the tables, a
   difficulty without a recorded dungeon and another season's rows keep the tables' pick. 017:
   the three overlays' fixture rows, their absence, a repeated key and an unknown field.
-- Unit (domain pick round): feature-activity `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`,
+- Unit (domain pick round): feature-activity
+  `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`,
   `a_domain_outside_the_table_is_refused_and_the_pick_kept`,
   `a_pick_is_refused_while_the_activity_is_closed`, `the_detail_is_empty_with_or_without_records`
   (no pick); resources `a_reliquary_row_reads_its_id_and_domain`.
+- Unit (claim round): feature-activity `the_login_lists_every_reliquary_as_open`,
+  `an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none`,
+  `a_claim_pays_from_the_picked_domain_row_of_its_cost_type`,
+  `a_claim_without_a_pick_a_row_or_the_open_activity_is_refused`,
+  `each_claim_item_lands_with_its_weight_in_the_claims_odds`; game
+  `a_reliquary_claim_pays_the_domain_statue_resin_and_grants_its_roll`,
+  `a_reliquary_claim_without_a_pick_or_enough_resin_pays_nothing`,
+  `a_claim_cost_is_the_statue_resin_or_its_stand_in_and_refuses_the_rest`.
+- Golden (claim round): proto-v72
+  `v72_ley_line_challenge_available_reliquaries_take_5027_with_the_ids_at_9`,
+  `v72_ley_line_challenge_available_reliquaries_carry_the_retcode_at_4`,
+  `v72_ley_line_challenge_take_reliquary_reward_takes_22026_with_the_cost_type_at_1`,
+  `v72_ley_line_challenge_take_reliquary_reward_reply_takes_9785_with_the_items_at_13`,
+  `v72_ley_line_challenge_take_reliquary_reward_reply_carries_the_retcode_at_10`.
 - Golden (domain pick round): proto-v72
   `v72_ley_line_challenge_set_reliquary_takes_7624_with_the_domain_at_9`,
   `v72_ley_line_challenge_set_reliquary_reply_takes_2624_with_the_retcode_at_13`,
@@ -505,7 +575,8 @@ The 7.2 dump names `LeyLineChallengeDetailInfo` and `ActivityInfo`'s field 90; e
 message is unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with
 the client reading that backs it (orchestrator assumption, q271). Every field number is read from
 the 7.2 client's own parser, writer or codec constructor, not from the obfuscated layouts (009).
-Base commands 1889 to 1892, and 1908 and 1909 for the domain pick.
+Base commands 1889 to 1892, 1908 and 1909 for the domain pick, and 1912 to 1914 for the open
+list and the claim.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
 |---|---|---|---|
@@ -523,6 +594,9 @@ Base commands 1889 to 1892, and 1908 and 1909 for the domain pick.
 | `LeyLineChallengeResidentInfo` | `CFFHABAFOEO` | `reliquary_id` 9 | writer 0x15293DB60 (tag 72, instance 0x44) |
 | `LeyLineChallengeSetReliquaryReq` | 7624 `BDCCJKEDKCD` | `reliquary_id` 9 | cmd id getter 0x148368B30, writer 0x148368C20 |
 | `LeyLineChallengeSetReliquaryRsp` | 2624 `PIGNPEMAMLB` | `retcode` 13 | cmd id getter 0x152886280, parser 0x152886120 |
+| `LeyLineChallengeAvailableReliquaryNotify` | 5027 `KCGMPOCIJEA` | `retcode` 4, `reliquary_id_list` 9 | cmd id getter 0x14A910E00, parser 0x14A910D10 |
+| `LeyLineChallengeTakeReliquaryRewardReq` | 22026 `OJIHGNOBEJC` | `resin_cost_type` 1 | cmd id getter 0x14AD96620, writer 0x14AD96730 |
+| `LeyLineChallengeTakeReliquaryRewardRsp` | 9785 `IOOBGELKNKL` | `retcode` 10, `item_list` 13 | cmd id getter 0x15093B190, parser 0x15093AFF0 |
 
 Left unmapped, since nothing round 1 sends or reads needs them: 20391's bool at 5 (set beside the
 popular list when the difficulty row allows), the slot's bool at 5, 26544's fields 1, 2, 4, 6, 7,
@@ -561,8 +635,10 @@ stale; on a pack carrying `Server/LeyLineFight.json`, a confirm enters the recor
 Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
 the intro quest's talk taking its cond-met branch once a pack carries group 526901. From the
 domain pick round: a domain picked on the page answered with 2624 retcode 0 and shown as picked,
-still picked after a relog (blocked until 5027 is sent: the page sends 7624 only for a domain in
-5027's list), and a claim paying from the picked domain (blocked: the claim is not built).
+still picked after a relog, with the popular strip and the difficulty dropdown unchanged by the
+pick. From the claim round: a claim paying the domain's resin from its drop rows (blocked:
+server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
+`Server/LeyLineReliquaryDrop.json`).
 
 ## Open questions
 
@@ -577,10 +653,11 @@ still picked after a relog (blocked until 5027 is sent: the page sends 7624 only
    may answer. The "raises" names in "The client module" are the 7.2 notify enum's own members
    (2494 to 2508, `LeyLineChallenge*`). Domain pick round: 7624 and 2624 are
    paired by the reply handler's `SetReliquary` notify. 5027 (the open domain list) is not: no
-   request was tied to it, and the domain page sends 7624 only for an id in its list, so with no
-   5027 the page never picks; 1680 and 1516, sent from the main page's `SetupView` (0x154170A70),
+   request was tied to it; 1680 and 1516, sent from the main page's `SetupView` (0x154170A70),
    are the empty requests nearest to it (1680's sender 0x152918A10, read this round), not
-   evidence.
+   evidence. Answered for sending (q334 assumed): its handler keeps no request state, so the
+   server sends it unasked at login and on the record's opening. Claim round: 22026 and 9785 are
+   paired by shape alone (a resin cost type up, items down).
 3. Whether the page opens on an empty `LeyLineChallengeDetailInfo`, and which of its fields the
    page reads first. Round 1 sends it empty; the first in-game check answers it.
 4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates; 12 is
@@ -681,10 +758,15 @@ still picked after a relog (blocked until 5027 is sent: the page sends 7624 only
     `GGALLPHJMBL` (1139) and `LAKJFOKFHHC` (8502) with `stack` 2; log 21710's stage, owner and
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
-16. The artifact claim (22026, answered by 9785) and the pick: the claim is not built, so nothing
-    reads `reliquary_id` yet. Once it is, the claim pays from the picked domain's rows of the
-    loaded `Server/LeyLineReliquaryDrop.json`, keyed by the same `LeyLineReliquary` id 7624
-    carries; with no rows it keeps whatever the claim does without them.
+16. The artifact claim (22026, answered by 9785). Answered in part (claim round): it pays from
+    the picked domain's rows of `Server/LeyLineReliquaryDrop.json`, keyed by the same
+    `LeyLineReliquary` id 7624 carries, priced as the domain's statue, and refuses with no rows
+    (`NOT_FOUND_CONFIG`, agent pick). Still open: what 22026's uint32 at 4 holds (a claim count,
+    as `GadgetInteractReq.claim_times`, is the likely reading; the sender's callers were not
+    found), what 9785's 1 and 12 feed the reward view, and when official refuses with 14286 to
+    14288 and 14290 (player level, trial characters, a claim already taken, a difficulty that
+    pays no artifacts), which suggests the claim follows a cleared fight; none of those checks is
+    built.
 
 ## Progress
 
@@ -768,3 +850,11 @@ still picked after a relog (blocked until 5027 is sent: the page sends 7624 only
   answered on 2624 (14275 closed, 14285 for an id with no row) and resent in the detail's resident
   info. Not built: 5027 (unpaired, so the page cannot pick yet), the artifact claim and its drops
   from the picked domain (open question 16).
+- [11-29-2026] (03:55:38) Claim round on `feat/feature-activity-ley-line-domain-pick` (review
+  fixes): 5027, 22026 and 9785 read from the 7.2 getters, parsers and writers and mapped (base
+  commands 1912 to 1914, `ACTION_REASON_TYPE_LEY_LINE_CHALLENGE` 1202, goldens, `names.toml`);
+  5027 sent unasked at login and on the record's opening with every `LeyLineReliquary` id (q334
+  assumed); a pick of an unknown id or 0 refused with 14289 (q335 assumed); the artifact claim
+  priced as the domain's statue and paid from `Server/LeyLineReliquaryDrop.json` (open question
+  16). Not built: 22026's field 4, 9785's fields 1 and 12, and the claim's level, trial, repeat
+  and difficulty refusals.

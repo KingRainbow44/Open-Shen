@@ -489,7 +489,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Imaginarium Theater extra targets: which client event lets the server count a `TRIGGER_ELEMENT_REACTION` target; its params and its report, 677's target list with `is_finish`, are recovered, 082 open question 27): QST-240
 - [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8, 446 and 555 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
-- [ ] client recovery (Stygian Onslaught request-reply pairs (5027's request among them, which the domain pick waits on), the detail's record fields, the boss's dungeon and difficulty unlock, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 4, 5, 9 and 14 with the live trace in 14): FUT-12
+- [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 4, 5, 9 and 14 with the live trace in 14): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
