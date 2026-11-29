@@ -6644,3 +6644,66 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   at 15 (parser 0x14C002D00, tags 8 and 120; the enter page counts down to 15). Overrides,
   `names.toml`, goldens and the base lock; generator `--check` clean. 163, the detail's other
   fields and its notify stay unmapped.
+- [11-29-2026] (13:58:00) `docs/proto-v72-field-audit-31`, PRO-148's batch 31: the gacha groups
+  batch 30 left, then the cook, battle pass product, shop, ping, authkey, region port and home
+  wood groups, read by static analysis of the 7.2 client, by the obfuscated names the dump shares
+  across messages, by the server's logged 7.2 request bodies and by ticked checks. Instance
+  offsets come from the single-file export. Nothing was wrong, so no override, v72 line or golden
+  test changes.
+  - Gacha, settled by the wish path: the `DoGachaRsp` 6373 handler (0x14899E350) passes the
+    reply's uint32s to the banner record setter (0x147BC8980), which finds the record by 12 and
+    stores 13 at 0xA8, 9 at 0x74, 5 at 0x70, 11 at 0x6C, 6 at both 0x78 and 0xA0, 3 at 0xB0, 7 at
+    0x88, 489 at 0x8C, 8 at 0x9C, 1 at 0x84 and 2 at 0x94. The `GetGachaInfoRsp` list apply
+    (0x147BC6330) fills the same record from `GachaInfo`: 5 at 0xA8, 13 at 0x74, 3 at 0x70, 12 at
+    0x6C, 1 at 0x78 and 0xA0, 8 at 0xB0, 15 at 0x88, 2039 at 0x8C, 34, 1018 and 636 as batch 30
+    read, `schedule_id` 4 at 0x98 as the key, 2 at 0xAC, 1859 and 514 at 0x82 and 0x83. The wish
+    sender (0x147BCA1E0) takes the cost item from 0x74 (0x147BCAC00) and needs 0x70 of it for one
+    wish and 0xA0 for ten, so `cost_item_id` (13, 9), `cost_item_num` (3, 5) and
+    `ten_cost_item_num` (1, 6) hold; it refuses a wish on type 100 past 0xB0, so
+    `left_gacha_times` (8, 3) holds; and it subtracts 0x8C from the type's daily limit under the
+    restrict flags (0x147BC74C0), so `cur_schedule_daily_gacha_times` (2039, 489) holds. The
+    setter compares `gacha_times` 15 with the pending wish's count (1 or 10) and 12 and 13 with
+    the pending schedule and type. `daily_gacha_times` 156 shares `GetGachaInfoRsp` 9's name and
+    `gacha_sort_id` 2 is the one `GachaInfo` uint32 without a `DoGachaRsp` name, as in 3.4.
+    `make_win_50_50` 462 rests on FEA-18's ticked Capturing Radiance check. The sender asks for
+    an Epitomized Path first when type 302 has 514 set and no wish item; 514 stays unmapped.
+  - `GachaInfo`'s strings, by ticked checks only: the list apply copies all seven into separate
+    record slots and no reader was reached. FEA-12's Details page and FEA-27's History open the
+    pages the server sends at 9 and 1518 and at 7 and 414 (each pair holds one url), and the
+    banners render from 14, 11 and 366, so whichever slot the client reads holds the right kind.
+  - `PlayerCookRsp`, settled by the logged requests: in the four 7.2 `PlayerCookReq` bodies (all
+    manual cooks of unmastered recipes, so one dish each) 12 is always 1 and 4 takes 1 and 2, so
+    12 is `cook_count` and 4 `qte_quality`; the reply's 14 and 1 carry those two names.
+  - `GetBattlePassProductRsp`, settled by name: 1 shares the name of the request's only field
+    (12, sent as 1 when the purchase page opens), `battle_pass_product_play_type`; 15 is
+    `cur_schedule_id`.
+  - `ShopGoods.bought_num` 15, settled by its reader: the bought getter (0x14B678200) returns
+    0x4C, which the buy count cap (0x148992780) subtracts from `buy_limit`. `HomeLimitedShopGoods`
+    4 shares its name. Not settled: `goods_id` 1 (the goods lookup, 0x148987A90, is a dictionary
+    filled elsewhere), `min_level` 4 against `max_level` 12 and the discount times 478 and 984
+    (no reader reached; logged `BuyGoodsReq` bodies only echo the server's goods).
+  - `PingRsp` and `GetAuthkeyRsp`, settled by the logged requests: the 7.2 `PingReq` carries a
+    unix time at 13 and frame rates at 2 and never sets 14, and `GetAuthkeyReq` carries
+    `auth_appid` 2 (`webview_gacha`, `ugc_login`), `authkey_ver` 9 = 1 and `sign_type` 12 = 2.
+    `PingRsp` 6 and 1 and `GetAuthkeyRsp` 12, 4 and 13 carry those names. `GetAuthkeyRsp`'s
+    `authkey` 1 against `game_biz` 5 rests on the dump's labels.
+  - `RegionInfo.gateserver_port` 2, settled by the ticked login checks: the client reaches the gate
+    on the port the server sends there.
+  - `HomeExchangeWoodRsp`, settled by name: `wood_id` 8 and `exchanged_count` 7 share
+    `HomeExchangeWoodInfo` 13 and 2 (batch 28), so `wood_count` 15 is the uint32 left.
+    `ForgeQueueData.forge_id` 2 shares `ForgeFormulaDataNotify` 5.
+  - Not settled, no reader reached within the budget: `GachaItem` 14 against 15 (the setter only
+    clones each item, 0x14D7279C0), `DoGachaRsp` 7 against 11 and `GachaInfo` 15 against 12 (the
+    record's 0x88 and 0x6C, which the wish sender does not read; each pair shares a name),
+    `HomeAvatarSummonEventInfo` 3, 4 and 14, `SocialDetail`'s bools 11, 15 and 33, and
+    `SceneEntityInfo` 17 against 18 (the first 400 moves of 0x1490E82B0 load neither 0x8C nor
+    0x98).
+  - Batch 32 resumes at `SceneEntityInfo` 17 against 18 (0x1490E82B0 past 0x1490E9202, then the
+    `SceneEntityMoveNotify` handler's sequence compare), then `SceneMonsterInfo`,
+    `SceneGadgetInfo`, `AbilityMixinRecoverInfo`, `VehicleLocationInfo`,
+    `TowerLevelStarCondData` and `SceneFishInfo` as batch 30 left them, then the social, login
+    and region groups this batch did not reach (`AnnounceData`, `DataResVersionNotify`,
+    `PlayerLoginRsp`, `QueryCurrRegionHttpRsp`, `RegionInfo`'s strings, `GmTalkRsp`,
+    `QueryFilter`, `FriendBrief`, `UgcActivityDetailInfo`, `UgcMusicBriefInfo`,
+    `VintageMarketStoreInfo`, `OneoffGatherPointDetectorData`, `EvtAvatarStandUpNotify`), and
+    last the groups above left unsettled.
