@@ -1669,6 +1669,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
             ],
         )
         .unwrap(),
+        ..LeyLineTables::default()
     }
 }
 
