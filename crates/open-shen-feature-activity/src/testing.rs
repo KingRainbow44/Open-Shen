@@ -97,7 +97,7 @@ pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
 pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
-/// Pays `NOT_MATERIAL` and three `GEM`.
+/// Pays one `MARKET_QUEST_ITEM` and three `GEM`.
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
 /// Listed by `BANNER` with no watcher row.
@@ -483,6 +483,7 @@ pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
 const WATCHER_REWARD: RewardId = RewardId(50_001);
 const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
+const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 
 fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
     ActivityCondItem {
@@ -883,7 +884,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         ..watcher_row(DISUSED_WATCHER, "", false)
     };
     let mixed = ActivityWatcherRow {
-        reward_id: MIXED_REWARD,
+        reward_id: QUEST_ITEM_AND_GEMS,
         ..watcher_row(MIXED_WATCHER, "", false)
     };
     let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
@@ -2114,7 +2115,25 @@ pub(crate) fn test_pack() -> ResourcePack {
             },
         ],
     };
-    let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
+    let quest_item_and_gems = RewardRow {
+        reward_id: QUEST_ITEM_AND_GEMS,
+        reward_item_list: vec![
+            ItemCount {
+                item: MARKET_QUEST_ITEM,
+                count: 1,
+            },
+            ItemCount {
+                item: GEM,
+                count: 3,
+            },
+        ],
+    };
+    let rewards = vec![
+        reward(WATCHER_REWARD, 10),
+        reward(FIVE_GEMS, 5),
+        mixed,
+        quest_item_and_gems,
+    ];
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables {
