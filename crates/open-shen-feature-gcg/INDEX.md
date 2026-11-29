@@ -170,4 +170,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
   both arena tables load with rows, the value row with its fail and win limits (3, 5), and every
-  PvE challenge offers three levels that are game rows and two affix lists.
+  PvE challenge offers three levels that are game rows and two affix lists, every level and
+  offered affix scores above 0, and every affix is a skill or names a challenge row.
