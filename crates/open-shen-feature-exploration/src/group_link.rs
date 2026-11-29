@@ -11,7 +11,6 @@ use open_shen_proto::game::{
     ActionReasonType, GroupLinkAllNotify, GroupLinkBundle, GroupLinkChangeNotify,
     GroupLinkDeleteNotify, GroupLinkMarkUpdateNotify, Vector,
 };
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     ExplorationTables, GroupLinkRewardType, GroupLinksBundleRow, ResourcePack,
 };
@@ -235,10 +234,8 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
     }
 
     let level = basic::level(world, owner);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(data, reward.drop_id, 1, level, &mut |bound| {
-        rng.below(bound)
-    });
+    let reason = ActionReason::new(ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
+    let rolled = item::roll_drop(world, owner, reward.drop_id, 1, level, reason.item_limit);
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -246,7 +243,6 @@ fn pay_reward(world: &mut World, owner: Entity, data: &ResourcePack, row: &Group
             return;
         }
     };
-    let reason = ActionReason::new(ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
     if let Err(code) = item::check_grant(world, owner, &items, reason) {
         warn!(
             "group link bundle {} reward refused by the bag ({code:?})",

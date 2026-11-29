@@ -6,12 +6,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, ReliquaryDecomposeReq, ReliquaryDecomposeRsp, Retcode,
 };
-use open_shen_resources::{ReliquaryDecomposeRow, ResourcePack, drop};
+use open_shen_resources::{ReliquaryDecomposeRow, ResourcePack};
 use open_shen_types::{Guid, ItemCount, ItemLimitType};
 use tracing::debug;
 
 use super::pay::owned_equipment;
-use super::{ActionReason, Reliquary, check_equipment_cost, grant, pay};
+use super::{ActionReason, Reliquary, check_equipment_cost, grant, pay, roll_drop};
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::{is_open, level};
 
@@ -129,14 +129,12 @@ fn roll_made(
     taken: usize,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let level = level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let made = drop::roll(data, recipe.drop_id, target_count, level, &mut |bound| {
-        rng.below(bound)
-    })
-    .map_err(|error| {
-        debug!("strongbox recipe {} made nothing: {error}", recipe.id);
-        Retcode::FAIL
-    })?;
+    let limit = ItemLimitType::RELIQUARY_DECOMPOSE;
+    let made =
+        roll_drop(world, player, recipe.drop_id, target_count, level, limit).map_err(|error| {
+            debug!("strongbox recipe {} made nothing: {error}", recipe.id);
+            Retcode::FAIL
+        })?;
 
     if let Some(line) = made
         .iter()

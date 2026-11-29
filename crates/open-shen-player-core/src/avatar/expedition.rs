@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     AvatarExpeditionInfo, AvatarExpeditionItemData, AvatarExpeditionStartReq,
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
-use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
+use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow};
 use open_shen_types::{
     Guid, ItemCount, ItemId, ItemLimitType, LifeState, PointId, SceneId, Uid, UnixMillis,
 };
@@ -21,7 +21,7 @@ use super::{avatars, by_guid, choose_avatar, is_formal, life_state};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{ActionReason, check_loose, grant};
+use crate::item::{ActionReason, check_loose, grant, roll_drop};
 
 const OPEN_STATE_EXPEDITION: OpenStateId = OpenStateId(39);
 const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
@@ -610,15 +610,19 @@ pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Take
         .ok_or(Retcode::FAIL)?;
 
     let level = crate::basic::level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(&data, reward.reward_drop_id, 1, level, &mut |bound| {
-        rng.below(bound)
-    });
+    let reason = ActionReason::limited(ActionReasonType::EXPEDITION, ItemLimitType::EXPEDITION);
+    let rolled = roll_drop(
+        world,
+        player,
+        reward.reward_drop_id,
+        1,
+        level,
+        reason.item_limit,
+    );
     let items = rolled.map_err(|error| {
         warn!("{error}; expedition {} keeps its reward", expedition.id);
         Retcode::FAIL
     })?;
-    let reason = ActionReason::limited(ActionReasonType::EXPEDITION, ItemLimitType::EXPEDITION);
     check_loose(world, player, &items, reason)?;
     let extra = extra_items(world, avatar, row.city_id, expedition.hours, &items);
     let mut granted = items.clone();

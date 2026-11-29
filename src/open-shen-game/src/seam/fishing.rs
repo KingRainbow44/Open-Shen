@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     FishBiteReq, FishBiteRsp, FishCastRodReq, FishCastRodRsp, ItemParam, StartFishingReq,
     StartFishingRsp,
 };
-use open_shen_resources::{ResourcePack, drop, reward};
+use open_shen_resources::{ResourcePack, reward};
 use open_shen_types::{
     DropId, EntityId, Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, Vec3,
 };
@@ -421,7 +421,7 @@ fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, N
 
     let mut drops = Vec::new();
     for &drop_id in &pay.drop_ids {
-        let rolled = roll(world, player, drop_id);
+        let rolled = roll(world, player, drop_id, reason.item_limit);
         item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
         drops.extend(rolled);
     }
@@ -457,12 +457,15 @@ fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: Action
 }
 
 /// Official `DropUtils::dropItems` at the player's level; a broken drop yields nothing.
-fn roll(world: &mut World, player: Entity, drop_id: DropId) -> Vec<ItemCount> {
-    let data = world.resource::<GameData>().0.clone();
+fn roll(
+    world: &mut World,
+    player: Entity,
+    drop_id: DropId,
+    limit: ItemLimitType,
+) -> Vec<ItemCount> {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
-    let mut rng = world.resource_mut::<WorldRng>();
 
-    drop::roll(&data, drop_id, 1, level, &mut |bound| rng.below(bound)).unwrap_or_else(|error| {
+    item::roll_drop(world, player, drop_id, 1, level, limit).unwrap_or_else(|error| {
         warn!("fish drop {drop_id} granted nothing: {error}");
         Vec::new()
     })

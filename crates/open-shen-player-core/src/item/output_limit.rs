@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
+use open_shen_resources::drop::{self, DropError};
 use open_shen_resources::{ItemLimitKey, ItemLimitRefresh, OutputLimit, ResourcePack};
-use open_shen_types::{ItemCount, ItemId, ItemLimitType, ItemType, UnixMillis};
+use open_shen_types::{DropId, ItemCount, ItemId, ItemLimitType, ItemType, UnixMillis};
 use tracing::debug;
 
 use super::ActionReason;
@@ -100,6 +101,45 @@ pub fn count_output(world: &mut World, player: Entity, items: &[ItemCount], limi
     });
 }
 
+/// Official `DropUtils::dropItems`: the roll at `level`, less each line `limit_drop` forbids.
+pub fn roll_drop(
+    world: &mut World,
+    player: Entity,
+    drop: DropId,
+    count: u32,
+    level: u32,
+    limit: ItemLimitType,
+) -> Result<Vec<ItemCount>, DropError> {
+    let data = world.resource::<GameData>().0.clone();
+    let rolled = {
+        let mut rng = world.resource_mut::<WorldRng>();
+        drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))?
+    };
+
+    Ok(limit_drop(world, player, &rolled, limit))
+}
+
+/// Official `checkOutputLimitAndModifyItemParamsOnDrop`: each line alone, forbidden ones out.
+pub fn limit_drop(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    limit: ItemLimitType,
+) -> Vec<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(output) = output_limit(&data, limit) else {
+        return items.to_vec();
+    };
+
+    with_record(world, player, limit, output.refresh, |record| {
+        let allowed = |line: &&ItemCount| {
+            capped(&data, output, line.item)
+                .is_none_or(|key| !forbids(output, record, key, line.count))
+        };
+        items.iter().filter(allowed).copied().collect()
+    })
+}
+
 /// Official `isNeedCheckItemLimit` then `findOutputLimitConfig`; one capping nothing is skipped.
 fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimit> {
     let unchecked = [
@@ -188,8 +228,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        DAILY_LIMIT, DULL_BLADE, FINE_ORE, HUNTERS_BOW, Harness, MYSTIC_ORE, NOW, ORE,
-        PERSISTENT_LIMIT, UID, UNCAPPED_LIMIT,
+        DAILY_LIMIT, DULL_BLADE, FINE_ORE, HUNTERS_BOW, Harness, LOOT_CHEST_DROP, MYSTIC_ORE, NOW,
+        ORE, PERSISTENT_LIMIT, UID, UNCAPPED_LIMIT,
     };
     use crate::intent::SendOverflowMail;
     use crate::item::{GrantOrMail, check_grant, count, count_output, grant, grant_or_mail};
@@ -312,6 +352,73 @@ mod tests {
         assert_eq!(count(&harness.world, player, ORE), 0);
         let records = harness.world.get::<ItemLimitRecords>(player).unwrap();
         assert!(!records.0.contains_key(&ItemLimitType::NONE));
+    }
+
+    #[test]
+    fn a_drop_leaves_out_a_line_past_twice_its_cap_and_counts_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        grant(
+            &mut harness.world,
+            player,
+            &[line(ORE, 150)],
+            limited(PERSISTENT_LIMIT),
+        );
+        let roll = [line(ORE, 51), line(FINE_ORE, 5), line(ORE, 50)];
+
+        let dropped = limit_drop(&mut harness.world, player, &roll, PERSISTENT_LIMIT);
+
+        assert_eq!(dropped, [line(FINE_ORE, 5), line(ORE, 50)]);
+        assert_eq!(
+            counted(&harness, PERSISTENT_LIMIT, material(ORE)),
+            Some(150)
+        );
+        assert_eq!(
+            counted(&harness, PERSISTENT_LIMIT, material(FINE_ORE)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_drop_under_no_limit_type_or_after_the_refresh_keeps_every_line() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        grant(
+            &mut harness.world,
+            player,
+            &[line(ORE, 20)],
+            limited(DAILY_LIMIT),
+        );
+        let roll = [line(ORE, 1)];
+
+        let unlimited = limit_drop(&mut harness.world, player, &roll, ItemLimitType::NONE);
+        assert_eq!(unlimited, roll);
+        assert!(limit_drop(&mut harness.world, player, &roll, DAILY_LIMIT).is_empty());
+        harness.set_now(NOW.saturating_add(DAY));
+        let refreshed = limit_drop(&mut harness.world, player, &roll, DAILY_LIMIT);
+
+        assert_eq!(refreshed, roll);
+        assert_eq!(counted(&harness, DAILY_LIMIT, material(ORE)), None);
+    }
+
+    #[test]
+    fn roll_drop_rolls_then_leaves_out_what_the_cap_forbids() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut roll = |count| {
+            roll_drop(
+                &mut harness.world,
+                player,
+                LOOT_CHEST_DROP,
+                count,
+                1,
+                DAILY_LIMIT,
+            )
+        };
+
+        assert_eq!(roll(10), Ok(vec![line(ORE, 20)]));
+        assert_eq!(roll(11), Ok(Vec::new()));
+        assert!(roll(0).is_err());
     }
 
     #[test]

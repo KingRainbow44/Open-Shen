@@ -78,6 +78,7 @@ impl ItemLimitType {
     pub const BATTLE_PASS_PAID_REWARD: Self = Self(13);
     pub const ONEOFF_BIG_WORLD_DROP: Self = Self(14);
     pub const ONEOFF_DUNGEON_DROP: Self = Self(16);
+    pub const GACHA_TOKEN_DROP: Self = Self(20);
     pub const DAILY_BIG_WORLD_DROP: Self = Self(22);
     pub const DAILY_DUNGEON_DROP: Self = Self(23);
     pub const NORMAL_DUNGEON: Self = Self(27);
@@ -115,12 +116,14 @@ impl ItemLimitType {
     pub const CITY_REPUTATION_REQUEST: Self = Self(80);
     pub const HUNTING_REWARD: Self = Self(81);
     pub const CITY_REPUTATION_EXPLORE: Self = Self(82);
+    pub const ACTIVITY_ASTER_DROP: Self = Self(85);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
     pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
     pub const ACTIVITY_EXPEDITION_REWARD: Self = Self(99);
     pub const COOP_TASK_REWARD: Self = Self(1403);
     pub const HIT_TREE_DROP: Self = Self(1501);
+    pub const ACTIVITY_CHANNELLER_SLAB: Self = Self(1503);
     pub const FURNITURE_MAKE_CANCEL: Self = Self(1506);
     pub const HOME_LEVELUP_REWARD: Self = Self(1507);
     pub const FURNITURE_MAKE: Self = Self(1508);
@@ -139,6 +142,8 @@ impl ItemLimitType {
     pub const ACTIVITY_VINTAGE: Self = Self(3102);
     pub const AVATAR_RENAME: Self = Self(3301);
     pub const GCG_LEVEL_REWARD: Self = Self(3302);
+    pub const GCG_CHALLENGE_REWARD: Self = Self(3303);
+    pub const GCG_REPEATABLE_CHALLENGE_REWARD: Self = Self(3304);
     pub const COMPOUND_DROP: Self = Self(3402);
 }
 

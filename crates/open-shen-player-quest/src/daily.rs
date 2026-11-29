@@ -11,11 +11,10 @@ use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{is_open as is_state_open, level};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant};
+use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant, roll_drop};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
@@ -817,7 +816,7 @@ pub(crate) fn grant_drop(
     drop_id: DropId,
     reason: ActionReason,
 ) -> Vec<ItemCount> {
-    let Some(items) = roll(world, player, drop_id) else {
+    let Some(items) = roll(world, player, drop_id, reason.item_limit) else {
         return Vec::new();
     };
     grant(world, player, &items, reason);
@@ -825,13 +824,14 @@ pub(crate) fn grant_drop(
     items
 }
 
-fn roll(world: &mut World, player: Entity, drop_id: DropId) -> Option<Vec<ItemCount>> {
-    let data = world.resource::<GameData>().0.clone();
+fn roll(
+    world: &mut World,
+    player: Entity,
+    drop_id: DropId,
+    limit: ItemLimitType,
+) -> Option<Vec<ItemCount>> {
     let player_level = level(world, player);
-    let mut rng = world.resource_mut::<WorldRng>();
-    match drop::roll(&data, drop_id, 1, player_level, &mut |bound| {
-        rng.below(bound)
-    }) {
+    match roll_drop(world, player, drop_id, 1, player_level, limit) {
         Ok(items) => Some(items),
         Err(error) => {
             warn!("{error}; the daily task drop gives nothing");
@@ -993,11 +993,11 @@ pub(crate) fn take_score_reward(
     });
     let mut items = Vec::new();
     if drop_id.0 != 0 {
-        items = roll(world, player, drop_id).unwrap_or_default();
         let reason = ActionReason::limited(
             ActionReasonType::DAILY_TASK_SCORE,
             ItemLimitType::DAILY_TASK_SCORE,
         );
+        items = roll(world, player, drop_id, reason.item_limit).unwrap_or_default();
         check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
         grant(world, player, &items, reason);
     }

@@ -15,7 +15,6 @@ use open_shen_proto::game::{
     ActionReasonType, TreasureMapActivityDetailInfo, TreasureMapBonusChallengeInfo,
     TreasureMapDetectorData, TreasureMapDetectorDataNotify, TreasureMapRegionInfo,
 };
-use open_shen_resources::formula::drop;
 use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, TreasureMapBonusRegionRow,
     TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TypeName, WatcherTriggerType,
@@ -946,20 +945,14 @@ fn min_open_level(world: &World, player: Entity, activity: ActivityId) -> u32 {
 }
 
 fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
-    let data = world.resource::<GameData>().0.clone();
     let level = basic::level(world, player);
-    let rolled = {
-        let mut rng = world.resource_mut::<WorldRng>();
-        drop::roll(&data, DropId(drop_id), 1, level, &mut |bound| {
-            rng.below(bound)
-        })
-    };
+    let reason = ActionReason::limited(
+        ActionReasonType::TREASURE_MAP_BONUS_LEVEL_REWARD,
+        ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD,
+    );
+    let rolled = item::roll_drop(world, player, DropId(drop_id), 1, level, reason.item_limit);
     match rolled {
         Ok(items) => {
-            let reason = ActionReason::limited(
-                ActionReasonType::TREASURE_MAP_BONUS_LEVEL_REWARD,
-                ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD,
-            );
             item::grant(world, player, &items, reason);
         }
         Err(error) => warn!("treasure bonus reward {drop_id} not rolled: {error}"),
