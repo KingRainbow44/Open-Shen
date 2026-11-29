@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     TakeAchievementRewardReq, TakeAchievementRewardRsp,
 };
 use open_shen_resources::{AchievementTables, ResourcePack, reward};
-use open_shen_types::{ItemCount, RewardId};
+use open_shen_types::{ItemCount, ItemLimitType, RewardId};
 use tracing::{debug, warn};
 
 use super::state::{AchievementId, Achievements, GoalId, Status};
@@ -23,7 +23,10 @@ pub(crate) fn on_take_reward(
 ) -> TakeAchievementRewardRsp {
     let player = ctx.player;
     let data = world.resource::<GameData>().0.clone();
-    let reason = ActionReason::new(ActionReasonType::ACHIEVEMENT_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::ACHIEVEMENT_REWARD,
+        ItemLimitType::ACHIEVEMENT_REWARD,
+    );
     let mut claimed = Vec::new();
     let mut granted = Vec::new();
     let mut result = Ok(());
@@ -81,7 +84,10 @@ pub(crate) fn on_take_goal_reward(
     let player = ctx.player;
     let data = world.resource::<GameData>().0.clone();
     let tables = data.achievement();
-    let reason = ActionReason::new(ActionReasonType::ACHIEVEMENT_GOAL_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::ACHIEVEMENT_GOAL_REWARD,
+        ItemLimitType::ACHIEVEMENT_GOAL_REWARD,
+    );
     let mut claimed = Vec::new();
     let mut granted = Vec::new();
     let mut result = Ok(());
