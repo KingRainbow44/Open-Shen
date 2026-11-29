@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ResourcePack;
-use open_shen_types::{DropId, ItemId, MonsterId, Retcode};
+use open_shen_types::{DropId, ItemId, ItemLimitType, MonsterId, Retcode};
 
 use crate::config::WidgetConfig;
 use crate::kind::{WidgetKind, kind_of};
@@ -79,11 +79,18 @@ pub fn can_capture(data: &ResourcePack, material: ItemId, monster: MonsterId) ->
 /// What a capture yields: drops into the bag, trifle items on the ground at the monster.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CaptureLoot {
-    pub drops: Vec<DropId>,
+    pub drops: Vec<CaptureDrop>,
     pub trifles: Vec<ItemId>,
 }
 
-/// Official `checkAndGetDropResult`: per widget tag, the monster row's drop and trifle item.
+/// A capture drop and its tag's `CaptureTagsRow::item_limit_type`, which it rolls under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureDrop {
+    pub drop: DropId,
+    pub item_limit: ItemLimitType,
+}
+
+/// Official `checkAndGetDropResult`: per widget tag with a tags row, the drop and trifle item.
 pub fn loot(
     data: &ResourcePack,
     material: ItemId,
@@ -98,11 +105,17 @@ pub fn loot(
 
     let mut loot = CaptureLoot::default();
     for &tag in row.capture_tag_array.iter().filter(|tag| **tag != 0) {
+        let Some(config) = data.monster().capture_tag_configs.get(tag) else {
+            continue;
+        };
         let Some(entry) = capture.tags.iter().find(|entry| entry.capture_type == tag) else {
             continue;
         };
         if entry.drop_id.0 != 0 {
-            loot.drops.push(entry.drop_id);
+            loot.drops.push(CaptureDrop {
+                drop: entry.drop_id,
+                item_limit: config.item_limit_type,
+            });
         }
         if entry.item_id.0 != 0 {
             loot.trifles.push(entry.item_id);
@@ -151,10 +164,24 @@ mod tests {
 
         let finch = loot(&data, CAPTURE_NET, FINCH).unwrap();
 
-        assert_eq!(finch.drops, [FINCH_DROP]);
+        let drop = CaptureDrop {
+            drop: FINCH_DROP,
+            item_limit: ItemLimitType::CAPTURE_REWARD,
+        };
+        assert_eq!(finch.drops, [drop]);
         assert_eq!(finch.trifles, [FINCH_TRIFLE]);
         let unknown = loot(&data, CAPTURE_NET, MonsterId(21010101));
         assert_eq!(unknown, Err(Retcode::NOT_FOUND_CONFIG));
+    }
+
+    #[test]
+    fn a_tag_without_a_tags_row_gives_neither_drop_nor_trifle() {
+        let mut data = test_pack();
+        data.set_monster(monster_tables(Vec::new()));
+
+        let finch = loot(&data, CAPTURE_NET, FINCH).unwrap();
+
+        assert_eq!(finch, CaptureLoot::default());
     }
 
     #[test]

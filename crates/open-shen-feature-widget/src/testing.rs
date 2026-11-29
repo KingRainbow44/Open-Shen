@@ -8,13 +8,14 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, BuffRow, CaptureRow, CaptureTag, CdGroupRow, ConstValueRow, ConstValues,
-    FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
-    FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack,
-    ServerBuffType, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    AvatarTables, BuffRow, CaptureRow, CaptureTag, CaptureTagsRow, CdGroupRow, ConstValueRow,
+    ConstValues, FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam,
+    FireworksReformRow, FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables,
+    ResourcePack, ServerBuffType, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 use open_shen_types::{
-    DropId, GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis,
+    DropId, GadgetId, ItemCount, ItemId, ItemLimitType, ItemType, MonsterId, SceneId, Uid,
+    UnixMillis,
 };
 
 use crate::slot::WidgetSlots;
@@ -418,6 +419,25 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack.set_widget(widgets);
+    pack.set_monster(monster_tables(capture_tag_configs()));
+    pack
+}
+
+/// The 7.2 pack's tag rows: 1001 lands under `CAPTURE_REWARD`, 1002 and 1003 `CAPTURE_NONE_DROP`.
+fn capture_tag_configs() -> Vec<CaptureTagsRow> {
+    let config = |id, item_limit_type| CaptureTagsRow {
+        id,
+        item_limit_type,
+    };
+    vec![
+        config(1001, ItemLimitType::CAPTURE_REWARD),
+        config(1002, ItemLimitType::CAPTURE_NONE_DROP),
+        config(1003, ItemLimitType::CAPTURE_NONE_DROP),
+    ]
+}
+
+/// `CRAB` and `FINCH`'s capture rows over `tag_configs`.
+pub(crate) fn monster_tables(tag_configs: Vec<CaptureTagsRow>) -> MonsterTables {
     let tag = |capture_type| CaptureTag {
         capture_type,
         ..CaptureTag::default()
@@ -440,11 +460,11 @@ pub(crate) fn test_pack() -> ResourcePack {
             },
         ],
     };
-    pack.set_monster(MonsterTables {
+    MonsterTables {
         captures: Table::from_rows("captures", vec![crab, finch]).unwrap(),
+        capture_tag_configs: Table::from_rows("capture tags", tag_configs).unwrap(),
         ..MonsterTables::default()
-    });
-    pack
+    }
 }
 
 /// The executor the game seam would be: it only records what it was asked for.
