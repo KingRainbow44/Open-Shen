@@ -231,17 +231,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
   cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
   `MailChangeNotify`, then the badge (065, 11-29 entry). Tests: FEA-74.
-- [ ] **L27-2** (fixed for rerun) Zhongli's attack gadget hits recomputed x1.2802 below the
-  client's under the Pyro resonance. The gadget now takes Zhongli's level instead of 1, as
-  official 3.4, and under `recompute_damage` its copy also takes his ability layer, so the
-  resonance's ATK counts as on the 7.2 client (q336 assumed; 042, both 11-29 entries).
-  Tests: CMB-152.
-- [ ] **L28-2** (fixed for rerun) A friend's blueprint copy refused by the owner, run out, or
-  agreed after copies were turned off showed no toast: the refusal went out only as
-  `PlayerApplyCreateBlueprintResultNotify` 1537, which the stock 7.2 client drops. Those ends now
-  answer the friend's create with `HomeCreateBlueprintRsp` 9817 (refused), 9819 (run out), 9719 (owner
-  offline or on another game) or 9810 (copies off), and no 1537; the waiting button still comes
-  back only at the client's own 10 s (075, 11-29 entry). Tests: HOM-77, PRO-315.
 - [ ] **L28-3** (fixed for rerun) The Stygian Onslaught page lists (8055 and 5027) never reached
   the client at login: activity 5269's login hook sent them, a fresh login drops every login
   hook's sends, and a relog sent them before `PlayerDataNotify`, where the 7.2 client drops them.
@@ -254,10 +243,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   scene change; the server's hint resend at every scene entry is official 3.4 and suppresses
   nothing. No server change; the check now walks up to the hinted Geoculus (072, 11-29 L28-4
   entry). Tests: FEA-196.
-- [ ] **L28-6** (fixed for rerun) The Stygian Onslaught page kept its artifact domain group hidden:
-  the 7.2 client shows it only while activity 5269's detail carries its bool at 4, which the
-  server never sent. The detail now carries it, `is_reliquary_reward_open`, true while 5269 is
-  opening (083, 11-29 L28-6 entry). Tests: FUT-12.
 - [ ] **L28-5** (fixed for rerun) The card game arena page said "This event has finished": its
   schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
   and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
