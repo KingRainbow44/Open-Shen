@@ -70,12 +70,34 @@ impl ItemLimitType {
     pub const NONE: Self = Self(0);
     pub const UNLIMITED: Self = Self(1);
     pub const GM: Self = Self(2);
+    pub const CITY_UPGRADE: Self = Self(4);
+    pub const INVESTIGATION: Self = Self(7);
+    pub const PUSH_TIPS_REWARD: Self = Self(9);
+    pub const ONEOFF_BIG_WORLD_DROP: Self = Self(14);
+    pub const ONEOFF_DUNGEON_DROP: Self = Self(16);
+    pub const DAILY_BIG_WORLD_DROP: Self = Self(22);
+    pub const DAILY_DUNGEON_DROP: Self = Self(23);
+    pub const NORMAL_DUNGEON: Self = Self(27);
+    pub const SMALL_MONSTER_DIE: Self = Self(32);
+    pub const ELITE_MONSTER_DIE: Self = Self(33);
+    pub const BOSS_MONSTER_DIE: Self = Self(34);
+    pub const BIG_BOSS_MONSTER_DIE: Self = Self(35);
+    pub const SMALL_ENV_ANIMAL_DIE: Self = Self(36);
+    pub const MONSTER_EXCEL_DROP: Self = Self(37);
     pub const ENV_ANIMAL: Self = Self(39);
     pub const GATHER: Self = Self(40);
+    pub const SIGN_IN: Self = Self(46);
     pub const BLOSSOM_CHEST_DROP: Self = Self(56);
+    pub const ACTIVITY_TRIAL_AVATAR: Self = Self(62);
+    pub const ACHIEVEMENT_REWARD: Self = Self(68);
+    pub const ACHIEVEMENT_GOAL_REWARD: Self = Self(69);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
+    pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
+    pub const ACTIVITY_EXPEDITION_REWARD: Self = Self(99);
     pub const HOME_RESOURCE: Self = Self(1512);
     pub const ACTIVITY_SUMMER_TIME_REWARD: Self = Self(1601);
+    pub const WINTER_CAMP_DROP: Self = Self(2302);
+    pub const ACTIVITY_VINTAGE: Self = Self(3102);
 }
 
 impl AbilityHash {
