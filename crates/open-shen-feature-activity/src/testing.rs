@@ -2420,7 +2420,7 @@ impl Harness {
         self.settle();
     }
 
-    /// This crate's rank 2300 burst hooks, in `build`'s order; the watcher's needs absent tables.
+    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst reads watcher tables not here.
     pub(crate) fn burst(&mut self) -> Vec<Packet> {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
