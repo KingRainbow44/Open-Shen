@@ -144,7 +144,7 @@ The mode has no data notify of its own: like every activity, its state rides in 
 ```text
 2   AOABOCNBNBH   a record
 3   []HIJKGLDEIHA difficulty_info_list   {6 difficulty, 4 []uint32, 10 []uint32}
-4   bool
+4   bool          is_reliquary_reward_open, the artifact claim's switch (below)
 5   uint32
 6   uint32
 7   uint64
@@ -433,6 +433,15 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   as open: which domains official lists in 5027 is server-side (079), and the flag every row sets
   is not read. No season is needed, and the pick outlives the season, as the detail it rides
   does.
+- **Artifact claim switch (L28-6 fix).** The detail's bool at 4 (`is_reliquary_reward_open`)
+  is true while activity 5269 is opening for the player, the same check the claim refuses with
+  14291, and false on a closed record's detail. The 7.2 client's relic group refresh
+  (0x1541649D0) sets `Subpage_Difficulty/Grprelic` (the artifact domain group, its domain button
+  and the picked domain's icons) active only while it is true, and shows nothing in its place
+  otherwise; the relic red dot (0x147E284E0) needs it beside its own player level check. When
+  official clears it on an open activity is server-side (`079#stygian-onslaught-bosses-and-rewards`,
+  11-29 line); the client only reads it. Tests: the detail carries it with and without records,
+  and not once the activity closed; golden at 4.
 - **Open list (5027, q334 assumed).** The login burst and the kind's `on_start` send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
   id at 9, the same set 7624 accepts; `on_daily_refresh` does not.
@@ -556,8 +565,10 @@ pub(crate) fn on_set_reliquary(
 - Unit (domain pick round): feature-activity
   `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`,
   `a_domain_outside_the_table_is_refused_and_the_pick_kept`,
-  `a_pick_is_refused_while_the_activity_is_closed`, `the_detail_is_empty_with_or_without_records`
-  (no pick); resources `a_reliquary_row_reads_its_id_and_domain`.
+  `a_pick_is_refused_while_the_activity_is_closed`,
+  `the_detail_opens_the_artifact_claim_with_or_without_records` (no pick; L28-6 fix),
+  `the_detail_shuts_the_artifact_claim_once_the_activity_closed` (L28-6 fix); resources
+  `a_reliquary_row_reads_its_id_and_domain`.
 - Unit (claim round): feature-activity `the_login_lists_every_reliquary_as_open`,
   `an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none`,
   `a_claim_pays_from_the_picked_domain_row_of_its_cost_type`,
@@ -579,7 +590,8 @@ pub(crate) fn on_set_reliquary(
 - Golden (domain pick round): proto-v72
   `v72_ley_line_challenge_set_reliquary_takes_7624_with_the_domain_at_9`,
   `v72_ley_line_challenge_set_reliquary_reply_takes_2624_with_the_retcode_at_13`,
-  `v72_ley_line_challenge_detail_carries_the_picked_domain_at_13_then_9`.
+  `v72_ley_line_challenge_detail_carries_the_picked_domain_at_13_then_9`,
+  `v72_ley_line_challenge_detail_carries_the_open_artifact_claim_at_4` (L28-6 fix).
 - Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
   co-op world (14283); a settle on a win and on a loss, and on a loss whose scene despawned
   first.
@@ -617,6 +629,7 @@ list and the claim.
 | `LeyLineChallengePopularAvatarNotify` | 8055 `PAGCJIDKCJO` | `popular_avatar_list` 6 | parser 0x148952BC0 |
 | `SocialDetail` | `NPBOJKPMPCM` | `ley_line_challenge_last_difficulty` 37, `_last_best_time` 38, `_last_schedule_id` 39 | parser 0x14D04C470, profile converter 0x14B748400 |
 | `LeyLineChallengeDetailInfo.resident_info` | `PBODLBEGGNO` | 13 | writer 0x14C659250 (tag 106), merge 0x14C659C30 |
+| `LeyLineChallengeDetailInfo.is_reliquary_reward_open` | `PBODLBEGGNO` | 4 | writer 0x14C659250 (tag 32, instance 0x5D), relic group refresh 0x1541649D0 |
 | `LeyLineChallengeResidentInfo` | `CFFHABAFOEO` | `reliquary_id` 9 | writer 0x15293DB60 (tag 72, instance 0x44) |
 | `LeyLineChallengeSetReliquaryReq` | 7624 `BDCCJKEDKCD` | `reliquary_id` 9 | cmd id getter 0x148368B30, writer 0x148368C20 |
 | `LeyLineChallengeSetReliquaryRsp` | 2624 `PIGNPEMAMLB` | `retcode` 13 | cmd id getter 0x152886280, parser 0x152886120 |
@@ -626,7 +639,7 @@ list and the claim.
 
 Left unmapped, since nothing round 1 sends or reads needs them: 20391's bool at 5 (set beside the
 popular list when the difficulty row allows), the slot's bool at 5, 26544's fields 1, 2, 4, 6, 7,
-8, 11 and 15, the team record's 4, 9, 13 and 15, and every field of the detail.
+8, 11 and 15, the team record's 4, 9, 13 and 15, and every field of the detail but 13 and 4.
 
 28510 is paired with 20391 on its handler alone: it raises the module's team created notify on 0
 and tests 14274, a refusal only a team request draws (guessed in `names.toml`; open question 2).
@@ -643,7 +656,8 @@ difficulty best; round 1 leaves it unset as instructed, for open question 4.
 
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
-list, 11-29 line) and how the clear time is measured are only on the official server:
+list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, and
+how the clear time is measured are only on the official server:
 `079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
 statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
 Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
@@ -667,7 +681,8 @@ still picked after a relog, with the popular strip and the difficulty dropdown u
 pick. From the claim round: a claim with no drop rows paying the domain's resin for its statue's
 drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack carrying
 `Server/LeyLineReliquaryDrop.json` a claim paid from its rows instead (blocked: server data,
-`079#stygian-onslaught-bosses-and-rewards`).
+`079#stygian-onslaught-bosses-and-rewards`). From the L28-6 fix: the page shows the artifact
+domain group on every difficulty, and a pick from it then works as the domain pick check says.
 
 ## Open questions
 
@@ -690,7 +705,9 @@ drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack
 3. Whether the page opens on an empty `LeyLineChallengeDetailInfo`, and which of its fields the
    page reads first. Round 1 sends it empty; the first in-game check answers it.
 4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates; 12 is
-   searched by difficulty, see above), and fields 4 to 9.
+   searched by difficulty, see above), and fields 4 to 9. Field 4 answered in part (L28-6 fix):
+   the artifact claim's switch, sent true while the activity is opening; whether official ever
+   clears it on an open activity is server-side (079).
 5. How a difficulty unlocks: `difficulty_info_list`'s two lists, the difficulty rows' flags and
    the open state guides (5712 to 5718) all bear on it. The client's check (0x147E26FC0) compares
    a player value with a number derived from the difficulty row; not read further. In game the
@@ -903,3 +920,8 @@ drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack
   at login under the marker, so a calendar landing after the login sends both lists once (test
   seen failing first). A day's first login keeps its extra 8055 after `PlayerLoginRsp` from the
   daily refresh; the FUT-12 check says so. The client-drop claim is limited to 8055 and 5027.
+- [11-29-2026] (08:10:49) L28-6 fix on `fix/feature-activity-ley-line-relic-group`: the detail's
+  bool at 4 read from the 7.2 writer and the relic group refresh and mapped as
+  `is_reliquary_reward_open` (base 2, golden, `names.toml`); sent true while activity 5269 is
+  opening, so the page shows the artifact domain group ("Artifact claim switch"). Tests seen
+  failing on `todo!()` and the unmapped field first. In-game check under FUT-12, not run.
