@@ -746,13 +746,20 @@ pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
    `STEER_MOTION_INFO`, `FORCE_SET_POS_INFO`, `COMPENSATE_POS_DIFF`, `MONSTER_DO_BLINK`,
    `FIXED_RUSH_MOVE`, `SYNC_TRANSFORM`, `LIGHT_CORE_MOVE` and `GRAPPLING_HOOK_MOVE` forward only
    from the entity's authority, the entity read from the payload's `entity_id` when no handler
-   named one (an id not in the scene forwards with `about: None`, like official's missing
-   creature; a `Raw` payload has no id and is dropped); every other argument is dropped unless a
-   handler routes it (official `default`). Official reads nothing else from these payloads but
+   named one (an id not in the scene stands for the sender's current avatar, as official swaps a
+   missing creature, so it reaches that avatar's viewers; a `Raw` payload has no id and is
+   dropped); every other argument is dropped unless a
+   handler routes it (official `default`). Of these payloads official moves entities only on
    `FORCE_SET_POS_INFO` (a monster moves to `target_pos`) and `SYNC_TRANSFORM` (position and
-   rotation); steer and blink only forward. Post-3.4, the 7.2 client reads 19 to 21 and 24 to 27
-   from a peer (its received invoke switch), so they forward from the authority the same way; 22
-   (`DEBUG_SYNC_MOTION`) has no reader there and is dropped. An entry about an entity the sender holds no
+   rotation, kept when `isValidRot` fails), and caches `SET_ATTACK_TARGET` and
+   `ANIMATOR_PARAMETER_CHANGED`; steer and blink only forward. Our forced position also needs
+   the sender's authority and an in-bounds target, stricter than official on purpose so a guest
+   cannot teleport the host's monster. Post-3.4, the 7.2 client reads 19 to 21 and 24 to 27 from
+   a peer (its received invoke switch), so they forward from the authority the same way; 22
+   (`DEBUG_SYNC_MOTION`) has no reader there and is dropped. Known gap: 24
+   (`ENTITY_INTERPOLATE_MOVE`), 20 and 26 (the sender's own avatar) forward without a server
+   position update, so the server's position can go stale until the next `ENTITY_MOVE`; no
+   official rule exists for them. An entry about an entity the sender holds no
    authority over (its `Authority` is another peer; an avatar counts as held by its owner)
    reaches nobody (official `getCreatureNotifyPlayerUid`).
 3. Recipients per `ForwardType` (official `FightHandler::getForwardSendPlayerUidVec`, whose base
@@ -2843,3 +2850,12 @@ the feature each proves:
   `logged_monster_motion_reaches_the_peer_only_from_the_monsters_authority` and the table test
   seen failing first; `a_logged_forced_position_moves_the_monster_to_its_target`, written after
   the v72 typing, passed on its first run. WLD-72's two co-op in-game checks not run.
+- [11-29-2026] (14:10:00) Review fixes on `feat/world-scene-combat-raw-payloads`: a sync transform
+  whose rotation fails `valid_rot` now forwards and keeps the entity's transform, as official
+  `isValidRot` does (the 7.2 path had made it reachable); test
+  `a_sync_transform_with_an_invalid_rotation_is_forwarded_but_moves_nothing` seen failing first.
+  Step 2 above now names official's attack target and animator caches, the forced position's
+  stricter check, and the arguments that forward without a server position update. An unknown
+  entity id now stands for the sender's current avatar (its viewers, not the whole scene), as
+  official swaps a missing creature; `an_unknown_entity_id_is_about_the_senders_avatar` seen
+  failing first.

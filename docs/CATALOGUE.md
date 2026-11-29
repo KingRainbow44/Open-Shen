@@ -1821,7 +1821,12 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   position moves only monsters but is always forwarded.
   - unit-tested: world-scene `a_sync_transform_moves_an_entity_the_sender_controls`,
     `a_forced_position_moves_only_monsters_but_is_always_forwarded`,
-    `a_forced_position_resets_the_speed_samples`
+    `a_forced_position_resets_the_speed_samples`,
+    `a_sync_transform_with_an_invalid_rotation_is_forwarded_but_moves_nothing`,
+    `a_logged_forced_position_moves_the_monster_to_its_target`
+  - [ ] **In-game:** in co-op, the host (the monster's authority) knocks a monster back with a
+    skill that forces its position (Venti's or Sucrose's pull); the guest sees the monster land at
+    the same spot, and the gate trace shows `FORCE_SET_POS_INFO` forwarded to the guest.
 - [x] **WLD-50** `EntityForceSyncReq` moves the current avatar, or a movable entity the sender
   controls, and its room in a room scene; out of the layout fails, and
   `[game.world] strict_force_sync` refuses uncontrolled entities.
