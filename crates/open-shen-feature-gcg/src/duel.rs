@@ -2331,7 +2331,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_settle_naming_another_duel_scores_nothing_and_keeps_the_running_choice() {
+    fn a_settle_of_another_duel_than_the_active_one_leaves_the_pve_run_unscored() {
         let mut harness = Harness::new();
         running_pve_duel(&mut harness);
         let stale = Settle {
@@ -2345,6 +2345,21 @@ pub(crate) mod tests {
         assert_eq!(best_score(&harness), None);
         let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
         assert_eq!(pve.running.as_ref().map(|duel| duel.duel_id), Some(5));
+    }
+
+    #[test]
+    fn the_active_duel_s_settle_scores_nothing_when_the_pve_run_names_another_duel() {
+        let mut harness = Harness::new();
+        running_pve_duel(&mut harness);
+        let mut pve = harness.world.get_mut::<GcgPve>(harness.player).unwrap();
+        pve.running.as_mut().unwrap().duel_id = 4;
+
+        apply_settle(&mut harness.world, UID, &pve_settle(true));
+
+        assert_eq!(settle_details(&mut harness), [None]);
+        assert_eq!(best_score(&harness), None);
+        let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
+        assert_eq!(pve.running.as_ref().map(|duel| duel.duel_id), Some(4));
     }
 
     #[test]
