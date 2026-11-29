@@ -73,7 +73,8 @@ use crate::excel::mail::MailRow;
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRow,
+    MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -310,6 +311,7 @@ const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const MONSTER_RELATIONSHIP_EXCEL: &str = "ExcelBinOutput/MonsterRelationshipExcelConfigData.json";
 const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
@@ -541,6 +543,7 @@ pub struct MonsterTables {
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
     pub captures: Table<CaptureRow>,
+    pub drop_tag_limits: MonsterDropTagLimits,
 }
 
 #[derive(Debug, Default)]
@@ -1258,6 +1261,13 @@ impl MonsterTables {
         let mut load = AreaLoad::new(pack);
         let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
+        let relationships = load.rows(MONSTER_RELATIONSHIP_EXCEL);
+        let drop_tag_limits =
+            MonsterDropTagLimits::from_rows(MONSTER_RELATIONSHIP_EXCEL, relationships)
+                .unwrap_or_else(|error| {
+                    load.errors.push(error);
+                    MonsterDropTagLimits::default()
+                });
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
@@ -1272,6 +1282,7 @@ impl MonsterTables {
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
             captures: load.read_table(CAPTURE_EXCEL),
+            drop_tag_limits,
         };
         load.finish(tables)
     }
