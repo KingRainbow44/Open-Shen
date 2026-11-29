@@ -1256,9 +1256,11 @@ each proves:
     seated uid (checked within the process).
   - `GcgPlayerData.game` names each player's game (0: the request's sender), `CreateGcgDuelReq`
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
-    lone player, and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a
-    fixed deck; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's
-    festival game, else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
+    lone player, whose `ai_match_id` (a match AI fallback's match) plays the match row's
+    `aiGameId` instead of `game_id` when the row has one (official `getAIGameIdByMatchId`),
+    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck;
+    `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's festival game,
+    else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
     is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create
     for its team's draft instead (`pick_match_id`, the match id): one player gets `GcgPickStart`
     (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room, two
@@ -1494,3 +1496,8 @@ each proves:
   1539 and their message fields are located, and op 3 is sent only by the Automatic Artistry
   lineup buttons. Both operations belong to that mode (GCG-65's prerequisite), so neither is
   built and the wire keeps refusing them; nothing in the engine or multi changed.
+- [11-29-2026] `feat/feature-gcg-pick-replies` (074 "Pick duels", GCG-112): a lone player's
+  create names its match (`CreateGcgDuelReq.ai_match_id`, from `MatchService::duel_request`),
+  and the create plays the match row's `aiGameId` when it has one, as official
+  `onServerGCGCreateMatchAIGameNotify` does, else the request's game. No 7.2 match row carries
+  `aiGameId` (079 "GCG Heated Battle Mode rules"). Tests seen failing first. In-game: none new.

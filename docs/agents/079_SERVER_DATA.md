@@ -4299,7 +4299,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     waited the rank config's `match_ai_time_limit` (or its lose streak reached
     `match_ai_lose_streak`) on the match row's `ai_game_id`; neither is in a 7.2 table, so no
     pick match (Tactical Formation, Sprinting Stratagems) forms against the AI, and their draft
-    stays unreached (`[11-29-2026]` 074, `feat/feature-gcg-pick-draft`).
+    stays unreached (`[11-29-2026]` 074, `feat/feature-gcg-pick-draft`). Multi reads the row's
+    `aiGameId` (`GcgMatchRow::ai_game_id`) for the fallback's game once a pack carries it
+    (`[11-29-2026]` 037, `feat/feature-gcg-pick-replies`).
   - Which mode cards official puts in play at a festival duel's start, for whom, and what their
     skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
     `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,
