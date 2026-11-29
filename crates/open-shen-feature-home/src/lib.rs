@@ -80,6 +80,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(blueprint::on_set_option);
     r.on_notify(blueprint::on_delete);
     r.on_notify(blueprint::on_search);
+    r.on_notify(blueprint::on_save);
     r.login_notify(RANK_HOME, unlock::notify_comp_info);
     r.login_notify(RANK_HOME_DATA, notify_all);
 }

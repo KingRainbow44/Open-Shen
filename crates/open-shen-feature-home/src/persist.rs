@@ -8,7 +8,7 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 
 use crate::blueprint::{
-    BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, FriendCopyOption, Placement,
+    BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, FriendCopyOption, Placement, SlotOrigin,
 };
 use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
@@ -275,6 +275,7 @@ fn blueprint_bin((slot, filled): (&BlueprintSlotId, &BlueprintSlot)) -> Blueprin
         block: filled.placement.block,
         created_secs: filled.created_secs,
         deny_copy: !filled.copy.allowed(),
+        saved_from_other: filled.origin == SlotOrigin::SavedFromOther,
         ..BlueprintSlotBin::default()
     }
 }
@@ -307,6 +308,7 @@ fn blueprint_entry(bin: BlueprintSlotBin) -> (BlueprintSlotId, BlueprintSlot) {
         placement,
         created_secs: bin.created_secs,
         copy: CopyOption::from_allowed(!bin.deny_copy),
+        origin: SlotOrigin::from_saved(bin.saved_from_other),
     };
     (BlueprintSlotId(bin.slot_id), filled)
 }
@@ -499,6 +501,7 @@ mod tests {
             },
             created_secs: 1_795_000_200,
             copy: CopyOption::Denied,
+            origin: SlotOrigin::SavedFromOther,
         };
         HomeParts {
             unlock,

@@ -237,6 +237,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-ability-client-recovery`): the 7.2 client never reads either flag.
 - [11-28-2026] (15:58:49) The GCG pick draft rules entry (074,
   `feat/gcg-engine-pick-and-pve-recovery`).
+- [11-28-2026] (17:47:10) The home blueprint save to slot entry (075, open question 1's answer
+  to verify, `feat/feature-home-answered-decisions`).
 
 ## Entries
 
@@ -4072,3 +4074,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the round count, turn order, pick numbers and round length are full;
   the candidate draw stays a guess beyond the pool it draws from.
 - **Recorded:** `[11-28-2026]` plan 074, `feat/gcg-engine-pick-and-pve-recovery`.
+
+### Home blueprint save to slot
+
+- **Plans:** `075_FEATURE_HOME.md` (`open-shen-feature-home` `blueprint.rs`, open question 1).
+- **Missing:** which empty slot official's `HomeSaveBlueprintToSlotReq` fills, and what the saved
+  slot holds: the searched share code itself or the layout published again under a new code, and
+  the field 4 (`is_copy_need_approval`), `create_time`, `is_allow_copy`, realm, scene and block
+  it answers.
+  Built on the human's answer (the first empty slot in table order, the searched code kept) until
+  a recording confirms it.
+- **Why server-side:** 3.4 has no such request, and the 7.2 client only stores the `slot_info`
+  the reply names (075 "Client recovery"), so the choice lives on the official server.
+- **Packets:**
+  - `HomeGetBlueprintSlotInfoReq` (up, 1177) and `HomeGetBlueprintSlotInfoRsp` (down, 9551) on
+    opening the blueprint page, with a gap below a filled slot (slots 1 and 3 filled, 2 empty).
+  - `HomeSearchBlueprintReq` (up, 1311) and `HomeSearchBlueprintRsp` (down, 7944) for another
+    player's code, then the save button: `HomeSaveBlueprintToSlotReq` (up, 2900, `share_code` 1)
+    and `HomeSaveBlueprintToSlotRsp` (down, 22291, `slot_info` 8, `retcode` 13).
+  - The slot list again, then `HomeDeleteBlueprintReq` (up, 3184) and `HomeDeleteBlueprintRsp`
+    (down, 23779) on the saved slot, and a search of the author's code from a third account.
+  - A save with every slot filled, for its retcode (9816 expected).
+- **Derivation:** the reply's `slot_id` against the gap names the slot rule; its `share_code`
+  equal to the searched code means the code is kept, a new ten-digit code a new publish; field 4,
+  `create_time` and `is_allow_copy` as answered. The delete and the third account's search show
+  whether deleting a saved slot touches the author's record. One recording settles it.
+- **Recoverable:** full.
+- **Recorded:** `[11-28-2026]` plan 075, `feat/feature-home-answered-decisions`.

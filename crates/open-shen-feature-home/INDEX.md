@@ -13,9 +13,11 @@ is 052's.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
 - `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
-- `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement` and `CopyOption`, and the
-  `FriendCopyOption`), the slot list from the slot table, create (the layout check this side can
-  read, a friend's home refused), slot option, delete, search (`LastSearch`) and `preview`
+- `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement`, `CopyOption` and
+  `SlotOrigin`, and the `FriendCopyOption`), the slot list from the slot table, create (the
+  layout check this side can read, a friend's home refused), slot option, delete (a saved slot
+  only locally), search (`LastSearch`), save to slot (the first empty slot keeps the searched
+  code) and `preview`
   (called by the game's seam with `PreviewHome`), each answered from `on_blueprint_reply` after
   the game's `BlueprintCall`; the friend option (own home, sent to the whole home), the owner's
   apply answer (`FAIL`: no apply can wait on 7.2) and `notify_info` (the home owner's option).

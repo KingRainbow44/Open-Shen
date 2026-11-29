@@ -107,7 +107,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
-- `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
+- `src/scenes.rs`: `HomeSceneConfig`, `LiveScenes`, `spawn_live` (the shop's merchant check
+  first), `jump` (out of the room to the main house by default, else the exterior's born point),
   `transfer` (to a teleport point's transfer point or the main house), `transfer_points`
   (official `fillTransferPoint`: block centre, offset and yaw), `transfer_to_safe_point` (the
   exterior's scene script born pose), `born_point` (the exterior's arrangement born pose, a

@@ -11,6 +11,7 @@ message BlueprintSlotBin
   field 5 block uint32 implicit
   field 6 created_secs fixed32 implicit
   field 7 deny_copy bool implicit
+  field 8 saved_from_other bool implicit
 message CompanionBin
   field 1 avatar_id uint32 implicit
   field 2 finished_talks uint32 repeated

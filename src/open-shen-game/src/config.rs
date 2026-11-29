@@ -457,6 +457,8 @@ pub struct HomeSection {
     pub limited_shop_pools: Vec<LimitedShopPool>,
     /// Index is trust level - 1.
     pub furniture_make_slots_fallback: Option<Vec<u32>>,
+    /// Beyond official, which lands at the exterior's born point; on by default (human).
+    pub leave_room_at_main_house: bool,
 }
 
 impl Default for HomeSection {
@@ -472,6 +474,7 @@ impl Default for HomeSection {
         Self {
             limited_shop_pools,
             furniture_make_slots_fallback: None,
+            leave_room_at_main_house: true,
         }
     }
 }
@@ -525,6 +528,8 @@ pub struct CoopSection {
     /// Past the 7.2 client's 10 s apply prompt, so the host client's own decline lands first.
     pub apply_ttl_ms: u64,
     pub enter_ttl_ms: u64,
+    /// Beyond official, which leaves the visitor on "Pending Approval"; on by default (human).
+    pub refuse_home_apply_run_out: bool,
 }
 
 impl Default for CoopSection {
@@ -533,6 +538,7 @@ impl Default for CoopSection {
             applying_window_ms: 10_000,
             apply_ttl_ms: 15_000,
             enter_ttl_ms: 60_000,
+            refuse_home_apply_run_out: true,
         }
     }
 }
@@ -1005,6 +1011,7 @@ mod tests {
         assert!(!game.quest.strict_unsupported_cond);
         assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
+        assert!(game.home.leave_room_at_main_house);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
     }
 
@@ -1319,11 +1326,12 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_coop_section_defaults_to_the_official_windows() {
+    fn the_coop_section_defaults_to_the_official_windows_with_the_run_out_refusal_on() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
         assert_eq!(coop.apply_ttl_ms, 15_000);
         assert_eq!(coop.enter_ttl_ms, 60_000);
+        assert!(coop.refuse_home_apply_run_out);
         let coop = load("[game.coop]\napply_ttl_ms = 30000\n")
             .unwrap()
             .game

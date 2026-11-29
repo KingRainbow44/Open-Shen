@@ -587,9 +587,9 @@ fn settle(
 
     if verdict == Ok(Entry::Asked) {
         let now = world.resource::<WallClock>().now();
-        world
-            .entity_mut(player)
-            .insert(ApplyingHome::new(owner, now));
+        let applying = ApplyingHome::new(owner, now);
+        world.entity_mut(player).insert(applying);
+        home_apply::refuse_when_run_out(world, player, applying.until);
         return Some(Ok(()));
     }
     let outcome = match verdict {
@@ -718,13 +718,14 @@ mod tests {
 
     use open_shen_common::proto::{PlayerBrief, PlayerHomeBrief};
     use open_shen_ecs::prelude::{
-        Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole,
+        Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole, fire_due,
+        rewind_wall_clock,
     };
     use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_proto::game::MpSettingType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-    use open_shen_transport::proto::transfer_target;
+    use open_shen_transport::proto::{ApplyKind, MpApplyResultNotify, transfer_target};
     use open_shen_types::{AccountId, DungeonId, PermissionSet, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_home::arrangement::SceneArrangement;
@@ -913,6 +914,101 @@ mod tests {
             (location.last_valid_pos, location.last_valid_rot)
         );
         assert!(saved.resume_at_prev);
+    }
+
+    async fn asked_and_left_waiting(coop: &Coop, refuse_run_out: bool) {
+        let world = coop.world(GUEST);
+        let asked = world.run(move |cx| {
+            let times = CoopTimes {
+                refuse_home_apply_run_out: refuse_run_out,
+                ..CoopTimes::default()
+            };
+            cx.world.insert_resource(times);
+            let player = cx.world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            trying(cx.world, player, HOST);
+            conclude(cx, GUEST, HOST, Ok(Entry::Asked));
+        });
+        asked.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        asked_and_left_waiting(&coop, true).await;
+
+        let early = coop.none(8, MessageKind::TryEnterHomeRsp).await;
+        coop.pass(10).await;
+        let notify = coop
+            .next(8, MessageKind::PlayerApplyEnterHomeResultNotify)
+            .await;
+        let rsp = coop.next(8, MessageKind::TryEnterHomeRsp).await;
+
+        assert!(early, "refused before the wait ran out");
+        let Packet::PlayerApplyEnterHomeResultNotify(notify) = notify else {
+            unreachable!("next stops at its kind");
+        };
+        assert!(!notify.is_agreed);
+        assert_eq!(notify.target_uid, HOST.0);
+        let Packet::TryEnterHomeRsp(rsp) = rsp else {
+            unreachable!("next stops at its kind");
+        };
+        assert_eq!(rsp.retcode, Retcode::HOME_APPLY_ENTER_OTHER_HOME_FAIL.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_owners_answer_after_the_run_out_refusal_is_dropped() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        asked_and_left_waiting(&coop, true).await;
+        coop.pass(10).await;
+        coop.next(8, MessageKind::TryEnterHomeRsp).await;
+        let agreed = MpApplyResultNotify {
+            kind: ApplyKind::HOME,
+            applicant_uid: GUEST.0,
+            target_uid: HOST.0,
+            agreed: true,
+            ..MpApplyResultNotify::default()
+        };
+
+        home_apply::deliver(&coop.harness.env, agreed).await;
+
+        assert!(coop.none(8, MessageKind::TryEnterHomeRsp).await);
+        coop.shutdown().await;
+    }
+
+    #[test]
+    fn a_wait_runs_out_into_a_refusal_even_after_the_clock_was_set_back() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, GUEST);
+        let player = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        trying(&mut world, player, HOST);
+        settle(&mut world, player, HOST, Ok(Entry::Asked));
+
+        let back = NOW.saturating_sub(Duration::from_secs(60));
+        rewind_wall_clock(&mut world, back);
+        let run_out = back.saturating_add(Duration::from_secs(10));
+        world.resource_mut::<WallClock>().set(run_out);
+        fire_due(&mut world, &mut |_| {});
+
+        let answered = testing::sent(&mut world)
+            .into_iter()
+            .find_map(|(_, packet)| match packet {
+                Packet::TryEnterHomeRsp(rsp) => Some(rsp.retcode),
+                _ => None,
+            });
+        assert_eq!(answered, Some(Retcode::HOME_APPLY_ENTER_OTHER_HOME_FAIL.0));
+        assert!(world.get::<ApplyingHome>(player).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        asked_and_left_waiting(&coop, false).await;
+
+        coop.pass(11).await;
+
+        assert!(coop.none(8, MessageKind::TryEnterHomeRsp).await);
+        coop.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

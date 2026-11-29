@@ -165,11 +165,15 @@ general_restrict = false
 match_punish_secs = []
 
 [game.home]
+# Leaving the realm's main house lands at its door, not at the exterior's born point (official).
+leave_room_at_main_house = true
 
 [game.coop]
 applying_window_ms = 10000
 apply_ttl_ms = 15000
 enter_ttl_ms = 60000
+# Refuse a realm visitor whose owner never answered when its 10 s wait runs out (official: nothing).
+refuse_home_apply_run_out = true
 
 [game.console]
 chat = true
