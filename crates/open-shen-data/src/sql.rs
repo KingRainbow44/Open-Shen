@@ -33,10 +33,17 @@ macro_rules! account_columns {
 /// `GREATEST(updated_at + 1, $n)`: SQLite has no `GREATEST`, Postgres no two-argument `MAX`.
 macro_rules! stamp {
     ($param:literal) => {
+        stamp!($param, "")
+    };
+    ($param:literal, $table:literal) => {
         concat!(
-            "updated_at = CASE WHEN updated_at >= ",
+            "updated_at = CASE WHEN ",
+            $table,
+            "updated_at >= ",
             $param,
-            " THEN updated_at + 1 ELSE ",
+            " THEN ",
+            $table,
+            "updated_at + 1 ELSE ",
             $param,
             " END"
         )
@@ -115,10 +122,12 @@ const DELETE_EXPIRED_TOKENS: &str =
 const LIST_SETTINGS: &str = "SELECT key, value, updated_at, updated_by FROM setting \
     WHERE substr(key, 1, length($1)) = $1 AND value <> '' ORDER BY key";
 /// Qualified, since `excluded` puts a second `updated_at` in scope.
-const PUT_SETTING: &str = "INSERT INTO setting (key, value, updated_at, updated_by) \
-    VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO UPDATE SET value = excluded.value, \
-    updated_at = CASE WHEN setting.updated_at >= $3 THEN setting.updated_at + 1 ELSE $3 END, \
-    updated_by = excluded.updated_by RETURNING updated_at";
+const PUT_SETTING: &str = concat!(
+    "INSERT INTO setting (key, value, updated_at, updated_by) VALUES ($1, $2, $3, $4) ",
+    "ON CONFLICT (key) DO UPDATE SET value = excluded.value, ",
+    stamp!("$3", "setting."),
+    ", updated_by = excluded.updated_by RETURNING updated_at"
+);
 const DELETE_SETTING: &str = concat!(
     "UPDATE setting SET value = '', updated_by = $2, ",
     stamp!("$3"),
