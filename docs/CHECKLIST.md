@@ -485,8 +485,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
-- [ ] client recovery (`FurnitureMakeHelpReq` cmd id; live trace 11-28 not settled): PRO-158
-- [ ] client recovery (`FurnitureMakeHelpReq` command id; live trace 11-28: the visitor is offered no help page; official 3.4 sends a visitor no owner craft state, and the help is a request answered by a toast): HOM-42
+- [ ] client recovery (`FurnitureMakeHelpReq` cmd id; live trace 11-28 20:02: it is 2237, empty, sent by the visitor's Tubby option; mapping not yet in the protocol): PRO-158
+- [ ] client recovery (`FurnitureMakeHelpReq` command id; live trace 11-28: the visitor is offered no help page; official 3.4 sends a visitor no owner craft state, and the help is a request answered by a toast; live trace 11-28 20:02: the Tubby option sends an empty 2237, which is the request, mapping not yet in the protocol): HOM-42
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97

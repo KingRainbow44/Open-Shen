@@ -1540,3 +1540,20 @@ marked blocked in the crate's `INDEX.md`.
     `actionAfter`) and records what it calls, plus every unmapped command the visitor sends after
     `NpcTalkReq` 6890112. HOM-42 and PRO-158 stay blocked.
   - In-game checks added under HOM-42 (catalogue), unticked, not run.
+- [11-28-2026] (20:02:37) Live trace result, HOM-42 and PRO-158 (a runtime trace of the 7.2 client
+  on MAIN104-OPT): owner uid 12 in its realm with craft make 43 running, uid 9 visiting through
+  "Request to visit Serenitea Pot" and choosing Tubby's "Improve friendship to make creation
+  quicker", twice. Hooked on the visitor: the client's packet send (0x15121ADF0, with its stack)
+  and the gate trace. After `NpcTalkReq` 6890112 is answered, the visitor sends an empty command
+  2237 about 0.1 s later each time (the gate logs it undecodable, `len=0`), then nothing else for
+  the help; no page opens. 2237's id getter is 0x1490510B0. Its sender, 0x151B6E1A0, is reached
+  from the talk's action dispatcher (0x150EF6610, through 0x14D136B80 from the dialog runner
+  0x15894EE20), so it is the `open_homeworld_build_page_visitor` action: it asks 0x1507DE2E0
+  whether the current world's owner differs from the player, and if so sends 2237 (0x151B6E300)
+  and runs the dialog's continuation; only in the player's own realm does it build and open a
+  page. The same 2237 is in the 11-28 18:16 trace's log after each 6890112, missed then.
+  Conclusion: `FurnitureMakeHelpReq` is 7.2 2237, empty as in 3.4, sent by the visitor's Tubby
+  option itself; neither 5161 nor 7994 is involved, and nothing gates the send but being in
+  another player's realm. The reply the client takes is 2044's handler (toasts 9756 to 9760,
+  success toast). Shots and log (session scratch `agents/trace665/`): c2-b8.png (the option),
+  c2-a5.png (uid 9 in uid 12's realm), hom42-log.txt, hom42-send.json.
