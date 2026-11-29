@@ -336,11 +336,11 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBlue
             }
         }
         Err(retcode) => {
-            let rsp = HomeCreateBlueprintRsp {
-                retcode: retcode.0,
-                ..HomeCreateBlueprintRsp::default()
-            };
-            respond(world, ctx, rsp);
+            respond(world, ctx, create_refusal(retcode));
+            // A waiting apply's own result ends the page's wait; this one would end it early.
+            if world.get::<WaitingApply>(ctx.player).is_none() {
+                agreed_in_another_realm(world, ctx);
+            }
         }
     }
 }
@@ -810,7 +810,7 @@ fn published(
     }
 }
 
-/// The 7.2 create page in another player's realm waits on this whatever the create answered.
+/// The 7.2 create page in another player's realm waits on this after its create's answer.
 fn agreed_in_another_realm(world: &mut World, ctx: &HandlerCtx) {
     let Ok(owner) = in_a_home(world) else {
         return;
@@ -2295,8 +2295,9 @@ mod tests {
         let ctx = ctx(&harness);
         on_create(&mut harness.world, &ctx, create_req(1, friend_layout()));
         let sent = harness.outbound();
-        let same_slot = create(&mut harness, 1, friend_layout());
-        let other_slot = create(&mut harness, 2, friend_layout());
+        on_create(&mut harness.world, &ctx, create_req(1, friend_layout()));
+        on_create(&mut harness.world, &ctx, create_req(2, friend_layout()));
+        let refused = harness.outbound();
 
         let [(to, packet)] = sent.as_slice() else {
             panic!("one ask expected, got {sent:?}");
@@ -2304,12 +2305,37 @@ mod tests {
         let ask = PlayerApplyCreateBlueprintNotify::try_from(packet.clone()).unwrap();
         assert_eq!(*to, Recipient::Player(FRIEND));
         assert_eq!(ask.src_player_info, Some(card));
-        assert_eq!(
-            same_slot,
-            Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE.0
-        );
-        assert_eq!(other_slot, Retcode::FAIL.0);
+        let retcodes: Vec<i32> = refused
+            .iter()
+            .filter_map(|(_, packet)| HomeCreateBlueprintRsp::try_from(packet.clone()).ok())
+            .map(|rsp| rsp.retcode)
+            .collect();
+        let same_slot = Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE.0;
+        assert_eq!(retcodes, [same_slot, Retcode::FAIL.0]);
+        assert!(results(&refused).is_empty());
         assert!(calls(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_create_refused_in_another_realm_is_followed_by_the_agreed_result() {
+        let (mut harness, _) = visiting(FriendCopyOption::default());
+        let mut own = at_home();
+
+        let friend_ctx = ctx(&harness);
+        let req = create_req(1, friend_layout());
+        on_create(&mut harness.world, &friend_ctx, req);
+        let sent = harness.outbound();
+        let own_ctx = ctx(&own);
+        let req = create_req(9, friend_layout());
+        on_create(&mut own.world, &own_ctx, req);
+        let own_sent = own.outbound();
+
+        let rsp = HomeCreateBlueprintRsp::try_from(sent[0].1.clone()).unwrap();
+        let not_allowed = Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY.0;
+        assert_eq!((sent.len(), rsp.retcode), (2, not_allowed));
+        assert_eq!(results(&sent), vec![(Recipient::Player(UID), agreed())]);
+        assert_eq!(own_sent.len(), 1);
+        assert!(results(&own_sent).is_empty());
     }
 
     #[test]
