@@ -44,10 +44,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
   `[resources]` as `resources`.
 - `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
-  against the game row's enemy deck or the match's AI deck, game 0 as the default PvP game; the AI
-  seat carries the game's `Server/Gcg/PveIntention.json` rows; `duel_mode`, any game row's
-  `DuelMode`, refusing a Heated Battle Mode not built),
-  `room_times` from the rule's init and disconnect timeouts, `setup_retcode`.
+  against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
+  0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows;
+  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules),
+  `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
+  disconnect timeouts, `setup_retcode`.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
   rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
@@ -64,7 +65,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
   kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
-  its tests cover settles, push order, restarts, coalesced and retried snapshot writes.
+  a pick team's create answered with `GcgPickStart` and no room; its tests cover settles, push
+  order, restarts, coalesced and retried snapshot writes.
 - `src/gcg/snapshot.rs`: `room_bin`, `pending_bin` (a finished room's settles not yet queued),
   `restore` into `Restored` (stored settles before any replay, an undecodable one dropped
   alone; refused under another rules fingerprint, a logged operation the engine refuses fails
@@ -131,7 +133,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, with its new player rule,
   mp play, general sized by `MatchSizes`, and card game teams of two; a general id without a row
   refused; a pool left idle dropped after each pass), the `Match` duel a formed card game team
-  gets before its push, on its first member's game, unit checks (players, distinct non-zero
+  gets before its push, on its first member's game (a pick game's team asks for its draft
+  instead), unit checks (players, distinct non-zero
   uids), the game of each queued player, and `MatchResultNotify` pushes to it.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.

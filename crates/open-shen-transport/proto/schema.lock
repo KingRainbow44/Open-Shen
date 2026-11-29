@@ -203,11 +203,14 @@ message CreateGcgDuelReq
   field 3 custom_params uint32 repeated
   field 4 players GcgPlayerData repeated
   field 5 ai_deck uint32 implicit
+  field 6 pick_match_id uint32 implicit
+  field 7 ai_seat GcgPlayerData implicit
 message CreateGcgDuelRsp
   field 1 retcode int32 implicit
   field 2 duel_id uint32 implicit
   field 3 verify_code uint32 implicit
   field 4 brief GamePayload implicit
+  field 5 pick GcgPickStart implicit
 message CustomOp
   field 1 name string implicit
   field 2 args string repeated
@@ -359,6 +362,7 @@ message GcgMatchDeck
   field 1 deck bytes implicit
   field 2 ai_deck_id uint32 implicit
   field 3 game_id uint32 implicit
+  field 4 pick bool implicit
 message GcgOperateNotify
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit
@@ -368,6 +372,10 @@ message GcgOperateNotify
 message GcgOperationAnswer
   field 1 op_seq uint32 implicit
   field 2 retcode int32 implicit
+message GcgPickStart
+  field 1 match_id uint32 implicit
+  field 2 game_id uint32 implicit
+  field 3 groups uint32 repeated
 message GcgPlayerData
   field 1 uid uint32 implicit
   field 2 nickname string implicit

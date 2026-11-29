@@ -11,7 +11,9 @@ use open_shen_proto::game::{
     GCGOperation, GCGOperationPass, GCGOperationRedraw, GCGOperationReq, gcg_operation,
 };
 use open_shen_protobuf::Message;
-use open_shen_resources::{GcgDeckRow, GcgGameRow, GcgTables, ResourcePack, Table};
+use open_shen_resources::{
+    GcgDeckRow, GcgGameRow, GcgPickGroupRow, GcgTables, ResourcePack, Table,
+};
 use open_shen_transport::catalogue::{dbgate, game, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
@@ -38,6 +40,8 @@ use crate::proto::RoomBin;
 const GAME: u32 = 1101;
 const ENEMY: u32 = 7;
 const GAME_SERVER: u32 = 4;
+/// The one test pick group whose cards the engine runs; the next holds an unwritten card.
+pub(super) const PLAYABLE_GROUP: u32 = 171_101;
 
 /// What the fake dbgate holds; saves wait on `gate` once `hold_saves` is set.
 #[derive(Default)]
@@ -118,9 +122,15 @@ impl Region {
     }
 
     pub(super) async fn create(&self, uids: &[u32]) -> CreateGcgDuelRsp {
+        self.create_pick(uids, 0).await
+    }
+
+    /// As `create`, for a pick team's match when `pick_match_id` is not 0.
+    pub(super) async fn create_pick(&self, uids: &[u32], pick_match_id: u32) -> CreateGcgDuelRsp {
         let request = CreateGcgDuelReq {
             game_id: GAME,
             players: uids.iter().map(|uid| player(*uid)).collect(),
+            pick_match_id,
             ..CreateGcgDuelReq::default()
         };
         self.call(&super::multi::GCG_DUEL_CREATE, &request).await
@@ -228,9 +238,20 @@ fn tables() -> GcgTables {
         enemy_card_group_id: ENEMY,
         ..GcgGameRow::default()
     };
+    let group = |id, cards: Vec<u32>| GcgPickGroupRow {
+        id,
+        character_id: deck.characters[0].0,
+        cards,
+        weight: 100,
+    };
+    let groups = vec![
+        group(PLAYABLE_GROUP, vec![deck.cards[0].0]),
+        group(PLAYABLE_GROUP + 1, vec![TestCatalog::UNWRITTEN.0]),
+    ];
     let mut tables = CardCatalog::for_tests().tables();
     tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
     tables.games = Table::from_rows("games", vec![game]).unwrap();
+    tables.pick_groups = Table::from_rows("groups", groups).unwrap();
     tables
 }
 
