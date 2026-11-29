@@ -2,13 +2,15 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::GcgTables;
-use open_shen_types::Retcode;
+use open_shen_types::{ActivityScheduleId, Retcode};
+
+use crate::model::GameId;
 
 /// Filled by the game seam; until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgFestivalReads {
     /// The schedule of the player's `GCG_FESTIVAL` activity while its mode is open.
-    pub open_schedule: fn(&World, Entity) -> Option<u32>,
+    pub open_schedule: fn(&World, Entity) -> Option<ActivityScheduleId>,
 }
 
 impl Default for GcgFestivalReads {
@@ -20,7 +22,7 @@ impl Default for GcgFestivalReads {
 }
 
 /// The game `match_id` plays for the player: 0 (the default PvP game) unless a festival names it.
-pub fn match_game(world: &World, player: Entity, match_id: u32) -> Result<u32, Retcode> {
+pub fn match_game(world: &World, player: Entity, match_id: u32) -> Result<GameId, Retcode> {
     let reads = world
         .get_resource::<GcgFestivalReads>()
         .copied()
@@ -32,19 +34,23 @@ pub fn match_game(world: &World, player: Entity, match_id: u32) -> Result<u32, R
 }
 
 /// The 7.2 festival page sends the open schedule's `matchId`, so another one is not open.
-fn festival_game(tables: &GcgTables, open: Option<u32>, match_id: u32) -> Result<u32, Retcode> {
+fn festival_game(
+    tables: &GcgTables,
+    open: Option<ActivityScheduleId>,
+    match_id: u32,
+) -> Result<GameId, Retcode> {
     let named = tables.festivals.iter().any(|row| row.match_id == match_id);
     if !named {
-        return Ok(0);
+        return Ok(GameId(0));
     }
 
-    let open_row = open.and_then(|schedule| tables.festivals.get(schedule));
+    let open_row = open.and_then(|schedule| tables.festivals.get(schedule.0));
     let mode = open_row
         .filter(|row| row.match_id == match_id && row.mode_type.is_built())
         .map(|row| row.mode_type);
     let game = mode.and_then(|mode| tables.games.iter().find(|game| game.mode_type == mode));
 
-    game.map(|game| game.id)
+    game.map(|game| GameId(game.id))
         .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
 }
 
@@ -54,14 +60,14 @@ mod tests {
 
     use super::*;
 
-    const GUIDE: u32 = 5_119_001;
-    const PRACTICE: u32 = 5_119_002;
-    const REINFORCEMENTS: u32 = 5_119_003;
-    const GUIDE_GAME: u32 = 21;
+    const GUIDE: ActivityScheduleId = ActivityScheduleId(5_119_001);
+    const PRACTICE: ActivityScheduleId = ActivityScheduleId(5_119_002);
+    const REINFORCEMENTS: ActivityScheduleId = ActivityScheduleId(5_119_003);
+    const GUIDE_GAME: GameId = GameId(21);
 
     fn tables() -> GcgTables {
-        let festival = |id, match_id, mode_type| GcgFestivalRow {
-            id,
+        let festival = |schedule: ActivityScheduleId, match_id, mode_type| GcgFestivalRow {
+            id: schedule.0,
             match_id,
             mode_type,
             open_day: 1,
@@ -80,7 +86,7 @@ mod tests {
         };
         let games = vec![
             game(10, GcgFestivalMode::None),
-            game(GUIDE_GAME, GcgFestivalMode::Paimon),
+            game(GUIDE_GAME.0, GcgFestivalMode::Paimon),
             game(22, GcgFestivalMode::CostReduction),
             game(23, GcgFestivalMode::Fast),
         ];
@@ -94,8 +100,8 @@ mod tests {
 
     #[test]
     fn a_match_no_festival_names_plays_the_default_game() {
-        assert_eq!(festival_game(&tables(), None, 1), Ok(0));
-        assert_eq!(festival_game(&tables(), Some(GUIDE), 1), Ok(0));
+        assert_eq!(festival_game(&tables(), None, 1), Ok(GameId(0)));
+        assert_eq!(festival_game(&tables(), Some(GUIDE), 1), Ok(GameId(0)));
     }
 
     #[test]

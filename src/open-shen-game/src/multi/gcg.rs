@@ -461,7 +461,7 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
 
     Ok(GcgMatchDeck {
         deck: seat(uid, &deck, false, &player).encode_to_vec(),
-        game_id,
+        game_id: game_id.0,
         ..GcgMatchDeck::default()
     })
 }
@@ -713,7 +713,7 @@ mod tests {
                 nickname: nickname.into(),
                 ..DuelProfile::default()
             },
-            game_id: 0,
+            game_id: GameId(0),
         };
         let intent = CreateInviteDuel {
             host: Uid(100),

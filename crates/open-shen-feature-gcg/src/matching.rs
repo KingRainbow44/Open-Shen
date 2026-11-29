@@ -11,7 +11,7 @@ use tracing::debug;
 
 use crate::duel::{DuelProfile, enter_deck};
 use crate::festival::match_game;
-use crate::model::{GcgDeck, GcgProgress};
+use crate::model::{GameId, GcgDeck, GcgProgress};
 
 /// Official `OPEN_STATE_GCG_MATCH`.
 pub const MATCH_OPEN_STATE: OpenStateId = OpenStateId(3302);
@@ -28,7 +28,7 @@ pub struct MatchSeat {
     pub deck: GcgDeck,
     pub player: DuelProfile,
     /// The game the match plays; 0 is the default PvP game.
-    pub game_id: u32,
+    pub game_id: GameId,
 }
 
 impl MatchSeat {
@@ -37,7 +37,7 @@ impl MatchSeat {
         Self {
             deck,
             player: profile.unwrap_or_default(),
-            game_id: 0,
+            game_id: GameId(0),
         }
     }
 }
@@ -131,6 +131,7 @@ mod tests {
     use open_shen_resources::{
         GcgFestivalMode, GcgFestivalRow, GcgGameRow, GcgMatchRow, GcgTables, Table,
     };
+    use open_shen_types::ActivityScheduleId;
 
     use super::*;
     use crate::festival::GcgFestivalReads;
@@ -138,8 +139,8 @@ mod tests {
     use crate::testing::{Harness, NOW, UID, gcg_tables, test_pack};
 
     const MATCH: u32 = 101;
-    const GUIDE_SCHEDULE: u32 = 5_119_001;
-    const GUIDE_GAME: u32 = 21;
+    const GUIDE_SCHEDULE: ActivityScheduleId = ActivityScheduleId(5_119_001);
+    const GUIDE_GAME: GameId = GameId(21);
     const LATER: UnixMillis = UnixMillis(NOW.0 + 60_000);
 
     fn match_harness() -> Harness {
@@ -208,14 +209,14 @@ mod tests {
         harness.open(MATCH_OPEN_STATE);
         let mut pack = test_pack();
         let festival = GcgFestivalRow {
-            id: GUIDE_SCHEDULE,
+            id: GUIDE_SCHEDULE.0,
             match_id: MATCH,
             mode_type: GcgFestivalMode::Paimon,
             open_day: 1,
             close_day: 10,
         };
         let game = GcgGameRow {
-            id: GUIDE_GAME,
+            id: GUIDE_GAME.0,
             mode_type: GcgFestivalMode::Paimon,
             ..GcgGameRow::default()
         };
