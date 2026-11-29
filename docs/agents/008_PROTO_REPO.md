@@ -456,8 +456,10 @@ repository's scripting language and Starlight-Protocol's own tooling is bun. Ste
    carries a cmd id in any ported version, numbering them `1..=n` in name order. Mark
    `QueryCurrRegionHttpRsp` standalone and add the `force_udpate` alternative.
 7. Mark entity id fields by the patterns and hand list in "Entity id marks". Each hand list
-   entry must name one field; one on a shared `define.proto` type (since 009's move,
-   `SceneEntityAiInfo.ai_threat_map` and `SceneMonsterInfo.attack_target_id`) stays unmarked.
+   entry must name one field. Two entries name types 009 moved into `define_base.proto`
+   (`SceneEntityAiInfo.ai_threat_map`, `SceneMonsterInfo.attack_target_id`); that file carries
+   their marks by hand, so the port only checks that each names one field in the shared
+   `define.proto` it reads.
 8. Apply the fix table; each entry must match exactly once or the script fails. The protox probe of
    2026-11-16 found these, all of which protobuf-net accepted:
    - `base/proto/cmd_widget.proto`: drop the duplicate enum `WIDGET_EXTRA_CD_TYPE`; its values
