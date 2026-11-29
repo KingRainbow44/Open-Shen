@@ -596,7 +596,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade screen previewed is what is spent, and the overflow returns as enhancement ores in the result popup.
 - [x] **ACC-260** The upgrade preview (`CalcWeaponUpgradeReturnItemsReq`) lists the ores an upgrade past the cap would return.
   - unit-tested: player-core `leftover_exp_returns_the_largest_ores_first`
-  - [ ] **In-game:** in a weapon's upgrade screen, pick enough ores to pass its level cap; before confirming, the screen lists the enhancement ores that will be returned.
+  - [x] **In-game:** in a weapon's upgrade screen, pick enough ores to pass its level cap; before confirming, the screen lists the enhancement ores that will be returned.
 - [x] **ACC-261** Weapon upgrade, preview, ascension and refinement and artifact upgrade answer `AVATAR_NOT_ON_SCENE` while the player's current avatar is not on the scene.
   - [x] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both level up, so the on-scene check lets a player on the field through.
 - [x] **ACC-117** A weapon can be fed with another weapon (base plus four fifths of its exp), but not a locked one, itself, a stranger's or one with an enhance rule.
@@ -610,7 +610,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - unit-tested: player-core `two_copies_refine_twice_and_pay_both_steps`, `each_step_pays_the_cost_of_the_rank_it_starts_at`, `refinement_never_passes_rank_five`, `a_locked_copy_is_equip_is_locked`, `a_material_weapon_refines_with_its_material_count`, `the_awaken_handler_answers_the_affix_maps_and_the_wearer`
   - [x] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2, the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows its rank 2 values.
   - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both duplicates and both steps' Mora are spent.
-  - [ ] **In-game:** refine a weapon whose refinement takes a material (such as one with `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material count drops by one.
+  - [x] **In-game:** refine a weapon whose refinement takes a material (such as one with `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material count drops by one.
 - [x] **ACC-120** Locking and unlocking a weapon or artifact (`SetEquipLockStateReq`); a weapon whose row says so starts locked, a lock-state-2 weapon only while the player prop `IsAutoUnlockSpecificEquip` (10044) is off.
   - unit-tested: player-core `locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing`, `a_weapon_whose_row_says_so_starts_locked`, `a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks`
   - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the detail pane, and after a relog the weapon keeps the last state.
@@ -733,7 +733,7 @@ Crates: player-core (`avatar/skill.rs`, `avatar/props.rs`). Plans: 056. Mileston
   - unit-tested: player-core `talents_unlock_only_after_their_previous_one`, `unlocking_a_talent_pays_its_item_and_tells_the_world`, `the_second_constellation_adds_three_levels_to_its_skill_group`, `a_constellation_s_skill_point_sends_the_new_max_charge_count`, `unlocking_a_talent_rebuilds_the_talent_source`
   - see also: CMB-81
   - [x] **In-game:** unlock an avatar's first three constellations; the constellation screen lights each one, and after the third the boosted talent shows +3 on the talents page.
-  - [ ] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental skill shows two charges without a relog.
+  - [x] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental skill shows two charges without a relog.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows Energy Recharge 16% higher than before.
 
 ### 1.23 Equipping weapons and artifacts
@@ -759,7 +759,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the traveler's level 1 base HP, ATK and DEF.
   - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and its prop is on the attributes page.
-  - [ ] **In-game:** equip four artifacts of one set; both set bonuses show as active and their props are on the attributes page.
+  - [x] **In-game:** equip four artifacts of one set; both set bonuses show as active and their props are on the attributes page.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats match the new level and the worn equipment.
   - [x] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
 - [x] **ACC-143** Talents, passives and each skill's proud skill feed the talent source in official `foreachMyTalent` order: `addProps`, ability hashes and open configs with params; the current depot's ability group feeds the skill depot source.
@@ -1011,7 +1011,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
-  - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [x] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
   - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
 ### 1.35 Waypoints, areas, world scenes and forces
@@ -2067,15 +2067,15 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - unit-tested: world-gadget
     `a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced`,
     `a_guest_created_gadget_appears_held_by_the_guest_unannounced`
-  - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
+  - [x] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
     guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
     `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
     `authority_peer_id`, and no `EntityAuthorityChangeNotify` for them follows on either client.
-  - [ ] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
+  - [x] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
     trace's appear or authority notify names the guest's peer for it) until it summons Cicins;
     each Cicin's `SceneEntityAppearNotify` carries the guest's peer as `authority_peer_id`, and
     no `EntityAuthorityChangeNotify` for a Cicin follows.
-  - [ ] **In-game:** in co-op with the gate trace on, stand the host nearer a hilichurl camp than
+  - [x] **In-game:** in co-op with the gate trace on, stand the host nearer a hilichurl camp than
     the guest and let the guest's client hold a monster that summons outside its sight group (the
     trace names the guest's peer for the summoner); the summon's `SceneEntityAppearNotify` on both
     clients carries the guest's peer as `authority_peer_id`, and no `EntityAuthorityChangeNotify`
@@ -4361,7 +4361,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `drop_hints_follow_chests_and_pickups_not_gathering`
   - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
-  - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
+  - [x] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [x] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a script
     watching `ANY_GADGET_DIE` reacts.
@@ -5540,7 +5540,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `specific_monster_hp_change_fires_on_each_ten_percent_band`,
     `hits_batched_in_one_notify_each_raise_their_own_hp_change`,
     `a_band_edge_percent_truncates_as_official`, `the_hp_drop_watermark_survives_a_reload`
-  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
+  - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
   - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
     the server log shows the trigger each time its HP crosses a tenth.
@@ -6286,7 +6286,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [x] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - [x] **CMB-9** Ability modifier properties sum into the `PropSource::Ability` layer (limited entries clamped by their `AbilityProps` row, official clamp props), are taken back when the modifier goes, and refill a monster's max HP but not an avatar's.
   - unit-tested: world-ability `modifier_properties_sum_into_the_ability_source`, `limited_properties_are_clamped_by_the_ability_prop_row`, `a_clamp_prop_clamps_the_whole_fight_prop_ability_value`, `unmapped_ability_props_do_not_touch_fight_props`, `removing_a_modifier_takes_its_properties_back`, `a_max_hp_property_refills_a_monster_but_not_an_avatar`; world-combat `refresh_puts_only_the_ability_source_in_the_ability_layer`
-  - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the attack bonus while inside and drops it after leaving.
+  - [x] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the attack bonus while inside and drops it after leaving.
   - [x] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes page shows the new value at once, without a relog.
 - [x] **CMB-10** Ability props reach world-combat: the mute and rock ratio props feed the damage recompute (the fall damage ratio is CMB-47).
   - unit-tested: world-ability `mute_and_rock_ratio_properties_land_in_damage_props`
@@ -6414,7 +6414,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before the death.
 - [x] **CMB-35** Die types follow official: an avatar takes its die type from the reason (fall, drown, abyss, GM override a preset one), a monster only from drowning or the abyss; a monster or gadget kill names its murderer (a gadget's owner, counted as a monster kill), a `Lightning` gadget attacks as the environment.
   - unit-tested: world-combat `an_avatar_killed_without_a_die_type_takes_it_from_the_reason`, `a_fall_drown_abyss_or_gm_death_overrides_a_preset_die_type`, `a_monster_takes_a_die_type_only_from_drowning_or_the_abyss`, `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`, `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`, `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`, `a_fall_drown_abyss_or_gm_death_names_no_murderer`, `an_avatar_killer_is_no_murderer`
-  - [ ] **In-game:** let the whole team die to a hilichurl; the revive screen names the hilichurl. Then let a one-avatar team die from a fall; the revive screen names no monster.
+  - [x] **In-game:** let the whole team die to a hilichurl; the revive screen names the hilichurl. Then let a one-avatar team die from a fall; the revive screen names no monster.
 - [x] **CMB-36** Die records keep a dead creature's hit reason and owner for a second (a dead attacker's late hit still deals damage); the player's last avatar death (die type, murderer) is kept for the revive screen.
   - unit-tested: world-combat `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`, `die_records_are_forgotten_a_second_after_the_death`, `a_death_after_a_clock_set_back_drops_the_records_stamped_later`, `an_avatar_death_records_the_players_last_death`
   - [ ] **In-game:** let a hilichurl archer loose an arrow at the avatar and kill the archer before the arrow lands; the arrow still lowers the avatar's HP.
@@ -6426,10 +6426,10 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the dish's HP and can be switched in.
 - [x] **CMB-39** Die invincibility: for the const window after an all-dead revive entry (player time) the team takes no damage.
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
-  - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
+  - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
-  - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+  - [x] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
@@ -6534,7 +6534,7 @@ Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `
   - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no `canReviveStamina`); stamina does not refill while steering and resumes about a second after.
 - [x] **CMB-61** `SceneAvatarStaminaStepReq` answers with the rotation and charges the step cost.
   - unit-tested: world-combat `climbing_holds_the_timer_and_a_step_pays_the_slope_cost`
-  - [ ] **In-game:** capturing packets, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
+  - [x] **In-game:** capturing packets, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
 
 ### 7.10 Server buffs and satiation
 Crates: world-combat (`buff.rs`, `satiation.rs`, `persist.rs`), world-ability (`exec/actions/buff.rs`, `meta.rs`). Plans: 043, 045. Milestones: M3, M4.
@@ -6574,10 +6574,10 @@ Crates: world-combat (`buff.rs`, `satiation.rs`, `persist.rs`), world-ability (`
 Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/mixins/debt.rs`). Plans: 043, 045. Milestones: M3.
 - [x] **CMB-67** HP debt (Starlight rules): `AddHPDebts` and `ReduceHPDebts` move it, capped at twice max HP (or a tag limit) and never below 0; a heal pays the debt before HP rises, with the debt paid reason, then HP and its reason; monsters ignore debt.
   - unit-tested: world-combat `split_heal_pays_the_debt_then_heals_up_to_max`, `debt_is_capped_at_twice_max_hp`, `debt_never_drops_below_zero_and_reaching_zero_is_pay_finish`, `a_debt_change_sends_the_prop_then_its_reason`, `an_unchanged_debt_sends_no_reason`, `a_monster_ignores_debt_changes`, `a_heal_pays_the_debt_before_hp_rises`, `a_repaying_heal_sends_debt_paid_reason_reset_then_hp_and_its_reason`, `a_dead_locked_or_full_avatar_without_debt_is_not_healed`; world-ability `add_hp_debts_raises_the_debt_by_value`, `reduce_hp_debts_lowers_it`, `a_debt_action_on_a_monster_does_nothing`, `add_hp_debts_reaches_world_combat_once_installed`, `a_heal_on_an_indebted_avatar_pays_the_debt_first`
-  - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal; the debt bar fills, then drains, and HP does not rise until the debt is paid.
+  - [x] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal; the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - [x] **CMB-68** HP debt is saved with the avatar's combat state and restored at login.
   - unit-tested: world-combat `cur_hp_debts_round_trips_in_the_avatar_combat_state`, `a_saved_hp_debt_is_restored_by_the_first_recalc`
-  - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the debt bar shows the same debt.
+  - [x] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the debt bar shows the same debt.
 - [x] **CMB-69** `SwitchHealToHPDebtsMixin` turns a heal into debt (sparing heals its tag check lists, inert while its predicates hold a kind the server cannot read); `LimitHpDebtsByTagMixin` caps the debt while it lasts.
   - unit-tested: world-ability `switch_heal_to_hp_debts_turns_a_heal_into_debt`, `a_switch_spares_the_heal_its_tag_check_lists`, `a_switch_invoke_under_a_heal_tag_check_stays_inert`, `a_full_avatar_without_debt_skips_the_switch`, `every_held_switch_turns_the_heal_into_debt`, `a_switch_whose_predicates_fail_heals_normally`, `the_switch_payload_decodes_amount_and_tag`, `limit_hp_debts_by_tag_sets_and_clears_the_cap`, `an_unnamed_7_2_limit_sets_no_cap`; world-combat `a_tag_limit_caps_debt_below_the_default`, `clearing_the_limit_restores_the_default_cap`
   - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up; the heal becomes Bond of Life instead of HP, while her own skill's heal still lands as HP, and the bond is still there after a relog.
@@ -6638,7 +6638,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
 Crates: world-combat (`chair.rs`). Plans: 043. Milestones: M3, M6.
 - [x] **CMB-80** Sitting on a chair (`EvtAvatarLockChairReq`, sit-down, stand-up): solo the lock is echoed and nothing held; in co-op a chair another current avatar holds is refused (`FAIL`), a lock frees after three seconds unless seated, and sit-down and stand-up reach the whole scene; leaving the scene frees the chair.
   - unit-tested: world-combat `a_lock_frees_its_chair_three_seconds_on_unless_seated`, `a_solo_lock_echoes_the_chair_and_holds_nothing`, `a_lock_without_a_current_avatar_fails`, `in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out`, `a_sit_down_holds_the_chair_until_the_stand_up`, `a_sit_down_and_a_stand_up_reach_the_whole_scene`, `a_sit_down_without_a_current_avatar_is_dropped`, `an_avatar_leaving_the_scene_frees_its_chair`, `a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included`
-  - [ ] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
+  - [x] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
   - [x] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host sit down and stand up, and the host's own avatar does both as before.
   - [x] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the guest's avatar does not sit. Once the host stands up, the guest can sit there.
 
@@ -6703,7 +6703,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - unit-tested: world-ability `scene_team_and_mp_level_entities_get_their_default_lists`, `a_dungeon_scene_leaves_its_level_config_abilities_out`, `a_team_entity_takes_its_scenes_level_team_abilities_after_the_defaults_in_a_dungeon`
   - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
   - [ ] **In-game:** enter a domain and fight for a minute; the server log shows no `AbilityInvocationFailNotify` for the scene entity, so its ability list matches the client's.
-  - [ ] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301, scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists `ActivityAbility_MistTrialV3_Team_47201`, within a few seconds the client's `ServerLuaCall` runs `SLC_MistTrial_TryStartChallenge` on group 247201001, and the challenge timer and gallery 31001 start.
+  - [x] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301, scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists `ActivityAbility_MistTrialV3_Team_47201`, within a few seconds the client's `ServerLuaCall` runs `SLC_MistTrial_TryStartChallenge` on group 247201001, and the challenge timer and gallery 31001 start.
 - [x] **CMB-91** The ability invoke stream: `AbilityInvocationsNotify` entries are forwarded by their `forward_type` to official's receivers (none for a non-authority sender without `is_ignore_auth`, nobody for the scene entity), then dispatched to the server executors or the meta rows; a notify of more than 49 entries is dropped whole, and a failure answers `AbilityInvocationFailNotify`.
   - unit-tested: world-ability `a_notify_of_more_than_49_entries_is_dropped_whole`, `a_non_authority_invoke_is_neither_forwarded_nor_dispatched`, `an_ignore_auth_invoke_is_forwarded_and_dispatched_for_any_sender`, `team_entity_invokes_are_dispatched_for_any_sender`, `the_category_comes_from_the_entity_kind_not_the_id_bits`, `a_team_entity_invoke_reaches_every_player_in_the_scene`, `an_off_field_avatar_invoke_reaches_the_current_avatar_viewers`, `a_scene_entity_invoke_is_dispatched_and_forwarded_to_nobody`, `a_guest_mp_level_invoke_is_not_dispatched`, `forward_peer_reaches_that_peer`, `entries_are_grouped_per_receiver_and_forwarded_unchanged`, `a_failed_meta_sends_an_invocation_fail_notify_to_the_sender`, `forward_only_arguments_change_no_state`, `an_entry_with_a_local_id_is_not_read_as_a_meta`
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the log shows "scene ability invoke ... dispatched" and no "unknown entity 0x98100001" or "unknown entity 2551185409" line.
@@ -6788,12 +6788,12 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - blocked: client recovery (a captured `AbilityControlBlock` and a captured session's local ids)
 - [x] **CMB-166** A mixin or action list key outside the 3.4 field table takes its config id in every config of its type, even one that leaves it out: the load gathers each type's list keys across the pack and renumbers the configs holding one, so Arlecchino's `HPDebtsMixin` list sits at config 3 as the 7.2 client sends it. A 7.2 mixin whose list keys all belong to one 3.4 class (`VehicleButtonHoldChargeMixin` holds `ButtonHoldChargeMixin`'s) takes that class's member order, and a list-of-lists key a config leaves out or leaves empty takes no config id, as a 3.4 list-of-lists member. A 3.4 member the 7.2 pack still spells obfuscated is read under that key (`AvatarCombatMixin`'s `DALABPIBIAE`, its `onExitCombat`, at config 1).
   - unit-tested: resources `a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it`, `a_3_4_member_under_its_7_2_obfuscated_key_takes_the_member_config_id`, `an_obfuscated_member_key_belongs_to_its_own_class_only`, `a_config_holding_both_spellings_numbers_the_obfuscated_list_after_the_members`, `the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke`, `a_7_2_mixin_holding_a_3_4_class_list_keys_takes_that_class_member_order`, `a_7_2_list_of_lists_absent_or_empty_takes_no_config_id`, `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`, `the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes`, `the_hookwalker_hold_charge_lists_take_the_3_4_member_order`
-  - [ ] **In-game:** with `open_shen_world_ability=debug`, put Arlecchino in the team, take Bond of Life with her elemental skill and a charged attack, then cast her burst while the bond is up; the burst heals the bond off and the server log has no `no invoke site` line for `Avatar_Arlecchino_HealToHpDebts` (3704414032).
-  - [ ] **In-game:** with `open_shen_world_ability=debug`, put Mavuika in the team, cast her elemental skill to summon her battle weapon and hit two or more enemies with it; the server log has no `no invoke site` line for `Gadget_Mavuika_BattleWeapon` (1367303794), whose `DoActionByTargetsCountMixin` holds `actionQueues` at config 1.
+  - [x] **In-game:** with `open_shen_world_ability=debug`, put Arlecchino in the team, take Bond of Life with her elemental skill and a charged attack, then cast her burst while the bond is up; the burst heals the bond off and the server log has no `no invoke site` line for `Avatar_Arlecchino_HealToHpDebts` (3704414032).
+  - [x] **In-game:** with `open_shen_world_ability=debug`, put Mavuika in the team, cast her elemental skill to summon her battle weapon and hit two or more enemies with it; the server log has no `no invoke site` line for `Gadget_Mavuika_BattleWeapon` (1367303794), whose `DoActionByTargetsCountMixin` holds `actionQueues` at config 1.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, ride a Yumkasaur with its hook and hold the elemental skill until it charges, then release; the server log has no `no invoke site` line for `Vehicle_Natsaurus_Hookwalker_ElementalArt_01` (1676376106), whose `VehicleButtonHoldChargeMixin` lists number in `ButtonHoldChargeMixin` order.
-  - [ ] **In-game:** with `open_shen_world_ability=debug`, put Kinich in the team and hold his elemental skill so it scans for hook targets, then let it lock on; the server log has no `no invoke site` line for `Avatar_Kinich_ElementalArt` (365209227), whose `CheckSubTagScanEntityMixin` lists number in key order.
+  - [x] **In-game:** with `open_shen_world_ability=debug`, put Kinich in the team and hold his elemental skill so it scans for hook targets, then let it lock on; the server log has no `no invoke site` line for `Avatar_Kinich_ElementalArt` (365209227), whose `CheckSubTagScanEntityMixin` lists number in key order.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, in Nod-Krai carry a magnet object into a north magnet area and out again; the server log has no `no invoke site` line for `SceneObj_Area_NodKrai_MagnetArea_N_Ability` (918632704), whose `SingleMagnetMixin` lists number in key order.
-  - [ ] **In-game:** in co-op with a second client, with `open_shen_world_ability=debug`, put Columbina in the host's team, cast her elemental skill, then enter combat with a monster and leave it again; the server log has no `no invoke site` line for `Avatar_Columbina_ElementalArt` (local id 4228156, sent only with another peer in the world), whose `AvatarCombatMixin` reads `DALABPIBIAE` as `onExitCombat` at config 1.
+  - [x] **In-game:** in co-op with a second client, with `open_shen_world_ability=debug`, put Columbina in the host's team, cast her elemental skill, then enter combat with a monster and leave it again; the server log has no `no invoke site` line for `Avatar_Columbina_ElementalArt` (local id 4228156, sent only with another peer in the world), whose `AvatarCombatMixin` reads `DALABPIBIAE` as `onExitCombat` at config 1.
 
 ### 7.18 Ability actions and values
 Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones: M3, M8.
@@ -8350,11 +8350,11 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - [ ] **In-game:** open the co-op story page on a chapter whose unlock conditions do not all hold; it lists each unmet condition's tip, and each chapter row's ending count reads the endings reached over the chapter's total, never the total first.
 - [x] **QST-130** Starting a point (`StartCoopPointReq`): the start point runs its coop from the coop config (default confidence needed) and raises `MAIN_COOP_START`; another point accepts its quest past its conds; a locked chapter's point cannot start; login reloads the start coop.
   - unit-tested: player-quest `the_start_coop_takes_the_config_and_needs_a_default_confidence`, `a_point_start_refuses_in_official_order`, `a_point_of_a_locked_chapter_cannot_start`, `starting_the_start_point_runs_its_coop_and_raises_main_coop_start`, `starting_another_point_accepts_its_quest_past_its_conds`, `login_reloads_the_start_coop_from_the_config`
-  - [ ] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
+  - [x] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
   - [ ] **In-game:** start a point of a chapter that is still locked (hangouts blocked); the client gets `COOP_POINT_LOCKED` and the hangout page stays usable.
 - [x] **QST-131** Saving at a save point (`SaveMainCoopReq`) replaces the running coop, moves its watchers (`MainCoopSaved`) and the quests waiting on the `MAIN_COOP_ENTER_SAVE_POINT` and `MAIN_COOP_ENTER_ANY_SAVE_POINT` contents and the `MAIN_COOP_ENTER_SAVE_POINT` cond; the save survives a relog.
   - unit-tested: player-quest `a_save_refuses_in_official_order`, `a_save_replaces_the_coop_and_moves_the_watchers_and_quests`, `the_save_point_content_counts_a_save_reached_before_the_quest`, `the_coop_conds_read_the_running_coop`
-  - [ ] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
+  - [x] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
 - [x] **QST-132** Confirming an ending (`FinishMainCoopReq`) needs an end save point reached from the current point; it finishes the coop, and its reward is taken once (`TakeCoopRewardReq`).
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`, `an_ending_without_an_end_point_finishes_the_coop_alone`, `the_point_and_end_conds_read_the_points`, `a_coop_reward_is_granted_once`
 - [ ] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
@@ -8363,7 +8363,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
 - [x] **QST-133** Cancelling a hangout's progress (`CancelCoopTaskReq`) sends the coop `INVALID` and cancels its quest series; `FAIL_MAINCOOP` ends the series coop and tells the client its text (`MainCoopFailNotify`).
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`
-  - [ ] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
+  - [x] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
 - [ ] **QST-134** Points finish by their end quests and the current point follows a quest start (`endQuestList`, `endMainCoop`, the quest's `coopPointList`).
   - partial: the point finish by `endQuestList` is built / the 7.2 data carries none of the three columns, so no point but the start one finishes
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
@@ -9307,7 +9307,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
     its red dot, and it clears once every mail is read and claimed.
 - [x] **FEA-69** Reading a mail (`ReadMailNotify`) marks it read in multi and moves the badge; ids the cache lacks are dropped.
   - unit-tested: feature-mail `read_marks_drop_ids_the_cache_lacks_and_the_reply_moves_the_badge`
-  - [ ] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
+  - [x] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
 - [x] **FEA-70** Starring a mail (`ChangeMailStarNotify`) keeps it starred across a relog and moves it to the collection tab.
   - [x] **In-game:** star a mail, relog, open the mailbox; the star is still there.
 - [x] **FEA-71** Deleting mails (`DelMailReq`, batch delete included) answers only the ids multi deleted, so starred mails and mails with unclaimed items stay.
@@ -9331,8 +9331,8 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 - [x] **FEA-74** A global mail refetches every mailbox in the world, and the refetch sends the mails it adds in `MailChangeNotify` before the badge, so online players see it at once.
   - unit-tested: feature-mail `a_global_mail_refetches_every_mailbox_in_the_world`, `a_global_mail_reaches_an_open_mailbox_as_a_change_then_the_badge`, `the_first_fetch_since_spawn_reports_no_added_mails`, `a_later_fetch_reports_only_the_mails_the_cache_lacked`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
     - FAIL 2026-11-29 L27-3: with both players online the global send saved both mailboxes but each got only `ClientNewMailNotify`; the open mailbox kept its cached list without "Shortlife" until a relog. Fixed for rerun: the refetch a global mail triggers now sends the mails it adds in `MailChangeNotify`, then the badge (065, 11-29 entry). Rerun as written.
+  - [x] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
 - [x] **FEA-75** First-login mails: each mail configured in `MailSettings` is sent once on an account's first login (none in the stock config), through the offline operation queue's `SendMail` op so it survives a multi outage.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
   - [x] **In-game:** with one first-login mail configured, create a new account; after the first
@@ -9363,10 +9363,10 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
   - see also: MP-52
-  - [ ] **In-game:** with two accounts on one server, A asks B; B gets the request badge and sees A
+  - [x] **In-game:** with two accounts on one server, A asks B; B gets the request badge and sees A
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
-  - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
+  - [x] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
 - [x] **FEA-361** The request tab's ask list (`GetPlayerAskFriendListReq`, 7.2 21795) is answered with `GetPlayerAskFriendListRsp` (6971): the cached askers' briefs through multi, multi's retcode forwarded, `SVR_ERROR` until the cache is filled.
   - unit-tested: feature-social `the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile`, `an_empty_ask_list_answers_without_calling_multi`, `the_ask_list_forwards_multis_retcode`, `the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`
   - see also: FEA-80, PRO-72
@@ -9394,7 +9394,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     returns.
 - [x] **FEA-83** `DeleteFriendReq` removes the friend on both sides without a relog; the server contact cannot be asked, deleted or blocked.
   - unit-tested: feature-social `the_contact_cannot_be_asked_deleted_or_blocked`
-  - [ ] **In-game:** A deletes friend B; B's list drops A without a relog.
+  - [x] **In-game:** A deletes friend B; B's list drops A without a relog.
 - [x] **FEA-84** Friend remarks (`SetFriendRemarkNameReq`): checked for self, then length (`MAX_REMARK_CHARS` 20), then friendship.
   - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`
   - [x] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
@@ -9432,11 +9432,11 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     profile card show it.
 - [x] **FEA-90** The showcase: `UpdatePlayerShowAvatarListReq` (up to twelve owned characters, no repeats) and `UpdatePlayerShowNameCardListReq` (up to sixteen unlocked name cards) with official 3.4's checks, saved in the `feature-social/showcase` save part.
   - unit-tested: feature-social `show_avatars_reject_unowned_avatars_then_repeats`, `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`, `a_repeated_or_locked_name_card_cannot_be_shown`, `a_stored_showcase_is_echoed_and_announced`, `showcase_round_trips`, `showcase_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_hidden_showcase`, `schema_matches_the_lock_file`
-  - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen order
+  - [x] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen order
     and the client offers no seventeenth slot.
-  - [ ] **In-game:** choose four showcase characters; another player opening this profile sees them
+  - [x] **In-game:** choose four showcase characters; another player opening this profile sees them
     in that order.
-  - [ ] **In-game:** showcase twelve characters; the client accepts them and offers no thirteenth
+  - [x] **In-game:** showcase twelve characters; the client accepts them and offers no thirteenth
     slot.
 - [x] **FEA-91** Showcased character details (`GetFriendShowAvatarInfoReq`): the own from this world, another player's through multi's published show avatar blob, with level, stats, weapon, artifacts and the model hashes (`excel_info`); hidden details answer 7034, a second ask within `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` answers 7042.
   - unit-tested: feature-social `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina`, `excel_info_copies_each_hash_into_its_own_field`, `a_show_avatar_info_carries_the_avatars_excel_hashes`, `the_own_showcase_details_list_the_shown_avatars_in_order`, `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`, `the_published_show_avatars_leave_out_one_not_owned`, `the_published_show_avatars_keep_one_that_cannot_be_filled_partly_filled`, `a_friend_avatar_ask_is_too_soon_until_the_limit_has_passed`, `another_players_details_ask_multi_then_refuse_a_second_ask_within_the_limit`, `multis_answer_becomes_the_details_or_its_refusal`
@@ -9477,7 +9477,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `a_blank_line_to_the_contact_is_refused`, `a_line_past_80_characters_is_too_long_after_the_trim`, `an_icon_to_the_contact_is_not_supported`
   - [x] **In-game:** send the server contact a line of only spaces; no command runs and no reply
     arrives.
-  - [ ] **In-game:** send the server contact a sticker; the client shows the send failed and no
+  - [x] **In-game:** send the server contact a sticker; the client shows the send failed and no
     command runs.
   - [x] **In-game:** type a line of 81 characters to the server contact; the client's field stops at
     80, or the send shows the client's too-long message. A line of exactly 80 is answered. If the
@@ -10856,7 +10856,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     new floor.
 - [x] **FEA-252** The mist trial settle: a won gallery records the first pass, the fastest clear and its team, the strongest blow and its avatar (`MistTrialSettleNotify`); each settled run of an open level counts a try; the stats move `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`.
   - unit-tested: feature-activity `a_won_gallery_records_the_first_pass_and_the_fastest_team`, `a_lost_gallery_records_nothing_but_still_notifies`, `a_win_keeps_the_strongest_blow_and_the_avatar_that_dealt_it`, `every_settled_run_of_an_open_level_counts_a_try`, `the_stat_watcher_adds_its_dungeon_and_stats_delta`, `the_finish_watcher_compares_the_stat_by_its_ordering`, `each_ordering_compares_as_official`; game `a_trial_whose_scene_goes_with_its_last_player_still_counts_a_try`
-  - [ ] **In-game:** enter level 14, then teleport out mid-run (`tp 977 261 -196 3`); `DungeonSettleNotify` arrives with result 3 and no `MistTrialSettleNotify` follows (official: the gallery goes with the scene), the event page still lists the level, and the try is counted server-side (unit-tested; the 7.2 detail sends no try count).
+  - [x] **In-game:** enter level 14, then teleport out mid-run (`tp 977 261 -196 3`); `DungeonSettleNotify` arrives with result 3 and no `MistTrialSettleNotify` follows (official: the gallery goes with the scene), the event page still lists the level, and the try is counted server-side (unit-tested; the 7.2 detail sends no try count).
   - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
     and the event page then shows the level's first clear with that team.
   - [ ] **In-game:** clear level 14 with a Melt and a burst landed; the level's reaction and burst
@@ -11774,18 +11774,18 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`, `creating_in_a_friends_home_is_refused_while_friends_may_not_copy`, `a_friends_create_fits_the_owners_realm_not_the_requesters`, `a_friends_create_reply_is_followed_by_the_agreed_result`, `an_own_realm_create_is_answered_by_its_reply_alone`, `with_owner_confirmation_a_friends_create_asks_the_owner_and_waits`, `a_create_refused_in_another_realm_is_followed_by_the_agreed_result`, `the_owners_agreement_publishes_the_held_create`, `an_agreement_after_copies_were_turned_off_refuses_the_apply`, `the_owners_refusal_frees_the_slot_and_tells_the_requester`, `an_unanswered_apply_runs_out_after_ten_seconds`, `the_owner_leaving_the_home_keeps_the_apply_for_its_answer_from_elsewhere`, `the_requester_leaving_drops_its_apply_without_a_word`, `an_apply_answer_outside_the_own_home_is_refused`, `a_friend_copies_by_the_homes_option_with_the_owner_elsewhere`, `with_the_owner_elsewhere_the_apply_is_asked_through_the_game`, `an_unreachable_owner_ends_the_apply_as_a_create_with_copies_off`, `the_owners_answer_from_elsewhere_reaches_its_apply`, `a_run_out_with_the_owner_elsewhere_leaves_the_reason_to_the_game`; game `the_requested_spot_and_the_owners_facts_survive_home_enter`
   - [x] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [x] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
-  - [ ] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
-  - [ ] **In-game:** two clients: owner A sets the friend copy option to allow copies without confirmation; friend B visits A's realm and creates a blueprint of A's exterior into an empty slot; B's create button unlocks at once with the success toast, B's slot list shows the new slot with A's realm, and the gate trace shows `HomeCreateBlueprintRsp` then `PlayerApplyCreateBlueprintResultNotify` (1537) with `is_agreed` true and A's uid.
-  - [ ] **In-game:** two clients: with copies allowed without confirmation, owner A teleports out of its realm while friend B stays; B creates a blueprint of A's exterior; it succeeds and B's new slot shows A's realm.
-  - [ ] **In-game:** two clients: owner A turns friend copies off; friend B in A's realm presses create; B sees the not-allowed toast once and the create button unlocks at once (the agreed 1537 follows the refusal, with no second toast).
-  - [ ] **In-game:** two clients: owner A turns on owner confirmation; friend B in A's realm presses create; A gets the copy prompt naming B (`PlayerApplyCreateBlueprintNotify` 9827); A accepts; B's wait ends with the success toast and the new slot.
-  - [ ] **In-game:** two clients, owner confirmation on, owner A in Teyvat and friend B still in A's realm: B presses create; A gets the copy prompt in Teyvat and accepts; B's wait ends with the success toast and the new slot.
+  - [x] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
+  - [x] **In-game:** two clients: owner A sets the friend copy option to allow copies without confirmation; friend B visits A's realm and creates a blueprint of A's exterior into an empty slot; B's create button unlocks at once with the success toast, B's slot list shows the new slot with A's realm, and the gate trace shows `HomeCreateBlueprintRsp` then `PlayerApplyCreateBlueprintResultNotify` (1537) with `is_agreed` true and A's uid.
+  - [x] **In-game:** two clients: with copies allowed without confirmation, owner A teleports out of its realm while friend B stays; B creates a blueprint of A's exterior; it succeeds and B's new slot shows A's realm.
+  - [x] **In-game:** two clients: owner A turns friend copies off; friend B in A's realm presses create; B sees the not-allowed toast once and the create button unlocks at once (the agreed 1537 follows the refusal, with no second toast).
+  - [x] **In-game:** two clients: owner A turns on owner confirmation; friend B in A's realm presses create; A gets the copy prompt naming B (`PlayerApplyCreateBlueprintNotify` 9827); A accepts; B's wait ends with the success toast and the new slot.
+  - [x] **In-game:** two clients, owner confirmation on, owner A in Teyvat and friend B still in A's realm: B presses create; A gets the copy prompt in Teyvat and accepts; B's wait ends with the success toast and the new slot.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create, A teleports out of the realm and accepts the prompt from Teyvat; B's wait ends with the success toast and the new slot.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create and A refuses; B's wait ends with one refusal toast (no second create error toast) and B's slot stays empty; B can create again at once.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create, A turns friend copies off on the blueprint page, then accepts the prompt; B sees one refusal toast and no new slot.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create and A leaves the prompt unanswered; after 10 s B sees one refusal toast and no create error toast, and A answering afterwards changes nothing on B.
   - [ ] **In-game:** two clients, owner confirmation on: B presses create and A logs out before answering; about 10 s after the press B sees the owner offline toast.
-  - [ ] **In-game:** two clients, owner confirmation on: B presses create and leaves A's realm before A answers; B sees no refusal toast, and A accepting afterwards gives B no slot.
+  - [x] **In-game:** two clients, owner confirmation on: B presses create and leaves A's realm before A answers; B sees no refusal toast, and A accepting afterwards gives B no slot.
 
 ### 11.14 Wood exchange
 Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
@@ -14372,7 +14372,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** link a deduction clue that lists two partners, then relog; the page draws the link to the partner chosen, which needs `InferenceWordInfo.associate_word_id` read at 12.
 - [x] **PRO-88** Hangout requests decode: `UnlockCoopChapterReq` (687, chapter 2), `SetCoopChapterViewedReq` (29066, chapter 13), `CancelCoopTaskReq` (26546, chapter 4), `TakeCoopRewardReq` (2646, reward 9).
   - unit-tested: proto-v72 `v72_hangout_requests_take_their_7_2_cmd_ids_and_numbers`
-  - [ ] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
+  - [x] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
   - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
