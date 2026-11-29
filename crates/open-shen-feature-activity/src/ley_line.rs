@@ -1,6 +1,7 @@
 //! Stygian Onslaught (plan 083): the season, the team confirm's checks and the clear records.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
@@ -17,6 +18,7 @@ use open_shen_resources::{
     NewActivityType, Table, TypeName,
 };
 use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
+use tracing::warn;
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
@@ -34,6 +36,25 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
+
+/// Which seasons' kept clears count toward the unlock value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnlockClears {
+    ThisSeason,
+    // Only `UNLOCK_CLEARS` picks it, once a recording shows official counts past seasons.
+    #[allow(dead_code)]
+    EverySeason,
+}
+
+/// Unconfirmed: official may count every season's clears, which `EverySeason` would follow.
+const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
+
+/// Runtime only, rebuilt on spawn: the season at the last check and the timer at its next edge.
+#[derive(Component, Clone, Copy, Debug)]
+struct SeasonWatch {
+    season: Option<u32>,
+    timer: Option<TimerId>,
+}
 
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +74,22 @@ pub(crate) fn current_schedule<'a>(
 ) -> Option<&'a LeyLineScheduleRow> {
     rows.into_iter()
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
+}
+
+/// The first begin, or second after a listed end, past `now`, so a handover fires once.
+pub(crate) fn next_season_edge<'a>(
+    rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<UnixMillis> {
+    let edges = rows.into_iter().flat_map(|row| {
+        let after_end = row
+            .end_time
+            .in_zone(zone)
+            .saturating_add(Duration::from_secs(1));
+        [row.begin_time.in_zone(zone), after_end]
+    });
+    edges.filter(|&at| at > now).min()
 }
 
 /// The pack's season whose window holds the wall clock, in the daily reset's zone.
@@ -158,6 +195,20 @@ fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
     }
 }
 
+/// Resident info 14: the hardest difficulty cleared in the counted seasons, 0 with none.
+pub(crate) fn unlock_value(
+    clears: &[LeyLineClearBin],
+    season: Option<u32>,
+    counted: UnlockClears,
+) -> u32 {
+    let counts = |clear: &&LeyLineClearBin| match counted {
+        UnlockClears::ThisSeason => season == Some(clear.schedule_id),
+        UnlockClears::EverySeason => true,
+    };
+    let counted = clears.iter().filter(counts);
+    counted.map(|clear| clear.difficulty).max().unwrap_or(0)
+}
+
 /// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeyLineProfile {
@@ -217,8 +268,15 @@ pub fn start_ley_line(
     if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
-    let level = level_for(schedule, &tables.levels, req.difficulty)
-        .ok_or(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN)?;
+    let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
+    let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
+
+    let clears = read_detail::<LeyLineDetailBin>(world, player, activity)
+        .unwrap_or_default()
+        .best_clears;
+    if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
+        return Err(locked);
+    }
 
     let teams = teams_of(req);
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
@@ -237,6 +295,19 @@ pub fn start_ley_line(
         context: ActivityDungeon::LeyLine(fight),
         revise_level: Some(level.revise_level),
     })
+}
+
+/// Below the difficulty row's threshold, or without a row, as the 7.2 client locks it.
+fn is_locked(
+    tables: &LeyLineTables,
+    clears: &[LeyLineClearBin],
+    schedule_id: u32,
+    difficulty: u32,
+) -> bool {
+    let Some(row) = tables.difficulties.get(difficulty) else {
+        return true;
+    };
+    unlock_value(clears, Some(schedule_id), UNLOCK_CLEARS) < row.unlock_threshold
 }
 
 /// The season's popular characters from the pack, empty without its row.
@@ -468,27 +539,102 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
+/// The admin offset moved either way: the season may differ, and a rewind leaves the timer early.
+pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
+    let mut watched = world.query_filtered::<Entity, With<SeasonWatch>>();
+    let players: Vec<Entity> = watched.iter(world).collect();
+    for player in players {
+        check_season(world, player);
+    }
+}
+
+/// The timer outlives a leave otherwise: `fire_due` drops it only at its edge, weeks away.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    let timer = world
+        .get::<SeasonWatch>(player)
+        .and_then(|watch| watch.timer);
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+}
+
+fn season_edge(world: &mut World, fired: Fired) {
+    check_season(world, fired.owner);
+}
+
+/// A season handed over since the watch: 8055 and the detail again, so the page drops its records.
+fn check_season(world: &mut World, player: Entity) {
+    let Some(watch) = world.get::<SeasonWatch>(player).copied() else {
+        return;
+    };
+    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    if season != watch.season
+        && let Some((activity, _)) =
+            opening_of_type(world, player, NewActivityType::LeyLineChallenge)
+    {
+        refresh_page(world, player, activity);
+    }
+
+    watch_season(world, player);
+}
+
+/// Keeps the current season on the player and a wall timer at its next edge, if any.
+pub(crate) fn watch_season(world: &mut World, player: Entity) {
+    let old = world
+        .get::<SeasonWatch>(player)
+        .and_then(|watch| watch.timer);
+    if let Some(old) = old {
+        cancel(world, old);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let schedules = &data.activity().ley_line.schedules;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let season = current_schedule(schedules.iter(), zone, now).map(|row| row.schedule_id);
+
+    let timer = next_season_edge(schedules.iter(), zone, now).and_then(|at| {
+        let spec = TimerSpec {
+            clock: Clock::Wall,
+            delay: at.saturating_since(now),
+            repeat: Repeat::Once,
+            owner: player,
+            callback: season_edge,
+            payload: 0,
+        };
+        schedule(world, spec)
+            .inspect_err(|error| warn!("Stygian Onslaught season timer not set: {error}"))
+            .ok()
+    });
+    let watch = SeasonWatch { season, timer };
+    world.entity_mut(player).insert(watch);
+}
+
 /// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
-    let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
+    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    // Always sent: without one the 7.2 client locks every difficulty, Normal included.
+    let resident_info = LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
+        unlock_value: unlock_value(&saved.best_clears, season, UNLOCK_CLEARS),
         ..LeyLineChallengeResidentInfo::default()
-    });
+    };
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
-    let records = current_season(world)
-        .map(|schedule| season_records(&saved.best_clears, schedule.schedule_id))
+    let records = season
+        .map(|season| season_records(&saved.best_clears, season))
         .unwrap_or_default();
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
-        resident_info,
+        resident_info: Some(resident_info),
         is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity),
         best_record: records.best,
         difficulty_record_list: records.by_difficulty,
         ..LeyLineChallengeDetailInfo::default()
     };
+
     Some(Detail::LeyLineChallengeDetailInfo(detail))
 }
 
@@ -537,6 +683,27 @@ mod tests {
         assert_eq!(current_id("2026-11-11 10:00:00"), Some(5_269_013));
         assert_eq!(current_id("2026-11-11 09:59:58"), Some(5_269_012));
         assert_eq!(current_id("2026-11-11 09:59:59"), None);
+    }
+
+    fn at(local: &str) -> UnixMillis {
+        LocalTime::parse(local)
+            .unwrap()
+            .in_zone(TimeZone::default())
+    }
+
+    #[test]
+    fn the_next_season_edge_is_a_begin_or_the_second_after_a_listed_end() {
+        let rows = [
+            season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
+            season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
+        ];
+        let edge = |now| next_season_edge(&rows, TimeZone::default(), at(now));
+
+        assert_eq!(edge("2026-01-01 00:00:00"), Some(at("2026-09-30 10:00:00")));
+        assert_eq!(edge("2026-11-01 00:00:00"), Some(at("2026-11-11 10:00:00")));
+        assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
+        assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
+        assert_eq!(edge("2026-12-23 10:00:00"), None);
     }
 
     #[test]
@@ -673,6 +840,18 @@ mod tests {
     }
 
     #[test]
+    fn the_unlock_value_is_the_hardest_difficulty_cleared_in_the_counted_seasons() {
+        let clears = [clear(13, 2, 90), clear(12, 5, 60), clear(13, 3, 150)];
+        let this_season = |season| unlock_value(&clears, season, UnlockClears::ThisSeason);
+
+        assert_eq!(this_season(Some(13)), 3);
+        assert_eq!(this_season(Some(14)), 0);
+        assert_eq!(this_season(None), 0);
+        assert_eq!(unlock_value(&clears, None, UnlockClears::EverySeason), 5);
+        assert_eq!(unlock_value(&[], Some(13), UnlockClears::EverySeason), 0);
+    }
+
+    #[test]
     fn the_profile_shows_the_latest_season_hardest_clear_with_its_time() {
         let clears = [
             clear(12, 6, 70),
@@ -788,6 +967,17 @@ mod tests {
     }
 
     #[test]
+    fn a_confirm_at_a_difficulty_without_its_row_is_refused_as_the_client_locks_it() {
+        let mut tables = ley_line_tables();
+        tables.difficulties = Table::default();
+        let harness = opened_with(tables);
+
+        let refused = start(&harness, &confirm(6, &[], &[])).unwrap_err();
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
+    }
+
+    #[test]
     fn a_confirm_with_no_dungeon_configured_is_refused_last() {
         let mut tables = ley_line_tables();
         tables.dungeons = Table::default();
@@ -861,6 +1051,16 @@ mod tests {
         harness.settle();
     }
 
+    fn won_in(harness: &mut Harness, schedule_id: u32, difficulty: u32, cost_time_s: u32) {
+        let player = harness.player;
+        let fight = LeyLineFight {
+            schedule_id,
+            ..fight(difficulty)
+        };
+        fight_won(&mut harness.world, player, &fight, cost_time_s);
+        harness.settle();
+    }
+
     fn lost(harness: &mut Harness, difficulty: u32) {
         let player = harness.player;
         fight_lost(&mut harness.world, player, &fight(difficulty));
@@ -882,6 +1082,25 @@ mod tests {
             .iter()
             .map(row)
             .collect()
+    }
+
+    #[test]
+    fn a_confirm_at_a_locked_difficulty_is_refused_until_this_season_clears_reach_its_threshold() {
+        let mut harness = Harness::open(LEY_LINE);
+        let fourth =
+            |harness: &Harness| start(harness, &confirm(4, &[], &[])).map(|start| start.dungeon_id);
+        let locked = Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
+
+        assert_eq!(fourth(&harness), locked);
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 6, 60);
+        assert_eq!(fourth(&harness), locked);
+        won(&mut harness, 2, 90);
+        assert_eq!(fourth(&harness), locked);
+        let unowned = start(&harness, &confirm(4, &[&[10_000_099]], &[]));
+        assert_eq!(unowned.map(|start| start.dungeon_id), locked);
+        won(&mut harness, 3, 90);
+
+        assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
     }
 
     #[test]
@@ -1375,6 +1594,7 @@ mod tests {
         let mut harness = Harness::open(LEY_LINE);
         let open = Some(Detail::LeyLineChallengeDetailInfo(
             LeyLineChallengeDetailInfo {
+                resident_info: Some(LeyLineChallengeResidentInfo::default()),
                 is_reliquary_reward_open: true,
                 ..LeyLineChallengeDetailInfo::default()
             },
@@ -1447,6 +1667,42 @@ mod tests {
 
     #[test]
     fn the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.sent();
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+
+        // One from the daily refresh, one from the handover's timer, both read at 12:00.
+        assert_eq!(sent_times(harness.sent()), [Vec::new(), Vec::new()]);
+    }
+
+    #[test]
+    fn the_detail_always_carries_a_resident_info_with_this_season_unlock_value() {
+        let mut harness = Harness::open(LEY_LINE);
+        let resident = |harness: &Harness| detail_info(harness).resident_info;
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 6, 60);
+        let none_yet = LeyLineChallengeResidentInfo::default();
+        assert_eq!(resident(&harness), Some(none_yet));
+
+        won(&mut harness, 3, 90);
+        won(&mut harness, 1, 90);
+        let unlocked = LeyLineChallengeResidentInfo {
+            unlock_value: 3,
+            ..LeyLineChallengeResidentInfo::default()
+        };
+        assert_eq!(resident(&harness), Some(unlocked.clone()));
+        pick(&mut harness, 1);
+
+        let picked = LeyLineChallengeResidentInfo {
+            reliquary_id: 1,
+            ..unlocked
+        };
+        assert_eq!(resident(&harness), Some(picked));
+    }
+
+    /// `LEY_LINE_SEASON` hands over to the next at 10:00 on 2026-11-19, the day after `NOW`.
+    fn handing_over() -> Harness {
         let mut tables = ley_line_tables();
         let ending = season(
             LEY_LINE_SEASON,
@@ -1459,12 +1715,91 @@ mod tests {
             "2026-12-31 09:59:59",
         );
         tables.schedules = Table::from_rows("ley line schedules", vec![ending, next]).unwrap();
-        let mut harness = opened_with(tables);
+        opened_with(tables)
+    }
+
+    const POPULAR: MessageKind = MessageKind::LeyLineChallengePopularAvatarNotify;
+
+    fn page_refreshes(sent: &[Packet]) -> Vec<MessageKind> {
+        let kinds = sent.iter().map(Packet::kind);
+        kinds
+            .filter(|kind| [POPULAR, RESEND].contains(kind))
+            .collect()
+    }
+
+    /// The admin offset moved to `now`, as the runtime's wake reports it.
+    fn shift_to(harness: &mut Harness, now: UnixMillis) {
+        let held = harness.world.resource::<WallClock>().now();
+        if now < held {
+            rewind_wall_clock(&mut harness.world, now);
+        } else {
+            harness.world.resource_mut::<WallClock>().set(now);
+        }
+        emit(&mut harness.world, WallClockShifted);
+        harness.settle();
+    }
+
+    #[test]
+    fn the_season_handover_resends_the_popular_list_and_the_detail_without_its_records() {
+        let mut harness = handing_over();
         won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 09:00:00"));
         harness.sent();
 
-        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+        harness.advance_to(at("2026-11-19 09:59:58"));
+        let before = harness.sent();
+        harness.advance_to(at("2026-11-19 09:59:59"));
+        let last_second = harness.sent();
+        harness.advance_to(at("2026-11-19 10:00:00"));
+        let after = harness.sent();
 
+        assert!(page_refreshes(&before).is_empty(), "{before:?}");
+        assert!(page_refreshes(&last_second).is_empty(), "{last_second:?}");
+        assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
+        assert_eq!(sent_times(after), [Vec::new()]);
+    }
+
+    #[test]
+    fn leaving_cancels_the_season_timer() {
+        let mut harness = handing_over();
+        let watch = harness.world.get::<SeasonWatch>(harness.player).copied();
+        let timer = watch.and_then(|watch| watch.timer).expect("a season timer");
+
+        harness.extract();
+
+        assert!(!cancel(&mut harness.world, timer));
+    }
+
+    #[test]
+    fn a_clock_shifted_past_the_handover_resends_the_detail_at_once_and_only_once() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 09:00:00"));
+        harness.sent();
+
+        shift_to(&mut harness, at("2026-11-19 10:05:00"));
+        let shifted = harness.sent();
+        harness.advance_to(at("2026-11-19 10:06:00"));
+
+        assert_eq!(sent_times(shifted), [Vec::new()]);
+        assert!(page_refreshes(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn a_clock_rewound_across_the_handover_resends_last_season_records_and_rearms() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 10:30:00"));
+        harness.sent();
+
+        shift_to(&mut harness, at("2026-11-19 10:10:00"));
+        let inside = harness.sent();
+        shift_to(&mut harness, at("2026-11-19 09:30:00"));
+        let across = harness.sent();
+        harness.advance_to(at("2026-11-19 10:00:00"));
+
+        assert!(page_refreshes(&inside).is_empty(), "{inside:?}");
+        assert_eq!(sent_times(across), [vec![(1, 90)]]);
         assert_eq!(sent_times(harness.sent()), [Vec::new()]);
     }
 
@@ -1474,7 +1809,10 @@ mod tests {
         harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
 
         let shut = Some(Detail::LeyLineChallengeDetailInfo(
-            LeyLineChallengeDetailInfo::default(),
+            LeyLineChallengeDetailInfo {
+                resident_info: Some(LeyLineChallengeResidentInfo::default()),
+                ..LeyLineChallengeDetailInfo::default()
+            },
         ));
         assert_eq!(sent_detail(&harness), shut);
     }

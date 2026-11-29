@@ -291,14 +291,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
-  rows (074), the optional arena schedule and value rows (`GcgArenaScheduleRow` with its wall
-  clock times, `GcgArenaValueRow` with the run limits through their scrambled 7.2 keys, a row
-  without them failing the load), the optional PvE activity challenge rows
+  rows (074; a match row's optional `aiGameId`), the optional arena schedule and value rows
+  (`GcgArenaScheduleRow` with its wall clock times, `GcgArenaValueRow` with the run limits
+  through their scrambled 7.2 keys, a row without them failing the load), the optional PvE
+  activity challenge rows
   (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids with their
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
-  `is_ignore_dice_phase`), the optional pick groups (`GcgPickGroupRow`,
+  `is_ignore_dice_phase` and `GcgInitHand`, the first turn, unknown values random), the
+  optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
   keys) and journey pick stages (`GcgPickStageRow`,
   `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its
@@ -357,9 +359,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
   dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
-  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3), `LeyLineReliquaryRow`
-  (an artifact domain's id and dungeon), and the three `Server/LeyLine*` overlays of
-  `server/ley_line.rs`.
+  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3 and the unlock
+  threshold), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), and the three
+  `Server/LeyLine*` overlays of `server/ley_line.rs`.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),

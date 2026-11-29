@@ -263,6 +263,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   journey stage lists (074, `feat/feature-gcg-pick-draft`).
 - [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
   rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
+- [11-29-2026] (17:03:14) Dated lines under the common Lua module bodies, random tasks, dungeon
+  strengthen points, GCG AI trees and activity group loading entries: what the live pack already
+  carries, and what is still missing (`docs/blocked-sweep-20261129`).
+- [11-29-2026] (16:40:31) A dated line under the Stygian Onslaught entry: the unlock value's
+  season rule, built as an agent pick (083, `feat/feature-activity-stygian-unlock`).
 
 ## Entries
 
@@ -393,6 +398,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
   `GalleryBrokenFloorFallNotify`, 7.2 ids unmapped), and `GalleryStopNotify` (down, 20042). Each
   score notify is one `UpdatePlayerGalleryScore`; its added score names the balloon or ball.
+- [11-29-2026] Sweep: the live pack fills 187 of the 189 stubs with official 3.4 bodies, so only
+  `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` stay absent. The Stage A galleries' modules are in; their groups
+  (133003788, 133001591) still wait on [Activity group loading execs](#activity-group-loading-execs).
 
 ### Scene environment zones
 
@@ -1348,6 +1356,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) right after the step starts, at that dummy point, give the
   pattern group's members and offsets, as for a random task. `QuestProgressUpdateNotify` on the
   step shows when its monsters count as cleared. Recoverable: partial, as the task scripts.
+- [11-29-2026] Sweep: the live pack carries `Scripts/RandTask/pattern_1.lua` to `pattern_34.lua`,
+  official 3.4's script for each of the 34 7.2 random tasks, patterns 1, 19, 23, 29 and 30
+  among them, so every random task and random quest template spawns. Left to confirm in game:
+  the reward cap's slot pick (`CONST_VALUE_RAND_TASK_REFRESH_PARAM`).
 
 ### Daily commission pools
 
@@ -1865,6 +1877,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
   rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
   column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
+- [11-29-2026] Sweep: the live pack carries official 3.4's trees as `Server/Gcg/Ai/<name>.xml`
+  (`ai_easy_1` to `_3`, `ai_easy_noob`, `ai_hard`, `ai_hard_nocard`, `default_ai`),
+  `Server/Gcg/DeckAi.json` (`deckId`, `behaviorTree`, `protectPriority`; 284 decks, 14206 absent
+  from the 7.2 excel), `Server/Gcg/CardAi.json` (145 card rows) and `Server/Gcg/RuleAi.json` (the
+  reroll, onstage, swap, first and later action think time ranges of rules 1 and 2). The engine
+  reads `Server/Gcg/Ai/<name>.json` and `Server/Gcg/AiDecks.json`, so none of them is loaded.
+  Still missing: rows for decks newer than 3.4.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -2822,6 +2841,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   count only the active region's chests: the earliest open region not yet done, open read off
   the same `openDay` stand-in, so a missing `OPEN_TREASURE_SEELIE_REGION` day also decides which
   region's chests finish it. The same `region_data_list` `is_open` per day recovers it.
+- [11-29-2026] Sweep: Fleur Fair 2003's Stage A gallery groups, 133003788 (balloon 1001) and
+  133001591 (fall 2001), are `dynamic_load` and no cond or day exec row of the live pack loads
+  them, so the galleries cannot start though their common modules are in. A recording of the
+  activity's `SceneEntityAppearNotify` sightings of those groups names the exec that loads them.
 
 ### Hunting bounty finish type and associated group
 
@@ -3027,6 +3050,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for base scores per dungeon recorded; partial for the point table (levels
   never recorded stay guesses).
 - **Recorded:** `[11-23-2026]` plans 050 and 070, `fix/world-home-batch7-follow-ups`.
+- [11-29-2026] Sweep: the live pack carries official 3.4's `Server/StrengthenBasePoint.json`
+  (`dungeonId`, `baseScores` of `strengthenPointType` and `baseScore`; 369 dungeons) and
+  `Server/StrengthenPoint.json` (`strengthenPointType`, `rankLevel`, `level`, `point`; 620 rows),
+  which nothing reads yet. Still missing: base rows for the dungeons newer than 3.4, and which of
+  `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points.
 
 ### Encounter point amounts
 
@@ -4144,6 +4172,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7 and 14, from a player with clears this season and in a past one, and right after a clear:
   whether 12 and 2 keep a past season's records, what 10 holds, how many team records a clear
   carries, and when the record's bool at 14 (the second medal on difficulty 6) is set.
+- `[11-29-2026]` 083 (`feat/feature-activity-stygian-unlock`): the unlock value (resident info
+  14) is built as the hardest difficulty cleared this season (agent pick, one constant to flip to
+  every season's) and a confirm below a difficulty's threshold is refused with 14273. Packets:
+  `GetActivityInfoRsp` (down, 26746) for 5269, field 90 then 13 then 14, from a player whose only
+  clears are in a past season (14 is 0 under this season's rule, their hardest under every
+  season's) and right after a first clear of 3 this season (3 either way); a 20391 at a locked
+  difficulty sent by hand and its 28510 retcode give the official refusal.
 
 ### Hide and seek reply command ids
 
@@ -4304,7 +4339,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     waited the rank config's `match_ai_time_limit` (or its lose streak reached
     `match_ai_lose_streak`) on the match row's `ai_game_id`; neither is in a 7.2 table, so no
     pick match (Tactical Formation, Sprinting Stratagems) forms against the AI, and their draft
-    stays unreached (`[11-29-2026]` 074, `feat/feature-gcg-pick-draft`).
+    stays unreached (`[11-29-2026]` 074, `feat/feature-gcg-pick-draft`). Multi reads the row's
+    `aiGameId` (`GcgMatchRow::ai_game_id`) for the fallback's game once a pack carries it
+    (`[11-29-2026]` 037, `feat/feature-gcg-pick-replies`).
   - Which mode cards official puts in play at a festival duel's start, for whom, and what their
     skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
     `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,

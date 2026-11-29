@@ -1526,3 +1526,9 @@ done, as the retry's rejoin starts the count over.
   lists are named by position; the seam's other-player case uses a second player in the world; the
   in-game check gains a retry step. Tests first, seen failing. The Swirl accumulate codes noted
   under 33.
+- [11-29-2026] (17:03:14) Sweep on `docs/blocked-sweep-20261129`: open question 27's open part,
+  which client event lets the server count a reaction, has an answer on main. The 7.2 client's
+  reaction report on a monster now reaches world-combat as `ElementReactionTriggered` (the mist
+  trial counts it, `fix/game-mist-trial-reported-reactions`), so QST-240 is unbuilt work, not a
+  client recovery: count each act target's reactions from it and set `is_finish`. The map from a
+  row's reaction kinds (1 Swirl to 11 Bloom) to the client's reaction types is an agent pick.

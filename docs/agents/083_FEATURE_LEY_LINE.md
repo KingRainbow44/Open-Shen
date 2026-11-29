@@ -426,16 +426,15 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   keeps a new record resends the detail (`ActivityInfoNotify`) before 26544, so the page shows it
   without a relog (agent pick, as the domain pick resends). From the domain pick round a saved
   pick sets the resident info (13) with only the domain at 9; with no pick the detail carries
-  no resident info. The login burst sends the popular-character list
+  no resident info (unlock fixes: it always carries one, see "Difficulty unlock"). The login burst sends the popular-character list
   notify (8055) empty (L28-3 fix: from feature-activity's burst rank 2300, after the schedule). Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
   daily refresh, calendar change) and a new day both get the current list. Records review fix:
   `on_daily_refresh` resends the detail after 8055, so the page does not keep last season's
-  records. `ActivityKind` has no season hook: a season handing over at 10:00 inside one open
-  record reaches the page at the next daily refresh or login, and the page keeps last season's
-  records until then. The resident info (13), where the client also reads the list, carries
-  none: its other fields are not mapped.
+  records. `ActivityKind` has no season hook; unlock round: a per-player wall timer (see "Season
+  handover") resends 8055 and the detail at the 10:00 handover itself. The resident info (13),
+  where the client also reads the list, carries none: its other fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
@@ -445,9 +444,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   list this server sends is empty (overlay round: when the request carries a non-empty list that
   differs from the season's list from the pack as a set, order ignored, agent pick; an empty
   list passes, since whether the client fills it from 8055 or from the detail's resident info
-  (13), which this server sends only with a picked domain and never with the list, is
-  unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
-  that difficulty (the unlock rule is open question 5, so no other lock is checked);
+  (13), which this server sends without the list, is unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
+  that difficulty, or (unlock round) when the player's unlock value is below the difficulty
+  row's threshold (see "Difficulty unlock");
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
   `DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED` (14256) for more than four avatars,
@@ -463,6 +462,54 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
   recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
   kept for the record, not fielded. No team count limit is checked (open question 10).
+- **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
+  value: the hardest difficulty the player cleared, counting this season's kept clears only
+  (agent pick, q344 banked; the private `UNLOCK_CLEARS` in `ley_line.rs` flips it to every
+  season's). The 7.2 client opens a difficulty while it is at least the row's `BIHODGKAKBP`
+  (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so clearing 3 opens 4. Its check
+  (0x147E26FC0) returns false with no resident info, and with no difficulty row, before any
+  compare; the dropdown (0x154169C80) asks it for every row and the difficulty select
+  (0x148DFC730) refuses a row it fails. So a detail without a resident info locks every
+  difficulty, Normal included. Unlock fixes: the detail always carries the resident info, with
+  the picked domain at 9 and the value at 14, either 0 when there is none. With no pick the
+  client's 5027 handler then auto-picks the lowest open domain through 7624, which the server
+  accepts; a 5027 in the login burst lands before the detail, so that pick waits for a later
+  5027. The ticked FUT-12 domain pick check pointed the other way: its difficulty dropdown was
+  unchanged by a pick, which took the detail from no resident info to one. The FUT-12 check for
+  a player with no pick and no clear settles it. A confirm below the threshold, or at a
+  difficulty with no `LeyLineDifficulty` row (locked as the client locks it), is refused with
+  `_DIFFICULTY_NOT_OPEN` (14273), the retcode a missing level draws (agent pick); a first clear
+  of a difficulty is a new record, so the detail resend after it carries the raised value.
+
+  ```rust
+  /// Which seasons' kept clears count toward the unlock value.
+  pub(crate) enum UnlockClears { ThisSeason, #[allow(dead_code)] EverySeason }
+  const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
+  pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>, counted: UnlockClears) -> u32;
+  ```
+
+- **Season handover (unlock round).** `ActivityKind` has no season hook, so `ley_line.rs` keeps a
+  runtime-only `SeasonWatch` on each player: the season current at its last check and a wall
+  timer at the next season edge, armed on spawn and cancelled on leaving (`PlayerPhase::Leaving`).
+  An edge is a begin or the second after a listed end. The end's own second (09:59:59) is in no
+  season but fires nothing, so a handover straight into the next season resends once at
+  10:00:00, not at 09:59:59 with no season and again a second later. When it fires, and on
+  `WallClockShifted` (the admin offset moved either way), the season now current is compared
+  with the one last checked; a change resends 8055 and the detail, so the page drops last
+  season's records and the confirm's popular list follows, then the timer is re-armed from the
+  new clock. A forward shift past 10:00 resends at once, before the stale timer would fire; a
+  rewind across a handover resends the older season's records. A shift never reaches a login
+  before its `PlayerLoginRsp`: the runtime settles the event after the world call that ran the
+  login.
+
+  ```rust
+  pub(crate) fn next_season_edge<'a>(
+      rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+      zone: TimeZone,
+      now: UnixMillis,
+  ) -> Option<UnixMillis>;
+  ```
+
 - **Overlay round: what stays unread.** The fight rows' `monsters`, `challenges` and
   `galleryIds` are loaded and not spawned or started: the fight runs from its scenes' group
   scripts (`079#server-group-block-and-scene-lua`), and which boss a confirm fights is not
@@ -502,7 +549,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `on_daily_refresh` once the login is done. The list is the same, so the repeat is kept.
   Tests: the login hook sends neither and the burst both, on a login, a relog and a login that
   opens the record; with no opening record the burst sends neither; a calendar landing after the
-  login sends both once. The resident info still goes
+  login sends both once. Unlock fixes: the resident info now goes on every detail ("Difficulty
+  unlock"), so the rest of this paragraph is history. The resident info still goes
   out only once a pick is saved, so the client's auto-pick (a resident info with no domain) never
   fires and the player picks on the page: an always-present empty resident info would put the
   popular list's other source in play (open question 15). The login send also lands before the
@@ -656,6 +704,16 @@ pub(crate) fn on_set_reliquary(
   `a_zero_second_clear_resends_no_detail`,
   `the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records`; golden
   proto-v72 `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`.
+- Unit (unlock round): feature-activity `unlock_value` (this season's hardest, another season's
+  ignored, every season's under `EverySeason`, none), the detail always carrying a resident info
+  (0 and no domain without a clear or a pick), a confirm at a gated difficulty refused until
+  this season's clears reach its threshold and not opened by a past season's clear, a confirm
+  at a difficulty without its row refused, `next_season_edge` (a begin, the second after an
+  end, none after the last), the detail and 8055 resent at the handover and not at 09:59:59 or
+  before, a forward clock shift past the handover resending at once, a rewind across it
+  resending the older season's records, a shift inside one season resending nothing and a leave
+  cancelling the season timer; resources `a_difficulty_row_reads_its_obfuscated_dungeon_or_none` with the
+  threshold; golden proto-v72 `v72_ley_line_challenge_resident_info_carries_the_unlock_value_at_14`.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
@@ -711,8 +769,9 @@ the records round ("Record fields").
 
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
-list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, and
-how the clear time is measured are only on the official server:
+list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, how
+the clear time is measured and whether the unlock value counts past seasons' clears are only on
+the official server:
 `079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
 statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
 Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
@@ -741,7 +800,10 @@ domain group on every difficulty, and a pick from it then works as the domain pi
 From the records round: after a clear (a later round, once a fight can finish), the difficulty
 list shows that difficulty's time and the activity entry its medal and time, still after a
 relog. From the records review: the daily refresh resends the detail with only the current
-season's records.
+season's records. From the unlock round: a gated difficulty shows locked until this season's
+clears reach its threshold, and the detail resends at the season handover with the clock shifted
+past 10:00 on handover day. From the unlock fixes: with no pick and no clear the page opens with
+Normal to Hard selectable, and the client auto-picks the lowest domain.
 
 ## Open questions
 
@@ -790,7 +852,12 @@ season's records.
    recording of a 5269 detail from a player with a past-season clear only settles it (079).
    Records round: the resident info's parser (0x15293E460) confirms 14 at instance 0x40 (tag
    112); the difficulty rows' limit texts (`NPKIMCBNCBL`) are text keys the pack holds no text
-   for, so the season rule is still not on the client. Not built.
+   for, so the season rule is still not on the client. Not built. Unlock round: built as the
+   hardest difficulty cleared this season (agent pick, q344 banked, one constant to flip), the
+   server refusing a confirm below the threshold with 14273 ("Difficulty unlock"); a recording
+   settles the season rule (`079#stygian-onslaught-bosses-and-rewards`). Unlock fixes: the
+   dropdown (0x154169C80) asks the check for every row, 1 to 3 included, so no resident info
+   locks them too; the detail now always carries one ("Difficulty unlock").
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -876,7 +943,8 @@ season's records.
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
 15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
-    resident info (13), which this server sends only once a domain is picked, without the list;
+    resident info (13), which this server sends on every detail (only once a domain was picked
+    before the unlock fixes), without the list;
     official fills both. Until an in-game
     check settles it, an empty list in a confirm is not refused as stale (agent pick).
 16. The artifact claim (22026, answered by 9785). Answered in part (claim round): it pays from the
@@ -1018,3 +1086,20 @@ season's records.
   them); one `current_season` helper serves the confirm, 8055 and the detail. Tests pin the
   resend before 26544 and none on a 0-second clear; the handover test seen failing first. Field
   10's note names 0x147E29BA0 as the one caller not read. In-game check under FUT-12, not run.
+- [11-29-2026] (16:40:31) Unlock round on `feat/feature-activity-stygian-unlock`: the resident
+  info's 14 mapped as `unlock_value` (protocol 3d12077, golden, `names.toml`) and
+  `LeyLineDifficultyRow.unlock_threshold` read from `BIHODGKAKBP`; the detail sends the hardest
+  difficulty cleared this season at 14 (agent pick, q344 banked, `UNLOCK_CLEARS` flips it), with a
+  resident info whenever a domain is picked or the value is not 0, and a confirm below the
+  threshold is refused with 14273 ("Difficulty unlock"). A per-player season timer (`SeasonWatch`)
+  resends 8055 and the detail at each season edge and on a clock shift that changed the season
+  ("Season handover"), so the page drops last season's records at 10:00. Also: the duplicate tail
+  of the `ley_line.rs` index entry and the blank line before `detail`'s result. Tests seen
+  failing on `todo!()` and the unmapped field first. In-game checks under FUT-12, not run.
+- [11-29-2026] (17:30:03) Unlock fixes on `feat/feature-activity-stygian-unlock`: a season edge
+  is the second after a listed end, so a back-to-back handover resends once at 10:00:00, not at
+  09:59:59 with no season and again; the detail always carries the resident info, since the
+  client's check locks every difficulty without one ("Difficulty unlock"); a difficulty without
+  its row is locked on the server too; leaving cancels the season timer. Docs: `SeasonWatch`
+  named, the design sketch matched to the code, the CHECKLIST batches. Tests seen failing first.
+  In-game checks under FUT-12, not run.

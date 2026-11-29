@@ -46,7 +46,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
   against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
   0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows;
-  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules),
+  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules;
+  `first_hand` from the game's `initHand`; `match_ai_game`, the match row's `aiGameId` a lone
+  player's `ai_match_id` plays),
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
   disconnect timeouts, `setup_retcode`.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
@@ -133,9 +135,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, with its new player rule,
   mp play, general sized by `MatchSizes`, and card game teams of two; a general id without a row
   refused; a pool left idle dropped after each pass), the `Match` duel a formed card game team
-  gets before its push, on its first member's game (a pick game's team asks for its draft
-  instead), unit checks (players, distinct non-zero
-  uids), the game of each queued player, and `MatchResultNotify` pushes to it.
+  gets before its push, on its first member's game (`duel_request`; a lone player's names its
+  match for the AI game; a pick game's team asks for its draft instead), unit checks (players,
+  distinct non-zero uids), the game of each queued player, and `MatchResultNotify` pushes to it.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and

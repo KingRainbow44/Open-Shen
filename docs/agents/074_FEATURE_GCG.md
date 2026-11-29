@@ -1415,11 +1415,11 @@ many cards that select must carry.
     which first toasts and sends nothing while a slot is still 0. So select is the turn's
     tentative choice, which the server shows the other side as `GCGPickSelectNotify`, and
     confirm locks it.
-  - The replies stay unpaired. 6993's handler (0x1505D28E0) does nothing on success; on a
+  - The replies were unpaired here. 6993's handler (0x1505D28E0) does nothing on success; on a
     failure it toasts, then copies the reply's list over the round's `cur_pick_list` and raises
     event 1459 for whose turn it is when the sizes match `cur_pick_num`, or opens an error dialog
-    when they do not. 24510's handler only toasts. Nothing static ties either reply to its
-    request (the dump gives both lists the confirm's `cur_pick_list` name). 25599 and 21488
+    when they do not. 24510's handler only toasts. The dump gives both lists the confirm's
+    `cur_pick_list` name; the 11-29-2026 recovery below pairs them by the handlers. 25599 and 21488
     (detail and give up) both only toast.
   - All four handlers do nothing on success, so the pairing matters only for a refusal: a server
     answering success behaves the same on either id.
@@ -1433,11 +1433,19 @@ many cards that select must carry.
   - The round count, the pick numbers and the candidates are the server's: the client takes
     `cur_pick_num` and the candidate list from the notifies and holds no rule of its own
     (`079#gcg-pick-draft-rules`).
-  - Live trace wanted: trace `EFKFMKDLOLG.NLFKBENHJHA` (0x1505D28E0, 6993) and
-    `EFKFMKDLOLG.MHFDGBNHOAF` (0x1512C4260, 24510) against the official server during a draft;
-    the one that fires right after a slot change answers select. Then `JCGOJPDPKGP`
-    (0x1505D2D60, 25599) and `CPGDGKFLEEN` (0x1505CD1E0, 21488) after answering the rejoin
-    prompt yes and no.
+  - Live trace wanted: trace `JCGOJPDPKGP` (0x1505D2D60, 25599) and `CPGDGKFLEEN`
+    (0x1505CD1E0, 21488) against the official server after answering the rejoin prompt yes and
+    no.
+- Client recovery (static, 11-29-2026), the select and confirm replies: 6993 answers
+  `GCGPickSelectReq` and 24510 `GCGPickConfirmReq`. 6993's failure path (0x1505D28E0) is the
+  select notify 5387's handler (0x1512C39A0) step for step: the same two size checks against the
+  round's pick number and tentative list, the copy over the round's tentative `cur_pick_list`,
+  event 1459 with whether it is the player's turn. Only a select sets that list, so 6993 puts a
+  refused select's slots back; 24510's handler only toasts. 6993 carries the list at 8 and the
+  retcode at 15, 24510 the list at 13 and the retcode at 2 (009). The detail and give up replies
+  stay unpaired: both handlers toast the retcode and nothing else, their classes hold only the
+  retcode, the two requests are sent by the same callback, and no other code reads 25599 or
+  21488, so no static fact tells them apart.
 - Design: rounds of candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per
   round within `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed
   deck (each picked character with its group's cards) and the duel starts on the draft's game.
@@ -1486,10 +1494,16 @@ many cards that select must carry.
   - `GCGPickSelectReq`: the uid must be a picker of the round still to confirm
     (`GCG_PICK_CUR_UID_NOT_MATCH`), the list exactly `pickNum` entries, each 0 or a candidate no
     seat holds, no repeats (`GCG_PICK_SELECT_PARAM_ERROR`); kept as the seat's tentative choice
-    and shown to the other human seat as `GCGPickSelectNotify` (none against the AI).
+    and shown to the other human seat as `GCGPickSelectNotify` (none against the AI). Answered by
+    `GCGPickSelectRsp` (6993) with the retcode: the request's list on success, on a refusal the
+    tentative list the server holds for the requester (the picker's in a turn round, its own in
+    a `both` round, since each client shows its own there; the 7.2 client copies it back into
+    its slots), the request's own list without a draft (`GCG_PICK_BACK_NO_GAME`; agent, so the
+    client's size check passes and nothing changes).
   - `GCGPickConfirmReq`: as select, without 0 (`GCG_PICK_CONFIRM_ERROR`); the picks join the
     seat. Once each picker of the round confirmed, the next round, or the finish. A candidate
-    goes to one seat only (agent: a draft).
+    goes to one seat only (agent: a draft). Answered by `GCGPickConfirmRsp` (24510) with the
+    retcode and the request's list, after the round updates and any finish it set off.
   - The AI seat picks by weight at the start of a round only it plays, and in a `both` round
     once the player confirmed, so it never takes a pick from under the player (agent). A round's
     expiry (wall timer) picks for each picker yet to confirm: its tentative entries still free,
@@ -1516,16 +1530,16 @@ many cards that select must carry.
   - The draft lives on its own runtime entity, so it outlives a relog on the same node; a server
     restart drops it, and so does a finish with the player gone (agent). A draft with no round
     time whose player never returns stays until a restart (open question 6).
-  - No replies: base gives none of the four replies a command id and 7.2 leaves them unpaired,
-    so a refusal is only logged. Sending one needs the four 7.2 reply ids (24510, 6993, 25599,
-    21488) mapped in the protocol repository; their handlers do nothing on success, so an
-    empty-bodied success on both candidate ids would be safe (follow-up).
+  - The detail and give up requests get no reply: 25599 and 21488 stay unpaired (client
+    recovery 11-29-2026), so a refusal of either is only logged. Both handlers only toast, so
+    the 7.2 client is the same without them on success.
     `BusinessType::ActivityJourney` (13) carries a journey draft's duel.
   - Tests: the state machine (rounds, pickers, select and confirm checks, `both` rounds, the AI
-    seat, the updates), the candidate draw (weights, one group per character, playability, the
-    stage list), the expiry pick, the open refusals, the lookup, the finish's opponent, the duel
-    starts refused during a draft and the proficiency gate are unit tests; the client's page,
-    timer and rejoin prompt are in-game checks (GCG-104).
+    seat, the updates), the select and confirm replies, the candidate draw (weights, one group
+    per character, playability, the stage list), the expiry pick, the open refusals, the
+    lookup, the finish's opponent, the duel starts refused during a draft and the proficiency
+    gate are unit tests; the client's page, timer and rejoin prompt are in-game checks
+    (GCG-104).
 - Heated Battle Mode's draft from the Fandom wiki (11-29-2026, human: "consult the wiki regarding
   building out the Sprinting Stratagems mode"), the fallback of a match key without an overlay
   row; the overlay overrides it (seed from what we have, refine with server data,
@@ -1535,8 +1549,9 @@ many cards that select must carry.
     then select 2 Character Cards. The first player will then select another 2 Character Cards,
     and then the second player will select 1 Character Card." Built as four rounds: first 1,
     second 2, first 2, second 1; each side ends with three characters.
-  - "The first player to choose the cards will start first." Not built: the duel's first hand
-    is multi's (`FirstHand::Random`); the hook-up below names it.
+  - "The first player to choose the cards will start first." Built through the game row: games
+    24 and 25 carry `initHand` `SELF`, so multi gives the duel's first turn to the first seat, the
+    player, who also picks first.
   - "Before the duel begins, you can see the details of all the preset decks and cards that
     will appear in the duel." Built as the candidate list: every pick group of the newest
     edition. The pick group ids count editions in thousands, an edition's characters in a block
@@ -1581,14 +1596,24 @@ many cards that select must carry.
     and 108 to 125 and the AI fallback (official `match_ai_time_limit` and the match row's
     `ai_game_id`, without which no team forms with the AI seat) are server data
     (`079#gcg-heated-battle-mode-rules`), and a team of two players needs the draft room in
-    multi.
-  - The duel's first hand stays multi's `FirstHand::Random`: games 24 and 25 carry `initHand`
-    `SELF`, which official `GCGPhaseStart` reads (0 random, 1 the first seat, 2 the second) and
-    multi does not yet read for any game (follow-up).
+    multi. Once a fallback forms, multi creates its duel on the match row's `aiGameId` as
+    official `getAIGameIdByMatchId` does (`CreateGcgDuelReq.ai_match_id`, 037), else on the
+    match's own game.
+  - The duel's first hand is the game row's `initHand` for every game, as official
+    `GCGPhaseStart` reads it (`RANDOM` 0 a coin flip, `SELF` 1 the first seat, `OPPONENT` 2 the
+    second; an unknown value reads as `RANDOM`; `GcgInitHand`, multi `create::first_hand`).
+    The 7.2 rows that carry it say `SELF` (1036 `AI` games, 418 `PVE`, the `PVE_ABC` game and
+    games 24 and 25), so those duels open on the player's turn. The 13 rows without it stay a
+    coin flip: the player against player games 1 to 5, 9 and 10, the festival games 21 to 23
+    and the `AI` games 11 to 13. A match's AI fallback plays the match row's `aiGameId` once
+    one is known (above), else the match's game, a coin flip. A draft always seats the player
+    first, so it agrees with `SELF`; a pick game of `RANDOM` or `OPPONENT` would start the duel
+    against its draft's order (none on 7.2).
 - Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a draft
   of two matched players (the same `PickDraft` hosted beside the duel rooms in multi, its
   notifies sent to both seats and the select notify to the other); the AI fallback of a pick
-  match; the wiki's six random action cards per picked character; the replies.
+  match; the wiki's six random action cards per picked character; the detail and give up
+  replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
 A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
@@ -2993,3 +3018,29 @@ proves:
   shift to 2026-12-01 09:55Z sent 545 naming schedule 91 at once and on relog. No server change,
   no test added (`the_schedule_close_rolls_the_arena_over_and_re_sends_the_brief` already covers a
   forward jump). In-game: GCG-102's clock shift check stays open for a rerun past 09:00Z.
+- [11-29-2026] (16:12:34) `feat/feature-gcg-pick-replies`, GCG-104 follow-ups (see "Pick duels"):
+  - Client recovery (static): 6993 answers select and 24510 confirm, by the 6993 handler's
+    failure path matching the select notify's; base gives `GCGPickSelectRsp` and
+    `GCGPickConfirmRsp` commands 1919 and 1920 and v72 maps them (009). Select and confirm are
+    now requests answered with their retcode; a refused select carries the round's tentative
+    list back.
+  - The duel's first hand is the game row's `initHand` for every game, as official
+    `GCGPhaseStart` (`GcgInitHand`, multi `create::first_hand`), so games 24 and 25 and every
+    7.2 game row carrying `SELF` open on the player's turn (GCG-112). Tests seen failing against
+    `todo!()` first.
+  - Not done: the detail and give up replies (25599 and 21488 unpaired; live trace above).
+    In-game: GCG-104's reply check and GCG-112's first turn check added, not run.
+- [11-29-2026] `feat/feature-gcg-pick-replies`, review fixes (GCG-104, GCG-112, GCG-91):
+  - The commit `feat(multi): start each duel on its game's initHand` says 7.2 AI games open on
+    the player's turn; a commit message cannot change, so this entry corrects it: only the rows
+    carrying `initHand` `SELF` do, and the `AI` games 11 to 13 and the match AI fallback stay a
+    coin flip ("Pick duels", hook-up).
+  - Multi's match AI fallback creates its duel on the match row's `aiGameId`, official
+    `getAIGameIdByMatchId`, else the match's game; no 7.2 row carries it (079). An unknown
+    `initHand` reads as `RANDOM` instead of failing the card game load. A refused select in a
+    `both` round returns the requester's own tentative list, not zeros.
+  - Static, 7.2 client: the reply codecs confirm 6993's tags (list 8, retcode 15: tags 0x40 and
+    0x42, 120) and 24510's (list 13, retcode 2: tags 0x68 and 0x6A, 16) from their parse
+    functions (0x14E86A4E0, 0x152353CF0) and list codecs (0x14E86A5D0, 0x152353CC0).
+  - GCG-91's in-game check reworded for a round the NPC acts first in, which `SELF` now reaches
+    only from round 2, and unticked until run as worded. Tests seen failing first.

@@ -83,6 +83,9 @@ pub struct LeyLineDifficultyRow {
     pub id: u32,
     #[serde(rename = "JNNKOLOIOMP")]
     pub dungeon_id: Option<DungeonId>,
+    /// The unlock value the 7.2 client needs before it opens this difficulty; absent on 1 to 3.
+    #[serde(rename = "BIHODGKAKBP")]
+    pub unlock_threshold: u32,
 }
 
 impl Row for LeyLineDifficultyRow {
@@ -212,6 +215,7 @@ mod tests {
 
         assert_eq!((first.id, first.dungeon_id), (1, Some(DungeonId(20003))));
         assert_eq!((fourth.id, fourth.dungeon_id), (4, None));
+        assert_eq!((first.unlock_threshold, fourth.unlock_threshold), (0, 3));
     }
 
     #[test]
