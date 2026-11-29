@@ -12038,7 +12038,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [x] **In-game:** in an arena run, cancel the challenge; the page leaves its in-challenge state (`GCGCancelArenaChallengeRsp` 22671, retcode 0) and lets a deck be set again.
   - [ ] **In-game:** with a second player joined to the world, open the arena page with a deck set and start the challenge; the client shows a refusal and the page stays out of the challenge (`GCGStartArenaChallengeRsp` 27846 with retcode 12346).
   - [ ] **In-game:** stay online with the arena page open while the server wall clock is shifted past the open schedule's close (the 1st or 16th at 04:00 region time); the client gets `GCGArenaScheduleBriefInfoNotify` 545 naming the next schedule, and setting a deck on the reopened page answers `GCGSetArenaDeckRsp` 29778 with retcode 0.
-  - [ ] **In-game:** open the arena page's history; it opens without an error (`GCGGetArenaHistoryInfoRsp` 26385), and once a past schedule holds a run, picking its deck shows the run's cards (`GCGGetArenaHistoryDeckDetailInfoRsp` 25844, retcode 0).
+  - [x] **In-game:** open the arena page's history; it opens without an error (`GCGGetArenaHistoryInfoRsp` 26385), and once a past schedule holds a run, picking its deck shows the run's cards (`GCGGetArenaHistoryDeckDetailInfoRsp` 25844, retcode 0).
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the run's wins out of 5 and three hearts, one dimmed per loss.
     - blocked: server data (079 "GCG arena match pool")
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
@@ -12349,7 +12349,7 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
 - [x] **GCG-88** Swirl spreads 1 of the swirled element to the rest of the target's side.
   - unit-tested: gcg-engine `swirl_spreads_one_of_the_swirled_element_to_the_rest_of_the_targets_side`
-  - [ ] **In-game:** with a Pyro-affected opposing active character, hit it with Anemo; Swirl shows and each benched opposing character takes 1 Pyro.
+  - [x] **In-game:** with a Pyro-affected opposing active character, hit it with Anemo; Swirl shows and each benched opposing character takes 1 Pyro.
 - [x] **GCG-64** An element attached without damage reacts: `NoDamageSkillResult` first, then the reaction's own hit.
   - unit-tested: gcg-engine `attach_element_applies_without_damage_and_reacts_with_an_aura`, `an_attach_that_reacts_reports_a_no_damage_result_the_reaction_hit_follows`
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage; the client shows Melt on that character and the reaction's damage.
