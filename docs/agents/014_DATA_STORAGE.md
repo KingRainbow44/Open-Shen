@@ -892,7 +892,9 @@ SQL, triggers, the migration ledger), `server_sql` on Postgres and MySQL, `mongo
 MongoDB. The MongoDB purge's abort when its `purge_after` clear matches nothing has no test:
 only a trigger can reactivate a uid inside the purge, and MongoDB has none. For the same reason
 the MongoDB append's race against an append and its trim has no test: nothing can stall an append
-after it picks its seq.
+after it picks its seq. The suite refuses a `mongod` whose open-file limit is under 64000, where
+WiredTiger runs out of files mid-run and aborts the server. The check covers a replica set's
+primary and a standalone `mongod` only: it skips `mongos`, and a user without `clusterMonitor`.
 
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
