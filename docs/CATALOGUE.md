@@ -11547,13 +11547,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** waits on the fall gallery's group loading, as above: with activity
     2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
     3`) and land with at least 1000; watcher 1200323 shows finished.
-- [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
-  - partial: the leaves are written / no 7.2 activity lists their watchers
+- [x] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
+  - partial: the leaves are written and tested under QST-174 / no 7.2 activity row lists their watchers (client data, so an operator calendar entry cannot add them)
   - see also: QST-174
   - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
     (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the watcher
     counts one. Interrupt a second run instead; it counts nothing.
+    - blocked: prerequisite (an activity listing watchers 1503201 to 1503204; no 7.2 activity does)
 - [x] **FEA-282** Coin collect's level watchers count a finished level by its coins.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.

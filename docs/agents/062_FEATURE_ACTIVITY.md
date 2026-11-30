@@ -5923,3 +5923,7 @@ most need an operator calendar entry, set through admin:
   first `skillNoList` entry (official `onPreStart`'s seed; 0 for a level without one), since the
   7.2 client has no `CoinCollectChooseSkillReq` to change it. 051's coin collect gallery reads it
   for its skill groups. Tests seen failing on a stub first.
+- [11-30-2026] (06:00:00) FEA-281 on `feat/activity-requests-misc`: closed as built. The bounce
+  conjuring finish count and the other gallery play leaves are written and tested (061, QST-174);
+  what is missing is client data, a 7.2 activity row listing watchers 1503201 to 1503204, which no
+  calendar entry can add, so the in-game check carries that prerequisite. No code changed.
