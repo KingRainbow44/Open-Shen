@@ -55,7 +55,7 @@ impl Row for PlayerExhibitionRow {
 
 impl PlayerExhibitionRow {
     /// Official `trigger_param_list`: `param[0]` is its separate `trigger_param` column.
-    pub fn trigger_params(&self) -> &[String] {
+    fn trigger_params(&self) -> &[String] {
         self.param.get(1..).unwrap_or_default()
     }
 }
