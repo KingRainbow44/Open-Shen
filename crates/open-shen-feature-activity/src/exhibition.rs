@@ -68,6 +68,8 @@ pub enum ExhibitionRefusal {
     NotWriter(String),
     UnknownSeries(ExhibitionSeriesId),
     NotPermanent(ExhibitionSeriesId),
+    /// Official `series_exhibition_map` has no entry: no exhibition row names the series.
+    EmptySeries(ExhibitionSeriesId),
     /// A play's held writes already span 1000 uids.
     PendingFull,
 }
@@ -226,6 +228,9 @@ pub fn clear_permanent_series(
     }
 
     let ids = series_ids(world, series);
+    if ids.is_empty() {
+        return Err(ExhibitionRefusal::EmptySeries(series));
+    }
     erase(world, player, &ids);
     Ok(())
 }
@@ -400,10 +405,10 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        BEGIN, DAY_MS, DUNGEON, DUNGEON_BLITZ, DUNGEON_BLITZ_KEY, Harness, IDLESS_KEY,
-        NURSERY_FARM, NURSERY_FARM_KEY, NURSERY_GROUP, NURSERY_LEVEL, NURSERY_LEVEL_KEY,
-        NURSERY_ODD, NURSERY_SERIES, NURSERY_SHARED, SHARED_KEY, SUMMER, SUMMER_BOAT_GUIDE,
-        SUMMER_GUIDE, SUMMER_SHARED, UID, month,
+        BEGIN, DAY_MS, DUNGEON, DUNGEON_BLITZ, DUNGEON_BLITZ_KEY, EMPTY_SERIES, Harness,
+        IDLESS_KEY, NURSERY_FARM, NURSERY_FARM_KEY, NURSERY_GROUP, NURSERY_LEVEL,
+        NURSERY_LEVEL_KEY, NURSERY_ODD, NURSERY_SERIES, NURSERY_SHARED, SHARED_KEY, SUMMER,
+        SUMMER_BOAT_GUIDE, SUMMER_GUIDE, SUMMER_SHARED, UID, month,
     };
 
     const LEVEL: ExhibitionId = ExhibitionId(NURSERY_LEVEL);
@@ -650,6 +655,17 @@ mod tests {
             unknown,
             Err(ExhibitionRefusal::UnknownSeries(ExhibitionSeriesId(99_999)))
         );
+    }
+
+    #[test]
+    fn clearing_a_permanent_series_no_exhibition_names_is_refused() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let empty = ExhibitionSeriesId(EMPTY_SERIES);
+
+        let refused = clear_permanent_series(&mut harness.world, player, empty);
+
+        assert_eq!(refused, Err(ExhibitionRefusal::EmptySeries(empty)));
     }
 
     #[test]

@@ -125,6 +125,8 @@ pub(crate) const NURSERY_FARM_KEY: &str = "Permanent_SumeruNurseryPlay_FarmCount
 /// A permanent id whose number names no series; its row puts it in 11601.
 pub(crate) const NURSERY_ODD: u32 = 10_201_041;
 pub(crate) const NURSERY_SERIES: u32 = 11601;
+/// A permanent series no exhibition row names.
+pub(crate) const EMPTY_SERIES: u32 = 11602;
 /// `SUMMER`'s `refreshEachTime` series, holding `SUMMER_VALUE`, `SUMMER_RUN` and this.
 pub(crate) const SUMMER_GUIDE: u32 = 11_401_108;
 /// `SUMMER`'s series without `refreshEachTime`.
@@ -1696,6 +1698,7 @@ fn exhibition_tables() -> ExhibitionTables {
     };
     let series = vec![
         series(NURSERY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
+        series(EMPTY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
         series(11401, ExhibitionSeriesType::Activity, SUMMER, true),
         series(11405, ExhibitionSeriesType::Activity, SUMMER, false),
         series(10401, ExhibitionSeriesType::Dungeon, DUNGEON.0, false),
