@@ -45,8 +45,9 @@ fn build(r: &mut Registrar) {
     });
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
-    r.on_event(gallery::on_left_scene);
+    // Before the base, whose owner stop despawns the gallery the skill groups are read from.
     r.on_event(gallery::coin_collect::on_left_scene);
+    r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);

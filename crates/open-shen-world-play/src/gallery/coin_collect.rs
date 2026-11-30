@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneGalleryCoinCollectInfo, SceneGalleryInfo, scene_gallery_info};
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
@@ -112,9 +113,28 @@ fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     change_skill_groups(world, gallery, uid, GroupChange::Attach);
 }
 
-/// Official `delCoinCollectAbilityGroupToAllPlayer`.
+/// Official `delCoinCollectAbilityGroupToAllPlayer`, plus a leaver whose `LeftScene` is queued.
 fn on_stop(world: &mut World, gallery: Entity, _: StopReason) {
-    for uid in recipients(world, gallery) {
+    let (Some(held), Some(skills)) = (
+        world.get::<Gallery>(gallery),
+        world.get::<CoinCollectSkills>(gallery),
+    ) else {
+        return;
+    };
+    let index = world.resource::<PlayerIndex>();
+    let in_scene_or_between: Vec<Uid> = skills
+        .0
+        .keys()
+        .copied()
+        .filter(|uid| {
+            let presence = index
+                .get(*uid)
+                .and_then(|player| world.get::<ScenePresence>(player));
+            presence.is_none_or(|presence| presence.scene == held.scene)
+        })
+        .collect();
+
+    for uid in in_scene_or_between {
         change_skill_groups(world, gallery, uid, GroupChange::Detach);
     }
 }
@@ -378,6 +398,12 @@ mod tests {
         assert!(skill_groups(&harness, OWNER).is_empty());
     }
 
+    fn everyone_chooses_the_skill(harness: &mut Harness) {
+        harness
+            .world
+            .insert_resource(CoinCollectChoice(|_, _, _| Some(COIN_SKILL)));
+    }
+
     #[test]
     fn the_skill_groups_come_off_a_leaver_go_back_on_its_return_and_end_with_the_stop() {
         let mut harness = Harness::new();
@@ -396,6 +422,39 @@ mod tests {
         stop(&mut harness.world, gallery, StopReason::TimeUp, false);
         harness.settle();
         assert!(skill_groups(&harness, OWNER).is_empty());
+        assert!(skill_groups(&harness, GUEST).is_empty());
+    }
+
+    #[test]
+    fn the_owners_skill_groups_come_off_when_its_leave_stops_the_gallery() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        let gallery = started(&mut harness, COIN_COLLECT);
+        assert_eq!(skill_groups(&harness, OWNER), COIN_SKILL_GROUPS);
+
+        harness.transfer(OWNER, OTHER_SCENE);
+
+        assert!(harness.world.get_entity(gallery).is_err());
+        assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_stop_before_a_leavers_queued_leave_event_still_takes_its_skill_groups() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        harness.add_guest();
+        let gallery = started(&mut harness, COIN_COLLECT);
+        let guest = harness.player(GUEST);
+
+        harness.world.entity_mut(guest).remove::<ScenePresence>();
+        let left = LeftScene {
+            uid: GUEST,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, left);
+        stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+
         assert!(skill_groups(&harness, GUEST).is_empty());
     }
 
