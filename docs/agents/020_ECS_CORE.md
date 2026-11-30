@@ -235,6 +235,10 @@ comes from the push and subscribe signatures.
 pub trait Event: fmt::Debug + Send + Sync + 'static {
     /// False only for an event whose subscriber caps its own loops, as world-group does per group.
     const COUNTS_TOWARD_CAP: bool = true;
+    /// The entity the fact is about; settle skips it for every subscriber once that entity is gone.
+    fn subject(&self) -> Option<Entity> {
+        None
+    }
 }
 /// A request for exactly one executor, usually across the seam.
 pub trait Intent: fmt::Debug + Send + Sync + 'static {}
