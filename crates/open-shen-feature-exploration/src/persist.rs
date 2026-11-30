@@ -19,6 +19,7 @@ use crate::group_link::{FinishedBundles, GroupLinks, LinkedBundle};
 use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::natlan_bounty::{NatlanBounties, TakenBounty};
+use crate::natlan_donation::{DonationSlot, NatlanDonations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
@@ -26,10 +27,10 @@ use crate::proto::{
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
     HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    OfferingBin, OfferingsCompBin, RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin,
-    RegionSearchPendingBin, RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin,
-    RegionalPlayVarBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
-    TribesCompBin,
+    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, RegionSearchBin,
+    RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin, RegionSearchPlayBin,
+    RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin, ReputationCompBin, RoutineBin,
+    RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::region_search::{PendingChanges, Play, PlayChange, Region, RegionSearches, Search};
 use crate::regional_play::RegionalPlays;
@@ -213,6 +214,25 @@ pub const NATLAN_BOUNTY: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = natlan_bounties_from_bin(NatlanBountyCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const NATLAN_DONATION: PersistEntry = PersistEntry {
+    tag: "feature-exploration/natlan-donation",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<NatlanDonations>(cx),
+    save: |cx, out| {
+        let donations = cx.root().get::<NatlanDonations>().cloned();
+        natlan_donations_to_bin(&donations.unwrap_or_default()).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = natlan_donations_from_bin(NatlanDonationCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -944,6 +964,7 @@ fn natlan_bounties_to_bin(bounties: &NatlanBounties) -> NatlanBountyCompBin {
         taken_region_id: taken.map_or(0, |bounty| bounty.region),
         taken_tribe_id: taken.map_or(0, |bounty| bounty.tribe.0),
         last_refresh_time: bounties.last_refresh,
+        week_finished: bounties.week_finished,
         ..NatlanBountyCompBin::default()
     }
 }
@@ -955,6 +976,31 @@ fn natlan_bounties_from_bin(bin: NatlanBountyCompBin) -> NatlanBounties {
     });
     NatlanBounties {
         taken,
+        last_refresh: bin.last_refresh_time,
+        week_finished: bin.week_finished,
+    }
+}
+
+fn natlan_donations_to_bin(donations: &NatlanDonations) -> NatlanDonationCompBin {
+    let slots = donations.slots.iter().map(|slot| NatlanDonationSlotBin {
+        donation_id: slot.donation_id,
+        tribe_id: slot.tribe.map_or(0, |tribe| tribe.0),
+        ..NatlanDonationSlotBin::default()
+    });
+    NatlanDonationCompBin {
+        slots: slots.collect(),
+        last_refresh_time: donations.last_refresh,
+        ..NatlanDonationCompBin::default()
+    }
+}
+
+fn natlan_donations_from_bin(bin: NatlanDonationCompBin) -> NatlanDonations {
+    let slots = bin.slots.into_iter().map(|slot| DonationSlot {
+        donation_id: slot.donation_id,
+        tribe: (slot.tribe_id != 0).then_some(TribeId(slot.tribe_id)),
+    });
+    NatlanDonations {
+        slots: slots.collect(),
         last_refresh: bin.last_refresh_time,
     }
 }
@@ -1305,6 +1351,7 @@ mod tests {
         let bounties = NatlanBounties {
             taken: Some(taken),
             last_refresh: 1_795_003_200,
+            week_finished: 2,
         };
         let empty = NatlanBounties::default();
 
@@ -1313,6 +1360,26 @@ mod tests {
 
         assert_eq!(loaded, bounties);
         assert_eq!(loaded_empty, empty);
+    }
+
+    #[test]
+    fn natlan_donations_round_trip() {
+        let donated = DonationSlot {
+            donation_id: 1001,
+            tribe: Some(TribeId(2)),
+        };
+        let open = DonationSlot {
+            donation_id: 1008,
+            tribe: None,
+        };
+        let donations = NatlanDonations {
+            slots: vec![donated, open],
+            last_refresh: 1_795_003_200,
+        };
+
+        let loaded = natlan_donations_from_bin(decode(natlan_donations_to_bin(&donations)));
+
+        assert_eq!(loaded, donations);
     }
 
     #[test]

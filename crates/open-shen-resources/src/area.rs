@@ -102,8 +102,9 @@ use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
 use crate::excel::tribal::{
-    CityTotalRewardRow, NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow,
+    CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
 };
 use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
@@ -274,6 +275,10 @@ const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelCo
 const TRIBE_QUEST_EXCEL: &str = "ExcelBinOutput/TribalReputationQuestExcelConfigData.json";
 const TRIBE_ENTRANCE_EXCEL: &str = "ExcelBinOutput/TribalReputationEntranceExcelConfigData.json";
 const NATLAN_BOUNTY_REGION_EXCEL: &str = "ExcelBinOutput/HuntingV2RegionExcelConfigData.json";
+const NATLAN_BOUNTY_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingV2MonsterExcelConfigData.json";
+const NATLAN_BOUNTY_BUNDLE_EXCEL: &str =
+    "ExcelBinOutput/HuntingV2MonsterBundleExcelConfigData.json";
+const DONATION_EXCEL: &str = "ExcelBinOutput/ReputationDonationExcelConfigData.json";
 const CITY_TOTAL_REWARD_EXCEL: &str =
     "ExcelBinOutput/ReputationCityTotalRewardExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
@@ -762,6 +767,12 @@ pub struct ExplorationTables {
     pub tribe_entrances: Table<TribeEntranceRow>,
     /// Optional, as no other table needs it.
     pub natlan_bounty_regions: Table<NatlanBountyRegionRow>,
+    /// Optional, as no other table needs it.
+    pub natlan_bounty_monsters: Table<NatlanBountyMonsterRow>,
+    /// Optional, as no other table needs it.
+    pub natlan_bounty_bundles: Table<NatlanBountyBundleRow>,
+    /// Optional, as no other table needs it.
+    pub donations: Table<DonationRow>,
     /// Optional, as no other table needs it.
     pub city_total_rewards: Table<CityTotalRewardRow>,
 }
@@ -1712,6 +1723,9 @@ impl ExplorationTables {
             tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
             tribe_entrances: load.optional_table(TRIBE_ENTRANCE_EXCEL),
             natlan_bounty_regions: load.optional_table(NATLAN_BOUNTY_REGION_EXCEL),
+            natlan_bounty_monsters: load.optional_table(NATLAN_BOUNTY_MONSTER_EXCEL),
+            natlan_bounty_bundles: load.optional_table(NATLAN_BOUNTY_BUNDLE_EXCEL),
+            donations: load.optional_table(DONATION_EXCEL),
             city_total_rewards: load.optional_table(CITY_TOTAL_REWARD_EXCEL),
         };
 
@@ -1766,6 +1780,9 @@ impl ExplorationTables {
             self.tribe_quests.len(),
             self.tribe_entrances.len(),
             self.natlan_bounty_regions.len(),
+            self.natlan_bounty_monsters.len(),
+            self.natlan_bounty_bundles.len(),
+            self.donations.len(),
             self.city_total_rewards.len(),
         ]
     }

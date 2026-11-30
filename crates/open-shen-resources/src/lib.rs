@@ -349,8 +349,9 @@ pub use excel::trial_avatar_activity::{
     TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
 };
 pub use excel::tribal::{
-    CityTotalRewardRow, NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow,
+    CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,

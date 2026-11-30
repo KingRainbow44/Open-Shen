@@ -349,8 +349,10 @@ and info hooks, and the moderation callout.
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
   `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to
   `hunting::on_guest_entered`, `GroupMonstersCleared` and `GroupsReplaced` to the world owner's
-  chase, `LeftScene` to `hunting::on_left_scene` and the owner's `EnteredScene` into their own
-  main scene to `hunting::on_entered_main_scene`.
+  chase, `LeftScene` to `hunting::on_left_scene` and `natlan_bounty::on_left_scene`, the owner's
+  `EnteredScene` into their own main scene to `hunting::on_entered_main_scene`, and the
+  `NatlanBountyMonster` executor (the Natlan bounty monster spawned in the main scene, removed,
+  its `MonsterDied` to `natlan_bounty::on_monster_killed`).
 - `intents.rs`: Intent executors: `SubmitAudit` and `SubmitRenameAudit` (deferred `POST`s off the
   world task, tracked by `RuntimeEnv::audits`), `RequestSave` (save's `request_save`),
   `TransferPlayer` (`map_dest`, `map_reason`, then world-scene's `begin_transfer`), and on an avatar
