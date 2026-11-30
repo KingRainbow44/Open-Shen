@@ -51,6 +51,23 @@ message CondOverrideBin
 message CondStateBin
   field 1 cond_id uint32 implicit
   field 2 state uint32 implicit
+message CrystalLinkAvatarBin
+  field 1 avatar_id uint64 implicit
+  field 2 is_trial bool implicit
+message CrystalLinkBuffBin
+  field 1 cond_buff_id uint32 implicit
+  field 2 effect_buff_id uint32 implicit
+message CrystalLinkDetailBin
+  field 1 levels CrystalLinkLevelBin repeated
+  field 2 difficulty_id uint32 implicit
+message CrystalLinkLevelBin
+  field 1 level_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 best_score uint32 implicit
+  field 4 teams CrystalLinkTeamBin repeated
+message CrystalLinkTeamBin
+  field 1 avatars CrystalLinkAvatarBin repeated
+  field 2 buffs CrystalLinkBuffBin repeated
 message DeliveryDetailBin
   field 1 day_index uint32 implicit
   field 2 finished_quest_indexes uint32 repeated

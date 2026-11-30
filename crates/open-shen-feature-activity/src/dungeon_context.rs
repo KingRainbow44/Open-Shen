@@ -1,4 +1,4 @@
-//! Effigy (both), slab, char amusement, mist trial, chess and trial avatar dungeons on the scene.
+//! Effigy (both), slab, char amusement, mist trial, chess, trial avatar and crystal link dungeons.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +11,7 @@ use open_shen_resources::{
 use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 
 use crate::calendar::schedule_day_index;
+use crate::crystal_link::CrystalLinkRun;
 use crate::effigy::EffigyRun;
 use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
@@ -59,6 +60,7 @@ pub enum ActivityDungeon {
         index: u32,
     },
     LeyLine(LeyLineFight),
+    CrystalLink(CrystalLinkRun),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,20 +163,25 @@ pub fn dungeon_settle_detail(
     }
 }
 
-/// What official's starts keep on the activity once the dungeon is entered; the slab loop only.
+/// What official's starts keep on the activity once the dungeon is entered: slab loop, crystal link.
 pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
-    if let ActivityDungeon::SlabLoop {
-        dungeon_index,
-        difficulty,
-        conditions,
-    } = context
-    {
-        let run = LoopRun {
-            dungeon_index: *dungeon_index,
-            difficulty: *difficulty,
+    match context {
+        ActivityDungeon::SlabLoop {
+            dungeon_index,
+            difficulty,
             conditions,
-        };
-        crate::slab_loop::remember_entry(world, player, run);
+        } => {
+            let run = LoopRun {
+                dungeon_index: *dungeon_index,
+                difficulty: *difficulty,
+                conditions,
+            };
+            crate::slab_loop::remember_entry(world, player, run);
+        }
+        ActivityDungeon::CrystalLink(run) => {
+            crate::crystal_link::remember_entry(world, player, run)
+        }
+        _ => {}
     }
 }
 

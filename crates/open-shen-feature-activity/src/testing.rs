@@ -23,6 +23,7 @@ use open_shen_resources::{
     BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
     ChessMapRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues,
+    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
     DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
     DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
@@ -421,6 +422,23 @@ pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 /// `AMUSEMENT`'s finish stage watcher on `AMUSEMENT_STAGE`.
 pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
+pub(crate) const CRYSTAL_LINK: u32 = 5067;
+/// Day 1 of `CRYSTAL_LINK`'s schedule, lending `CRYSTAL_TRIALS`, conds 1 and 2, effects 4 and 5.
+pub(crate) const CRYSTAL_LEVEL: u32 = 1;
+/// Day 2.
+pub(crate) const CRYSTAL_LATE_LEVEL: u32 = 2;
+pub(crate) const CRYSTAL_DUNGEON: DungeonId = DungeonId(3040);
+pub(crate) const CRYSTAL_DIFFICULTY: u32 = 2;
+pub(crate) const CRYSTAL_DUNGEON_LEVEL: u32 = 69;
+pub(crate) const CRYSTAL_TRIALS: [u32; 2] = MIST_TRIAL_TRIALS;
+pub(crate) const CRYSTAL_FORMAL_AVATAR: AvatarId = AvatarId(10_000_021);
+pub(crate) const FORMAL_GUID: u64 = 7;
+pub(crate) const CRYSTAL_COND_GROUPS: [&str; 2] =
+    ["CrystalLink_Trigger_A", "CrystalLink_Trigger_B"];
+pub(crate) const CRYSTAL_EFFECT_GROUP: &str = "CrystalLink_Action_A";
+/// `CRYSTAL_LEVEL` at 500.
+pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
+pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
@@ -1092,6 +1110,18 @@ pub(crate) fn activity_tables() -> ActivityTables {
             100_000,
         ),
         exhibition_watcher(EXPEDITION_FINISH_WATCHER, expedition_finish, [0, 0], 100),
+        exhibition_watcher(
+            CRYSTAL_LEVEL_WATCHER,
+            WatcherTriggerType::CrystalLinkLevelScoreReach,
+            [CRYSTAL_LEVEL, 500],
+            1,
+        ),
+        exhibition_watcher(
+            CRYSTAL_TOTAL_WATCHER,
+            WatcherTriggerType::CrystalLinkTotalMaxScoreReach,
+            [0, 0],
+            100_000,
+        ),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1209,6 +1239,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             EXPEDITION,
             NewActivityType::Expedition,
             vec![EXPEDITION_FINISH_WATCHER],
+        ),
+        with_watchers(
+            CRYSTAL_LINK,
+            NewActivityType::CrystalLink,
+            vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
         ),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
@@ -1413,6 +1448,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         effigy: effigy_tables(),
         slab: slab_tables(),
         char_amusement: char_amusement_tables(),
+        crystal_link: crystal_link_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
         gear: gear_tables(),
@@ -1850,6 +1886,48 @@ fn winter_camp_tables() -> WinterCampTables {
 
 /// 5111's skill list; only the hunter skills carry a gallery index, which no 7.2 row has.
 /// The fleur fair dungeon unlocks and opens section 1 on day 1, section 2 on day 4.
+fn crystal_link_tables() -> CrystalLinkTables {
+    let level = |level_id, open_day| CrystalLinkLevelRow {
+        level_id,
+        schedule_id: 1,
+        open_day,
+        dungeon_id: CRYSTAL_DUNGEON.0,
+        trial_avatar_list: CRYSTAL_TRIALS.to_vec(),
+        cond_buff_id_list: vec![1, 2],
+        effect_buff_id_list: vec![4, 5],
+        watcher_id_list: vec![CRYSTAL_LEVEL_WATCHER],
+    };
+    let difficulty =
+        |schedule_id, difficulty_id, dungeon_level, score_ratio| CrystalLinkDifficultyRow {
+            schedule_id,
+            difficulty_id,
+            dungeon_level,
+            score_ratio,
+        };
+    let buff = |buff_id, name: &str| CrystalLinkBuffRow {
+        buff_id,
+        ability_group_name: name.to_owned(),
+    };
+    let levels = vec![level(CRYSTAL_LEVEL, 1), level(CRYSTAL_LATE_LEVEL, 2)];
+    let difficulties = vec![
+        difficulty(1, CRYSTAL_DIFFICULTY, CRYSTAL_DUNGEON_LEVEL, 4.0),
+        difficulty(2, 3, 89, 10.0),
+    ];
+    let conds = vec![
+        buff(1, CRYSTAL_COND_GROUPS[0]),
+        buff(2, CRYSTAL_COND_GROUPS[1]),
+        buff(3, ""),
+    ];
+    let effects = vec![buff(4, CRYSTAL_EFFECT_GROUP), buff(5, "")];
+
+    CrystalLinkTables {
+        levels: Table::from_rows("crystal link levels", levels).unwrap(),
+        difficulties: Table::from_rows("crystal link difficulties", difficulties).unwrap(),
+        cond_buffs: Table::from_rows("crystal link conds", conds).unwrap(),
+        effect_buffs: Table::from_rows("crystal link effects", effects).unwrap(),
+    }
+}
+
 pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     let exec = |open_day, exec_type, param: &[&str]| ActivityDayExec {
         activity_id: FLEUR_FAIR,

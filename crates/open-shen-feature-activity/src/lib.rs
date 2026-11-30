@@ -9,6 +9,7 @@ pub mod chess;
 pub mod coin_collect;
 pub mod cond;
 mod cond_exec;
+pub mod crystal_link;
 mod delivery;
 pub mod dig;
 pub mod dungeon_context;

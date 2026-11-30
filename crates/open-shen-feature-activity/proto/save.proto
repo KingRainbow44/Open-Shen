@@ -337,6 +337,36 @@ message EffigyDetailBin {
   map<uint32, uint32> max_scores = 1;
 }
 
+// `ActivityRecordBin.detail` of a crystal link; official `CrystalLinkScheduleBin`.
+message CrystalLinkDetailBin {
+  repeated CrystalLinkLevelBin levels = 1;
+  uint32 difficulty_id = 2;
+}
+
+// The in-dungeon guids stay on the dungeon's context, as the avatars never outlive it.
+message CrystalLinkLevelBin {
+  uint32 level_id = 1;
+  bool is_open = 2;
+  uint32 best_score = 3;
+  repeated CrystalLinkTeamBin teams = 4;
+}
+
+message CrystalLinkTeamBin {
+  repeated CrystalLinkAvatarBin avatars = 1;
+  repeated CrystalLinkBuffBin buffs = 2;
+}
+
+// A trial's `TrialAvatarExcelConfigData` id, else the formal avatar's guid.
+message CrystalLinkAvatarBin {
+  uint64 avatar_id = 1;
+  bool is_trial = 2;
+}
+
+message CrystalLinkBuffBin {
+  uint32 cond_buff_id = 1;
+  uint32 effect_buff_id = 2;
+}
+
 // `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.
 message CharAmusementDetailBin {
   // Stage id to its best finish time in seconds.
