@@ -22,6 +22,8 @@ pub struct FleurFairDungeonRow {
     pub initial_energy: u32,
     pub energy_limit: u32,
     pub success_reward_id: u32,
+    /// Official `getAvailableObtainCoinNum`'s cap on the tokens obtained while it is the latest.
+    pub obtain_coin_limit: u32,
     /// Server column, official `gallery_config`: per room, gallery id to draw weight.
     pub gallery_weights: Vec<BTreeMap<u32, u32>>,
     /// Server column, official `ability_group_config`: per `energyGradeList` entry, a uniform pool.
@@ -149,6 +151,7 @@ mod tests {
             initial_energy: 100,
             energy_limit: 500,
             success_reward_id: 3011401,
+            obtain_coin_limit: 1200,
             gallery_weights: vec![
                 BTreeMap::from([(6003, 4), (6004, 1)]),
                 BTreeMap::from([(6004, 3), (6006, 2)]),
