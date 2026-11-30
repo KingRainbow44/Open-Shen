@@ -468,9 +468,10 @@ fn team_strengthen_points(
             .collect()
     } else if WorldFacts::of(world, player).in_mp() {
         return BTreeMap::new();
+    } else if let Some(team) = world.get::<ActiveTeam>(player) {
+        team.avatars.clone()
     } else {
-        let team = world.get::<ActiveTeam>(player);
-        team.map(|team| team.avatars.clone()).unwrap_or_default()
+        return BTreeMap::new();
     };
 
     avatar::strengthen_point_data(world, dungeon_id, &avatars)
@@ -760,6 +761,17 @@ mod tests {
         };
         let owner = player(&world, OWNER);
         world.entity_mut(owner).insert(facts);
+
+        let mut failed = settled(&mut world, false);
+        failed.result.outcome = DungeonOutcome::Fail(FailReason::AllDead);
+        dungeon_settled(&mut world, &failed);
+
+        assert_eq!(sent_advice(&mut world), [Vec::new()]);
+    }
+
+    #[test]
+    fn a_lone_failed_settle_without_a_team_carries_no_strengthen_points() {
+        let mut world = world();
 
         let mut failed = settled(&mut world, false);
         failed.result.outcome = DungeonOutcome::Fail(FailReason::AllDead);
