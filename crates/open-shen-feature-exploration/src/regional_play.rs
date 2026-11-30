@@ -1,0 +1,561 @@
+//! Regional plays, the play half of official `PlayerRegionalPlayComp`: scene plays and their vars.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{RegionalPlayInfoNotify, RegionalPlayVar as VarProto};
+use open_shen_resources::{RegionalPlayConfig, RegionalPlayType, RegionalPlayVarType};
+use open_shen_types::SceneId;
+use tracing::debug;
+
+use crate::{offering, send_to};
+
+/// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
+pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
+
+/// The plays a player holds, each with its dark pressure level, and the var values.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct RegionalPlays {
+    pub(crate) plays: BTreeMap<String, u32>,
+    pub(crate) vars: BTreeMap<RegionalPlayVarType, f32>,
+    /// Official `mp_var_map_`: a guest's vars while in another player's world.
+    pub(crate) guest_vars: BTreeMap<RegionalPlayVarType, f32>,
+    /// Saved var ids this build has no type for, written back as read, as official keeps any id.
+    pub(crate) unknown_vars: BTreeMap<u32, f32>,
+    pub(crate) last_play: Option<String>,
+}
+
+/// A play's ability groups a scene change puts on or takes off, for the seam to apply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayGroups {
+    pub holder: GroupHolder,
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupHolder {
+    Team,
+    /// Official `addNoneFilterAbilityGroup`: every avatar of the player.
+    Avatars,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarRefused {
+    /// No held play owns the var.
+    NoPlay,
+    /// Official `isVarCanBeModified`: the light stone's energy needs the widget, not built.
+    Locked,
+    /// The play's minimum is not below its maximum.
+    NoRange,
+    Zero,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelRefused {
+    NotMichiae,
+    NoErosionArea,
+}
+
+/// Official `onEnterScene`: the bound play starts unless held, through `attach` before any notify.
+pub fn enter_scene(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    attach: impl FnOnce(&mut World, PlayGroups),
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
+        return;
+    };
+    let plays = world.get::<RegionalPlays>(player);
+    if plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
+        return;
+    }
+
+    let own_world = in_own_world(world, player);
+    let mut plays = plays.cloned().unwrap_or_default();
+    if own_world {
+        for row in &play.var_list {
+            plays.vars.entry(row.var_type).or_insert(row.init_value);
+        }
+    }
+    plays.plays.insert(play.name.clone(), 0);
+    plays.last_play = Some(play.name.clone());
+    world.entity_mut(player).insert(plays);
+
+    if let Some(groups) = play_groups(play) {
+        attach(world, groups);
+    }
+    if !own_world {
+        reset_guest_vars(world, player, play);
+    }
+    let notify = info_notify(world, player, play);
+    send_to(world, player, notify);
+}
+
+/// Official `onLeaveScene`: every held play ends, each through `detach` before its notify.
+pub fn leave_scene(
+    world: &mut World,
+    player: Entity,
+    mut detach: impl FnMut(&mut World, PlayGroups),
+) {
+    let plays = world.get::<RegionalPlays>(player);
+    if plays.is_none_or(|plays| plays.plays.is_empty()) {
+        return;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let held = world
+        .get_mut::<RegionalPlays>(player)
+        .map(|mut plays| std::mem::take(&mut plays.plays));
+
+    for name in held.unwrap_or_default().keys() {
+        let Some(play) = data.exploration().regional_plays.get(name) else {
+            continue;
+        };
+        if let Some(groups) = play_groups(play) {
+            detach(world, groups);
+        }
+        let notify = info_notify(world, player, play);
+        send_to(world, player, notify);
+    }
+}
+
+/// Official `getVarValue`: 0 for a var never set.
+pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32 {
+    let Some(plays) = world.get::<RegionalPlays>(player) else {
+        return 0.0;
+    };
+    let vars = match in_own_world(world, player) {
+        true => &plays.vars,
+        false => &plays.guest_vars,
+    };
+
+    vars.get(&var).copied().unwrap_or(0.0)
+}
+
+/// Official `setVarValue`: clamped into the owning play's range, which must be held.
+pub fn set_var(
+    world: &mut World,
+    player: Entity,
+    var: RegionalPlayVarType,
+    value: f32,
+) -> Result<(), VarRefused> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some((play, _)) = data.exploration().regional_plays.of_var(var) else {
+        return Err(VarRefused::NoPlay);
+    };
+    let plays = world.get::<RegionalPlays>(player);
+    if !plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
+        return Err(VarRefused::NoPlay);
+    }
+    if play.play_type == RegionalPlayType::LightStone {
+        return Err(VarRefused::Locked);
+    }
+    let max = max_value(world, player, play, var);
+    if max <= 0.0 {
+        return Err(VarRefused::NoRange);
+    }
+
+    let own_world = in_own_world(world, player);
+    if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
+        let vars = match own_world {
+            true => &mut plays.vars,
+            false => &mut plays.guest_vars,
+        };
+        vars.insert(var, value.clamp(0.0, max));
+    }
+    debug!("regional play var {var:?} set to {value} within 0 to {max}");
+    let notify = info_notify(world, player, play);
+    send_to(world, player, notify);
+
+    Ok(())
+}
+
+/// Official `addVarValue`, or `subVarValue` for a negative amount; 0 is refused.
+pub fn add_var(
+    world: &mut World,
+    player: Entity,
+    var: RegionalPlayVarType,
+    amount: f32,
+) -> Result<(), VarRefused> {
+    if amount == 0.0 {
+        return Err(VarRefused::Zero);
+    }
+
+    let value = var_value(world, player, var) + amount;
+    set_var(world, player, var, value)
+}
+
+/// Official `MichiaeMatsuriRegionalPlay::setDarkPressureLevel` on the player's last play.
+pub fn set_dark_pressure_level(
+    world: &mut World,
+    player: Entity,
+    level: u32,
+) -> Result<(), LevelRefused> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let last = world
+        .get::<RegionalPlays>(player)
+        .and_then(RegionalPlays::last_held);
+    let play = last.and_then(|name| tables.regional_plays.get(&name));
+    let Some(play) = play.filter(|play| play.play_type == RegionalPlayType::MichiaeMatsuri) else {
+        return Err(LevelRefused::NotMichiae);
+    };
+    if !tables.michiae_erosion_areas.contains(level) {
+        return Err(LevelRefused::NoErosionArea);
+    }
+
+    if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
+        plays.plays.insert(play.name.clone(), level);
+    }
+    let notify = info_notify(world, player, play);
+    send_to(world, player, notify);
+
+    Ok(())
+}
+
+impl RegionalPlays {
+    /// Official `getLastRegionalPlayPtr`: the last play enabled, while it is still held.
+    fn last_held(&self) -> Option<String> {
+        let last = self.last_play.as_ref()?;
+        self.plays.contains_key(last).then(|| last.clone())
+    }
+}
+
+/// Official guest `onEnabled`: Michiae's `refreshVarToDefault`, the light stone's own energy.
+fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
+    let defaults = match play.play_type {
+        RegionalPlayType::MichiaeMatsuri => {
+            let crystal = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
+            let full = max_value(world, player, play, crystal);
+            vec![
+                (RegionalPlayVarType::MichiaeMatsuriDarkPressure, 0.0),
+                (crystal, full),
+            ]
+        }
+        RegionalPlayType::LightStone => {
+            let energy = RegionalPlayVarType::LightStoneEnergy;
+            let plays = world.get::<RegionalPlays>(player);
+            let own = plays.and_then(|plays| plays.vars.get(&energy).copied());
+            vec![(energy, own.unwrap_or(0.0))]
+        }
+        RegionalPlayType::DeathZone => Vec::new(),
+    };
+
+    for (var, value) in defaults {
+        if let Err(refused) = set_var(world, player, var, value) {
+            debug!("guest var {var:?} not reset: {refused:?}");
+        }
+    }
+}
+
+/// Official `getMaxVarValue`; the minimum is 0 for every play.
+fn max_value(
+    world: &World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    var: RegionalPlayVarType,
+) -> f32 {
+    let data = world.resource::<GameData>().0.clone();
+    match var {
+        RegionalPlayVarType::MichiaeMatsuriDarkPressure => {
+            let limit = data.item().const_values.u32_at(DARK_PRESSURE_MAX, 0);
+            limit.unwrap_or(0) as f32
+        }
+        RegionalPlayVarType::MichiaeMatsuriCrystalEnergy => {
+            let level = offering::level(world, player, play.offering_id);
+            let row = data.exploration().michiae_anti_erosions.get(level);
+            row.map_or(0.0, |row| row.crystal_energy_max_limit)
+        }
+        // The light stone's level and the death zone's erosion are not built.
+        RegionalPlayVarType::LightStoneEnergy
+        | RegionalPlayVarType::DeathZoneBaseErosion
+        | RegionalPlayVarType::DeathZoneExtraErosion => 0.0,
+    }
+}
+
+/// Official `enable` and `disable`: `isTeam` groups go on the team, the rest on every avatar.
+fn play_groups(play: &RegionalPlayConfig) -> Option<PlayGroups> {
+    if play.ability_group_name_list.is_empty() {
+        return None;
+    }
+
+    let holder = match play.is_team {
+        true => GroupHolder::Team,
+        false => GroupHolder::Avatars,
+    };
+    Some(PlayGroups {
+        holder,
+        names: play.ability_group_name_list.clone(),
+    })
+}
+
+fn in_own_world(world: &World, player: Entity) -> bool {
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    uid == Some(world.resource::<WorldOwner>().uid)
+}
+
+/// Official `sendRegionalPlayInfoNotify`; 7.2 keeps only the name, type and var values.
+fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> RegionalPlayInfoNotify {
+    let plays = world.get::<RegionalPlays>(player);
+    let is_enabled = plays.is_some_and(|plays| plays.plays.contains_key(&play.name));
+    let var = |row: &open_shen_resources::RegionalPlayVar| VarProto {
+        r#type: row.var_type.id(),
+        value: var_value(world, player, row.var_type),
+        ..VarProto::default()
+    };
+
+    RegionalPlayInfoNotify {
+        var_list: play.var_list.iter().map(var).collect(),
+        play_name: play.name.clone(),
+        is_enabled,
+        is_in_region: is_enabled,
+        play_type: wire_type(play.play_type),
+        ..RegionalPlayInfoNotify::default()
+    }
+}
+
+/// The type official's play constructors pass, the first var id of the play.
+const fn wire_type(play_type: RegionalPlayType) -> u32 {
+    let first = match play_type {
+        RegionalPlayType::MichiaeMatsuri => RegionalPlayVarType::MichiaeMatsuriDarkPressure,
+        RegionalPlayType::LightStone => RegionalPlayVarType::LightStoneEnergy,
+        RegionalPlayType::DeathZone => RegionalPlayVarType::DeathZoneBaseErosion,
+    };
+    first.id()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Uid;
+
+    use super::*;
+    use crate::testing::{Harness, LIGHT_STONE_SCENE, MICHIAE_OFFERING, MICHIAE_SCENE};
+
+    const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
+    const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
+    const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
+
+    fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
+        let mut attached = None;
+        enter_scene(world, player, scene, |_, groups| attached = Some(groups));
+        attached
+    }
+
+    fn enter(harness: &mut Harness, scene: SceneId) -> Option<PlayGroups> {
+        enter_as(&mut harness.world, harness.player, scene)
+    }
+
+    fn leave(world: &mut World, player: Entity) -> Vec<PlayGroups> {
+        let mut detached = Vec::new();
+        leave_scene(world, player, |_, groups| detached.push(groups));
+        detached
+    }
+
+    fn var_list(notify: &RegionalPlayInfoNotify) -> Vec<(u32, f32)> {
+        let vars = notify.var_list.iter();
+        vars.map(|var| (var.r#type, var.value)).collect()
+    }
+
+    fn groups(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn entering_the_bound_scene_starts_its_play_with_its_ability_group() {
+        let mut harness = Harness::new();
+
+        let groups_on = enter(&mut harness, MICHIAE_SCENE);
+        harness.sent();
+        let groups_off = leave(&mut harness.world, harness.player);
+
+        let pressure = PlayGroups {
+            holder: GroupHolder::Team,
+            names: groups(&["DynamicAbility_MichiaeMatsuri_Pressure"]),
+        };
+        assert_eq!(groups_on, Some(pressure.clone()));
+        assert_eq!(groups_off, [pressure]);
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let [ended] = &notifies[..] else {
+            panic!("one notify expected, got {notifies:?}");
+        };
+        assert!(!ended.is_enabled);
+        let held = harness.world.get::<RegionalPlays>(harness.player).unwrap();
+        assert!(held.plays.is_empty());
+    }
+
+    #[test]
+    fn a_same_scene_reentry_leaves_the_held_play_alone() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        enter_as(&mut harness.world, guest, MICHIAE_SCENE);
+        add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
+        harness.sent();
+
+        let groups = enter_as(&mut harness.world, guest, MICHIAE_SCENE);
+
+        assert_eq!(groups, None);
+        assert!(harness.sent_of::<RegionalPlayInfoNotify>().is_empty());
+        assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
+    }
+
+    #[test]
+    fn leaving_with_no_play_held_leaves_the_saved_part_unchanged() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        leave(&mut harness.world, harness.player);
+        harness.world.clear_trackers();
+
+        leave(&mut harness.world, harness.player);
+
+        let plays = harness
+            .world
+            .entity(harness.player)
+            .get_ref::<RegionalPlays>();
+        assert!(!plays.unwrap().is_changed());
+    }
+
+    #[test]
+    fn a_plays_groups_go_on_and_come_off_before_its_notifies() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        harness.sent();
+        let unsent = |world: &mut World| world.resource_mut::<Outbox>().take().len();
+        let mut sent_before = Vec::new();
+
+        let attach = |world: &mut World, _: PlayGroups| sent_before.push(unsent(world));
+        enter_scene(&mut harness.world, guest, MICHIAE_SCENE, attach);
+        let entered = harness.sent_of::<RegionalPlayInfoNotify>().len();
+        let detach = |world: &mut World, _: PlayGroups| sent_before.push(unsent(world));
+        leave_scene(&mut harness.world, guest, detach);
+        let left = harness.sent_of::<RegionalPlayInfoNotify>().len();
+
+        assert_eq!(sent_before, [0, 0]);
+        assert_eq!((entered, left), (3, 1));
+    }
+
+    #[test]
+    fn a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar() {
+        let play = |is_team| RegionalPlayConfig {
+            name: "LightStone".into(),
+            play_type: RegionalPlayType::LightStone,
+            bind_scene: LIGHT_STONE_SCENE,
+            ability_group_name_list: groups(&["DynamicAbility_LightStone_TriggerLine"]),
+            is_team,
+            var_list: Vec::new(),
+            offering_id: 0,
+        };
+        let holder = |is_team| play_groups(&play(is_team)).map(|groups| groups.holder);
+        let none = RegionalPlayConfig {
+            ability_group_name_list: Vec::new(),
+            ..play(true)
+        };
+
+        assert_eq!(holder(true), Some(GroupHolder::Team));
+        assert_eq!(holder(false), Some(GroupHolder::Avatars));
+        assert_eq!(play_groups(&none), None);
+    }
+
+    #[test]
+    fn the_owner_starts_michiae_at_its_init_values_with_one_notify() {
+        let mut harness = Harness::new();
+        harness.set_offering_level(harness.player, MICHIAE_OFFERING, 3);
+
+        enter(&mut harness, MICHIAE_SCENE);
+
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let [notify] = &notifies[..] else {
+            panic!("one notify expected, got {notifies:?}");
+        };
+        assert_eq!(notify.play_name, "MichiaeMatsuri");
+        assert_eq!(notify.play_type, 2500);
+        assert_eq!(var_list(notify), [(2500, 0.0), (2501, 300.0)]);
+    }
+
+    #[test]
+    fn the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_var(world, player, DARK_PRESSURE, 40.0).unwrap();
+        add_var(world, player, CRYSTAL, -100.0).unwrap();
+
+        leave(&mut harness.world, harness.player);
+        enter(&mut harness, MICHIAE_SCENE);
+
+        let (world, player) = (&harness.world, harness.player);
+        assert_eq!(var_value(world, player, DARK_PRESSURE), 40.0);
+        assert_eq!(var_value(world, player, CRYSTAL), 200.0);
+    }
+
+    #[test]
+    fn a_var_is_clamped_into_its_plays_range() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_var(world, player, DARK_PRESSURE, 140.0).unwrap();
+        let over = var_value(world, player, DARK_PRESSURE);
+        add_var(world, player, CRYSTAL, -500.0).unwrap();
+        let under = var_value(world, player, CRYSTAL);
+        add_var(world, player, CRYSTAL, 100.0).unwrap();
+
+        assert_eq!((over, under), (100.0, 0.0));
+        assert_eq!(var_value(world, player, CRYSTAL), 100.0);
+        assert_eq!(add_var(world, player, CRYSTAL, 0.0), Err(VarRefused::Zero));
+    }
+
+    #[test]
+    fn a_var_without_its_play_held_or_a_locked_one_is_refused() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        let unheld = set_var(world, player, DARK_PRESSURE, 1.0);
+        enter_as(world, player, LIGHT_STONE_SCENE);
+        let locked = set_var(world, player, ENERGY, 1.0);
+        let death_zone = RegionalPlayVarType::DeathZoneExtraErosion;
+        let unbuilt = add_var(world, player, death_zone, 1.0);
+
+        assert_eq!(unheld, Err(VarRefused::NoPlay));
+        assert_eq!(locked, Err(VarRefused::Locked));
+        assert_eq!(unbuilt, Err(VarRefused::NoPlay));
+        assert_eq!(var_value(world, player, DARK_PRESSURE), 0.0);
+    }
+
+    #[test]
+    fn a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        harness.set_offering_level(guest, MICHIAE_OFFERING, 3);
+
+        enter_as(&mut harness.world, guest, MICHIAE_SCENE);
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
+
+        assert_eq!(notifies.len(), 3);
+        let last = notifies.last().unwrap();
+        assert_eq!(var_list(last), [(2500, 0.0), (2501, 330.0)]);
+        assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
+        let plays = harness.world.get::<RegionalPlays>(guest).unwrap();
+        assert!(plays.vars.is_empty());
+    }
+
+    #[test]
+    fn the_dark_pressure_level_needs_michiae_last_and_an_erosion_area() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        let none = set_dark_pressure_level(world, player, 1);
+        enter_as(world, player, MICHIAE_SCENE);
+        let set = set_dark_pressure_level(world, player, 1);
+        let unknown = set_dark_pressure_level(world, player, 9);
+        enter_as(world, player, LIGHT_STONE_SCENE);
+        let light_stone = set_dark_pressure_level(world, player, 1);
+
+        assert_eq!(none, Err(LevelRefused::NotMichiae));
+        assert_eq!(set, Ok(()));
+        assert_eq!(unknown, Err(LevelRefused::NoErosionArea));
+        assert_eq!(light_stone, Err(LevelRefused::NotMichiae));
+    }
+}

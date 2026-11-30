@@ -16,7 +16,10 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
-use open_shen_feature_exploration::{CityId, aranara, city, death_zone, explore, request, routine};
+use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
+use open_shen_feature_exploration::{
+    CityId, aranara, city, death_zone, explore, regional_play, request, routine,
+};
 use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
     WeeklyBossRules, boss_chest_takes, discount_info, is_weekly_boss_chest,
@@ -37,6 +40,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_ability::{
+    GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
+};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
@@ -62,7 +68,9 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged, TransferFinished};
+use open_shen_world_scene::events::{
+    LeftScene, SceneInitFinished, SceneTagChanged, TransferFinished,
+};
 use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -97,6 +105,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(owner_scene_init_finished);
     r.on_player(PlayerPhase::Login, forget_owner_data);
     r.on_event(death_zones_on_scene_init_finished);
+    r.on_event(regional_plays_on_scene_init_finished);
+    r.on_event(regional_plays_on_left_scene);
+    r.on_player(PlayerPhase::Leaving, end_regional_plays);
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -316,6 +327,43 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
 
     let notify = death_zone::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
+}
+
+/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts.
+fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let attach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        attach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    regional_play::enter_scene(world, player, event.scene_id, attach);
+}
+
+/// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
+fn regional_plays_on_left_scene(world: &mut World, event: &LeftScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    end_regional_plays(world, player);
+}
+
+/// Also a `Leaving` hook: a logout or going home despawns the player before `LeftScene` drains.
+fn end_regional_plays(world: &mut World, player: Entity) {
+    let detach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    regional_play::leave_scene(world, player, detach);
+}
+
+fn ability_target(holder: GroupHolder) -> AbilityTarget {
+    match holder {
+        GroupHolder::Team => AbilityTarget::Team,
+        GroupHolder::Avatars => AbilityTarget::Avatars,
+    }
 }
 
 /// Official `PlayerPolygonComp`'s position check, a `PlayerTimer`, so it waits while paused.
@@ -1375,14 +1423,16 @@ mod tests {
     use open_shen_player_quest::daily::DailyTasks;
     use open_shen_proto::game::{
         DeathZoneInfoNotify, GroupLinkAllNotify, InvestigationQuestDailyNotify,
-        WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify, WorldOwnerDailyTaskNotify,
+        RegionalPlayInfoNotify, WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify,
+        WorldOwnerDailyTaskNotify,
     };
     use open_shen_resources::{
         AbilityTables, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow, DropTables,
         DungeonTables, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
         HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
-        MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow,
-        SceneTables, Table, WeaponTables, WorldAreaAction,
+        MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
+        RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
+        WeaponTables, WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -2485,5 +2535,54 @@ suites = {
             level: 3,
         };
         assert_eq!(city_level_trigger(&changed), up);
+    }
+
+    /// The fixture pack with Michiae Matsuri bound to the big world.
+    fn regional_play_pack() -> ResourcePack {
+        let play = RegionalPlayConfig {
+            name: String::new(),
+            play_type: RegionalPlayType::MichiaeMatsuri,
+            bind_scene: BIG_WORLD,
+            ability_group_name_list: Vec::new(),
+            is_team: true,
+            var_list: Vec::new(),
+            offering_id: 0,
+        };
+        let plays = BTreeMap::from([("MichiaeMatsuri".to_owned(), play)]);
+        let tables = ExplorationTables {
+            regional_plays: RegionalPlayConfigs::new("plays", plays).unwrap(),
+            ..ExplorationTables::default()
+        };
+
+        let mut pack = crate::runtime::testing::fixture_pack();
+        pack.set_exploration(tables);
+        pack
+    }
+
+    #[test]
+    fn leaving_the_world_ends_the_held_play_with_its_disabled_notify() {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_gadget::PLUGIN);
+        registrar.add(open_shen_feature_exploration::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let mut world = crate::coop::testing::world(&registry, OWNER);
+        world.insert_resource(GameData(Arc::new(regional_play_pack())));
+        crate::coop::testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
+        let entered = SceneInitFinished {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        regional_plays_on_scene_init_finished(&mut world, &entered);
+        crate::coop::testing::sent(&mut world);
+
+        registry.extract_player(&mut world, OWNER).unwrap();
+
+        let sent = crate::coop::testing::sent(&mut world).into_iter();
+        let notifies = sent.filter_map(|(_, packet)| RegionalPlayInfoNotify::try_from(packet).ok());
+        let ended: Vec<_> = notifies
+            .map(|notify| (notify.play_name, notify.is_enabled))
+            .collect();
+        assert_eq!(ended, [("MichiaeMatsuri".to_owned(), false)]);
     }
 }

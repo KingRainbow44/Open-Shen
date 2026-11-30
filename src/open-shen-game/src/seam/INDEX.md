@@ -175,7 +175,10 @@ and info hooks, and the moderation callout.
   `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` (again after a `Login`) the first
   four (the 7.2 client drops the marks of bundles it hears before it knows the world's owner,
   and the commission marks of a list heard before a level loads),
-  and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
+  and every `SceneInitFinished` the owner's `DeathZoneInfoNotify` and the entering player's
+  regional play (`regional_play::enter_scene`, its ability groups put on the team, or on every
+  avatar for a non-team play; held plays end on `LeftScene` and in a `PlayerPhase::Leaving`
+  hook, as a logout or going home despawns the player first); a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
