@@ -20,7 +20,8 @@ and info hooks, and the moderation callout.
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
-  `IrodoriFlowerThemeFinished` as the `IRODORI_FINISH_FLOWER_COMBINATION` trigger,
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
+  `IRODORI_*` triggers,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
@@ -30,7 +31,8 @@ and info hooks, and the moderation callout.
   `on_chest_opened`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
-  `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
+  `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
+  else point 0; no 7.2 command id yet), `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
@@ -74,6 +76,9 @@ and info hooks, and the moderation callout.
   (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
   `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
   refusal is logged.
+- `bounce_conjuring.rs`: With world-play and feature-activity, a bounce conjuring
+  `GallerySettled` for a player still in the gallery's scene: 062's `report_score`, then
+  `gallery_settled` with each player's settle info.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -82,6 +87,8 @@ and info hooks, and the moderation callout.
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
+- `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
+  `chess::opening_level`, and `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
@@ -173,7 +180,10 @@ and info hooks, and the moderation callout.
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
-  the player's own blossoms, 062's `UnregisterGroupBundle` executor, the winter camp's
+  the player's own blossoms, 062's `UnregisterGroupBundle` executor, 062's `OpenRegionSearch`
+  and `CloseRegionSearch` as 069's region search `change` (with `RegionSearchReads`: the
+  activity cond, group places, the avatar and the relogin flag), 062's `RegionSearchFinishReads`
+  and `RegionSearchFinished` to 062's cond refresh, the winter camp's
   `WinterCampReads` (a group's gadget count from its script) and a successful
   `ChallengeFinished` to the scene owner's winter camp battle stage with the group's bundle; `PlayerJoinedWorld` sends the guest
   the host's `WorldOwnerDailyTaskNotify` (player-quest's `daily::world_notify`),

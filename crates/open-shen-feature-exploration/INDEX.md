@@ -42,7 +42,7 @@ list).
   (official `getPolygonIdByPos` and `findDeathZoneIdByPolygonId`) for the seam's walk.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
-  `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
+  `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
   game seam), `NotifyOfferingGroup`, `HuntingAbilityGroup`, `NotifyHuntingFinal`,
   `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
@@ -86,13 +86,19 @@ list).
   state opens.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
-- `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link` and
-  `/death-zone` (world owner), `/city`,
+- `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
+  `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing`,
-  `/routine` and `/regional-play`.
+  `/routine`, `/regional-play` and `/region-search-pending`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
-  search plays through their search groups. The plays are not built; none is ever open (079).
+- `src/region_search.rs`: `RegionSearches` (official `PlayerRegionSearchComp`, on the world
+  owner) and `RegionSearchReads`: `change` (`open_play`, `close_play`) for 062's region search
+  execs, a guest's held in `PendingChanges` until its own world's login, `play_finished` and
+  `search_finished` for 062's conds, `RegionSearchFinished`,
+  searches started on their conds with their oneoff groups and a recycle draw,
+  `add_search_progress` and `add_recycle_progress` for 053's calls, the region change notify,
+  `TakeRegionSearchRewardReq`, `GetRegionSearchReq`, login, daily refresh and
+  `RegionSearchNotify`; `plays_of_region`, official `findPlaySetByRegion`.
 - `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`;
   the own vars and last play saved) over 017's `regional_plays`: `enter_scene` (the scene's
   bound play starts unless held, with its vars, its `PlayGroups` through the seam's `attach`

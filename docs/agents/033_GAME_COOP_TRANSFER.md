@@ -2493,3 +2493,15 @@ the feature each proves:
   before `joinPlayerScene` refuses a self target, so a dead avatar naming itself answers
   `AVATAR_NOT_ALIVE` (102), not `FAIL`. Test
   `a_dead_avatar_joining_itself_is_refused_as_dead_first`, seen failing first. In-game: none.
+- [11-30-2026] (07:39:20) On `feat/activity-requests-rest`, the four listing conditions left (MP-7) rechecked
+  against official 3.4 and this branch; none is in reach, so none is built:
+  - 1233: feature-match still refuses an island party draft as an activity and a general match
+    success starts no play, so neither forbidding awaiter can exist.
+  - 1251: official starts a transfer guard only from `CoinCollectActivity` (its draft exec and
+    play start, with `SceneTransferGuardComp`'s timer, kick, punish and relogin positions), the
+    brick breaker and lantern rite boat multistage plays and a GM command; feature-activity has no
+    coin collect kind and neither multistage play is built, and world-play's coin collect gallery
+    starts no guard.
+  - 1226: still no operator feature block (`FeatureBlockInfo` type 2, `ServerBlockPlayerMpNotify`).
+  - 1227: scene play battles still cannot start on 7.2 (051 Progress 11-22, client recovery).
+

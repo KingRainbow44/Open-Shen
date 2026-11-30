@@ -314,6 +314,17 @@ message CharAmusementDetailBin {
   map<uint32, uint32> finish_times = 1;
 }
 
+// `ActivityRecordBin.detail` of a water spirit; official `WaterSpiritScheduleBin`'s play alone.
+message WaterSpiritDetailBin {
+  uint32 region_search_play_id = 1;
+}
+
+// `ActivityRecordBin.detail` of a bounce conjuring; official `BounceConjuringScheduleBin`.
+message BounceConjuringDetailBin {
+  // Chapter id to its best total score.
+  map<uint32, uint32> best_scores = 1;
+}
+
 // `ActivityRecordBin.detail` of a chess; official `ChessScheduleBin` without the play's fields.
 message ChessDetailBin {
   uint32 level = 1;
@@ -354,6 +365,16 @@ message MistTrialBestAvatarBin {
 message IrodoriDetailBin {
   // In finish order.
   repeated uint32 satisfied_themes = 1;
+  // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
+  repeated IrodoriPoetryThemeBin poetry_themes = 2;
+}
+
+// Official `IrodoriPoetryThemeBin`.
+message IrodoriPoetryThemeBin {
+  uint32 theme_id = 1;
+  // Ascending, as official's set.
+  repeated uint32 scanned_indexes = 2;
+  uint32 selected_line = 3;
 }
 
 // `ActivityRecordBin.detail` of a delivery; official `DeliveryScheduleBin` without its reward.

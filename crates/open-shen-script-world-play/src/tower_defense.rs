@@ -4,6 +4,7 @@ use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, GroupId, Uid};
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::{member, spawn_by_config};
+use open_shen_world_play::multistage::chess::{self, ChessMystery, ChessPlay};
 use open_shen_world_play::multistage::{self, mechanicus};
 
 use crate::multistage::{no_play, refused};
@@ -16,10 +17,15 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetMechanicusChallengeState", set_challenge_state)?;
     bind(lua, lib, "CreateFoundation", create_foundation)?;
     bind(lua, lib, "CreateFoundations", no_tower_defense)?;
-    bind(lua, lib, "AddChessBuildingPoints", no_tower_defense)?;
-    bind(lua, lib, "GetChessBuildingPoints", no_chess_points)?;
-    bind(lua, lib, "GetChessMonsterPoolIdVecByRound", no_chess_pool)?;
-    bind(lua, lib, "SetChessMystery", no_tower_defense)?;
+    bind(lua, lib, "AddChessBuildingPoints", add_chess_points)?;
+    bind(lua, lib, "GetChessBuildingPoints", get_chess_points)?;
+    bind(
+        lua,
+        lib,
+        "GetChessMonsterPoolIdVecByRound",
+        chess_monster_pools,
+    )?;
+    bind(lua, lib, "SetChessMystery", set_chess_mystery)?;
     bind(lua, lib, "AddIrodoriChessBuildingPoints", no_tower_defense)?;
     bind(lua, lib, "GetIrodoriChessBuildingPoints", no_chess_points)?;
     bind(lua, lib, "GetIrodoriChessSelectedCards", no_chess_pool)?;
@@ -112,11 +118,80 @@ fn create_foundation(
     Ok(0)
 }
 
-/// Only official's chess and Irodori plays carry a tower defense part, and neither is built.
+/// Official `findPlay<ChessMultistagePlay>`, which also answers its `TowerDefensePlay` lookups.
+fn chess_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
+    let group_id = GroupId(group_id);
+    let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+    play.filter(|play| cx.world.get::<ChessPlay>(*play).is_some())
+        .ok_or_else(|| no_play(group_id, play_index))
+}
+
+/// Official answers `subBuildingPoints`' own code, 9254 for too few points.
+fn add_chess_points(
+    cx: &mut ScriptCx,
+    (group_id, play_index, uid, delta): (u32, u32, u32, i32),
+) -> Result<i64, ScriptError> {
+    let play = chess_play(cx, group_id, play_index)?;
+    let added = chess::add_building_points(cx.world, play, Uid(uid), delta);
+    Ok(added.err().map_or(0, |code| code.0.into()))
+}
+
+fn get_chess_points(
+    cx: &mut ScriptCx,
+    (group_id, play_index, uid): (u32, u32, u32),
+) -> Result<OrZero, ScriptError> {
+    let play = chess_play(cx, group_id, play_index)?;
+    let points = chess::building_points(cx.world, play, Uid(uid));
+    Ok(OrZero(points.into()))
+}
+
+fn chess_monster_pools(
+    cx: &mut ScriptCx,
+    (group_id, play_index, round): (u32, u32, u32),
+) -> Result<Vec<u32>, ScriptError> {
+    let play = chess_play(cx, group_id, play_index)?;
+    Ok(chess::monster_pools(cx.world, play, round))
+}
+
+fn set_chess_mystery(
+    cx: &mut ScriptCx,
+    (group_id, play_index, params): (u32, u32, Table),
+) -> Result<i64, ScriptError> {
+    let play = chess_play(cx, group_id, play_index)?;
+    let mystery = read_mystery(&params).map_err(|error| ScriptError::BadArgument {
+        name: "param_table",
+        message: error.to_string(),
+    })?;
+    chess::set_mystery(cx.world, play, mystery);
+    Ok(0)
+}
+
+/// `{ entrance_point_map, exit_point_id_list, entrance_detail_list = { { round,
+/// pool_info_list = { { pool_id, entrance_point_id } } } } }`, every key required.
+fn read_mystery(params: &Table) -> mlua::Result<ChessMystery> {
+    let mut mystery = ChessMystery {
+        entrance_points: params.get("entrance_point_map")?,
+        exit_point_ids: params.get("exit_point_id_list")?,
+        ..ChessMystery::default()
+    };
+    let details: Vec<Table> = params.get("entrance_detail_list")?;
+    for detail in details {
+        let round: u32 = detail.get("round")?;
+        let infos: Vec<Table> = detail.get("pool_info_list")?;
+        let pools = mystery.pools.entry(round).or_default();
+        for info in infos {
+            pools.push((info.get("pool_id")?, info.get("entrance_point_id")?));
+        }
+    }
+
+    Ok(mystery)
+}
+
+/// Only official's Irodori play carries an Irodori tower defense part, and it is not built.
 fn no_tower_defense_play() -> ScriptError {
     ScriptError::BadArgument {
         name: "play_index",
-        message: "no tower defense play: chess and Irodori chess are not built".to_owned(),
+        message: "no tower defense play: Irodori chess is not built".to_owned(),
     }
 }
 
@@ -244,6 +319,57 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["-1", "0", "0", "-1", "-1"]);
+    }
+
+    const CHESS_INIT: &str =
+        "ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3 }, { 1 })";
+
+    fn chess_dungeon(body: &str) -> Harness {
+        let mut harness = Harness::new(&format!("{CHESS_INIT}\n{body}"));
+        harness.make_chess_dungeon();
+        harness
+    }
+
+    #[test]
+    fn chess_points_start_at_the_level_row_and_answer_officials_codes() {
+        let mut harness = chess_dungeon(
+            r#"
+            Record(context, ScriptLib.GetChessBuildingPoints(context, 9, 1, 1))
+            Record(context, ScriptLib.AddChessBuildingPoints(context, 9, 1, 1, 100))
+            Record(context, ScriptLib.AddChessBuildingPoints(context, 9, 1, 1, -1000))
+            Record(context, ScriptLib.AddChessBuildingPoints(context, 9, 1, 1, -300))
+            Record(context, ScriptLib.AddChessBuildingPoints(context, 9, 1, 77, 5))
+            Record(context, ScriptLib.GetChessBuildingPoints(context, 9, 1, 1))
+            Record(context, ScriptLib.GetChessBuildingPoints(context, 9, 2, 1))
+            Record(context, ScriptLib.AddMechanicusBuildingPoints(context, 9, 1, 1, 5))
+            "#,
+        );
+
+        let expected = ["800", "0", "9254", "0", "0", "600", "0", "-1"];
+        assert_eq!(harness.call(), expected);
+    }
+
+    #[test]
+    fn the_chess_mystery_gives_each_rounds_pools_and_needs_every_key() {
+        let mut harness = chess_dungeon(
+            r#"
+            local mystery = {
+                entrance_point_map = { [1] = 11, [2] = 12 },
+                exit_point_id_list = { 21 },
+                entrance_detail_list = {
+                    { round = 1, pool_info_list = { { pool_id = 303, entrance_point_id = 11 }, { pool_id = 301, entrance_point_id = 12 } } },
+                    { round = 2, pool_info_list = { { pool_id = 305, entrance_point_id = 11 } } },
+                },
+            }
+            Record(context, ScriptLib.SetChessMystery(context, 9, 1, { exit_point_id_list = {} }))
+            Record(context, ScriptLib.SetChessMystery(context, 9, 1, mystery))
+            Record(context, table.concat(ScriptLib.GetChessMonsterPoolIdVecByRound(context, 9, 1, 1), ","))
+            Record(context, table.concat(ScriptLib.GetChessMonsterPoolIdVecByRound(context, 9, 1, 2), ","))
+            Record(context, #ScriptLib.GetChessMonsterPoolIdVecByRound(context, 9, 1, 3))
+            "#,
+        );
+
+        assert_eq!(harness.call(), ["-1", "0", "303,301", "305", "0"]);
     }
 
     #[test]
