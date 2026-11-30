@@ -569,12 +569,12 @@ mod tests {
         }
     }
 
-    fn blow_watcher(harness: &mut Harness) -> WatcherId {
+    fn replaceable_watcher(harness: &mut Harness, exhibition: u32, target: &str) -> WatcherId {
         let id = WatcherId::new(WatcherKind::BattlePass, 1);
         let trigger = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
         let config = WatcherConfig {
             trigger: TypeName::Known(trigger),
-            params: [MIST_TRIAL_BLOW.to_string().as_str(), "1000", "", "", ""].map(Box::from),
+            params: [exhibition.to_string().as_str(), target, "", "", ""].map(Box::from),
             progress: 5,
         };
         player_watcher::add(&mut harness.world, harness.player, id, &config);
@@ -669,10 +669,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reaction_count_write_moves_no_watcher() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let watcher = replaceable_watcher(&mut harness, MIST_TRIAL_REACTIONS, "5");
+
+        let counts = BTreeMap::from([(2, 7)]);
+        set_server_max_reactions(&mut harness.world, player, dungeon, &counts);
+        harness.settle();
+
+        assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_REACTIONS)), both(7, 0));
+        assert_eq!(watcher_cur(&harness, watcher), 0);
+    }
+
+    #[test]
     fn a_server_set_reports_each_crossing_to_the_watchers() {
         let mut harness = Harness::open(MIST_TRIAL);
         let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
-        let watcher = blow_watcher(&mut harness);
+        let watcher = replaceable_watcher(&mut harness, MIST_TRIAL_BLOW, "1000");
         let blow = ExhibitionServerTrigger::MistTrialStrongestBlow;
 
         set_server_max_replaceable(&mut harness.world, player, dungeon, blow, 1200);
