@@ -1533,6 +1533,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     against the run's outcome tell what picks the four-param form's range.
   - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
     scene temp resource is and whether one goes.
+- [11-30-2026] The post-3.4 contents paired with those execs are built on assumed readings (059
+  Progress 11-30 15:49:02): the scenery, Abyss war and events item contents read what the execs
+  record, a quest check reads 0, a place is taken while a step it lists runs, and the guide
+  progress is a won level's place in its tutorial group. What settles them: through 40244, whether
+  4024405 finishes right after 4024402's `ACTIVATE_SCENERY` and what makes 4024406 fail (state 1,
+  `PAUSING`, which no exec writes); through 5011, the down packets around a cleared Abyss war level
+  or region, which name what moves one to state 3; through 19182, the result packet of a quest
+  check and the step 1918220 or its fail that follows; through 70665, the step progress after each
+  tutorial level won.
 
 ### Random tasks and encounter quests
 

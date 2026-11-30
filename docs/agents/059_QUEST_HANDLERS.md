@@ -3358,3 +3358,47 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     account add, talk skips) were seen failing first; world-dungeon's were written before the code
     but first run against it. Seam executors (`change_on_field_avatar`, `SetDungeonWeatherArea`)
     are wiring, checked in-game under QST-77, not run.
+- [11-30-2026] (15:49:02) QST-59 on `feat/player-quest-post34-contents`, build-first sprint, design
+  and build. None of these contents is in 3.4 and the 7.2 client runs none of them, so each is an
+  assumed reading, `Recovered` in the table like the execs it pairs with (11-30 12:15:34).
+  - On `ExecState` (`content/records.rs`), refreshed at start and login and moved by the new
+    `ContentEvent::ExecState`, which `ACTIVATE_SCENERY`, the Abyss war level, region and clear
+    execs and `UNLOCK_EVENTS_ITEM` (quest and talk) queue; each sets 1 while it holds, as
+    `QUEST_GLOBAL_VAR_EQUAL`: `SCENERY_STATE_EQUAL` (`[101001, 0]`, the client's
+    `QuestSceneryState` code in `param_str`; a primary never activated reads `NONE`),
+    `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (`[id, state]`, unset
+    reads 0) and `EVENTS_ITEM_STATUS` (`[event, status]` and a `,` entry list: every listed entry
+    unlocked for 1, none for 0; 400625's three entries come from three talks, so all of them).
+    Every one of the 32 Abyss war contents waits on state 3, which no exec writes (the execs write
+    1, 2 and 4, and 3 only to level 201): the Abyss war play sets it, so they wait on that.
+  - `QUEST_CHECK_EQUAL` (`[1005, 1]`): nothing records a check result (the 7.2 request is not on
+    main), so a check reads 0, as a quest with no record reads state 0; refresh only. 19182's
+    hidden 1918220 to 1918224 then fail beside their `QUEST_STATE_EQUAL` and the main goes on.
+  - `UNLOCK_ANY_TRANS_POINT` (`[3, 0]` and a point list): how many listed points of the scene are
+    unlocked, refreshed and reset on each listed unlock; with the 7.2 count of 0 one point does,
+    so 7509702 and 7509703 still finish together (the count the export dropped, 11-27).
+  - `GCG_GUIDE_PROGRESS` (`[1, 0]`, count 1 to 4), needing feature-gcg: a won level sets the place
+    it holds in its `GCGGameGroupExcelConfigData` group (resources' new optional `game_groups`;
+    group 1 is 30101, 30102, 30104, 30105, the four levels 3.4's 7066505 played). 3.4 finished
+    7066505 on a win of 30105, which sets 4 here too.
+  - `PLACE_OCCUPIED` and `PLACE_NOT_OCCUPIED` (`param_str` a place): refresh only, taken while a
+    step the place lists in `QuestPlaceConfigData` (resources' new `places`) runs. 37210985, the
+    only place 7.2 contents name, lists none, so 7728001 to 7728201 pass and 7728002 to 7728202
+    never fail on it.
+  - On new `QuestTrigger`s nothing raises yet: `AVATAR_CAPTURE_ANIMAL` (`"10000130;28021403"`,
+    `AvatarCaptureAnimal`, Add 1), `FINISH_ANY_FOOD_COOK` (`[group, config]` of the pot, any dish
+    or one the `param_str` lists, `FoodCooked`, Add 1, needing feature-craft; 7605906 fails on the
+    unlisted 108895), `MISC_RENAME_COMPLETE` (`[2, 0]`, `MiscRenamed`), `SHOP_SELL_OUT` (`[1103,
+    1]`, a `ShopGoodsExcelConfigData` shop type, `ShopSoldOut`) and the `ACHIEVEMENT_*` pair
+    (`AchievementStatus` with the wire `Achievement.Status`: `ISACHIEVED` reads 2 and 3 as
+    achieved, `STATE_EQUAL` compares the code). Each is event only. Producers, outside this
+    crate: an avatar's own catch, the pot a 7.2 `PlayerCookReq` (no pot field) cooks at, the misc
+    rename request, the shop's buy and the achievement watcher (seam follow-ups).
+  - Not built: `TIME_VAR_PASS_REFRESH_POLICY` and the `*_FEATURE_TAG_VEHICLE` pair (client
+    recovery, as 11-27), `EXHIBITION_ACCUMULATE_GT_EQ`, `CALL_PLAYER_TRAIN_IN_RANGE` and
+    `SPECIFIC_WIDGET_ATTACHED` (outside the triage; no system on main to read).
+  - Tests: one per content in its file, and `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`
+    (harness main 979, 400625's shape) for the exec event; each was seen failing on a `todo!()`
+    stub first. Resources' `GcgGameGroupRow` real-pack test and `QuestPlaceRow` read test were
+    written with their rows. In-game checks under QST-59, not run; 079 "Post-3.4 quest, talk and
+    watcher server types" has the line on what settles these readings.
