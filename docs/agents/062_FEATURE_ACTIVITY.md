@@ -4228,9 +4228,9 @@ fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
   step when `param[0]` is the theme; the same event drives both in official), the theme appended
   to the record's `IrodoriDetailBin.satisfied_themes` (official `satisfied_theme_id_vec`, in
   finish order), and an `ActivityInfoNotify` (official `notifyClientData`).
-- `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. Official's
-  `used_flower_list` (the edit request's shelves) and the poetry, chess and master halves stay
-  empty, as nothing builds them (agent).
+- `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. The
+  poetry half is under "Irodori poetry"; `used_flower_list` and the chess and master halves under
+  "Irodori chess cards, flower arranging and master levels".
 - Save: `IrodoriDetailBin { repeated uint32 satisfied_themes = 1; }` in `save.proto`.
 - 017: `ActivityTables::irodori_flower_themes`, `IrodoriFlowerThemeExcelConfigData` keyed by
   `themeId`, optional.
@@ -4332,6 +4332,106 @@ pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
 - Tests: `irodori.rs` (a scan records its index once and raises the minimum once; each scan and
   fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; a
   fill steps its theme's watcher; the detail's themes), 017's rows and fallback.
+
+### Irodori chess cards, flower arranging and master levels (`irodori.rs`, agent, FEA-358, build-first sprint)
+
+Official `IrodoriActivity`'s `equipCardForMap`, `unequipCardForMap`, `enterChessDungeon`,
+`onEditFlowerCombinationReq` past its scene checks, `execAction`'s `OPEN_IRODORI_CHESS_STAGE`
+and `OPEN_IRODORI_MASTER_STAGE`, and `toClient`'s chess, flower and master halves.
+
+```rust
+// 017: IrodoriChessMapRow gains card_pool, total_card_points; IrodoriChessLevelRow gains
+// unlock_hard_score, open_days (`open_day()`, `map_id(is_hard_map)`); IrodoriChessTables gains
+// cards (`IrodoriChessCardExcelConfigData`, `id` and `costPoints`) and `map_of_level`;
+// IrodoriFlowerThemeRow gains gadget_id, unlock_day, flower_group_id (`group_id()`);
+// ActivityTables gains irodori_flower_groups (`IrodoriFlowerGroupRow { group_id, flower_list }`,
+// each an `IrodoriFlowerSlot { slot_identifier, config_id }`) and irodori_masters
+// (`IrodoriMasterRow { id, level_id, level_type }`, `difficulty()` 1 to 3).
+// resources server/activity_exec.rs: OpenIrodoriChessStage, OpenIrodoriMasterStage.
+
+// irodori.rs
+pub fn equip_card(world: &mut World, player: Entity, card_id: u32, level_id: u32,
+    is_hard_map: bool) -> Result<(), Retcode>;
+pub fn unequip_card(world: &mut World, player: Entity, card_id: u32, level_id: u32,
+    is_hard_map: bool) -> Result<(), Retcode>;
+pub fn enter_irodori_chess(world: &World, player: Entity, level_id: u32, is_hard_map: bool)
+    -> Result<DungeonStart, Retcode>;
+pub struct FlowerArrangement {
+    pub used: BTreeMap<u32, u32>,
+    pub pass: BTreeMap<u32, u32>,
+    pub slots: Vec<(String, u32)>,
+}
+pub struct FlowerEdit { pub is_already_finished: bool, pub is_can_take_reward: bool }
+pub fn edit_flower_combination(world: &mut World, player: Entity, gadget_id: u32,
+    arrangement: &FlowerArrangement) -> Result<FlowerEdit, Retcode>;
+pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: ActivityId,
+    level_ids: &[u32]);
+```
+
+- Save: `IrodoriDetailBin` gains `bool chess_open = 3`, `repeated IrodoriChessMapBin
+  chess_maps = 4` (`level_id`, `is_hard_map`, the equipped cards ascending, `best_score`),
+  `repeated IrodoriFlowerShelfBin flower_shelves = 5` (`gadget_id` ascending, `map<uint32,
+  uint32> used_flowers`) and `repeated IrodoriMasterDetailBin master_details = 6` (`level_id`,
+  `difficulty`, `is_have_try`, `is_finish`, `min_finish_time`).
+- Chess open: the kind's `on_exec` takes `OPEN_IRODORI_CHESS_STAGE` (cond 2012104 on 7.2), sets
+  `chess_open` once and resends the info. The chess's open day is the `DAYS_GREAT_EQUAL` param
+  of the activity's cond (through `ActivityIndex`) whose meet exec opens it (official
+  `getIrodoriChessOpenDayByActivityId`; 3 on 7.2), 0 without one.
+- Level open (official `checkLevelMapOpen`): chess not open 10301; now before the begin of open
+  day `openDays + chess open day - 1` (official `getBeginTimeByOpenDay`) 10302; a hard map whose
+  level's `unlockHardScore` is above the normal map's best score 10303. 7.2 strips `openDays`;
+  official 3.4's rows hold each level's id, so a row without it reads that (079 "Irodori flower
+  answers and chess level days").
+- Equip, in official order: no opening Irodori `ACTIVITY_CLOSE`; no card row, level row or map 5;
+  the level open check; a card outside the map's `cardPool` 5; already equipped 10304; the
+  pooled cards with a row plus the new one past `totalCardPoints` 10305. Else the card joins the
+  map's set and the info goes out.
+- Unequip: the level, map and open checks, then card 0 clears the set (an empty set 10306), any
+  other card needs its row (5) and to be equipped (10306). The info goes out.
+- Enter: the same checks, then the equipped cards filtered by row and pool (official
+  `filterValidChessCards`) past `totalCardPoints` 10307. Else the map's dungeon with
+  `ActivityDungeon::IrodoriChess` and those cards. The game seam's `EnterIrodoriChessDungeonReq`
+  (base command 1868; no 7.2 command id) enters it with the map's `entryPointId` as the return
+  point where the current scene has it, as `EnterChessDungeonReq` does; the dungeon entry checks
+  (MP mode among them) are `enter_activity_dungeon`'s. The console's `actdungeon irodori` keeps its explicit cards.
+- Not built: the chess settle. World-play's Irodori chess play has no settle score, so no best
+  score is written and `IRODORI_CHESS_STAGE_REACH_SCORE` has no leaf; a hard map opens only
+  where `unlockHardScore` is 0.
+- Flower edit, the activity half (official past the handler's scene, entity and world-home
+  `check_tree` checks, which wait on the request's command id): no opening Irodori
+  `ACTIVITY_CLOSE`; no theme with the shelf's gadget id or a day index below its `unlockDay` -1;
+  the other shelves' flowers plus this arrangement's past the held counts, or a pass part item
+  not held, 609 (official `checkUsedCount`). Else the shelf's usage is saved; a satisfied theme
+  answers `is_already_finished`; otherwise an arrangement whose slots match the theme group's
+  `flowerList` exactly (same size, each slot once, each its config id) satisfies the theme as
+  the GM does and answers `is_can_take_reward`. The info goes out.
+- 7.2 strips the group answers (`IrodoriFlowerGroupExcelConfigData` rows hold only `groupId`),
+  so no arrangement satisfies a theme until the pack carries official 3.4's rows (079 "Irodori
+  flower answers and chess level days"). The theme's group id falls back to the theme id, as
+  every official 3.4 row has it.
+- Master open: cond execs' `OPEN_IRODORI_MASTER_STAGE` (conds 2012108 to 2012111) parse every
+  param as a level id (one bad param refuses the exec); each level not yet open gets one detail
+  per difficulty its `IrodoriMasterExcelConfigData` rows name (`NORAML` 1, `HARD` 2, `MASTER`
+  3); a level with no row is skipped with a warning. The info goes out.
+- Not built: the master galleries (official `IrodoriMasterGallery`: the trial avatars, the
+  cutscene, the timer and the settle that writes `is_finish`, `min_finish_time` and reports
+  `IRODORI_FINISH_MASTER_STAGE`), so `IrodoriMasterStartGalleryReq` stays unhandled and the
+  watcher has no leaf.
+- Detail (official `toClient`): `used_flower_list` sums every shelf; `chess_data` is open flag
+  and one entry per level row (open time, both maps' ids, best scores and filtered equipped
+  cards); `master_level_list` one entry per open level with its difficulties.
+- Tests (each against a `todo!()` first): `irodori.rs`
+  `the_chess_opens_on_its_cond_day_and_each_level_a_day_after_the_last`,
+  `equipping_needs_the_chess_the_levels_day_the_pool_and_the_points`,
+  `a_hard_map_needs_its_normal_maps_unlock_score`,
+  `unequipping_takes_one_card_or_every_card_off`,
+  `entering_plays_the_maps_dungeon_with_its_pooled_cards_within_the_points`,
+  `the_master_exec_opens_each_difficulty_of_its_level_once`,
+  `an_arrangement_matching_its_group_satisfies_the_theme_once`,
+  `a_doubled_slot_a_short_arrangement_or_a_stripped_group_satisfies_nothing`,
+  `every_shelfs_flowers_must_be_held_at_once_and_the_detail_sums_them`,
+  `an_unknown_shelf_a_locked_theme_or_a_closed_activity_is_refused`; `cond_exec.rs`'s parse
+  tests; resources' row tests. In-game: FEA-358.
 
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
