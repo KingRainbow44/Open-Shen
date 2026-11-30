@@ -612,7 +612,10 @@ mod tests {
         set_server_max_replaceable(world, player, dungeon, blow, 900);
         set_server_max_replaceable(world, player, dungeon, blow, 500);
 
-        assert_eq!(server_replaceable(world, player, dungeon, shortest), Some(150));
+        assert_eq!(
+            server_replaceable(world, player, dungeon, shortest),
+            Some(150)
+        );
         assert_eq!(server_replaceable(world, player, dungeon, blow), Some(900));
         let shortest = read(&harness, ExhibitionId(MIST_TRIAL_SHORTEST));
         assert_eq!(shortest, both(150, 0));
@@ -691,7 +694,10 @@ mod tests {
         set_server_max_reactions(&mut harness.world, player, dungeon, &counts);
         harness.settle();
 
-        assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_REACTIONS)), both(7, 0));
+        assert_eq!(
+            read(&harness, ExhibitionId(MIST_TRIAL_REACTIONS)),
+            both(7, 0)
+        );
         assert_eq!(watcher_cur(&harness, watcher), 0);
     }
 
