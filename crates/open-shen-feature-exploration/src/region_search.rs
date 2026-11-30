@@ -19,6 +19,7 @@ use open_shen_types::{GroupId, ItemLimitType, Retcode, SceneId, Uid, Vec3};
 use tracing::{debug, warn};
 
 use crate::blossom::revise_level;
+use crate::events::RegionSearchFinished;
 use crate::groups::GroupRequest;
 use crate::{reward, send_to};
 
@@ -165,7 +166,7 @@ fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: 
         return;
     };
 
-    let mut finished = false;
+    let mut finished = Vec::new();
     let mut stopped = false;
     let mut closed = Vec::new();
     for (search_id, search) in &mut play.searches {
@@ -195,7 +196,7 @@ fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: 
             RegionSearchState::WAIT_REWARD
         };
         closed.extend(close_search(search));
-        finished = true;
+        finished.push(*search_id);
     }
 
     put_play(world, owner, play_id, play);
@@ -206,7 +207,17 @@ fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: 
             force: true,
         });
     }
-    if finished && !stopped {
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(owner) {
+        for &search_id in &finished {
+            let event = RegionSearchFinished {
+                uid,
+                play_id,
+                search_id,
+            };
+            emit(world, event);
+        }
+    }
+    if !finished.is_empty() && !stopped {
         refresh_play(world, owner, play_id);
     }
 }
@@ -422,6 +433,32 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         refresh_play(world, owner, play_id);
     }
     broadcast(world, owner);
+}
+
+/// Official `isPlayFinish`: every search of the play's group waits for its reward or finished.
+pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool {
+    let Some(play) = held_play(world, owner, play_id) else {
+        return false;
+    };
+    let data = data(world);
+    let tables = data.exploration();
+    let Some(row) = tables.region_searches.get(play_id) else {
+        return false;
+    };
+
+    let searches: Vec<u32> = tables
+        .region_search_conds
+        .iter()
+        .filter(|search| search.group_id == row.search_group_id)
+        .map(|search| search.id)
+        .collect();
+    !searches.is_empty() && searches.iter().all(|&id| is_search_finished(&play, id))
+}
+
+/// Official `isRegionSearchFinish`.
+pub fn search_finished(world: &World, owner: Entity, play_id: u32, search_id: u32) -> bool {
+    let play = held_play(world, owner, play_id);
+    play.is_some_and(|play| is_search_finished(&play, search_id))
 }
 
 /// Official `notifyAllData`.
@@ -1213,5 +1250,45 @@ mod tests {
         harness.settle();
 
         assert!(registered(&harness).is_empty());
+    }
+
+    #[test]
+    fn finishing_a_search_announces_it_once() {
+        let mut harness = opened();
+
+        progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
+        progress(&mut harness, RS_FIRST_REGION, 1);
+
+        let finished = RegionSearchFinished {
+            uid: UID,
+            play_id: RS_PLAY,
+            search_id: RS_FIRST,
+        };
+        assert_eq!(harness.events_of::<RegionSearchFinished>(), [finished]);
+    }
+
+    #[test]
+    fn a_play_finishes_once_every_search_of_its_group_has() {
+        let mut harness = opened();
+        let finished = |harness: &Harness| {
+            let world = &harness.world;
+            let player = harness.player;
+            (
+                search_finished(world, player, RS_PLAY, RS_FIRST),
+                play_finished(world, player, RS_PLAY),
+            )
+        };
+        assert_eq!(finished(&harness), (false, false));
+
+        progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
+        assert_eq!(finished(&harness), (true, false));
+        progress(&mut harness, RS_SECOND_REGION, RS_TOTAL);
+        assert_eq!(finished(&harness), (true, true));
+
+        let player = harness.player;
+        open_play(&mut harness.world, player, RS_EMPTY_PLAY, RS_ACTIVITY, 0);
+        let world = &harness.world;
+        assert!(!play_finished(world, player, RS_EMPTY_PLAY));
+        assert!(!search_finished(world, player, RS_EMPTY_PLAY + 1, RS_FIRST));
     }
 }

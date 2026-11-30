@@ -62,7 +62,7 @@ use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
     HuntingSettled, NotifyHuntingFinal, NotifyOfferingGroup, OfferingLevelChanged,
-    ReputationRequestFinished, RoutineFinished,
+    RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -1634,6 +1634,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<HuntingAbilityGroup>);
         registrar.on_intent(record_intent::<NotifyHuntingFinal>);
         registrar.on_event(record_event::<GroupBundleFinished>);
+        registrar.on_event(record_event::<RegionSearchFinished>);
         registrar.on_intent(record_intent::<DropBundleReward>);
     },
 };
