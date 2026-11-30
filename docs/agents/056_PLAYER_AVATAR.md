@@ -2494,8 +2494,23 @@ feature each proves:
   request the element's slot, an avatar without a row `AVATAR_ID_ERROR` and a request without a
   detail -1. The single `GetGameplayRecommendationReq` (3515) is now answered as official, and the
   Training Guide batch answers each entry the same way. Not built: the 7.2-only artifact set and
-  weapon answers, whose response fields are unknown in base (client recovery). Tests seen failing
+  weapon answers, whose response fields are unknown in base (client recovery). Only the skill
+  order reaches the 7.2 client: its reliquary responses map no main stat list, so the encode
+  drops the main stats (client recovery). Tests seen failing
   first: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`,
   `a_depot_or_slot_without_config_answers_succ_with_nothing`,
   `a_slot_answers_its_main_props_plain_or_for_its_element`,
   `a_request_without_a_detail_is_refused_with_minus_one`.
+- [11-30-2026] `feat/account-items-mail` review fixes (ACC-156, ACC-172, ACC-177): a weapon skin
+  request lists each avatar once, however often its guid repeats; the game test, renamed
+  `a_worn_skin_respawns_the_field_weapon_after_the_response_and_not_off_the_field`, also pins
+  that an avatar off the field gets no `AvatarEquipChangeNotify`. A trial avatar wears its row's
+  `specifiedCostumeId` (7.2 client data), as official `initTrialAvatarDefaultWearCostume`; its
+  `AvatarReplaceCostume` fallback is not built. New tests pin a templated trial above level 1 and
+  a dynamic trial weapon's own level. Known gap: 7.2's traveler depots open two or three inherent
+  proud skills where 3.4's open none, so a traveler trial row naming positions unlocks passives
+  official 3.4 would not; matching 3.4 needs its depot rows, which the pack does not carry. Tests
+  seen failing first: player-core
+  `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all` (a guid listed twice),
+  `a_trial_wears_its_rows_specified_costume_and_otherwise_the_default`; the templated, dynamic
+  and off-field tests pin code already in and passed at once.

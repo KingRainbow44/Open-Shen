@@ -136,7 +136,8 @@ the avatar save part and the avatar login notifies.
   echoing the avatar id and element type; official `GetGameplayRecommendationReq` and the
   Training Guide's `BatchGetGameplayRecommendationReq` (the request echoed, one entry per
   request), each entry from the avatar's server recommendation row: the depot's skill order or a
-  slot's main stats, plain or by element, `AVATAR_ID_ERROR` without a row.
+  slot's main stats, plain or by element, `AVATAR_ID_ERROR` without a row. Only the skill order
+  reaches the 7.2 client, whose reliquary responses map no main stat list.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
   pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
   `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
@@ -159,12 +160,12 @@ the avatar save part and the avatar login notifies.
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
 - `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
-  trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn ones), `unlock_trace_effect` with
-  `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with the
-  `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's),
-  `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
-  the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
-  `WeaponSkinChanged` per avatar on success), and
+  trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn
+  ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and
+  `set_trace` with the `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the
+  avatar's), `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with the
+  `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
+  `WeaponSkinChanged` once per avatar on success, a guid listed twice counted once), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and level,
   weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
@@ -181,5 +182,6 @@ the avatar save part and the avatar login notifies.
   trial), `promote_at`, the loadout from the trial, template and trial reliquary rows (official
   `initTrialConfig`: a row with the seeded server columns takes its own weapon at the dynamic
   level, artifacts, talents, inherent proud skills and skill level, each list its template's when
-  flagged; a row without them the template's and the avatar's initial weapon), and the `Spawned`
+  flagged; a row without them the template's and the avatar's initial weapon; the row's
+  `specifiedCostumeId` worn), and the `Spawned`
   rebuild of saved trial avatars.

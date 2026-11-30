@@ -319,19 +319,21 @@ overflow_expire_days = 30
   the game executes it. `items` is the whole reward batch `grant_or_mail` refused to split, not a
   remainder, so the mails carry every item of it: `overflow_mails` makes one mail per
   `split_items(items, 50)` chunk. A nonzero `mail_config_id` (official `grantRewardsOrSendMail`'s
-  caller's mail, through 055's `grant_or_send_mail`) is the template, with its row's expiry;
-  else the reason's template (`overflow_by_reason`, else `overflow`) and `overflow_expire_days`.
-  Each goes on the durable path. Without this plugin the executor falls back to one plain text mail per chunk
-  (agent), also durable.
+  caller's mail, through 055's `grant_or_send_mail`) is the template, with its row's expiry and
+  star (the game's executor runs `template_expiry_and_star` on it); else the reason's template (`overflow_by_reason`, else `overflow`) and `overflow_expire_days`.
+  Each goes on the durable path. Without this plugin the executor falls back to one plain text
+  mail per chunk (agent), also durable.
 - The birthday mail is player-core's (054's `basic/birthday.rs`, official
   `PlayerSocialComp::tryGrantBirthdayBenefit`): on the local calendar day of the player's birthday
   (Feb 29 on Feb 28 in a common year), at login, at the daily refresh and when the birthday is
-  set, a `SendMail` of the client `BirthdayMailExcelConfigData` row in effect (the latest
+  set, a `SendKeyedMail` keyed on the uid and year (a mail replayed before the year is saved
+  lands once) of the client `BirthdayMailExcelConfigData` row in effect (the latest
   `effectiveDate` at or before now, in the region zone) with its reward's items, the month and day
   as arguments, `GRANT_BIRTHDAY_BENEFIT` and `ITEM_LIMIT_BIRTHDAY_BENEFIT` (67); the calendar year
   is saved (`BasicCompBin.birthday_benefit_year`), so one a year. Not built: official's midnight
-  timer (an online player gets it at the 4:00 refresh instead) and its pre-release register time
-  branch, which no account here reaches.
+  timer (an online player gets it at the 4:00 refresh or the next login that day instead, and one
+  who logs out before the refresh and does not return that day misses that year's) and its
+  pre-release register time branch, which no account here reaches.
 - The other official `addMailById` callers: the rename mails (056) and the overflow mails above
   are built; the Welkin reminder has no mail in official 3.4 data (its remind mail id and day are
   blank), and the gift card, PSN compensation, package, concert and rebate mails follow payments
@@ -643,8 +645,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   it as the template with the row's expiry, and the reason map and text stay for every other
   overflow, which official never mails. The Chorus delivery checks the bag first, as official
   `takePlayProduct`, so its mail only catches a bag filled in between; its grant no longer
-  rechecks. The `overLimitMailId` seed waits on the next pack (079#mail-by-reason). Tests seen failing first:
-  player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`, feature-mail
+  rechecks. The `overLimitMailId` seed waits on the next pack (079#mail-by-reason). Tests seen
+  failing first: player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`,
+  feature-mail
   `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`, feature-shop
   `a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail`.
 - [11-30-2026] (05:19:59) `feat/account-items-mail` (FEA-77): the birthday mail built as
@@ -658,3 +661,11 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   `no_mail_goes_out_without_a_birthday`; resources
   `the_latest_birthday_mail_in_effect_is_picked_and_none_before_the_first` was written against
   the stub but first run with the implementation in.
+- [11-30-2026] `feat/account-items-mail` review fixes (FEA-77, ACC-98): the birthday mail goes
+  as a `SendKeyedMail` keyed on the uid and year, so a crash between the send and the save mails
+  once; a named overflow mail takes its row's expiry and star through the game's
+  `template_expiry_and_star`, as `send_mail` does. Tests seen failing first: player-core
+  `birthday_mail_keys_differ_per_player_and_year` and the three birthday tests now reading keyed
+  mails, game `a_named_overflow_mail_takes_its_rows_expiry_and_star`;
+  `a_birthday_mail_replayed_before_its_year_is_saved_carries_the_same_key` passed empty against
+  the stub, so it now asserts one mail first, and passes with the implementation.
