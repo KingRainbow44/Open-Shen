@@ -23,6 +23,9 @@ const CONTINUE_NONE: u32 = 0;
 const CONTINUE_NEXT_LEVEL: u32 = 1;
 const CONTINUE_NEXT_FLOOR: u32 = 2;
 
+/// Official `getTowerOverflowMailId`, the mail a first pass reward the bag refuses goes out as.
+const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LevelOutcome {
     Success,
@@ -270,7 +273,8 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
 
     let limit = reward::item_limit(passed.tables, passed.floor);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FIRST_PASS_REWARD, limit);
-    item::grant_or_mail(world, player, &lines, reason);
+    let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
+    item::grant_or_send_mail(world, player, &lines, mail, reason);
     lines
         .iter()
         .map(|line| ItemParam {

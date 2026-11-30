@@ -192,6 +192,8 @@ pub fn grant_equipment(
 /// Official `checkAddVirtualItem` answers -1 for both; `grant` loses them.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
+/// Lets the mail feature pick the overflow mail by grant reason.
+const NO_MAIL_CONFIG: u32 = 0;
 
 /// Official `checkAddItemBatch` alone refuses it: "virtual furniture cannot add to bag".
 fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
@@ -369,6 +371,17 @@ pub fn grant_or_mail(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> GrantOrMail {
+    grant_or_send_mail(world, player, items, NO_MAIL_CONFIG, reason)
+}
+
+/// Official `grantRewardsOrSendMail`: `grant_or_mail`, a refused batch mailed as `mail_config_id`.
+pub fn grant_or_send_mail(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    mail_config_id: u32,
+    reason: ActionReason,
+) -> GrantOrMail {
     let silent = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
         ..reason
@@ -387,6 +400,7 @@ pub fn grant_or_mail(
         items,
         reason: reason.reason_type,
         item_limit: reason.item_limit,
+        mail_config_id,
     };
     request(world, mail);
     GrantOrMail::Mailed
@@ -1520,6 +1534,7 @@ mod tests {
             items: batch.clone(),
             reason: ActionReasonType::QUEST_REWARD,
             item_limit: ItemLimitType::NONE,
+            mail_config_id: 0,
         };
         assert_eq!(harness.mailed(), [mailed]);
 
@@ -1528,6 +1543,24 @@ mod tests {
         assert!(matches!(outcome, GrantOrMail::Granted(report) if report.obtained.len() == 1));
         assert_eq!(count(&harness.world, player, MORA), 100);
         assert!(harness.mailed().is_empty());
+    }
+
+    #[test]
+    fn grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        let player = harness.player;
+        let batch = items(&[(DULL_BLADE, 1)]);
+        let reason = ActionReasonType::BATTLE_PASS_PAID_REWARD.into();
+
+        let outcome = grant_or_send_mail(&mut harness.world, player, &batch, 6, reason);
+
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        let mailed = harness.mailed();
+        assert_eq!(mailed.len(), 1);
+        assert_eq!(mailed[0].mail_config_id, 6);
+        assert_eq!(mailed[0].reason, ActionReasonType::BATTLE_PASS_PAID_REWARD);
     }
 
     #[test]

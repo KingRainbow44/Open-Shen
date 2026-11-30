@@ -119,7 +119,7 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
         .get_resource::<MailSettings>()
         .cloned()
         .unwrap_or_default();
-    let mails = overflow_mails(&settings, &intent.items, intent.reason, intent.item_limit);
+    let mails = overflow_mails(&settings, &intent);
     for mail in mails {
         queue(world, intent.uid, send_mail_op(mail_body(&mail)), None);
     }
@@ -694,6 +694,7 @@ mod tests {
             items,
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::NONE,
+            mail_config_id: 0,
         };
 
         push(&harness, overflow).await;
@@ -723,6 +724,7 @@ mod tests {
             }],
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+            mail_config_id: 0,
         };
 
         push(&harness, overflow).await;
