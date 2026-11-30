@@ -6,8 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::ley_line::{
-    LeyLineFight, claim_paid, fight_lost, fight_won, reliquary_claim, roll_reliquary_items,
-    start_ley_line,
+    LeyLineFight, claim_paid, end_reliquary_claim, fight_lost, fight_won, reliquary_claim,
+    roll_reliquary_items, start_ley_line,
 };
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{
@@ -39,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
         // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.despawning.insert(0, keep_despawned_fight);
+        hooks.player_leaving.push(end_reliquary_claim);
     });
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
@@ -65,7 +66,10 @@ fn confirm_team(
     let entered =
         start.and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(0)));
     let retcode = match entered {
-        Ok(_) => Retcode::SUCC,
+        Ok(_) => {
+            end_reliquary_claim(world, ctx.player);
+            Retcode::SUCC
+        }
         Err(retcode) => {
             debug!(
                 "{} cannot start the ley line challenge: {retcode:?}",
@@ -318,7 +322,7 @@ mod tests {
     use open_shen_world_dungeon::{
         DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
     };
-    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::enter::{ScenePresence, leave_world};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -826,10 +830,7 @@ mod tests {
         assert_eq!(settles(&mut fixture), [(to_owner(), true, true, 90)]);
     }
 
-    #[test]
-    fn a_confirm_from_inside_the_fight_or_a_co_op_world_is_refused_with_the_mode_codes() {
-        let mut fixture = fixture();
-        let alone = refuse_from_here(&fixture.world, fixture.owner);
+    fn stand_in_fight(fixture: &mut Fixture) {
         let scene_id = fixture
             .world
             .get::<DungeonScene>(fixture.scene)
@@ -842,6 +843,26 @@ mod tests {
             kind: SceneKind::Dungeon,
         };
         fixture.world.entity_mut(fixture.owner).insert(presence);
+    }
+
+    #[test]
+    fn a_claim_after_leaving_the_fight_is_refused_as_outside_the_challenge() {
+        let mut fixture = with_resin(30);
+        pick(&mut fixture, RELIQUARY);
+        stand_in_fight(&mut fixture);
+
+        leave_world(&mut fixture.world, fixture.owner);
+        let rsp = take(&mut fixture, ResinCostType::NORMAL);
+
+        assert_eq!(rsp.retcode, Retcode::NOT_IN_LEY_LINE_CHALLENGE.0);
+        assert_eq!(held(&fixture, RESIN), 30);
+    }
+
+    #[test]
+    fn a_confirm_from_inside_the_fight_or_a_co_op_world_is_refused_with_the_mode_codes() {
+        let mut fixture = fixture();
+        let alone = refuse_from_here(&fixture.world, fixture.owner);
+        stand_in_fight(&mut fixture);
         let inside = refuse_from_here(&fixture.world, fixture.owner);
         fixture
             .world

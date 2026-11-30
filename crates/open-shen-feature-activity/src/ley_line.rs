@@ -474,6 +474,11 @@ pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
     watcher::report(world, player, kind, 0, resin);
 }
 
+/// The claim is the fight scene's: 14272 once the player left it or confirmed another fight.
+pub fn end_reliquary_claim(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<ReliquaryBlossom>();
+}
+
 /// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
 pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     world.entity_mut(player).remove::<ReliquaryBlossom>();
@@ -1888,6 +1893,18 @@ mod tests {
         lost(&mut harness, 6);
         let no_clear = Retcode::NOT_IN_LEY_LINE_CHALLENGE;
         assert_eq!(refused(&harness), Some(no_clear));
+    }
+
+    #[test]
+    fn an_ended_claim_is_refused_as_outside_the_challenge() {
+        let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
+        pick(&mut harness, 3);
+        let player = harness.player;
+
+        end_reliquary_claim(&mut harness.world, player);
+
+        let outside = Retcode::NOT_IN_LEY_LINE_CHALLENGE;
+        assert_eq!(claim(&harness, ResinCostType::NORMAL).err(), Some(outside));
     }
 
     #[test]
