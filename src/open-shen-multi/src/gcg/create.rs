@@ -25,6 +25,8 @@ const PRACTICE_PER_CHARACTER: CardId = CardId(510_202);
 const REINFORCEMENTS: CardId = CardId(510_301);
 /// Sprinting Stratagems' hidden card: 4 Omni and 4 different dice, fast switches, one card cut.
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
+/// The `gameType` of Automatic Artistry, rule 3's only game.
+const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
 
 /// What a create request turns into before a room is built around it.
 #[derive(Clone, Debug, PartialEq)]
@@ -206,6 +208,10 @@ pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) ->
 
 /// Any game row's mode cards and reroll skip; a Heated Battle Mode with no rules refuses the game.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
+    // Rule 3's reactions run, but Automatic Artistry's own turns and stats are not built.
+    if game.game_type == AUTOMATIC_ARTISTRY {
+        return Err(Retcode::GCG_GAME_ID_INVALID);
+    }
     let combat_statuses = match game.mode_type {
         GcgFestivalMode::None | GcgFestivalMode::Pick => Vec::new(),
         GcgFestivalMode::Paimon => vec![OMNIPOTENT_GUIDE],
@@ -667,6 +673,18 @@ mod tests {
 
             assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID), "{mode_type:?}");
         }
+    }
+
+    #[test]
+    fn an_automatic_artistry_game_is_refused_whatever_its_mode() {
+        let game = GcgGameRow {
+            game_type: "PVE_ABC".to_owned(),
+            ..GcgGameRow::default()
+        };
+
+        let refused = duel_mode(&game);
+
+        assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID));
     }
 
     #[test]
