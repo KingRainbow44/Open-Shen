@@ -45,7 +45,7 @@ pub struct WorldAreaRow {
     pub area_id2: u32,
     /// The statue's element on a level 1 area; `None` on the rest.
     pub element_type: ElementType,
-    /// Level 1 only: team ability groups held while the player stands in the area.
+    /// Team ability groups held in the area; level 1 rows and a few level 2 rows carry them.
     pub team_ability_group_list: Vec<String>,
     #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
     pub avatar_ability_group_list: Vec<String>,
