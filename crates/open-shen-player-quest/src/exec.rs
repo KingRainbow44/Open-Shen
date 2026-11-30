@@ -13,11 +13,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use metrics::counter;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{QuestExec, QuestExecType};
-use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
+use open_shen_types::{MainQuestId, QuestId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::content::scene::placed_point;
 use crate::handler::{ACTIVITY, EXPLORATION, Handlers, Needs, Provenance};
-use crate::{bargain, coop, daily, giving, time_var};
+use crate::intent::ScenePoint;
+use crate::reads::WorldReads;
+use crate::{bargain, coop, daily, giving, tables, time_var};
 
 pub(crate) use quest::change_global_var;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
@@ -125,6 +128,35 @@ impl<'a> ExecParams<'a> {
     fn integer<T: TryFrom<i64>>(&self, index: usize, want: &'static str) -> Result<T, ExecError> {
         number(self.raw(index)?).ok_or_else(|| self.bad(index, want))
     }
+}
+
+/// A scene, then a dummy point of it by name or a placed one as 7.2 mostly writes it.
+pub(crate) fn scene_point(
+    world: &World,
+    params: ExecParams,
+    scene: usize,
+    point: usize,
+) -> Result<(SceneId, ScenePoint), ExecError> {
+    let name = params.raw(point)?;
+    let scene_id = SceneId(params.u32(scene)?);
+
+    let point = match name.trim().strip_prefix('[') {
+        Some(placed) => {
+            if !tables(world).scene().scenes.contains(scene_id) {
+                return Err(params.bad(scene, "a scene"));
+            }
+            let (pos, rot) =
+                placed_point(placed).ok_or_else(|| params.bad(point, "a placed point"))?;
+            ScenePoint::Placed { pos, rot }
+        }
+        None => {
+            if (WorldReads::of(world).dummy_point)(world, scene_id, name).is_none() {
+                return Err(params.bad(point, "a dummy point of the scene"));
+            }
+            ScenePoint::Named(Arc::from(name))
+        }
+    };
+    Ok((scene_id, point))
 }
 
 /// Official `strToNum`: blank is 0, padding or a value that does not fit is refused.

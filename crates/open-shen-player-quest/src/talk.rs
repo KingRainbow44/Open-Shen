@@ -1,23 +1,19 @@
 //! NPC talks after official `PlayerTalkComp`: finished talks, first-met NPCs and the talk execs.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_proto::game as wire;
 use open_shen_resources::{QuestCond, QuestCondType, QuestContent, TalkExec, TalkExecType};
-use open_shen_types::{
-    ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, SceneId, TalkId,
-};
+use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, TalkId};
 use tracing::{debug, warn};
 
 use crate::cond::CondCx;
-use crate::content::scene::placed_point;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::daily;
 use crate::event::TalkFinished;
-use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time};
+use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time, scene_point};
 use crate::handler::{Needs, Provenance};
 use crate::intent::{
     NotifyGroupLua, QuestLuaEvent, ScenePoint, SetGadgetTalkState, TransferToScenePoint,
@@ -339,29 +335,10 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 /// `params[1]` names a dummy point of scene `params[0]`, or places one as 7.2 mostly does.
 fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
-    let name = exec
-        .params
-        .get(1)
-        .ok_or(ExecError::MissingParam { index: 1 })?;
-    let scene_id = SceneId(params.u32(0)?);
+    let (scene_id, point) = scene_point(cx.world, params, 0, 1)?;
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
     let reads = WorldReads::of(cx.world);
 
-    let point = match name.trim().strip_prefix('[') {
-        Some(placed) => {
-            if !tables(cx.world).scene().scenes.contains(scene_id) {
-                return Err(params.bad(0, "a scene"));
-            }
-            let (pos, rot) = placed_point(placed).ok_or_else(|| params.bad(1, "a placed point"))?;
-            ScenePoint::Placed { pos, rot }
-        }
-        None => {
-            if (reads.dummy_point)(cx.world, scene_id, name).is_none() {
-                return Err(params.bad(1, "a dummy point of the scene"));
-            }
-            ScenePoint::Named(Arc::from(&**name))
-        }
-    };
     if !(reads.own_world)(cx.world, uid) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
