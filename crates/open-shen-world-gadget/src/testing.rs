@@ -337,6 +337,7 @@ const SKIFF_CONFIG: VehicleConfig = VehicleConfig {
         recover_per_s: 25.0,
         recover_wait_s: 1.5,
     },
+    has_seats: true,
 };
 
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
