@@ -1973,6 +1973,7 @@ fn chess_tables() -> ChessTables {
         unlock_day,
         is_teach_map: chess_map_id == CHESS_TEACH_MAP,
         prev_map_id,
+        ..ChessMapRow::default()
     };
     let maps = vec![
         map(CHESS_TEACH_MAP, CHESS_DUNGEON, 1, 0),
@@ -1982,6 +1983,7 @@ fn chess_tables() -> ChessTables {
     let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow {
         level,
         exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
+        ..ChessLevelRow::default()
     });
     let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
     let [first_day, second_day, last_day] = CHESS_DAY_EXP;
