@@ -3093,14 +3093,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
   settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
   displays").
-- `[11-30-2026]` 051's mechanicus build and kill stages, value setters and `mechanicus_info`, and
-  `CreateFoundations` under a chess play, are built on the assumed module (WLD-387,
-  `feat/world-play-multistage-kinds`): a recording also shows which value keys the module sets
-  per stage (rounds, monsters, map points, `can_use_skill`) and the foundations it creates.
-- `[11-30-2026]` 051's Irodori chess play (type 6) is built on the assumed modules (WLD-389,
-  `feat/world-play-multistage-kinds`): the build and kill stages, `left_monsters`, the building
-  points, cards, map points and tower server global values. A recording also shows the stage
-  order, the value keys the modules set and the towers they destroy.
+- `[11-30-2026]` The pack now carries the bodies: `Common/TowerDefense_Challenge` inits type 1,
+  `Common/V2_0/TowerDefense_Challenge_V2.0` type 5 and `Common/V2_6/TowerDefense_Challenge_V3.0`
+  type 6 on its group's load, with the gear, monster and wave modules beside them, and every
+  tower defense name they call is bound. Nothing in this entry is missing any more; 051's
+  mechanicus stages and values (WLD-387) and Irodori chess play (WLD-389) are checked against
+  these scripts.
 
 ### Fleur fair dungeon params and section execs
 
@@ -3163,12 +3161,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-349: the pack carries both columns on activity 2003's four sections, the
   section execs and `Common/WindFlora_Main`, so nothing here is missing; 051's type 2 play, which
   reads them, is not built.
-- `[11-30-2026]` 051's fleur fair play (type 2) is built on the assumed `WindFlora_Main` (WLD-349,
-  `feat/world-play-multistage-kinds`), drawing from the two dungeon columns the pack carries.
-  Also missing: `ActivityAbilityGroupExcelConfigData`'s server column `abilityGroup`, the ability
-  group name of each index, which official 3.4 data carries (activity 2003's indexes 13 to 24,
-  a pack change). Without it the boss stage gives no group. A recording of
-  `AbilityChangeNotify` as the boss stage starts also shows each grade's group.
+- `[11-30-2026]` 051's fleur fair play (type 2, WLD-349) runs the pack's `Common/WindFlora_Main`
+  and draws from the two dungeon columns. Still missing: `ActivityAbilityGroupExcelConfigData`'s
+  server column `abilityGroup`, the ability group name of each index, which official 3.4 data
+  carries (activity 2003's indexes 13 to 26, a pack change). Without it the boss stage gives no
+  group.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),

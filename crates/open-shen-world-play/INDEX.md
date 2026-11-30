@@ -123,8 +123,9 @@ seek, Irodori chess and mechanicus kinds.
   (a gallery per room and an ability group per grade drawn from the section row, energy per uid
   from its initial value), the preview, gallery and boss stages (params, cost seconds, a boss
   timeout failing), the boss stage's grade ability groups on every avatar until the end or a
-  leave, energy add, set and read with `FleurFairBuffEnergyNotify`, the gallery stage finish,
-  the temp values, `fleur_fair_info`, and the co-op preview's all-enter event.
+  leave (the `player_leaving` hook), energy add, set and read with `FleurFairBuffEnergyNotify`,
+  the gallery stage finish, the temp values, `fleur_fair_info`, and the co-op preview's all-enter
+  event.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
@@ -145,13 +146,14 @@ seek, Irodori chess and mechanicus kinds.
   (a one-player team and the context required), the build and kill stages only, `left_monsters`
   keeping the most held, building points (out-of-scene no-op, 9254 for too few, -1 past the
   maximum), the selected cards, `destroy_tower` (a gear gadget only), tower values kept per
-  gadget id, and `irodori_chess_info`.
+  gadget id (0 for every gear's gadget), and `irodori_chess_info`.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
   `MultistageEnded` to the scene's dungeon; the build and kill stages (the kill stage bonus),
-  the twelve value setters (`CanUseSkillNotify`), `mechanicus_info`; the card stage is refused.
+  the card stage with no cards, ended by its timer, the twelve value setters
+  (`CanUseSkillNotify`), `mechanicus_info`.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (Lua builds types 1, 2, 5, 6 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
@@ -178,8 +180,9 @@ seek, Irodori chess and mechanicus kinds.
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
   map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
-  default skills, Irodori chess map 1 on dungeon 5311 with its tower gear, fleur fair activity
-  2003's section 1 and two of its named ability groups, variants with
+  default skills, Irodori chess map 1 on dungeon 5311 with two tower gears, fleur fair activity
+  2003's section 1 (section 2 with a weightless room) and two of its named ability groups,
+  variants with
   group 9 `dynamic_load`, at the born point or out of its load range, players entering through
   the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;

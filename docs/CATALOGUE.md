@@ -6305,35 +6305,35 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       table's)
 - [x] **WLD-348** Mechanicus plays init their building points and monster pool and feed the
   dungeon's end (`AddMechanicusBuildingPoints`, `GetMechanicusBuildingPoints`,
-  `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their card stage is refused
-  (the build and kill stages: WLD-387).
+  `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`) (the build, kill and card
+  stages: WLD-387).
   - blocked: prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`)
   - unit-tested: world-play `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
     `building_points_add_and_subtract_with_officials_refusals`,
     `the_monster_pool_is_replaced_and_read_whole`,
-    `build_and_kill_stages_run_and_the_card_stage_is_refused`,
+    `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `ending_the_play_passes_the_dungeons_end_multistage_condition`,
     `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`; script-world-play
     `mechanicus_init_reads_its_table_and_needs_a_dungeon`,
     `mechanicus_building_points_are_added_subtracted_and_read`,
     `the_mechanicus_monster_pool_is_set_and_read_whole`,
     `set_mechanicus_challenge_state_finds_no_card`
-  - blocked: server data (079 "Tower defense controller scripts")
   - see also: FEA-345
-  - [ ] **In-game:** blocked until a 7.2 script inits a mechanicus play; then enter a mechanicus
-    dungeon; building points show and spend on placing a tower, and the waves come from its monster
-    pool.
+  - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`), whose main group's
+    `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
+    tower, and the waves come from its monster pool.
 - [x] **WLD-387** The mechanicus stages, value setters and foundations (`SetMechanicusChallengeState`,
   `CreateFoundation`, `CreateFoundations`).
   - partial: the build and kill stages (a kill stage's end grants every player the stage bonus),
-    official's twelve value setters (rounds, monsters, seconds, map points, `can_use_skill` with
+    the card stage with no cards dealt (its timer ends it, so the next round builds), official's
+    twelve value setters (rounds, monsters, seconds, map points, `can_use_skill` with
     `CanUseSkillNotify` on a change), `mechanicus_info`, `CreateFoundation` under a mechanicus play
     and `CreateFoundations` under a chess play (each gadget and point of the frame's group) / the
-    card stage, card picks and effects (`InBattleMechanicusPickCardReq` has no 7.2 command id), so
+    stage cards, card picks and effects (`InBattleMechanicusPickCardReq` has no 7.2 command id), so
     `SetMechanicusChallengeState` finds no card, gears and their foundation part, the info's
     monster list, a late player's points and the escape and left monster notifies (no 7.2 command
     id)
-  - unit-tested: world-play `build_and_kill_stages_run_and_the_card_stage_is_refused`,
+  - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
     `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
     `entrance_and_exit_points_need_a_map_point_row_and_clear_together`,
@@ -6347,7 +6347,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
     the round and each player's uid, and the kill stage's with stage 3.
-    - blocked: server data (079 "Tower defense controller scripts")
+  - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
+    stage 2, and about 30 seconds later the second round's build stage starts.
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the
@@ -6377,16 +6378,19 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     group inits play 999 as type 5, the gate trace's `MultistagePlayInfoNotify` carries
     `chess_info` with round 1 and the player's uid in `player_info_map`, and winning the dungeon
     sends `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
-    - blocked: server data (079 "Tower defense controller scripts")
 - [x] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
   `GetIrodoriChessBuildingPoints`, `AddIrodoriChessTowerServerGlobalValue`,
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
   - partial: init on a one-player Irodori chess dungeon with the entry context, the build and
     kill stages, `left_monsters`, building points, the selected cards, tower kills, kept tower
-    server global values, `irodori_chess_info` and the `actdungeon irodori` console entry / the
-    cards and their effects, the settle, the kill stage time, the player info and left monster
-    notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers` and applying the tower values
-    (048's foundation part), the entry's level open check and card points cap
+    server global values (gadget 0 for every tower), `irodori_chess_info` and the
+    `actdungeon irodori` console entry / the cards and their effects, the kill stage time, the
+    player info and left monster notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers`
+    and applying the tower values (048's foundation part), the entry's level open check and card
+    points cap
+  - partial: the settle, which 7.2 can carry (`MultistagePlaySettleNotify`'s
+    `irodori_chess_settle_info`, field 489) / its kill count, kill scores and level record are not
+    built
   - unit-tested: world-play
     `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
     `building_points_add_subtract_and_answer_officials_codes`,
@@ -6394,6 +6398,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `left_monsters_is_its_only_value_and_the_most_held_is_kept`,
     `the_stage_info_carries_the_points_cards_and_map_points`,
     `tower_values_add_up_for_a_tower_gadget_only`,
+    `gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused`,
     `destroying_a_gadget_outside_the_tower_gears_is_refused`; script-world-play
     `the_irodori_chess_calls_answer_officials_failure_without_the_play`,
     `irodori_chess_points_cards_and_tower_values_read_the_play`; resources
@@ -6403,40 +6408,48 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - [ ] **In-game:** with the Irodori activity open, `actdungeon irodori 1 <card_id...>`; the
     dungeon 7500 loads, and once its main group starts the play the build stage's
-    `MultistagePlayInfoNotify` carries `irodori_chess_info` with 800 building points, the cards
-    and the map's entrance and exit points.
-    - blocked: server data (079 "Tower defense controller scripts")
+    `MultistagePlayInfoNotify` carries `irodori_chess_info` with the cards and the map's entrance
+    and exit points.
   - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
     - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
-- [x] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
+- [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
   `GetFleurFairMultistagePlayGalleryTempValue`, `FinishFleurFairGalleryStageByUid`).
   - partial: init from the scene owner's opening fleur fair and latest section (a gallery per
-    room and an ability group per energy grade drawn), the preview, gallery and boss stages (a
-    boss timeout fails), the boss stage's ability groups by energy grade, buff energy with
-    `FleurFairBuffEnergyNotify` (no 7.2 command id), the gallery stage finish, the temp values,
-    `fleur_fair_info` and the co-op preview's all-enter event / the gallery and boss settle
-    notifies and stats, `FleurFairDungeonFinishEvent` for FEA-279's section watchers, the
-    finish notify (no command id), the settle reward and the GM overrides
+    room, a room drawing none refusing, and an ability group per energy grade drawn), the
+    preview, gallery and boss stages (a boss timeout fails), the boss stage's ability groups by
+    energy grade (taken off at the end or as a player leaves, before a last leaver's dungeon
+    despawns), buff energy with `FleurFairBuffEnergyNotify` (no 7.2 command id), the gallery
+    stage finish, the temp values, `fleur_fair_info` and the co-op preview's all-enter event /
+    the end's `FleurFairDungeonFinishEvent` (all FEA-279's four
+    `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watchers wait on), the dungeon settle's
+    `successRewardId` grant, the gallery and boss settle notifies and stats, the finish notify (no
+    command id) and the GM overrides
   - unit-tested: world-play
-    `init_needs_the_owners_section_a_dungeon_and_every_uid_in_the_scene`,
+    `init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene`,
     `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
-    `the_preview_needs_its_params_and_a_gallery_an_index_within_the_rooms`,
+    `the_preview_keeps_its_index_before_its_duration_and_a_gallery_needs_a_room`,
     `the_boss_stage_gives_the_groups_the_energy_reached_and_the_end_takes_them`,
     `a_boss_stage_running_out_fails_and_each_stage_counts_its_seconds`,
     `finishing_a_gallery_stage_needs_that_stage_and_the_player_in_the_scene`,
     `the_info_carries_the_galleries_groups_and_stage_indexes`,
-    `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`; script-world-play
+    `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`,
+    `a_player_leaving_mid_boss_drops_from_the_team_and_loses_its_groups`,
+    `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`; script-world-play
     `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
     `the_fleur_fair_calls_read_and_change_the_play`; resources
     `an_activity_ability_group_reads_its_index_and_server_name`,
     `a_section_reads_its_gallery_weights_per_room_and_pools_per_grade`
-  - [ ] **In-game:** with the fleur fair dungeon unlocked, enter dungeon 5310; once its main
-    group starts the play, the boss stage gives every avatar the ability groups of the grades
-    its buff energy reached, and they come off when the play ends.
-    - blocked: server data (079 "Fleur fair dungeon params and section execs": `WindFlora_Main`
-      and the ability group names)
+  - [ ] **In-game:** with a calendar entry for activity 2003 and FEA-279's dungeon unlock, enter
+    dungeon 5310; its main group's `Common/WindFlora_Main` inits the play, the gate trace's type 2
+    `MultistagePlayInfoNotify` follows the stages from `PlayerReady` through `WaitRound1`,
+    `IdleRound1` and `PlayRound1` on to the boss, and letting the boss stage's time run out fails
+    the dungeon.
+  - [ ] **In-game:** in the same run, the boss stage gives every avatar the ability groups of the
+    grades its buff energy reached, and they come off when the play ends.
+    - blocked: server data (079 "Fleur fair dungeon params and section execs": the ability group
+      names)
 
 ### 6.4 Seal battles
 Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. Milestones: M5.
@@ -11975,14 +11988,12 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), and a won settle of the type 5 play (WLD-388) finishing its map and teach flag / card picks, the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays"), the coin (item 130) and the punish window
   - unit-tested: feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
-  - blocked: server data (079 "Tower defense controller scripts")
   - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
   - see also: WLD-388, PRO-159
   - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
   - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
   - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
   - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the next `ActivityInfoNotify` for 5037 lists map 1 in `finished_map_id_list`, and losing it lists nothing new.
-    - blocked: server data (079 "Tower defense controller scripts")
   - [ ] **In-game:** with the 5037 entry, open the chess event page and start the teach map; `EnterChessDungeonRsp` answers retcode 0, dungeon 7400 loads, and leaving it returns the avatar where it stood.
     - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id)
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.

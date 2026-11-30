@@ -15,7 +15,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/fleur_fair.rs`: The six fleur fair play calls over world-play's `multistage::fleur_fair`
   keyed `(group_id, play_index)`: the galleries, buff energy set, add and read, the gallery
   stage finish and the gallery temp value; `GetFleurFairDungeonSectionId` is
-  script-feature-activity's. No in-game check here: no 7.2 script calls them (WLD-349).
+  script-feature-activity's. Dungeon 5310's scripts call all six (`Common/WindFlora_Main`, the
+  `WindFlora*`, `BubbleGame` and `BulletGame` galleries); the in-game check is WLD-349's.
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
@@ -58,5 +59,7 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   over `multistage::chess` (the points' own codes, the mystery table read whole) and
   `CreateFoundations` under a chess or Irodori chess play; the Irodori chess calls over
   `multistage::irodori_chess` (the points' own codes, the selected cards, tower kills and kept
-  tower values; `ForceSetIrodoriFoundationTowers` always -1). No in-game check here: no 7.2
-  script inits a mechanicus, chess or Irodori chess play (WLD-388, WLD-389).
+  tower values, gadget 0 for every tower; `ForceSetIrodoriFoundationTowers` always -1). The
+  pack's `Common/TowerDefense_Challenge`, `V2_0/TowerDefense_Challenge_V2.0` and
+  `V2_6/TowerDefense_*_V3.0` modules call them; the in-game checks are WLD-387, WLD-388 and
+  WLD-389's.

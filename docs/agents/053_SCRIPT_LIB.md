@@ -2893,7 +2893,7 @@ Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (
 | `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | the entry's cards; `{}` without the frame's group or the play |
 | `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | 0 once a tower gadget (a gear's gadget) is killed; -1 without the frame's group, the play, the entity or for another gadget |
 | `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1: the foundation part (048's `FoundationComp`) is not built |
-| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | 0 once the values are added to the tower's kept ones; -1 without the frame's group, the play or for a gadget outside the gears |
+| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | 0 once the values are added to the tower's kept ones, gadget 0 to every gear's gadget; -1 without the frame's group, the play, for a gadget outside the gears or a key hashing to 0 |
 | `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the gallery drawn per room; `{}` without a fleur fair play keyed `(group_id, play_index)` |
 | `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | 0 once set (capped at the section's limit); -1 without the play |
 | `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | 0 once added, a negative delta floored at 0; -1 without the play |
@@ -2927,9 +2927,10 @@ Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (
   `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon. Since
   WLD-349 the second is `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
   beside `the_fleur_fair_calls_read_and_change_the_play` in a fleur fair dungeon.
-- In-game: none here; WLD-349 and WLD-389 hold the checks. No 7.2 script calls the thirteen
-  names or inits type 2 or 6: the fleur fair dungeon's controller is empty
-  (079#fleur-fair-dungeon-params-and-section-execs) and so are the Irodori chess modules
+- In-game: none here; WLD-349 and WLD-389 hold the checks. The pack's `Common/WindFlora_Main`
+  inits type 2 and its gallery scripts call the fleur fair names
+  (079#fleur-fair-dungeon-params-and-section-execs); `Common/V2_6/TowerDefense_Challenge_V3.0`
+  inits type 6 and it and its gear module call the Irodori chess names
   (079#tower-defense-controller-scripts).
 
 ### M8 custom dungeon and stake record bindings (batch 22, `open-shen-script-feature-ugc`, `open-shen-script-world-home`)
