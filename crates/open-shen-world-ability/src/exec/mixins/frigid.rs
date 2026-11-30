@@ -401,6 +401,7 @@ mod tests {
         let params = ChangeFrigidParams {
             speed: DynamicFloat::Const(speed),
             cost_type: FrigidCostType::Cost,
+            ..ChangeFrigidParams::default()
         };
         mixin(
             MixinKind::ChangeSnezhnayaFrigidVar,

@@ -1300,13 +1300,34 @@ pub struct ResistClimateParams {
     pub stage: AvatarStageType,
 }
 
-/// `ChangeSnezhnayaFrigidVarMixin`; `priority` and the send interval only steer the client.
+/// `ChangeSnezhnayaFrigidVarMixin`; the send interval only steers the client.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChangeFrigidParams {
     pub speed: DynamicFloat,
     #[serde(alias = "MEMACNMBBDG")]
     pub cost_type: FrigidCostType,
+    pub priority: FrigidPriority,
+}
+
+/// The 7.0 client's `Level_0` to `Level_6`; a site that names none is `Level_0`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum FrigidPriority {
+    #[default]
+    #[serde(rename = "Level_0")]
+    Level0,
+    #[serde(rename = "Level_1")]
+    Level1,
+    #[serde(rename = "Level_2")]
+    Level2,
+    #[serde(rename = "Level_3")]
+    Level3,
+    #[serde(rename = "Level_4")]
+    Level4,
+    #[serde(rename = "Level_5")]
+    Level5,
+    #[serde(rename = "Level_6")]
+    Level6,
 }
 
 /// What a frigid tick's `speed` moves: `Cost` the bar (energy first), the other two the energy.
@@ -2388,7 +2409,7 @@ mod tests {
     }
 
     #[test]
-    fn the_frigid_mixins_read_their_speed_cost_type_and_ratio() {
+    fn the_frigid_mixins_read_their_speed_cost_type_priority_and_ratio() {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
@@ -2409,6 +2430,7 @@ mod tests {
         let cost_params = ChangeFrigidParams {
             speed: DynamicFloat::Const(3.0),
             cost_type: FrigidCostType::Cost,
+            priority: FrigidPriority::Level1,
         };
         assert_eq!(
             cost,
@@ -2420,8 +2442,14 @@ mod tests {
         let set_params = ChangeFrigidParams {
             speed: DynamicFloat::Key(key_hash("GV_CurElectric")),
             cost_type: FrigidCostType::Set,
+            priority: FrigidPriority::Level5,
         };
         assert_eq!(set.1, MixinParams::ChangeFrigid(set_params));
+        let unranked = parse(r#"{ "$type": "ChangeSnezhnayaFrigidVarMixin", "speed": 1.0 }"#);
+        let MixinParams::ChangeFrigid(unranked) = unranked.1 else {
+            panic!("{unranked:?}");
+        };
+        assert_eq!(unranked.priority, FrigidPriority::Level0);
         let resist_params = ResistFrigidParams {
             ratio: DynamicFloat::Const(-999.0),
         };

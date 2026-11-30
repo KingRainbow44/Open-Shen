@@ -36,6 +36,7 @@ pub use binout::ability::action::{
     CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, DropElemBallType,
     DropEquipPartsParams, ElemBallParams, ElementShieldParams, EnviroWeatherParams,
     EquipPartParams, FightPropSource, FightPropertyParams, FinishWatcherParams, FrigidCostType,
+    FrigidPriority,
     GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams, GlobalValueV2Params,
     HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType, KillServerGadgetParams,
     LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType, MixinKind, MixinParams,
