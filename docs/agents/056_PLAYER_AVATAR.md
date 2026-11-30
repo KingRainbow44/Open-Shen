@@ -1600,6 +1600,10 @@ feature each proves:
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Answered (human, 11-21-2026): recover the 7.2 notify
   first, then build (a `Wardrobe` pose set saved in `AvatarCompBin`, filled by the use op).
+  Built (11-30-2026): the 11-28 live trace showed no pose notify is needed, so
+  `Wardrobe.photograph_poses` (saved as `AvatarCompBin.photograph_poses`, 10) holds each pose by
+  its `fetterId`, the use op fills it and refreshes the entries naming it
+  (`FetterFact::Pose`), and the cond is true for an owned pose.
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
@@ -2476,3 +2480,10 @@ feature each proves:
   `AvatarEquipChangeNotify` to the world, as a weapon swap does. Tests seen failing first:
   player-core `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all`, game
   `a_worn_skin_respawns_the_field_weapon_after_the_response`.
+- [11-30-2026] (05:25:02) `feat/account-items-mail-gaps` (ACC-158): photograph poses built on the
+  human answer of 11-21, the 11-28 live trace having shown no pose notify is needed: the
+  `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE` use op (now an on-gain op, so the 212 pose items classify)
+  adds the pose to `Wardrobe.photograph_poses`, saved in `AvatarCompBin` (10, lock blessed), and
+  rechecks the avatars whose entries name it, so the entry goes to `FETTER_STATE_FINISH` in one
+  `AvatarFetterDataNotify`; `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` is true for an owned pose. Test
+  seen failing first: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`.

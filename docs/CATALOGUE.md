@@ -850,9 +850,9 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
   - [x] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
   - [x] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
-- [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
-  - partial: the condition reads false, so those poses stay locked
-  - blocked: client recovery (the 7.2 pose notify; live trace 11-28 20:21: the pose page reads the fetter's own state in the avatar's fetter list, so a `FETTER_STATE_FINISH` entry is the whole unlock and no pose notify exists, 056)
+- [x] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
+  - unit-tested: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`, `owned_and_worn_weapon_skins_and_owned_poses_round_trip`, `every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry` (real pack); resources `a_photograph_pose_item_reads_its_unlock_op`, `a_fetter_row_drops_its_padding_conds`
+  - [ ] **In-game:** with Amber owned, `give 318022`; the item is not kept in the bag, and photo mode's pose tab shows "Warm Greeting" unlocked at once and still after a relog.
 
 ### 1.27 Friendship
 Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
