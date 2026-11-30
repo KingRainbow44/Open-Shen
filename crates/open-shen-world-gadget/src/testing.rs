@@ -85,6 +85,8 @@ pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
+/// Typed `Vehicle`, 7.2's remote-control robot vacuum, whose config lists no `seats`.
+pub(crate) const ROBOT_VACUUM: GadgetId = GadgetId(45005001);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -340,6 +342,14 @@ const SKIFF_CONFIG: VehicleConfig = VehicleConfig {
     has_seats: true,
 };
 
+/// The 7.2 `Vehicle_RobotVacuum` block, without its team buff.
+const ROBOT_VACUUM_CONFIG: VehicleConfig = VehicleConfig {
+    vehicle_type: VehicleType::Natsaurus,
+    server_buff_id: None,
+    has_seats: false,
+    ..SKIFF_CONFIG
+};
+
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
     GadgetRow {
         json_name: json_name.to_owned(),
@@ -393,6 +403,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
         gadget_row(LEVELED, "Gadget", ""),
         hp_row(SKIFF, "Vehicle", "Skiff_Normal_01"),
+        hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -526,6 +537,7 @@ fn gadget_tables() -> GadgetTables {
         .with_attach_point("MonEquip_Club", "equip01")
         .with_attach_point("MonEquip_Spear", "equip03")
         .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG)
+        .with_vehicle("Vehicle_RobotVacuum", ROBOT_VACUUM_CONFIG)
         .with_removable_by_client("Crate")
         .with_removable_by_client("Removable"),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])

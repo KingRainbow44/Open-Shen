@@ -680,6 +680,10 @@ pub(crate) fn check_ride_distance(
     let Some((vehicle, _)) = riding(world, ctx.uid) else {
         return keep;
     };
+    // 3.4 had no seatless vehicles; a 7.2 remote-control one may leave its avatar far behind.
+    if vehicle_config(world, vehicle).is_none_or(|(_, config)| !config.has_seats) {
+        return keep;
+    }
     let Some(at) = world
         .get::<Transform>(vehicle)
         .map(|transform| transform.pos)
@@ -1109,7 +1113,9 @@ mod tests {
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
-    use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, PLAIN, SKIFF, SKIFF_BUFF, tagged_pack};
+    use crate::testing::{
+        BIG_WORLD, GUEST, Harness, OWNER, PLAIN, ROBOT_VACUUM, SKIFF, SKIFF_BUFF, tagged_pack,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const SKIFF_STAMINA: f32 = 240.0;
@@ -1694,6 +1700,26 @@ mod tests {
         }
 
         assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
+    }
+
+    #[test]
+    fn a_seatless_vehicle_s_rider_never_trips_the_ride_distance() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let robot = spawn(&mut harness, scene, OWNER, ROBOT_VACUUM).unwrap();
+        board(&mut harness, OWNER, robot);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+
+        let mut far = rider_move(&harness, avatar, Vec3::new(AT.x + 20.0, 0.0, AT.z));
+        check_ride_distance(&mut harness.world, &ctx, &mut far);
+
+        assert_eq!(seats(&harness, robot), [(0, OWNER)]);
     }
 
     #[test]
