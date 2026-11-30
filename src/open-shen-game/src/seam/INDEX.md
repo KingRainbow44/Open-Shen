@@ -72,6 +72,9 @@ and info hooks, and the moderation callout.
   (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
   `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
   refusal is logged.
+- `bounce_conjuring.rs`: With world-play and feature-activity, a bounce conjuring
+  `GallerySettled` for a player still in the gallery's scene: 062's `report_score`, then
+  `gallery_settled` with each player's settle info.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
