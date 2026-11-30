@@ -953,7 +953,8 @@ no open mp play. The co-op plugin registers neither; a second handler fails the 
 `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` (`playstation.rs`) answer on base
 commands 1991 and 1992 alone: the 7.2 client builds neither (009 open question 5). Official
 answers both with `RET_MP_NOT_PS_PLAYER` (1218) for every non-PlayStation player, the target id or
-the flag echoed first, and no player here is one.
+the flag echoed first. The PSN platform path (`LoginPlatform` types 4 and 8) is not built, so
+every player is answered as official answers a non-PSN one.
 
 ### Searching and listing online players (`search.rs`, `multi/mp.rs`)
 

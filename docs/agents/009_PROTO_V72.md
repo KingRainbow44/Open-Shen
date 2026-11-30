@@ -7095,3 +7095,5 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     reminder event. `GetOpActivityInfoRsp` (8609) has a live handler (it fills the op activity
     list and shows a refusal text), but no 7.2 code builds an empty request in the op activity
     module, so its request is not reached statically.
+  - Nothing recovered for FEA-223 (the UGC and custom dungeon requests' 7.2 ids) or PLT-287
+    (018's name map rows the 7.2 values cannot place).
