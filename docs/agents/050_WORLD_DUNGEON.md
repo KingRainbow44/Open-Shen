@@ -2538,5 +2538,28 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
     the old code or a `todo!()` stub first.
   - Known window: the retired scene's groups stay loaded from the retry until the player's
     `EnterSceneReadyReq` (its instance, run and timers are gone at once), as official keeps the
-    old scene until the player leaves it.
+    old scene until the player leaves it. What is left after the 02:29:35 fixes: their Lua's
+    `SetGroupDead` and scene tag calls land on the id, so on the fresh instance (no 3.4 tower
+    script makes either); the `LeftScene` of the ready finds the fresh instance by id, where the
+    restart, vehicle and gallery handlers find nothing of the leaver, who joins it only at
+    `SceneInitFinishReq`.
   - In-game: DUN-59's retry check, fixed for rerun, not run.
+- [11-30-2026] (02:29:35) Review fixes on `fix/tower-retry-restart-floor`:
+  - `tower::surrender` finds its level as `add_buff` does (the one the player heads into, then the
+    one it stands in) and needs it running, so a surrender between a retry's entry and its
+    `EnterSceneReadyReq` cancels the fresh level, as official `surrenderTowerProgress` settles
+    `getCurDungeonScene`, set at `enterTowerLevelDungeon`.
+  - world-group raises no `ChallengeStarted`, `ChallengeFinished`, `ChallengeMarked` or
+    `GroupMonstersCleared` from a retired scene (039), so the old chamber's challenge, cleared at
+    the ready's exit view, no longer writes its left time or pass input into the fresh instance.
+    Quests and watchers miss those events too, as they did when a retry reset the scene in place.
+  - A refused retry gives the old level back its tag ops (039's `reinstate_scene`) and the owner's
+    dead groups, which the fresh instance's `create` had forgotten for the id.
+  - `instance::on_left_scene`'s heading-back skip also keeps a held relogin into the same dungeon
+    on the player list (the leave at its ready used to drop the uid for good).
+  - Tests: `a_surrender_during_the_retry_transfer_cancels_the_fresh_level`,
+    `a_retired_levels_challenge_leaves_the_fresh_level_alone`, the tag and dead group checks
+    added to `a_refused_retry_leaves_the_old_level_running_in_its_scene`, and
+    `a_relogin_back_into_the_same_dungeon_keeps_the_player_on_its_list` (seen failing with the
+    skip switched off); each seen failing first. The test pack gains challenge row 1.
+  - Still open: `TowerEnterLevelReq.is_restart_floor` stays unread (official has none).
