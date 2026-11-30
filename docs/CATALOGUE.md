@@ -7924,7 +7924,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-87** Every main quest has accept data (the overlay reader is PLT-174), so its entrance starts on its own: 1,529 of 4,507 mains are `NoAcceptData` today and need a GM `--force`.
   - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 32,402 of the 34,249 sub quests have accept data in 7.2.0-wave63, and 080 C2 (11-30): the next pack's rows for 079's quest accept entry give 328 more steps a row, so 219 more mains have a row on every step (`NoAcceptData` mains 1,529 to 1,310) / 1,519 sub quests in 1,310 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
-  - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row` (real pack built with the C2 rows)
+  - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 500119 --force @<uid>` then `quest finish 500119 @<uid>`; 1500501 (main 15005, Those Searching for the Mysterious Island) is accepted on its own and shows in the quest log.
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 1204604 --force @<uid>` then `quest finish 1204604 @<uid>`; 1204701 (main 12047, Descendant of Nightmares) is accepted on its own and shows in the quest log.
@@ -8220,7 +8220,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   withdrawn and its batches redone.
   - plan: 080 (task C2)
   - partial: 637 rows (328 for rowless steps, 309 replacing 249 `FanSeed` and 60 `Inferred` rows in 95 mains), taken only where each main keeps its shape findings, cycles, static chain end and forced playthrough; the sample agrees on 1014, 1015 and 3007, 398 and 2009 keep official 3.4's rows, and no rule is withdrawn (080 Progress, 11-30) / the rows are in the next pack, not in 7.2.0-wave63
-  - unit-tested: player-quest `the_c2_mains_keep_no_derived_finding`, `each_c2_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, `every_step_of_a_c2_filled_main_has_an_accept_row` (real pack built with the C2 rows)
+  - unit-tested: player-quest `the_c2_mains_keep_no_derived_finding`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order`, `every_step_of_a_c2_filled_main_has_an_accept_row` (real pack built with the C2 rows)
   - see also: QST-87, QST-91, QST-94
 - [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`

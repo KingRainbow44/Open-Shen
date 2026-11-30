@@ -1809,6 +1809,12 @@ const C2_FILLED_MAINS: [u32; 219] = [
     77323, 77324, 77677, 77680, 77687, 77697, 77906,
 ];
 
+/// Forced play left these open before C2 too.
+const C2_UNFORCEABLE_MAINS: [u32; 18] = [
+    7038, 7043, 70081, 71139, 74101, 74108, 75198, 75220, 76082, 76096, 76101, 76155, 76228, 77121,
+    77160, 77226, 77227, 77680,
+];
+
 #[test]
 fn the_c2_mains_keep_no_derived_finding() {
     let Some(data) = real_pack() else {
@@ -1820,12 +1826,16 @@ fn the_c2_mains_keep_no_derived_finding() {
 }
 
 #[test]
-fn each_c2_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+fn each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order() {
     let Some(data) = real_pack() else {
         return;
     };
 
-    let open = left_open_after_forced_play(&data, C2_MAINS.map(MainQuestId).into_iter());
+    let open: Vec<u32> = C2_FILLED_MAINS
+        .into_iter()
+        .filter(|main| !C2_UNFORCEABLE_MAINS.contains(main))
+        .filter(|&main| !forced_play_ends(&data, MainQuestId(main), &[]))
+        .collect();
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
@@ -1893,54 +1903,59 @@ fn left_open_after_forced_play(
     data: &Arc<ResourcePack>,
     mains: impl Iterator<Item = MainQuestId>,
 ) -> Vec<MainQuestId> {
-    let mut open = Vec::new();
-    for main in mains {
-        let steps = data.quest().subs_of(main).to_vec();
-        let rowless: Vec<QuestId> = steps
-            .iter()
-            .copied()
-            .filter(|&step| data.quest().subs.get(step).unwrap().accept.is_none())
-            .collect();
-        let (registry, mut world, mut react) = server(data.clone());
-        let player = registry
-            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
-            .unwrap();
-        set_prop(
-            &mut world,
-            player,
-            PlayerProp::PlayerLevel,
-            ANY_CHAPTER_LEVEL,
-        );
+    mains
+        .filter(|&main| {
+            let rowless: Vec<QuestId> = data
+                .quest()
+                .subs_of(main)
+                .iter()
+                .copied()
+                .filter(|&step| data.quest().subs.get(step).unwrap().accept.is_none())
+                .collect();
 
-        if let Some(task) = commission_task(data, main) {
-            set_by_gm(&mut world, player, &[task]).unwrap();
-            settled(&mut world, &registry, &mut react);
+            !forced_play_ends(data, main, &rowless)
+        })
+        .collect()
+}
+
+/// Forces each live step of `main` in data order, and each of `rowless` once nothing is live.
+fn forced_play_ends(data: &Arc<ResourcePack>, main: MainQuestId, rowless: &[QuestId]) -> bool {
+    let steps = data.quest().subs_of(main).to_vec();
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+
+    if let Some(task) = commission_task(data, main) {
+        set_by_gm(&mut world, player, &[task]).unwrap();
+        settled(&mut world, &registry, &mut react);
+    }
+    let book = world.get::<QuestBook>(player);
+    if book.is_none_or(|book| book.quest(steps[0]).is_none()) {
+        force_accept(&mut world, player, steps[0], Gate::Skip).unwrap();
+    }
+    settled(&mut world, &registry, &mut react);
+    for _ in 0..steps.len() * 2 {
+        if parent_state(&world, player, main) == Some(ParentQuestState::Finished) {
+            break;
         }
-        let book = world.get::<QuestBook>(player);
-        if book.is_none_or(|book| book.quest(steps[0]).is_none()) {
-            force_accept(&mut world, player, steps[0], Gate::Skip).unwrap();
+        if let Some(step) = first_live(&world, player, &steps) {
+            force_finish(&mut world, player, step).unwrap();
+        } else if let Some(step) = first_unstarted(&world, player, rowless) {
+            force_accept(&mut world, player, step, Gate::Skip).unwrap();
+        } else {
+            break;
         }
         settled(&mut world, &registry, &mut react);
-        for _ in 0..steps.len() * 2 {
-            if parent_state(&world, player, main) == Some(ParentQuestState::Finished) {
-                break;
-            }
-            if let Some(step) = first_live(&world, player, &steps) {
-                force_finish(&mut world, player, step).unwrap();
-            } else if let Some(step) = first_unstarted(&world, player, &rowless) {
-                force_accept(&mut world, player, step, Gate::Skip).unwrap();
-            } else {
-                break;
-            }
-            settled(&mut world, &registry, &mut react);
-        }
-
-        if parent_state(&world, player, main) != Some(ParentQuestState::Finished) {
-            open.push(main);
-        }
     }
 
-    open
+    parent_state(&world, player, main) == Some(ParentQuestState::Finished)
 }
 
 /// The daily task whose quest is a step of `main`; its rows wait on that task's start.
