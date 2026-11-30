@@ -23,8 +23,8 @@ use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
-    CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life, LifeStateChanged,
-    ShieldAbsorbed,
+    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life,
+    LifeStateChanged, ShieldAbsorbed,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -1242,6 +1242,9 @@ fn build_conds(
     challenge: &mut Challenge,
     params: Vec<u32>,
 ) -> Result<(), ChallengeError> {
+    if challenge.kind == ChallengeType::SheildAbsorbDamageCount && !recompute_damage(world) {
+        return Err(ChallengeError::Unsupported(challenge.kind));
+    }
     let own = group_id(world, group).ok_or(GroupError::NotAGroup(group))?;
     let built = compose(challenge.kind, &params, own.0).map_err(|error| match error {
         ComposeError::Unsupported => ChallengeError::Unsupported(challenge.kind),
@@ -1261,6 +1264,13 @@ fn build_conds(
     challenge.params = built.params;
     challenge.display = built.display;
     Ok(())
+}
+
+/// Only the recompute emits `ShieldAbsorbed`; without it the count could never move.
+fn recompute_damage(world: &World) -> bool {
+    world
+        .get_resource::<CombatLimits>()
+        .is_some_and(|limits| limits.recompute_damage)
 }
 
 /// `GuardHp`'s gadget, found by group id in the challenge's scene as official does.
@@ -2003,6 +2013,10 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge() {
         let mut world = world();
+        world.harness.world.insert_resource(CombatLimits {
+            recompute_damage: true,
+            ..CombatLimits::default()
+        });
         world.begin(21, 21, &[100]).unwrap();
         let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
         assert_eq!(begun[0].1.param_list, [100]);
@@ -2017,6 +2031,13 @@ function action_tagged(context, evt) return 0 end
         world.absorb(world.avatar, monster, 40.0);
         assert_eq!(world.data(), [(1, 100)]);
         assert_eq!(world.harness.log(), ["7 won 21 21 0"]);
+    }
+
+    #[test]
+    fn a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off() {
+        let mut world = world();
+        let refused = world.begin(21, 21, &[100]);
+        assert!(matches!(refused, Err(ChallengeError::Unsupported(_))));
     }
 
     #[test]
