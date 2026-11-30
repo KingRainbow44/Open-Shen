@@ -1323,8 +1323,9 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `left_monsters`, `escaped_monsters` (a rise also adds to the current round's escapes),
   `max_escapable_monsters` (official only logs it) and `stage_bonus_building_points`. Every other
   kind keeps refusing every key. The left and escaped monster notifies have no 7.2 command id.
-- The info's `chess_info`: round, total round, left, escaped and escapable monsters, each
-  player's uid and points, and the mystery's entrance points and exit points. The entrance
+- The info's `chess_info`: what reaches 7.2 is the round, each player's uid and the mystery's
+  entrance and exit points. The total round, the monster counts and the points are filled too,
+  but the 7.2 schema has no field for them. The entrance
   details, candidate cards, selected cards and banned tags belong to the card half.
 - `end` feeds the dungeon's `END_MULTISTAGE_PLAY` as mechanicus does, after keeping the play on
   its scene so the settle that follows still reads it.
@@ -2239,3 +2240,8 @@ None.
 - [11-30-2026] WLD-388 on `feat/activity-kinds-b`: the chess kind (type 5) as "Chess kind" above,
   built on the assumed controller module (079 "Tower defense controller scripts"). Tests seen
   failing on `todo!()` first. In-game check under WLD-388, not run.
+- [11-30-2026] WLD-388 review fixes on `feat/activity-kinds-b`, against official 3.4
+  `ChessMultistagePlay` and `SceneMultistagePlay::setPlayValues`: `set_values` sets no key when
+  one has no setter, the init refuses a play uid outside the dungeon team, the settle skips a
+  player without an opening chess, and the co-op factor and `chess_info` wording match official
+  and the 7.2 schema. Tests seen failing first. In-game check under WLD-388 reworded, not run.

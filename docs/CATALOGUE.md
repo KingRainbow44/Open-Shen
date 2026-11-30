@@ -6322,8 +6322,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - see also: FEA-345
   - [ ] **In-game:** with FEA-345's 5037 entry, `actdungeon chess 9999`; the chess dungeon's main
     group inits play 999 as type 5, the gate trace's `MultistagePlayInfoNotify` carries
-    `chess_info` with round 1 and the player's building points, and winning the dungeon sends
-    `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
+    `chess_info` with round 1 and the player's uid in `player_info_map`, and winning the dungeon
+    sends `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
     - blocked: server data (079 "Tower defense controller scripts")
 - [ ] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
   `GetIrodoriChessBuildingPoints`, `AddIrodoriChessTowerServerGlobalValue`,
