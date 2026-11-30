@@ -621,6 +621,22 @@ mod tests {
     }
 
     #[test]
+    fn a_card_preview_counts_the_play_on_the_copy_only() {
+        let catalog = flagged_catalog(Some(active_choice()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = add_to_hand(&mut duel, Controller::A, FLAGGED);
+        let target = duel.active(Controller::A).unwrap();
+        let mut copy = duel.clone();
+
+        let played = copy.preview_play(&catalog, Controller::A, card, &[target]);
+
+        assert!(played);
+        let id = CardId(FLAGGED);
+        assert_eq!(copy.field(Controller::A).played.get(&id), Some(&1));
+        assert_eq!(duel.field(Controller::A).played.get(&id), None);
+    }
+
+    #[test]
     fn a_card_preview_fires_no_after_play_trigger_the_real_play_does() {
         let reacting = r#""triggers": [{"point": "AfterPlayCard", "then": [{"type": "Damage",
             "element": "Piercing", "amount": 1, "target": "OpponentActive"}]}]"#;

@@ -14,6 +14,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{ConfigId, EntityId, Retcode, Uid, Vec3};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_play::gallery::{raise_on_control_group, start_for, stop};
 use open_shen_world_play::{Gallery, GalleryId, StopReason};
@@ -21,7 +22,7 @@ use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
-use tracing::{debug, warn};
+use tracing::debug;
 
 /// The 7.2 preview centres sit up to a tenth of a metre off their selector gadget.
 const PREVIEW_CENTER_RADIUS_M: f32 = 1.0;
@@ -38,12 +39,13 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component, Clone, Copy, Debug)]
 struct ArenaGallery(Entity);
 
-/// What the checks found: the main world scene, the level's gallery and the selector's centre.
+/// What the checks found: the main world scene, the level's gallery, its listener, the centre.
 #[derive(Clone, Copy, Debug)]
 struct ArenaStart {
     center: Vec3,
     scene: Entity,
     gallery_id: GalleryId,
+    listener: DifficultyListener,
 }
 
 /// Stands in for the entity 3.4's request carried, which neither 7.2 request has.
@@ -51,6 +53,14 @@ struct ArenaStart {
 struct ArenaGadget {
     id: EntityId,
     config: ConfigId,
+    group: Entity,
+}
+
+/// The group that hears a level's `EVENT_SELECT_DIFFICULTY`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DifficultyListener {
+    ControlGroup,
+    SelectorGroup,
 }
 
 /// The readiness check the 7.2 arena page sends before its loading screen.
@@ -111,7 +121,7 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
     in_own_single_world(*world.resource::<WorldOwner>(), state.mode, ctx.uid)?;
 
     let gallery_id = GalleryId(level_gallery(world, ctx.player, opening, level)?);
-    heard_by_a_group(&world.resource::<GameData>().0, gallery_id)?;
+    let listener = difficulty_listener(&world.resource::<GameData>().0, gallery_id)?;
     let scene = state.main_scene.and_then(|id| scene_entity(world, id));
     let scene = scene.ok_or(Retcode::FAIL)?;
     let held = world.get::<ArenaGallery>(ctx.player);
@@ -124,18 +134,23 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
         center,
         scene,
         gallery_id,
+        listener,
     })
 }
 
-/// Not official: 3.4 starts a gallery with no control group, whose level then never begins.
-fn heard_by_a_group(data: &ResourcePack, gallery_id: GalleryId) -> Result<(), Retcode> {
+/// Not official: 3.4 raises on the control group, which gallery 5001 lacks; its selector listens.
+fn difficulty_listener(
+    data: &ResourcePack,
+    gallery_id: GalleryId,
+) -> Result<DifficultyListener, Retcode> {
     let row = data.dungeon().galleries.get(gallery_id.0);
-    if row.is_some_and(|row| row.control_group_id.0 != 0) {
-        return Ok(());
+    let row = row.ok_or(Retcode::FAIL)?;
+    if row.control_group_id.0 != 0 {
+        return Ok(DifficultyListener::ControlGroup);
     }
 
-    warn!("arena gallery {gallery_id:?} has no control group, so its level is refused");
-    Err(Retcode::FAIL)
+    debug!("arena gallery {gallery_id:?} has no control group, so its selector's group hears it");
+    Ok(DifficultyListener::SelectorGroup)
 }
 
 /// The selector's spot; without one the check refuses as `enter`'s gadget lookup would.
@@ -183,7 +198,18 @@ fn enter(
         uid: Some(ctx.uid),
         ..ScriptEvent::default()
     };
-    raise_on_control_group(world, gallery, EventType::SelectDifficulty, evt);
+    match start.listener {
+        DifficultyListener::ControlGroup => {
+            raise_on_control_group(world, gallery, EventType::SelectDifficulty, evt);
+        }
+        DifficultyListener::SelectorGroup => {
+            let target = GroupTarget::Group(gadget.group);
+            raise(
+                world,
+                GroupEvent::new(EventType::SelectDifficulty, target, evt),
+            );
+        }
+    }
 
     Ok(())
 }
@@ -239,6 +265,7 @@ fn arena_gadget(world: &mut World, scene: Entity, center: Vec3) -> Option<ArenaG
             let gadget = ArenaGadget {
                 id: in_scene.id,
                 config: from.config_id,
+                group: from.group,
             };
             (transform.pos, gadget)
         });
@@ -308,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gallery_without_a_control_group_refuses_the_level() {
+    fn a_gallery_without_a_control_group_is_heard_by_its_selectors_group() {
         let gallery = |id, control_group_id| GalleryRow {
             id,
             control_group_id,
@@ -324,8 +351,20 @@ mod tests {
             ..DungeonTables::default()
         });
 
-        assert_eq!(heard_by_a_group(&data, GalleryId(5006)), Ok(()));
-        assert_eq!(heard_by_a_group(&data, GalleryId(5001)), Err(Retcode::FAIL));
+        let listener = |gallery| difficulty_listener(&data, GalleryId(gallery));
+
+        assert_eq!(listener(5006), Ok(DifficultyListener::ControlGroup));
+        assert_eq!(listener(5001), Ok(DifficultyListener::SelectorGroup));
+    }
+
+    #[test]
+    fn a_gallery_without_a_row_refuses_the_level() {
+        let mut data = ResourcePack::for_tests("7.2.0");
+        data.set_dungeon(DungeonTables::default());
+
+        let listener = difficulty_listener(&data, GalleryId(5002));
+
+        assert_eq!(listener, Err(Retcode::FAIL));
     }
 
     #[test]

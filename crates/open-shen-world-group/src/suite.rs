@@ -986,6 +986,7 @@ pub(crate) mod tests {
             init_config: init,
             garbage_gadgets: Vec::new(),
             monster_pools: Vec::new(),
+            pos_follow: Default::default(),
         }
     }
 

@@ -69,7 +69,7 @@ pub use forward::AiSyncAlerts;
 pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
 pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
-    HitSourceFn, HitVerdict, NoDamage, validate_hit,
+    HitSourceFn, HitVerdict, NoDamage, ShieldAbsorbed, validate_hit,
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use invoke::{AttackTarget, SkillAnchor};

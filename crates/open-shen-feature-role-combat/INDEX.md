@@ -33,7 +33,7 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
   `change_coin` with `RoleCombatCoinChangeNotify`, `reset_run` (the console's `rolecombat
-  reset`) and `surrender` (the seam's End Challenge and check end: `RoleCombatSurrenderRsp` with
+  reset`), `clear_finished_run` (the seam's lounge entry dropping a finished run) and `surrender` (the seam's End Challenge and check end: `RoleCombatSurrenderRsp` with
   the run-end summary, then the run dropped).
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
@@ -54,3 +54,7 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   `count_reaction` for the game's seam, and `settled_targets` (677's target list with each
   target's entry coin).
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
+- `src/wave.rs`: `ActWaves`, an act row's monster waves in order (summons left out), each
+  spawned through the caller (a wave spawning nothing counts as cleared, `NextWave`) and cleared
+  once its last spawned monster is gone, the monsters still up in a group for its reload, and
+  `act_waves` (the fight's row's waves for the game's seam).

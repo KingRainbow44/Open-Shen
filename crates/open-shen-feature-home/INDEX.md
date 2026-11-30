@@ -25,7 +25,9 @@ is 052's.
   home as `HomeFriendCopy` with `keep_home_option`, sent to the whole home), the owner-confirm
   apply (`WaitingApply`, the ask to an owner elsewhere as `AwayOwnerCall`, `owner_unreachable`,
   the owner's answer here or relayed with `on_apply_result_away`, the 10 s run-out with
-  `ran_out_away`, `on_leaving`) and `notify_info` (the home's option).
+  `ran_out_away`, `on_leaving`), `notify_info` (the home's option) and the create, slot option,
+  search and preview cooldowns (`LastGoneOn`, the smallest `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`
+  slot).
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
   events keyed by order and served highest first with the suite's guid,
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).

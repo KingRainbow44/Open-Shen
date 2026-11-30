@@ -23,7 +23,8 @@ weekly boss resin discount and the boss chest takes.
   `SerialBossChest`, `check_enter` (official `enterDungeon`'s player
   side: the row and `limitLevel`), `can_multi_enter` (official `isCanMulEnter`, the row's
   `involveType`, a dynamic one once passed, for 071's matching), `settle` (official `onDungeonSucceed`: a success counts for
-  the day, a single-player first pass grants the row's first pass reward through `grant_or_mail`,
+  the day, a single-player first pass grants the row's first pass reward (its server `firstPassRewardId`,
+  else the client preview) through `grant_or_mail`,
   then `DungeonFinished` with the run's mode), `DungeonOutcome`, `RunMode`, `FirstPass`, `SettleRewards`; a daily
   refresh clears the day's successes.
 - `persist.rs`: `DUNGEON_RECORDS`, the `player-core/dungeon-records` entry.

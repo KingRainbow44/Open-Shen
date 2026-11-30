@@ -39,6 +39,8 @@ pub struct ActivityKind {
     pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
+    /// Official `fillWatcherProtoList` override: watchers the info lists before the row's.
+    pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
     /// Official `fillActivityCoinInfo`: the record's activity coins by virtual item id.
     pub coins: fn(&World, Entity, ActivityId) -> BTreeMap<u32, u32>,
     /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
@@ -61,6 +63,7 @@ impl ActivityKind {
             on_exec: |_, _, _, _| false,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,
+            listed_watchers: |_, _, _| Vec::new(),
             coins: |_, _, _| BTreeMap::new(),
             lends: None,
         }
@@ -69,6 +72,7 @@ impl ActivityKind {
 
 /// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
 pub(crate) const KINDS: &[ActivityKind] = &[
+    crate::bounce_conjuring::KIND,
     crate::channeller_slab::KIND,
     crate::char_amusement::KIND,
     crate::chess::KIND,
@@ -92,6 +96,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::treasure_map::KIND,
     crate::trial_avatar::KIND,
     crate::vintage::KIND,
+    crate::water_spirit::KIND,
     crate::winter_camp::KIND,
 ];
 

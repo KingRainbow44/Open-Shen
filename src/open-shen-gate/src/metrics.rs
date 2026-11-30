@@ -55,6 +55,7 @@ pub(crate) enum DropReason {
     Decode,
     NotInVersion,
     Union,
+    CmdFrequency,
 }
 
 impl DropReason {
@@ -69,6 +70,7 @@ impl DropReason {
             Self::Decode => "decode",
             Self::NotInVersion => "not_in_version",
             Self::Union => "union",
+            Self::CmdFrequency => "cmd_frequency",
         }
     }
 }

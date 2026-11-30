@@ -1,7 +1,9 @@
 use open_shen_player_core::avatar::props::depot_abilities;
 use open_shen_player_core::item::{ItemClass, classify};
 use open_shen_resources::formula::drop::reachable_items;
-use open_shen_resources::{Area, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig};
+use open_shen_resources::{
+    Area, FetterCond, FetterCondType, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig,
+};
 use open_shen_types::{AbilityHash, AvatarId, ItemId, SkillDepotId};
 
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
@@ -144,6 +146,47 @@ fn every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect() {
         assert!(data.avatar().trace_effects.contains(row.id), "{}", row.id.0);
     }
     assert_eq!(items, 25);
+}
+
+#[test]
+fn every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
+    let pose_entries: Vec<u32> = data
+        .avatar()
+        .fetters
+        .iter()
+        .filter(|row| {
+            let pose = |cond: &FetterCond| cond.cond_type == FetterCondType::UnlockPhotographPose;
+            row.open_conds.iter().any(pose)
+        })
+        .map(|row| row.fetter_id)
+        .collect();
+
+    let mut items = 0;
+    for row in data.item().materials.iter() {
+        let Some(pose) = row
+            .item_use
+            .iter()
+            .find(|item_use| item_use.use_op == ItemUseOp::UnlockPhotographPose)
+        else {
+            continue;
+        };
+        items += 1;
+        assert_eq!(
+            classify(&data, row.id),
+            Some(ItemClass::UsedOnGain),
+            "{}",
+            row.id.0
+        );
+        let fetter: u32 = pose.use_param[0].parse().unwrap();
+        assert!(pose_entries.contains(&fetter), "{}", row.id.0);
+    }
+    assert_eq!(items, 212);
 }
 
 #[test]

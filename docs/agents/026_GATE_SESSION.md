@@ -267,6 +267,10 @@ max_head_bytes = 1024             # PacketHead
 packets_per_window = 500          # client frames, unions counted once; official max_count
 window_ms = 5000                  # official check_interval
 close_on_packet_flood = false     # true closes a flooding session (stricter than official)
+# [gate.limits.cmd_frequency.EvtDoSkillSuccNotify]  # official CmdFrequencyConfig, none by default
+# frequency_limit = 0             # packets a second; 0 is off; over it only logs
+# discard_packet_freq_limit = 0   # over it drops the command
+# disconnect_freq_limit = 0       # over it closes PacketFreqTooHigh
 max_union_entries = 512
 bad_frames_before_close = 8       # consecutive
 token_deadline_ms = 30000         # connect -> GetPlayerTokenReq
@@ -460,9 +464,13 @@ For each `SessionInput::Client(message)`, in order:
    sends the client a `ServerLogNotify`, and keeps the session; it also keeps the old start, so
    the next frame opens a fresh window. The gate `warn!`s and keeps the session; with
    `close_on_packet_flood` (stricter than official, off; Open questions) it closes with
-   `CloseReason::PacketFreqTooHigh`. Not built: the `ServerLogNotify`, and official's per-cmd
-   limits from its `CmdFrequencyConfig` table
-   (079#gate-per-command-frequency-limits).
+   `CloseReason::PacketFreqTooHigh`. Not built: the `ServerLogNotify`. Per-command limits run
+   after decode (step 7), on the outer command only, as official `checkSinglePacketFreqLimit`:
+   `CmdWindows::hit` counts the command in its own `window_ms` window, drops it inside the window
+   once the count passes the pro-rated discard rate, and the first one past the window's end
+   judges it: over the disconnect rate closes `PacketFreqTooHigh`, over the discard rate drops,
+   over `frequency_limit` only `warn!`s. The rows are `[gate.limits.cmd_frequency.<Command>]`,
+   none by default (079#gate-per-command-frequency-limits); a drop counts as `cmd_frequency`.
 5. `head.decompressed_len > 0` or `head.total_chunks_count > 1`: compressed or chunked (below).
    Drop, count, throttled `warn!` naming the cmd id. `head.flags != 0`: `trace!` the value.
 6. No version yet: version detection (below). It consumes the frame.
@@ -732,6 +740,7 @@ belongs in the protocol repository (009's overrides).
 | First frame | must be `GetPlayerTokenReq` of an enabled version | close `LoginUnfinished` |
 | Deadlines | `token_deadline_ms`, `login_deadline_ms` (027 arms it) | close `LoginUnfinished` |
 | Decode | command known in the session's version and decodable | dropped |
+| Command rate | `[gate.limits.cmd_frequency]` rows per `window_ms`, outer command only | log, drop, or close `PacketFreqTooHigh` |
 | Union | `max_union_entries`, no nesting | dropped |
 | Outbound | command exists in the receiver's version | dropped, `warn!` |
 | Session inbox | 1024 entries | close `ServerKick` (from udp) or `WaitSndMax` (from tunnel) |
@@ -748,7 +757,7 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 |---|---|---|---|
 | `open_shen_gate_sessions` | gauge | version | live sessions |
 | `open_shen_gate_frames_total` | counter | dir, version | frames decoded (`C>S`) and sent (`S>C`), union entries included |
-| `open_shen_gate_frames_dropped_total` | counter | reason | `too_large`, `frame`, `head`, `compressed`, `chunked`, `unknown_cmd`, `decode` (`InvalidEntityId` included), `not_in_version`, `union` |
+| `open_shen_gate_frames_dropped_total` | counter | reason | `too_large`, `frame`, `head`, `compressed`, `chunked`, `unknown_cmd`, `decode` (`InvalidEntityId` included), `not_in_version`, `union`, `cmd_frequency` |
 | `open_shen_gate_raw_invoke_dropped_total` | counter | version, argument | `Raw` invoke entries left out for a receiver on another version; `argument` is the enum name, `unknown` for a value the base enum lacks |
 | `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 11 `Rejection` kinds (`check_code` and `push_too_long` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
 | `open_shen_gate_session_closes_total` | counter | reason | every `KcpEvent::Closed`: a local close by its `CloseReason` in snake case (`server_kick`), the client's own as `peer`, and `idle`, `dead_link`, `wait_snd_max`, `evicted` for 005's other causes |
@@ -1182,3 +1191,12 @@ under the feature each proves:
     under ACC-1 runs through it.
   - BLOCKED, kept open: outbound chunking, on client recovery of the chunk reassembly (what the
     chunk class carries, how `chunk_id` orders the parts, the split size).
+- [11-30-2026] (04:39:40) `feat/account-items-mail` (PLT-77): per-command limits built as
+  official `checkSinglePacketFreqLimit` (design step 4): `session/cmd_frequency.rs`'s
+  `CmdWindows`, fed from `[gate.limits.cmd_frequency.<Command>]` rows that name a command of
+  `MessageKind` (an unknown name or a negative rate is refused at load), judged in `deliver` on the
+  outer command. With no official rows the table is empty by default, so nothing changes until an
+  operator adds one (079#gate-per-command-frequency-limits). Tests seen failing on `todo!()` first:
+  `cmd_frequency.rs`'s four window tests, `config.rs`'s
+  `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused` and `inbound.rs`'s
+  `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`.

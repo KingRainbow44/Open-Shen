@@ -8,6 +8,9 @@ message CookCompBin {
   map<uint32, uint32> recipe_proficiency = 2;
   repeated uint32 unlocked_compounds = 3;
   map<uint32, CompoundQueueBin> compound_queues = 4;
+  // Escoffier's ability cooks in the week of the last one.
+  fixed64 escoffier_last_cook_ms = 5;
+  uint32 escoffier_week_cooks = 6;
 }
 
 // Unix seconds each queued item is done, oldest first.

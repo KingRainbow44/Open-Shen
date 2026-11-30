@@ -9,19 +9,21 @@ use open_shen_resources::{
     AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
     AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
-    DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
-    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule,
-    FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
-    InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
-    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
-    MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
-    OutputLimit, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
-    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, ReliquaryAffixRow,
-    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    AvatarWeaponSkinRow, BirthdayMailRow, ConstValueRow, ConstValues, CountRange, CraftTables,
+    CurveInfo, DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility,
+    EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
+    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
+    GameplayRecommendationRow, InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits,
+    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MainPropShare,
+    MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow,
+    ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
+    QuestTables, RecommendedMainProps, RecommendedSkills, ReliquaryAffixRow, ReliquaryDecomposeRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -118,6 +120,9 @@ pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
 pub(crate) const EVERYDAY_DROP: DropId = DropId(9_100_001);
 pub(crate) const HISTORY_DROP: DropId = DropId(9_100_002);
 pub(crate) const ACTIVITY_DROP: DropId = DropId(9_100_003);
+/// Made up: rolls one `ORE` under no count cap, only for `SOURCED_DROP_LIMIT` rolls.
+pub(crate) const SOURCED_DROP: DropId = DropId(9_100_004);
+pub(crate) const SOURCED_DROP_LIMIT: ItemLimitType = ItemLimitType::RANDOM_CHEST;
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -218,6 +223,12 @@ pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
 pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
 /// Made up: Aether on the chosen traveler's current depot, as 7.2's `trialSkillDepotId` of the id.
 pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
+/// `OTHER_AVATAR` at 5 with the 3.4 server columns: its own weapon, artifact, talents and skills.
+pub(crate) const SEEDED_TRIAL: TrialId = TrialId(906);
+/// `SEEDED_TRIAL`'s columns at 20 without its artifact, every list flagged to take the template.
+pub(crate) const TEMPLATED_TRIAL: TrialId = TrialId(907);
+/// `SEEDED_TRIAL`'s columns on a dynamic level, its weapon at 10.
+pub(crate) const DYNAMIC_SEEDED_TRIAL: TrialId = TrialId(908);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -253,6 +264,8 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// The 7.2 Starlit glider and its material, which gains it on gain.
 pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
+/// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
+pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
@@ -267,6 +280,9 @@ pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
 pub(crate) const QUEST_FETTER: u32 = 990_404;
 pub(crate) const POINT_FETTER: u32 = 990_405;
 pub(crate) const PROMOTE_FETTER: u32 = 990_406;
+/// Made up: `OTHER_AVATAR`'s photograph pose entry and the item that unlocks it.
+pub(crate) const POSE_FETTER: u32 = 990_407;
+pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
 pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
@@ -284,6 +300,10 @@ pub(crate) const UNSEEDED_RENAME: u32 = 3;
 pub(crate) const AUDIT_FAIL_MAIL: u32 = 90;
 pub(crate) const RESET_MAIL: u32 = 89;
 pub(crate) const IP_RESET_MAIL: u32 = 99;
+/// The 7.2 birthday mail in effect since 2022-09-28, its reward made up: one `FINE_ORE`.
+pub(crate) const BIRTHDAY_MAIL: u32 = 82;
+pub(crate) const BIRTHDAY_REWARD: RewardId = RewardId(240_006);
+pub(crate) const BIRTHDAY_REWARD_ITEM: ItemId = FINE_ORE;
 /// The 7.2 `needExp` of friendship levels 1 to 10.
 pub(crate) const FETTER_EXP_7_2: [u32; 10] =
     [1000, 1550, 2050, 2600, 3175, 3750, 4350, 4975, 5650, 6325];
@@ -406,6 +426,8 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
         inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
+        exclusive_rules: Table::from_rows("exclusive rules", vec![psn_glider_rule()]).unwrap(),
+        recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -433,6 +455,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             weight: 10_000,
         }],
         count_limits: DropCountLimits::default(),
+        source_type: ItemLimitType::NONE,
     };
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
@@ -445,12 +468,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             weight: 10_000,
         }],
         count_limits: DropCountLimits::default(),
+        source_type: ItemLimitType::NONE,
     };
     let mut drops = vec![loot, strongbox];
     drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
         drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
+        birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
     let chair = FurnitureRow {
@@ -503,6 +528,10 @@ fn counted_drop_rows() -> Vec<DropRow> {
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
         row(ACTIVITY_DROP, limits(None, None, Some(1))),
+        DropRow {
+            source_type: SOURCED_DROP_LIMIT,
+            ..row(SOURCED_DROP, limits(None, None, None))
+        },
     ]
 }
 
@@ -579,11 +608,34 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_avatar_id: id.0,
         trial_avatar_param_list: vec![avatar.0, level],
         is_dynamic_level,
-        trial_skill_depot_id: 0,
+        ..TrialAvatarRow::default()
     };
     let traveler_depot = TrialAvatarRow {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
+    };
+    let seeded = |id| TrialAvatarRow {
+        trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
+        trial_reliquary_list: vec![1],
+        trial_talent_list: vec![1, 2],
+        trial_inherent_proud_skill_list: vec![2],
+        trial_avatar_skill_level: 4,
+        specified_costume_id: OTHER_COSTUME.0,
+        ..trial(id, OTHER_AVATAR, 5, false)
+    };
+    let templated = TrialAvatarRow {
+        trial_avatar_param_list: vec![OTHER_AVATAR.0, 20],
+        trial_reliquary_list: Vec::new(),
+        is_trial_reliquary_list_use_template: true,
+        is_trial_talent_list_use_template: true,
+        is_trial_inherent_proud_skill_list_use_template: true,
+        is_trial_avatar_skill_level_use_template: true,
+        ..seeded(TEMPLATED_TRIAL)
+    };
+    let dynamic = TrialAvatarRow {
+        is_dynamic_level: true,
+        trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
+        ..seeded(DYNAMIC_SEEDED_TRIAL)
     };
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
@@ -591,6 +643,9 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
         trial(LUMINE_TRIAL, LUMINE, 5, false),
         traveler_depot,
+        seeded(SEEDED_TRIAL),
+        templated,
+        dynamic,
     ]
 }
 
@@ -911,6 +966,13 @@ fn material_rows() -> Vec<MaterialRow> {
             }],
             ..material(TRACE_ITEM, 1000, true)
         },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockPhotographPose,
+                use_param: vec![POSE_FETTER.to_string()],
+            }],
+            ..material(POSE_ITEM, 1, true)
+        },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         MaterialRow {
@@ -1020,9 +1082,40 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
     ]
 }
 
-/// The 7.2 default glider and the Starlit one.
+/// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands plain and for element 7.
+fn recommendation() -> GameplayRecommendationRow {
+    let share = |main_prop_id, permillage| MainPropShare {
+        main_prop_id,
+        permillage,
+    };
+    let sands = |element_type, main_props| RecommendedMainProps {
+        element_type,
+        equip_type: 4,
+        main_props,
+    };
+    GameplayRecommendationRow {
+        avatar_id: OTHER_AVATAR,
+        skills: vec![RecommendedSkills {
+            skill_depot_id: 9901,
+            skill_id_list: vec![3, 1, 2],
+        }],
+        reliquaries: vec![sands(0, vec![share(10004, 700), share(10007, 300)])],
+        element_reliquaries: vec![sands(7, vec![share(10007, 1000)])],
+    }
+}
+
+fn psn_glider_rule() -> ExclusiveRuleRow {
+    ExclusiveRuleRow {
+        id: 2001,
+        exclusive_platform: ExclusivePlatform::Psn,
+        rule_type: ExclusiveRuleType::Flycloak,
+        object_id: PSN_GLIDER.0,
+    }
+}
+
+/// The 7.2 default glider, the Starlit one and the PlayStation one.
 fn flycloak_rows() -> Vec<AvatarFlycloakRow> {
-    [140_001, STARLIT.0]
+    [140_001, STARLIT.0, PSN_GLIDER.0]
         .into_iter()
         .map(|flycloak_id| AvatarFlycloakRow { flycloak_id })
         .collect()
@@ -1088,6 +1181,14 @@ fn fetter_rows() -> Vec<FetterRow> {
         fetter(
             PROMOTE_FETTER,
             vec![cond(FetterCondType::AvatarPromoteLevel, vec![1])],
+            vec![],
+        ),
+        fetter(
+            POSE_FETTER,
+            vec![cond(
+                FetterCondType::UnlockPhotographPose,
+                vec![POSE_FETTER],
+            )],
             vec![],
         ),
     ]
@@ -1653,6 +1754,24 @@ fn reward_rows() -> Vec<RewardRow> {
             reward_id: FETTER_REWARD,
             reward_item_list: vec![line(NAME_CARD_ITEM, 1)],
         },
+        RewardRow {
+            reward_id: BIRTHDAY_REWARD,
+            reward_item_list: vec![line(BIRTHDAY_REWARD_ITEM, 1)],
+        },
+    ]
+}
+
+/// The 7.2 rows' dates; the 2021 one names a reward the pack lacks, so it must not be picked.
+fn birthday_mail_rows() -> Vec<BirthdayMailRow> {
+    let row = |id, mail_id, reward_id, date| BirthdayMailRow {
+        id,
+        mail_id,
+        reward_id,
+        effective_date: LocalTime::parse(date).unwrap(),
+    };
+    vec![
+        row(2, 35, MISSING_REWARD, "2021-09-28 03:59:59"),
+        row(3, BIRTHDAY_MAIL, BIRTHDAY_REWARD, "2022-09-28 00:00:00"),
     ]
 }
 

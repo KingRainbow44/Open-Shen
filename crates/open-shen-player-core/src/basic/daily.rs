@@ -63,8 +63,13 @@ pub fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRule
 
 /// Calendar month, `year * 12 + month`, of the local date at `at`.
 pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
-    let (year, month) = civil_year_month(rules.timezone.local_day(at, 0));
+    let (year, month, _) = local_date(at, rules);
     (year * 12 + i64::from(month)).max(0) as u32
+}
+
+/// Year, month and day of the local calendar date at `at`, turning at midnight.
+pub(crate) fn local_date(at: UnixMillis, rules: DailyRules) -> (i64, u32, u32) {
+    civil_date(rules.timezone.local_day(at, 0))
 }
 
 /// The local day of the Monday whose reset opens `at`'s week.
@@ -85,8 +90,8 @@ fn reset_ms(rules: DailyRules) -> i64 {
     i64::from(rules.reset_hour) * 3_600_000
 }
 
-/// Howard Hinnant's `civil_from_days`, year and month only.
-fn civil_year_month(days: i64) -> (i64, u32) {
+/// Howard Hinnant's `civil_from_days`.
+fn civil_date(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let day_of_era = shifted - era * 146_097;
@@ -99,8 +104,9 @@ fn civil_year_month(days: i64) -> (i64, u32) {
     } else {
         shifted_month - 9
     };
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
     let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month as u32)
+    (year, month as u32, day as u32)
 }
 
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {

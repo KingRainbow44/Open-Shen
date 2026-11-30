@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_resources::reward;
+use open_shen_resources::{DungeonRow, reward};
 use open_shen_types::{
     ConfigId, DungeonId, GroupId, ItemCount, ItemLimitType, SceneId, UnixMillis,
 };
@@ -171,14 +171,14 @@ pub fn settle(
     rewards
 }
 
-/// Official `grantReward` of the row's first pass reward; a reward with no row grants nothing.
+/// Official `grantReward` of the first pass reward; a reward with no row grants nothing.
 fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> SettleRewards {
     let data = world.resource::<GameData>().0.clone();
     let Some(reward_id) = data
         .dungeon()
         .dungeons
         .get(dungeon)
-        .map(|row| row.first_pass_reward_preview_id)
+        .map(DungeonRow::first_pass_reward)
         .filter(|id| id.0 != 0)
     else {
         return SettleRewards::default();
@@ -228,6 +228,8 @@ mod tests {
     const CO_OP: DungeonId = DungeonId(5008);
     const CO_OP_ONLY: DungeonId = DungeonId(7001);
     const DYNAMIC: DungeonId = DungeonId(7002);
+    /// A 3.4 dungeon whose server reward differs from its client preview.
+    const SERVER_REWARD: DungeonId = DungeonId(4011);
 
     fn pack() -> ResourcePack {
         let row = |id, limit_level, reward| DungeonRow {
@@ -248,6 +250,10 @@ mod tests {
             involving(CO_OP, "INVOLVE_SINGLE_MULTIPLE"),
             involving(CO_OP_ONLY, "INVOLVE_ONLY_MULTIPLE"),
             involving(DYNAMIC, "INVOLVE_DYNAMIC_MULTIPLE"),
+            DungeonRow {
+                first_pass_reward_id: LEVEL_2_REWARD,
+                ..row(SERVER_REWARD, 1, RewardId(10_311))
+            },
         ];
         let mut pack = test_pack();
         pack.set_dungeon(DungeonTables {
@@ -375,6 +381,29 @@ mod tests {
         assert!(rewards.first_pass.is_empty());
         let records = harness.world.get::<DungeonRecords>(player).unwrap();
         assert!(records.passed.contains(&MISSING_REWARD));
+    }
+
+    #[test]
+    fn the_server_first_pass_reward_is_granted_over_the_client_preview() {
+        let mut harness = harness();
+        let player = harness.player;
+        let before = mora(&harness);
+
+        let rewards = settle(
+            &mut harness.world,
+            player,
+            SERVER_REWARD,
+            DungeonOutcome::Success,
+            RunMode::Single,
+        );
+        harness.settle();
+
+        let ore = ItemCount {
+            item: FINE_ORE,
+            count: 3,
+        };
+        assert!(rewards.first_pass.contains(&ore));
+        assert_eq!(mora(&harness) - before, 10_000);
     }
 
     #[test]

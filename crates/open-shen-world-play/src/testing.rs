@@ -15,10 +15,10 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
-    ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues, DropTables, DungeonRow,
-    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
+    DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
+    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
@@ -80,6 +80,8 @@ pub(crate) const BULLET: GalleryId = GalleryId(6005);
 pub(crate) const COIN_COLLECT: GalleryId = GalleryId(33001);
 /// Scene 3, 120 s, a coin collect gallery no level names.
 pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
+/// Scene 3, 180 s, a bounce conjuring row.
+pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// The chess map `DUNGEON` plays in the test pack, a teach map.
@@ -113,6 +115,12 @@ pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
 pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
 /// `TIMED`'s only `selectableTeamAbilityGroupList` entry.
 pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
+/// Coin collect skill 1, 7.2's: both groups on every avatar.
+pub(crate) const COIN_SKILL: u32 = 1;
+pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
+    "ActivityAbility_CoinCollect_Range_Eff",
+    "ActivityAbility_CoinCollect_RocketJump",
+];
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -347,6 +355,12 @@ fn galleries() -> Vec<GalleryRow> {
             120,
             ["", "", "", ""],
         ),
+        timed(
+            BOUNCE_CONJURING,
+            "GALLERY_TYPE_BOUNCE_CONJURING",
+            180,
+            ["", "", "", ""],
+        ),
     ]
 }
 
@@ -355,8 +369,18 @@ fn coin_collect_levels() -> ResourceTable<CoinCollectLevelRow> {
         id: 1,
         gallery_id: COIN_COLLECT.0,
         total_balloons_num: 40,
+        skill_no_list: vec![COIN_SKILL, 2],
     };
     ResourceTable::from_rows("coin collect levels", vec![level]).unwrap()
+}
+
+fn coin_collect_skills() -> ResourceTable<CoinCollectSkillRow> {
+    let skill = CoinCollectSkillRow {
+        id: COIN_SKILL,
+        ability_name: COIN_SKILL_GROUPS.map(str::to_owned).to_vec(),
+        ..CoinCollectSkillRow::default()
+    };
+    ResourceTable::from_rows("coin collect skills", vec![skill]).unwrap()
 }
 
 /// Trial 6003 lends avatar 10000003, 6044 lends 10000044 and 6035 lends 10000035.
@@ -468,7 +492,15 @@ fn hide_and_seek() -> HideAndSeekTables {
 
 /// Every test group, each with one target ability the test pack has no config for.
 fn ability_groups() -> AbilityGroupTable {
-    let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
+    let names = [
+        START_GROUP,
+        TEAM_START_GROUP,
+        PICKS[0],
+        PICKS[1],
+        TEAM_PICK,
+        COIN_SKILL_GROUPS[0],
+        COIN_SKILL_GROUPS[1],
+    ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
             target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
@@ -524,6 +556,7 @@ fn pack() -> ResourcePack {
         hide_and_seek: hide_and_seek(),
         coin_collect_levels: coin_collect_levels(),
         chess: chess(),
+        coin_collect_skills: coin_collect_skills(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());

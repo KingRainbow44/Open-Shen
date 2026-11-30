@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_quest::api;
+use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::game::{GCGTavernNpcInfo, GCGTavernNpcInfoNotify};
 use open_shen_resources::{ConstValues, GcgPointMotionType, GcgSceneDistributionRow, GcgTables};
@@ -306,6 +307,32 @@ pub(crate) fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     );
 }
 
+/// Both official `onQuestStateChangeEvent`s, the scene's and the week's, on any state change.
+pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(tavern) = world.get::<GcgTavern>(player) else {
+        return;
+    };
+    let tables = data.gcg();
+    let quest = event.quest_id;
+
+    let regulars = tavern.scene.regulars.keys();
+    let mut regular_rows = regulars.filter_map(|id| tables.scene_const_npcs.get(*id));
+    let regular = regular_rows.any(|row| row.cond_quest_list.contains(&quest));
+    let mut guest_rows = tavern.week.guests.iter();
+    let guest = guest_rows.any(|guest| {
+        let row = tables.week_levels.get(guest.id);
+        row.is_some_and(|row| row.cond_quest_list.contains(&quest))
+    });
+
+    if regular || guest {
+        broadcast(world, player, event.uid);
+    }
+}
+
 /// Official `checkCanRefreshScene` minus the game-time gate (079#gcg-tavern-refresh-interval).
 fn can_refresh(world: &World, owner: Entity, in_duel_dungeon: bool) -> bool {
     let now = world.resource::<WallClock>().now();
@@ -400,6 +427,8 @@ fn npc_info(id: u32, level_id: u32, scene_point_id: u32) -> GCGTavernNpcInfo {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_resources::{
         GcgPointMotionType, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow,
         GcgWeekLevelRow, Table,
@@ -771,6 +800,66 @@ mod tests {
         let mut harness = Harness::new();
         harness.open(SCENE_BUILDER_OPEN_STATE);
         harness
+    }
+
+    const COND: QuestId = QuestId(7_066_501);
+
+    fn quests_change(harness: &mut Harness, tables: GcgTables, tavern: GcgTavern) -> usize {
+        let mut pack = testing::test_pack();
+        pack.set_gcg(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+        harness.world.entity_mut(harness.player).insert(tavern);
+
+        for quest_id in [QuestId(1), COND] {
+            let state = QuestState::Unfinished;
+            emit(
+                &mut harness.world,
+                QuestStateChanged {
+                    uid: UID,
+                    quest_id,
+                    state,
+                },
+            );
+            harness.settle();
+        }
+
+        harness.captured().npcs.len()
+    }
+
+    #[test]
+    fn a_seated_regulars_cond_quest_changing_tells_the_tavern() {
+        let mut harness = tavern_harness();
+        let busy = GcgSceneConstNpcRow {
+            id: 2,
+            cond_quest_list: vec![COND],
+            ..GcgSceneConstNpcRow::default()
+        };
+        let tables = GcgTables {
+            scene_const_npcs: Table::from_rows("regulars", vec![busy]).unwrap(),
+            ..testing::gcg_tables()
+        };
+        let mut tavern = GcgTavern::default();
+        tavern.scene.regulars.insert(2, 101);
+
+        assert_eq!(quests_change(&mut harness, tables, tavern), 1);
+    }
+
+    #[test]
+    fn a_week_guests_cond_quest_changing_tells_the_tavern() {
+        let mut harness = tavern_harness();
+        let busy = GcgWeekLevelRow {
+            id: 9,
+            cond_quest_list: vec![COND],
+            ..GcgWeekLevelRow::default()
+        };
+        let tables = GcgTables {
+            week_levels: Table::from_rows("week", vec![busy]).unwrap(),
+            ..testing::gcg_tables()
+        };
+        let mut tavern = GcgTavern::default();
+        tavern.week.guests.push(WeekGuest::new(9));
+
+        assert_eq!(quests_change(&mut harness, tables, tavern), 1);
     }
 
     #[test]

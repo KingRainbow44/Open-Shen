@@ -359,7 +359,8 @@ Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUE
 `PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
 `DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
 (7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2),
-`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"). Every other type is
+`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"), `FINISH_REGION_SEARCH` and
+`FINISH_REGION_SEARCH_LOGIC` (1 each, under "Region search plays"). Every other type is
 activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
 false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
 
@@ -444,6 +445,13 @@ Chinese enum name, `否` in every 7.2 row, whose mapping official reads through 
 and business-info group types, the transfer point interaction pair,
 `ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
 own, see the kinds above).
+
+`OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) run on every activity, as
+official `BaseActivity::execAction`: `region_search.rs` asks `OpenRegionSearch { uid, play_id,
+activity_id, schedule_id, replaces }` (the record's schedule, official's `RegionSearchSource`; the
+activity names the reward limit type; `replaces` under "Region search plays") or
+`CloseRegionSearch { uid, play_id }`, which the game seam runs as 069's `change` on the asking
+player (FEA-173).
 
 #### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
 
@@ -806,7 +814,9 @@ Rules (official 3.4, agent reading):
   online player within a minute.
 - `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
   `OP_ACTIVITY_NOT_OPEN`.
-- Not built: bonus activities, `GetOpActivityInfoReq` (no 7.2 command id), login reward mails,
+- `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
+  without a refresh first, as official `getCurOpActivityInfo`.
+- Not built: bonus activities, login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
@@ -1233,6 +1243,98 @@ message EffigyDetailBin {
   leaf test; 047's `a_settle_hook_fills_each_viewers_own_finish_notify` and
   `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; 017's score column test, with a
   negative pick. The settles against a client are in-game checks (FEA-367, FEA-368).
+
+### Slab loop picks, first pass rewards, buffs and tokens (`slab_loop.rs`, agent, FEA-248)
+
+Read against official 3.4 `ChannellerSlabActivity` (`enterLoopDungeon`'s saves,
+`selectLoopDungeonCondition`, `fillLoopDungeonChallengeInfoNotify`,
+`takeLoopDungeonFirstPassReward`, `addBuff`, `addToken`, `checkAddToken`, `fillActivityCoinInfo`,
+`toClient`'s buff and loop parts) and `PlayerItemComp` (`ITEM_USE_ADD_CHANNELLER_SLAB_BUFF`,
+virtual item 122). None of the requests has a 7.2 command id, so the handlers sit on the base
+schema's `ChannellerSlab*` family, as the entry does (the maintainer-supplied 7.2 version dump
+names its first pass pair with that spelling; 009); `actdungeon slab` reaches the entry saves.
+
+```proto
+// ChannellerSlabDetailBin gains (official ChannellerSlabScheduleBin's buff, token and loop parts)
+  repeated uint32 buff_ids = 3;          // ascending
+  uint32 tokens = 4;
+  repeated uint32 first_pass_taken = 5;  // loop dungeon indexes, ascending
+  repeated SlabLoopPicksBin last_picks = 6;
+  uint32 last_difficulty = 7;
+message SlabLoopPicksBin { uint32 dungeon_index = 1; repeated uint32 condition_ids = 2; }
+```
+
+```rust
+// dungeon_context.rs, called by the seam's `enter_activity_dungeon` once the scene holds it
+pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon);
+// slab_loop.rs
+/// Official `enterLoopDungeon` after the entry: the difficulty and the dungeon's picks kept.
+pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun);
+pub(crate) fn on_select_condition(world: &mut World, ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonSelectConditionReq)
+    -> ChannellerSlabLoopDungeonSelectConditionRsp;
+pub(crate) fn on_take_first_pass_reward(world: &mut World, ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonTakeFirstPassRewardReq)
+    -> ChannellerSlabLoopDungeonTakeFirstPassRewardRsp;
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);  // buffs and tokens
+pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32>;
+```
+
+- Entry: once the seam's `enter_activity_dungeon` put a `SlabLoop` context on the scene, the
+  slab's `last_difficulty` becomes the run's and the dungeon's `last_picks` its conditions, then
+  the info goes out, as official. A slab not opening keeps nothing.
+- Condition pick, official order: no opening `CHANNELER_SLAB` answers `ACTIVITY_CLOSE` (the
+  handler's wrapper); out of the player's own world `FAIL`; `start_slab_loop`'s condition checks
+  (the loop dungeon row, every pick offered once, no shared `exclusiveId`, a `loop_score` above
+  0 as official `checkLoopDungeonCondition`, the difficulty row) `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
+  the index, difficulty, picks, `loop_score` of them and the co-op scheme's buff ids (always
+  empty here: no wear request, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
+- First pass reward, official order: `ACTIVITY_CLOSE` without an opening slab; `FAIL` without a
+  loop dungeon row; 9132 (`..._FIRST_PASS_REWARD_HAS_TAKEN`) when taken; `FAIL` while the
+  dungeon's best score is 0; the grant check's retcode; then the row's `firstPassRewardId` (017's
+  `SlabLoopDungeonRow` gains it) is granted with `CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD`
+  under limit `ACTIVITY_CHANNELLER_SLAB`, the index joins `first_pass_taken` and the info goes
+  out. `open-shen-types` gains retcodes 9132 and 9137.
+- Buffs: a gained material whose use op is `ITEM_USE_ADD_CHANNELLER_SLAB_BUFF` (59 7.2 rows,
+  all `useOnGain`; 017's `ItemUseOp` gains it and player-core's on-gain ops list it) adds param
+  0 to `buff_ids` while a slab is open; a buff already held only logs, as official; no open slab
+  uses the material up for nothing, as official `internalUseItem`. As official
+  `checkItemUseConfig`, a material whose buff has no `ChannellerSlabBuffExcelConfigData` row
+  (017's `SlabTables::buffs`, 22 7.2 rows, ids 38 to 59) is not used: player-core classifies it
+  a plain material and the bag keeps it. The info goes out on a new buff.
+- Tokens: virtual item 122 (player-core's `AppliedVirtual::SlabToken`, never stored) adds to
+  `tokens` while a slab is open; the kind's `coins` hook shows them at 122, and the info goes
+  out. As official `checkAddVirtualItem`, player-core's `check_grant` refuses the whole grant up
+  front through `SlabTokenCheck`, which `check_tokens` fills: `ACTIVITY_CLOSE` with no opening
+  slab, 9137 (`CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT`) past `u32::MAX`. A grant nobody checked
+  (`give`) still drops what the check would refuse, with a log. Official's `onClear` takes them back; the
+  record's detail goes with the record here.
+- The detail: `buff_info.buff_id_list` the held buffs; each loop dungeon's
+  `last_condition_id_list` and `is_first_pass_reward_taken`; the loop stage's
+  `last_difficulty_id`.
+- Not built: wearing and taking off buffs, the energy (`getSelfBuffEnergy`, assist energy) and
+  the schemes' ability groups at a loop challenge's begin: base has no command for
+  `ChannellerSlabWearBuffReq` or its takeoff, the 7.2 scheme info maps only its slot map, and the
+  buffs' ability name is a server-only column (`079#slab-buff-ability-names`; the 3.4 table holds
+  it). The assist save: official checks each pick against the friend's brief and its
+  showcase levels, which only multi holds; not built. The score rewards (no base command). Token
+  spending (no 7.2 path spends item 122).
+- Tests (`slab_loop.rs`): `an_entry_keeps_the_difficulty_and_the_dungeons_picks`,
+  `a_condition_pick_tells_the_world_its_score_and_saves_nothing`,
+  `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`,
+  `the_first_pass_reward_pays_once_after_a_scored_run`,
+  `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`,
+  `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`,
+  `a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit`,
+  `a_buff_material_without_a_slab_is_used_up_for_nothing`,
+  `a_buff_material_without_its_buff_row_stays_in_the_bag`,
+  `a_condition_pick_out_of_the_own_big_world_is_refused`,
+  `a_condition_pick_scoring_nothing_is_refused`,
+  `the_detail_shows_the_buffs_picks_and_first_pass`; player-core
+  `a_slab_buff_material_without_its_buff_row_goes_to_the_bag`,
+  `check_grant_refuses_the_whole_batch_on_the_slab_token_check`; 017's loop dungeon row reads
+  `firstPassRewardId` and the use op, and the real pack test counts the buff rows. In-game checks
+  under FEA-248.
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -1738,7 +1840,7 @@ every `ScriptLib` function, building what each needs; the orchestrator's banked 
 priority override this plan's no-per-activity-logic scope for calendar batches). The first entry
 of `KINDS`: `NEW_ACTIVITY_EXPEDITION` (1301, activities 5017 and 5044 in 7.2), official
 `ExpeditionActivity`'s daily challenge half. Its expedition paths (official `startExpedition`,
-`recallExpedition`, `takeExpeditionReward`, assists) are not built and stay stubbed.
+`recallExpedition`, `takeExpeditionReward`) are under "Expedition paths"; assists are not built.
 
 `ActivityKind` gains two hooks, both no-ops in `base`:
 
@@ -1801,7 +1903,7 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   too, so its groups do not stay registered.
 - `detail`: `ExpeditionActivityDetailInfo` with each challenge by id (`open_time` is the begin
   plus `unlockTime` hours, official `getExpeditionChallengeOpenTime`), `cur_challenge_id`,
-  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. The close time
+  `is_content_closed` and `content_close_time`, plus "Expedition paths"' list and count. The close time
   is official `calExpeditionContentCloseTime`, the reset that starts day `duration + 1` of the
   record's begin (`last_boundary` of the begin, then `duration` resets on), with `duration` the
   7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7) from 017's const values
@@ -1816,7 +1918,7 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   finished, as official `checkGrantRewards`. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
   keeps the challenge finished), `grant`, then the record's `ActivityInfoNotify`. Not built:
   official's `ExpeditionChallengeFinishedNotify { id }` after it (the base schema gives it no
-  command), `unlockTopExpeditionPath` (no paths), the stat log.
+  command), the stat log. `unlockTopExpeditionPath` is under "Expedition paths".
 - Tests (`expedition.rs`):
   `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
   `no_expedition_opens_without_its_schedule`,
@@ -1830,6 +1932,128 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   `the_content_closes_on_the_reset_after_its_last_day`,
   `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
   on `expedition.rs` (unticked).
+
+### Expedition paths (`expedition_path.rs`, agent, FEA-259)
+
+Read against official 3.4 `ExpeditionActivity` (`tryRefresh`, `removeExpiredExpeditionPath`,
+`tryGenerateCandidatePathPool`, `tryFetchCandidatePath`, `checkAndDealWithFinishedPath`,
+`startExpedition`, `recallExpedition`, `takeExpeditionReward`, `unlockTopExpeditionPath`,
+`calcRewardLevel`) and `ActivityExpeditionExcelConfigMgr`. The 7.2 client has none of the four
+requests. Base gives `ExpeditionStartReq` a command (488), so it leaves `stubs.rs` for a handler;
+the recall, reward and assist list requests have none, so they are plain functions, and 034's
+`expedition start|recall|reward` console command reaches all three.
+
+017 reads four more 7.2 tables into `ActivityTables`: `ExpeditionPathRow` (`id`, `difficultyId`,
+`superElement` as element codes, `levelRewardList`), `ExpeditionDifficultyRow` (`id`,
+`needHours`, `minPlayer`, `maxPlayer`, `coef`, and the scrambled `GGFGHDCGOND` as the refresh
+count: 7.2 scrambles both refresh counts and every 3.4 and 7.2 row holds them equal),
+`ExpeditionBonusRow` (`avatarLevel`, `probability`) and `ExpeditionMarkRow`
+(`ExpeditionActivityMarkerExcelConfigData`, ids only). The consts are the 7.2 client's:
+`..._DAILY_COUNT_LIMIT` (4), `..._SUPER_ELEM_COEF` (2) and `..._2_PARAMS` slot 1 (`60,80`, official
+`getActivityExpeditionRewardLevelVec`).
+
+```proto
+// ExpeditionDetailBin gains (official ExpeditionScheduleBin's path half)
+  uint64 last_refresh_ms = 5;
+  repeated uint32 candidates = 6;      // official candidate_path_id_list, in draw order
+  repeated ExpeditionPathBin paths = 7;  // ascending path id
+  uint32 expedition_count = 8;
+  repeated uint32 history = 9;         // ascending; official history_path_id_list
+  uint32 finish_count = 10;            // official expedition_finish_count
+message ExpeditionPathBin {
+  uint32 path_id = 1; uint32 mark_id = 2; uint64 refresh_ms = 3;
+  int32 state = 4;  // the client's ExpeditionState
+  uint64 start_ms = 5; repeated uint32 avatar_ids = 6; float bonus_probability = 7;
+  uint32 challenge_id = 8;
+}
+```
+
+```rust
+// expedition_path.rs
+/// Official `tryRefresh`'s path half, run by the kind's start, login and daily refresh.
+pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId);
+/// Official `startExpeditionTimer`: a 3 second wall timer running `finish_due`.
+pub(crate) fn start_timer(world: &mut World, player: Entity);
+/// Official `checkAndDealWithFinishedPath`.
+pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId);
+/// Official `unlockTopExpeditionPath`, run by an in-time challenge finish.
+pub(crate) fn unlock_locked(detail: &mut ExpeditionDetailBin);
+pub(crate) fn path_infos(detail: &ExpeditionDetailBin) -> Vec<ExpeditionPathInfo>;
+pub struct PathStart { pub path_id: u32, pub avatar_ids: Vec<AvatarId>, pub assist_uid: u32,
+    pub assist_avatar_id: u32 }
+pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(), Retcode>;
+pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Retcode>;
+/// The reward level paid.
+pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u32, Retcode>;
+pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionStartReq)
+    -> ExpeditionStartRsp;
+```
+
+- Refresh, official order: once `last_refresh_ms` is unset or on another reset day than now, it
+  becomes now, `expedition_count` 0, every path refreshed on another day and still `NONE` or
+  `LOCKED` goes, the candidates are drawn again and fetched. Started and finished paths stay.
+- Candidate draw, skipped once the content closed: for each difficulty row, its refresh count of
+  distinct random paths of that difficulty (difficulty 1 only from paths never drawn before, its
+  history; none left only logs), all drawn paths join the history, then the candidates shuffle.
+- Fetch: the marks no path holds, shuffled; each candidate not already a path takes the last free
+  mark and leaves the candidates, as a `NONE` path refreshed now; a difficulty 1 path is `LOCKED`
+  unless the current challenge is finished, and carries the current challenge id. It stops when
+  the candidates or the marks run out.
+- Timer and finish: login (and the kind's start) starts one 3 second wall timer per player, a
+  runtime marker holding its id keeping it single; the kind's settle cancels it, as official
+  `onSettle`. Each tick, and the login, finish every `STARTED` path whose start plus its
+  difficulty's `needHours` has passed (no row or 0 hours: never); each finished path adds one to
+  `finish_count`, as official `checkAndDealWithFinishedPath`. If any finished,
+  `ACTIVITY_EXPEDITION_FINISH` watchers (061's leaf, no params) are set to the count, then the
+  info goes out once. The leaf's refresh reads the opening expedition's count, as official
+  `refreshProgressImpl`.
+- Start, official order, every refusal `FAIL` (the handler's `ACTIVITY_CLOSE` without an opening
+  expedition first): the content closed; the assist uid the player's own; no such path or not
+  `NONE`; `expedition_count` at the daily limit; an avatar listed twice; no path or difficulty
+  row; fewer avatars than `minPlayer` or more than `maxPlayer`; an avatar not owned, away on an
+  avatar expedition (player-core's `AvatarExpedition`) or on another path; then an assist (uid
+  and avatar both set) refuses: official checks the friend's brief, which only multi holds (not
+  built). Then the path is `STARTED` now with the avatars, and its bonus probability is the
+  difficulty's `coef` times the sum, per avatar, of the bonus row's probability at its level (the
+  last row whose `avatarLevel` it reaches) times the super element coef when the avatar's
+  element (its avatar row's depot's energy skill's `costElemType`, official
+  `getAvatarInitElemType`) is one of the path's, else 1. `expedition_count` rises, the info goes
+  out.
+- Recall: `FAIL` when the content closed, no such path, not `STARTED`, or no path row. A start
+  on today's reset day gives its count back. The path is `NONE` again, cleared; the info goes
+  out.
+- Reward: `FAIL` without the path, unless `FINISHED`, or without a path row. The level is the
+  number of `60,80` thresholds the bonus probability times 100 (clamped to 0..=100, truncated)
+  reaches; within `levelRewardList` that reward is checked (a refusal keeps the path) and granted
+  with `EXPEDITION_REWARD` under `ACTIVITY_EXPEDITION_REWARD`. The path then goes, even with a
+  level past the list (official pays nothing then), the candidates fetch again and the info goes
+  out. No content close check, as official.
+- An in-time challenge finish turns every `LOCKED` path `NONE` before its reward.
+- Avatar expeditions: as official `onAvatarExpeditionStartReq`, player-core's `check_start`
+  refuses (`FAIL`) an avatar any path of the opening expedition lists, right after the main
+  avatar check. player-core cannot name this crate, so the kind installs
+  `ExpeditionPathAvatars(holds_avatar)`, a world resource holding a plain function.
+- The detail's `path_info_list` (path, mark, state, start in seconds, avatars, bonus probability,
+  challenge) and `expedition_count`.
+- Not built: assists (the friend brief check, the assist's offline record and
+  `GetExpeditionAssistInfoListReq`, whose record list would never fill), the stat logs, the GM
+  helpers.
+- Tests (`expedition_path.rs`): `opening_draws_the_days_paths_onto_free_marks`,
+  `a_difficulty_one_path_waits_for_the_days_challenge`,
+  `a_new_day_keeps_started_paths_and_draws_again`,
+  `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`,
+  `the_bonus_probability_weighs_level_and_element`,
+  `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`,
+  `the_reward_pays_the_level_and_fetches_a_new_path`,
+  `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`,
+  `the_reward_level_follows_the_thresholds`,
+  `the_detail_lists_the_paths_and_the_count`,
+  `each_finished_path_counts_and_moves_the_finish_watcher`,
+  `a_settled_expedition_stops_its_timer_and_finishes_no_path`,
+  `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`; player-core
+  `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; 017 reads the four rows. In-game
+  checks under FEA-259.
+
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
 For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
@@ -4135,9 +4359,12 @@ are 053 stubs; their requests get the stub answer above. Mist trial fight statis
 All `on_request`, so notifies precede the response (020).
 
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
-  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the 7.2 client's
-  `GetActivityScheduleRsp` (3417) handler does nothing, and no 7.2 sender of the request was
-  found (009, 11-28 entry).
+  schedule_id, begin_time, end_time, is_open }` (times in seconds), the login notify's list.
+  Built on base command 1926 only: the 7.2 client's `GetActivityScheduleRsp` (3417) handler does
+  nothing, and no 7.2 sender of the request was found (009, 11-28 entry). Official drops from
+  both the notify and the reply an entry beginning past `getActivityDisplayDays` from now; that
+  const is not recovered (the 7.2 `CONST_VALUE_ACTIVITY` holds 7 and 1000, unconfirmed), so
+  neither list drops it here.
 - `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id whose record is opening
   (official `isOpening`, as `onGetActivityInfoReq` checks), built by `info::activity_info`: ids,
   `activity_type` code (from the client code table under Data), times, `first_day_start_time`
@@ -4167,6 +4394,97 @@ All `on_request`, so notifies precede the response (020).
   record; the reward itself is kind logic.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
+
+### Bounce conjuring chapters (`bounce_conjuring.rs`, build-first sprint)
+
+Official `BounceConjuringActivity` without its coins, exhibition cards and match punish (FEA-281).
+Its chapters come from 017's `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`,
+`watcherIdList`) and its content stay from `BounceConjuringPreviewExcelConfigData`
+(`activityStayTime`); the 7.2 activity row lists only its quest watcher, so the chapter watchers
+are the kind's own (official `isContainsWatcher` and `fillWatcherProtoList`).
+
+```rust
+// feature-activity bounce_conjuring.rs
+pub struct ChapterSettle { gallery_id: u32, total_score: u32,
+    players: BTreeMap<u32, BounceConjuringGallerySettleInfo> }
+pub fn gallery_settled(world, player, &ChapterSettle)  // official onGallerySettleEvent
+pub fn report_score(world, player, gallery_id, total_score)  // BOUNCE_CONJURING_SCORE leaf
+message BounceConjuringDetailBin { map<uint32, uint32> best_scores = 1; }  // chapter -> best
+// kind.rs: ActivityKind::listed_watchers, official fillWatcherProtoList's override
+```
+
+- `ActivityIndex` maps every chapter watcher to each `BOUNCE_CONJURING` activity row.
+- Start, login and daily refresh add the watchers of each chapter whose `openDay` is reached,
+  skipping finished or taken ones; settle removes them all. Official adds them through the
+  server-only `OPEN_BOUNCE_CONJURING_STAGE` exec on the same days (the pack's
+  `Server/NewActivityExec.json` lists 1, 3 and 5 for chapters 1 to 3); the chapter `openDay`
+  stands in, as `channeller_slab.rs` does. The daily refresh resends the info.
+- The info lists an open chapter's watchers before the row's: opening, content not closed, the
+  chapter's day reached. The content closes the day after `activityStayTime` (official's
+  `CLOSE_BOUNCE_CONJURING_CONTENT` exec, day 11 on 5032) or at settle.
+- Detail (official `toClient`): every chapter row with its open time (official
+  `getBeginTimeByOpenDay` of its `openDay`) and best total, `content_close_time` the begin of day
+  `activityStayTime + 1`, `is_content_closed`.
+- `gallery_settled`: the opening bounce conjuring's chapter of the gallery, else nothing;
+  `BounceConjuringSettleNotify` (chapter, total, every gallery player's settle info, whether it
+  beat the best) to the player; a higher total becomes the best and resends the info. 7.2 has no
+  command for the notify, so it is dropped there.
+- `BOUNCE_CONJURING_SCORE` is a leaf: `report_score` steps a watcher whose p0 is the gallery and
+  whose p1 the total reaches; its refresh (official `RefreshableServerWatcher`) counts an unmoved
+  watcher from the opening activity's best of its gallery.
+- The game seam (`seam/bounce_conjuring.rs`) takes 051's bounce conjuring `GallerySettled` for
+  each gallery player still in the gallery's scene (official `onStop`'s `foreachPlayer`), reports
+  the watcher, then calls `gallery_settled`. The settle info's player card and exhibition cards
+  are not filled.
+- Tests: the chapter watcher listing by day, the score watcher's gallery and least total, the
+  best and the notify's new record flag, the refresh of a watcher added after the best, the
+  detail's times and the close, no best without an opening activity.
+
+### Region search plays and the water spirit kind (`region_search.rs`, `water_spirit.rs`)
+
+Review fixes to FEA-173, against official 3.4. Official `BaseActivity::checkCondIsMeet` reads the
+player's region search component for two base cond types, and `PlayerActivityComp` refreshes the
+activities on each `RegionSearchFinishSearchEvent`. Official `WaterSpiritActivity` (Endora's
+5020 in the 7.2 pack is `NEW_ACTIVITY_WATER_SPIRIT_CHALLENGE`) keeps the play it opened in its
+schedule bin, deletes it when a later open adds another, and deletes it in `onClear`.
+
+```rust
+// region_search.rs
+pub struct OpenRegionSearch { pub uid: Uid, pub play_id: u32, pub activity_id: u32,
+    pub schedule_id: u32, pub replaces: Option<u32> }
+#[derive(Resource, Clone, Copy, Default)]
+pub struct RegionSearchFinishReads {
+    pub play: fn(&World, Entity, u32) -> bool,          // official isPlayFinish
+    pub search: fn(&World, Entity, u32, u32) -> bool,   // official isRegionSearchFinish
+}
+// cond.rs: CondCtx gains play_finished: &dyn Fn(u32) -> bool and
+//          search_finished: &dyn Fn(u32, u32) -> bool, both over the reads
+// lifecycle.rs
+pub fn on_region_search_finished(world: &mut World, uid: Uid);  // the cond refresh
+// water_spirit.rs
+message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
+```
+
+- `FINISH_REGION_SEARCH` (`param[0]` the play) holds when 069's `play_finished` does, false with
+  no param; `FINISH_REGION_SEARCH_LOGIC` (`param[0]` the play, `param[1]` the search) when
+  `search_finished` does, false with fewer than two params. 7.2 uses each once, on Endora:
+  5020008 (play 1001) and 5020003 (play 1001, search 10010101).
+- `on_region_search_finished` runs on 069's `RegionSearchFinished` through the seam: the refresh
+  and cond update `on_group_bundle_finished` ends with, no kind hook.
+- The `WATER_SPIRIT_CHALLENGE` kind holds `region_search_play_id` in its detail. An
+  `OPEN_REGION_SEARCH` exec on it records the new play and names the one held before, when another,
+  as the open's `replaces`; 069 closes that one only once the new one opened, as official runs its
+  delete only after the base add succeeded. A `CLOSE_REGION_SEARCH` of the held play forgets it.
+  `on_settle` (settle and drop) closes the held play. Official closes it in `onClear`, at the next
+  schedule's start; settle stands in, as official's settle updates the conds once more with the
+  activity finished, so 5020001 expires and its expire exec closes play 1001 there.
+  Agent pick: the detail takes the new play when the open is asked, so a refused open of another
+  play still moves it (official keeps the old id); 7.2 has one play.
+- Not built: the water spirit's coins, scene play and phase, and its `checkCondIsMeet` override
+  (`FINISH_WATER_SPIRIT_PHASE`).
+- Tests: the two cond types over the reads; a finished search and play meeting their conds on
+  the finish; the replaced play named once, not for the same play; settle closing the held play
+  once; a closed play not closed again; another kind replacing and closing nothing.
 
 ## Persistence
 
@@ -4261,8 +4579,8 @@ dropped, and its `payload` stays empty.
 Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
 `ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
 `ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
-`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`. Never sent by the 7.2 client as
-far as found, so unanswered: `GetActivityScheduleReq`, `GetOpActivityInfoReq`. Stubbed
+`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`, and on base commands no 7.2
+client is known to send, `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Stubbed
 (`stubs.rs`, `ACTIVITY_CLOSE`): every other `*Req` of `cmd_activity.proto` with no designed
 handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`,
 `FlightActivityRestartReq`.
@@ -4603,9 +4921,9 @@ most need an operator calendar entry, set through admin:
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
   - [x] `ActivityTakeAllScoreRewardReq` on 7388 (Progress, 11-28 take-all entry).
-  - [ ] `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Blocked (client recovery): the
-    7.2 client's 3417 handler is empty and its op activity module sends no request, so no 7.2
-    sender of either is known; only the replies 3417 and 8609 have ids.
+  - [x] `GetActivityScheduleReq` and `GetOpActivityInfoReq`, on base commands 1926 and 1927
+    (11-30 entry). Their 7.2 senders stay client recovery: the 7.2 client's 3417 handler is
+    empty and its op activity module sends no request; only the replies 3417 and 8609 have ids.
   - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
     schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
@@ -4749,6 +5067,10 @@ most need an operator calendar entry, set through admin:
   - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
     `finishChallengeId` from official 3.4 rows.
   - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
+- [x] `bounce_conjuring.rs`, as designed under "Bounce conjuring chapters" (FEA-281); coins and
+  exhibition cards are not built.
+- [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
+  plays and the water spirit kind" (FEA-173).
 
 ## Open questions
 
@@ -6003,6 +6325,69 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] (05:42:56) WLD-381 on `feat/activity-requests-misc`: `coin_collect.rs` with
+  `chosen_skill`, official `getChooseSkillNoByLevelId` behind `findOpenningActivity`: the level's
+  first `skillNoList` entry (official `onPreStart`'s seed; 0 for a level without one), since the
+  7.2 client has no `CoinCollectChooseSkillReq` to change it. 051's coin collect gallery reads it
+  for its skill groups. Tests seen failing on a stub first.
+- [11-30-2026] (06:00:00) FEA-281 on `feat/activity-requests-misc`: closed as built. The bounce
+  conjuring finish count and the other gallery play leaves are written and tested (061, QST-174);
+  what is missing is client data, a 7.2 activity row listing watchers 1503201 to 1503204, which no
+  calendar entry can add, so the in-game check carries that prerequisite. No code changed.
+- [11-30-2026] (06:27:28) FEA-281 reopened as partial: watchers 1503203 and 1503204 are
+  `BOUNCE_CONJURING_SCORE` (official `BounceConjuringScoreWatcher`, on
+  `GalleryBounceConjuringSettleEvent`'s total score, refreshed from the activity's best score per
+  gallery), not the finish count. It needs a bounce conjuring gallery kind in 051 to settle a
+  score and the activity's best record, too large for this fix, so the kind stays unbuilt (061)
+  and the catalogue's in-game check names only 1503201 and 1503202. No code changed.
+- [11-30-2026] (06:21:14) The slab's loop picks, first pass rewards, buffs and tokens on
+  `feat/activity-kinds-c` (FEA-248), as designed under "Slab loop picks, first pass rewards, buffs
+  and tokens": an entry keeps its difficulty and the dungeon's picks, the condition pick and first
+  pass reward requests on the base schema, buffs from their `useOnGain` materials (017's
+  `ItemUseOp::AddChannellerSlabBuff`, player-core's on-gain ops) and tokens from item 122
+  (player-core's `AppliedVirtual::SlabToken`) shown as the coin, the detail's buff list, last
+  picks, first pass flags and last difficulty. Tests seen failing on `todo!()` stubs, then
+  passing. Not built: wearing buffs, energy and scheme ability groups, the assist save, the score
+  rewards. In-game checks under FEA-248, not run.
+- [11-30-2026] (06:52:43) The expedition's paths on `feat/activity-kinds-c` (FEA-259), as designed
+  under "Expedition paths": 017's path, difficulty, bonus and mark rows, the daily draw and fetch,
+  the 3 second finish timer, `start` (`ExpeditionStartReq` on the base schema), `recall`,
+  `take_reward`, the in-time challenge finish unlocking the locked paths, the detail's paths and
+  count, and 034's `expedition start|recall|reward`. Tests seen failing on `todo!()` stubs, then
+  passing; the fetch's held candidate fix seen failing first too. Not built: assists and their
+  list. In-game checks under FEA-259, not run.
+- [11-30-2026] (08:02:06) Review fixes for the activity kinds C batch on `feat/activity-kinds-c`
+  (FEA-248, FEA-259): the expedition counts its finished paths into `finish_count` (save field
+  10) and sets `ACTIVITY_EXPEDITION_FINISH` (061's leaf) to it, its settle cancels the path
+  timer, and player-core refuses an avatar expedition for an avatar on a path. The slab loop pick
+  refuses a score of 0, a token grant is refused up front (860, 9137), and a buff material whose
+  buff has no row stays in the bag (017 reads the buff rows). Tests seen failing on `todo!()`
+  stubs, then passing. In-game checks under FEA-248 and FEA-259, not run.
+- [11-30-2026] (06:56:23) The bounce conjuring kind on `feat/activity-requests-rest` (FEA-281),
+  as designed under "Bounce conjuring chapters": chapter watchers added by their `openDay` and
+  listed while open, each chapter's best total, `BounceConjuringSettleNotify`, the
+  `BOUNCE_CONJURING_SCORE` leaf with its refresh, and the detail with the content close.
+  Watchers 1503203 and 1503204 now count on 5032. Tests seen failing on `todo!()` stubs, then
+  passing. Coins, exhibition cards and the match punish are not built. In-game check under
+  FEA-281, not run.
+- [11-30-2026] (07:02:46) `GetActivityScheduleReq` and `GetOpActivityInfoReq` answered on
+  `feat/activity-requests-rest` (FEA-228), on base commands 1926 and 1927 (the protocol
+  repository's base gained both): the login notify's schedule list and the op data notify's
+  list. No 7.2 cmd id is known for either request, so a 7.2 client never reaches them; the
+  display days filter official applies is not built (const not recovered). Tests
+  `the_schedule_request_answers_the_notifys_list` and
+  `the_op_activity_request_answers_the_data_notifys_list`, seen failing on `todo!()` stubs.
+- [11-30-2026] (07:38:19) Region search execs on `feat/activity-requests-rest` (FEA-173): the cond exec parses
+  `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) and asks
+  `OpenRegionSearch` (the activity and its record's schedule, official's `RegionSearchSource`) or
+  `CloseRegionSearch` of 069's `region_search` through the game seam (`region_search.rs`). Tests
+  seen failing first.
+- [11-30-2026] (09:27:54) Region search review fixes on `feat/activity-requests-rest` (FEA-173),
+  designed under "Region search plays and the water spirit kind": `FINISH_REGION_SEARCH` and
+  `FINISH_REGION_SEARCH_LOGIC` over 069's plays, refreshed on 069's `RegionSearchFinished`; the
+  `WATER_SPIRIT_CHALLENGE` kind keeps its play, has a later open replace it and closes it at
+  settle; `OpenRegionSearch` carries the replaced play. Tests seen failing first. In-game checks
+  under FEA-173, not run.
 - [11-30-2026] The chess kind's settle and request on `feat/activity-kinds-b` (FEA-345, FEA-285's
   `EnterChessDungeonReq`), as "Chess" above, with 051's type 5 play (WLD-388), built on the
   assumed controller module (079 "Tower defense controller scripts"). Tests seen failing on

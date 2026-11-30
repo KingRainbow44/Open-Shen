@@ -2,6 +2,7 @@
 
 use open_shen_types::DungeonId;
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::error::PackError;
 use crate::excel::tower::{LocalTime, local_time};
@@ -14,6 +15,7 @@ const LEVEL_EXCEL: &str = "ExcelBinOutput/LeyLineLevelExcelConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/LeyLineDungeonExcelConfigData.json";
 const DIFFICULTY_EXCEL: &str = "ExcelBinOutput/LeyLineDifficultyExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/LeyLineReliquaryExcelConfigData.json";
+const CONST_EXCEL: &str = "ExcelBinOutput/LeyLineChallengeConstExcelConfigData.json";
 const FIGHT_OVERLAY: &str = "Server/LeyLineFight.json";
 const POPULAR_AVATAR_OVERLAY: &str = "Server/LeyLinePopularAvatar.json";
 const RELIQUARY_DROP_OVERLAY: &str = "Server/LeyLineReliquaryDrop.json";
@@ -32,6 +34,9 @@ pub struct LeyLineScheduleRow {
     /// `LeyLineDungeonExcelConfigData` ids.
     #[serde(rename = "DOOBEAIAEHK")]
     pub dungeon_list: Vec<u32>,
+    /// The artifact claim's "Disturbance Outbreak": 10 days from the begin in every 7.2 season.
+    #[serde(rename = "DIJKAKEPGPK")]
+    pub outbreak_days: u32,
 }
 
 impl Row for LeyLineScheduleRow {
@@ -50,6 +55,9 @@ pub struct LeyLineLevelRow {
     #[serde(rename = "AOGHKCFKBBC")]
     pub difficulty: u32,
     pub revise_level: u32,
+    /// The level's bosses, one battlefield and one team each.
+    #[serde(rename = "DIBOJPCFGLL")]
+    pub level_config_ids: Vec<u32>,
 }
 
 impl Row for LeyLineLevelRow {
@@ -86,6 +94,12 @@ pub struct LeyLineDifficultyRow {
     /// The unlock value the 7.2 client needs before it opens this difficulty; absent on 1 to 3.
     #[serde(rename = "BIHODGKAKBP")]
     pub unlock_threshold: u32,
+    /// Menacing (4) up: no character fights in two battlefields (wiki); set from 4 in the pack.
+    #[serde(rename = "CFAGJHMBDPP")]
+    pub exclusive_avatars: bool,
+    /// Hard (3) up: a clear opens the artifact claim (wiki); set from 3 in the pack.
+    #[serde(rename = "CKGLJGJAOPM")]
+    pub pays_reliquary: bool,
 }
 
 impl Row for LeyLineDifficultyRow {
@@ -112,6 +126,25 @@ impl Row for LeyLineReliquaryRow {
     }
 }
 
+/// `LeyLineChallengeConstExcelConfigData`, one row per activity.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct LeyLineConstRow {
+    #[serde(rename = "activityID")]
+    pub activity_id: u32,
+    /// The artifact claim's player level, 45: the wiki's Adventure Rank and the only 45 here.
+    #[serde(rename = "EEDEIHKHNPP")]
+    pub reliquary_player_level: u32,
+}
+
+impl Row for LeyLineConstRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct LeyLineTables {
     pub schedules: Table<LeyLineScheduleRow>,
@@ -119,6 +152,7 @@ pub struct LeyLineTables {
     pub dungeons: Table<LeyLineDungeonRow>,
     pub difficulties: Table<LeyLineDifficultyRow>,
     pub reliquaries: Table<LeyLineReliquaryRow>,
+    pub consts: Table<LeyLineConstRow>,
     /// Empty when the pack has no `Server/LeyLineFight.json`.
     pub fights: Table<LeyLineFightRow>,
     /// Empty when the pack has no `Server/LeyLinePopularAvatar.json`.
@@ -129,25 +163,45 @@ pub struct LeyLineTables {
 
 impl LeyLineTables {
     pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
-        Self {
+        let tables = Self {
             schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             dungeons: super::activity::table(pack, DUNGEON_EXCEL, errors),
             difficulties: super::activity::table(pack, DIFFICULTY_EXCEL, errors),
             reliquaries: super::activity::table(pack, RELIQUARY_EXCEL, errors),
+            consts: super::activity::table(pack, CONST_EXCEL, errors),
             fights: super::activity::table(pack, FIGHT_OVERLAY, errors),
             popular_avatars: super::activity::table(pack, POPULAR_AVATAR_OVERLAY, errors),
             reliquary_drops: super::activity::table(pack, RELIQUARY_DROP_OVERLAY, errors),
+        };
+        tables.warn_missing_columns();
+        tables
+    }
+
+    /// Serde reads a column the pack lost as empty, which quietly shuts what it feeds.
+    fn warn_missing_columns(&self) {
+        let bossless = self
+            .levels
+            .iter()
+            .any(|row| row.level_config_ids.is_empty());
+        if bossless {
+            warn!("a Stygian Onslaught level has no DIBOJPCFGLL; its team confirms are refused");
+        }
+
+        let no_outbreak = self.schedules.iter().any(|row| row.outbreak_days == 0);
+        if no_outbreak {
+            warn!("a Stygian Onslaught season has no DIJKAKEPGPK; its artifact claim stays shut");
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 8] {
+    pub(crate) fn row_counts(&self) -> [usize; 9] {
         [
             self.schedules.len(),
             self.levels.len(),
             self.dungeons.len(),
             self.difficulties.len(),
             self.reliquaries.len(),
+            self.consts.len(),
             self.fights.len(),
             self.popular_avatars.len(),
             self.reliquary_drops.len(),
@@ -180,6 +234,7 @@ mod tests {
         );
         assert_eq!(row.level_id_list.len(), 6);
         assert_eq!(row.dungeon_list, [1, 2, 3]);
+        assert_eq!(row.outbreak_days, 10);
     }
 
     #[test]
@@ -194,6 +249,7 @@ mod tests {
             (row.id, row.difficulty, row.revise_level),
             (101_306, 6, 109)
         );
+        assert_eq!(row.level_config_ids, [1_013_061, 1_006_063, 1_008_061]);
     }
 
     #[test]
@@ -208,7 +264,8 @@ mod tests {
     #[test]
     fn a_difficulty_row_reads_its_obfuscated_dungeon_or_none() {
         let first = r#"{"DMHDLDLNKBI": 1001, "JNNKOLOIOMP": 20003, "OFCDLGCAOMF": true, "id": 1}"#;
-        let fourth = r#"{"BIHODGKAKBP": 3, "DMHDLDLNKBI": 1004, "id": 4}"#;
+        let fourth = r#"{"BIHODGKAKBP": 3, "CFAGJHMBDPP": true, "CKGLJGJAOPM": true,
+            "DMHDLDLNKBI": 1004, "id": 4}"#;
 
         let first: LeyLineDifficultyRow = serde_json::from_str(first).unwrap();
         let fourth: LeyLineDifficultyRow = serde_json::from_str(fourth).unwrap();
@@ -216,6 +273,21 @@ mod tests {
         assert_eq!((first.id, first.dungeon_id), (1, Some(DungeonId(20003))));
         assert_eq!((fourth.id, fourth.dungeon_id), (4, None));
         assert_eq!((first.unlock_threshold, fourth.unlock_threshold), (0, 3));
+        assert_eq!(
+            (first.exclusive_avatars, fourth.exclusive_avatars),
+            (false, true)
+        );
+        assert_eq!((first.pays_reliquary, fourth.pays_reliquary), (false, true));
+    }
+
+    #[test]
+    fn the_const_row_reads_its_activity_and_claim_level() {
+        let json = r#"{"CGEHGICBBFG": 120, "EEDEIHKHNPP": 45, "KOIFJDPGJOK": 1200,
+            "NFOIFDMKEOK": 73051004, "activityID": 5269}"#;
+
+        let row: LeyLineConstRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.activity_id, row.reliquary_player_level), (5269, 45));
     }
 
     #[test]

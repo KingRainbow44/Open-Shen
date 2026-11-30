@@ -487,6 +487,12 @@ pub enum ItemUseOp {
     /// The dungeon play type (0 any), then the seconds each use adds to the run's time limit.
     #[serde(rename = "ITEM_USE_ADD_DUNGEON_COND_TIME")]
     AddDungeonCondTime,
+    /// 7.2 only; the pose's own `fetterId`.
+    #[serde(rename = "ITEM_USE_UNLOCK_PHOTOGRAPH_POSE")]
+    UnlockPhotographPose,
+    /// The `ChannellerSlabBuffExcelConfigData` id.
+    #[serde(rename = "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF")]
+    AddChannellerSlabBuff,
     #[serde(other)]
     Other,
 }
@@ -1306,6 +1312,19 @@ mod tests {
     }
 
     #[test]
+    fn a_slab_buff_material_reads_its_buff_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 200241, "useOnGain": true, "materialType": "MATERIAL_CHANNELLER_SLAB_BUFF",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF",
+                "useParam": ["38", "", "", "", ""]}, {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddChannellerSlabBuff);
+        assert_eq!(row.item_use[0].use_param[0], "38");
+    }
+
+    #[test]
     fn a_maze_time_item_reads_its_dungeon_cond_time_op() {
         let row: MaterialRow = serde_json::from_str(
             r#"{"id": 2026, "useOnGain": true, "materialType": "MATERIAL_ADSORBATE",
@@ -1331,6 +1350,21 @@ mod tests {
         assert_eq!(row.item_use.len(), 1);
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddWeaponSkin);
         assert_eq!(row.item_use[0].use_param[0], "380001");
+    }
+
+    #[test]
+    fn a_photograph_pose_item_reads_its_unlock_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 318001, "useOnGain": true, "materialType": "MATERIAL_PHOTOGRAPH_POSE",
+                "itemUse": [{"useOp": "ITEM_USE_UNLOCK_PHOTOGRAPH_POSE",
+                             "useParam": ["12304", "", "", "", ""]},
+                {"useParam": ["", "", ""]}, {"useParam": ["", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::UnlockPhotographPose);
+        assert_eq!(row.item_use[0].use_param[0], "12304");
     }
 
     #[test]

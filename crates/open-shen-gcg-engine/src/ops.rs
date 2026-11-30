@@ -685,6 +685,7 @@ impl Duel {
 
         let actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
         self.resolve(catalog, actions);
+        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
 
         true
     }

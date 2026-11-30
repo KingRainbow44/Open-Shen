@@ -26,16 +26,22 @@ mechanicus kinds.
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
   `GalleryBalloonScoreNotify` to the players, `balloon_info`, and the settle's
   `SettleDetail::Balloon` (every player's score, the owner, single player at the launch).
+- `src/gallery/bounce_conjuring.rs`: Official `BounceConjuringGallery`: `BounceConjuring` and
+  `BounceConjuringPlayer` (score, machines, damage, hits, fevers, caught gadgets), the score keys,
+  `GalleryBounceConjuringHitNotify` to the scorer, `bounce_conjuring_info` totals and the
+  settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into
   `char_amusement_info`, the stop reason handed to the scene's char amusement play.
 - `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`: `CoinCollectSkills` by uid,
-  empty until something routes the 7.2 `CoinCollectChooseSkillReq`; `CoinCollect` (the level
-  naming the gallery and its coin total at start, the script's coin count and last coin time,
-  both or neither, with an info notify either way), `coin_collect_info`, and the settle's
+  each player's choice through the game's `CoinCollectChoice` at the start and on a return, the
+  skill row's `abilityName` groups on its avatars until it leaves or the gallery stops;
+  `CoinCollect` (the level naming the gallery and its coin total at start, the script's coin
+  count and last coin time, both or neither, with an info notify either way),
+  `coin_collect_info`, and the settle's
   `CoinCollectResult` (the row's duration, or the last coin's time on a Lua success; none for a
-  gallery no level names). Its abilities stay unbuilt.
+  gallery no level names).
 - `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
   uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
   `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
@@ -109,7 +115,7 @@ mechanicus kinds.
   `ChessDungeonSettled` per play player.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
-  `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
+  `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
   `find`, `of_gallery`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4

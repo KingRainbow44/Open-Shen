@@ -37,9 +37,10 @@ pub(crate) fn activity_info(
         Vec::new()
     } else {
         let watchers = &data.activity().watchers;
-        let live = row
-            .watchers
+        let listed = (kind.listed_watchers)(world, player, activity);
+        let live = listed
             .iter()
+            .chain(&row.watchers)
             .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
         live.filter_map(|&id| watcher_info(world, player, activity, id))
             .collect()

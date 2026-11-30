@@ -673,6 +673,7 @@ mod tests {
             init_config: Default::default(),
             garbage_gadgets: Vec::new(),
             monster_pools: Vec::new(),
+            pos_follow: Default::default(),
         }
     }
 

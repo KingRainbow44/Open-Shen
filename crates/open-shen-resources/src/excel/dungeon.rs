@@ -49,9 +49,11 @@ pub struct DungeonRow {
     /// `[{}]` padding on every 7.2 row; the 3.4 server never reads it.
     #[serde(deserialize_with = "item_counts")]
     pub enter_cost_items: Vec<ItemCount>,
-    /// 3.4's `first_pass_reward_id`; on 36 7.2 rows, none of them in `RewardExcelConfigData`.
+    /// The client's preview of the first pass reward; on 36 7.2 rows, two in the reward table.
     #[serde(rename = "firstPassRewardPreviewID")]
     pub first_pass_reward_preview_id: RewardId,
+    /// Server-only 3.4 `first_pass_reward_id`, seeded into the pack; absent is 0.
+    pub first_pass_reward_id: RewardId,
     /// A `DungeonSerialConfigData` id; official reads it on `DUNGEON_BOSS` rows only.
     pub serial_id: u32,
     /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key; empty on most rows.
@@ -62,6 +64,14 @@ pub struct DungeonRow {
 impl DungeonRow {
     pub const BOSS: &str = "DUNGEON_BOSS";
     const MIRROR: &str = "DUNGEON_BIGWORLD_MIRROR";
+
+    /// Official `first_pass_reward_id`, else the client's preview id a pack without it holds.
+    pub fn first_pass_reward(&self) -> RewardId {
+        if self.first_pass_reward_id.0 != 0 {
+            return self.first_pass_reward_id;
+        }
+        self.first_pass_reward_preview_id
+    }
 
     /// A story copy only a quest leads into: any plot, quest or big world mirror type.
     pub fn is_story(&self) -> bool {
@@ -417,6 +427,23 @@ mod tests {
         assert_eq!(plain.day_enter_count, 0);
         assert!(plain.enter_cost_items.is_empty());
         assert_eq!(plain.first_pass_reward_preview_id, RewardId(0));
+    }
+
+    #[test]
+    fn the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in() {
+        let rows: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 4011, "firstPassRewardId": 230002, "firstPassRewardPreviewID": 10102},
+                {"id": 4061, "firstPassRewardPreviewID": 10317}, {"id": 1008,
+                "firstPassRewardId": 230013}]"#,
+        )
+        .unwrap();
+
+        let rewards: Vec<RewardId> = rows.iter().map(DungeonRow::first_pass_reward).collect();
+
+        assert_eq!(
+            rewards,
+            [RewardId(230002), RewardId(10317), RewardId(230013)]
+        );
     }
 
     #[test]

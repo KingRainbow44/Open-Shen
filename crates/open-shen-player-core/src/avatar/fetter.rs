@@ -12,7 +12,7 @@ use open_shen_types::{
     AvatarId, Guid, ItemLimitType, MainQuestId, PointId, QuestId, RewardId, SceneId,
 };
 
-use super::{AvatarCore, by_guid, is_formal};
+use super::{AvatarCore, PhotographPoseId, Wardrobe, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_grant, grant};
@@ -42,12 +42,13 @@ impl Default for AvatarFetter {
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
 /// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`.
+/// `UnlockTransPointEvent`, and the 7.2 pose unlock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),
     ParentQuest(MainQuestId),
     Point(PointId),
+    Pose(PhotographPoseId),
 }
 
 /// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
@@ -169,6 +170,18 @@ pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
     }
 }
 
+/// `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`; the pose's own entry finishes, true when it was new.
+pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: PhotographPoseId) -> bool {
+    let mut player_entity = world.entity_mut(player);
+    let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
+    if !wardrobe.photograph_poses.insert(pose) {
+        return false;
+    }
+
+    refresh_related(world, player, FetterFact::Pose(pose));
+    true
+}
+
 /// Official `addExp`, `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
 pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
@@ -230,6 +243,7 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
             *id == main.0
         }
         (FetterFact::Point(point), FetterCondType::UnlockTransPoint, [_, id, ..]) => *id == point.0,
+        (FetterFact::Pose(pose), FetterCondType::UnlockPhotographPose, [id, ..]) => *id == pose.0,
         _ => false,
     }
 }
@@ -330,6 +344,9 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
         }
         (FetterCondType::FinishQuest, _) => quest(CondKind::QuestFinished),
         (FetterCondType::FinishParentQuest, _) => quest(CondKind::MainQuestFinished),
+        (FetterCondType::UnlockPhotographPose, [pose, ..]) => world
+            .get::<Wardrobe>(player)
+            .is_some_and(|wardrobe| wardrobe.photograph_poses.contains(&PhotographPoseId(*pose))),
         (FetterCondType::UnlockTransPoint, [scene, point, ..]) => {
             crate::scene_progress::is_point_unlocked(
                 world,
@@ -442,8 +459,8 @@ mod tests {
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness, LEVEL_2_FETTER,
-        NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, PROMOTE_FETTER, QUEST_FETTER,
-        UNFINISHED_FETTER,
+        NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, POSE_FETTER, POSE_ITEM,
+        PROMOTE_FETTER, QUEST_FETTER, UNFINISHED_FETTER,
     };
     use crate::event::emit_player;
     use crate::item::count;
@@ -533,6 +550,7 @@ mod tests {
                 (QUEST_FETTER, FetterState::NotOpen as u32, vec![]),
                 (POINT_FETTER, FetterState::NotOpen as u32, vec![]),
                 (PROMOTE_FETTER, FetterState::NotOpen as u32, vec![]),
+                (POSE_FETTER, FetterState::NotOpen as u32, vec![]),
             ]
         );
     }
@@ -628,6 +646,36 @@ mod tests {
         let entries = &notifies[0][0].1;
         let opened = state_of(entries, PROMOTE_FETTER);
         assert_eq!(opened, FetterState::Finish as u32);
+    }
+
+    #[test]
+    fn a_pose_item_unlocks_its_pose_and_finishes_its_entry_once() {
+        let (mut harness, _, guid) = shown_avatar();
+        let player = harness.player;
+        let gain = [open_shen_types::ItemCount {
+            item: POSE_ITEM,
+            count: 1,
+        }];
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+
+        crate::item::grant(&mut harness.world, player, &gain, reason);
+
+        let wardrobe = harness.world.get::<Wardrobe>(player).unwrap();
+        assert!(
+            wardrobe
+                .photograph_poses
+                .contains(&PhotographPoseId(POSE_FETTER))
+        );
+        assert_eq!(count(&harness.world, player, POSE_ITEM), 0);
+        let notifies = fetter_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        let (sent_guid, entries) = &notifies[0][0];
+        assert_eq!(*sent_guid, guid.0);
+        assert_eq!(state_of(entries, POSE_FETTER), FetterState::Finish as u32);
+
+        let pose = PhotographPoseId(POSE_FETTER);
+        assert!(!unlock_photograph_pose(&mut harness.world, player, pose));
+        assert!(fetter_notifies(&mut harness).is_empty());
     }
 
     #[test]

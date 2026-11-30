@@ -412,6 +412,16 @@ pub fn stock() -> Vec<CommandSpec> {
     });
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
+        name: "expedition",
+        aliases: &[],
+        usage: EXPEDITION_USAGE,
+        summary: "start, recall or take the reward of a path of the opening expedition activity",
+        node: Some("command.expedition"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(expedition),
+    });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
         name: "irodori",
         aliases: &[],
         usage: IRODORI_USAGE,
@@ -934,6 +944,73 @@ fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, Strin
 
 #[cfg(feature = "feature-activity")]
 const FUNGUS_USAGE: &str = "fungus capture <fungus_id> | fungus cultivate <cultivate_id> <step>";
+
+#[cfg(feature = "feature-activity")]
+const EXPEDITION_USAGE: &str = "expedition start <path_id> <avatar_id...> \
+    | expedition recall <path_id> | expedition reward <path_id>";
+
+#[cfg(feature = "feature-activity")]
+#[derive(Debug, PartialEq, Eq)]
+enum ExpeditionAction {
+    Start(open_shen_feature_activity::expedition_path::PathStart),
+    Recall { path_id: u32 },
+    Reward { path_id: u32 },
+}
+
+/// The path requests the 7.2 client no longer sends, with the same checks.
+#[cfg(feature = "feature-activity")]
+fn expedition(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::expedition_path::{recall, start, take_reward};
+
+    let refused = |retcode| format!("the expedition refused: {retcode:?}");
+    match expedition_arg(args)? {
+        ExpeditionAction::Start(request) => {
+            start(world, player, &request).map_err(refused)?;
+            Ok(vec![format!("started path {}", request.path_id)])
+        }
+        ExpeditionAction::Recall { path_id } => {
+            recall(world, player, path_id).map_err(refused)?;
+            Ok(vec![format!("recalled path {path_id}")])
+        }
+        ExpeditionAction::Reward { path_id } => {
+            let level = take_reward(world, player, path_id).map_err(refused)?;
+            Ok(vec![format!(
+                "took path {path_id}'s reward at level {level}"
+            )])
+        }
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn expedition_arg(args: &[String]) -> Result<ExpeditionAction, String> {
+    use open_shen_feature_activity::expedition_path::PathStart;
+
+    let usage = || format!("usage: {EXPEDITION_USAGE}");
+    let Some((action, rest)) = args.split_first() else {
+        return Err(usage());
+    };
+    let mut reader = ArgReader::new(rest);
+    let mut number = |what| reader.u32(what).map_err(|error| error.to_string());
+
+    match (action.to_ascii_lowercase().as_str(), rest.len()) {
+        ("start", 2..) => {
+            let path_id = number("path_id")?;
+            let avatars = (1..rest.len()).map(|_| number("avatar_id").map(AvatarId));
+            Ok(ExpeditionAction::Start(PathStart {
+                path_id,
+                avatar_ids: avatars.collect::<Result<_, _>>()?,
+                ..PathStart::default()
+            }))
+        }
+        ("recall", 1) => Ok(ExpeditionAction::Recall {
+            path_id: number("path_id")?,
+        }),
+        ("reward", 1) => Ok(ExpeditionAction::Reward {
+            path_id: number("path_id")?,
+        }),
+        _ => Err(usage()),
+    }
+}
 
 #[cfg(feature = "feature-activity")]
 #[derive(Debug, PartialEq, Eq)]
@@ -2229,6 +2306,39 @@ mod tests {
             "fungusplot 8111 x",
         ] {
             assert!(fungus(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn expedition_parses_start_recall_and_reward_and_refuses_a_bad_line() {
+        use open_shen_feature_activity::expedition_path::PathStart;
+
+        let parse = |line: &str| expedition_arg(&super::super::args::tokenize(line).unwrap());
+
+        let start = PathStart {
+            path_id: 11,
+            avatar_ids: vec![AvatarId(10_000_002), AvatarId(10_000_007)],
+            ..PathStart::default()
+        };
+        assert_eq!(
+            parse("start 11 10000002 10000007"),
+            Ok(ExpeditionAction::Start(start))
+        );
+        assert_eq!(
+            parse("RECALL 11"),
+            Ok(ExpeditionAction::Recall { path_id: 11 })
+        );
+        assert_eq!(
+            parse("reward 3"),
+            Ok(ExpeditionAction::Reward { path_id: 3 })
+        );
+        let usage = Err(format!("usage: {EXPEDITION_USAGE}"));
+        for refused in ["", "start 11", "recall", "reward 1 2", "send 1 2 3", "11"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        for refused in ["start x 1", "start 11 1 y", "recall x"] {
+            assert!(parse(refused).is_err(), "{refused}");
         }
     }
 

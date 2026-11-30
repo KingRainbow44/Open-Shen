@@ -72,13 +72,38 @@ fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     Duration::from_secs(row.map_or(0, |row| u64::from(row.punish_secs)))
 }
 
-/// Official reads the running hide and seek play, stub-only here, so the answer is empty.
+/// Official `getMatchId` of the scene owner's running hide and seek play, 0 for none; game-set.
+#[derive(Resource, Clone, Copy)]
+pub struct HideAndSeekMatch(pub fn(&World, Entity) -> u32);
+
+impl Default for HideAndSeekMatch {
+    fn default() -> Self {
+        Self(|_, _| 0)
+    }
+}
+
+/// Official `onPlayerGetForceQuitBanInfoReq`; `expire_time` is the next ban's length, not an end.
 pub(crate) fn on_ban_info(
-    _: &mut World,
-    _: &HandlerCtx,
+    world: &mut World,
+    ctx: &HandlerCtx,
     _: PlayerGetForceQuitBanInfoReq,
 ) -> PlayerGetForceQuitBanInfoRsp {
-    PlayerGetForceQuitBanInfoRsp::default()
+    let match_id = (world.resource::<HideAndSeekMatch>().0)(world, ctx.player);
+    if match_id == 0 {
+        return PlayerGetForceQuitBanInfoRsp::default();
+    }
+
+    let punishes = world.get::<MatchPunish>(ctx.player);
+    let entry = punishes.and_then(|punishes| punishes.entries.get(&match_id));
+    let times = entry.map_or(0, |entry| entry.times);
+    let data = world.resource::<GameData>().0.clone();
+    let next = punish_time(&data.dungeon().match_punishes, times.saturating_add(1));
+
+    PlayerGetForceQuitBanInfoRsp {
+        match_id,
+        expire_time: u32::try_from(next.as_secs()).unwrap_or(u32::MAX),
+        ..PlayerGetForceQuitBanInfoRsp::default()
+    }
 }
 
 #[cfg(test)]
@@ -86,6 +111,7 @@ mod tests {
     use open_shen_resources::Table;
 
     use super::*;
+    use crate::testing::{HOST, Harness};
 
     /// 2026-11-18 12:00 UTC; the reset is 04:00.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -198,5 +224,58 @@ mod tests {
 
         assert_eq!(ban_end(&punishes, 7, next_day), Some(after(NOW, 86_400)));
         assert_eq!(punishes.entries[&7].times, 0);
+    }
+
+    fn ban_info(harness: &mut Harness) -> PlayerGetForceQuitBanInfoRsp {
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = PlayerGetForceQuitBanInfoReq::default();
+        on_ban_info(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn the_ban_info_names_the_running_match_and_the_length_of_its_next_ban() {
+        let mut harness = Harness::alone();
+        harness.ban(7, 60);
+
+        harness.world.insert_resource(HideAndSeekMatch(|_, _| 7));
+        let banned_once = ban_info(&mut harness);
+        harness.world.insert_resource(HideAndSeekMatch(|_, _| 8));
+        let never_banned = ban_info(&mut harness);
+
+        let answer = |match_id, expire_time| PlayerGetForceQuitBanInfoRsp {
+            match_id,
+            expire_time,
+            ..PlayerGetForceQuitBanInfoRsp::default()
+        };
+        assert_eq!(banned_once, answer(7, 180));
+        assert_eq!(never_banned, answer(8, 60));
+    }
+
+    #[test]
+    fn the_ban_info_past_the_table_reads_the_last_row() {
+        let mut harness = Harness::alone();
+        harness.world.insert_resource(HideAndSeekMatch(|_, _| 7));
+        let entry = PunishEntry {
+            times: 3,
+            end: UnixMillis(0),
+        };
+        let punishes = MatchPunish {
+            entries: BTreeMap::from([(7, entry)]),
+            ..MatchPunish::default()
+        };
+        harness.world.entity_mut(harness.host).insert(punishes);
+
+        assert_eq!(ban_info(&mut harness).expire_time, 1800);
+    }
+
+    #[test]
+    fn the_ban_info_is_empty_without_a_running_matched_play() {
+        let mut harness = Harness::alone();
+        harness.ban(7, 60);
+
+        assert_eq!(
+            ban_info(&mut harness),
+            PlayerGetForceQuitBanInfoRsp::default()
+        );
     }
 }

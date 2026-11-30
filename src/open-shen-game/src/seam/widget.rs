@@ -3,6 +3,8 @@
 mod capture;
 mod detect;
 mod hit_tree;
+#[cfg(feature = "feature-exploration")]
+mod light_stone;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -67,6 +69,13 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(vehicle_entered);
     r.on_event(transfer_finished);
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
+    #[cfg(feature = "feature-exploration")]
+    r.init_world(|world, _| {
+        use open_shen_feature_exploration::regional_play::LightStoneLimit;
+        use open_shen_feature_widget::light_stone::slotted_energy_limit;
+
+        world.insert_resource(LightStoneLimit(slotted_energy_limit));
+    });
     r.react(|schedule| {
         schedule.add_systems(destroy_near_fights.in_set(Phase::Player));
     });
@@ -164,6 +173,16 @@ fn quick_use(
             let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
             *param = answer.data.map(quick_use_widget_rsp::Param::DetectorData);
             answer.result
+        }
+        #[cfg(feature = "feature-exploration")]
+        WidgetEffect::FindSkyCrystal { .. } => {
+            let used = light_stone::use_light_stone(world, ctx.player, cx.in_own_world, plan);
+            used.map(|found| {
+                if let Some(found) = found {
+                    *param =
+                        Some(quick_use_widget_rsp::Param::SkyCrystalDetectorQuickUseResult(found));
+                }
+            })
         }
         WidgetEffect::DetectTreasureSpots { .. } => {
             detect::detect_treasure(world, ctx.player, cx.in_own_world, plan)

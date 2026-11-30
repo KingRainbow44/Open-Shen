@@ -40,6 +40,8 @@ const EXTRA_FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldExtraFurnitureExcel
 const BGM_EXCEL: &str = "ExcelBinOutput/HomeWorldBgmExcelConfigData.json";
 /// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
 const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
+/// Official `home_furniture/Fishtank/Fishtank.json`; the 7.2 dump's copy does not decode.
+const FISHTANK_FILE: &str = "BinOutput/HomeFurniture/Fishtank/Fishtank.json";
 
 /// `HomeworldModuleExcelConfigData`: one realm layout, its exterior and the rooms it offers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -608,6 +610,19 @@ struct FishpondFile {
     fishpond_map: HashMap<u32, FishpondConfig>,
 }
 
+/// Official `ConfigHomeFishtank`; only the capacity is read, since no tank fish spawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FishtankConfig {
+    pub max_fish_count: u32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FishtankFile {
+    fishtank_map: HashMap<u32, FishtankConfig>,
+}
+
 /// One `scene<id>_home_config.json` of `BinOutput/HomeworldDefaultSave`, client field names.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -679,8 +694,9 @@ pub struct HomeTables {
     /// By scene then block; empty when the pack has no `Server/HomeworldSceneAutoGen/`.
     pub block_centers: HashMap<SceneId, BTreeMap<u32, HomeBlockCenter>>,
     pub raise_fish: Vec<RaiseFishRow>,
-    /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
     pub fishponds: HashMap<ItemId, FishpondConfig>,
+    /// By tank furniture id; empty when the pack has no `Fishtank.json`.
+    pub fishtanks: HashMap<ItemId, FishtankConfig>,
     /// By `TeleportPoint` furniture id.
     pub transfer_offsets: HashMap<ItemId, TransferOffset>,
     pub bgms: Table<HomeBgmRow>,
@@ -726,6 +742,7 @@ impl HomeTables {
             block_centers,
             raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
             fishponds: fishponds(pack, &mut errors),
+            fishtanks: fishtanks(pack, &mut errors),
             transfer_offsets,
             bgms: table(pack, BGM_EXCEL, &mut errors),
         };
@@ -761,6 +778,7 @@ impl HomeTables {
             self.block_centers.len(),
             self.raise_fish.len(),
             self.fishponds.len(),
+            self.fishtanks.len(),
             self.transfer_offsets.len(),
             self.bgms.len(),
         ]
@@ -851,6 +869,24 @@ fn fishponds(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<ItemId, Fis
 fn fishponds_by_id(file: FishpondFile) -> HashMap<ItemId, FishpondConfig> {
     let ponds = file.fishpond_map.into_iter();
     ponds.map(|(id, config)| (ItemId(id), config)).collect()
+}
+
+fn fishtanks(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<ItemId, FishtankConfig> {
+    if !pack.exists(FISHTANK_FILE) {
+        return HashMap::new();
+    }
+    match read_json(pack, FISHTANK_FILE) {
+        Ok(file) => fishtanks_by_id(file),
+        Err(error) => {
+            errors.push(error);
+            HashMap::new()
+        }
+    }
+}
+
+fn fishtanks_by_id(file: FishtankFile) -> HashMap<ItemId, FishtankConfig> {
+    let tanks = file.fishtank_map.into_iter();
+    tanks.map(|(id, config)| (ItemId(id), config)).collect()
 }
 
 /// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's offset then its yaw.
@@ -1248,6 +1284,23 @@ mod tests {
         assert_eq!(ponds[&ItemId(373601)].max_fish_count, 5);
         assert_eq!(ponds[&ItemId(373603)].max_fish_count, 3);
         assert_eq!(ponds.len(), 2);
+    }
+
+    #[test]
+    fn the_fishtank_file_reads_each_tanks_capacity_by_furniture_id() {
+        let file: FishtankFile = serde_json::from_str(
+            r#"{"fishtankMap": {"373602": {"maxFishCount": 3, "waterHeight": 3.2,
+                 "fishScale": 0.8, "initialPose": 201, "fishBornPosMap": {"1": [
+                 {"position": {"y": 0.7, "z": 1.5}, "rotation": {}}]}},
+                "373604": {"maxFishCount": 4}}}"#,
+        )
+        .unwrap();
+
+        let tanks = fishtanks_by_id(file);
+
+        assert_eq!(tanks[&ItemId(373602)].max_fish_count, 3);
+        assert_eq!(tanks[&ItemId(373604)].max_fish_count, 4);
+        assert_eq!(tanks.len(), 2);
     }
 
     #[test]

@@ -12,8 +12,8 @@ use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
 use super::rename_audit::RenameCooldown;
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
-    FlycloakId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar,
-    TrialGrant, TrialId, Wardrobe, WeaponSkinId,
+    FlycloakId, PhotographPoseId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId,
+    TrialAvatar, TrialGrant, TrialId, Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon};
@@ -106,6 +106,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .flat_map(|wardrobe| &wardrobe.flycloaks)
         .map(|flycloak| flycloak.0)
         .collect();
+    let photograph_poses = wardrobe
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.photograph_poses)
+        .map(|pose| pose.0)
+        .collect();
     let renames = cx
         .root()
         .get::<AvatarRenames>()
@@ -124,6 +129,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         choose_avatar_guid: choose,
         renames,
         rename_cooldown,
+        photograph_poses,
         ..Default::default()
     }
     .encode(out);
@@ -219,6 +225,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
         weapon_skins: bin.weapon_skins.into_iter().map(WeaponSkinId).collect(),
         flycloaks: bin.flycloaks.into_iter().map(FlycloakId).collect(),
+        photograph_poses: bin
+            .photograph_poses
+            .into_iter()
+            .map(PhotographPoseId)
+            .collect(),
     };
     if wardrobe != Wardrobe::default() {
         let root = cx.root();
@@ -962,7 +973,7 @@ mod tests {
     }
 
     #[test]
-    fn owned_and_worn_weapon_skins_round_trip() {
+    fn owned_and_worn_weapon_skins_and_owned_poses_round_trip() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
@@ -976,6 +987,7 @@ mod tests {
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         let wardrobe = Wardrobe {
             weapon_skins: [SWORD_SKIN, BOW_SKIN].into_iter().collect(),
+            photograph_poses: [PhotographPoseId(10304)].into_iter().collect(),
             ..Wardrobe::default()
         };
         harness.world.entity_mut(player).insert(wardrobe.clone());
