@@ -281,6 +281,9 @@ pub fn server_damage(
         run(world, attacker, MixinHook::HittingOther, &mut calc);
         run(world, defender, MixinHook::BeHittingOther, &mut calc);
     }
+    if let Some(reason) = calc.unresolved {
+        return kept(&ability, reason);
+    }
 
     let damage_props = |entity: Entity, name: &str| {
         world

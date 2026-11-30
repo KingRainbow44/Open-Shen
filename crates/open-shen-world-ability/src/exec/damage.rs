@@ -350,8 +350,10 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     let sided = matches!(hook, MixinHook::HittingOther | MixinHook::BeingHit);
     if sided && team_overrides_area_level(world, actor) {
         calc.unresolved = Some("the team's area level override is not modelled");
+        return;
     }
     let ori_damage = calc.damage;
+    let mut pending = Vec::new();
     for slot in mixin_slots(world, actor) {
         let Some(config) = slot_config(world, actor, slot) else {
             continue;
@@ -401,10 +403,10 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                     params,
                     ctx: &ctx,
                 };
-                shield_hit(world, &shield, ori_damage, calc);
+                pending.extend(shield_hit(world, &shield, ori_damage, calc));
             }
             (MixinKind::GlobalSubShield, MixinHook::BeingHit, _) => {
-                sub_shield_hit(world, actor, slot, ori_damage, calc);
+                pending.extend(sub_shield_hit(world, actor, slot, ori_damage, calc));
             }
             (
                 MixinKind::ElementShield | MixinKind::EliteShield | MixinKind::GlobalMainShield,
@@ -438,6 +440,11 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 });
             }
             _ => {}
+        }
+    }
+    if calc.unresolved.is_none() {
+        for absorb in pending {
+            land(world, absorb);
         }
     }
 }
@@ -606,17 +613,31 @@ struct Absorbed {
     cost_ratio: Option<f32>,
 }
 
-/// Official `onBeingHit` of an elite or global main shield, the hit's defender healed.
-fn shield_hit(world: &mut World, shield: &HeldShield, ori_damage: f32, calc: &mut HitCalc) {
+/// An absorb's challenge count and heal, held until the hit's mixins all resolved it.
+struct PendingAbsorb {
+    event: ShieldAbsorbed,
+    caster: Entity,
+    heal: f32,
+}
+
+/// Official `onBeingHit` of an elite or global main shield; the count and heal wait.
+fn shield_hit(
+    world: &mut World,
+    shield: &HeldShield,
+    ori_damage: f32,
+    calc: &mut HitCalc,
+) -> Option<PendingAbsorb> {
     let HeldShield {
         mixin, params, ctx, ..
     } = shield;
     if calc.force_angle > hook_eval(world, ctx, mixin, &params.shield_angle) {
-        return;
+        return None;
     }
-    let Some(absorbed) = absorb(world, shield, ori_damage, calc) else {
-        return;
-    };
+    let absorbed = absorb(world, shield, ori_damage, calc)?;
+
+    if let Some(ratio) = absorbed.cost_ratio {
+        set_cost_ratio(world, ctx, params, ratio);
+    }
 
     let attacker = top_owner(world, calc.attacker).unwrap_or(calc.attacker);
     let event = ShieldAbsorbed {
@@ -624,12 +645,13 @@ fn shield_hit(world: &mut World, shield: &HeldShield, ori_damage: f32, calc: &mu
         attacker,
         amount: absorbed.damage,
     };
-    emit(world, event);
+    let heal = absorb_heal(world, shield, calc.defender, absorbed.damage);
 
-    if let Some(ratio) = absorbed.cost_ratio {
-        set_cost_ratio(world, ctx, params, ratio);
-    }
-    heal_by_absorb(world, shield, calc.defender, absorbed.damage);
+    Some(PendingAbsorb {
+        event,
+        caster: ctx.caster,
+        heal,
+    })
 }
 
 /// Official `AbilityGlobalSubShieldMixin::onBeingHit`: the team's main shield of its modifier.
@@ -639,19 +661,13 @@ fn sub_shield_hit(
     slot: MixinSlot,
     ori_damage: f32,
     calc: &mut HitCalc,
-) {
-    if world.get::<Avatar>(actor).is_none() {
-        return;
-    }
+) -> Option<PendingAbsorb> {
+    world.get::<Avatar>(actor)?;
     let MixinSource::Modifier(key) = slot.source else {
-        return;
+        return None;
     };
-    let Some(name) = modifier_name(world, actor, key) else {
-        return;
-    };
-    let Some(team) = team_of(world, actor) else {
-        return;
-    };
+    let name = modifier_name(world, actor, key)?;
+    let team = team_of(world, actor)?;
 
     for team_slot in mixin_slots(world, team) {
         let Some(config) = slot_config(world, team, team_slot) else {
@@ -666,9 +682,7 @@ fn sub_shield_hit(
         if mixin.kind != MixinKind::GlobalMainShield || params.child_shield_modifier_name != name {
             continue;
         }
-        let Some(ctx) = slot_ctx(world, team, team_slot) else {
-            return;
-        };
+        let ctx = slot_ctx(world, team, team_slot)?;
         let shield = HeldShield {
             holder: team,
             slot: team_slot,
@@ -676,9 +690,9 @@ fn sub_shield_hit(
             params,
             ctx: &ctx,
         };
-        shield_hit(world, &shield, ori_damage, calc);
-        return;
+        return shield_hit(world, &shield, ori_damage, calc);
     }
+    None
 }
 
 fn modifier_name(world: &World, holder: Entity, key: ModifierKey) -> Option<String> {
@@ -688,7 +702,7 @@ fn modifier_name(world: &World, holder: Entity, key: ModifierKey) -> Option<Stri
 }
 
 /// Official `onBeingHit`'s heal by `amountByGetDamage` of the damage the shield absorbed.
-fn heal_by_absorb(world: &mut World, shield: &HeldShield, defender: Entity, absorbed: f32) {
+fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f32) -> f32 {
     let HeldShield {
         mixin, params, ctx, ..
     } = shield;
@@ -706,7 +720,19 @@ fn heal_by_absorb(world: &mut World, shield: &HeldShield, defender: Entity, abso
     }
     let bonus =
         1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, defender, FightProp::HealedAdd);
-    let heal = (heal * bonus).max(0.0);
+
+    (heal * bonus).max(0.0)
+}
+
+/// Official order: the challenge hears of the absorb, then the defender heals.
+fn land(world: &mut World, absorb: PendingAbsorb) {
+    let PendingAbsorb {
+        event,
+        caster,
+        heal,
+    } = absorb;
+    let defender = event.defender;
+    emit(world, event);
 
     let alive = world
         .get::<Life>(defender)
@@ -1696,6 +1722,59 @@ mod tests {
             amount: 100.0,
         };
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
+    }
+
+    /// The monster's elite shield healing by a tenth of each absorb, its HP at 500.
+    fn healing_monster(stage: &mut Stage) {
+        let monster = stage.monster;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(monster, vec![(MIXIN, elite)], &[]);
+        wound(stage, monster, 500.0);
+    }
+
+    #[test]
+    fn a_hit_left_unresolved_before_the_defender_runs_leaves_its_shield_alone() {
+        let mut stage = stage();
+        let count = mixin(MixinKind::ModifyDamageCount, MixinParams::None);
+        let ability = abilities(&mut stage, vec![count], Vec::new());
+        healing_monster(&mut stage);
+
+        assert_eq!(recompute(&mut stage, ability), None);
+        stage.harness.settle();
+
+        assert_eq!(shield_left(&stage), Some((60.0, 60.0)));
+        close(stage.hp(stage.monster), 500.0);
+        assert!(stage.harness.events::<ShieldAbsorbed>().is_empty());
+    }
+
+    #[test]
+    fn an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        healing_monster(&mut stage);
+        let monster = stage.monster;
+        stage.ability(monster, vec![(MIXIN, named("DamageLoanLendMixin"))], &[]);
+
+        assert_eq!(recompute(&mut stage, ability), None);
+        stage.harness.settle();
+
+        close(stage.hp(monster), 500.0);
+        assert!(stage.harness.events::<ShieldAbsorbed>().is_empty());
+    }
+
+    #[test]
+    fn a_team_area_level_override_leaves_the_defender_shield_alone() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        team_holding(&mut stage, "AreaLevelOverrideMixin");
+
+        let calc = hit_on(&mut stage, avatar);
+
+        assert!(calc.unresolved.is_some());
+        assert_eq!(shield_of(&stage, avatar), Some((60.0, 60.0)));
+        assert!(stage.harness.events::<ShieldAbsorbed>().is_empty());
     }
 
     #[test]
