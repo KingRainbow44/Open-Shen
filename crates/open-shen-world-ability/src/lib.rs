@@ -113,5 +113,6 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.spawned.push(team::init_server_entity_abilities);
     hooks.avatar_entered.push(init::rebuild_abilities);
     hooks.avatar_left.push(init::clear_abilities);
+    hooks.joining.push(area::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }
