@@ -204,8 +204,7 @@ fn set_uid_value(
     Ok(0)
 }
 
-/// Official's nine arguments: `(group_id, config_id, {uid}, op, param_str, {param}, {target},
-/// param_index, param_duration)`.
+/// `(group_id, config_id, {uid}, op, param_str, {param}, {target}, param_index, param_duration)`.
 type UidOpArguments = (u32, u32, Value, u32, String, Value, Value, u32, u32);
 
 /// The lists are read before the battle is looked up, as official.
@@ -243,8 +242,7 @@ fn set_team_entity_gadget(
     Ok(0)
 }
 
-/// Official `findScenePlayBattlePtr`: the group (0 the frame's, else loaded if registered), the
-/// scene owner in the world, the play whose activate or open groups hold it, then its battle.
+/// Official `findScenePlayBattlePtr`: the group (0 the frame's), the owner here, its play's battle.
 fn find(cx: &mut ScriptCx, group_id: u32) -> Result<Found, ScriptError> {
     let named = match group_id {
         0 => cx.frame.group_id,
