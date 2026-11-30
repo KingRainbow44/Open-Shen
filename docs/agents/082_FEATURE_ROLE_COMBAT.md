@@ -170,7 +170,7 @@ Carried by 312, 7303 and 28867:
 9   []  Uint32Pair
 10  []  level      {9 level_id, 8, 7, 5, 6 []uint32, 11 bool, 15 is_finish}
 11  []  uint64     avatar_guid_list
-12  []  {1 avatar_guid, 4 avatar_type, 11 use_time}                             used (likely)
+12  []  {1 avatar_guid, 4 avatar_type, 11 use_time}                             team page cast
 13  []  {4 avatar_id, 6 point_id, 5 avatar_type, 3 costume_id}                  stage (likely)
 14  {15 level_id, 5 uint32, 13 [] {10, 4 coin, 7 bool, 15 is_finish}}        current act
 15  []  uint32
@@ -643,11 +643,12 @@ nothing on opening it. Recovered statically:
 - **Why ours is empty.** Open Shen's 312 never carries field 12: neither the base
   `RoleCombatData` nor the v72 mapping has it.
 
-Fix, not built (protocol change out of this task's scope, open question 37): a base message for
-the entry (`avatar_guid`, `avatar_type`, `use_time`), a repeated field of it on `RoleCombatData`,
-v72 at 12 with 1, 4 and 11 plus a golden; then every 312 lists one entry per cast slot, an own
-character by its own guid as `FORMAL_MIRROR` with `use_time` 0. The use count stays 0 until the
-acts count uses.
+Fix (11-30, protocol 349b95c): base `RoleCombatTeamAvatar` (`avatar_guid`, `avatar_type`,
+`use_time`) as `RoleCombatData.team_avatar_list`, v72 at 12 with 1, 4 and 11 plus a golden.
+Every 312 lists each own cast member by its own avatar guid as `FORMAL_MIRROR` with `use_time` 0
+(`fight::team_avatar_list`). Use counts are not tracked, so `use_time` stays 0 and no entry is
+ever filtered out. Trial guests are left out until open question 37 is answered (banked for the
+human): the client holds no avatar for a guest before the act lends it.
 
 ## Client tables
 
@@ -979,6 +980,10 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   and the current act's 5 and its entries at 13 stay unset (open question 25). L31-2: the run's
   `level_id` at 2 carries the current act's level and its round at 7 the act (see "The event
   page after the cast pick").
+- **L34-3: the act team page's cast.** Every 312 carries the run's own cast at 12
+  (`team_avatar_list`): each own cast member, in cast order, by its own avatar's guid as
+  `FORMAL_MIRROR` with `use_time` 0; an own avatar without a guid and every trial guest are left
+  out (open question 37). Use counts are not tracked (see "The act team page").
 - **Round 4: fielding the act team.** On joining a `DUNGEON_ROLE_COMBAT` scene the seam fields
   the run's act team, as the mist trial lends its team: an own avatar as a mirror of it
   (`FORMAL_MIRROR`, 041's `mirror::snapshot` under an Open Shen snapshot tag, since the 7.2
@@ -1177,6 +1182,9 @@ pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow)
   feature-role-combat: `season_over` holds with no current season or another season than the
   run's, not mid-season with or without a run. Golden: 29278 empty; 677 with
   one target at 5 (10, 4 and 15).
+- Unit, L34-3: `team_avatar_list` lists the own cast by guid in cast order, unused, without the
+  guest, and leaves out an own avatar without a guid. Golden: 312 with one entry at 12 (its guid
+  at 1, type at 4 and use count at 11).
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -1216,8 +1224,9 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatTrialAvatarPreviewReq`, `Rsp` (L30-1) | 29957 `NDALLKBJNAK`, 25789 `LGMCKNIPBMH` | `flag` 15, `retcode` 12, `avatar_info_list` 3 | cmd id getters 0x1495D3730 and 0x14B674E00, parser 0x14B674CB0 (tags 96, 26), a 7.2 client's `78 01` |
 | `RoleCombatGetRentCountReq`, `Rsp` (L30-1) | 21938 `FACJNDGEOLE`, 3785 `EBONLPEGDNB` | empty, `rent_count` 10, `retcode` 14 | cmd id getters 0x15377D7F0 and 0x152A69400, parser 0x152A69420 (tags 80, 112) |
 | `RoleCombatData` (L31-2) | `DEOJOFKEACJ` | `cur_round` 7 | parser 0x149825840 (tag 56), apply 0x149D7F5A0 |
+| `RoleCombatData`, `RoleCombatTeamAvatar` (L34-3) | `DEOJOFKEACJ` at 12, `FOLABPBHIHN` | `team_avatar_list` 12; `avatar_guid` 1, `avatar_type` 4, `use_time` 11 | apply 0x149D7F5A0 (instance 0x38), filter 0x14EF20D20 |
 
-Left unmapped, since nothing built sends them: the run's fields 1, 6, 8, 9, 11 to 13, 15, 446 and
+Left unmapped, since nothing built sends them: the run's fields 1, 6, 8, 9, 11, 13, 15, 446 and
 555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
 `RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
 at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
@@ -1561,10 +1570,10 @@ reads act 2.
     or it lists something else for them; neither is on the client. Not built: until it is
     answered a guest cannot be listed, since an unknown guid leaves its entry without an avatar.
     An own character listed by its own guid is safe either way: the page shows it and the start
-    button sends its avatar id, which the act team check (24372) already accepts. The field 12
-    mapping itself needs a protocol change, which this task could not make. Live trace wanted:
+    button sends its avatar id, which the act team check (24372) already accepts. Live trace wanted:
     on an official server, pick a cast holding a trial guest and record the 312 and every
-    `AvatarAddNotify` up to the team page.
+    `AvatarAddNotify` up to the team page. Field 12 is mapped since 11-30 and lists the own cast
+    only; a guest stays off the page until this is answered.
 
 ## Follow-ups
 
@@ -1808,3 +1817,9 @@ reads act 2.
   carried (see "The act team page"); the cast at 4 is not what it reads. Not built: the field
   needs a protocol change outside this task, and a trial guest's entry needs a guid the client
   holds (open question 37). In-game: FUT-11's enter act 1 check stays unticked.
+- [11-30-2026] (00:39:44) L34-3 fix on `fix/role-combat-principal-cast`: protocol 349b95c adds
+  `RoleCombatTeamAvatar` and `RoleCombatData.team_avatar_list` (v72 12: guid 1, type 4, use count
+  11, golden), and every 312 lists the run's own cast by guid as `FORMAL_MIRROR`, `use_time` 0.
+  Use counts are not tracked; trial guests are left out until open question 37 is answered
+  (banked for the human). Tests first, seen failing. In-game: FUT-11's enter act 1 check fixed
+  for rerun, its field the act team check blocked on open question 37; not run.

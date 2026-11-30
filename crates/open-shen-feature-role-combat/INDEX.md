@@ -24,8 +24,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   (the kept team as cast slots, none when one has no slot), `roll_levels` (each act's level by
   weight from `Server/RoleCombatActRoll.json`), `act_row` (the rolled level's row, else the
   first; the run's season, else season 0) and `act_coin` (the row's entries), `level_list` and
-  `cur_level` (the run's acts and current act for 312); `arrive_in_act` also resets the act's
-  reaction targets.
+  `cur_level` (the run's acts and current act for 312), `team_avatar_list` (the act team page's
+  own cast by guid for 312); `arrive_in_act` also resets the act's reaction targets.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
   (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq`

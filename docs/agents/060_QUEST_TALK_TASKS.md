@@ -548,6 +548,7 @@ quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
 | `RandTaskExcelConfigData`, `RandTaskLevelConfigData`, `RandTaskRewardConfigData` | animegamedata2 | present, 34 rows |
 | `MainCoopExcelConfigData`, `CoopChapterExcelConfigData`, `CoopPointExcelConfigData`, `CoopRewardExcelConfigData` | animegamedata2 | present, 19, 19 and 415 rows |
 | `BinOutput/Coop` | animegamedata2 | 19 files, keys named by the pack's name map except five; the graph step is not built |
+| `Server/CoopPointEnd.json` (the point excel's server-only `endQuestList`, `endMainCoop`) | 3.4 data, imported into the pack | optional; 301 of the 415 points, the 114 newer ones have none (`079#coop-point-ends-and-quest-coop-points`) |
 | `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
 | legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
 
@@ -1474,3 +1475,26 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     holds under QST-97 to QST-233, where their state lives (the encounter point ones but the
     resin one are ticked there, the rest open; none was run in this task). The list now names the
     catalogue features.
+- [11-30-2026] (00:45:35) Coop point ends design (`feat/resources-coop-point-end-data`, QST-232,
+  QST-134). The pack gains the optional overlay `Server/CoopPointEnd.json`,
+  `{"id", "endQuestList", "endMainCoop"}` keyed by point id, from 3.4 data: one row per 7.2
+  `CoopPointExcelConfigData` point that 3.4 holds with the same chapter, type, accept quest and
+  post points (301 of the 415, every one of them equal), a blank column left out. The 114 newer
+  points get no row and stay without ends; recordings (079) can still fill them.
+  - Loader: `open-shen-resources` `server/coop_point_end.rs`, `apply_point_ends` writes each row
+    onto its `CoopPointRow` as the quest area loads (`quest.rs`), and a column the excel row
+    already carries wins. A point the excel lacks, a repeated point, an `endMainCoop` other than a
+    `[main coop, ending]` pair or an unknown field fails the load.
+  - Logic: `coop.rs` already reads both columns (`point_of_end_quest` for the finish by quest,
+    `end_point` for the ending's end point), so no quest code changes.
+  - Tests: unit tests on `apply_point_ends` (a row seeds its point and a point without one stays
+    empty, the excel's own column wins, the refusals) and a load test that the graph lookups see
+    the overlay. In-game: QST-232's check stays; QST-134 gains one for the finish by end quest.
+  - Still missing: the quests' `coopPointList`, so the point advance on a quest start stays
+    unbuilt (079).
+- [11-30-2026] (00:50:55) Coop point ends built on `feat/resources-coop-point-end-data` as designed at
+  00:45: `server/coop_point_end.rs` and the quest area's point loader, tests seen failing on a
+  `todo!()` stub first (the pair refusal is the derive's and held from the start). Against the
+  7.2.0 pack with the 3.4 import's 301 rows the quest area loads, `end_point(101401, 101)` is
+  10140191 and 1900103 finishes 10140101. QST-232 is built for the 3.4 hangouts; QST-134 keeps the
+  quest start advance unbuilt. In-game checks on QST-232 and QST-134, not run.

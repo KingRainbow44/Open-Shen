@@ -84,8 +84,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   expects them. Tests: WLD-5, WLD-395, WLD-396.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
   client sends no quit for console-entered char master 10001 (client side; the server follows
-  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
-  is blocked on client recovery. Tests: DUN-85.
+  official 3.4), so the 999 s check now runs on `DUNGEON_STAMINA_FIGHT` 4069 and the char
+  master check is blocked on client recovery. Tests: DUN-85.
 
 - [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed; fixed for rerun) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
   answered retcode 0 and the refine slots stayed empty until Auto Add was pressed again. The 7.2
@@ -300,6 +300,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
   selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
   be picked again (11-30 L34-2). Tests: DUN-59.
+- [ ] **L34-3** (fixed for rerun) The Imaginarium Theater act team page showed no Principal
+  Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
+  there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
+  (082, 11-30 L34-3 entries). Tests: FUT-11.
 
 ## 2. Unbuilt work
 
@@ -478,7 +482,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
-- [ ] **QST 9.16** Story co-op (hangouts) (2 tests): QST-130, QST-131, QST-135
+- [ ] **QST 9.16** Story co-op (hangouts) (3 tests): QST-130, QST-131, QST-135, QST-232
 - [ ] **QST 9.14** Encounter points (1 test): QST-125
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
@@ -639,6 +643,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
+- [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
@@ -746,7 +751,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Chest drop fields in group scripts"): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241
-- [ ] server data (079 "Coop point ends and quest coop points"): QST-232, QST-134
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-176
