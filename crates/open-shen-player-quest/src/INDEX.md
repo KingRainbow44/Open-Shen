@@ -110,12 +110,18 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
   `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
-  refreshed to the city's unlocked points of the type).
+  refreshed to the city's unlocked points of the type), and the assumed `UNLOCK_ANY_TRANS_POINT`
+  (how many points of its `param_str` list in scene `params[0]` are unlocked).
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), the
   recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`)
   and the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record reads 0, as
   official `getQuestState`).
+- `content/records.rs`: The assumed contents on `ExecState`, moved by its exec writes and
+  refreshed: `SCENERY_STATE_EQUAL` (a primary scenery's state code in `param_str`, `NONE` until
+  activated), `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (unset reads
+  0), `EVENTS_ITEM_STATUS` (every listed entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL`
+  (refresh only: nothing records a check, so every check reads 0).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never

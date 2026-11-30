@@ -79,6 +79,44 @@ pub(super) fn unlock_trans_point_now(cx: &ContentCx, content: &QuestContent) -> 
     is_point_unlocked(cx.world, cx.player, scene, PointId(point)).then_some(1)
 }
 
+/// Assumed: `[3, 0]` and `"2021,2022"`, set to how many listed points of the scene are unlocked.
+pub(super) fn unlock_any_trans_point(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    let (scene, points) = listed_points(content)?;
+    let listed = scene == scene_id && points.contains(&point_id);
+    listed.then(|| Step::Set(unlocked_of(cx, scene, &points)))
+}
+
+pub(super) fn unlock_any_trans_point_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (scene, points) = listed_points(content)?;
+    Some(unlocked_of(cx, scene, &points))
+}
+
+/// `params[0]` a scene, `param_str` a `,` list of its points.
+fn listed_points(content: &QuestContent) -> Option<(SceneId, Vec<PointId>)> {
+    let scene = SceneId(u32::try_from(*content.params.first()?).ok()?);
+    let mut points = Vec::new();
+    for point in content.param_str.split(',') {
+        points.push(PointId(point.trim().parse().ok()?));
+    }
+
+    Some((scene, points))
+}
+
+fn unlocked_of(cx: &ContentCx, scene: SceneId, points: &[PointId]) -> u32 {
+    let unlocked = points
+        .iter()
+        .filter(|&&point| is_point_unlocked(cx.world, cx.player, scene, point))
+        .count();
+    u32::try_from(unlocked).unwrap_or(u32::MAX)
+}
+
 /// Official `isParamMatch`: scene 3, `params[0]` the point type code, `params[1]` a city (0 any).
 pub(super) fn unlock_trans_point_with_type(
     cx: &ContentCx,
@@ -396,5 +434,43 @@ mod tests {
         assert_eq!(now(&typed(2, CITY)), Some(0));
         assert_eq!(now(&typed(TOWER, CITY + 1)), None);
         assert_eq!(now(&three_params), None);
+    }
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
+
+    #[test]
+    fn unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked() {
+        let mut harness = Harness::new();
+        let listed = |list: &str| QuestContent {
+            param_str: list.into(),
+            ..content(QuestContentType::UnlockAnyTransPoint, &[3, 0])
+        };
+        let any = listed("20,21,22");
+        let unlocked = |scene_id, point| ContentEvent::PointUnlocked {
+            scene_id: SceneId(scene_id),
+            point_id: PointId(point),
+        };
+        let before = unlock_any_trans_point_now(&cx(&harness), &any);
+
+        for point in [CITY_STATUE, CITY_VIRTUAL_STATUE] {
+            unlock_point(&mut harness.world, harness.player, SceneId(3), point);
+        }
+
+        let cx = cx(&harness);
+        let step = |event| unlock_any_trans_point(&cx, &any, &event);
+        assert_eq!(before, Some(0));
+        assert_eq!(unlock_any_trans_point_now(&cx, &any), Some(2));
+        assert_eq!(step(unlocked(3, 22)), Some(Step::Set(2)));
+        assert_eq!(step(unlocked(4, 21)), None);
+        assert_eq!(step(unlocked(3, 23)), None);
+        assert_eq!(unlock_any_trans_point_now(&cx, &listed("20,x")), None);
     }
 }

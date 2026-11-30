@@ -219,6 +219,9 @@ const PARENT_WAIT_MAIN: MainQuestId = MainQuestId(976);
 /// Accepted only by a GM: shaped like 60214, it finishes while `MAIN` reads state 0.
 pub(crate) const PARENT_NONE_QUEST: QuestId = QuestId(97701);
 const PARENT_NONE_MAIN: MainQuestId = MainQuestId(977);
+/// Accepted only by a GM: shaped like 400625, it finishes once events items 10101 and 10107 are.
+pub(crate) const EVENTS_QUEST: QuestId = QuestId(97901);
+const EVENTS_MAIN: MainQuestId = MainQuestId(979);
 
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
@@ -746,6 +749,17 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(MAIN.0), 0],
     )];
     subs.push(parent_none);
+    let mut events = sub(
+        EVENTS_QUEST,
+        EVENTS_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    events.finish_cond = vec![QuestContent {
+        param_str: "10101,10107".into(),
+        ..content(QuestContentType::EventsItemStatus, &[4004, 1])
+    }];
+    subs.push(events);
     let mut rename = sub(
         RENAME_QUEST,
         RENAME_MAIN,
@@ -840,6 +854,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ROWLESS_MAIN, PlayMode::All),
         main_row(PARENT_WAIT_MAIN, PlayMode::All),
         main_row(PARENT_NONE_MAIN, PlayMode::All),
+        main_row(EVENTS_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),

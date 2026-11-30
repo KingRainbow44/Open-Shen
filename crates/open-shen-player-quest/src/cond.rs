@@ -366,15 +366,21 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 9] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 15] = [
+        QuestContentType::EventsItemStatus,
+        QuestContentType::UnlockAnyTransPoint,
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,
         QuestContentType::ItemNumLess,
         QuestContentType::QuestVarNotEqual,
         QuestContentType::QuestGlobalVarNotEqual,
+        QuestContentType::QuestCheckEqual,
         QuestContentType::PresentAtSpecificScene,
         QuestContentType::LeaveVehicle,
+        QuestContentType::AbyssWarLevelStateEqual,
+        QuestContentType::AbyssWarLimitReigonStateEqual,
         QuestContentType::ParentQuestStateEqual,
+        QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
     ];
 

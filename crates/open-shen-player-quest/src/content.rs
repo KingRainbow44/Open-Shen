@@ -9,6 +9,7 @@ mod group;
 mod items;
 mod player;
 mod quest;
+mod records;
 pub(crate) mod scene;
 
 use std::sync::Arc;
@@ -142,6 +143,8 @@ pub enum ContentEvent {
         coop: u32,
         point: u32,
     },
+    /// An exec wrote a scenery, Abyss war or events item state of `ExecState`.
+    ExecState,
 }
 
 impl ContentEvent {
@@ -537,6 +540,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(quest::global_var_less_now),
     ),
     recovered(
+        QuestContentType::EventsItemStatus,
+        records::events_item_status,
+        Some(records::events_item_status_now),
+    ),
+    recovered(
+        QuestContentType::UnlockAnyTransPoint,
+        player::unlock_any_trans_point,
+        Some(player::unlock_any_trans_point_now),
+    ),
+    recovered(
         QuestContentType::ItemNumEqual,
         items::item_num_equal,
         Some(items::item_num_equal_now),
@@ -562,15 +575,35 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(quest::global_var_not_equal_now),
     ),
     recovered(
+        QuestContentType::QuestCheckEqual,
+        records::quest_check_equal,
+        Some(records::quest_check_equal_now),
+    ),
+    recovered(
         QuestContentType::PresentAtSpecificScene,
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
     ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
     recovered(
+        QuestContentType::AbyssWarLevelStateEqual,
+        records::abyss_war_level_state_equal,
+        Some(records::abyss_war_level_state_equal_now),
+    ),
+    recovered(
+        QuestContentType::AbyssWarLimitReigonStateEqual,
+        records::abyss_war_limit_region_state_equal,
+        Some(records::abyss_war_limit_region_state_equal_now),
+    ),
+    recovered(
         QuestContentType::ParentQuestStateEqual,
         quest::parent_quest_state_equal,
         Some(quest::parent_quest_state_equal_now),
+    ),
+    recovered(
+        QuestContentType::SceneryStateEqual,
+        records::scenery_state_equal,
+        Some(records::scenery_state_equal_now),
     ),
     ContentHandler {
         kind: QuestContentType::ActivityEnd,
