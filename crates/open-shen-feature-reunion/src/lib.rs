@@ -16,6 +16,21 @@ pub use record::Reunion;
 /// Official `PlayerReunionComp`'s index; a test pins it to the game's table.
 const RANK_REUNION: LoginRank = LoginRank(4500);
 
+/// The world's answers; until the seam installs them every login is a fresh one.
+#[derive(Resource, Clone, Copy)]
+pub struct ReunionReads {
+    /// Official `Player::isRelogin`: a held player taken back.
+    pub is_relogin: fn(&World, Entity) -> bool,
+}
+
+impl Default for ReunionReads {
+    fn default() -> Self {
+        Self {
+            is_relogin: |_, _| false,
+        }
+    }
+}
+
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-reunion",
     api: 1,

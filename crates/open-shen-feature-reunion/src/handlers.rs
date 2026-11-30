@@ -26,6 +26,7 @@ use open_shen_resources::{ResourcePack, ReunionScheduleRow, ReunionTables};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
 use tracing::{debug, error, warn};
 
+use crate::ReunionReads;
 use crate::config::{Rules, current_schedule, watcher_set};
 use crate::record::{Absence, Active, Reunion, eligible, open_day_start};
 
@@ -84,8 +85,21 @@ fn unlocked(world: &World, player: Entity) -> impl Fn(u32) -> bool {
     move |day| now >= open_day_start(last_activate, day, daily)
 }
 
-/// Official `onLogin`; a fresh player entity has no watchers, so each login re-adds them.
+/// Official `onLogin`; a relogin's held entity keeps its watchers and only gets the notify.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    let reads = world
+        .get_resource::<ReunionReads>()
+        .copied()
+        .unwrap_or_default();
+    if (reads.is_relogin)(world, player) {
+        let resend = LoginNotifies {
+            activate: true,
+            ..LoginNotifies::default()
+        };
+        world.entity_mut(player).insert(resend);
+        return;
+    }
+
     let new_player = world
         .get::<LoginTimes>(player)
         .is_none_or(|times| times.last == UnixMillis(0));
