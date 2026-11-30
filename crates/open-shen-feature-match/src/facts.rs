@@ -10,6 +10,8 @@ pub struct MatchFacts {
     /// Host first.
     pub world_members: Vec<Uid>,
     pub in_dungeon: bool,
+    /// The owner and play of every enabled scene play battle in this world.
+    pub scene_play_battles: Vec<(Uid, u32)>,
 }
 
 impl MatchFacts {

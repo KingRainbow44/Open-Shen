@@ -190,6 +190,7 @@ fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
         world_host: host.filter(|_| !home),
         world_members,
         in_dungeon,
+        scene_play_battles: Vec::new(),
     }
 }
 
@@ -403,6 +404,7 @@ pub(crate) mod tests {
             world_host: Some(HOST),
             world_members: vec![HOST, early, GUEST],
             in_dungeon: false,
+            scene_play_battles: Vec::new(),
         };
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
         let in_dungeon = world.get::<MatchFacts>(guest).map(|facts| facts.in_dungeon);
@@ -419,6 +421,7 @@ pub(crate) mod tests {
             world_host: None,
             world_members: vec![HOST],
             in_dungeon: false,
+            scene_play_battles: Vec::new(),
         };
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
     }

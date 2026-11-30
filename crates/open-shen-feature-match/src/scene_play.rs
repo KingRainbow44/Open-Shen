@@ -20,7 +20,16 @@ use crate::request;
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayInvite(pub MpPlayInvite);
 
-/// Official `checkInviteFlowCond`; no scene play battle runs here, so its battle check passes.
+/// Official `enableScenePlayBattle(Direct)` of a skipped match; world-play runs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnableDirectBattle {
+    pub owner: Uid,
+    pub play_id: u32,
+}
+
+impl Intent for EnableDirectBattle {}
+
+/// Official `checkInviteFlowCond`.
 pub fn check_invite(
     world: &World,
     player: Entity,
@@ -46,6 +55,12 @@ pub fn check_invite(
         return Err(StartRefusal {
             retcode: Retcode::MP_PLAY_NOT_ACTIVE,
             wrong_uid: Some(wrong),
+        });
+    }
+    if facts.scene_play_battles.contains(&(uid, play_id)) {
+        return Err(StartRefusal {
+            retcode: Retcode::FAIL,
+            wrong_uid: Some(uid),
         });
     }
 
@@ -130,11 +145,17 @@ fn start_invite(world: &mut World, ctx: &HandlerCtx, play_id: u32, is_skip_match
     Retcode::SUCC
 }
 
-/// Official `onInviteFlowEnd`: a skip's direct battle or a match, either outcome only logged.
+/// Official `onInviteFlowEnd`: a skip's direct battle or a match, a refused match only logged.
 fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_skip_match: bool) {
     world.entity_mut(owner).remove::<ScenePlayInvite>();
     if is_skip_match {
-        warn!("scene play {play_id}: its direct battle is not built, nothing starts");
+        request(
+            world,
+            EnableDirectBattle {
+                owner: uid,
+                play_id,
+            },
+        );
         return;
     }
 
@@ -411,13 +432,37 @@ mod tests {
     }
 
     #[test]
-    fn a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match() {
+    fn the_owner_check_refuses_a_play_whose_battle_the_owner_already_runs() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        open_play(&mut harness, host, PlayPhase::Open, Vec::new());
+        harness.facts_mut(host).scene_play_battles = vec![(GUEST, MP_PLAY), (HOST, MP_PLAY + 1)];
+        let others = check(&mut harness, HOST, true);
+        harness
+            .facts_mut(host)
+            .scene_play_battles
+            .push((HOST, MP_PLAY));
+
+        let running = check(&mut harness, HOST, true);
+
+        assert_eq!(refusal(&others), (Retcode::SUCC, Uid(0)));
+        assert_eq!(refusal(&running), (Retcode::FAIL, HOST));
+    }
+
+    #[test]
+    fn a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle() {
         let mut harness = Harness::alone();
         let host = harness.host;
         open_play(&mut harness, host, PlayPhase::Open, Vec::new());
 
         let skip = start(&mut harness, true);
-        assert!(harness.captured().starts.is_empty());
+        let skipped = harness.captured();
+        let direct = EnableDirectBattle {
+            owner: HOST,
+            play_id: MP_PLAY,
+        };
+        assert!(skipped.starts.is_empty());
+        assert_eq!(skipped.directs, [direct]);
         let matched = start(&mut harness, false);
 
         assert_eq!(Retcode(skip.retcode), Retcode::SUCC);

@@ -21,13 +21,15 @@ pushes, general match bans, drafts, the mp play and scene play records and their
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed general team's play
   started by its first member, a formed card game team's stop.
-- `src/facts.rs`: `MatchFacts`, the world facts the checks read; written by the seam only.
+- `src/facts.rs`: `MatchFacts`, the world facts the checks read (members, dungeon, enabled scene
+  play battles); written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
   a leaving guest's refusal, whatever it answered.
 - `src/join.rs`: The intents `SetWorldMpMode` (a dungeon host's world only once it holds two
   players, official `onMatchIdentityNotify`), `PreApproveGuests` (360 s `SLOT`),
   `JoinHostWorld`, `StartMatchedPlay` (an mp play host's once its world holds the row's
-  `minPlayers`, again for each matched guest that joins; the game's executor only logs it);
+  `minPlayers`, again for each matched guest that joins; the game's executor gives an open scene
+  play its match battle);
   `agreed_result` for 033's join executor;
   membership reports and the 10 s unit sync timer.
 - `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel, the burst
@@ -53,9 +55,9 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
   `on_match_reply`.
 - `src/scene_play.rs`: `ScenePlayOwnerCheckReq`, `ScenePlayOwnerStartInviteReq` and
-  `ScenePlayGuestReplyInviteReq` (official `checkInviteFlowCond`, a lone owner's mp play match, a
-  start with guests refused until the server-only invite countdown is recovered),
-  `ScenePlayInvite`, the reply and result notifies.
+  `ScenePlayGuestReplyInviteReq` (official `checkInviteFlowCond`, a lone owner's mp play match or,
+  skipping it, the `EnableDirectBattle` intent, a start with guests refused until the server-only
+  invite countdown is recovered), `ScenePlayInvite`, the reply and result notifies.
 - `src/testing.rs`: Test-only `Harness` over a hand-built pack, with every intent captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 punish rows and the
   148 drafts, 11 of them galleries.
