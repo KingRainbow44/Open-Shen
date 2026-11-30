@@ -670,6 +670,23 @@ pub(crate) fn on_set_reliquary(
   own profile reads its own data, not that detail.
 - Not built in the domain pick round: 5027's request (open question 2) and the resident info's
   other fields. Built in the claim round: 5027 sent unasked and the artifact claim.
+- **Watchers (wave 2).** Both 7.2 trigger types are player-watcher leaves (recovered). A won
+  fight reports `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (1526901 to 1526907) with its
+  difficulty and clear time: a watcher moves when the difficulty is its param 0 or harder (the
+  Fandom wiki's "on X or higher difficulty" and the client tutorial's "rewards from the
+  difficulties below") and, with a param 1, the time is 1 to that many seconds (Dire within 180 s;
+  a 0-second clear proves no time). Param 2, 1 on 5 and 6, is the wiki's "in single-player mode",
+  which every fight is while co-op entry is refused (14283), so it is not read. A paid artifact
+  claim reports `TRIGGER_LEY_LINE_CHALLENGE_CONSUME_RESIN` (1526911, 1200) with the original resin
+  it is worth: the statue's cost (20) times its rolls, so 20 for original resin and 60 for a
+  stand-in (the wiki's Dire Prestige, which names 60 for condensed; the client tutorial's 40 for
+  condensed predates the triple claim, agent pick). The extra artifact every 120 prestige is not
+  built: its pool is server data.
+
+  ```rust
+  fn cleared(config: &WatcherConfig, clear: &(u32, u32)) -> Option<Step>; // (difficulty, cost_time_s)
+  pub fn claim_paid(world: &mut World, player: Entity, resin: u32);
+  ```
 - Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
   `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
   claim and the other requests. Their replies are not paired (open question 2), so no plain
@@ -1174,9 +1191,15 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   seasons' clears in the unlock value (open question 5), so `unlock_value` counts every
   season and `UnlockClears` is gone; a past season's clear of 3 opens 4. Tests seen failing on
   `todo!()` first. In-game check under FUT-12 reworded, not run.
-- [11-30-2026] (07:52:10) Wave 2, team rules: a confirm with more teams than the level's bosses
+- [11-30-2026] (07:31:40) Wave 2, team rules: a confirm with more teams than the level's bosses
   is refused with 14258, and from Menacing (the difficulty row's `CFAGJHMBDPP`) a character in
   two teams with 14257, both from the Fandom wiki's rules (open question 10); ownership is
   checked after both. `LeyLineLevelRow.level_config_ids` and
   `LeyLineDifficultyRow.exclusive_avatars` loaded. Tests seen failing on `todo!()` first.
   In-game check under FUT-12, not run.
+- [11-30-2026] (07:34:21) Wave 2, watchers ("Watchers (wave 2)"): the finish difficulty and
+  consume resin triggers are recovered player-watcher leaves; a won fight moves the watchers of
+  its difficulty and every easier one (Dire's timed one within 180 s) and a paid claim adds its
+  original resin worth (20, or 60 for a stand-in). feature-activity tests seen failing on
+  `todo!()` first; the player-watcher table test was written with its entries. In-game check
+  under FUT-12, not run.
