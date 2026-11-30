@@ -1311,9 +1311,9 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   the scene but not in the play is `FAIL`. A subtraction past the points answers
   `GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT` (9254), which official's `AddChessBuildingPoints`
   hands the script as is; it adds to `cost_points`. A gain with more than one play player in the
-  scene is scaled by `chess_mp_building_point_factor_` and truncated; the 7.2 pack's only chess
-  const in (0, 1] is `CONST_VALUE_CHESS_PARAMS` slot 0 (0.6), read as that factor (agent), 1
-  without it. A gain past `u32::MAX` is `FAIL`. Gains add to `obtained_points`. The
+  scene is scaled by `chess_mp_building_point_factor_` and truncated. Official 3.4's
+  `CONST_VALUE_CHESS_PARAMS` (281) row holds only that factor, which `checkConfig` bounds to
+  (0, 1], so its slot 0 (0.6 in 7.2) is read as it, 1 when missing or out of bounds. A gain past `u32::MAX` is `FAIL`. Gains add to `obtained_points`. The
   `ChessPlayerInfoNotify` official sends after each change has no 7.2 command id.
 - Stage init accepts every type (official logs types other than 7 and 8 but answers 0). A
   `KILL` stage's end records its seconds under the current round.

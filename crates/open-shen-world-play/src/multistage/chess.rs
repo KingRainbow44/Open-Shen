@@ -25,7 +25,7 @@ use crate::gallery::scene_s;
 pub const BUILD: u32 = 7;
 pub const KILL: u32 = 8;
 
-/// Slot 0 is official `chess_mp_building_point_factor_`, the only chess const within (0, 1].
+/// Official 3.4's row holds only `chess_mp_building_point_factor_`, bounded to (0, 1].
 const PARAMS_CONST: &str = "CONST_VALUE_CHESS_PARAMS";
 const MAX_ESCAPABLE_VAR: &str = "max_escapable_monsters";
 
