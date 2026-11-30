@@ -126,7 +126,7 @@ pub(crate) fn on_ability_change(
     let inited = world
         .get::<Abilities>(entity)
         .is_some_and(|abilities| abilities.init == InitState::Finished);
-    if msg.is_init_hash && inited {
+    if msg.is_init_hash && inited && world.get::<Avatar>(entity).is_some() {
         forget_client_modifiers(world, entity);
     }
 
@@ -494,33 +494,37 @@ mod tests {
         );
     }
 
-    /// An avatar of `OWNER` holding client modifier 7 and server buff modifier 8.
-    fn avatar_with_modifiers(harness: &mut Harness) -> Entity {
-        let scene = harness.big_world();
-        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+    /// Gives `holder` client modifier 7 and server buff modifier 8.
+    fn hold_modifiers(harness: &mut Harness, holder: Entity) {
         let client = add_ability(
             &mut harness.world,
-            avatar,
+            holder,
             GUARDED,
             DEFAULT_OVERRIDE,
             Origin::Client,
         )
         .unwrap();
-        let own = testing::modifier(avatar, client, 7);
+        let own = testing::modifier(holder, client, 7);
         let buff = AppliedModifier {
             scope: ModifierScope::ServerBuff,
-            ..testing::modifier(avatar, client, 8)
+            ..testing::modifier(holder, client, 8)
         };
 
-        apply_modifier(&mut harness.world, avatar, own).unwrap();
-        apply_modifier(&mut harness.world, avatar, buff).unwrap();
+        apply_modifier(&mut harness.world, holder, own).unwrap();
+        apply_modifier(&mut harness.world, holder, buff).unwrap();
+    }
+
+    fn avatar_with_modifiers(harness: &mut Harness) -> Entity {
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        hold_modifiers(harness, avatar);
 
         avatar
     }
 
-    fn reinit(harness: &mut Harness, avatar: Entity) {
+    fn reinit(harness: &mut Harness, entity: Entity) {
         let msg = ClientAbilityChangeNotify {
-            entity_id: harness.entity_id(avatar),
+            entity_id: harness.entity_id(entity),
             is_init_hash: true,
             ..ClientAbilityChangeNotify::default()
         };
@@ -560,6 +564,20 @@ mod tests {
         on_ability_change(&mut harness.world, &ctx, plain);
 
         assert_eq!(modifier_keys(&harness, avatar).len(), 2);
+    }
+
+    #[test]
+    fn a_reinit_of_an_inited_team_entity_keeps_its_modifiers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        hold_modifiers(&mut harness, team);
+        finish_init(&mut harness.world, team);
+
+        reinit(&mut harness, team);
+
+        assert_eq!(modifier_keys(&harness, team).len(), 2);
     }
 
     #[test]
