@@ -644,7 +644,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
-- [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption): QST-276 (test)
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
@@ -819,7 +818,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-96, QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-276 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-96, QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"), human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption): QST-276 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260
 - [ ] server data (079 "Scene climate areas"): WLD-86
