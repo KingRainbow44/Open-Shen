@@ -14,6 +14,7 @@ pub mod groups;
 pub mod hunting;
 pub mod investigation;
 pub mod natlan_bounty;
+pub mod natlan_donation;
 pub mod offering;
 mod open_state;
 mod persist;
@@ -74,6 +75,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::TRIBAL);
     r.persist(persist::HUNTING);
     r.persist(persist::NATLAN_BOUNTY);
+    r.persist(persist::NATLAN_DONATION);
     r.persist(persist::ARANARA);
     r.persist(persist::FISHING);
     r.persist(persist::ROUTINE);
@@ -141,6 +143,8 @@ fn build(r: &mut Registrar) {
     r.on_request(natlan_bounty::on_take_offer);
     r.on_request(natlan_bounty::on_give_up);
     r.on_request(natlan_bounty::on_select_difficulty);
+    r.on_request(natlan_donation::on_get_info);
+    r.on_request(natlan_donation::on_donate);
     r.on_request(tribal::on_get_info);
     r.on_request(tribal::on_take_level_reward);
     r.on_request(tribal::on_take_explore_reward);

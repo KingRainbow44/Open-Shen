@@ -161,6 +161,18 @@ message NatlanBountyCompBin {
   uint32 week_finished = 4;
 }
 
+// The `feature-exploration/natlan-donation` part, this week's drawn rows.
+message NatlanDonationCompBin {
+  repeated NatlanDonationSlotBin slots = 1;
+  uint32 last_refresh_time = 2;
+}
+
+// Tribe 0 is not yet donated.
+message NatlanDonationSlotBin {
+  uint32 donation_id = 1;
+  uint32 tribe_id = 2;
+}
+
 // The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.
 message AranaraCompBin {
   repeated AranaraSuiteBin suites = 1;

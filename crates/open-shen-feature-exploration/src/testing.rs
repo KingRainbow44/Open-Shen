@@ -30,27 +30,28 @@ use open_shen_resources::{
     AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
     CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow,
-    ConstValues, CountRange, DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond,
-    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, GadgetChainRow, GadgetTables,
-    GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow,
-    HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType, HuntingGroupRow,
-    HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
-    HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, LogicType, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
-    MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
-    NewActivityRow, NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow,
-    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, OutputLimit,
-    ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType, RegionSearchCond,
-    RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType, RegionSearchRegionRow,
-    RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
-    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
-    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneTables, SubQuestRow, Table, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
+    ConstValues, CountRange, DeathZoneConfig, DonationRow, DropEntry, DropRow, DropTables,
+    EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow, GadgetChainRow,
+    GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
+    HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
+    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
+    InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, LogicType,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
+    MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
+    OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
+    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
+    RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs,
+    RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
+    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
+    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
@@ -295,8 +296,12 @@ const BOUNTY_MEDIUM_REWARD: RewardId = RewardId(8121);
 const BOUNTY_HARD_REWARD: RewardId = RewardId(8122);
 /// One win a week.
 pub(crate) const BOUNTY_WEEKLY_CAP: u32 = 1;
-/// Two donation rows drawn a week.
+/// `TRIBE_CITY`'s three donation rows, two drawn a week, each costing `DONATION_FRUIT`.
+pub(crate) const DONATIONS: [u32; 3] = [1001, 1002, 1003];
 pub(crate) const DONATIONS_PER_WEEK: u32 = 2;
+/// A donation row of `CITY`, which has no tribes.
+pub(crate) const DONATION_ELSEWHERE: u32 = 1101;
+pub(crate) const DONATION_FRUIT: u32 = 5;
 /// `TRIBE`'s donation reward: tribe exp and gems.
 pub(crate) const DONATION_EXP: u32 = 60;
 pub(crate) const DONATION_GEMS: u32 = 2;
@@ -830,6 +835,16 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
         monster_id: NATLAN_MONSTER,
         affixes: NATLAN_BUNDLE_AFFIXES.to_vec(),
     };
+    let donation = |id, city_id| DonationRow {
+        id,
+        city_id,
+        cost_item_list: vec![ItemCount {
+            item: FRUIT,
+            count: DONATION_FRUIT,
+        }],
+    };
+    let mut donations: Vec<_> = DONATIONS.map(|id| donation(id, TRIBE_CITY)).into();
+    donations.push(donation(DONATION_ELSEWHERE, CITY));
     let mut entrances = vec![hunter];
     if entrances_closed {
         for entrance in [ReputationEntrance::Explore, ReputationEntrance::Quest] {
@@ -847,6 +862,7 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     tables.natlan_bounty_regions = Table::from_rows("natlan bounty regions", regions).unwrap();
     tables.natlan_bounty_monsters = Table::from_rows("natlan bounty monsters", monsters).unwrap();
     tables.natlan_bounty_bundles = Table::from_rows("natlan bounty bundles", vec![bundle]).unwrap();
+    tables.donations = Table::from_rows("donations", donations).unwrap();
 
     let total = |id, city_id, finish_num| CityTotalRewardRow {
         id,

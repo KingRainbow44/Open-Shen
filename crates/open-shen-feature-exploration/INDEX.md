@@ -13,7 +13,7 @@ list).
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`,
-  `NatlanBountyCompBin`, `AranaraCompBin`,
+  `NatlanBountyCompBin`, `NatlanDonationCompBin`, `AranaraCompBin`,
   `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin`, `DeathZoneCompBin` and
   `RegionalPlayCompBin`; pinned by `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
@@ -82,6 +82,9 @@ list).
   difficulty pick `HuntingV2SelectDifficultyReq`, the start, success, fail and offer update
   notifies, the fail timer, `on_monster_killed` and `on_left_scene` for the seam, the tribe's
   reward and the weekly cap.
+- `src/natlan_donation.rs`: `NatlanDonations`, the tribe donation page: the week's drawn rows
+  (`GetCityReputationDonationInfoReq`) and `CityReputationDonateReq` (cost, tribe reward, once
+  per row, the week's limit).
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
@@ -92,7 +95,7 @@ list).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
   `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/natlan-bounty`,
-  `/aranara`, `/fishing`, `/routine`, `/regional-play` and
+  `/natlan-donation`, `/aranara`, `/fishing`, `/routine`, `/regional-play` and
   `/region-search-pending`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `RegionSearches` (official `PlayerRegionSearchComp`, on the world
@@ -123,7 +126,7 @@ list).
   weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
   guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Natlan bounty, Aranara, routine, group link, death zone, regional play and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Natlan bounty and donation, Aranara, routine, group link, death zone, regional play and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims (an unknown open state name
   counts as open), the tribe pages' entrance conds, the info request and the three claim
