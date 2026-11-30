@@ -194,7 +194,7 @@ function OnPlayStageChange(context, old_stage, cur_stage, final_stage)
 end
 ";
 
-    /// Group 7 with plain gadget 1, a crucible on gadget 2 when `crucible`; `LUA_NOTIFY` runs `body`.
+    /// Group 7: plain gadget 1, crucible gadget 2 when `crucible`; `LUA_NOTIFY` runs `body`.
     fn harness(body: &str, crucible: bool) -> Harness {
         let config = if crucible {
             "crucible_config = { duration = 300, start_cd = 3, progress_stage = { 0, 300, 3300 }, \
