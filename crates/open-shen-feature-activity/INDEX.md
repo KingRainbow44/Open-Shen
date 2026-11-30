@@ -197,7 +197,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm` (a
   cultivate row and step),
   `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
-  context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
+  context, `settle_training` (official `calAndRecordFinalScore` over a `TrainingRun`, a new
+  best stepping the `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` watchers), and the detail's fungus,
+  stage lists and training best scores. Each open camp's `groupLinkId` bundle groups
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official

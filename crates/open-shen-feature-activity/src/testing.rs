@@ -645,6 +645,8 @@ pub(crate) const FUNGUS_NO_CAMP_MONSTER: MonsterId = MonsterId(26_091_091);
 /// Open on day 1 for fungus 1, 5, 9 and 10.
 pub(crate) const TRAINING_DUNGEON: DungeonId = DungeonId(8101);
 pub(crate) const LATE_TRAINING_DUNGEON: DungeonId = DungeonId(8102);
+/// `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` on `TRAINING_DUNGEON` at 3000, once.
+pub(crate) const FUNGUS_TRAINING_SCORE_WATCHER: u32 = 1_201_731;
 /// Open on day 1 for fungus 1, 2, 5, 9, 10, 11 and 12 (no row), locking 1.
 pub(crate) const PLOT_DUNGEON: DungeonId = DungeonId(8111);
 pub(crate) const PLOT_STAGE: u32 = 1;
@@ -1231,6 +1233,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CULTIVATE_WATCHER, cultivate, [1, 0], 2),
         exhibition_watcher(FUNGUS_OTHER_CULTIVATE_WATCHER, cultivate, [2, 0], 1),
         exhibition_watcher(FUNGUS_CULTIVATE_STEP_WATCHER, cultivate, [1, 7], 2),
+        exhibition_watcher(
+            FUNGUS_TRAINING_SCORE_WATCHER,
+            WatcherTriggerType::FungusFighterTrainingReachScore,
+            [TRAINING_DUNGEON.0, 3_000],
+            1,
+        ),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
@@ -1472,6 +1480,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 FUNGUS_CULTIVATE_WATCHER,
                 FUNGUS_OTHER_CULTIVATE_WATCHER,
                 FUNGUS_CULTIVATE_STEP_WATCHER,
+                FUNGUS_TRAINING_SCORE_WATCHER,
             ],
         ),
         with_watchers(
@@ -2881,6 +2890,11 @@ fn fungus_tables() -> FungusTables {
         dungeon_id,
         unlock_day,
         valid_fungus_id_list: valid.to_vec(),
+        base_score: 700.0,
+        base_time_score: 3_300.0,
+        time_param: 5.0,
+        die_param: 100.0,
+        ..FungusTrainingDungeonRow::default()
     };
     let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
         dungeon_id,

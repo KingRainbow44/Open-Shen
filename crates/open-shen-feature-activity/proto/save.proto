@@ -127,6 +127,8 @@ message FungusFighterDetailBin {
   uint32 capture_order = 2;
   // Ascending; official `unlock_cultivate_id_set_`.
   repeated uint32 unlocked_cultivates = 3;
+  // Official `fungus_training_dungeon_map_`'s best scores by dungeon.
+  map<uint32, uint32> training_best_scores = 4;
 }
 
 message FungusBin {

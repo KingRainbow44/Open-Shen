@@ -292,7 +292,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   grades fail the load. `FleurFairChapterRow`, `FleurFairMiniGameRow` (a balloon or fall
   minigame's `configId` is its gallery) and `FleurFairPreviewRow` (the stay in days).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
-  with its min step and quest task, base, training dungeon and plot dungeon rows, every file optional) and
+  with its min step and quest task, base, training dungeon (with its final score terms) and plot dungeon
+  rows, every file optional) and
   `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
   `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an

@@ -13,7 +13,8 @@ use open_shen_proto::game::{
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    FungusCampRow, GroupLinksBundleRow, NewActivityType, ResourcePack, WatcherTriggerType,
+    FungusCampRow, FungusTrainingDungeonRow, GroupLinksBundleRow, NewActivityType, ResourcePack,
+    WatcherTriggerType,
 };
 use open_shen_types::{DungeonId, GroupId, MonsterId, Retcode};
 use tracing::warn;
@@ -294,6 +295,86 @@ pub fn start_training(
     })
 }
 
+/// What a training run settles with: official `cur_runtime_data_`'s time and gallery counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrainingRun {
+    pub used_time: u32,
+    pub gadget_life_percentage: u32,
+    pub dead_fungus_num: u32,
+}
+
+/// Official `calAndRecordFinalScore`: the run's score and whether it is the dungeon's new best.
+pub fn settle_training(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    run: TrainingRun,
+) -> Option<(u32, bool)> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().fungus.training_dungeons.get(dungeon_id)?;
+    let score = final_score(row, run);
+    Some((score, record_final_score(world, player, row, score)))
+}
+
+/// Official's float terms: base, time under `baseTimeScore`, defence, less deaths, floored at 0.
+fn final_score(row: &FungusTrainingDungeonRow, run: TrainingRun) -> u32 {
+    let mut score = row.base_score;
+    let used_time_score = run.used_time as f32 * row.time_param;
+    if row.base_time_score > used_time_score {
+        score += row.base_time_score - used_time_score;
+    }
+    score += run.gadget_life_percentage as f32 * row.defend_param;
+    let dead_score = run.dead_fungus_num as f32 * row.die_param;
+    if score < dead_score {
+        0
+    } else {
+        (score - dead_score) as u32
+    }
+}
+
+/// Official `recordFinalScore`: an open dungeon's new best steps its reach score watchers.
+fn record_final_score(
+    world: &mut World,
+    player: Entity,
+    row: &FungusTrainingDungeonRow,
+    score: u32,
+) -> bool {
+    let Ok(activity) = opening_content(world, player) else {
+        return false;
+    };
+    let Ok((_, schedule)) = opening(world, player) else {
+        return false;
+    };
+    if !is_open(world, schedule, row.unlock_day) {
+        return false;
+    }
+    let mut detail = read(world, player, activity).unwrap_or_default();
+    let dungeon_id = row.dungeon_id.0;
+    let best = detail.training_best_scores.entry(dungeon_id).or_default();
+    if *best >= score {
+        return false;
+    }
+
+    *best = score;
+    write(world, player, activity, &detail);
+    let kind = WatcherTriggerType::FungusFighterTrainingReachScore;
+    watcher::report_with(
+        world,
+        player,
+        kind,
+        &(dungeon_id, score),
+        training_score_step,
+    );
+    send_info(world, player, activity);
+    true
+}
+
+/// Official `FungusFighterTrainingReachScoreWatcher`: the dungeon, then the score to reach.
+fn training_score_step(config: &WatcherConfig, &(dungeon_id, score): &(u32, u32)) -> Option<Step> {
+    let target = config.param(1).unwrap_or(0);
+    (config.param(0) == Some(dungeon_id) && score >= target).then_some(Step::Add(1))
+}
+
 /// Official `enterFungusFighterPlotDungeon`'s checks and context, ids kept in pick order.
 pub fn start_plot(
     world: &World,
@@ -470,6 +551,11 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         .map(|row| FungusTrainingDungeonDetail {
             dungeon_id: row.dungeon_id.0,
             is_open: is_open(world, schedule, row.unlock_day),
+            best_score: detail
+                .training_best_scores
+                .get(&row.dungeon_id.0)
+                .copied()
+                .unwrap_or(0),
             ..FungusTrainingDungeonDetail::default()
         });
 
@@ -1090,6 +1176,93 @@ mod tests {
         };
         assert_eq!(info.fungus_detail_list, [one, five]);
         assert_eq!(info.unlock_cultivate_id_list, [4]);
+    }
+
+    #[test]
+    fn the_training_score_is_officials_base_time_defence_and_death_terms() {
+        let attack = FungusTrainingDungeonRow {
+            base_score: 700.0,
+            base_time_score: 3_300.0,
+            time_param: 5.0,
+            die_param: 100.0,
+            ..FungusTrainingDungeonRow::default()
+        };
+        let defend = FungusTrainingDungeonRow {
+            base_score: 500.0,
+            defend_param: 30.0,
+            die_param: 100.0,
+            ..FungusTrainingDungeonRow::default()
+        };
+        let run = |used_time, gadget_life_percentage, dead_fungus_num| TrainingRun {
+            used_time,
+            gadget_life_percentage,
+            dead_fungus_num,
+        };
+
+        assert_eq!(final_score(&attack, run(100, 0, 2)), 3_300);
+        assert_eq!(final_score(&attack, run(700, 0, 0)), 700);
+        assert_eq!(final_score(&attack, run(700, 0, 10)), 0);
+        assert_eq!(final_score(&defend, run(60, 80, 1)), 2_800);
+    }
+
+    fn settle(harness: &mut Harness, dungeon: DungeonId, used_time: u32) -> Option<(u32, bool)> {
+        let player = harness.player;
+        let run = TrainingRun {
+            used_time,
+            ..TrainingRun::default()
+        };
+        let settled = settle_training(&mut harness.world, player, dungeon, run);
+        harness.settle();
+        settled
+    }
+
+    fn best_scores(harness: &Harness) -> BTreeMap<u32, u32> {
+        let detail = FungusFighterDetailBin::decode(&harness.record(FUNGUS).detail[..]).unwrap();
+        detail.training_best_scores
+    }
+
+    #[test]
+    fn a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+
+        let low = settle(&mut harness, TRAINING_DUNGEON, 600);
+        let high = settle(&mut harness, TRAINING_DUNGEON, 100);
+        let again = settle(&mut harness, TRAINING_DUNGEON, 100);
+
+        assert_eq!(low, Some((1_000, true)));
+        assert_eq!(high, Some((3_500, true)));
+        assert_eq!(again, Some((3_500, false)));
+        assert_eq!(harness.watcher_cur(FUNGUS_TRAINING_SCORE_WATCHER), 1);
+        assert_eq!(
+            best_scores(&harness),
+            BTreeMap::from([(TRAINING_DUNGEON.0, 3_500)])
+        );
+        let detail = detail(&harness.world, harness.player, ActivityId(FUNGUS));
+        let Some(Detail::FungusFighterInfo(info)) = detail else {
+            panic!("no fungus fighter detail: {detail:?}");
+        };
+        let shown = info
+            .training_dungeon_detail_list
+            .iter()
+            .map(|dungeon| dungeon.best_score);
+        assert_eq!(shown.collect::<Vec<_>>(), [3_500, 0]);
+    }
+
+    #[test]
+    fn a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept() {
+        let mut harness = Harness::new();
+        let mut closed = Harness::new();
+        open(&mut harness);
+
+        let unopened = settle(&mut harness, LATE_TRAINING_DUNGEON, 100);
+        let rowless = settle(&mut harness, DungeonId(404), 100);
+        let shut = settle(&mut closed, TRAINING_DUNGEON, 100);
+
+        assert_eq!(unopened, Some((3_500, false)));
+        assert_eq!(rowless, None);
+        assert_eq!(shut, Some((3_500, false)));
+        assert!(best_scores(&harness).is_empty());
     }
 
     #[test]

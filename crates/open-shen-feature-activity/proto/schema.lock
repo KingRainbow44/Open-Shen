@@ -135,6 +135,7 @@ message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
   field 3 unlocked_cultivates uint32 repeated
+  field 4 training_best_scores map<uint32,uint32> repeated
 message GearDetailBin
   field 1 levels GearLevelBin repeated
   field 2 finished_level uint32 implicit
