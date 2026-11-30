@@ -1735,7 +1735,7 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
 | `SetPlayerStartGallery` | `(gallery_id, {uid, ...})` | `gallery::start_for` with the uids as a set | 0; -1 for a home scene, a non-integer entry, more than four uids or any refusal |
 | `SetHandballGalleryBallPosAndRot` | `(gallery_id, {x, y, z}, {x, y, z})` | `handball::set_ball` | 0; -1 without a running handball gallery or an axis |
 | `GetCoinCollectGalleryPlayerSkillInfo` | `(uid, gallery_id)` | the coin collect gallery's choice for `uid`, then its `CoinCollectSkillExcelConfigData` row | `{skill_no, recharge_speed_faster, collect_range_bigger}`, the flags 0 or 1; `{}` on any miss |
-| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then official `doBuffGacha` | `{}`: the gacha table is server-only (079#instable-spray-buff-gacha) |
+| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then 051's `instable_spray::do_buff_gacha` | the rolled buff ids; `{}` without the gallery or where official's roll fails (WLD-343) |
 | `InstableSprayGetSGVByBuffId` | `(buff_id)` | the `InstableSprayBuffExcelConfigData` row's `sgv` | the key; `""` without the row |
 
 - A stage table entry that is not an unsigned integer is -1, as official
@@ -2700,7 +2700,7 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 | `GetMechanicusMonsterPoolVec` | `(group_id, play_index)` | the pool; `{}` without the play |
 | `SetMechanicusChallengeState` | `(group_id, play_index, card_id, effect_id, state)` | -1: without the play, and with it, since no card is ever picked |
 | `CreateFoundation` | `(param_list, config_id, point_config_id, main_group_id, play_index)` | 0 once the frame's group spawns `config_id`; -1 without the frame's group, the mechanicus play keyed `(main_group_id, play_index)`, or a spawn (already spawned, a dead one-off, no such config) |
-| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | -1: no built kind has a tower defense part |
+| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | 0 once each named gadget with its point in the frame's group is spawned (others logged and skipped); -1 without the frame's group, a whole number map, or a chess play keyed `(main_group_id, play_index)` (051 "Mechanicus stages and values", WLD-387) |
 | `AddChessBuildingPoints` | `(group_id, play_index, uid, delta)` | -1, as above |
 | `GetChessBuildingPoints` | `(group_id, play_index, uid)` | 0, as above |
 | `GetChessMonsterPoolIdVecByRound` | `(group_id, play_index, round)` | `{}`: no chess play exists |
@@ -2884,23 +2884,22 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
 Each matches official 3.4 `script_lib.cpp`. The Irodori chess calls find
 `findPlay<SceneMultistagePlay>` keyed `(group_id, play_index)` (or `main_group_id`) and then its
 `IrodoriTowerDefensePlay` part; the fleur fair calls find `findPlay<FleurFairMultistagePlay>`.
-Neither kind is built (051 "Fleur fair and Irodori chess kinds"), so every call takes official's
-failure for a missing play, without reading its arguments, as batch 19's chess calls do.
+Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (WLD-349).
 
 | Name | Lua arguments | Returns |
 |---|---|---|
-| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | -1: no Irodori chess play exists |
-| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | 0, as above |
-| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | `{}`, as above |
-| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | -1, as above |
-| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1, as above |
-| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | -1, as above |
-| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | `{}`: no fleur fair play exists |
-| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | -1, as above |
-| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | -1, as above |
-| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
-| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
-| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
+| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | 0, 9254 for too few points, -1 past the maximum or without an Irodori chess play keyed `(group_id, play_index)` |
+| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | the play's points; 0 without the play |
+| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | the entry's cards; `{}` without the frame's group or the play |
+| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | 0 once a tower gadget (a gear's gadget) is killed; -1 without the frame's group, the play, the entity or for another gadget |
+| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1: the foundation part (048's `FoundationComp`) is not built |
+| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | 0 once the values are added to the tower's kept ones, gadget 0 to every gear's gadget; -1 without the frame's group, the play, for a gadget outside the gears or a key hashing to 0 |
+| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the gallery drawn per room; `{}` without a fleur fair play keyed `(group_id, play_index)` |
+| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | 0 once set (capped at the section's limit); -1 without the play |
+| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | 0 once added, a negative delta floored at 0; -1 without the play |
+| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | the uid's energy; 0 without the play or the uid |
+| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | 0 in a gallery stage with the uid in the scene; -1 otherwise or without the play |
+| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0: only official's unbuilt GM overrides set values |
 | `GetFleurFairDungeonSectionId` | `()` | 0 outside a dungeon or without the opening activity; else 062's latest section (`open-shen-script-feature-activity`) |
 
 - The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
@@ -2923,10 +2922,16 @@ failure for a missing play, without reading its arguments, as batch 19's chess c
   keyed `(9, 1)`, so a play of another kind at the key still fails, and an init of type 6 or 2
   answering -1 first: `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
   `the_fleur_fair_play_calls_answer_officials_failure` and
-  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`).
-- In-game: none. No 7.2 script calls the thirteen names or inits type 2 or 6: the fleur fair
-  dungeon's controller is empty (079#fleur-fair-dungeon-params-and-section-execs) and so are
-  the Irodori chess modules (079#tower-defense-controller-scripts).
+  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`). Since WLD-389 the
+  first is `the_irodori_chess_calls_answer_officials_failure_without_the_play`, beside
+  `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon. Since
+  WLD-349 the second is `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
+  beside `the_fleur_fair_calls_read_and_change_the_play` in a fleur fair dungeon.
+- In-game: none here; WLD-349 and WLD-389 hold the checks. The pack's `Common/WindFlora_Main`
+  inits type 2 and its gallery scripts call the fleur fair names
+  (079#fleur-fair-dungeon-params-and-section-execs); `Common/V2_6/TowerDefense_Challenge_V3.0`
+  inits type 6 and it and its gear module call the Irodori chess names
+  (079#tower-defense-controller-scripts).
 
 ### M8 custom dungeon and stake record bindings (batch 22, `open-shen-script-feature-ugc`, `open-shen-script-world-home`)
 

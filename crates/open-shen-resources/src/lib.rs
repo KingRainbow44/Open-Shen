@@ -106,13 +106,14 @@ pub use excel::achievement::{
     WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
-    ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
-    CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
-    ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
-    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    ActivityAbilityGroupRow, ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow,
+    ActivityMistTrialLevelRow, ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables,
+    ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
+    CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
+    ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
+    InstableSprayLevelRow, IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow,
+    MechanicusMapPointRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
     SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
@@ -257,6 +258,9 @@ pub use excel::inference::{
 pub use excel::irodori::{
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables,
+};
+pub use excel::irodori_chess::{
+    IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
 };
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
