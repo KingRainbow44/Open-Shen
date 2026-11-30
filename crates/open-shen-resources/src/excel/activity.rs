@@ -595,7 +595,7 @@ pub struct ExpeditionDifficultyRow {
     pub min_player: u32,
     pub max_player: u32,
     pub coef: f32,
-    /// 7.2 scrambles both refresh counts; every 3.4 and 7.2 row holds them equal.
+    /// 3.4's `minRefreshCount`; 7.2 scrambles both refresh counts, every row holds them equal.
     #[serde(rename = "GGFGHDCGOND")]
     pub refresh_count: u32,
 }
