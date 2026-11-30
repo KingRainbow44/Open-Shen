@@ -117,6 +117,7 @@ pub enum CondKind {
     ElementReactionCount = 19,
     FreezeEnemyInTime = 20,
     CrystalElementReactionCount = 21,
+    SheildAbsorbDamageCount = 22,
     SwirlElementReactionCount = 23,
     DieLess = 24,
     Lua = 25,
@@ -258,9 +259,10 @@ pub fn compose(
         ChallengeType::SwirlElementReactionCount => {
             (&[(C::SwirlElementReactionCount, 1, &[0, 1, 2, 3, 4])], &[4])
         }
-        ChallengeType::FatherSuccInTime
-        | ChallengeType::SheildAbsorbDamageCount
-        | ChallengeType::ElementTrial => return Err(ComposeError::Unsupported),
+        ChallengeType::SheildAbsorbDamageCount => (&[(C::SheildAbsorbDamageCount, 1, &[0])], &[0]),
+        ChallengeType::FatherSuccInTime | ChallengeType::ElementTrial => {
+            return Err(ComposeError::Unsupported);
+        }
     };
     let at = |index: usize| params.get(index).copied().unwrap_or(0);
     let needed = conds
@@ -408,6 +410,10 @@ mod tests {
                 ChallengeType::SwirlElementReactionCount,
                 &[(CondKind::SwirlElementReactionCount, 1)],
             ),
+            (
+                ChallengeType::SheildAbsorbDamageCount,
+                &[(CondKind::SheildAbsorbDamageCount, 1)],
+            ),
         ];
         for (kind, conds) in expected {
             let built = compose(*kind, &params, 9).unwrap();
@@ -422,11 +428,7 @@ mod tests {
 
     #[test]
     fn every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name() {
-        let refused = [
-            ChallengeType::FatherSuccInTime,
-            ChallengeType::SheildAbsorbDamageCount,
-            ChallengeType::ElementTrial,
-        ];
+        let refused = [ChallengeType::FatherSuccInTime, ChallengeType::ElementTrial];
         for kind in ChallengeType::ALL {
             assert_eq!(ChallengeType::from_name(kind.name()), Some(kind));
             let built = compose(kind, &[1, 2, 3, 4, 5, 6, 7, 8], 9);
@@ -478,6 +480,16 @@ mod tests {
         );
         assert_eq!(built.display, [5000]);
         let empty = compose(ChallengeType::MonsterDamageCount, &[], 133);
+        assert_eq!(empty, Err(ComposeError::MissingParams));
+    }
+
+    #[test]
+    fn shield_absorb_damage_count_reads_and_shows_its_target() {
+        let built = compose(ChallengeType::SheildAbsorbDamageCount, &[3000], 9).unwrap();
+        let kind = CondKind::SheildAbsorbDamageCount;
+        assert_eq!(built.conds, [spec(kind, 1, &[3000])]);
+        assert_eq!(built.display, [3000]);
+        let empty = compose(ChallengeType::SheildAbsorbDamageCount, &[], 9);
         assert_eq!(empty, Err(ComposeError::MissingParams));
     }
 

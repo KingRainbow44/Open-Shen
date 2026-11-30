@@ -136,6 +136,10 @@ enum Body {
         target: u32,
         damage: u32,
     },
+    SheildAbsorbDamageCount {
+        target: u32,
+        absorbed: u32,
+    },
     ElementReactionCount {
         reaction: ReactionType,
         limit: u32,
@@ -343,6 +347,13 @@ impl Cond {
                 };
                 (CondState::None, body)
             }
+            CondKind::SheildAbsorbDamageCount => {
+                let body = Body::SheildAbsorbDamageCount {
+                    target: at(0)?,
+                    absorbed: 0,
+                };
+                (CondState::None, body)
+            }
             CondKind::ElementReactionCount => {
                 let (reaction, limit) = (ReactionType(at(0)?), at(1)?);
                 let body = Body::ElementReactionCount {
@@ -427,6 +438,7 @@ impl Cond {
             Body::GuardHp { percent, .. } => hp_progress(*percent),
             Body::ChildSucc(points) | Body::ChildFail(points) => points.points,
             Body::MonsterDamageCount { damage, .. } => *damage,
+            Body::SheildAbsorbDamageCount { absorbed, .. } => *absorbed,
             Body::ElementReactionCount { count, .. } => *count,
             Body::CrystalReactionCount(picked) | Body::SwirlReactionCount(picked) => picked.count,
             Body::FreezeEnemyInTime { .. }
@@ -653,6 +665,28 @@ impl Cond {
         *damage = damage.saturating_add(whole.unsigned_abs());
         let met = *damage >= *target;
         let mut effects = vec![Effect::Notify(*damage)];
+        if met {
+            effects.extend(self.meet());
+        }
+        effects
+    }
+
+    /// Official `ChallengeCondSheildAbsorbDamageCount::onShieldAbsorbDamage`; avatars' shields only.
+    pub fn on_shield_absorb(&mut self, absorbed: f32) -> Vec<Effect> {
+        let Body::SheildAbsorbDamageCount {
+            target,
+            absorbed: count,
+        } = &mut self.body
+        else {
+            return Vec::new();
+        };
+        let whole = absorbed as i32;
+        if whole <= 0 {
+            return Vec::new();
+        }
+        *count = count.saturating_add(whole.unsigned_abs());
+        let met = *count >= *target;
+        let mut effects = vec![Effect::Notify(*count)];
         if met {
             effects.extend(self.meet());
         }
@@ -1281,6 +1315,20 @@ mod tests {
             [Effect::Notify(100), Effect::Met]
         );
         assert_eq!(damage.progress(NOW), 100);
+    }
+
+    #[test]
+    fn shield_absorb_damage_count_adds_whole_absorbs_and_meets_at_its_target() {
+        let mut absorbed = cond(CondKind::SheildAbsorbDamageCount, &[100]);
+        assert_eq!(absorbed.state, CondState::None);
+        assert_eq!(absorbed.notify_value(), Some(0));
+        assert!(absorbed.on_shield_absorb(0.9).is_empty());
+        assert_eq!(absorbed.on_shield_absorb(60.7), [Effect::Notify(60)]);
+        assert_eq!(
+            absorbed.on_shield_absorb(40.0),
+            [Effect::Notify(100), Effect::Met]
+        );
+        assert_eq!(absorbed.progress(NOW), 100);
     }
 
     #[test]

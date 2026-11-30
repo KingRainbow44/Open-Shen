@@ -24,6 +24,7 @@ use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, Sc
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
     CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life, LifeStateChanged,
+    ShieldAbsorbed,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -573,6 +574,23 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     let indices = all_indices(world, from.group);
     for_conds(world, from.group, &indices, |cond, _| {
         cond.on_creature_hurt(damaged.amount)
+    });
+}
+
+/// Official `ChallengeComp::onShieldAbsorbDamage` of the attacking monster's own group.
+pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
+    let Some(from) = world.get::<FromGroup>(absorbed.attacker).copied() else {
+        return;
+    };
+    let on_avatar =
+        world.get::<EntityKind>(absorbed.defender) == Some(&EntityKind(EntityCategory::Avatar));
+    if from.kind != MemberKind::Monster || !on_avatar {
+        return;
+    }
+
+    let indices = all_indices(world, from.group);
+    for_conds(world, from.group, &indices, |cond, _| {
+        cond.on_shield_absorb(absorbed.amount)
     });
 }
 
@@ -1452,6 +1470,16 @@ function action_tagged(context, evt) return 0 end
             self.harness.settle();
         }
 
+        fn absorb(&mut self, defender: Entity, attacker: Entity, amount: f32) {
+            let absorbed = ShieldAbsorbed {
+                defender,
+                attacker,
+                amount,
+            };
+            emit(&mut self.harness.world, absorbed);
+            self.harness.settle();
+        }
+
         fn react(&mut self, target: Entity, trigger: Entity, reaction: ReactionType) {
             self.report_reaction(target, trigger, reaction);
             self.harness.settle();
@@ -1970,6 +1998,25 @@ function action_tagged(context, evt) return 0 end
         world.hurt(monster, world.avatar, 40.0);
         assert_eq!(world.data(), [(1, 100)]);
         assert_eq!(world.harness.log(), ["7 won 8 8 0"]);
+    }
+
+    #[test]
+    fn a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge() {
+        let mut world = world();
+        world.begin(21, 21, &[100]).unwrap();
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun[0].1.param_list, [100]);
+        assert_eq!(world.data(), [(1, 0)]);
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+
+        world.absorb(world.avatar, monster, 60.5);
+        assert_eq!(world.data(), [(1, 60)]);
+        world.absorb(monster, world.avatar, 50.0);
+        assert!(world.data().is_empty());
+        world.absorb(world.avatar, monster, 40.0);
+        assert_eq!(world.data(), [(1, 100)]);
+        assert_eq!(world.harness.log(), ["7 won 21 21 0"]);
     }
 
     #[test]
