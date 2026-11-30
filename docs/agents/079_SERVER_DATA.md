@@ -3246,6 +3246,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the traveler); repeat per version, since the statistics move.
 - **Recoverable:** full for the avatars recorded, as of the recording date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
+- `[11-30-2026]` `feat/account-items-mail-gaps`: the 3.4 config is read from the optional
+  `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
+  (`skillDepotId`, `skillIdList`), `reliquaries` and `elementReliquaries` (`elementType`,
+  `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
+  recorded rows hold it, so the next pack ships none and every avatar stays refused until
+  recordings fill it as Derivation says.
 
 ### GCG tavern character quests
 

@@ -570,6 +570,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model; built on a guess): ACC-156
+- [ ] client recovery (the 7.2 artifact set and weapon recommendation fields, unknown in base): ACC-177
 - [ ] client recovery (Imaginarium Theater reaction targets: whether the 7.2 Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets; the 3.4 reactions are counted from the client's reaction meta, 082 open question 33): QST-240
 - [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, what the run fields 1, 8, 446 and 555 mean, and what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
@@ -788,7 +789,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gadget play configs"): WLD-202
 - [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98, FEA-246
 - [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
-- [ ] server data (079 "Gameplay recommendation config"): ACC-177
+- [ ] server data (079 "Gameplay recommendation config"): ACC-177 (test)
 - [ ] server data (079 "Gate per-command frequency limits", no official rows; empty by default): PLT-77
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215

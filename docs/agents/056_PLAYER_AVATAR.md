@@ -2487,3 +2487,15 @@ feature each proves:
   rechecks the avatars whose entries name it, so the entry goes to `FETTER_STATE_FINISH` in one
   `AvatarFetterDataNotify`; `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` is true for an owned pose. Test
   seen failing first: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`.
+- [11-30-2026] (05:30:14) `feat/account-items-mail-gaps` (ACC-177): official 3.4
+  `onGetGameplayRecommendationReq` ported over the optional `Server/GameplayRecommendation.json`
+  (079#gameplay-recommendation-config): a skill request answers the depot's skill order (empty
+  for a depot without one), a reliquary request a slot's main stats, an element reliquary
+  request the element's slot, an avatar without a row `AVATAR_ID_ERROR` and a request without a
+  detail -1. The single `GetGameplayRecommendationReq` (3515) is now answered as official, and the
+  Training Guide batch answers each entry the same way. Not built: the 7.2-only artifact set and
+  weapon answers, whose response fields are unknown in base (client recovery). Tests seen failing
+  first: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`,
+  `a_depot_or_slot_without_config_answers_succ_with_nothing`,
+  `a_slot_answers_its_main_props_plain_or_for_its_element`,
+  `a_request_without_a_detail_is_refused_with_minus_one`.

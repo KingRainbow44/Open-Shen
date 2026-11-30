@@ -954,7 +954,11 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
   - [x] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
 - [ ] **ACC-177** Recommendations show real skill orders, artifact stats and sets, and weapons.
-  - blocked: server data (079 "Gameplay recommendation config")
+  - partial: official 3.4's skill order and artifact main stats (plain and by element) from `Server/GameplayRecommendation.json`, the single request and the Training Guide batch / artifact sets and weapons, 7.2-only, whose response fields are unmapped in the protocol
+  - blocked: client recovery (the 7.2 `GameplayRecommendationReliquarySetResponse` list and `GameplayRecommendationWeaponData` fields, unknown in base)
+  - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`
+  - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row for a party avatar, open the handbook's Training Guide; that avatar's skill order follows the row, and the others fall back to the client's own order.
+    - blocked: server data (079 "Gameplay recommendation config")
 
 ### 1.31 Party setup
 Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (seam `team.rs`). Plans: 057, 032. Milestones: M1, M4.
