@@ -2326,6 +2326,10 @@ None.
   `a_registered_control_group_beyond_the_owners_range_still_hears_the_start` and
   `the_control_group_hears_the_stop_before_it_unloads`, seen failing first; new in-game check
   under FEA-280, not run.
+- [11-30-2026] (12:18:44) The fleur fair half of the type 2 and type 6 task no longer waits on
+  server data: the pack carries the dungeon params, the section execs and `Common/WindFlora_Main`
+  (079 "Fleur fair dungeon params and section execs"), so WLD-349 is unbuilt work; the Irodori
+  chess half still waits on `EnterIrodoriChessDungeonReq`'s 7.2 command (`docs/wave68-unblocks`).
 - [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: scene play battles as "Scene play
   battles" above, official 3.4 `BaseScenePlayBattle` and `PlayerScenePlayComp`, with 017's
   `MpPlayGroupExcelConfigData` and `MpPlayScoreExcelConfigData` (both optional), 053's thirteen

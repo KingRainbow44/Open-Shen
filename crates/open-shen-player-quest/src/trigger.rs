@@ -12,6 +12,7 @@ use open_shen_types::{
 
 use crate::cond::LuaNotifyParam;
 use crate::content::{ContentEvent, ItemChange};
+use crate::exec;
 use crate::gate::Gate;
 use crate::lifecycle;
 use crate::ops::{AcceptSource, QuestOp, is_accept_queued, is_remove_queued, push, push_all};
@@ -244,7 +245,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             set_unsettled(world, player, None);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
         }
-        QuestTrigger::EnterDungeon { dungeon_id } => set_unsettled(world, player, Some(dungeon_id)),
+        QuestTrigger::EnterDungeon { dungeon_id } => {
+            set_unsettled(world, player, Some(dungeon_id));
+            exec::run_held(world, player, dungeon_id);
+        }
         QuestTrigger::FinishDungeon { dungeon_id } => {
             set_unsettled(world, player, None);
             record_settle(world, player, dungeon_id, DungeonSettle::Finished);

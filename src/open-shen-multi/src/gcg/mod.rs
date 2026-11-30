@@ -26,7 +26,6 @@ use open_shen_transport::proto::{
     GcgPickCallReq, GcgPickCallRsp,
 };
 use open_shen_transport::{Broker, ClockOffset, FailStatus, Sender, ServerId};
-use open_shen_types::Uid;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::{error, info};
@@ -71,9 +70,10 @@ enum Command {
     },
     PickCall {
         request: GcgPickCallReq,
+        sender: ServerId,
         reply: oneshot::Sender<GcgPickCallRsp>,
     },
-    Offline(Vec<Uid>),
+    Offline(Vec<Offline>),
 }
 
 /// One partition's shards and its duel id counter.
@@ -149,9 +149,8 @@ pub(crate) async fn start(
     }
     tasks.spawn(async move {
         while let Some(players) = offline_inbox.recv().await {
-            let uids: Vec<Uid> = players.iter().map(|player| player.uid).collect();
             for shard in &every_shard {
-                if shard.send(Command::Offline(uids.clone())).await.is_err() {
+                if shard.send(Command::Offline(players.clone())).await.is_err() {
                     break;
                 }
             }
@@ -299,12 +298,18 @@ async fn serve(
     .await?;
 
     let to = served.clone();
-    let pick_call = move |request: GcgPickCallReq, _| {
+    let pick_call = move |request: GcgPickCallReq, from: Sender| {
         let to = to.clone();
         async move {
             let (reply, answer) = oneshot::channel();
             let shard = to.of(request.draft_id)?;
-            ask(shard, Command::PickCall { request, reply }, answer).await
+            let sender = from.id;
+            let command = Command::PickCall {
+                request,
+                sender,
+                reply,
+            };
+            ask(shard, command, answer).await
         }
     };
     serve_rpc(broker, &multi::GCG_PICK_CALL, tag, &limit, tasks, pick_call).await?;
@@ -395,9 +400,13 @@ async fn handle(shard: &mut Shard, command: Command) {
             let answered = shard.give_up(&request).await;
             let _ = reply.send(answered);
         }
-        Command::PickCall { request, reply } => {
-            let _ = reply.send(shard.pick_call(request).await);
+        Command::PickCall {
+            request,
+            sender,
+            reply,
+        } => {
+            let _ = reply.send(shard.pick_call(request, sender).await);
         }
-        Command::Offline(uids) => shard.offline(&uids),
+        Command::Offline(players) => shard.offline(&players),
     }
 }

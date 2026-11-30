@@ -550,7 +550,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "TryFinishLuminanceStoneChallengeStage" Activity ACTIVITY Official M8 MinusOne;
     "TryReallocateEntityAuthority" Entity CORE Official M3 Zero;
     "TryRecordActivityPushTips" Activity ACTIVITY Official M8 MinusOne;
-    "TrySetPlayerEyePoint" Player CORE Unrecovered M6 Zero;
+    "TrySetPlayerEyePoint" Player CORE Recovered M6 Zero;
     "UnfreezeGroupLimit" Group CORE Official M5 Zero;
     "UnhideScenePoint" Scene CORE Official M5 Zero;
     "UnlockFloatSignal" Activity ACTIVITY Official M8 MinusOne;
@@ -603,7 +603,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [455, 6, 3, 2]
+            [455, 6, 4, 1]
         );
     }
 

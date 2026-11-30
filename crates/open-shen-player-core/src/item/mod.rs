@@ -52,7 +52,7 @@ pub use obtain_total::ObtainTotals;
 pub use output_limit::{
     ItemLimitRecord, ItemLimitRecords, RollError, count_output, limit_drop, roll_drop,
 };
-pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
+pub use pay::{Cost, CostToken, SlabTokenSpend, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
 pub use relic_upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
@@ -434,7 +434,10 @@ mod tests {
             ..ItemTables::default()
         });
         let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
-        let buff = SlabBuffRow { id: 38 };
+        let buff = SlabBuffRow {
+            id: 38,
+            ..SlabBuffRow::default()
+        };
         pack.set_activity(ActivityTables {
             slab: SlabTables {
                 buffs: Table::from_rows("buffs", vec![buff]).unwrap(),

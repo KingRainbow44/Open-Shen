@@ -15,6 +15,7 @@ pub mod daily;
 pub mod error;
 pub mod event;
 pub mod exec;
+pub mod exec_state;
 pub mod gate;
 pub mod giving;
 mod handler;
@@ -61,6 +62,7 @@ pub use api::{
 pub use config::QuestConfig;
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
+pub use exec_state::EXEC_STATE;
 pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
@@ -97,6 +99,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(PERSONAL_LINES);
     registrar.persist(RAND_TASKS);
     registrar.persist(COOP);
+    registrar.persist(EXEC_STATE);
     registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, time_var::on_login);

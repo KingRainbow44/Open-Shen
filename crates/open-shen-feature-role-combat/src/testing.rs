@@ -7,9 +7,10 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify};
 use open_shen_proto::game::role_combat_avatar_pick::Detail;
 use open_shen_proto::game::{
-    ActionReasonType, RoleCombatAvatarPick, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+    ActionReasonType, RoleCombatAvatarPick, RoleCombatCoinChangeNotify, RoleCombatDataNotify,
+    RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
 };
-use open_shen_proto::{Command, Packet};
+use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow,
     ResourcePack, RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,
@@ -57,6 +58,17 @@ pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
 
 const BLADE: ItemId = ItemId(11901);
 const DEPOT: SkillDepotId = SkillDepotId(8901);
+
+/// The Theater's own messages among `sent`, in send order; props and the rest dropped.
+pub(crate) fn theater_kinds(sent: &[Packet]) -> Vec<MessageKind> {
+    let theater = [
+        RoleCombatCoinChangeNotify::KIND,
+        RoleCombatDataNotify::KIND,
+        RoleCombatScheduleDetailNotify::KIND,
+    ];
+    let kinds = sent.iter().map(Packet::kind);
+    kinds.filter(|kind| theater.contains(kind)).collect()
+}
 
 pub(crate) fn at(text: &str) -> UnixMillis {
     LocalTime::parse(text).unwrap().in_zone(TimeZone::default())

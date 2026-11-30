@@ -322,6 +322,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/activity-kinds-d`).
 - [11-30-2026] (07:22:20) Dated line under the group link bundle server fields entry: the Graven
   Innocence kind is built, its photo records still wait (062, `feat/activity-kinds-d`).
+- [11-30-2026] (12:18:44) Dated lines under the vision level, chest drop fields, quest accept,
+  first pass reward, strengthen point, material delete, fleur fair dungeon params and Irodori
+  poetry inspiration entries: what the live pack now holds (`docs/wave68-unblocks`).
 
 ## Entries
 
@@ -598,6 +601,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): recorded official appears and disappears
   give `VISION_LEVEL_HALF_REMOTE` range 400 and grid width 100. `VisionLevel::HalfRemote` takes
   that spec unless `Server/VisionLevel.json` names the level; the other six rows stay open.
+- [11-30-2026] The pack's `Server/VisionLevel.json` carries the grid width and range of every
+  level but `VISION_LEVEL_LITTLE_REMOTE`, which keeps its seed (range 160, width 40);
+  `VISION_LEVEL_SUPER` is grid 400, range 4400. Still missing: little remote (WLD-62).
 
 ### Drop trees
 
@@ -707,6 +713,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (1,173 in scene 3): 811 give a chest whose script has no drop its tag, and 727 name a chest its
   group script lacks or a group with no script. No entry overrides a script drop. The other chests
   without a drop still answer `FAIL`.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,831 entries in 1,531 groups
+  (1,449 in scene 3): 898 give a chest whose script has no drop its tag, and 933 name a chest its
+  group script lacks. No entry overrides a script drop.
 
 ### Monster drop tags
 
@@ -1372,6 +1381,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack holds accept data for 32,984 of the 34,249 sub quests, on every step of
   3,408 of the 4,507 mains; 7417902 (main 74179) has its row. 1,265 sub quests in 1,099 mains
   still have none, so those mains stay `NoAcceptData`.
+- [11-30-2026] QST-87: the pack holds accept data for 33,019 of the 34,249 sub quests, on every
+  step of 3,440 of the 4,507 mains. 1,230 sub quests in 1,067 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1498,6 +1509,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a group keyed on `EVENT_QUEST_FINISH` for that quest would fire when the talk ends, maybe
   before the quest does. The recordings above settle it; a talk naming a group with no script is
   now skipped (060 Progress 11-30 03:52:10).
+- [11-30-2026] The rest of the post-3.4 execs the 059 triage names are built on assumed readings
+  (059 Progress 11-30 12:15:34 and 13:20:21, 060 same times): `ACTIVATE_SCENERY` (the row's
+  primary records the sub scenery running), the Abyss war level, limit region and two-param
+  account execs (`"low,high"` a draw between the ends; the four-param form is not built), the
+  holy soil begin, finish and map region execs, `UNLOCK_EVENTS_ITEM` (quest and talk),
+  `SET_SCENE_VAR`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`, the `DEFERRED_DUNGEON_*` execs and
+  `MODIFY_DUNGEON_EXIT_POINT` (run in their dungeon, else held until its next entry),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` (the GM reset official `resetPlayerPersistentDungeonByMuip`
+  does, borrowed), `CHANGE_CURRENT_AVATAR`, and `DEL_SCENE_TEMP_RES` (`["3", "2", "1409"]`: a
+  scene, a kind and a `PersonalSceneJumpPoint` of it) and `CLEAR_QUEST_CHECK_DATA` doing nothing.
+  What settles them:
+  - The held execs: through 7029, the `GroupSuiteNotify` (down, 22857) and scene tag packets at
+    702915's finish and at the next entry into dungeon 1345: a change only at the entry means
+    held, one at the step means immediate. Through 3034, the `PlayerEnterSceneNotify` (down,
+    27748) on leaving dungeon 1314 after 303401: its position against scene 3's point 2061.
+  - `CLEAR_PERSISTENT_DUNGEON_SCENE`: through 5013, the dungeon 1222 entry before and after 501311:
+    whether its way points and group states start over, and whether a player inside is sent out.
+  - Each state exec (scenery, Abyss war, holy soil, events items, scene var, weapon mode,
+    anecdote): every down packet between the step or talk and the next player action, which
+    names the message the 7.2 client reads; for the account add, the value after 501101 against
+    its ranges across several runs tells a draw from a fixed end, and the values after 501313
+    against the run's outcome tell what picks the four-param form's range.
+  - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
+    scene temp resource is and whether one goes.
 
 ### Random tasks and encounter quests
 
@@ -1681,6 +1716,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
+- [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
+  in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
+  small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
+  player's vision types (`{1}` on a clear) whatever the set or clear answered; only spheres and
+  cubes are tested. A recording of a group that calls it would settle whether official's native
+  call does more than its Lua twin.
 
 ### Gear start and stop values
 
@@ -2374,6 +2415,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon with a first pass reward, and rewards 10100, 10101, 10301, 10302, 10305, 10310, 10315
   and 10320 exist, the last 4064's preview. Still missing: 4061 to 4063 (previews 10317 to 10319)
   and 7201 to 7203 (preview 31301).
+- [11-30-2026] ACC-204: rewards 10317 to 10319 exist, the previews of 4061 to 4063. Still missing:
+  7201 to 7203 (preview 31301).
 
 ### Dungeon previous difficulty gates
 
@@ -3106,6 +3149,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gates, so the next pack can drop them. Still missing: the two dungeon columns (official 3.4
   data carries them for sections 1 to 4, a pack change) and `Common/WindFlora_Main` (051's type
   2 play, WLD-349) (`feat/activity-kinds-d`).
+- [11-30-2026] WLD-349: the pack carries both columns on activity 2003's four sections, the
+  section execs and `Common/WindFlora_Main`, so nothing here is missing; 051's type 2 play, which
+  reads them, is not built.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -3331,6 +3377,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The 3808 reply holds 0 at 3 (no plan echoed), an empty tier list for a plan
   already held and the changed tiers (1 to 5) for a switch. The bools at 12 and 15 are unknown:
   they need reading beside the request (FEA-53), and Open Shen maps neither yet.
+- [11-30-2026] The 3808 reply's bools are mapped as base `unknown_02` (12, the same 7.2 field as
+  the notifies' 10 and 8) and `unknown_03` (15) (009, same date); the recording still says when
+  official sets each.
 
 ### Parent quest video keys
 
@@ -3470,6 +3519,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   than 3.4 still have none.
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 155 and
   Abyss chambers 3665, 3692 and 3693 their base scores (379 dungeons).
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives dungeons 172 and
+  4702 their base scores (381 dungeons).
 
 ### Encounter point amounts
 
@@ -3556,15 +3607,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Snezhnaya frigid
 
-- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; a future
-  `open-shen-world-ability` `exec/mixins/frigid.rs` and the zone attach on 039's or 046's side).
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; `open-shen-world-ability`
+  `exec/mixins/frigid.rs` and the world area attach in `area.rs`).
 - **Missing:** where the frigid team abilities (`SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_*`,
   `_SnezBookAvailable`) are attached and removed, and the rules by which the server moves
   `SGV_SnezhnayaFrigid` (0 to 100) and `SGV_SnezhnayaEnergy` (0 to 500) on each
   `ChangeSnezhnayaFrigidVarMixin` tick: speed per tick or per second, the resist sum, what the
   `Cost`, `Add` and `Set` modes act on, whether energy absorbs a rise, the clamps, the start
   values, and what `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` change.
-  Today none is attached, no tick changes anything, and Snezhnaya is never cold.
+  Today the basic ability comes with the area's groups and the ticks run on the fallbacks the
+  11-30 line below names.
 - **Why server-side:** no client file names the zones or attaches the abilities, and the tick's
   payload is empty (7.0 client), so the arithmetic exists only on the official server.
 - **Packets:**
@@ -3591,6 +3643,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
   above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone
   attach, whose zone shape and owning plan (039 or 046) are undecided.
+- `[11-30-2026]` plan 045, `feat/world-ability-frigid`: CMB-116 built on fallbacks. The basic
+  ability's attach is client data (the 7.2 `WorldAreaConfigData` group lists of areas 55 to 61),
+  now held per level 1 area. Still missing: which zone attaches `_Lv2`, `_Lv3`, the
+  `_HighPriority_*` and `_WarmArea`; whether energy drains under the resists and absorbs a whole
+  tick; whether `Add` and `Set` act on energy only; the start energy (built as 0.5 of the limit);
+  what the disable-resist and mute mixins change (built as nothing); whether the energy is saved
+  over a relog (built as runtime only). The built rules follow the Fandom wiki's zone rates and
+  modifiers (045 "Snezhnaya cold"). The area groups themselves are missing from the pack (079
+  "World area ability groups").
+- `[11-30-2026]` plan 045, `feat/world-ability-frigid` review fixes: also missing, whether
+  official lets only the highest `priority` act (built: one site per 1 s window, the highest)
+  and whether the `CostEnergy_Once`, `SmallNerve_TryCostEnergy_Active` and
+  `NervePlant_TryCostEnergy_Active` `Cost` sites raise the bar at zero energy (built: they only
+  drain energy). Their ticks against the `SGV_` changes after them settle both.
 
 ### Card game card count limits
 
@@ -4079,6 +4145,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   have none.
 - [11-30-2026] ACC-124: the overlay also holds 108903 and 108930 (`CountDown`, 86400 s), both
   `Inferred`.
+- [11-30-2026] ACC-124: the overlay also holds 108900 and 108902 (`CountDown`, 86400 s), both
+  `Inferred`.
 
 ### Access card upgrades
 
@@ -4167,6 +4235,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   missing: difficulties 1 and 3, every other region, the fail
   reasons and the weekly cap. Not built (FEA-352): the difficulty pick (26913, 8205) and the fight
   notifies (1078, 5171, 20770, 25214, 23694) have no protocol mapping yet.
+- [11-30-2026] The difficulty pick (26913, 8205), the fight notifies (1078, 25214, 5171, 20770) and
+  the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so the
+  messages decode by name.
 
 ### Natlan donation rules
 
@@ -4198,6 +4269,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the draw of the two drawn rows, the limit (the data holds no 7206 reply) and what 1 at the
   info's field 1 means. Not built (FEA-353): 5202, 20272, 9391 and 21715 have no
   protocol mapping yet.
+- [11-30-2026] The donation info (5202, 20272) and the donation (9391, 21715) are mapped as base
+  `GetCityReputationDonationInfo*` and `CityReputationDonate*` (009, same date); 20272 also
+  carries `total_accept_request_num` at 1 and an unnamed uint32 at 11, the one the tribe info's
+  member at 213 holds.
 
 ### Gallery transfer points and timeout
 
@@ -4266,6 +4341,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   or 7203 refusal. The level rule for 213's 12 fits an open flag; 15 and 1336's 4 look like
   counts that need the week's bounties beside them. Not built (FEA-315): the fields have no
   protocol mapping yet.
+- [11-30-2026] The info's uint32 at 15 is `total_accept_request_num` by its 7.2 name and is mapped
+  (009, same date); what the server counts in it, and the member at 213 and the hunt info's 4, stay
+  for the recording.
 
 ### Distance check const slot order
 
@@ -4622,6 +4700,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   its acts' monsters in its one suite, so the server spawns an act's monsters from its row's
   `waves` and removes the suite's. Still missing: each act's place in the run (`actIndex`) and
   its level (`levelId`). A wave's entry with group 0 is a summon and is not spawned.
+- `[11-30-2026]` 082 q362 (`feat/endgame-runs-and-picks`): the cast pick now sends 7853 `INIT`
+  as official does, carrying the run's opening coin, still 0: the amount per difficulty is server
+  data (the `INIT` sequence above gives it), so the run's coin starts at 0 until it lands.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -4896,6 +4977,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `region_config_id`, the one equal to the group id `region_group_id`; one recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
+- [11-30-2026] Built on an agent guess until a recording: 13 is mapped as `region_config_id`, 14
+  as `region_group_id` (009, same date); the recording above settles or swaps them.
 
 ### GCG Heated Battle Mode rules
 
@@ -4977,6 +5060,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full: official 3.4's rows already hold them; a recording only confirms a later
   version kept them.
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/activity-kinds-b`.
+- [11-30-2026] The pack's poetry rows carry `minInspiration` 4 and `inspirationLimit` 9, 17 and 8.
 
 ### Slab buff ability names
 
@@ -4996,6 +5080,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** seed `abilityName` on each buff row by id from the 3.4 table.
 - **Recoverable:** full (from the 3.4 server table).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c` (FEA-248).
+- `[11-30-2026]` The live pack's buff rows carry the names as `abilityName`, each a group of the
+  7.2 activity ability groups; 062's `slab_buff.rs` wears the buffs and adds the names
+  (`feat/activity-kinds-c-rest`, FEA-248).
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the pick matches' AI fallback is built on an
   equal fallback, multi's `gcg_pick_ai_ms` defaulting to official 3.4's longest card game rank
   AI wait (120 s); the festival rows' own `match_ai_time_limit`, `ai_game_id` and AI decks are
@@ -5004,3 +5091,61 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
   left out (neutral: no text says what they do); a recording of each mode's start snapshot and
   packs replaces them.
+
+### Crystal link level opens and difficulties
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `crystal_link.rs`, the
+  crystal link kind).
+- **Missing:** the `NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL` day execs of activities 5123 and
+  5189 (official `execAction` opens a level by them), and the
+  `ActivityCrystalLinkDifficultyExcelConfigData` rows of schedules 5067001 and 5123001 (official
+  refuses an entry whose schedule has no row for the picked difficulty), and the ability groups of
+  the V3 buffs, cond and effect buffs 37 to 54 (`ActivityAbility_CrystalLink_TriggerV3_Stage_*`,
+  `ActivityAbility_CrystalLink_V3_Buff_Stage_*`), which levels 13 to 18 offer.
+- **Why server-side:** the execs are server-only (`Server/NewActivityExec.json`); the official 3.4
+  file lists 5067's six level opens, days 1 to 6, and nothing for the later schedules. The 7.2
+  difficulty table carries schedule 5189001's three rows only; the official 3.4 table holds
+  5067001's (dungeon levels 39, 69 and 89 at score ratios 1, 2 and 4), and no table holds
+  5123001's. Official adds a buff's `abilityGroupName` from the server's group set; the 7.2
+  client data holds the V3 names only as abilities, and the 3.4 set predates them.
+- **Packets:** `ActivityInfoNotify` (down) of a crystal link at each daily refresh: a level's
+  `is_open` turning true gives its exec's day. `CrystalLinkEnterDungeonRsp` (down, base 305) with
+  `DungeonSettleNotify`'s `crystal_link_settle_info` and the scene's monster levels give a
+  difficulty's dungeon level and score ratio. `AbilityChangeNotify` (down, 3232) on the team's
+  avatars at a level 13 to 18 gallery start lists a V3 group's target abilities.
+- **Derivation:** an exec row `{activityId, openDay, type, param: [levelId]}` per level; a
+  difficulty row per schedule and difficulty id; an `AbilityGroup` entry per V3 name with the
+  abilities its buff added.
+- **Fallback:** a level no exec names opens from its row's `openDay`, which the 7.2 level table
+  carries. A buff whose group the pack lacks adds its row's `abilityName` (the same name) as one
+  ability on the copies, the equal fallback. A pack seed of 5067001's rows from the 3.4 table and
+  5123001's equal to 5189001's is listed for the next pack; the live pack has neither, so their
+  levels refuse every entry.
+- **Recoverable:** partial (the execs and 5123001's ratios need a recording).
+- **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
+
+### World area ability groups
+
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("World area ability groups"; `open-shen-world-ability`
+  `area.rs`), `044_WORLD_ABILITY_RUNTIME.md` (`group.rs`, the resources `AbilityGroupTable`).
+- **Missing:** the `abilityGroupTargetType` and `targetAbilities` of the `DynamicAbility_*`,
+  `AbilityGroup_*`, `V6_3_Pohjola_*`, `TeamAbility_*` and `AvatarAbility_*` groups the 7.2
+  `WorldAreaConfigData` level 1 rows name in `teamAbilityGroupList` and the avatar group list
+  (Fontaine, the Chenyu Vale, Natlan, Snezhnaya, Nod-Krai, scenes 11 and 101). The pack's
+  `BinOutput/AbilityGroup` defines none of them, so the area hold warns once per world for each
+  and attaches nothing: no region's area abilities, and no Snezhnaya frigid, reach the team.
+- **Why server-side:** official resolves each name through the server's ability group configs
+  (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends only the resulting
+  abilities. AstaPS-Resource's `BinOutput/AbilityGroup` carries all of them but
+  `DynamicAbility_IceCreature_V7_2_Team` (areas 60 and 61) under hashed file names the pack was
+  built without; the next pack imports them. `DynamicAbility_IceCreature_V7_2_Team` has no
+  source yet.
+- **Packets:** `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`
+  (`ability_embryo_list` of `ability_name_hash`, `ability_override_name_hash`) on the team
+  entity and each avatar, right after walking from area 59 into area 60 or 61 (the only change
+  is `DynamicAbility_IceCreature_V7_2_Team`), and again on walking back.
+- **Derivation:** the team entity's embryos added on entering 60 and removed on leaving it are
+  the group's `targetAbilities`, its target type `ABILITY_GROUP_TARGET_TEAM`; resolve each
+  `ability_name_hash` by hashing the 7.2 client's ability names. One crossing each way.
+- **Recoverable:** full for the abilities; `targetTalents` leaves no trace, a guess (none).
+- **Recorded:** `[11-30-2026]` plan 045, `feat/world-ability-frigid` (WLD-409, CMB-116).

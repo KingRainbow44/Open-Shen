@@ -3024,3 +3024,11 @@ None.
   `add_recycle_progress` keeps a region's progress when its row is gone and draws nothing, as
   official. Tests seen
   failing first. In-game checks under FEA-173, not run.
+- [11-30-2026] `feat/proto-v72-gaps` (FEA-352, FEA-353, FEA-315, mapping only): 009 maps the
+  difficulty pick (`HuntingV2SelectDifficultyReq` 26913, answered on 8205), the fight notifies
+  (`HuntingV2StartNotify` 1078, `HuntingV2OngoingNotify` 25214, `HuntingV2SuccessNotify` 5171,
+  `HuntingV2FailNotify` 20770 with its reason enum) and `HuntingV2OfferUpdateNotify` 23694; the
+  donation info (`GetCityReputationDonationInfoReq` 5202, `Rsp` 20272) and the donation
+  (`CityReputationDonateReq` 9391, `Rsp` 21715); and `TribalReputationInfo.total_accept_request_num`
+  at 15. Nothing here handles or sends them yet; the features stay on their 079 entries. The info's
+  member at 213 and the hunt info's 4 stay unmapped.

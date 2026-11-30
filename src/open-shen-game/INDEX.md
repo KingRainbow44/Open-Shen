@@ -15,8 +15,8 @@ The game server: world tasks, login and save, offline operations.
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
-  too), and the stock commands come before the builder's own; `game-coop` registers between login
-  and the seam.
+  too; with `feature-activity`, `ExpeditionAssist`), and the stock commands come before the
+  builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
@@ -84,7 +84,8 @@ The game server: world tasks, login and save, offline operations.
   candidate team routes (`matching.rs`),
   the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
   subscriptions (`push.rs`), and with `feature-social` the
-  `SocialCall` executor,
+  `SocialCall` executor (with `feature-activity` also feature-activity's `FetchFriendBriefs`,
+  friends' briefs only),
   the brief publish (once per react pass, stamped with the login epoch and `StatusVersion`'s
   count, carrying `mp_mode_available` as `mp_available`, the showcase's `ShowAvatarInfo` list and
   with `feature-home` the friend entry option as `home`, again when the stored
@@ -98,7 +99,8 @@ The game server: world tasks, login and save, offline operations.
   `push.gcg` subscription queued to one forwarding task that runs each push in its world before
   the next, the `GcgSettle` offline op, the `LeaveDungeon` quit, the random match seat (a pick
   game's flagged) and formed duel or pick draft, a drafted opponent as the create's `ai_seat`, a
-  two-player draft seat's calls on `gcg.pick.call` and the end and duel pushes of its linked
+  two-player draft seat's calls on `gcg.pick.call` (each with the session's login epoch,
+  `mp::login_epoch`) and the end and duel pushes of its linked
   draft only, the invite duel's two-seat `PVP` create (each seat hears the reply), and 071's
   `CardGameCheck` so a refused card game start is answered with its punishment end, and 074's
   `QueuedMatch`, naming the card game match a player's 071 state targets).

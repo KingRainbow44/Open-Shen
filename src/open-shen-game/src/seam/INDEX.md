@@ -30,7 +30,9 @@ and info hooks, and the moderation callout.
   boat `ChallengeMarked` to the world owner's `summer_time::sprint_boat_marked`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
-  `on_chest_opened`.
+  `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
+  `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
+  record. Without feature-social, `FetchFriendBriefs` fails its waiting request at once.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
@@ -39,12 +41,18 @@ and info hooks, and the moderation callout.
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
   dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
-  check after the entry); each answer echoes the request with the retcode. The 7.2 client has
+  check after the entry); a slab loop entry keeps the entering player's buff scheme of the
+  made dungeon's mode (`DungeonScene.multi_player`) on the scene as feature-activity's
+  `SlabLoopScheme`, and each player's `SceneInitFinished` there adds its ability groups once
+  (none-filter avatar groups; those not already held are taken off on `LeftScene` or
+  `Leaving`); each answer echoes the
+  request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
-  the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail` (on `&mut World`), the effigy, slab loop and
+  crystal link dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
   and `FAIL` for a gallery with no row)
@@ -103,6 +111,15 @@ and info hooks, and the moderation callout.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
+- `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
+  opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
+  the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,
+  snapshots of `SnapshotKind::CRYSTAL_LINK`) with the fighting team's live ones fielded, the
+  `CrystalLinkDungeonInfoNotify` at each scene init finish, the `SetUpCrystalLinkTeam` switch
+  (groups dropped, only the live copies fielded, led by the first at the born point), the crystal
+  link gallery kind (team groups at its start, a group the pack lacks as its row's ability on the
+  copies, kill scores and buff notifies, the score in its info), and the recall on leaving the
+  scene or logging out.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
   `transferPlayerToDraftPos`): each player in turn located at, then jumped to, the next draft
   position that resolves, a `points` entry of the group's script by group id alone, in the host's
@@ -128,7 +145,9 @@ and info hooks, and the moderation callout.
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
-  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
+  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`), and
+  the assumed `ResetPersistentDungeon` (own world only, world-dungeon's `reset_scene`) and
+  `SetDungeonExitPoint` (world-dungeon's `set_exit_point`) exec intents.
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
@@ -477,7 +496,8 @@ and info hooks, and the moderation callout.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
-  weather areas opened and closed on their row's world or room scene, a climate area changed on
+  weather areas opened and closed on their row's world or room scene (the assumed
+  `SetDungeonWeatherArea` on the dungeon scene the player is in), a climate area changed on
   the exec's scene (`modify_climate_area`, no meter carried over), the weather and clock locks,
   and the forward-only game time set, and the daily task groups registered and unregistered through
   world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
@@ -495,7 +515,9 @@ and info hooks, and the moderation callout.
   removed from, the loaded main world scene (world-group's `create_pattern_group` at the exec's
   point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
   `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
-  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
+  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed. The
+  assumed `ChangeCurrentAvatar` makes the team member of that avatar current through `team.rs`'s
+  `change_on_field_avatar`, in whatever world the player is in.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy
@@ -523,6 +545,8 @@ and info hooks, and the moderation callout.
   `AvatarRenameAuditData` as JSON, `submit`) and the `AvatarRenameAuditResult` and
   `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`; an op
   that changed nothing is rejected with why (`verdict_applied`, `reset_applied`).
+- `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
+  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -624,7 +648,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  included), and none during a transfer; `change_on_field_avatar` holds those checks for the
+  quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
   `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose

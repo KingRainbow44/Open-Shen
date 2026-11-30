@@ -111,7 +111,8 @@ unbound name.
   group's small region, the big one by config) and group vision types (`Set`, `Add`,
   `DelPlayerGroupVisionType` over a uid list, `GetPlayerGroupVisionType` reading the final set,
   `ForbidPlayerRegionVision` and `RevertPlayerRegionVision` on one uid, -1 for a uid not in the
-  scene).
+  scene), and `TrySetPlayerEyePoint`, the pack's `Common/TD_Lib.lua` helper of that name run
+  natively.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget or monster among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.

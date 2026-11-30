@@ -21,7 +21,7 @@ use crate::content::scene::{room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
-use crate::exec::run_execs;
+use crate::exec::{drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
@@ -476,7 +476,9 @@ fn remove(
         request(world, UnregisterQuestSceneRange { uid, quest });
     }
 
-    if kind != RemoveKind::Rollback {
+    if kind == RemoveKind::Rollback {
+        drop_held(world, player, quest);
+    } else {
         trigger_post(world, player, quest);
     }
     if tell == Tell::Client {

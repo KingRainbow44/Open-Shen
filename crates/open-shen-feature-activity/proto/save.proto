@@ -84,6 +84,18 @@ message ExpeditionDetailBin {
   repeated uint32 history = 9;
   // Official `expedition_finish_count`: paths finished this schedule, read by watcher 324.
   uint32 finish_count = 10;
+  // Friends' paths this player's avatars helped, oldest first, at most 100.
+  repeated ExpeditionAssistRecordBin assist_records = 11;
+}
+
+// Official `ExpeditionAssistRecordBin`: who borrowed which avatar, and when the path started.
+message ExpeditionAssistRecordBin {
+  uint32 avatar_id = 1;
+  // Unix seconds.
+  uint32 assist_time = 2;
+  uint32 target_uid = 3;
+  string target_nick_name = 4;
+  string online_id = 5;
 }
 
 message ExpeditionPathBin {
@@ -96,6 +108,10 @@ message ExpeditionPathBin {
   repeated uint32 avatar_ids = 6;
   float bonus_probability = 7;
   uint32 challenge_id = 8;
+  // The friend's avatar sent along, as the start asked for it.
+  uint32 assist_uid = 9;
+  uint32 assist_avatar_id = 10;
+  uint32 assist_costume_id = 11;
 }
 
 message ExpeditionChallengeBin {
@@ -287,6 +303,19 @@ message ChannellerSlabDetailBin {
   repeated uint32 first_pass_taken = 5;
   repeated SlabLoopPicksBin last_picks = 6;
   uint32 last_difficulty = 7;
+  // Slot to worn buff; official `single_buff_scheme` and `mp_buff_scheme`.
+  map<uint32, uint32> single_slots = 8;
+  map<uint32, uint32> mp_slots = 9;
+  repeated SlabAssistBin assists = 10;
+  // Loop dungeon reward ids taken, ascending.
+  repeated uint32 taken_score_rewards = 11;
+}
+
+// A friend's avatar lending its energy, at the showcase level it was saved with.
+message SlabAssistBin {
+  uint32 uid = 1;
+  uint32 avatar_id = 2;
+  uint32 avatar_level = 3;
 }
 
 // The conditions a loop dungeon was last entered with.
@@ -306,6 +335,36 @@ message SlabRoundBin {
 message EffigyDetailBin {
   // Challenge day index to that day's best challenge score.
   map<uint32, uint32> max_scores = 1;
+}
+
+// `ActivityRecordBin.detail` of a crystal link; official `CrystalLinkScheduleBin`.
+message CrystalLinkDetailBin {
+  repeated CrystalLinkLevelBin levels = 1;
+  uint32 difficulty_id = 2;
+}
+
+// The in-dungeon guids stay on the dungeon's context, as the avatars never outlive it.
+message CrystalLinkLevelBin {
+  uint32 level_id = 1;
+  bool is_open = 2;
+  uint32 best_score = 3;
+  repeated CrystalLinkTeamBin teams = 4;
+}
+
+message CrystalLinkTeamBin {
+  repeated CrystalLinkAvatarBin avatars = 1;
+  repeated CrystalLinkBuffBin buffs = 2;
+}
+
+// A trial's `TrialAvatarExcelConfigData` id, else the formal avatar's guid.
+message CrystalLinkAvatarBin {
+  uint64 avatar_id = 1;
+  bool is_trial = 2;
+}
+
+message CrystalLinkBuffBin {
+  uint32 cond_buff_id = 1;
+  uint32 effect_buff_id = 2;
 }
 
 // `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.
@@ -440,10 +499,15 @@ message TrialAvatarDetailBin {
 
 // `ActivityRecordBin.detail` of a Stygian Onslaught; no official counterpart (post-3.4).
 message LeyLineDetailBin {
-  // The fastest clear of each season and difficulty.
+  // Read only: saves from before `LeyLineClearsCompBin` kept the clears here.
   repeated LeyLineClearBin best_clears = 1;
   // The artifact domain picked for the claim, a `LeyLineReliquary` id; 0 before any pick.
   uint32 reliquary_id = 2;
+}
+
+// The `feature-activity/ley-line-clears` part: the fastest clear of each season and difficulty.
+message LeyLineClearsCompBin {
+  repeated LeyLineClearBin clears = 1;
 }
 
 message LeyLineClearBin {

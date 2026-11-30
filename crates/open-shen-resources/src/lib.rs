@@ -30,17 +30,18 @@ pub use area::{
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
-    AvatarStageType, CampTargetType, ChangeTagParams, ClearShareCdParams, ClimateMeterParams,
-    ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName,
-    CopyGlobalValueParams, CostStaminaParams, CrashDamageParams, CreateGadgetOnKillParams,
-    CreateGadgetParams, CrystalShieldHpParams, DropElemBallType, DropEquipPartsParams,
-    ElemBallParams, ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
-    FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
-    GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
-    KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
-    LuaCallParams, LuaCallType, MixinKind, MixinParams, ModifySkillCdByModifierCountParams,
-    ModifySkillCdParams, REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams,
-    ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
+    AvatarStageType, CampTargetType, ChangeFrigidParams, ChangeTagParams, ClearShareCdParams,
+    ClimateMeterParams, ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin,
+    ConfigTypeName, CopyGlobalValueParams, CostStaminaParams, CrashDamageParams,
+    CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, DropElemBallType,
+    DropEquipPartsParams, ElemBallParams, ElementShieldParams, EnviroWeatherParams,
+    EquipPartParams, FightPropSource, FightPropertyParams, FinishWatcherParams, FrigidCostType,
+    FrigidPriority, GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams,
+    GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
+    KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
+    MixinKind, MixinParams, ModifySkillCdByModifierCountParams, ModifySkillCdParams,
+    REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
+    ResistClimateParams, ResistFrigidParams, ReviveDeadParams, ReviveElemEnergyParams,
     ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
     SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
@@ -149,6 +150,9 @@ pub use excel::craft::{
     CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUnlockMethod,
     ForgeUpdateRow, RecipeType, ReliquaryDecomposeRow,
 };
+pub use excel::crystal_link::{
+    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
+};
 pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,
@@ -163,9 +167,9 @@ pub use excel::dungeon::{
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, EffigyV2OverallRow,
-    EffigyV2SkillRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    EffigyV2SkillRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
@@ -231,6 +235,7 @@ pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables,
 };
+pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
     DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, HomeAnimalRow,
@@ -298,6 +303,10 @@ pub use excel::region_search::{
     RegionSearchRegionRow, RegionSearchRow,
 };
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
+pub use excel::reunion::{
+    ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
+    ReunionSignInRow, ReunionTables, ReunionWatcherRow,
+};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
@@ -313,6 +322,7 @@ pub use excel::scene::{
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
     TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,

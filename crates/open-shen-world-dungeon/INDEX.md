@@ -52,10 +52,13 @@ settle and its countdown.
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
   up, which also comes through here),
   a quit from a dungeon scene with no run (a GM teleport) still leaves for the return point,
+  `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and its logout
+  location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `check_restart` (those checks alone),
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
-  into the dungeon the player is in, which checks only the base rules).
+  into the dungeon the player is in, which checks only the base rules and refuses a special
+  replay dungeon).
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
@@ -99,7 +102,11 @@ settle and its countdown.
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
   snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
   world-group's; `snapshot_live` (official `PlayerSceneComp::toBin`) does the same for a live
-  instance before each save of the owner, written only on a change.
+  instance before each save of the owner, written only on a change; `reset_scene` (official
+  `resetPlayerPersistentDungeonByMuip`) drops the owner's stored scene and its world-scene state
+  (tags, weather areas, location), marks a live instance of it not to be stored
+  (`DungeonScene::mark_reset`, fresh on a restart) and quits the owner inside it
+  (`QuitReason::Reset`).
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from

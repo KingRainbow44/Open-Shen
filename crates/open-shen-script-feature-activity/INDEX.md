@@ -31,8 +31,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   grant's retcode), `TryFinishLuminanceStoneChallengeStage` (needs the frame's group; `group_id`
   only names the bundle, loaded or not, 0 the frame's, through 069's `bundle_of_group`) and
   `GetLunaRiteSacrificeNum`, always 0 (its request has no 7.2 command, 062).
-- `src/crystal_link.rs`: `CrystalLinkDungeonTeamSetUp`, always -1: official needs the crystal
-  link dungeon context, which only the unbuilt `CrystalLinkEnterDungeonReq` sets (053).
+- `src/crystal_link.rs`: `CrystalLinkDungeonTeamSetUp` (official `forceSetUpDungeonTeam`'s
+  reads: -1 without the owner's crystal link run on the scene, its open level or the team), then
+  062's `SetUpCrystalLinkTeam` intent for the game's switch.
 - `src/dig.rs`: `DigSetSearchingTarget` (the frame group's bundle, the gadget's script position
   and the hint group's place into feature-activity's `DigTargets`; 5 for a missing bundle,
   gadget or hint place, as official) and `DigRetractAllWidget` (0 with an opening `DIG`: no dig

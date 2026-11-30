@@ -359,6 +359,14 @@ pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch
     world.entity_mut(player).insert(fresh);
 }
 
+/// 0 before the session began, which multi reads as older than any login.
+#[cfg(feature = "feature-gcg")]
+pub(super) fn login_epoch(world: &World, player: Entity) -> u64 {
+    world
+        .get::<StatusVersion>(player)
+        .map_or(0, |version| version.login_epoch)
+}
+
 /// Multi drops any status or brief of this uid older than the last it saw, so this only counts up.
 pub(super) fn next_version(world: &mut World, player: Entity) -> MpStatusVersion {
     let mut version = world

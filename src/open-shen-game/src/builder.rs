@@ -59,6 +59,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_mail::PLUGIN,
         #[cfg(feature = "feature-match")]
         open_shen_feature_match::PLUGIN,
+        #[cfg(feature = "feature-reunion")]
+        open_shen_feature_reunion::PLUGIN,
         #[cfg(feature = "feature-role-combat")]
         open_shen_feature_role_combat::PLUGIN,
         #[cfg(feature = "feature-shop")]
@@ -135,6 +137,11 @@ impl GameBuilder {
         );
         #[cfg(feature = "feature-gcg")]
         let builder = builder.offline_op(OfflineOpKind::GcgSettle, crate::multi::gcg::apply_settle);
+        #[cfg(feature = "feature-activity")]
+        let builder = builder.offline_op(
+            OfflineOpKind::ExpeditionAssist,
+            crate::seam::activity::on_expedition_assist,
+        );
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))
