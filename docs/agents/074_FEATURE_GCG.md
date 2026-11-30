@@ -660,10 +660,12 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   `onCondQuestStart`), and a `CHARACTER` start during one is refused with `GCG_TC_COND_QUEST`
   and dismisses it (official `startLevel`). No 3.4, 4.0 or 7.2 row carries either column, so
   today no character waits and none is busy (`079#gcg-tavern-character-quests`).
-- The regulars' broadcast (built 11-30-2026): a change of a seated regular's cond quest sends
-  the tavern `GCGTavernNpcInfoNotify` again (official `onQuestStateChangeEvent`; agent: on any
-  state change, official on one into or out of running, which every real change is). No
-  regular row carries a cond quest either.
+- The regulars' broadcast (built 11-30-2026): a change of a seated regular's cond quest, or of
+  a cond quest of any of this week's guests (official `GCGWeekChallenge::onQuestStateChangeEvent`
+  over its guests' `GCGWeekLevelExcelConfigData` rows), sends the tavern
+  `GCGTavernNpcInfoNotify` again (official `onQuestStateChangeEvent`; agent: on any state change,
+  official on one into or out of running, which every real change is). No regular or week guest
+  row carries a cond quest either.
 - `GCGTCTavernInfoNotify` (7.2 25517), official `fillTavernInfo`: the owner's chosen avatar
   (`avatar_id`, its current depot's energy skill element as `element_type`) and the invite's
   `character_id`, `level_id` and `point_id`, zeros without one. Sent as official: to a player

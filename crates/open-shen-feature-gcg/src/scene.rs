@@ -307,7 +307,7 @@ pub(crate) fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     );
 }
 
-/// Official `onQuestStateChangeEvent` on any change of a seated regular's cond quest.
+/// Both official `onQuestStateChangeEvent`s, the scene's and the week's, on any state change.
 pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -316,9 +316,19 @@ pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     let Some(tavern) = world.get::<GcgTavern>(player) else {
         return;
     };
+    let tables = data.gcg();
+    let quest = event.quest_id;
+
     let regulars = tavern.scene.regulars.keys();
-    let mut rows = regulars.filter_map(|id| data.gcg().scene_const_npcs.get(*id));
-    if rows.any(|row| row.cond_quest_list.contains(&event.quest_id)) {
+    let mut regular_rows = regulars.filter_map(|id| tables.scene_const_npcs.get(*id));
+    let regular = regular_rows.any(|row| row.cond_quest_list.contains(&quest));
+    let mut guest_rows = tavern.week.guests.iter();
+    let guest = guest_rows.any(|guest| {
+        let row = tables.week_levels.get(guest.id);
+        row.is_some_and(|row| row.cond_quest_list.contains(&quest))
+    });
+
+    if regular || guest {
         broadcast(world, player, event.uid);
     }
 }
@@ -792,23 +802,12 @@ mod tests {
         harness
     }
 
-    #[test]
-    fn a_seated_regulars_cond_quest_changing_tells_the_tavern() {
-        const COND: QuestId = QuestId(7_066_501);
-        let mut harness = tavern_harness();
-        let busy = GcgSceneConstNpcRow {
-            id: 2,
-            cond_quest_list: vec![COND],
-            ..GcgSceneConstNpcRow::default()
-        };
+    const COND: QuestId = QuestId(7_066_501);
+
+    fn quests_change(harness: &mut Harness, tables: GcgTables, tavern: GcgTavern) -> usize {
         let mut pack = testing::test_pack();
-        pack.set_gcg(GcgTables {
-            scene_const_npcs: Table::from_rows("regulars", vec![busy]).unwrap(),
-            ..testing::gcg_tables()
-        });
+        pack.set_gcg(tables);
         harness.world.insert_resource(GameData(Arc::new(pack)));
-        let mut tavern = GcgTavern::default();
-        tavern.scene.regulars.insert(2, 101);
         harness.world.entity_mut(harness.player).insert(tavern);
 
         for quest_id in [QuestId(1), COND] {
@@ -824,7 +823,43 @@ mod tests {
             harness.settle();
         }
 
-        assert_eq!(harness.captured().npcs.len(), 1);
+        harness.captured().npcs.len()
+    }
+
+    #[test]
+    fn a_seated_regulars_cond_quest_changing_tells_the_tavern() {
+        let mut harness = tavern_harness();
+        let busy = GcgSceneConstNpcRow {
+            id: 2,
+            cond_quest_list: vec![COND],
+            ..GcgSceneConstNpcRow::default()
+        };
+        let tables = GcgTables {
+            scene_const_npcs: Table::from_rows("regulars", vec![busy]).unwrap(),
+            ..testing::gcg_tables()
+        };
+        let mut tavern = GcgTavern::default();
+        tavern.scene.regulars.insert(2, 101);
+
+        assert_eq!(quests_change(&mut harness, tables, tavern), 1);
+    }
+
+    #[test]
+    fn a_week_guests_cond_quest_changing_tells_the_tavern() {
+        let mut harness = tavern_harness();
+        let busy = GcgWeekLevelRow {
+            id: 9,
+            cond_quest_list: vec![COND],
+            ..GcgWeekLevelRow::default()
+        };
+        let tables = GcgTables {
+            week_levels: Table::from_rows("week", vec![busy]).unwrap(),
+            ..testing::gcg_tables()
+        };
+        let mut tavern = GcgTavern::default();
+        tavern.week.guests.push(WeekGuest::new(9));
+
+        assert_eq!(quests_change(&mut harness, tables, tavern), 1);
     }
 
     #[test]
