@@ -66,6 +66,7 @@ use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
 use crate::offering::{OfferingRecord, Offerings};
+use crate::regional_play::DARK_PRESSURE_MAX;
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -977,8 +978,6 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
 pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);
 pub(crate) const LIGHT_STONE_SCENE: SceneId = SceneId(6);
 pub(crate) const MICHIAE_OFFERING: u32 = 4;
-pub(crate) const DARK_PRESSURE_MAX: &str =
-    "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
 fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
     RegionalPlayConfig {

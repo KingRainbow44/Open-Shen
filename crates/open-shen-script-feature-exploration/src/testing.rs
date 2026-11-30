@@ -9,7 +9,7 @@ use open_shen_feature_exploration::blossom::{Blossoms, Camp, RefreshRecord, STAT
 use open_shen_feature_exploration::death_zone::DeathZones;
 use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
 use open_shen_feature_exploration::hunting::{HuntingPair, OngoingHunt};
-use open_shen_feature_exploration::regional_play;
+use open_shen_feature_exploration::regional_play::{self, DARK_PRESSURE_MAX};
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
@@ -402,7 +402,6 @@ fn hunting() -> ExplorationTables {
 }
 
 const MICHIAE_SCENE: SceneId = SceneId(7);
-const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
 type MichiaeTables = (
     RegionalPlayConfigs,

@@ -11,7 +11,7 @@ use tracing::debug;
 use crate::{offering, send_to};
 
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
-const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
+pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
 /// The plays a player holds, each with its dark pressure level, and the var values.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -300,11 +300,12 @@ fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> Regi
 
 /// The type official's play constructors pass, the first var id of the play.
 const fn wire_type(play_type: RegionalPlayType) -> u32 {
-    match play_type {
-        RegionalPlayType::MichiaeMatsuri => 2500,
-        RegionalPlayType::LightStone => 2600,
-        RegionalPlayType::DeathZone => 3000,
-    }
+    let first = match play_type {
+        RegionalPlayType::MichiaeMatsuri => RegionalPlayVarType::MichiaeMatsuriDarkPressure,
+        RegionalPlayType::LightStone => RegionalPlayVarType::LightStoneEnergy,
+        RegionalPlayType::DeathZone => RegionalPlayVarType::DeathZoneBaseErosion,
+    };
+    first.id()
 }
 
 #[cfg(test)]
