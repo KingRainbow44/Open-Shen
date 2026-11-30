@@ -374,7 +374,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (2 tests): ACC-151, ACC-156
+- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (3 tests): ACC-151, ACC-156
 - [ ] **ACC 1.27** Friendship (3 tests): ACC-159, ACC-160
 - [ ] **ACC 1.28** Expeditions (6 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-168
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
@@ -569,7 +569,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
-- [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
+- [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model; built on a guess): ACC-156
 - [ ] client recovery (Imaginarium Theater reaction targets: whether the 7.2 Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets; the 3.4 reactions are counted from the client's reaction meta, 082 open question 33): QST-240
 - [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, what the run fields 1, 8, 446 and 555 mean, and what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)

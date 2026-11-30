@@ -578,8 +578,10 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   Open questions). The worn skin rides in
   `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
   11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
-  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
-  an avatar already on the field when its skin changes (Open questions).
+  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. A success emits
+  `WeaponSkinChanged` per avatar named; for each one on the field the game, after the response,
+  gives the weapon a new entity id and sends the weapon slot's `AvatarEquipChangeNotify` to the
+  world, as a weapon change does (a guess, Open questions).
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -1567,6 +1569,9 @@ feature each proves:
   refresh. Narrowed (11-27-2026, 009): `AvatarEquipChangeNotify`'s handler copies
   `SceneWeaponInfo.weapon_skin_id` (7.2 11) into the client's weapon data and raises its equip
   change event, but that event's listeners are UI pages; the field model path was not reached.
+  Built on a guess (11-30-2026): the weapon change AstaPS fakes, a new weapon entity id named
+  by `AvatarEquipChangeNotify` after the response, which official 3.4 also sends on a weapon
+  swap; still to be seen on the 7.2 client.
 - `AvatarWeaponSkinDataNotify` timestamp: recovered (11-27-2026). It is 7.2 field 7, a uint64 the
   avatar module keeps and reads only to print, as a date in seconds since the epoch, in the
   message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
@@ -2464,3 +2469,10 @@ feature each proves:
   (079#trial-avatar-loadouts). Tests seen failing first: player-core
   `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`,
   `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`.
+- [11-30-2026] (04:48:41) `feat/account-items-mail-gaps` (ACC-156): a worn weapon skin refreshes
+  the field weapon on a guess, the client path being unrecovered: `AvatarChangeWeaponSkinReq`
+  emits `WeaponSkinChanged` per avatar, and the game's equip seam, deferred past the response,
+  renews each field avatar's weapon entity id and sends the weapon slot's
+  `AvatarEquipChangeNotify` to the world, as a weapon swap does. Tests seen failing first:
+  player-core `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all`, game
+  `a_worn_skin_respawns_the_field_weapon_after_the_response`.
