@@ -2062,11 +2062,12 @@ fn effigy_tables() -> EffigyTables {
 }
 
 fn fungus_tables() -> FungusTables {
-    let fungus = |id, camp_id, capture_monster_id, config_id| FungusRow {
+    let fungus = |id: u32, camp_id, capture_monster_id, config_id| FungusRow {
         id,
         camp_id,
         capture_monster_id,
         config_id,
+        name_id_list: vec![id * 10 + 1, id * 10 + 2, id * 10 + 3],
     };
     let rows = vec![
         fungus(1, 1, FUNGUS_ONE_MONSTER, 10_001_023),

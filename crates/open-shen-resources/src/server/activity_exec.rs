@@ -35,6 +35,7 @@ pub enum NewActivityActionType {
     OpenVintageOpenBooth,
     CloseChessContent,
     SetScoreLimit,
+    OpenFungusFighterFungusCaltivate,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -69,6 +70,9 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH" => Self::OpenVintageOpenBooth,
             "NEW_ACTIVITY_ACTION_CLOSE_CHESS_CONTENT" => Self::CloseChessContent,
             "NEW_ACTIVITY_ACTION_SET_SCORE_LIMIT" => Self::SetScoreLimit,
+            "NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE" => {
+                Self::OpenFungusFighterFungusCaltivate
+            }
             _ => return None,
         };
 
@@ -199,6 +203,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_SET_SCORE_LIMIT"),
             Some(NewActivityActionType::SetScoreLimit)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE"),
+            Some(NewActivityActionType::OpenFungusFighterFungusCaltivate)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

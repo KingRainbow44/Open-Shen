@@ -22,6 +22,8 @@ pub struct FungusRow {
     pub camp_id: u32,
     pub capture_monster_id: MonsterId,
     pub config_id: u32,
+    /// The names `FungusRenameReq` may pick.
+    pub name_id_list: Vec<u32>,
 }
 
 impl Row for FungusRow {
@@ -175,7 +177,8 @@ mod tests {
     fn a_fungus_is_found_by_its_capture_monster() {
         let tables = FungusTables {
             fungus: rows(
-                r#"[{"campId": 1, "captureMonsterId": 26090191, "configId": 10001023, "id": 1},
+                r#"[{"campId": 1, "captureMonsterId": 26090191, "configId": 10001023, "id": 1,
+                    "nameIdList": [11, 12, 13]},
                    {"campId": 5, "captureMonsterId": 26090491, "configId": 10001026, "id": 4}]"#,
             ),
             ..FungusTables::default()
@@ -187,7 +190,8 @@ mod tests {
             (fungus.id, fungus.camp_id, fungus.config_id),
             (4, 5, 10_001_026)
         );
-        assert!(tables.by_capture_monster(MonsterId(26_090_191)).is_some());
+        let first = tables.by_capture_monster(MonsterId(26_090_191)).unwrap();
+        assert_eq!(first.name_id_list, [11, 12, 13]);
         assert!(tables.by_capture_monster(MonsterId(1)).is_none());
     }
 

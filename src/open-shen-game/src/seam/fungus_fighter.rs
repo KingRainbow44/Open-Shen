@@ -92,6 +92,7 @@ mod tests {
             camp_id: 5,
             capture_monster_id: MONSTER,
             config_id: 10_001_026,
+            ..FungusRow::default()
         };
         let camp = FungusCampRow {
             camp_id: 5,
