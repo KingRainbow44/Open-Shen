@@ -80,12 +80,12 @@ mod tests {
     use crate::ops::Operation;
     use crate::phase::Awaiting;
     use crate::reaction::Aura;
-    use crate::script::{Effect, Target, Value};
+    use crate::script::{Effect, Place, Target, Value};
     use crate::setup::DuelMode;
     use crate::state::Duel;
     use crate::testing::{
-        T0, TestCatalog, add_to_hand, give_omni, in_main, pass_round, run, set_hp, setup, started,
-        to_main,
+        T0, TestCatalog, add_to_hand, create, give_omni, in_main, pass_round, run, set_hp, setup,
+        started, to_main,
     };
 
     use Element::{Anemo, Cryo, Dendro, Electro, Geo, Hydro, Pyro};
@@ -514,6 +514,9 @@ mod tests {
     const TALENT: u32 = 211_011;
     /// A Talent card of three Hydro dice.
     const PRICEY_TALENT: u32 = 212_011;
+    /// A Technique card whose Technique costs two unaligned dice.
+    const VEHICLE: u32 = 313_001;
+    const VEHICLE_SKILL: u32 = 3_130_011;
 
     fn heated_battle_modes() -> CardCatalog {
         let mode_skill = |catalog: TestCatalog, skill: u32| {
@@ -564,6 +567,14 @@ mod tests {
             )
             .tags(TALENT, &["GCG_TAG_TALENT"])
             .tags(PRICEY_TALENT, &["GCG_TAG_TALENT"])
+            .skill(
+                VEHICLE_SKILL,
+                "Effect_Damage_Physic_1",
+                SkillTag::Vehicle,
+                &unaligned(2),
+                0,
+            )
+            .card(VEHICLE, GcgCardType::Modify, &[], &[VEHICLE_SKILL])
             .build()
     }
 
@@ -677,6 +688,27 @@ mod tests {
 
         assert!(again_at_two.is_err());
         assert!(other_at_two.is_ok());
+    }
+
+    #[test]
+    fn a_technique_takes_no_cut_from_its_character_s_practice_status() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, VEHICLE, on_active);
+        let technique = Operation::Attack {
+            skill: SkillId(VEHICLE_SKILL),
+            dice: dice(2),
+        };
+
+        let at_full_cost = duel.apply(&catalog, Controller::A, technique, T0);
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        let attack_at_two =
+            duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0);
+
+        assert!(at_full_cost.is_ok());
+        assert!(attack_at_two.is_ok());
     }
 
     #[test]

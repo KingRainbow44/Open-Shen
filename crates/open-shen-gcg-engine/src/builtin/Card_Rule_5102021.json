@@ -2,7 +2,14 @@
   "modifiers": [
     {
       "delta": -1,
-      "type": "SkillUseCostRevise"
+      "type": "SkillUseCostRevise",
+      "when": {
+        "of": {
+          "tag": "Vehicle",
+          "type": "CurSkillHasTag"
+        },
+        "type": "Not"
+      }
     },
     {
       "delta": -1,
