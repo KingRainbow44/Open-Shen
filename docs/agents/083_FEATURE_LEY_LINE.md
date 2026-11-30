@@ -475,11 +475,12 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   client's 5027 handler then auto-picks the lowest open domain through 7624, which the server
   accepts; a 5027 in the login burst lands before the detail, so the auto-pick rides the 5027
   that follows `GetActivityInfoRsp` ("Auto-pick after the info reply"). The ticked FUT-12 domain
-  pick check pointed the other way: its difficulty dropdown was unchanged by a pick, which took the detail from no resident info to one. The FUT-12 check for
-  a player with no pick and no clear settles it. A confirm below the threshold, or at a
-  difficulty with no `LeyLineDifficulty` row (locked as the client locks it), is refused with
-  `_DIFFICULTY_NOT_OPEN` (14273), the retcode a missing level draws (agent pick); a first clear
-  of a difficulty is a new record, so the detail resend after it carries the raised value.
+  pick check pointed the other way: its difficulty dropdown was unchanged by a pick, which took
+  the detail from no resident info to one. The FUT-12 check for a player with no pick and no
+  clear settles it. A confirm below the threshold, or at a difficulty with no `LeyLineDifficulty`
+  row (locked as the client locks it), is refused with `_DIFFICULTY_NOT_OPEN` (14273), the
+  retcode a missing level draws (agent pick); a first clear of a difficulty is a new record, so
+  the detail resend after it carries the raised value.
 
   ```rust
   /// Which seasons' kept clears count toward the unlock value.
