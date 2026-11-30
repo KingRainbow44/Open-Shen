@@ -200,7 +200,8 @@ pub struct QuestBook {
 }
 
 impl QuestBook {
-    /// A book holding only `parents`, for other crates' tests.
+    /// Test support: a book holding only `parents`, public for other crates' tests.
+    #[doc(hidden)]
     pub fn with_parents(parents: impl IntoIterator<Item = ParentQuest>) -> Self {
         let parents = parents.into_iter().map(|parent| (parent.id, parent));
         Self {
