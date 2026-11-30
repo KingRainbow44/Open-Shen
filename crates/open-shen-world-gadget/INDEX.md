@@ -129,7 +129,7 @@ monster weapons and the monster death pipeline.
   the monster is, `AuthorityRule::Follow`) joins with `TriggerCreateGadgetToEquipPartNotify` to
   the viewers.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
-  `SubfieldError`, `BlossomChestError`,
+  `SubfieldError`, `BlossomChestError`, `PlayError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
 - `src/fish_pool/`: `FishPool`, `FishPoolSave` and `Fish` (official `FishPoolComp` and
   `MonsterFishComp`) on a `FishPool` gadget with a script `fishing_id`. `mod.rs`: the types,
@@ -308,6 +308,13 @@ monster weapons and the monster death pipeline.
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
   route index, turned to that point on a `ROT_ROUND` route, else in its script rotation. Every update writes the simulated rotation to the gadget,
   so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
+- `src/play.rs`: `GadgetPlay` (official `GadgetPlayComp` with `GadgetCruciblePlay`, 051
+  "Gadget plays"): `attach` from a script `crucible_config` (`from_config`, official
+  `initCrucible`), `play_info` on the appear, `start` (refused without the scene owner's open
+  mp play through `MpPlayRead`, which nothing installs), the countdown and stop timers,
+  `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
+  `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
+  `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.
