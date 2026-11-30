@@ -13,10 +13,10 @@ pub use mlua;
 
 pub use cache::{CompiledScript, ScriptCache};
 pub use config::group::{
-    BossChestConfig, Explore, FlowGadgetScript, FlowPlatform, GROUP_IO_TYPE_FLOW, GadgetScript,
-    GroupMonsterPool, GroupScript, InitConfig, MOVING_PLATFORM_USE_CONFIG, MonsterPoolScript,
-    MonsterScript, NpcScript, PointScript, RegionScript, SubFlowType, SuiteDiskScript, SuiteScript,
-    TriggerScript, VariableScript, WorktopConfig,
+    BossChestConfig, CrucibleConfig, Explore, FlowGadgetScript, FlowPlatform, GROUP_IO_TYPE_FLOW,
+    GadgetScript, GroupMonsterPool, GroupScript, InitConfig, MOVING_PLATFORM_USE_CONFIG,
+    MonsterPoolScript, MonsterScript, NpcScript, PointScript, RegionScript, SubFlowType,
+    SuiteDiskScript, SuiteScript, TriggerScript, VariableScript, WorktopConfig,
 };
 pub use config::scene::{
     BlockGroupEntry, BlockScript, DummyPointScript, Replaceable, SceneScript, VisionTypeMutex,

@@ -110,6 +110,18 @@ pub struct GadgetScript {
     pub fishing_areas: Vec<u32>,
     /// Official `GadgetGuestBanDrop` bits, as `MonsterScript::guest_ban_drop`.
     pub guest_ban_drop: u32,
+    /// Only with a `progress_stage`, as official adds `GadgetPlayComp` only then.
+    pub crucible_config: Option<CrucibleConfig>,
+}
+
+/// Official `GadgetScriptConfig::crucible_config`, a gadget play's numbers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CrucibleConfig {
+    pub duration_s: u32,
+    pub start_cd_s: u32,
+    /// Stage thresholds of the play's progress; official needs a first 0 and two or more.
+    pub progress_stage: Vec<u32>,
+    pub mp_play_id: u32,
 }
 
 /// Official `GadgetScriptConfig::boss_chest`; `life_time` and `take_num` 0 when absent.
@@ -469,7 +481,25 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         fishing_id: reader.opt("fishing_id")?,
         fishing_areas: reader.ids("fishing_areas")?,
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
+        crucible_config: crucible_config(reader)?,
     })
+}
+
+fn crucible_config(reader: &TableReader) -> Result<Option<CrucibleConfig>, LuaError> {
+    let Some(crucible) = reader.child("crucible_config")? else {
+        return Ok(None);
+    };
+    let progress_stage = crucible.array("progress_stage")?;
+    if progress_stage.is_empty() {
+        return Ok(None);
+    }
+
+    Ok(Some(CrucibleConfig {
+        duration_s: crucible.opt("duration")?.unwrap_or_default(),
+        start_cd_s: crucible.opt("start_cd")?.unwrap_or_default(),
+        progress_stage,
+        mp_play_id: crucible.opt("mp_play_id")?.unwrap_or_default(),
+    }))
 }
 
 fn boss_chest(reader: &TableReader) -> Result<Option<BossChestConfig>, LuaError> {
@@ -1176,6 +1206,33 @@ gadgets = {
             configs,
             [Some(persistent), Some(WorktopConfig::default()), None]
         );
+    }
+
+    #[test]
+    fn a_crucible_config_is_read_only_with_a_progress_stage() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70950123, pos = { x = 12, y = 4, z = -30 }, crucible_config = { duration = 240, start_cd = 5, progress_stage = { 0, 400, 1600 }, mp_play_id = 12 } },
+	{ config_id = 2, gadget_id = 70950123, pos = { x = 14, y = 4, z = -30 }, crucible_config = { duration = 240, progress_stage = {} } },
+	{ config_id = 3, gadget_id = 70950123, pos = { x = 16, y = 4, z = -30 } }
+}
+"#,
+        )
+        .unwrap();
+
+        let configs: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.crucible_config.clone())
+            .collect();
+        let crucible = CrucibleConfig {
+            duration_s: 240,
+            start_cd_s: 5,
+            progress_stage: vec![0, 400, 1600],
+            mp_play_id: 12,
+        };
+        assert_eq!(configs, [Some(crucible), None, None]);
     }
 
     #[test]
