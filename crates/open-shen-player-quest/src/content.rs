@@ -22,7 +22,11 @@ use open_shen_resources::{
 };
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{
+    ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
+    UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK,
+    UNBUILT_QUEST_POT,
+};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -184,6 +188,22 @@ const fn recovered(
     ContentHandler {
         kind,
         needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        update,
+        refresh,
+    }
+}
+
+/// A recovered content needing `plugin`; an `UNBUILT_*` name keeps its mains refused.
+const fn recovered_on(
+    plugin: &'static str,
+    kind: QuestContentType,
+    update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
+    refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
+) -> ContentHandler {
+    ContentHandler {
+        kind,
+        needs: Needs::Plugin(plugin),
         provenance: Provenance::Recovered,
         update,
         refresh,
@@ -546,7 +566,8 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::global_var_less,
         Some(quest::global_var_less_now),
     ),
-    recovered(
+    recovered_on(
+        ACHIEVEMENT,
         QuestContentType::AchievementIsachieved,
         player::achievement_isachieved,
         None,
@@ -556,7 +577,8 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         records::events_item_status,
         Some(records::events_item_status_now),
     ),
-    recovered(
+    recovered_on(
+        ACHIEVEMENT,
         QuestContentType::AchievementStateEqual,
         player::achievement_state_equal,
         None,
@@ -591,8 +613,14 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::global_var_not_equal,
         Some(quest::global_var_not_equal_now),
     ),
-    recovered(QuestContentType::ShopSellOut, player::shop_sell_out, None),
-    recovered(
+    recovered_on(
+        SHOP,
+        QuestContentType::ShopSellOut,
+        player::shop_sell_out,
+        None,
+    ),
+    recovered_on(
+        UNBUILT_QUEST_CHECK,
         QuestContentType::QuestCheckEqual,
         records::quest_check_equal,
         Some(records::quest_check_equal_now),
@@ -602,18 +630,21 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
     ),
-    recovered(
+    recovered_on(
+        UNBUILT_MISC_RENAME,
         QuestContentType::MiscRenameComplete,
         player::misc_rename_complete,
         None,
     ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
-    recovered(
+    recovered_on(
+        UNBUILT_ABYSS_WAR_CLEAR,
         QuestContentType::AbyssWarLevelStateEqual,
         records::abyss_war_level_state_equal,
         Some(records::abyss_war_level_state_equal_now),
     ),
-    recovered(
+    recovered_on(
+        UNBUILT_ABYSS_WAR_CLEAR,
         QuestContentType::AbyssWarLimitReigonStateEqual,
         records::abyss_war_limit_region_state_equal,
         Some(records::abyss_war_limit_region_state_equal_now),
@@ -623,13 +654,12 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::parent_quest_state_equal,
         Some(quest::parent_quest_state_equal_now),
     ),
-    ContentHandler {
-        kind: QuestContentType::FinishAnyFoodCook,
-        needs: Needs::Plugin(CRAFT),
-        provenance: Provenance::Recovered,
-        update: craft::finish_any_food_cook,
-        refresh: None,
-    },
+    recovered_on(
+        UNBUILT_QUEST_POT,
+        QuestContentType::FinishAnyFoodCook,
+        craft::finish_any_food_cook,
+        None,
+    ),
     recovered(
         QuestContentType::SceneryStateEqual,
         records::scenery_state_equal,
@@ -642,7 +672,8 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: activity::activity_end,
         refresh: Some(activity::activity_end_now),
     },
-    recovered(
+    recovered_on(
+        UNBUILT_AVATAR_CATCH,
         QuestContentType::AvatarCaptureAnimal,
         items::avatar_capture_animal,
         None,

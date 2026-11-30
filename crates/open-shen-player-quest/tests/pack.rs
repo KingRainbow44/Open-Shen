@@ -18,8 +18,8 @@ use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
-    Gate, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads, force_accept, force_finish,
-    set_global_var, startability, state, trigger,
+    BlockReason, Gate, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads, force_accept,
+    force_finish, set_global_var, startability, state, trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -431,6 +431,47 @@ fn the_bargain_main_is_startable() {
     let found = startability(data.quest(), BARGAIN_MAIN, &[]);
 
     assert_eq!(found, Startability::Startable);
+}
+
+/// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 6] = [
+    (5011, "unbuilt-abyss-war-clear"),
+    (19182, "unbuilt-quest-check"),
+    (71139, "unbuilt-scenery-end"),
+    (75000, "unbuilt-misc-rename"),
+    (76033, "unbuilt-quest-pot-cook"),
+    (76189, "unbuilt-avatar-animal-catch"),
+];
+
+#[test]
+fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let plugins = [
+        "feature-achievement",
+        "feature-activity",
+        "feature-craft",
+        "feature-exploration",
+        "feature-gcg",
+        "feature-shop",
+        "feature-tower",
+    ];
+
+    let mut open = Vec::new();
+    for (main, producer) in UNBUILT_PRODUCER_MAINS {
+        let found = startability(data.quest(), MainQuestId(main), &plugins);
+        let Startability::Blocked(reasons) = found else {
+            open.push(main);
+            continue;
+        };
+        let named = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { plugin, .. } if *plugin == producer);
+        if !reasons.iter().any(named) {
+            open.push(main);
+        }
+    }
+
+    assert!(open.is_empty(), "not refused for their producer: {open:?}");
 }
 
 #[test]
