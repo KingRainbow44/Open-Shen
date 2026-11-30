@@ -6,8 +6,8 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_core::item;
 use open_shen_resources::{QuestCondType, QuestContentType};
 use open_shen_types::{
-    ConfigId, DungeonId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId,
-    SkillId,
+    AvatarId, ConfigId, DungeonId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId,
+    SceneId, SkillId,
 };
 
 use crate::cond::LuaNotifyParam;
@@ -187,6 +187,30 @@ pub enum QuestTrigger {
     Irodori {
         kind: IrodoriKind,
         theme_id: u32,
+    },
+    /// Assumed: an avatar's own catch of an animal; nothing on main raises it yet.
+    AvatarCaptureAnimal {
+        avatar_id: AvatarId,
+        monster_id: MonsterId,
+    },
+    /// Assumed: a dish cooked at a quest pot, the pot gadget's group and config; nothing raises it.
+    FoodCooked {
+        group_id: GroupId,
+        config_id: ConfigId,
+        item_id: ItemId,
+    },
+    /// Assumed: a rename of `kind` finished; the 7.2 request behind it is not on main.
+    MiscRenamed {
+        kind: u32,
+    },
+    /// Assumed: a buy left every goods of the shop type at its limit, from feature-shop.
+    ShopSoldOut {
+        shop_type: u32,
+    },
+    /// Assumed: an achievement moved to `status`, the wire `Achievement.Status` code.
+    AchievementStatus {
+        achievement_id: u32,
+        status: u32,
     },
 }
 

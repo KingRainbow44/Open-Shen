@@ -612,7 +612,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the overridden area level's untraced readers, 045): CMB-33
 - [ ] client recovery (the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
-- [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
+- [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, the pot a cook request names, the misc rename request): QST-59
+- [ ] client recovery (the request that records a quest check result): QST-59 (test)
 - [ ] client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
 
 - [ ] client recovery (the unused `TribalReputation` fields; the total reward claim is built): FEA-315
@@ -659,6 +660,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
+- [ ] prerequisite (the Abyss war play that moves a level or region to state 3, an avatar's own animal catch): QST-59 (test)
 - [ ] prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does): QST-39 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
 - [ ] prerequisite (a 7.2 fail settle while a die prompt is up in a row with the flag; none of the 27 has a time limit): DUN-94 (test)

@@ -6,6 +6,33 @@ use super::{ContentCx, ContentEvent, Step};
 use crate::reads::WorldReads;
 use crate::trigger::QuestTrigger;
 
+/// Assumed: `[133601030, 30001]` the pot's group and config; any dish, or one `param_str` lists.
+pub(super) fn finish_any_food_cook(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::FoodCooked {
+        group_id,
+        config_id,
+        item_id,
+    }) = *event
+    else {
+        return None;
+    };
+    let [group, config, ..] = content.params[..] else {
+        return None;
+    };
+    if (group, config) != (i64::from(group_id.0), i64::from(config_id.0)) {
+        return None;
+    }
+
+    let foods = content.param_str.trim();
+    let listed = |food: &str| food.trim().parse() == Ok(item_id.0);
+    let counts = foods.is_empty() || foods.split(',').any(listed);
+    counts.then_some(Step::Add(1))
+}
+
 /// Official `isParamMatch`: the learned recipe is listed and every listed one is learned.
 pub(super) fn unlocked_recipe(
     cx: &ContentCx,
@@ -68,6 +95,7 @@ fn learned(cx: &ContentCx, recipes: &[u32]) -> Option<Vec<bool>> {
 mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_resources::QuestContentType;
+    use open_shen_types::{ConfigId, GroupId, ItemId};
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
@@ -194,5 +222,28 @@ mod tests {
                 "{recipes:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_dish_cooked_at_its_pot_counts_when_any_dish_or_a_listed_one_does() {
+        let harness = Harness::new();
+        let at_pot = |foods: &str| QuestContent {
+            param_str: foods.into(),
+            ..content(QuestContentType::FinishAnyFoodCook, &[133601030, 30001])
+        };
+        let (any, listed) = (at_pot(""), at_pot("108880,108881"));
+        let cooked = |config, item| {
+            ContentEvent::World(QuestTrigger::FoodCooked {
+                group_id: GroupId(133601030),
+                config_id: ConfigId(config),
+                item_id: ItemId(item),
+            })
+        };
+
+        let step = |content, event| finish_any_food_cook(&cx(&harness), content, &event);
+        assert_eq!(step(&any, cooked(30001, 108895)), Some(Step::Add(1)));
+        assert_eq!(step(&listed, cooked(30001, 108881)), Some(Step::Add(1)));
+        assert_eq!(step(&listed, cooked(30001, 108895)), None);
+        assert_eq!(step(&any, cooked(30002, 108880)), None);
     }
 }

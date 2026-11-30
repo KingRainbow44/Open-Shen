@@ -29,6 +29,7 @@ const DECK_EXCEL: &str = "ExcelBinOutput/GCGDeckExcelConfigData.json";
 const RULE_EXCEL: &str = "ExcelBinOutput/GCGRuleExcelConfigData.json";
 const REACTION_EXCEL: &str = "ExcelBinOutput/GCGElementReactionExcelConfigData.json";
 const GAME_EXCEL: &str = "ExcelBinOutput/GCGGameExcelConfigData.json";
+const GAME_GROUP_EXCEL: &str = "ExcelBinOutput/GCGGameGroupExcelConfigData.json";
 const COST_EXCEL: &str = "ExcelBinOutput/GCGCostExcelConfigData.json";
 const CARD_FACE_EXCEL: &str = "ExcelBinOutput/GCGCardFaceExcelConfigData.json";
 const DECK_BACK_EXCEL: &str = "ExcelBinOutput/GCGDeckBackExcelConfigData.json";
@@ -1021,6 +1022,22 @@ impl Row for GcgPveAffixRow {
     }
 }
 
+/// `GCGGameGroupExcelConfigData`: a group of tutorial levels, in the order they are played.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgGameGroupRow {
+    pub id: u32,
+    pub level_list: Vec<u32>,
+}
+
+impl Row for GcgGameGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `GCGPickGroupExcelConfigData`: a pick draft candidate, a character and its cards (7.2 only).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1266,6 +1283,8 @@ pub struct GcgTables {
     pub rules: Table<GcgRuleRow>,
     pub reactions: Table<GcgReactionRow>,
     pub games: Table<GcgGameRow>,
+    /// The optional `GCGGameGroupExcelConfigData`: the tutorial level groups.
+    pub game_groups: Table<GcgGameGroupRow>,
     /// Keyed by keyword id.
     pub costs: Table<GcgCostRow>,
     pub card_faces: Table<GcgCardFaceRow>,
@@ -1341,6 +1360,7 @@ impl GcgTables {
             rules: load.table(RULE_EXCEL),
             reactions: load.table(REACTION_EXCEL),
             games: load.table(GAME_EXCEL),
+            game_groups: load.optional_table(GAME_GROUP_EXCEL),
             costs: load.table(COST_EXCEL),
             card_faces: load.table(CARD_FACE_EXCEL),
             card_backs: load.table(DECK_BACK_EXCEL),
@@ -1404,6 +1424,7 @@ impl GcgTables {
             self.rules.len(),
             self.reactions.len(),
             self.games.len(),
+            self.game_groups.len(),
             self.costs.len(),
             self.card_faces.len(),
             self.card_backs.len(),
@@ -2345,6 +2366,24 @@ mod tests {
             assert!(group.weight >= 100, "{}", group.id);
             assert!(group.cards.iter().all(|card| tables.cards.contains(*card)));
         }
+    }
+
+    #[test]
+    fn the_7_2_tutorial_group_lists_its_four_known_levels_in_play_order() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let group = tables.game_groups.get(1).unwrap();
+        assert_eq!(group.level_list, [30101, 30102, 30104, 30105]);
+        assert!(
+            group
+                .level_list
+                .iter()
+                .all(|level| tables.games.contains(*level))
+        );
     }
 
     #[test]

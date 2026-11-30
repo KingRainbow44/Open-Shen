@@ -13,7 +13,9 @@ and info hooks, and the moderation callout.
   `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
   `CodexInput::ViewpointUnlocked` for the viewer, `EnvAnimalCaught` to `record_catch` for the
   catcher; `record_catch` (a `CodexInput`, skipped without the codex index) for the env animal
-  (`AnimalCaptured`), fishing (`FishCaught`) and capture (`AnimalNetted`) seams.
+  (`AnimalCaptured`), fishing (`FishCaught`) and capture (`AnimalNetted`) seams. With
+  player-quest, `AchievementMoved` as the `AchievementStatus` trigger and the
+  `achievement_status` `WorldReads` over feature-achievement's `status_code`.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
@@ -631,7 +633,9 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
-  calendar's entry times, so activity shop sheets list for an opening schedule.
+  calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
+  too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
+  feature-shop's `is_sold_out`.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's

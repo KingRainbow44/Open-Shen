@@ -5,10 +5,12 @@ use open_shen_resources::QuestExec;
 use open_shen_types::{Retcode, SceneId, SceneType};
 
 use super::{ExecCx, ExecError, ExecParams};
+use crate::content::ContentEvent;
 use crate::exec_state::{Scenery, SceneryState, exec_state};
 use crate::intent::ResetPersistentDungeon;
 use crate::reads::WorldReads;
 use crate::tables;
+use crate::trigger::update;
 
 /// `["10100102"]`: its row's primary scenery runs it; the row's group suites are not applied.
 pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -27,6 +29,7 @@ pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
     exec_state(cx.world, cx.player)
         .sceneries
         .insert(primary, scenery);
+    update(cx.world, cx.player, ContentEvent::ExecState);
 
     Ok(())
 }

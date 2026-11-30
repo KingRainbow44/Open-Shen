@@ -1553,6 +1553,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   watcher updates after a finished level of a play whose rows use them (`FruitPick`, `DigV2`,
   `TradeShowStg`), with the level's result: a finish below a row's threshold that still moves it
   would refute the reading.
+- [11-30-2026] The post-3.4 contents paired with those execs are built on assumed readings (059
+  Progress 11-30 15:49:02): the scenery, Abyss war and events item contents read what the execs
+  record, a quest check reads 0, a place is taken while a step it lists runs, and the guide
+  progress is a won level's place in its tutorial group. What settles them: through 40244, whether
+  4024405 finishes right after 4024402's `ACTIVATE_SCENERY` and what makes 4024406 fail (state 1,
+  `PAUSING`, which no exec writes); through 5011, the down packets around a cleared Abyss war level
+  or region, which name what moves one to state 3; through 19182, the result packet of a quest
+  check and the step 1918220 or its fail that follows; through 70665, the step progress after each
+  tutorial level won.
+- [11-30-2026] What moves a primary scenery on from `RUNNING` (2) to `PAUSING` or `FINISH` (a
+  timer, an exec or the end of the mains its `QuestPrimarySceneryExcelConfigData` row lists) is
+  server behaviour no client file carries. Until it is known, a main with a step failing on
+  `RUNNING` stays refused at accept (71139, 059 Progress 11-30 16:35:50). Through 40223, 40224 and
+  71162, the down packets after `ACTIVATE_SCENERY` 10100102 and 10100103 up to the next login, and
+  any step of 71139 accepted or failed then, name when 101001 leaves `RUNNING` and what moves it.
 
 ### Random tasks and encounter quests
 
