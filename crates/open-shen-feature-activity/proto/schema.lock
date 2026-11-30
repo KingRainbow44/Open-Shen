@@ -123,6 +123,8 @@ message FleurFairDetailBin
   field 2 open_sections uint32 repeated
   field 3 open_minigames uint32 repeated
   field 4 best_scores map<uint32,uint32> repeated
+  field 5 token uint32 implicit
+  field 6 obtained_token uint32 implicit
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit

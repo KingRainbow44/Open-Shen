@@ -442,6 +442,9 @@ message FleurFairDetailBin {
   repeated uint32 open_minigames = 3;
   // By minigame id: a balloon or fall minigame's best single player score.
   map<uint32, uint32> best_scores = 4;
+  // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
+  uint32 token = 5;
+  uint32 obtained_token = 6;
 }
 
 // `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.

@@ -191,7 +191,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   close), each open section's watchers (added at the open exec and at login, listed in the
   info), the dungeon mission count a finished section watcher raises, `DungeonFinish` and
   `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watcher kinds on a
-  won play) and `dungeon_won` (the section's success reward with the fleur fair open).
+  won play), `dungeon_won` (the section's success reward with the fleur fair open) and its
+  tokens (item 119 obtained, cut to the latest section's `obtainCoinLimit`, shown as the coin).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,

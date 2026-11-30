@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
-use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::{self, ActionReason, AppliedVirtual};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::activity_info::Detail;
@@ -34,6 +35,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_login: add_open_section_watchers,
     on_watcher_finished,
     detail,
+    coins,
     listed_watchers: open_section_watchers,
     ..ActivityKind::base(NewActivityType::FleurFair)
 };
@@ -176,6 +178,52 @@ pub fn dungeon_won(world: &mut World, player: Entity, reward_id: RewardId) {
         return debug!("fleur fair success reward {reward_id:?} refused: {code:?}");
     }
     item::grant(world, player, &items, reason);
+}
+
+/// Official `addVirtualItem`'s item 119: tokens obtained while a fleur fair is open.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
+        return;
+    };
+    let token = AppliedVirtual::FleurFairToken.item_id();
+    let count = items
+        .iter()
+        .filter(|item| item.item_id == token)
+        .fold(0, |sum: u32, item| sum.saturating_add(item.count));
+    if count > 0 {
+        add_tokens(world, event.player, count);
+    }
+}
+
+/// Official `addToken`, after `addVirtualItem` cuts the count to what the latest section allows.
+fn add_tokens(world: &mut World, player: Entity, count: u32) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
+        return debug!("{count} fleur fair tokens lost: no fleur fair is open");
+    };
+    let Some(mut saved) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let latest = saved.open_sections.last().copied().unwrap_or(0);
+    let row = section_row(&data.activity().fleur_fair_dungeons, activity, latest);
+    let limit = row.map_or(0, |row| row.obtain_coin_limit);
+    let added = count.min(limit.saturating_sub(saved.obtained_token));
+    if added == 0 {
+        return debug!("{count} fleur fair tokens lost: section {latest} reached its limit");
+    }
+
+    saved.token = saved.token.saturating_add(added);
+    saved.obtained_token = saved.obtained_token.saturating_add(added);
+    write_detail(world, player, activity, &saved);
+    send_info(world, player, activity);
+}
+
+/// Official `fillActivityCoinInfo`'s token; the credit, item 118, is not built.
+fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
+    let saved = read_detail::<FleurFairDetailBin>(world, player, activity);
+    let tokens = saved.map_or(0, |saved| saved.token);
+
+    BTreeMap::from([(AppliedVirtual::FleurFairToken.item_id().0, tokens)])
 }
 
 /// Official `unlockDungeon`, `openDungeonSection` and `openMinigame`, each resending the info.
@@ -521,6 +569,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         minigame_info_map,
         dungeon_section_info_map,
         is_dungeon_unlocked: state.dungeon_unlocked,
+        obtained_token: state.obtained_token,
         ..FleurFairActivityDetailInfo::default()
     }))
 }
@@ -565,8 +614,8 @@ mod tests {
     use crate::index::ActivityIndex;
     use crate::info::activity_info;
     use crate::testing::{
-        BEGIN, DAY_MS, FIVE_GEMS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON,
-        FLEUR_LATE_SECTION_WATCHER, FLEUR_SECTION_WATCHER, GEM, Harness, NOW, UID,
+        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, FLEUR_FAIR_TOKENS,
+        FLEUR_LATE_SECTION_WATCHER, FLEUR_SECTION_WATCHER, Harness, NOW, UID,
     };
 
     const GUEST: Uid = Uid(10_002);
@@ -990,17 +1039,26 @@ mod tests {
     }
 
     #[test]
-    fn a_won_dungeon_pays_the_success_reward_only_with_the_fleur_fair_open() {
-        let mut open = Harness::open(FLEUR_FAIR);
-        let mut closed = Harness::new();
-        let (before, closed_before) = (open.count(GEM), closed.count(GEM));
+    fn a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit() {
+        let token = AppliedVirtual::FleurFairToken.item_id().0;
+        let win = |harness: &mut Harness| {
+            let player = harness.player;
+            dungeon_won(&mut harness.world, player, FLEUR_FAIR_TOKENS);
+            harness.settle();
+            let saved = saved(harness);
+            (saved.token, saved.obtained_token)
+        };
+        let mut harness = Harness::open(FLEUR_FAIR);
+        exec(&mut harness, FleurFairExec::OpenSection(1));
 
-        let player = open.player;
-        dungeon_won(&mut open.world, player, FIVE_GEMS);
-        let player = closed.player;
-        dungeon_won(&mut closed.world, player, FIVE_GEMS);
+        assert_eq!(win(&mut harness), (200, 200));
+        assert_eq!(win(&mut harness), (300, 300));
+        assert_eq!(win(&mut harness), (300, 300));
+        exec(&mut harness, FleurFairExec::OpenSection(2));
+        assert_eq!(win(&mut harness), (500, 500));
 
-        assert_eq!(open.count(GEM), before + 5);
-        assert_eq!(closed.count(GEM), closed_before);
+        let held = coins(&harness.world, harness.player, ActivityId(FLEUR_FAIR));
+        assert_eq!(held, BTreeMap::from([(token, 500)]));
+        assert_eq!(info(&harness).obtained_token, 500);
     }
 }
