@@ -2309,7 +2309,9 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_a_live_team`;
   player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports` (both kinds are
   leaves the settle reports); world-dungeon
-  `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`. In-game checks under FEA-255. Without
+  `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`; game
+  `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`,
+  `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`. In-game checks under FEA-255. Without
   world-play the entry falls back to the `ACTIVITY_CLOSE` stub.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
