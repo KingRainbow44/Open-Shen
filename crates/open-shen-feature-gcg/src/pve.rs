@@ -10,6 +10,7 @@ use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
 use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel};
+use crate::watchers;
 
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
@@ -154,10 +155,12 @@ pub(crate) fn on_settle(
     let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
+    let best = pve.bests.get(&level_id).map_or(0, |best| best.max_score);
     if is_new_record {
         let hooks = world.get_resource::<GcgPveHooks>().copied();
         (hooks.unwrap_or_default().best_kept)(world, player);
     }
+    watchers::report_pve_best(world, player, level_id, best);
 
     Some(GCGPVEActivitySettle {
         level_id,
