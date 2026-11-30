@@ -16,7 +16,11 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
-    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables, InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables, MpPlayGroupRow, MpPlayReward,
+    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
+    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow,
+    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, MpPlayGroupRow,
+    MpPlayReward, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType,
