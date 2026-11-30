@@ -11424,7 +11424,7 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
   - [x] **In-game:** unlock another realm with its layout item (Silken Print 222001), open Tubby's realm layout list (the 7.2 pot menu has none); its new marker clears once viewed and stays cleared after a relog.
 - [x] **HOM-7** Using the pot (`TryEnterHomeReq`) checks the entry open state, a chosen realm, the pot open state for a friend's home and that the player is not already in that home, answered here; anything else goes to the home entry.
   - unit-tested: feature-home `entering_needs_the_entry_open_state_and_a_chosen_realm`, `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`
-  - [ ] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, use the Serenitea Pot; `TryEnterHomeRsp` answers `HOME_STATE_NOT_OPEN` and no loading screen shows.
+  - [ ] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, press F at the placed pot; the 7.2 'Realm Layout Preview' page opens with no realm chosen, no `TryEnterHomeReq` is sent (only `WidgetDoBagReq`) and no loading screen shows. The client's realm choice hides the server's `HOME_STATE_NOT_OPEN` answer.
 
 ### 11.2 Entering, leaving and hosting the realm
 Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `home_world.rs`), world-home (`visitors.rs`, `scenes.rs`), node. Plans: 033, 052, 075, 028, 031. Milestone: M8.
