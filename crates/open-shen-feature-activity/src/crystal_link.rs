@@ -13,8 +13,8 @@ use open_shen_proto::game::{
     CrystalLinkEnterDungeonReq, CrystalLinkLevelInfo, CrystalLinkTeamInfo,
 };
 use open_shen_resources::{
-    ActivityDayExec, CrystalLinkLevelRow, CrystalLinkTables, NewActivityActionType,
-    NewActivityType, ResourcePack, TypeName, WatcherTriggerType,
+    ActivityDayExec, CrystalLinkBuffRow, CrystalLinkLevelRow, CrystalLinkTables,
+    NewActivityActionType, NewActivityType, ResourcePack, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{AvatarId, DungeonId, Guid, LifeState, Retcode};
 use tracing::debug;
@@ -419,32 +419,44 @@ fn team_bin(team: &CrystalLinkTeam) -> CrystalLinkTeamBin {
     }
 }
 
+/// What a team's buffs add: the pack's groups, and for a group it lacks the row's ability.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TeamBuffs {
+    pub groups: Vec<String>,
+    pub abilities: Vec<String>,
+}
+
 /// Official `fillAbilityGroupVec`: each buff's cond group, each effect group once.
-pub fn team_ability_groups(tables: &CrystalLinkTables, team: &CrystalLinkTeam) -> Vec<String> {
-    let named = |name: &String| !name.is_empty();
-    let mut groups = Vec::new();
+pub fn team_buffs(
+    tables: &CrystalLinkTables,
+    team: &CrystalLinkTeam,
+    is_group: impl Fn(&str) -> bool,
+) -> TeamBuffs {
+    let mut buffs = TeamBuffs::default();
+    let mut add = |row: &CrystalLinkBuffRow| {
+        if is_group(&row.ability_group_name) {
+            buffs.groups.push(row.ability_group_name.clone());
+        } else if !row.ability_name.is_empty() {
+            buffs.abilities.push(row.ability_name.clone());
+        }
+    };
+    let named = |row: &&CrystalLinkBuffRow| !row.ability_group_name.is_empty();
     let mut effects = BTreeSet::new();
     for buff in &team.buffs {
-        let cond = tables.cond_buffs.get(buff.cond_buff_id);
-        let Some(cond) = cond
-            .map(|row| &row.ability_group_name)
-            .filter(|name| named(name))
-        else {
+        let Some(cond) = tables.cond_buffs.get(buff.cond_buff_id).filter(named) else {
             continue;
         };
-        groups.push(cond.clone());
+        add(cond);
         if !effects.insert(buff.effect_buff_id) {
             continue;
         }
 
-        let effect = tables.effect_buffs.get(buff.effect_buff_id);
-        let effect = effect
-            .map(|row| &row.ability_group_name)
-            .filter(|name| named(name));
-        groups.extend(effect.cloned());
+        if let Some(effect) = tables.effect_buffs.get(buff.effect_buff_id).filter(named) {
+            add(effect);
+        }
     }
 
-    groups
+    buffs
 }
 
 /// The team's made copies that are alive, a copy not yet on the field counting as alive.
@@ -717,16 +729,30 @@ mod tests {
         let tables = &data.activity().crystal_link;
         let shared = team(&[], &[buff(1, 4), buff(2, 4), buff(99, 5)]);
 
-        let groups = team_ability_groups(tables, &shared);
+        let buffs = team_buffs(tables, &shared, |_| true);
 
         assert_eq!(
-            groups,
+            buffs.groups,
             [
                 CRYSTAL_COND_GROUPS[0],
                 CRYSTAL_EFFECT_GROUP,
                 CRYSTAL_COND_GROUPS[1]
             ]
         );
+        assert!(buffs.abilities.is_empty());
+    }
+
+    #[test]
+    fn a_group_the_pack_lacks_adds_its_rows_ability_instead() {
+        let data = test_pack();
+        let tables = &data.activity().crystal_link;
+        let shared = team(&[], &[buff(1, 4), buff(2, 4)]);
+        let is_group = |name: &str| name != CRYSTAL_COND_GROUPS[1];
+
+        let buffs = team_buffs(tables, &shared, is_group);
+
+        assert_eq!(buffs.groups, [CRYSTAL_COND_GROUPS[0], CRYSTAL_EFFECT_GROUP]);
+        assert_eq!(buffs.abilities, [CRYSTAL_COND_GROUPS[1]]);
     }
 
     /// Dead while it carries `Dead`, as the game's life read.

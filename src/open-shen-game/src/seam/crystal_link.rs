@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::crystal_link::{
     self as activity, CrystalLinkRun, SetUpCrystalLinkTeam, alive_guids, dungeon_info,
-    start_crystal_link, team_ability_groups,
+    start_crystal_link, team_buffs,
 };
 use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
@@ -16,7 +16,7 @@ use open_shen_proto::game::{
     GalleryCrystalLinkKillMonsterNotify, SceneGalleryCrystalLinkInfo, SceneGalleryInfo,
     scene_gallery_info,
 };
-use open_shen_types::{Guid, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{AbilityHash, Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
 };
@@ -62,9 +62,12 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, leave);
 }
 
-/// The team ability groups on the player, runtime only, for their removal.
+/// The team's buff groups on the player and the copies given their ability, for their removal.
 #[derive(Component)]
-struct TeamGroups(Vec<String>);
+struct TeamGroups {
+    groups: Vec<String>,
+    copies: Vec<Guid>,
+}
 
 /// Official `onCrystalLinkEnterDungeonReq`: own single world, outside a dungeon, then the checks.
 fn crystal_link_enter_dungeon(
@@ -198,12 +201,30 @@ fn recall(world: &mut World, player: Entity) {
 }
 
 fn drop_team_groups(world: &mut World, player: Entity) {
-    let Some(TeamGroups(groups)) = world.entity_mut(player).take::<TeamGroups>() else {
+    let Some(TeamGroups { groups, copies }) = world.entity_mut(player).take::<TeamGroups>() else {
         return;
     };
 
     let names = groups.iter().map(String::as_str);
     detach_ability_groups(world, player, AbilityTarget::Avatars, names);
+    grant_buff_abilities(world, player, &copies, Vec::new());
+}
+
+/// The equal fallback for a buff group the pack lacks: its row's ability on each copy.
+fn grant_buff_abilities(
+    world: &mut World,
+    player: Entity,
+    copies: &[Guid],
+    names: Vec<AbilityHash>,
+) {
+    for &guid in copies {
+        let Some(copy) = by_guid_with_trials(world, player, guid) else {
+            continue;
+        };
+        let mut entity = world.entity_mut(copy);
+        let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+        GrantedAbilities::set(&mut granted, AbilitySource::ActivityBuff, names.clone());
+    }
 }
 
 /// Official `forceSetUpDungeonTeam` once Lua's checks passed: the team's live copies fielded.
@@ -258,10 +279,24 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
 
     let data = world.resource::<GameData>().0.clone();
     let team = run.team().cloned().unwrap_or_default();
-    let groups = team_ability_groups(&data.activity().crystal_link, &team);
-    let names = groups.iter().map(String::as_str);
+    let is_group = |name: &str| data.avatar().ability_groups.get(name).is_some();
+    let buffs = team_buffs(&data.activity().crystal_link, &team, is_group);
+    let names = buffs.groups.iter().map(String::as_str);
     attach_ability_groups(world, player, AbilityTarget::Avatars, names);
-    world.entity_mut(player).insert(TeamGroups(groups));
+
+    let copies = match buffs.abilities.is_empty() {
+        true => Vec::new(),
+        false => run.in_dungeon_guids(),
+    };
+    let abilities = buffs.abilities.iter().map(|name| AbilityHash::of(name));
+    grant_buff_abilities(world, player, &copies, abilities.collect());
+
+    let held = TeamGroups {
+        groups: buffs.groups,
+        copies,
+    };
+    world.entity_mut(player).insert(held);
+
     run.buffs_added[index] = true;
     put_run(world, scene, run);
 }

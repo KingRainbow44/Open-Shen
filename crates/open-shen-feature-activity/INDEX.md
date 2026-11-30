@@ -109,9 +109,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
   left copies, the detail; `start_crystal_link` (official `enterCrystalLinkDungeon` and
   `verifyClientTeamInfo`), `CrystalLinkRun` (the context with the teams, kills and scores),
-  `remember_entry`, `team_ability_groups`, `kill_score` and `kill` for the gallery,
-  `settle_dungeon` (best, watchers 1138 and 1139, info), `dungeon_info`, `team_set_up_check` and
-  the `SetUpCrystalLinkTeam` intent.
+  `remember_entry`, `team_buffs` (the pack's groups, else each row's ability), `kill_score` and
+  `kill` for the gallery, `settle_dungeon` (best, watchers 1138 and 1139, info), `dungeon_info`,
+  `alive_guids`, `team_set_up_check` (a live copy needed) and the `SetUpCrystalLinkTeam` intent.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail

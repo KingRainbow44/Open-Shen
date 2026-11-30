@@ -108,6 +108,8 @@ pub enum AbilitySource {
     TeamResonance,
     Trial,
     Watcher,
+    /// An activity's team buff whose ability group the pack lacks, added as its one ability.
+    ActivityBuff,
 }
 
 /// Ability hashes only; talent `AddAbility` hashes are already expanded here by player-core.
