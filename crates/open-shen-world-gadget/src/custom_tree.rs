@@ -124,11 +124,90 @@ fn fill_slot(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{CustomConfigRow, GadgetConfigs, GadgetRow, Table};
+
     use super::*;
-    use crate::testing::{
-        BASE_PLAIN, BASE_SHELF, CUSTOM_PARTS_MAX, FLOWER, KEY_PART, POT_GADGET, custom_gadgets,
-        tables,
-    };
+
+    /// Custom base furniture: slot `Base` takes a base, `Flower1` a flower.
+    const POT_GADGET: GadgetId = GadgetId(77215027);
+    /// The `Base` slot's default part, which uses no item.
+    const BASE_PLAIN: ItemId = ItemId(373702);
+    /// A custom gadget part whose own `Top` slot takes a flower.
+    const BASE_SHELF: ItemId = ItemId(373703);
+    const FLOWER: ItemId = ItemId(373801);
+    /// A pass part of the `Flower1` slot: owning one is enough.
+    const KEY_PART: ItemId = ItemId(10092);
+    const CUSTOM_PARTS_MAX: usize = 20;
+
+    fn tables() -> HomeTables {
+        HomeTables {
+            custom_slots: custom_slots(),
+            custom_configs: custom_configs(),
+            ..HomeTables::default()
+        }
+    }
+
+    fn custom_slots() -> Table<CustomSlotRow> {
+        let slot = |slot_id, optional: &[ItemId]| CustomSlotRow {
+            slot_id,
+            optional_parts: optional.iter().map(|part| part.0).collect(),
+            ..CustomSlotRow::default()
+        };
+        let rows = vec![
+            CustomSlotRow {
+                default_parts: vec![BASE_PLAIN.0],
+                is_necessary: true,
+                ..slot(1000, &[BASE_PLAIN, BASE_SHELF])
+            },
+            CustomSlotRow {
+                pass_parts: vec![KEY_PART.0],
+                ..slot(1, &[FLOWER, KEY_PART])
+            },
+            slot(2, &[FLOWER]),
+        ];
+        Table::from_rows("custom slots", rows).unwrap()
+    }
+
+    fn custom_configs() -> Table<CustomConfigRow> {
+        let config = |item: ItemId, gadget| CustomConfigRow {
+            config_id: item.0,
+            gadget_id: GadgetId(gadget),
+            item_id: item,
+        };
+        let rows = vec![
+            config(BASE_PLAIN, 77215028),
+            config(BASE_SHELF, 70290175),
+            config(FLOWER, 77215030),
+            config(KEY_PART, 77215031),
+        ];
+        Table::from_rows("custom configs", rows).unwrap()
+    }
+
+    /// The pot and shelf custom gadgets with their slots, and plain gadgets for the other parts.
+    fn custom_gadgets() -> GadgetTables {
+        let gadget = |id, kind: &str, json_name: &str| GadgetRow {
+            id: GadgetId(id),
+            gadget_type: kind.to_owned(),
+            json_name: json_name.to_owned(),
+            ..GadgetRow::default()
+        };
+        let rows = vec![
+            gadget(POT_GADGET.0, "CustomGadget", "Pot"),
+            gadget(70290175, "CustomGadget", "Shelf"),
+            gadget(77215028, "Gadget", "Base"),
+            gadget(77215030, "Gadget", "Flower"),
+            gadget(77215031, "Gadget", "Key"),
+        ];
+        let configs = GadgetConfigs::default()
+            .with_custom_slots("Pot", &[("Base", 1000), ("Flower1", 1)])
+            .with_custom_slots("Shelf", &[("Top", 2)]);
+
+        GadgetTables {
+            gadgets: Table::from_rows("gadgets", rows).unwrap(),
+            configs,
+            ..GadgetTables::default()
+        }
+    }
 
     fn node(parent_index: i32, config: ItemId, slot: &str) -> TreeNode {
         TreeNode {

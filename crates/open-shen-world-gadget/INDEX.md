@@ -98,6 +98,9 @@ monster weapons and the monster death pipeline.
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
+- `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
+  its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
+  `convertCustomTreeInfo`, `checkCustomTreeInfo`).
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
   script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
   script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order on world-combat's `CreatureDied` for a

@@ -90,7 +90,6 @@ pub(crate) const BASE_SHELF: ItemId = ItemId(373703);
 pub(crate) const FLOWER: ItemId = ItemId(373801);
 /// A pass part of the `Flower1` slot: owning one is enough.
 pub(crate) const KEY_PART: ItemId = ItemId(10092);
-pub(crate) const CUSTOM_PARTS_MAX: usize = 20;
 pub(crate) const SEED: ItemId = ItemId(130001);
 pub(crate) const SPROUT: GadgetId = GadgetId(77215019);
 /// `SEED`'s tree crop: bundle `TREE_BUNDLE`, fruit points 0 and 2 of gather `TREE_GATHER`.

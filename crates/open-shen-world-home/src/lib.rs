@@ -4,7 +4,6 @@ pub mod arrangement;
 pub mod bgm;
 pub mod comfort;
 pub mod crops;
-pub mod custom_tree;
 pub mod defaults;
 pub mod edit;
 pub mod error;
