@@ -385,7 +385,7 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-73** Adventure exp walks the 7.2 level table with its quest-locked caps: exp at a locked cap is kept and levels up once the quest is done (also at login), a level up opens states and sends the prop and reason notifies.
   - unit-tested: player-core `apply_exp_crosses_each_threshold_of_the_7_2_table`, `exp_at_a_quest_locked_cap_is_all_kept_past_the_next_level`, `exp_kept_at_a_cap_levels_up_when_the_cap_lifts`, `exp_past_a_quest_lock_waits_for_the_quest_then_levels_up_twice`, `login_levels_up_exp_kept_at_a_cap_that_lifted_offline`, `a_level_up_sends_the_prop_and_reason_notifies_and_opens_states`
   - [x] **In-game:** at adventure rank 1, grant adventure exp (item 102) past rank 2 by command; the rank-up banner shows and the Paimon menu shows the new rank without a relog.
-  - [ ] **In-game:** grant adventure exp through a command to pass rank 12; the level-up banner shows, and the menus unlocked at that rank (co-op) are available without a relog.
+  - [x] **In-game:** grant adventure exp through a command to pass rank 12; the level-up banner shows, and the menus unlocked at that rank (co-op) are available without a relog.
   - [x] **In-game:** at a quest-locked rank, grant exp worth two levels; the bar stays full, and finishing the ascension quest raises the rank twice without more exp.
 - [x] **ACC-74** The world level rises with adventure rank as official `calcWorldLevelLimit` (world level 1 at rank 20 and so on), also for an old save at login.
   - unit-tested: player-core `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`, `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`, `level_limits_need_both_the_level_and_the_quest`, `world_level_reaches_the_7_2_world_level_nine`
@@ -12238,7 +12238,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [x] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
-  - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
+  - [x] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [x] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
 - [ ] **GCG-38** The tavern reseats only after the official game-time interval since the last reseat.
   - partial: reseats 12 real seconds after the last / no game-time gate
@@ -12664,7 +12664,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_zero_target_uid_answers_uid_not_exist`, `a_blank_online_id_answers_online_id_not_found`, `an_unlisted_target_answers_player_not_online`, `an_unreachable_multi_answers_fail`, `a_listed_target_answers_its_card`, `a_card_carries_the_listing_profile`, `a_cards_world_count_follows_the_role`
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
-  - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
+  - [x] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
   - [x] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
