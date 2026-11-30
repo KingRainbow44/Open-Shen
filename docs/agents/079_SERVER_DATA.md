@@ -4630,6 +4630,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the resident info notify (down, 28464, the resident info at 5), right after a first clear of 3
   this season and again on the next login: 3 at once, after the login, or only next season gives
   the timing.
+- `[11-30-2026]` 083 (`feat/stygian-onslaught`): the artifact claim now follows the Fandom
+  wiki: open only through the season's outbreak (the client's `DIJKAKEPGPK`, 10 days), once per
+  stage cleared on Hard or harder, from the const table's level (45). Still server-side: the
+  extra artifact every 120 resin spent (its pool), what 22026's uint32 at 4 holds, the trial
+  character refusal (14287) and which domains count as visited for 5027. Packets: 22026 and 9785
+  with `ItemAddHintNotify` under 1202 and 1203 across a claim that crosses 120, and 5027 from a
+  player who never entered some domains.
 
 ### Hide and seek reply command ids
 

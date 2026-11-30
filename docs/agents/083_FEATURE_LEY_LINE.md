@@ -537,7 +537,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   otherwise; the relic red dot (0x147E284E0) needs it beside its own player level check. When
   official clears it on an open activity is server-side (`079#stygian-onslaught-bosses-and-rewards`,
   11-29 line); the client only reads it. Tests: the detail carries it with and without records,
-  and not once the activity closed; golden at 4.
+  and not once the activity closed; golden at 4. Wave 2: it is also false outside the season's
+  "Disturbance Outbreak", its first `DIJKAKEPGPK` days from the begin (10 in every 7.2 season;
+  the Fandom wiki's ten days, when the artifact claim and its domain setting exist; which column
+  holds the 10 is an agent pick). The outbreak's end is a season edge ("Season handover"), so the
+  detail is resent with 4 false at that moment.
 - **Open list (5027, q334 assumed).** The login burst and a mid-session opening (after its
   `ActivityInfoNotify`, "Auto-pick after the info reply") send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
@@ -595,9 +599,17 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   ```
 - **Artifact claim (22026, claim round).** The seam's `take_reliquary_reward` answers 9785, in
   this order: `_LEY_LINE_NOT_ACTIVE` (14291) when activity 5269 is not opening (agent pick: the
-  reply's handler gives 14291 its own text); `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) with no
-  pick, or a pick with no `LeyLineReliquary` row (agent pick, the closest name among 14286 to
-  14288 and 14290); `NOT_FOUND_CONFIG` (5) for a domain dungeon with no statue cost;
+  reply's handler gives 14291 its own text) or, wave 2, outside the outbreak; wave 2, from the
+  Fandom wiki's rules (Adventure Rank 45, a Ley Line Blossom after each stage cleared on Hard or
+  harder): `_PLAYER_LEVEL_NOT_ENOUGH` (14286) below `LeyLineChallengeConst`'s `EEDEIHKHNPP` (45,
+  `LeyLineConstRow.reliquary_player_level`), `NOT_IN_LEY_LINE_CHALLENGE` (14272) without a won
+  fight since the last loss, `_RELIQUARY_REWARD_ALREADY_TAKEN` (14288) when that fight's claim
+  was paid, `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) when its difficulty row lacks
+  `CKGLJGJAOPM` (set from Hard, `pays_reliquary`); the won fight is a runtime
+  `ReliquaryBlossom` on the player, set by `fight_won`, dropped by `fight_lost` and taken by
+  `claim_paid` (agent picks: one claim per clear, nothing kept across a relog); then
+  `_PARAM_ERROR` (14289, 14290 before wave 2) with no pick, or a pick with no `LeyLineReliquary`
+  row; `NOT_FOUND_CONFIG` (5) for a domain dungeon with no statue cost;
   `_PARAM_ERROR` (14289) for a cost type other than original resin and its stand-ins. The price
   follows 3.4's domain statue (`StatueComp`): the domain dungeon's `statueCostID` and
   `statueCostCount` (20 original resin in the 7.2 pack), or the one condensed, fragile or
@@ -615,7 +627,7 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `ACTION_REASON_LEY_LINE_CHALLENGE` (1202) at item limit `NORMAL_DUNGEON` (the statue's; agent
   pick), and 9785 carries 0 and the rolled items. The statue's drop info notify and its
   claim events are not sent: 9785 is the claim's own reply. 22026's field 4 is not read and
-  9785's 1 and 12 stay 0; no clear, level, trial character or repeat check runs (open question
+  9785's 1 and 12 stay 0; the trial character refusal (14287) is not built (open question
   16).
 
 ```rust
@@ -1020,6 +1032,10 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
     found), what 9785's 1 and 12 feed the reward view, and when official refuses with 14286 to 14288
     and 14290 (player level, trial characters, a claim already taken, a difficulty that pays no
     artifacts), which suggests the claim follows a cleared fight; none of those checks is built.
+    Wave 2 (the Fandom wiki): built but for 14287, see "Artifact claim". The wiki's
+    "visited the domain at least once" for the domain list needs an entered-domain record this
+    server does not keep (`DungeonRecords.passed` is stricter), so every domain stays open; the
+    extra artifact per 120 resin spent is server data.
 
 ## Progress
 
@@ -1203,3 +1219,10 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   original resin worth (20, or 60 for a stand-in). feature-activity tests seen failing on
   `todo!()` first; the player-watcher table test was written with its entries. In-game check
   under FUT-12, not run.
+- [11-30-2026] (07:44:07) Wave 2, outbreak and claim rules: the detail's artifact claim switch
+  holds only through the season's outbreak (`DIJKAKEPGPK` days), its end a season edge that
+  resends the detail; the claim is refused outside it (14291), below the const table's level
+  (14286), without a won fight (14272), twice for one clear (14288) and after a clear below Hard
+  (14290), an unpicked domain now 14289. `outbreak_days`, `pays_reliquary` and
+  `LeyLineChallengeConst` loaded. Tests seen failing on `todo!()` first. In-game checks under
+  FUT-12 reworded, the ticked relic group check unticked, none run.
