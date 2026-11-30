@@ -13,7 +13,7 @@ use super::{AvatarCore, AvatarDepots};
 const TALENT_RANK: u32 = 0;
 
 /// Official `Avatar::getStrengthenPoint`; a missing row, weapon or artifact counts 0.
-pub fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointType) -> u32 {
+fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointType) -> u32 {
     let data = &world.resource::<GameData>().0;
     let Some(tables) = data.try_dungeon() else {
         return 0;
