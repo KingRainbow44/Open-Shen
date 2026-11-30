@@ -1552,6 +1552,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/region-search` | `WorldOwner` | `PlayerRegionSearchCompBin` (46) |
 | `feature-exploration/group-link` | `WorldOwner` | `PlayerGroupLinkCompBin` (53) |
 | `feature-exploration/death-zone` | `WorldOwner` | `PlayerRegionalPlayCompBin`'s `death_zone_bin_list` |
+| `feature-exploration/regional-play` | `Player` | `PlayerRegionalPlayCompBin`'s `var_bin_list` and `last_play_name` |
 | `feature-exploration/aranara` | `Player` | `PlayerAranaraCollectionCompBin` (61) |
 | `feature-exploration/fishing` | `Player` | `PlayerFishingCompBin` (54) |
 
