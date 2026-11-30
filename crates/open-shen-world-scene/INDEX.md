@@ -117,7 +117,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
 - `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
   `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
-  transfer emits `PointJumpStarted`), `can_transfer_replacing` and
+  transfer emits `PointJumpStarted`; same-scene only into the indexed scene the player is in),
+  `can_transfer_replacing` and
   `begin_transfer_replacing` (an entry whose notify the client never answered is replaced, a
   refusal keeps it), `begin_login_enter`,
   `begin_arrival` (its `ArrivalFrom`: the own home or elsewhere), `jump_in_place`, the transfer
@@ -195,8 +196,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `SceneBornPoints`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
-  `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
-  `players_in_scene`.
+  `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops
+  unless the scene is retired), `retire_scene` (off the index, so the next spawn of its id is a
+  fresh instance; it goes with its last player) and `reinstate_scene`, `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),

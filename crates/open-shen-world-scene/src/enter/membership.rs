@@ -370,11 +370,13 @@ pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
     {
         return;
     }
+    // Nobody heads into a retired instance: an entry of its id goes to the fresh one.
+    let retired = scene_entity(world, root.id) != Some(scene);
     let mut entering = world.query::<&Entering>();
-    if entering
+    let heading = entering
         .iter(world)
-        .any(|entering| entering.dest.scene_id == root.id)
-    {
+        .any(|entering| entering.dest.scene_id == root.id);
+    if heading && !retired {
         return;
     }
     despawn_scene(world, scene);

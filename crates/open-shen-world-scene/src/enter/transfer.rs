@@ -177,7 +177,8 @@ pub fn begin_transfer(
         .get::<PlayerLocation>(player)
         .map(|location| location.pos)
         .unwrap_or_default();
-    let same_scene = if presence.scene_id == dest.scene_id {
+    // A retired instance's own id is another scene: a fresh instance stands in for it.
+    let same_scene = if scene_entity(world, dest.scene_id) == Some(presence.scene) {
         SameScene::Yes
     } else {
         SameScene::No
