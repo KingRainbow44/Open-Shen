@@ -11,9 +11,6 @@ use crate::ids::{CardGuid, CardId};
 use crate::ops::Operation;
 use crate::script::CardTag;
 
-/// Server-only `protected_priority_list` of the deck row; no 7.2 deck carries it.
-const PROTECTED_PRIORITY: i32 = 0;
-
 /// One official `card_ai/actions` node with its `BTAction*Config` block.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub enum AiAction {
@@ -60,11 +57,13 @@ pub struct SkillPlanParams {
     pub max_skills_per_round: u32,
 }
 
-/// Untargeted hand cards; an empty tag list allows every card.
+/// Hand card plans; an empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
     pub tags: Vec<CardTag>,
+    /// Plays this round of any tag the card carries past which it is skipped; 0 is no limit.
+    pub max_times_per_round: u32,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,
     pub per_character_die: i32,
@@ -259,7 +258,7 @@ impl Tick<'_> {
                 let value = match kind {
                     OnstageRevise::AvailableCost => signed(available),
                     OnstageRevise::RestHp => signed(hp),
-                    OnstageRevise::ProtectedPrior => PROTECTED_PRIORITY,
+                    OnstageRevise::ProtectedPrior => signed(self.protected_priority(*character)),
                 };
                 priority = priority.saturating_add(per.saturating_mul(value));
             }
@@ -507,5 +506,32 @@ mod tests {
             dice: Vec::new(),
         };
         assert_eq!(tick.board.chosen, Some(hydro));
+    }
+
+    #[test]
+    fn the_onstage_choice_prefers_the_decks_most_protected_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        let characters = duel.field(Controller::A).characters.clone();
+        let protected = BTreeMap::from([(CardId(1201), 1), (CardId(1301), 2)]);
+        let mut tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::ChangeOnstage);
+        tick.protected = &protected;
+        let params = CandidateParams {
+            revise: BTreeMap::from([(OnstageRevise::ProtectedPrior, 100)]),
+            ..CandidateParams::default()
+        };
+
+        tick.act(&AiAction::GenCandidateOnstageCharacter(params));
+        tick.act(&AiAction::SelectOnstage);
+
+        let pyro = Operation::SelectOnStage {
+            character: characters[2],
+            dice: Vec::new(),
+        };
+        assert_eq!(tick.board.chosen, Some(pyro));
     }
 }

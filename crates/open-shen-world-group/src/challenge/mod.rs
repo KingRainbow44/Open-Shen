@@ -17,7 +17,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDetail;
 use open_shen_proto::game::{
     ChallengeDataNotify, ChallengeFinishType, DungeonChallengeBeginNotify,
-    DungeonChallengeFinishNotify,
+    DungeonChallengeFinishNotify, StrengthenPointData,
 };
 use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
@@ -189,6 +189,26 @@ pub type ChallengeSettleFill = fn(&mut World, &ChallengeSettle, Uid) -> Option<F
 /// Official `DungeonScene::challenge_settle_callback_`, which the game seam sets.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ChallengeSettleHook(pub Option<ChallengeSettleFill>);
+
+/// Official `getDungeonStrengthenPointData` for a player in a scene; empty outside a dungeon.
+pub type StrengthenAdvice = fn(&World, Entity, Uid) -> BTreeMap<u32, StrengthenPointData>;
+
+/// Set by the game seam, which alone reaches the player's avatars.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct StrengthenAdviceHook(pub Option<StrengthenAdvice>);
+
+/// The hook's map, empty while no hook is set.
+pub fn strengthen_advice(
+    world: &World,
+    scene: Entity,
+    uid: Uid,
+) -> BTreeMap<u32, StrengthenPointData> {
+    let hook = world
+        .get_resource::<StrengthenAdviceHook>()
+        .and_then(|hook| hook.0);
+    hook.map(|advice| advice(world, scene, uid))
+        .unwrap_or_default()
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChallengeError {
@@ -682,13 +702,18 @@ pub(crate) fn finish(
         record::record_finish(world, group, &challenge, now, &mut notify);
     }
     let left_s = left_time_s(world, group, &challenge, now);
+    let scene = world
+        .get::<Group>(group)
+        .map_or(group, |held| held.key.scene);
+    if !success {
+        let owner = world.resource::<WorldOwner>().uid;
+        notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
+    }
     let viewers = group_viewers(world, group);
     team_ability::change(world, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
         let settle = ChallengeSettle {
-            scene: world
-                .get::<Group>(group)
-                .map_or(group, |held| held.key.scene),
+            scene,
             group,
             index,
             success,
@@ -1332,6 +1357,7 @@ mod tests {
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
     use open_shen_world_combat::{ReactionReport, ReactionType, record_reaction};
+    use open_shen_world_scene::scene::SceneRoot;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
     use super::mark::{ChallengeMarked, EventMark};
@@ -1816,6 +1842,46 @@ function action_tagged(context, evt) return 0 end
         };
         uids.sort();
         assert_eq!(uids, [OWNER, GUEST]);
+    }
+
+    /// One bar naming the scene and the player it was asked for.
+    fn scene_advice(world: &World, scene: Entity, uid: Uid) -> BTreeMap<u32, StrengthenPointData> {
+        let point = StrengthenPointData {
+            base_point: world.get::<SceneRoot>(scene).map_or(0, |root| root.id.0),
+            cur_point: uid.0,
+            ..StrengthenPointData::default()
+        };
+        [(4, point)].into()
+    }
+
+    #[test]
+    fn only_a_failed_challenge_carries_the_owners_strengthen_advice() {
+        let mut world = world();
+        let hook = StrengthenAdviceHook(Some(scene_advice));
+        world.harness.world.insert_resource(hook);
+
+        world.begin(1, 1, &[3, 7, 2, 0]).unwrap();
+        world.harness.advance(Duration::from_secs(5));
+        world.begin(2, 1, &[60, 7, 2, 0]).unwrap();
+        world.kill(1);
+        world.kill(2);
+
+        let scene_id = world
+            .harness
+            .world
+            .get::<SceneRoot>(world.scene)
+            .unwrap()
+            .id;
+        let advice: Vec<Vec<_>> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| {
+                let map = notify.strengthen_point_data_map.into_iter();
+                map.map(|(kind, point)| (kind, point.base_point, point.cur_point))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(advice, [vec![(4, scene_id.0, OWNER.0)], vec![]]);
     }
 
     fn effigy_dungeon(world: &mut World7) {

@@ -160,6 +160,9 @@ the avatar save part and the avatar login notifies.
   `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
+- `strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and level,
+  weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
+  `strengthen_point_data` (official `getDungeonStrengthenPointData` over a chosen team).
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
   `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, or `RoleCombat`, reason 0, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the

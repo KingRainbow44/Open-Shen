@@ -160,6 +160,7 @@ fn init(world: &mut World, init: &WorldInit) {
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
+    world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
     }

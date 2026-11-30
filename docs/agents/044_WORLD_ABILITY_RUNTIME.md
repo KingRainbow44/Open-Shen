@@ -684,7 +684,14 @@ send to joining viewers.
 - `ClientAbilityChangeNotify { entity_id, invokes, is_init_hash }`: accepted only for avatar and
   team entities; the first 500 invokes are dispatched, the rest skipped with a `warn!`, then
   `init = Finished` and the whole notify goes to every other player of the scene (official
-  `onClientAbilityChangeNotify`, `foreachPlayer` with the sender excluded).
+  `onClientAbilityChangeNotify`, `foreachPlayer` with the sender excluded). With `is_init_hash`
+  on an avatar already `Finished` (official's `is_inited_before` case), every `Ability`-scope
+  modifier on it goes through `remove_modifier` before the invokes: the 7.2 client re-inits a
+  revived avatar this way and drops every modifier stored on it, other parents' too (team,
+  passives, climate), then re-adds what still applies under new ids, never removing the old ones.
+  Server buff modifiers stay, and a team entity keeps its modifiers (avatar-parented ones such as
+  Zhongli's shield sit there and its own notify does not resend them). Official 3.4 only re-reads
+  the config hash there.
 - An avatar leaving its scene (world-scene `InfoHooks::avatar_left`, official
   `delAvatarAndWeaponEntity`) runs official `clearAbilityComp`: every modifier goes through
   `remove_modifier`, `PoseParameters` and client instances are dropped, `init = Pending`, and the
@@ -2035,3 +2042,34 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   - In-game: CMB-166 gains checks for Mavuika's battle weapon, a Yumkasaur hold charge, Kinich's
     scan and a Nod-Krai magnet area, and its Arlecchino check now names the debug level, without
     which "no invoke site" never logs. Base-class order evidence is open in 045.
+- [11-29-2026] (21:30:00) On `fix/world-climate-after-death`, for the in-game failure L31-3 (the
+  cold meter held after a team wipe and revive until a relog, WLD-83):
+  - Cause, from the run's packet log: the revive to waypoint 212 stood at a warm point, whose
+    `UNIQUE_WarmBuff` (a -999 `Current` `ResistClimateMixin`, `ClimateAbility_Cold` modifier 15,
+    parented by the level entity) the client applied as modifier 24 on the current avatar. The
+    revival entry (`ENTER_GOTO`, reason 32) keeps the avatar, as official's same-scene entry does,
+    but the 7.2 client re-inits it: a `ClientAbilityChangeNotify` with `is_init_hash` carries only
+    the modifiers whose parent ability is on that avatar, while the client drops every modifier
+    stored on it, other parents' included (team abilities, other avatars' passives, the climate's
+    warmth), and re-adds those still applying later in `AbilityInvocationsNotify` under new ids
+    (the team's within about 100 ms, the warmth about 1.5 s on), never removing the old ones. The
+    server kept 24 and its resist, so the player's rise ratio stayed 0 (039's `update_by_area`
+    holds on a zero ratio) after the player left the warmth; a relog cleared it. The climate
+    itself already sits on the player, as official.
+  - Fix: `on_ability_change` with `is_init_hash` on an avatar whose init is `Finished` runs
+    `remove_modifier` on each `Ability`-scope modifier first, so every mixin detaches (resists,
+    shields, states), matching the client's own reset. Server buff modifiers stay (the client
+    resends them under the same ids). A team entity keeps its modifiers: avatar-parented ones
+    (Mona's, Mavuika's, Zhongli's shield) live there and its own notify does not resend them. A
+    first init (`Pending`) or a plain change keeps everything. Official 3.4 only re-reads the
+    config hash there; this follows the 7.2 client. From a revival at a warm point to the
+    client's re-add the warmth is briefly gone, so one climate tick may raise the meter there.
+  - Tests `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs` and
+    `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter` (the warmth
+    parented by a level entity), seen failing on the `todo!()` stub;
+    `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, seen failing with each half of
+    the guard (`is_init_hash`, `Finished`) removed;
+    `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, seen failing before the avatar gate. An avatar switch and a teleport inside the area never
+    touch the resist list or the meter's tick, so they get no test.
+  - In-game: WLD-83 gains a check that revives at waypoint 212's warmth and then leaves it, with
+    L31-3's FAIL line, fixed for rerun.

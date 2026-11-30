@@ -18,17 +18,19 @@ use open_shen_resources::{
     ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AsterMidDifficultyRow,
     AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow,
     DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
+    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
     ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
     FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
     MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow,
-    SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow,
-    SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow,
-    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow, QuestTables, ResourcePack,
+    RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName,
+    VintagePresentRow, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -83,6 +85,10 @@ pub(crate) const FUNGUS_PLOT_DUNGEON: DungeonId = DungeonId(8111);
 /// `CHALLENGE_KILL_COUNT`.
 const CHALLENGE: u32 = 1;
 const GROUP: GroupId = GroupId(7);
+pub(crate) const LEVEL_KEY: &str = "Permanent_SumeruNurseryPlay_LevelCount";
+pub(crate) const TAGGED_KEY: &str = "is_hunter";
+/// Its storage row lists only group 8 and tag 9.
+pub(crate) const FOREIGN_KEY: &str = "Permanent_SumeruNurseryPlay_FarmCount";
 /// The expedition challenge's reward: a row that resolves to nothing.
 const CHALLENGE_REWARD: RewardId = RewardId(1);
 const SCENE: SceneId = SceneId(3);
@@ -176,7 +182,8 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 ";
 
 /// Group 8 stays unloaded.
-const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } },
+const BLOCK: &str =
+    "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 }, group_tag_list = { 3 } },
     { id = 8, pos = { x = 1500, y = 0, z = 1500 } } }";
 
 /// `EVENT_LUA_NOTIFY` and `EVENT_CHALLENGE_FAIL` run `action_call`.
@@ -370,10 +377,56 @@ fn activities() -> ActivityTables {
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
+        exhibition: exhibition_tables(),
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
         ..ActivityTables::default()
     }
+}
+
+/// Group 7 writes `LEVEL_KEY` by id and `TAGGED_KEY` by its tag 3; only group 8 writes the third.
+fn exhibition_tables() -> ExhibitionTables {
+    let exhibition = |id, series_id, key: &str| PlayerExhibitionRow {
+        id,
+        series_id,
+        key_type: ExhibitionKeyType::Lua,
+        trigger_key: key.to_owned(),
+        replaceable: 0,
+        accumulable: 0,
+        is_disuse: false,
+        param: Vec::new(),
+    };
+    let exhibitions = vec![
+        exhibition(11_601_101, 11601, LEVEL_KEY),
+        exhibition(11_601_103, 11601, TAGGED_KEY),
+        exhibition(11_601_104, 11601, FOREIGN_KEY),
+        exhibition(11_401_108, 11401, "Activity_SummerTimeV2_Kazuha_Guide1"),
+        exhibition(10_401_003, 10401, "SLC_Activity_BlitzRush_WeakTrigger"),
+    ];
+    let series = |series_id, series_type, open_param| ExhibitionSeriesRow {
+        series_id,
+        series_type,
+        open_param,
+        refresh_each_time: false,
+    };
+    let series = vec![
+        series(11601, ExhibitionSeriesType::Permanent, 0),
+        series(11401, ExhibitionSeriesType::Activity, SUMMER),
+        series(10401, ExhibitionSeriesType::Dungeon, OTHER_DUNGEON.0),
+    ];
+    let storage = |id, key: &str, group_ids, group_tags| ExhibitionLuaStorageRow {
+        id,
+        key: key.to_owned(),
+        scene_ids: vec![SceneId(3)],
+        group_ids,
+        group_tags,
+    };
+    let storage = vec![
+        storage(202, LEVEL_KEY, vec![GROUP], Vec::new()),
+        storage(130, TAGGED_KEY, Vec::new(), vec![3]),
+        storage(203, FOREIGN_KEY, vec![GroupId(8)], vec![9]),
+    ];
+    ExhibitionTables::new(exhibitions, series, storage, Vec::new()).unwrap()
 }
 
 /// Section 1 opens on day 1, section 2 on day 4.

@@ -1,0 +1,33 @@
+{
+  "modifiers": [
+    {
+      "delta": -1,
+      "type": "SkillUseCostRevise",
+      "when": {
+        "of": {
+          "tag": "Vehicle",
+          "type": "CurSkillHasTag"
+        },
+        "type": "Not"
+      }
+    },
+    {
+      "delta": -1,
+      "type": "PlayCardCostRevise",
+      "when": {
+        "of": [
+          {
+            "tag": "GCG_TAG_TALENT",
+            "type": "CurCardHasTag"
+          },
+          {
+            "type": "EventAboutHolder"
+          }
+        ],
+        "type": "All"
+      }
+    }
+  ],
+  "name": "Card_Rule_5102021",
+  "per_round": 1
+}

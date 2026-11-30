@@ -14,7 +14,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward and mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward and mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -177,7 +177,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp` and `ley_line`, the
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
@@ -289,7 +289,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   lists); named fields only, as 7.2's
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
-  card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
+  card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
+  target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
   rows (074; a match row's optional `aiGameId`), the optional arena schedule and value rows
   (`GcgArenaScheduleRow` with its wall clock times, `GcgArenaValueRow` with the run limits
@@ -310,7 +311,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
   keys, and
   `GcgWeekLevelRow::level_at` (official `getWeekNpcLevelId`); `GcgLimits` from the
-  `CONST_VALUE_GCG_*` limits; the optional card copy limits (`card_limits`); `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
+  `CONST_VALUE_GCG_*` limits; the optional card copy limits (`card_limits`) and AI rows (`deck_ais`,
+  `card_ais`, `rule_ais`); `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and
+  `Server/Gcg/Ai/*.xml` trees (`ai_trees`) and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
@@ -573,9 +576,18 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
   item the material excel lacks, or one listed twice, fails the load.
+- `server/exhibition.rs`: `ExhibitionTables` (`PlayerExhibitionRow`, `ExhibitionSeriesRow`,
+  `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
+  `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,
+  `Server/ExhibitionLuaStorage.json` and `Server/ExhibitionDisplay.json` (official 3.4
+  `ExhibitionExcelConfig`), with the Lua key, series and storage key lookups and the
+  `checkLuaWriteExhibition` writer check; read as `ActivityTables::exhibition`.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, the optional
+  `Server/Gcg/DeckAi.json`, `CardAi.json` and `RuleAi.json` (official 3.4's AI columns, the
+  rule's optional `monsterThinkMs`); an unknown field fails the load.
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
@@ -644,6 +656,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/RoleCombatActRoll.json`: the levels one act rolls from, weighted.
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
+- `server/strengthen.rs`: `StrengthenBasePointRow` and `StrengthenPointRow`, rows of the optional
+  `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` (official 3.4's), and
+  `StrengthenPointType`.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
   `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level, with its
   `sourceType` item limit type) and

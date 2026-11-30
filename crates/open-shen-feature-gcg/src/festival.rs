@@ -63,6 +63,7 @@ mod tests {
     const GUIDE: ActivityScheduleId = ActivityScheduleId(5_119_001);
     const PRACTICE: ActivityScheduleId = ActivityScheduleId(5_119_002);
     const REINFORCEMENTS: ActivityScheduleId = ActivityScheduleId(5_119_003);
+    const TACTICAL: ActivityScheduleId = ActivityScheduleId(5_119_004);
     const GUIDE_GAME: GameId = GameId(21);
 
     fn tables() -> GcgTables {
@@ -77,6 +78,7 @@ mod tests {
             festival(GUIDE, 101, GcgFestivalMode::Paimon),
             festival(PRACTICE, 102, GcgFestivalMode::CostReduction),
             festival(REINFORCEMENTS, 103, GcgFestivalMode::Fast),
+            festival(TACTICAL, 104, GcgFestivalMode::Pick),
         ];
         let game = |id, mode_type| GcgGameRow {
             id,
@@ -89,6 +91,7 @@ mod tests {
             game(GUIDE_GAME.0, GcgFestivalMode::Paimon),
             game(22, GcgFestivalMode::CostReduction),
             game(23, GcgFestivalMode::Fast),
+            game(24, GcgFestivalMode::Pick),
         ];
 
         GcgTables {
@@ -118,11 +121,22 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_set_not_built_yet_is_refused_as_not_open() {
-        let closed = Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN);
+    fn the_open_practice_and_reinforcements_schedules_play_their_modes_games() {
+        assert_eq!(
+            festival_game(&tables(), Some(PRACTICE), 102),
+            Ok(GameId(22))
+        );
+        assert_eq!(
+            festival_game(&tables(), Some(REINFORCEMENTS), 103),
+            Ok(GameId(23))
+        );
+    }
 
-        assert_eq!(festival_game(&tables(), Some(PRACTICE), 102), closed);
-        assert_eq!(festival_game(&tables(), Some(REINFORCEMENTS), 103), closed);
+    #[test]
+    fn a_rule_set_not_built_yet_is_refused_as_not_open() {
+        let refused = festival_game(&tables(), Some(TACTICAL), 104);
+
+        assert_eq!(refused, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
     }
 
     #[test]

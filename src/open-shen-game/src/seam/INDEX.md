@@ -113,7 +113,7 @@ and info hooks, and the moderation callout.
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
-  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows). With player-quest, a finished sub
+  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
@@ -511,7 +511,11 @@ and info hooks, and the moderation callout.
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
   and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon (the latter also the
-  lounge to where it was entered from, only once `season_over` holds), on joining a
+  lounge to where it was entered from, only once `season_over` holds), the unanswered
+  `RoleCombatSurrenderReq` and `RoleCombatCheckEndReq` (feature-role-combat's `surrender`, then
+  into the lounge) and `RoleCombatContinueFightReq` (nothing without a run (`has_run`), the run's
+  act restarted in place, else into the lounge; a lounge
+  restarts in place, another dungeon is left through `enter_from` with the way out kept), on joining a
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a

@@ -117,8 +117,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed` and
   `IrodoriFlowerThemeFinished`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
-  accumulable values by id, written only in an active series, the 29 Lua keys and 7 series
-  recovered (079), `PendingExhibition` for writes held until a play succeeds (at most
+  accumulable values by id over official 3.4's exhibition tables, written only in an active
+  series, the Lua write check, series refresh on an activity start and a dungeon entry,
+  `ExhibitionReads`, `PendingExhibition` for writes held until a play succeeds (at most
   1000 uids), and the `feature-activity/exhibitions` save part; each landed write goes to
   `watcher.rs`'s triggers.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
@@ -155,7 +156,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   Cultivation by request, the training runtime and round settle are not built.
 - `src/gcg_festival.rs`: The `GCG_FESTIVAL` kind's detail (Heated Battle Mode,
   `GCGFestivalDetailInfo`): the mode open while the schedule names a festival row from its
-  `openDay`; `open_mode_schedule` for the game seam.
+  `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.
 - `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
   the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
   `best_kept` resends the opening record after a win kept a new best.
@@ -174,7 +175,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `count_identity`, `choose_hunter`) and the personal skill gallery indexes, none without 079's
   data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
-  `ExhibitionId` (its series is `id / 1000`) and `ExhibitionSeriesId`.
+  `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
@@ -304,7 +305,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   login, all unregistered at settle. Signals, races and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
-  `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
+  `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows, `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);

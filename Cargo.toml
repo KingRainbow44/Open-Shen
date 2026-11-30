@@ -97,6 +97,7 @@ open-shen-world-scene = { path = "crates/open-shen-world-scene" }
 percent-encoding = "2.3.2"
 prost = "0.14.6"
 protox = "0.10.0"
+quick-xml = "0.38.4"
 rand = "0.10.4"
 rand_core = "0.10.1"
 rand_pcg = "0.10.2"

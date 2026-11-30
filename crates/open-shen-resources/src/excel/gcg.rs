@@ -11,6 +11,9 @@ use crate::excel::item::{ConstValueRow, ConstValues};
 use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
+use crate::server::gcg_ai::{
+    CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, RULE_AI_OVERLAY,
+};
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
 use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
@@ -18,6 +21,7 @@ use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
 const CARD_EXCEL: &str = "ExcelBinOutput/GCGCardExcelConfigData.json";
+const CHOOSE_EXCEL: &str = "ExcelBinOutput/GCGChooseExcelConfigData.json";
 const SKILL_EXCEL: &str = "ExcelBinOutput/GCGSkillExcelConfigData.json";
 const DECK_EXCEL: &str = "ExcelBinOutput/GCGDeckExcelConfigData.json";
 const RULE_EXCEL: &str = "ExcelBinOutput/GCGRuleExcelConfigData.json";
@@ -53,6 +57,7 @@ const SCENE_POINT_EXCEL: &str = "ExcelBinOutput/GCGScenePointExcelConfigData.jso
 const SCENE_CONST_NPC_EXCEL: &str = "ExcelBinOutput/GCGSceneConstNpcExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SKILL_SCRIPT_DIR: &str = "Server/Gcg/Skill";
+const AI_TREE_DIR: &str = "Server/Gcg/Ai";
 const DECLARED_VALUE_DIR: &str = "BinOutput/GCG/Gcg_DeclaredValueSet";
 
 const DECK_SIZE: &str = "CONST_VALUE_GCG_DECK_LIMIT_SIZE";
@@ -279,6 +284,109 @@ impl Row for GcgCardRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// `GCGChooseExcelConfigData` `targetCamp`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgChooseCamp {
+    #[serde(rename = "FRIENDLY")]
+    Friendly,
+    #[serde(rename = "ENEMY")]
+    Enemy,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+/// `GCGChooseExcelConfigData` `condList[].type`, as official `isTargetCardCondValid` reads them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GcgChooseCondType {
+    Card,
+    Onstage,
+    HasModifyState,
+    NotHasModifyState,
+    HasModifyStateWithTag,
+    NotHasModifyStateWithTag,
+    SameWeaponTypeWith,
+    SameWeaponTypeCharCount,
+    AliveCharCount,
+    IsAliveCharacter,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GcgChooseCond {
+    #[serde(rename = "type")]
+    pub kind: Option<GcgChooseCondType>,
+    pub value: u32,
+}
+
+/// `GCGChooseExcelConfigData` `sortList[].type`; 7.2 names 3.4's `HP_0` `HP`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GcgChooseSortType {
+    CharacterOrder,
+    Hp,
+    HasTag,
+    CreateOrder,
+    TokenToShow,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GcgChooseSort {
+    #[serde(rename = "type")]
+    pub kind: Option<GcgChooseSortType>,
+    pub larger: bool,
+    pub tag: String,
+}
+
+/// What one `chooseTargetList` entry of a card may pick; empty `{}` padding is dropped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgChooseRow {
+    pub id: u32,
+    pub target_camp: GcgChooseCamp,
+    pub card_type: GcgCardType,
+    #[serde(deserialize_with = "tags")]
+    pub tag_list: Vec<String>,
+    #[serde(deserialize_with = "choose_conds")]
+    pub cond_list: Vec<GcgChooseCond>,
+    #[serde(deserialize_with = "choose_sorts")]
+    pub sort_list: Vec<GcgChooseSort>,
+}
+
+impl Row for GcgChooseRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+fn choose_conds<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgChooseCond>, D::Error> {
+    let conds = Vec::<GcgChooseCond>::deserialize(deserializer)?;
+    Ok(conds
+        .into_iter()
+        .filter(|cond| cond.kind.is_some())
+        .collect())
+}
+
+fn choose_sorts<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgChooseSort>, D::Error> {
+    let sorts = Vec::<GcgChooseSort>::deserialize(deserializer)?;
+    Ok(sorts
+        .into_iter()
+        .filter(|sort| sort.kind.is_some())
+        .collect())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -830,7 +938,7 @@ pub enum GcgFestivalMode {
 impl GcgFestivalMode {
     /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
     pub const fn is_built(self) -> bool {
-        matches!(self, Self::Paimon)
+        matches!(self, Self::Paimon | Self::CostReduction | Self::Fast)
     }
 
     /// The modes whose players draft their characters before the duel.
@@ -1113,6 +1221,8 @@ impl GcgLimits {
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
     pub cards: Table<GcgCardRow>,
+    /// The optional `GCGChooseExcelConfigData`; only the NPC's card targets read it.
+    pub chooses: Table<GcgChooseRow>,
     pub skills: Table<GcgSkillRow>,
     pub decks: Table<GcgDeckRow>,
     pub rules: Table<GcgRuleRow>,
@@ -1158,6 +1268,14 @@ pub struct GcgTables {
     pub pve_intentions: Table<GcgPveIntentionRow>,
     /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
+    /// The optional `Server/Gcg/DeckAi.json`; a deck without a row plays the default AI tree.
+    pub deck_ais: Table<GcgDeckAiRow>,
+    /// The optional `Server/Gcg/CardAi.json`.
+    pub card_ais: Table<GcgCardAiRow>,
+    /// The optional `Server/Gcg/RuleAi.json`.
+    pub rule_ais: Table<GcgRuleAiRow>,
+    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem; empty without the folder.
+    pub ai_trees: BTreeMap<String, Box<[u8]>>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
     /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
@@ -1173,6 +1291,7 @@ impl GcgTables {
         let tables = Self {
             characters: load.table(CHAR_EXCEL),
             cards: load.table(CARD_EXCEL),
+            chooses: load.optional_table(CHOOSE_EXCEL),
             skills: load.table(SKILL_EXCEL),
             decks: load.table(DECK_EXCEL),
             rules: load.table(RULE_EXCEL),
@@ -1210,6 +1329,10 @@ impl GcgTables {
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             pick_drafts: pick_drafts(&mut load),
+            deck_ais: load.optional_table(DECK_AI_OVERLAY),
+            card_ais: load.optional_table(CARD_AI_OVERLAY),
+            rule_ais: load.optional_table(RULE_AI_OVERLAY),
+            ai_trees: raw_files(pack, AI_TREE_DIR, ".xml", &mut load.errors).unwrap_or_default(),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
@@ -1351,32 +1474,44 @@ fn limits(pack: &PackDir, errors: &mut Vec<PackError>) -> GcgLimits {
 }
 
 fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<[u8]>> {
-    let names = match pack.list(SKILL_SCRIPT_DIR, ".json", Depth::Top) {
+    raw_files(pack, SKILL_SCRIPT_DIR, ".json", errors).unwrap_or_else(|| {
+        warn!("the pack has no {SKILL_SCRIPT_DIR}/; no card game skill is scripted");
+        BTreeMap::new()
+    })
+}
+
+/// Each `<dir>/*<extension>` file by stem; `None` when the pack lacks the folder.
+fn raw_files(
+    pack: &PackDir,
+    dir: &str,
+    extension: &str,
+    errors: &mut Vec<PackError>,
+) -> Option<BTreeMap<String, Box<[u8]>>> {
+    let names = match pack.list(dir, extension, Depth::Top) {
         Ok(names) => names,
         Err(PackError::Io { path, source })
-            if path == SKILL_SCRIPT_DIR && source.kind() == ErrorKind::NotFound =>
+            if path == dir && source.kind() == ErrorKind::NotFound =>
         {
-            warn!("the pack has no {SKILL_SCRIPT_DIR}/; no card game skill is scripted");
-            return BTreeMap::new();
+            return None;
         }
         Err(error) => {
             errors.push(error);
-            return BTreeMap::new();
+            return Some(BTreeMap::new());
         }
     };
 
-    let mut scripts = BTreeMap::new();
+    let mut files = BTreeMap::new();
     for name in names {
-        let stem = name.trim_end_matches(".json").to_owned();
-        match pack.read(&join(SKILL_SCRIPT_DIR, &name)) {
+        let stem = name.trim_end_matches(extension).to_owned();
+        match pack.read(&join(dir, &name)) {
             Ok(bytes) => {
-                scripts.insert(stem, bytes.into_boxed_slice());
+                files.insert(stem, bytes.into_boxed_slice());
             }
             Err(error) => errors.push(error),
         }
     }
 
-    scripts
+    Some(files)
 }
 
 fn declared_values(
@@ -1624,6 +1759,42 @@ mod tests {
 
         assert_eq!(row.cost_list[1].cost_type, GcgCostType::SpecialEnergy);
         assert_eq!(row.cost_list[1].count, 3);
+    }
+
+    #[test]
+    fn choose_rows_drop_their_padding_and_read_a_missing_value_as_zero() {
+        let json = r#"{"aiCondList": [{}], "cardType": "GCG_CARD_CHARACTER",
+            "condList": [{"type": "IS_ALIVE_CHARACTER"}, {"type": "CARD", "value": 1101},
+            {"type": "SOMETHING_NEWER", "value": 2}, {}], "id": 11101,
+            "sortList": [{"larger": true, "type": "CHARACTER_ORDER"}, {"type": "HP"},
+            {"type": "HAS_TAG", "tag": "GCG_TAG_ELEMENT_CRYO"}, {}],
+            "tagList": ["GCG_TAG_WEAPON_CATALYST", "GCG_TAG_NONE"], "targetCamp": "FRIENDLY",
+            "EDHHGFAGEEC": 1}"#;
+
+        let row: GcgChooseRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.target_camp, GcgChooseCamp::Friendly);
+        assert_eq!(row.card_type, GcgCardType::Character);
+        assert_eq!(row.tag_list, ["GCG_TAG_WEAPON_CATALYST"]);
+        let conds: Vec<_> = row.cond_list.iter().map(|c| (c.kind, c.value)).collect();
+        assert_eq!(
+            conds,
+            [
+                (Some(GcgChooseCondType::IsAliveCharacter), 0),
+                (Some(GcgChooseCondType::Card), 1101),
+                (Some(GcgChooseCondType::Unknown), 2),
+            ]
+        );
+        let sorts: Vec<_> = row.sort_list.iter().map(|s| (s.kind, s.larger)).collect();
+        assert_eq!(
+            sorts,
+            [
+                (Some(GcgChooseSortType::CharacterOrder), true),
+                (Some(GcgChooseSortType::Hp), false),
+                (Some(GcgChooseSortType::HasTag), false),
+            ]
+        );
+        assert_eq!(row.sort_list[2].tag, "GCG_TAG_ELEMENT_CRYO");
     }
 
     #[test]

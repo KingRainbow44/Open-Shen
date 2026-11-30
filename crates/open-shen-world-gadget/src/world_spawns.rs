@@ -84,6 +84,7 @@ fn entry(row: &WorldSpawnRow) -> BlockGroupEntry {
         is_load_by_vision_type: false,
         register_events: Vec::new(),
         force_clean_sub_entity: false,
+        group_tags: Vec::new(),
     }
 }
 

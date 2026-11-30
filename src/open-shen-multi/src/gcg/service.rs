@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use open_shen_data::{DataVersion, OfflineOpRequestId};
+use open_shen_gcg_engine::ai::AiTrees;
 use open_shen_gcg_engine::{CardCatalog, DuelSetup};
 use open_shen_proto::Packet;
 use open_shen_proto::game::GCGGameBriefDataNotify;
@@ -43,6 +44,7 @@ const RETRY_MAX: Duration = Duration::from_secs(60);
 /// What every shard of a process shares: the pack, the config and who sits where.
 pub(super) struct Shared {
     pub(super) catalog: CardCatalog,
+    pub(super) ai: AiTrees,
     /// `Area::Gcg` and `Area::Item`.
     pub(super) pack: ResourcePack,
     pub(super) default_pvp_game: Option<u32>,
@@ -407,7 +409,7 @@ impl Shard {
             let Some(room) = self.rooms.get_mut(&id) else {
                 continue;
             };
-            let deliveries = room.tick(catalog, now);
+            let deliveries = room.tick(catalog, &self.shared.ai, now);
             self.after_change(id, deliveries).await;
         }
 

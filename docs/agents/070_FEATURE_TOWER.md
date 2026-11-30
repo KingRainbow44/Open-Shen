@@ -895,3 +895,14 @@ None.
   - STALE, the buff choice item ("record whether the client shows a buff choice"): answered by
     DUN-58's ticked check, where the blessing choice shows the offered blessings; applying a pick
     is DUN-59's open check.
+- [11-29-2026] (18:49:24) On `feat/world-dungeon-strengthen-advice` (050's DUN-41): a failed
+  chamber's `DungeonSettleNotify` now carries `strengthen_point_data_map`, the team being both
+  halves of the run's `TowerRun` teams, as official `getDungeonStrengthenPointData` reads the
+  tower teams in a tower level. 7.2 maps `StrengthenPointData`'s base at 1 and the team's points
+  at 4, read from the end dialog's bar. Official 3.4's base rows cover tower dungeons up to 3609
+  (159 of 435), so the newer floors still send an empty map and show no advice bars (079).
+  In-game: DUN-41's Abyss check, not run.
+- [11-29-2026] (19:38:12) 050's DUN-41 follow-up: a failed chamber challenge's
+  `DungeonChallengeFinishNotify` and the all-dead prompt now carry the same map, both halves of
+  the `TowerRun` teams. A retry's `retire` cancel and a despawn cancel see no `TowerRun` and send
+  the active team's half instead (050 records why). In-game: none new for the tower.

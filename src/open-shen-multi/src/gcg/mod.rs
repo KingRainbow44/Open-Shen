@@ -6,6 +6,7 @@ mod service;
 mod snapshot;
 #[cfg(test)]
 mod testing;
+mod think;
 mod wire;
 
 use std::collections::{HashMap, HashSet};
@@ -14,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_gcg_engine::CardCatalog;
+use open_shen_gcg_engine::ai::AiTrees;
 use open_shen_resources::{Area, ResourcePack};
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
@@ -117,9 +119,14 @@ pub(crate) async fn start(
         error!("card catalog refused the pack, no duel can start: {errors:?}");
         CardCatalog::default()
     });
+    let (ai, refused) = AiTrees::load(pack.gcg(), &catalog);
+    for error in refused {
+        error!("AI tree refused, the decks naming it play the default tree: {error}");
+    }
     let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
     let shared = Arc::new(Shared {
         catalog,
+        ai,
         default_pvp_game: pack.item().const_values.u32(DEFAULT_PVP_GAME),
         pack,
         config: config.gcg.clone(),

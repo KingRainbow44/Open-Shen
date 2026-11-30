@@ -459,16 +459,18 @@ impl Duel {
         })
     }
 
-    /// The cost of playing `card` after `PlayCardCostRevise`, then `PlayCardCostFromToken`.
+    /// `card`'s cost onto `character`: `PlayCardCostRevise`, then `PlayCardCostFromToken`.
     pub(crate) fn card_cost(
         &self,
         catalog: &CardCatalog,
         who: Controller,
         card: CardGuid,
+        character: Option<CardGuid>,
         cost: &Cost,
     ) -> Revised {
         let event = Event {
             card: Some(card),
+            character,
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         };
 
@@ -1604,8 +1606,8 @@ mod tests {
             }])
         };
 
-        let two = duel.card_cost(&catalog, Controller::A, card, &unaligned(2));
-        let one = duel.card_cost(&catalog, Controller::A, card, &unaligned(1));
+        let two = duel.card_cost(&catalog, Controller::A, card, None, &unaligned(2));
+        let one = duel.card_cost(&catalog, Controller::A, card, None, &unaligned(1));
 
         assert_eq!(two.cost, unaligned(1));
         assert_eq!(one.cost, unaligned(1));
@@ -1642,7 +1644,7 @@ mod tests {
             count: 1,
         }]);
 
-        let other_cost = duel.card_cost(&catalog, Controller::A, other, &cost);
+        let other_cost = duel.card_cost(&catalog, Controller::A, other, None, &cost);
         let play = Operation::PlayCard {
             card: tagged,
             dice: Vec::new(),

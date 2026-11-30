@@ -11,6 +11,7 @@ test-catalog = []
 [dependencies]
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
+quick-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

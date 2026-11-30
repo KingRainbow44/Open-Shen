@@ -1,0 +1,489 @@
+//! Official 3.4 `ExhibitionExcelConfig`: per-player exhibition ids, their series and Lua writers.
+
+use std::collections::HashMap;
+
+use open_shen_types::{GroupId, SceneId};
+use serde::{Deserialize, Deserializer};
+
+use crate::error::PackError;
+use crate::json::{Presence, read_rows};
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const EXHIBITION_OVERLAY: &str = "Server/PlayerExhibition.json";
+const SERIES_OVERLAY: &str = "Server/ExhibitionSeries.json";
+const LUA_STORAGE_OVERLAY: &str = "Server/ExhibitionLuaStorage.json";
+const DISPLAY_OVERLAY: &str = "Server/ExhibitionDisplay.json";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum ExhibitionKeyType {
+    #[serde(rename = "EXHIBITION_KEY_SERVER")]
+    Server,
+    #[serde(rename = "EXHIBITION_KEY_LUA")]
+    Lua,
+}
+
+/// `{"id": 11601101, "seriesId": 11601, "keyType": "EXHIBITION_KEY_LUA", "triggerKey": "..."}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayerExhibitionRow {
+    pub id: u32,
+    pub series_id: u32,
+    pub key_type: ExhibitionKeyType,
+    /// A Lua key, or the name of an official `ExhibitionServerTriggerType`.
+    pub trigger_key: String,
+    /// Official initial values; load refuses anything but 0.
+    #[serde(default)]
+    pub replaceable: u32,
+    #[serde(default)]
+    pub accumulable: u32,
+    /// Official never reads it.
+    #[serde(default)]
+    pub is_disuse: bool,
+    /// A server key's trigger params, `["", "7106"]`.
+    #[serde(default)]
+    pub param: Vec<String>,
+}
+
+impl Row for PlayerExhibitionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum ExhibitionSeriesType {
+    /// Active while the activity `openParam` names is opening.
+    #[serde(rename = "EXHIBITION_SERIES_ACTIVITY")]
+    Activity,
+    /// Active while the player stands in the dungeon `openParam` names.
+    #[serde(rename = "EXHIBITION_SERIES_DUNGEON")]
+    Dungeon,
+    #[serde(rename = "EXHIBITION_SERIES_PERMANENT")]
+    Permanent,
+}
+
+/// `{"seriesId": 11401, "seriesType": "EXHIBITION_SERIES_ACTIVITY", "openParam": 2014, ...}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExhibitionSeriesRow {
+    pub series_id: u32,
+    pub series_type: ExhibitionSeriesType,
+    #[serde(default)]
+    pub open_param: u32,
+    /// Official `is_reset_when_start`: a new schedule of the activity erases the series.
+    #[serde(default)]
+    pub refresh_each_time: bool,
+}
+
+impl Row for ExhibitionSeriesRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.series_id
+    }
+}
+
+/// `{"id": 202, "key": "...", "sceneIds": [3], "groupIds": [133301105], "groupTags": ["3"]}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExhibitionLuaStorageRow {
+    pub id: u32,
+    pub key: String,
+    #[serde(default)]
+    pub scene_ids: Vec<SceneId>,
+    /// Groups that may write the key whatever their tags.
+    #[serde(default)]
+    pub group_ids: Vec<GroupId>,
+    /// A group whose block entry's `group_tag_list` holds one of these may write the key.
+    #[serde(default, deserialize_with = "number_strings")]
+    pub group_tags: Vec<u32>,
+}
+
+impl Row for ExhibitionLuaStorageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Official `ExhibitionDisplayCondType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum ExhibitionDisplayCond {
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_A_GE_B")]
+    AGreaterEqualB,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_A_SUB_B")]
+    ASubB,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_AND")]
+    And,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_OR")]
+    Or,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_RETURN_A_IF_AND_IS_TRUE")]
+    ReturnAIfAndIsTrue,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_RETURN_A_IF_B_MEET")]
+    ReturnAIfBMeet,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_RETURN_TRUE_IF_B_MEET")]
+    ReturnTrueIfBMeet,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_SCENE_PLAYER_LARGEST")]
+    ScenePlayerLargest,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_SCENE_PLAYER_SMALLEST")]
+    ScenePlayerSmallest,
+}
+
+/// Official `ExhibitionDisplayCondParamType`: what a cond param's number names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum ExhibitionDisplayParamType {
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_PARAM_UNSIGNED_INTEGER")]
+    UnsignedInteger,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_PARAM_REPLACEABLE_VALUE")]
+    ReplaceableValue,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_PARAM_ACCUMULABLE_VALUE")]
+    AccumulableValue,
+    #[serde(rename = "EXHIBITION_DISPLAY_COND_PARAM_DISPLAY_VALUE")]
+    DisplayValue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExhibitionDisplayParam {
+    #[serde(rename = "type")]
+    pub kind: ExhibitionDisplayParamType,
+    pub param: u32,
+}
+
+/// `{"displayId": 1101001, "seriesId": 10101, "condType": "...", "params": [{"type", "param"}]}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExhibitionDisplayRow {
+    pub display_id: u32,
+    pub series_id: u32,
+    pub cond_type: ExhibitionDisplayCond,
+    #[serde(default)]
+    pub params: Vec<ExhibitionDisplayParam>,
+}
+
+impl Row for ExhibitionDisplayRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.display_id
+    }
+}
+
+/// The four optional exhibition files and official `rewrite*`'s lookup maps over them.
+#[derive(Debug, Default)]
+pub struct ExhibitionTables {
+    pub exhibitions: Table<PlayerExhibitionRow>,
+    pub series: Table<ExhibitionSeriesRow>,
+    pub lua_storage: Table<ExhibitionLuaStorageRow>,
+    pub displays: Table<ExhibitionDisplayRow>,
+    /// Official `lua_trigger_exhibition_map`, ids ascending.
+    lua_keys: HashMap<String, Vec<u32>>,
+    /// Official `series_exhibition_map`, ids ascending.
+    series_exhibitions: HashMap<u32, Vec<u32>>,
+    /// Official `lua_trigger_key_map`: storage key to storage row id.
+    storage_keys: HashMap<String, u32>,
+}
+
+impl ExhibitionTables {
+    pub fn new(
+        exhibitions: Vec<PlayerExhibitionRow>,
+        series: Vec<ExhibitionSeriesRow>,
+        lua_storage: Vec<ExhibitionLuaStorageRow>,
+        displays: Vec<ExhibitionDisplayRow>,
+    ) -> Result<Self, PackError> {
+        check_initial_values(&exhibitions)?;
+        let exhibitions = Table::from_rows(EXHIBITION_OVERLAY, exhibitions)?;
+        let storage_keys = storage_keys(&lua_storage)?;
+
+        let mut lua_keys: HashMap<String, Vec<u32>> = HashMap::new();
+        let mut series_exhibitions: HashMap<u32, Vec<u32>> = HashMap::new();
+        for row in exhibitions.iter() {
+            series_exhibitions
+                .entry(row.series_id)
+                .or_default()
+                .push(row.id);
+            if row.key_type == ExhibitionKeyType::Lua {
+                let key = row.trigger_key.trim().to_owned();
+                lua_keys.entry(key).or_default().push(row.id);
+            }
+        }
+
+        Ok(Self {
+            exhibitions,
+            series: Table::from_rows(SERIES_OVERLAY, series)?,
+            lua_storage: Table::from_rows(LUA_STORAGE_OVERLAY, lua_storage)?,
+            displays: Table::from_rows(DISPLAY_OVERLAY, displays)?,
+            lua_keys,
+            series_exhibitions,
+            storage_keys,
+        })
+    }
+
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self::read(pack).unwrap_or_else(|error| {
+            errors.push(error);
+            Self::default()
+        })
+    }
+
+    fn read(pack: &PackDir) -> Result<Self, PackError> {
+        let exhibitions = read_rows(pack, EXHIBITION_OVERLAY, Presence::Optional)?;
+        let series = read_rows(pack, SERIES_OVERLAY, Presence::Optional)?;
+        let lua_storage = read_rows(pack, LUA_STORAGE_OVERLAY, Presence::Optional)?;
+        let displays = read_rows(pack, DISPLAY_OVERLAY, Presence::Optional)?;
+
+        Self::new(exhibitions, series, lua_storage, displays)
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.exhibitions.len(),
+            self.series.len(),
+            self.lua_storage.len(),
+            self.displays.len(),
+        ]
+    }
+
+    /// Official `getLuaKeyExhibitionSet`: every Lua-keyed id carrying `key`, none for a server key.
+    pub fn lua_key_exhibitions(&self, key: &str) -> &[u32] {
+        self.lua_keys.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn series_exhibitions(&self, series_id: u32) -> &[u32] {
+        self.series_exhibitions
+            .get(&series_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub fn lua_storage_of(&self, key: &str) -> Option<&ExhibitionLuaStorageRow> {
+        let id = self.storage_keys.get(key)?;
+        self.lua_storage.get(*id)
+    }
+
+    /// Official `checkLuaWriteExhibition`: the key's storage row lists the group or a tag of it.
+    pub fn lua_writable(&self, key: &str, group: GroupId, group_tags: &[u32]) -> bool {
+        let Some(row) = self.lua_storage_of(key) else {
+            return false;
+        };
+        row.group_ids.contains(&group) || row.group_tags.iter().any(|tag| group_tags.contains(tag))
+    }
+}
+
+/// Official `rewritePlayerExhibitionExcelConfig` refuses a row starting at anything but 0.
+fn check_initial_values(rows: &[PlayerExhibitionRow]) -> Result<(), PackError> {
+    for (row, exhibition) in rows.iter().enumerate() {
+        let start = [
+            ("replaceable", exhibition.replaceable),
+            ("accumulable", exhibition.accumulable),
+        ];
+        let Some((field, value)) = start.into_iter().find(|(_, value)| *value != 0) else {
+            continue;
+        };
+        let message = format!("exhibition {} starts at {field} {value}", exhibition.id);
+        let path = EXHIBITION_OVERLAY.to_owned();
+        return Err(PackError::Invalid { path, row, message });
+    }
+
+    Ok(())
+}
+
+/// Official `lua_trigger_key_map`, refusing a trimmed key two rows hold.
+fn storage_keys(rows: &[ExhibitionLuaStorageRow]) -> Result<HashMap<String, u32>, PackError> {
+    let mut keys = HashMap::new();
+    for (row, storage) in rows.iter().enumerate() {
+        let Some(first) = keys.insert(storage.key.trim().to_owned(), storage.id) else {
+            continue;
+        };
+        let message = format!("key {} is also storage row {first}", storage.key.trim());
+        let path = LUA_STORAGE_OVERLAY.to_owned();
+        return Err(PackError::Invalid { path, row, message });
+    }
+
+    Ok(keys)
+}
+
+/// The pack writes `groupTags` as number strings: `["3"]`.
+fn number_strings<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let tags = Vec::<String>::deserialize(deserializer)?;
+    let parsed = tags.iter().map(|tag| tag.parse::<u32>());
+    parsed
+        .collect::<Result<_, _>>()
+        .map_err(serde::de::Error::custom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exhibition(id: u32, series_id: u32, key: &str) -> PlayerExhibitionRow {
+        PlayerExhibitionRow {
+            id,
+            series_id,
+            key_type: ExhibitionKeyType::Lua,
+            trigger_key: key.to_owned(),
+            replaceable: 0,
+            accumulable: 0,
+            is_disuse: false,
+            param: Vec::new(),
+        }
+    }
+
+    fn storage(id: u32, key: &str) -> ExhibitionLuaStorageRow {
+        ExhibitionLuaStorageRow {
+            id,
+            key: key.to_owned(),
+            ..ExhibitionLuaStorageRow::default()
+        }
+    }
+
+    fn tables(exhibitions: Vec<PlayerExhibitionRow>) -> ExhibitionTables {
+        ExhibitionTables::new(exhibitions, Vec::new(), Vec::new(), Vec::new()).unwrap()
+    }
+
+    #[test]
+    fn every_file_reads_its_official_row() {
+        let exhibition = r#"{"id": 10701001, "seriesId": 10701, "keyType": "EXHIBITION_KEY_SERVER",
+            "triggerKey": "shortest", "replaceable": 0, "accumulable": 0, "isDisuse": false,
+            "param": ["", "7106"]}"#;
+        let series = r#"{"seriesId": 10401, "seriesType": "EXHIBITION_SERIES_DUNGEON",
+            "openParam": 7301, "refreshEachTime": false}"#;
+        let storage = r#"{"id": 3, "key": "hunter_miss_none", "sceneIds": [3], "groupIds": [],
+            "groupTags": ["3"]}"#;
+        let display = r#"{"displayId": 1101003, "seriesId": 10101,
+            "condType": "EXHIBITION_DISPLAY_COND_AND", "params": [
+            {"type": "EXHIBITION_DISPLAY_COND_PARAM_DISPLAY_VALUE", "param": 1101024}]}"#;
+
+        let exhibition: PlayerExhibitionRow = serde_json::from_str(exhibition).unwrap();
+        let series: ExhibitionSeriesRow = serde_json::from_str(series).unwrap();
+        let storage: ExhibitionLuaStorageRow = serde_json::from_str(storage).unwrap();
+        let display: ExhibitionDisplayRow = serde_json::from_str(display).unwrap();
+
+        assert_eq!(exhibition.key_type, ExhibitionKeyType::Server);
+        assert_eq!(exhibition.param, ["", "7106"]);
+        assert_eq!(series.series_type, ExhibitionSeriesType::Dungeon);
+        assert_eq!((series.open_param, series.refresh_each_time), (7301, false));
+        assert_eq!(storage.scene_ids, [SceneId(3)]);
+        assert_eq!(storage.group_tags, [3]);
+        assert_eq!(display.cond_type, ExhibitionDisplayCond::And);
+        let param = ExhibitionDisplayParam {
+            kind: ExhibitionDisplayParamType::DisplayValue,
+            param: 1_101_024,
+        };
+        assert_eq!(display.params, [param]);
+    }
+
+    #[test]
+    fn a_tag_that_is_not_a_number_or_an_unknown_field_is_refused() {
+        let tag = r#"{"id": 3, "key": "k", "groupTags": ["three"]}"#;
+        let field = r#"{"seriesId": 1, "seriesType": "EXHIBITION_SERIES_PERMANENT", "open": 0}"#;
+
+        assert!(serde_json::from_str::<ExhibitionLuaStorageRow>(tag).is_err());
+        assert!(serde_json::from_str::<ExhibitionSeriesRow>(field).is_err());
+    }
+
+    #[test]
+    fn a_lua_key_names_every_lua_row_carrying_it_and_a_server_key_none() {
+        let mut server = exhibition(10_101_001, 10101, "is_hunter");
+        server.key_type = ExhibitionKeyType::Server;
+        let tables = tables(vec![
+            exhibition(10_102_036, 10102, "is_hunter"),
+            exhibition(10_101_036, 10101, " is_hunter "),
+            server,
+            exhibition(11_601_101, 11601, "level"),
+        ]);
+
+        assert_eq!(
+            tables.lua_key_exhibitions("is_hunter"),
+            [10_101_036, 10_102_036]
+        );
+        assert_eq!(tables.lua_key_exhibitions("level"), [11_601_101]);
+        assert!(tables.lua_key_exhibitions("nope").is_empty());
+    }
+
+    #[test]
+    fn a_series_lists_the_ids_its_rows_name_whatever_their_number() {
+        let tables = tables(vec![
+            exhibition(10_201_041, 10301, "chess"),
+            exhibition(10_301_001, 10301, "other"),
+            exhibition(10_201_001, 10201, "first"),
+        ]);
+
+        assert_eq!(tables.series_exhibitions(10301), [10_201_041, 10_301_001]);
+        assert_eq!(tables.series_exhibitions(10201), [10_201_001]);
+        assert!(tables.series_exhibitions(99_999).is_empty());
+    }
+
+    #[test]
+    fn a_storage_row_is_found_by_its_key() {
+        let rows = vec![storage(1, "test1"), storage(202, "level")];
+        let tables = ExhibitionTables::new(Vec::new(), Vec::new(), rows, Vec::new()).unwrap();
+
+        assert_eq!(tables.lua_storage_of("level").map(|row| row.id), Some(202));
+        assert!(tables.lua_storage_of("nope").is_none());
+    }
+
+    #[test]
+    fn a_key_is_writable_by_a_listed_group_or_a_shared_tag_only() {
+        let by_group = ExhibitionLuaStorageRow {
+            group_ids: vec![GroupId(133_301_110)],
+            ..storage(202, "level")
+        };
+        let by_tag = ExhibitionLuaStorageRow {
+            group_tags: vec![3, 9],
+            ..storage(3, "hunter_miss_none")
+        };
+        let rows = vec![by_group, by_tag, storage(4, "nobody")];
+        let tables = ExhibitionTables::new(vec![], vec![], rows, vec![]).unwrap();
+        let writable = |key, group, tags: &[u32]| tables.lua_writable(key, GroupId(group), tags);
+
+        assert!(writable("level", 133_301_110, &[]));
+        assert!(!writable("level", 133_301_105, &[3]));
+        assert!(writable("hunter_miss_none", 133_002_118, &[1, 9]));
+        assert!(!writable("hunter_miss_none", 133_002_118, &[1, 2]));
+        assert!(!writable("hunter_miss_none", 133_002_118, &[]));
+        assert!(!writable("nobody", 133_301_110, &[3]));
+        assert!(!writable("unlisted", 133_301_110, &[3]));
+    }
+
+    #[test]
+    fn a_non_zero_initial_value_fails_the_load() {
+        let mut replaceable = exhibition(1_001, 1, "a");
+        replaceable.replaceable = 1;
+        let mut accumulable = exhibition(1_002, 1, "b");
+        accumulable.accumulable = 2;
+
+        let replaceable = ExhibitionTables::new(vec![replaceable], vec![], vec![], vec![]);
+        let accumulable = ExhibitionTables::new(vec![accumulable], vec![], vec![], vec![]);
+
+        assert_eq!(
+            replaceable.unwrap_err().to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 1001 starts at replaceable 1"
+        );
+        assert_eq!(
+            accumulable.unwrap_err().to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 1002 starts at accumulable 2"
+        );
+    }
+
+    #[test]
+    fn a_storage_key_listed_twice_or_a_repeated_id_fails_the_load() {
+        let keys = vec![storage(1, "level"), storage(2, " level")];
+        let ids = vec![exhibition(1_001, 1, "a"), exhibition(1_001, 1, "b")];
+
+        let keys = ExhibitionTables::new(vec![], vec![], keys, vec![]).unwrap_err();
+        let ids = ExhibitionTables::new(ids, vec![], vec![], vec![]).unwrap_err();
+
+        assert_eq!(
+            keys.to_string(),
+            "Server/ExhibitionLuaStorage.json: row 1: key level is also storage row 1"
+        );
+        assert_eq!(
+            ids.to_string(),
+            "Server/PlayerExhibition.json: row 1: duplicate key 1001"
+        );
+    }
+}

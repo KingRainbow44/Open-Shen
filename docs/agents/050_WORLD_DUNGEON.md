@@ -2423,3 +2423,64 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   recommendation and the ungated roster part (it passed before, being existing behaviour); the
   handbook list test and the load test seen failing first. DUN-21's in-game check now passes 5008
   solo on an account that never passed it.
+- [11-29-2026] (18:36:59) Design for the strengthen advice on a failed settle (DUN-41), on
+  `feat/world-dungeon-strengthen-advice`, after official 3.4 `getDungeonStrengthenPointData` and
+  `Avatar::getStrengthenPoint`. 017 reads `Server/StrengthenBasePoint.json` and
+  `Server/StrengthenPoint.json` as two optional `DungeonTables` tables:
+  `StrengthenBasePointRow { dungeon_id, base_scores: Vec<StrengthenBaseScore> }` by dungeon and
+  `StrengthenPointRow { strengthen_point_type, rank_level, level, point }` by all three, with
+  `StrengthenPointType` (`None` 0, `Avatar` 1, `Weapon` 2, `Reliquary` 3, `Talent` 4) and
+  `DungeonTables::strengthen_point` (official `getStrengthenPoint`, 0 without a row);
+  `QualityType::code` gives official's numbers (`QUALITY_ORANGE_SP` 105). Player-core's
+  `avatar::strengthen_point(world, avatar, type)`: the avatar's quality and level, the weapon's
+  rank and level, each worn artifact's rank and level summed, each current depot skill level
+  summed at rank 0. `avatar::strengthen_point_data(world, dungeon_id, avatars)`: no base row, an
+  empty map; else one `StrengthenPointData` per base score type, `base_point` the score and
+  `cur_point` the team's sum. The seam fills `DungeonSettleNotify.strengthen_point_data_map` only
+  on a failure of a lone player's run, with the run's `TowerRun` teams (both halves) in a tower
+  level, nothing in co-op (official `isInMpMode`), else the active team. Tests: the row reads,
+  the point lookup, one avatar's four points, a team's summed map and a dungeon without a base
+  row (player-core), the settle filling the map only on a failure (seam). In-game: DUN-41.
+- [11-29-2026] (18:49:24) Built as designed above. 7.2's `StrengthenPointData` is base at 1 and
+  team points at 4: the client's parser reads tag 8 and tag 32 into 0x18 and 0x1C, and the dungeon
+  end dialog's strengthen row fills its bar with 0x1C over 0x18, full once it reaches 0x18
+  (protocol `7ff523e`, golden test). The seam's `strengthen_advice` covers `Cancel` too, as
+  official tests `!isSettledAndSuccess`. The pause menu's quit settles a lone run as cancelled
+  (result 3), which the 7.2 client may not answer with a result screen; the all-dead prompt's own
+  map (`DungeonPlayerDieNotify`) and a failed challenge's (`DungeonChallengeFinishNotify`) are
+  filled in official too but not here (world-dungeon and world-group send them and cannot read
+  player-core's avatars). Tests seen failing on `todo!()` first. In-game: DUN-41's two checks,
+  not run.
+- [11-29-2026] (19:38:12) Review fixes and the two missing notifies for DUN-41. World-group's
+  `challenge::StrengthenAdviceHook` holds `StrengthenAdvice`, `fn(&World, scene, Uid)` returning
+  the map, and `challenge::strengthen_advice` calls it (empty with no hook), as
+  `ChallengeSettleHook` already does for the finish detail. The game seam sets it to
+  `scene_strengthen_points`: the scene's `DungeonScene` gives the dungeon, then the settle's own
+  team choice (`TowerRun` teams, nothing when `WorldFacts::in_mp`, else the active team).
+  `revive::on_all_dead` fills `DungeonPlayerDieNotify.strengthen_point_data_map` for the dead
+  player, and a challenge `finish` not won fills `DungeonChallengeFinishNotify`'s for the world
+  owner (official `getDungeonStrengthenDataOnChallengeFinish` on the group's owner player) before
+  either copy goes out. Both fields were already mapped in v72 (9 and 12). Tests: the die notify
+  and a failed challenge carrying the hook's map, a won challenge none (world-dungeon,
+  world-group), the hook reading the dungeon off its scene, a lone settler in a multiplayer world
+  and a tower level summing both halves (seam). Divergence kept: a chamber retry's `retire`
+  removes the `TowerRun` before its cancel settle, and the despawn cancel is read once the scene
+  is gone, so those maps fall back to the active team, one half (official still reads every tower
+  team). Keeping the run through `retire`'s settle would also hand that cancel a
+  `TowerLevelEndNotify`, so it is not a one-line reorder. In-game: DUN-41's all-dead prompt and
+  failed challenge checks, not run.
+- [11-29-2026] (20:23:51) Second review fixes for DUN-41. Fail-first, corrected: the 19:38:12
+  entry recorded none. The seam's
+  `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points` and
+  `a_failed_tower_level_sums_both_halves_of_its_run` pin behaviour the settle route already had
+  since its first commit and never failed. World-dungeon's
+  `the_die_notify_carries_the_strengthen_advice_for_its_player` and world-group's
+  `only_a_failed_challenge_carries_the_owners_strengthen_advice` fail without their map
+  assignment, but were not recorded as seen failing;
+  `the_strengthen_hook_reads_the_dungeon_off_its_scene` tests a function added with it. A lone
+  player without an `ActiveTeam` now gets an empty map, as official returns one when
+  `findSceneTeam` fails (it got the base rows with 0 before);
+  `a_lone_failed_settle_without_a_team_carries_no_strengthen_points` seen failing first. The
+  seam's settle function is now `settle_strengthen_points`, apart from world-group's
+  `challenge::strengthen_advice`. DUN-34, DUN-35, DUN-38, DUN-40 and DUN-59's retry check are
+  unticked, their packets now carrying the map. In-game: not run.

@@ -115,6 +115,13 @@ fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) 
     }
 }
 
+/// For the game's seam: a run is kept, finished or not.
+pub fn has_run(world: &World, player: Entity) -> bool {
+    world
+        .get::<RoleCombat>(player)
+        .is_some_and(|role_combat| role_combat.run.is_some())
+}
+
 /// A won settle pays only while the fight 29804 entered is under way.
 pub fn act_under_way(world: &World, player: Entity) -> bool {
     world
@@ -270,6 +277,15 @@ pub(crate) fn cur_level(
         level_id: row.level_id,
         ..RoleCombatCurLevel::default()
     })
+}
+
+/// The event page's act; a finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
+pub(crate) fn cur_round(run: &Run) -> u32 {
+    match run.state {
+        RunState::None => 0,
+        RunState::AllFinish => run.act.saturating_sub(1),
+        _ => run.act,
+    }
 }
 
 #[cfg(test)]
@@ -619,6 +635,28 @@ mod tests {
         run.state = RunState::AllFinish;
 
         assert_eq!(cur_level(&three_acts(), &run), None);
+    }
+
+    #[test]
+    fn the_round_is_the_act_the_run_stands_on_and_a_finished_run_keeps_its_last() {
+        let mut run = run();
+        assert_eq!(cur_round(&run), 1);
+
+        run.act = 3;
+        assert_eq!(cur_round(&run), 3);
+
+        run.act = 4;
+        run.state = RunState::AllFinish;
+        assert_eq!(cur_round(&run), 3);
+    }
+
+    #[test]
+    fn a_run_in_state_none_has_round_zero_so_performance_prep_still_opens() {
+        let mut run = run();
+        run.act = 2;
+        run.state = RunState::None;
+
+        assert_eq!(cur_round(&run), 0);
     }
 
     #[test]

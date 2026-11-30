@@ -11,11 +11,18 @@ use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
 
 use super::room::{Link, RoomTimes, Seat};
+use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
 
 /// Omnipotent Guide's mode card; its skill fixes each roll to eight Omni.
 const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
+/// Practice's combat status: the first card each round costs 2 less.
+const PRACTICE: CardId = CardId(510_201);
+/// Practice's character status: its character's first skill or Talent each round costs 1 less.
+const PRACTICE_PER_CHARACTER: CardId = CardId(510_202);
+/// Reinforcements' card: switches are fast, an opposing defeat by a Combat Action keeps the turn.
+const REINFORCEMENTS: CardId = CardId(510_301);
 /// Sprinting Stratagems' hidden mode card; the catalog refuses it until its skills are scripted.
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 
@@ -110,7 +117,7 @@ pub(crate) fn plan(
     })
 }
 
-/// The rule's init and disconnect timeouts, `[multi.gcg]` for the rest.
+/// The rule's init and disconnect timeouts and AI think times, `[multi.gcg]` for the rest.
 pub(crate) fn room_times(
     tables: &GcgTables,
     catalog: &CardCatalog,
@@ -133,7 +140,10 @@ pub(crate) fn room_times(
     RoomTimes {
         init,
         disconnect,
-        ai_think: Duration::from_millis(config.ai_think_ms),
+        ai_think: match tables.rule_ais.get(rule.0) {
+            Some(row) => ThinkTimes::Rule(*row),
+            None => ThinkTimes::Fixed(Duration::from_millis(config.ai_think_ms)),
+        },
         heartbeat: Duration::from_millis(config.heartbeat_ms),
         linger: Duration::from_millis(config.linger_ms),
     }
@@ -196,15 +206,21 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     let combat_statuses = match game.mode_type {
         GcgFestivalMode::None | GcgFestivalMode::Pick => Vec::new(),
         GcgFestivalMode::Paimon => vec![OMNIPOTENT_GUIDE],
+        GcgFestivalMode::CostReduction => vec![PRACTICE],
+        GcgFestivalMode::Fast => vec![REINFORCEMENTS],
         GcgFestivalMode::RushPick => vec![SPRINTING_STRATAGEMS],
-        GcgFestivalMode::CostReduction
-        | GcgFestivalMode::Fast
-        | GcgFestivalMode::Abc
-        | GcgFestivalMode::Unknown => return Err(Retcode::GCG_GAME_ID_INVALID),
+        GcgFestivalMode::Abc | GcgFestivalMode::Unknown => {
+            return Err(Retcode::GCG_GAME_ID_INVALID);
+        }
+    };
+    let character_statuses = match game.mode_type {
+        GcgFestivalMode::CostReduction => vec![PRACTICE_PER_CHARACTER],
+        _ => Vec::new(),
     };
 
     Ok(DuelMode {
         combat_statuses,
+        character_statuses,
         skip_reroll: game.is_ignore_dice_phase,
     })
 }
@@ -288,7 +304,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
     use open_shen_resources::{
-        GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow, Table,
+        GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow, GcgRuleAiRow, Table,
     };
 
     use super::*;
@@ -296,6 +312,7 @@ mod tests {
 
     const ENEMY: u32 = 7;
     const GUIDE_GAME: u32 = 21;
+    const PRACTICE_GAME: u32 = 22;
     const REINFORCEMENTS_GAME: u32 = 23;
     const TACTICAL_GAME: u32 = 24;
     const AI_GAME_MATCH: u32 = 1;
@@ -321,6 +338,10 @@ mod tests {
             is_ignore_dice_phase: true,
             ..game(GUIDE_GAME)
         };
+        let practice = GcgGameRow {
+            mode_type: GcgFestivalMode::CostReduction,
+            ..game(PRACTICE_GAME)
+        };
         let reinforcements = GcgGameRow {
             mode_type: GcgFestivalMode::Fast,
             ..game(REINFORCEMENTS_GAME)
@@ -330,7 +351,14 @@ mod tests {
             enemy_card_group_id: 0,
             ..game(TACTICAL_GAME)
         };
-        let games = vec![game(1101), game(10), guide, reinforcements, tactical];
+        let games = vec![
+            game(1101),
+            game(10),
+            guide,
+            practice,
+            reinforcements,
+            tactical,
+        ];
         tables.games = Table::from_rows("games", games).unwrap();
         let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
             game_id,
@@ -543,6 +571,7 @@ mod tests {
         let expected = DuelMode {
             combat_statuses: vec![CardId(510_101)],
             skip_reroll: true,
+            ..DuelMode::default()
         };
         assert_eq!(guide, expected);
         assert_eq!(plain, DuelMode::default());
@@ -567,12 +596,44 @@ mod tests {
     }
 
     #[test]
-    fn a_heated_battle_mode_whose_rules_are_not_built_is_refused() {
+    fn a_practice_game_starts_both_sides_on_its_round_and_character_statuses() {
+        let two = request(PRACTICE_GAME, vec![player(1), player(2)]);
+
+        let practice = planned(&two, &GcgConfig::default()).unwrap().setup.mode;
+
+        let expected = DuelMode {
+            combat_statuses: vec![CardId(510_201)],
+            character_statuses: vec![CardId(510_202)],
+            skip_reroll: false,
+        };
+        assert_eq!(practice, expected);
+    }
+
+    #[test]
+    fn a_reinforcements_game_starts_both_sides_on_its_combat_status() {
         let two = request(REINFORCEMENTS_GAME, vec![player(1), player(2)]);
 
-        let refused = planned(&two, &GcgConfig::default());
+        let reinforcements = planned(&two, &GcgConfig::default()).unwrap().setup.mode;
 
-        assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID));
+        let expected = DuelMode {
+            combat_statuses: vec![CardId(510_301)],
+            ..DuelMode::default()
+        };
+        assert_eq!(reinforcements, expected);
+    }
+
+    #[test]
+    fn a_heated_battle_mode_whose_rules_are_not_built_is_refused() {
+        for mode_type in [GcgFestivalMode::Abc, GcgFestivalMode::Unknown] {
+            let game = GcgGameRow {
+                mode_type,
+                ..GcgGameRow::default()
+            };
+
+            let refused = duel_mode(&game);
+
+            assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID), "{mode_type:?}");
+        }
     }
 
     #[test]
@@ -590,6 +651,7 @@ mod tests {
         let expected = DuelMode {
             combat_statuses: vec![CardId(510_401)],
             skip_reroll: true,
+            ..DuelMode::default()
         };
         assert_eq!(sprinting, Ok(expected));
     }
@@ -626,6 +688,28 @@ mod tests {
         let times = room_times(&tables, &catalog, TestCatalog::RULE, &GcgConfig::default());
 
         assert_eq!(times.init, Some(Duration::from_secs(100)));
+    }
+
+    #[test]
+    fn a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time() {
+        let mut tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let config = GcgConfig {
+            ai_think_ms: 1500,
+            ..GcgConfig::default()
+        };
+        let row = GcgRuleAiRow {
+            rule_id: TestCatalog::RULE.0,
+            swap_think_secs: [5, 7],
+            ..GcgRuleAiRow::default()
+        };
+
+        let fixed = room_times(&tables, &catalog, TestCatalog::RULE, &config).ai_think;
+        tables.rule_ais = Table::from_rows("rule ai", vec![row]).unwrap();
+        let ruled = room_times(&tables, &catalog, TestCatalog::RULE, &config).ai_think;
+
+        assert_eq!(fixed, ThinkTimes::Fixed(Duration::from_millis(1500)));
+        assert_eq!(ruled, ThinkTimes::Rule(row));
     }
 
     #[test]

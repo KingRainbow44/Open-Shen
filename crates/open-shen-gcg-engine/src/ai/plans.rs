@@ -8,10 +8,10 @@ use super::{Tick, take_one};
 use crate::catalog::{CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::effect::SUPPORTS_MAX;
-use crate::ids::{CardGuid, SkillId};
+use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
 use crate::script::CardTag;
-use crate::state::Life;
+use crate::state::{Life, Zone};
 
 pub(super) const OMNI: u32 = DieFace::Omni.wire();
 
@@ -291,12 +291,21 @@ pub(super) struct Plan {
     pub(super) dice: DiceCounts,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PlanAction {
-    Attack { skill: SkillId },
-    PlayCard { card: CardGuid },
-    Switch { character: CardGuid },
-    Tune { card: CardGuid },
+    Attack {
+        skill: SkillId,
+    },
+    PlayCard {
+        card: CardGuid,
+        targets: Vec<CardGuid>,
+    },
+    Switch {
+        character: CardGuid,
+    },
+    Tune {
+        card: CardGuid,
+    },
 }
 
 impl Plan {
@@ -304,17 +313,23 @@ impl Plan {
     pub(super) fn operation(&self, faces: &[DieFace]) -> Option<Operation> {
         let dice = select(faces, &self.dice)?;
 
-        let op = match self.action {
-            PlanAction::Attack { skill } => Operation::Attack { skill, dice },
-            PlanAction::PlayCard { card } => Operation::PlayCard {
-                card,
+        let op = match &self.action {
+            PlanAction::Attack { skill } => Operation::Attack {
+                skill: *skill,
                 dice,
-                targets: Vec::new(),
+            },
+            PlanAction::PlayCard { card, targets } => Operation::PlayCard {
+                card: *card,
+                dice,
+                targets: targets.clone(),
                 replace: None,
             },
-            PlanAction::Switch { character } => Operation::SelectOnStage { character, dice },
+            PlanAction::Switch { character } => Operation::SelectOnStage {
+                character: *character,
+                dice,
+            },
             PlanAction::Tune { card } => Operation::Tune {
-                card,
+                card: *card,
                 die: *dice.first()?,
             },
         };
@@ -327,6 +342,7 @@ impl Plan {
 struct SwitchTarget {
     character: CardGuid,
     hp: u32,
+    cost: CostCounts,
     dice: DiceCounts,
 }
 
@@ -359,9 +375,9 @@ impl<'a> Tick<'a> {
         limit != 0 && self.field().round_vars.skills >= limit
     }
 
-    /// Dice a switch costs now (official `getReviseOnStageChangeCostPreview`).
-    fn switch_dice(&self) -> u32 {
-        let (revised, _) = self.duel.switch_cost(self.catalog, self.who, None);
+    /// Dice a switch to `to` costs now (official `getReviseOnStageChangeCostPreview`).
+    fn switch_dice(&self, to: CardGuid) -> u32 {
+        let (revised, _) = self.duel.switch_cost(self.catalog, self.who, Some(to));
 
         u32::try_from(revised.cost.dice_count()).unwrap_or(u32::MAX)
     }
@@ -453,12 +469,12 @@ impl<'a> Tick<'a> {
 
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
-        let switch_dice = self.switch_dice();
         let mut plans = Vec::new();
         for character in &self.field().characters {
             if *character == active || !self.alive(*character) {
                 continue;
             }
+            let switch_dice = self.switch_dice(*character);
             for (_, mut cost) in self.usable_skills(*character, &params.skill_tags) {
                 if !self.has_energy(*character, cost.energy) {
                     continue;
@@ -495,25 +511,34 @@ impl<'a> Tick<'a> {
         CostCounts::unaligned(switch_dice).pay(dice, living)
     }
 
-    /// Official `createPlayCardPlan` for cards that need no target.
+    /// Official `createPlayCardPlan`.
     pub(super) fn card_plans(&self, params: &CardPlanParams) -> Vec<Plan> {
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
         let mut plans = Vec::new();
         for card in &self.field().hand {
-            let Some(cost) = self.untargeted_cost(*card, &params.tags) else {
+            if !self.card_ai_allows(*card, params.max_times_per_round) {
+                continue;
+            }
+            let Some((cost, targets)) = self.playable_cost(*card, &params.tags) else {
                 continue;
             };
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
+            let id = self.duel.cards[card].id;
+            let fix = self.catalog.card_ai(id).map_or(0, |ai| ai.priority_fix);
             let priority = params
                 .base
                 .saturating_add(cost.priority(&params.revise))
+                .saturating_add(fix)
                 .saturating_add(pay_priority(params, &living, &chosen));
             plans.push(Plan {
                 priority,
-                action: PlanAction::PlayCard { card: *card },
+                action: PlanAction::PlayCard {
+                    card: *card,
+                    targets,
+                },
                 dice: chosen,
             });
         }
@@ -521,26 +546,97 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// The revised cost of a playable hand card carrying a `tags` tag that needs no target.
-    fn untargeted_cost(&self, card: CardGuid, tags: &[CardTag]) -> Option<CostCounts> {
+    /// Official `createPlayCardPlan`'s tag round limit, `block_ai_card_id` and dice bounds.
+    fn card_ai_allows(&self, card: CardGuid, max_times_per_round: u32) -> bool {
+        let limited = max_times_per_round != 0
+            && self
+                .card_tags(card)
+                .iter()
+                .any(|tag| self.plays_with_tag(tag) >= max_times_per_round);
+        if limited {
+            return false;
+        }
+        let Some(ai) = self.catalog.card_ai(self.duel.cards[&card].id) else {
+            return true;
+        };
+
+        let dice = self.field().dice.len();
+        let blocked = ai.blocking.iter().any(|id| self.has_in_play(*id));
+        !blocked && dice >= ai.min_dice && (ai.max_dice == 0 || dice <= ai.max_dice)
+    }
+
+    /// Official `getRoundPlayCardTimesWithCardTag`: this round's plays of every card with `tag`.
+    fn plays_with_tag(&self, tag: &CardTag) -> u32 {
+        let mut plays = 0;
+        for (id, times) in &self.field().round_vars.played {
+            if self
+                .catalog
+                .card(*id)
+                .is_some_and(|def| def.tags.contains(tag))
+            {
+                plays += times;
+            }
+        }
+
+        plays
+    }
+
+    /// Official `foreachFieldStageCard`: an own card of `id` on the table.
+    fn has_in_play(&self, id: CardId) -> bool {
+        self.duel.cards.values().any(|card| {
+            card.owner == self.who
+                && card.id == id
+                && matches!(
+                    card.zone,
+                    Zone::Character | Zone::Modify | Zone::Summon | Zone::Assist | Zone::OnStage
+                )
+        })
+    }
+
+    /// Official `getDeckCardProtectedPriority`; 0 for a character the deck row gives none.
+    pub(super) fn protected_priority(&self, character: CardGuid) -> u32 {
+        let id = self.duel.cards[&character].id;
+
+        self.protected.get(&id).copied().unwrap_or(0)
+    }
+
+    /// A playable hand card carrying a `tags` tag: its revised cost and official target choice.
+    fn playable_cost(
+        &self,
+        card: CardGuid,
+        tags: &[CardTag],
+    ) -> Option<(CostCounts, Vec<CardGuid>)> {
         let id = self.duel.cards[&card].id;
         let def = self.catalog.card(id)?;
         let cost = def.cost.as_ref().filter(|_| self.catalog.is_playable(id))?;
         if !tags.is_empty() && !has_any(&def.tags, tags) {
             return None;
         }
-        let fits = match def.kind {
-            CardKind::Event => self.duel.may_play(self.catalog, card, &[]),
+        let room = match def.kind {
+            CardKind::Event | CardKind::Modify => true,
             CardKind::Assist => self.field().supports.len() < SUPPORTS_MAX,
             _ => false,
         };
+        if !room {
+            return None;
+        }
+        let targets = self.card_targets(card)?;
+        if !self.duel.may_play(self.catalog, card, &targets) {
+            return None;
+        }
 
-        let revised = self.duel.card_cost(self.catalog, self.who, card, cost);
+        let revised = self
+            .duel
+            .card_cost(self.catalog, self.who, card, None, cost);
         let cost = CostCounts::of(Some(&revised.cost));
         let legend_spent = cost.legend > 0 && self.field().used_legend;
+        // Official pays energy from the first target, and refuses a card with none.
+        let energy_held = cost.energy == 0
+            || targets
+                .first()
+                .is_some_and(|target| self.has_energy(*target, cost.energy));
 
-        // Official pays energy from the card's target character, and these cards have none.
-        (fits && cost.energy == 0 && !legend_spent).then_some(cost)
+        (!legend_spent && energy_held).then_some((cost, targets))
     }
 
     /// Official `createRebootPlan`: tuning one die away with each hand card.
@@ -581,12 +677,12 @@ impl<'a> Tick<'a> {
             return Vec::new();
         };
 
-        let cost = CostCounts::unaligned(self.switch_dice());
-        let mut targets = self.switch_targets(&cost, params.must_change.then_some(active));
+        let mut targets = self.switch_targets(params.must_change.then_some(active));
         match sort {
             ChangeSort::MaxHp => targets.sort_by_key(|target| Reverse(target.hp)),
-            // Every protected priority reads 0, so the zone order stands.
-            ChangeSort::ProtectedPrior => {}
+            ChangeSort::ProtectedPrior => {
+                targets.sort_by_key(|target| self.protected_priority(target.character));
+            }
         }
 
         let Some(first) = targets
@@ -598,7 +694,9 @@ impl<'a> Tick<'a> {
         };
 
         vec![Plan {
-            priority: params.base.saturating_add(cost.priority(&params.revise)),
+            priority: params
+                .base
+                .saturating_add(first.cost.priority(&params.revise)),
             action: PlanAction::Switch {
                 character: first.character,
             },
@@ -606,7 +704,7 @@ impl<'a> Tick<'a> {
         }]
     }
 
-    fn switch_targets(&self, cost: &CostCounts, excluded: Option<CardGuid>) -> Vec<SwitchTarget> {
+    fn switch_targets(&self, excluded: Option<CardGuid>) -> Vec<SwitchTarget> {
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
         let mut targets = Vec::new();
@@ -614,6 +712,7 @@ impl<'a> Tick<'a> {
             if Some(*character) == excluded || !self.alive(*character) {
                 continue;
             }
+            let cost = CostCounts::unaligned(self.switch_dice(*character));
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
@@ -621,6 +720,7 @@ impl<'a> Tick<'a> {
             targets.push(SwitchTarget {
                 character: *character,
                 hp,
+                cost,
                 dice: chosen,
             });
         }
@@ -631,7 +731,10 @@ impl<'a> Tick<'a> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{
+        GcgCardAiRow, GcgCardType, GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow,
+        GcgChooseSort, GcgChooseSortType,
+    };
 
     use super::*;
     use crate::ai::PhaseKind;
@@ -640,7 +743,7 @@ mod tests {
     use crate::ids::Controller;
     use crate::script::{Place, Side, Target};
     use crate::state::Duel;
-    use crate::testing::{T0, create, in_main, with_card};
+    use crate::testing::{T0, TestCatalog, create, in_main, set_hp, with_card};
 
     const FREE_SWITCH: u32 = 900_001;
     const BLOCKER: u32 = 900_002;
@@ -864,6 +967,48 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_is_priced_for_its_own_target_and_is_accepted() {
+        let modifier = r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1,
+            "when": {"type": "EventCharacterHasTag", "tag": "GCG_TAG_ELEMENT_PYRO"}}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FREE_SWITCH,
+            GcgCardType::OnStage,
+            modifier,
+        )
+        .build();
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, FREE_SWITCH, combat);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+        let change = ChangeParams {
+            sort: Some(ChangeSort::MaxHp),
+            must_change: true,
+            ..ChangeParams::default()
+        };
+
+        let mut plans = tick.switch_to_attack_plans(&SkillPlanParams::default());
+        plans.extend(tick.change_plans(&change));
+
+        let pyro = duel.field(Controller::A).characters[2];
+        let faces = duel.field(Controller::A).dice.faces();
+        assert!(
+            plans
+                .iter()
+                .any(|plan| plan.action == PlanAction::Switch { character: pyro })
+        );
+        for plan in &plans {
+            let op = plan.operation(faces).unwrap();
+            let Operation::SelectOnStage { character, dice } = &op else {
+                panic!("{op:?} is not a switch");
+            };
+            assert_eq!(dice.is_empty(), *character == pyro, "{op:?}");
+            let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
+            assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
+        }
+    }
+
+    #[test]
     fn a_character_that_cannot_attack_gets_no_attack_plan() {
         let catalog = with_card(CardCatalog::for_tests(), BLOCKER, GcgCardType::State, "")
             .tags(BLOCKER, &["GCG_TAG_FORBIDDEN_ATTACK"])
@@ -912,5 +1057,393 @@ mod tests {
         };
         assert!(!plans.is_empty());
         assert!(plans.iter().all(|plan| plan.action != refused), "{plans:?}");
+    }
+
+    #[test]
+    fn a_protected_prior_switch_goes_to_the_least_protected_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let protected = BTreeMap::from([(CardId(1201), 3), (CardId(1301), 1)]);
+        let mut tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+        tick.protected = &protected;
+        let params = ChangeParams {
+            sort: Some(ChangeSort::ProtectedPrior),
+            must_change: true,
+            ..ChangeParams::default()
+        };
+
+        let plans = tick.change_plans(&params);
+
+        let pyro = duel.field(Controller::A).characters[2];
+        let actions: Vec<PlanAction> = plans.iter().map(|plan| plan.action.clone()).collect();
+        assert_eq!(actions, [PlanAction::Switch { character: pyro }]);
+    }
+
+    /// A in Main with three Pyro dice and only `card` in hand.
+    fn holding(catalog: &CardCatalog, card: u32) -> Duel {
+        let mut duel = main_with(catalog, vec![DieFace::Of(Element::Pyro); 3]);
+        let field = &mut duel.fields[Controller::A.index()];
+        field.hand.truncate(1);
+        let guid = field.hand[0];
+        duel.cards.get_mut(&guid).unwrap().id = CardId(card);
+
+        duel
+    }
+
+    fn artifact_catalog(ai: Option<GcgCardAiRow>) -> CardCatalog {
+        let artifact = TestCatalog::EVENT.0 + 1;
+        let catalog = CardCatalog::for_tests().tags(artifact, &["GCG_TAG_ARTIFACT"]);
+        match ai {
+            Some(row) => catalog.card_ai(row).build(),
+            None => catalog.build(),
+        }
+    }
+
+    fn artifact_plans(catalog: &CardCatalog, duel: &Duel) -> Vec<Plan> {
+        let tick = Tick::new(duel, catalog, Controller::A, PhaseKind::Action);
+        let params = CardPlanParams {
+            tags: vec![CardTag("GCG_TAG_ARTIFACT".to_owned())],
+            max_times_per_round: 1,
+            base: 100,
+            ..CardPlanParams::default()
+        };
+
+        tick.card_plans(&params)
+    }
+
+    #[test]
+    fn a_card_whose_tag_reached_its_round_limit_gets_no_plan() {
+        let artifact = TestCatalog::EVENT.0 + 1;
+        let catalog = artifact_catalog(None);
+        let mut duel = holding(&catalog, artifact);
+        assert_eq!(artifact_plans(&catalog, &duel).len(), 1);
+
+        let played = &mut duel.fields[Controller::A.index()].round_vars.played;
+        played.insert(CardId(artifact), 1);
+
+        assert!(artifact_plans(&catalog, &duel).is_empty());
+    }
+
+    #[test]
+    fn a_card_blocked_by_an_own_card_in_play_gets_no_plan() {
+        let artifact = TestCatalog::EVENT.0 + 1;
+        let row = GcgCardAiRow {
+            card_id: artifact,
+            blocking_card_ids: vec![TestCatalog::SUPPORT.0],
+            ..GcgCardAiRow::default()
+        };
+        let catalog = artifact_catalog(Some(row));
+        let mut duel = holding(&catalog, artifact);
+        assert_eq!(artifact_plans(&catalog, &duel).len(), 1);
+
+        let support = Place::Support { side: Side::Own };
+        create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            TestCatalog::SUPPORT.0,
+            support,
+        );
+
+        assert!(artifact_plans(&catalog, &duel).is_empty());
+    }
+
+    #[test]
+    fn a_card_outside_its_dice_bounds_gets_no_plan() {
+        let artifact = TestCatalog::EVENT.0 + 1;
+        let bounded = |min_dice, max_dice| GcgCardAiRow {
+            card_id: artifact,
+            min_dice,
+            max_dice,
+            ..GcgCardAiRow::default()
+        };
+
+        for (min, max, planned) in [(4, 0, 0), (3, 0, 1), (0, 2, 0), (0, 3, 1)] {
+            let catalog = artifact_catalog(Some(bounded(min, max)));
+            let duel = holding(&catalog, artifact);
+
+            assert_eq!(
+                artifact_plans(&catalog, &duel).len(),
+                planned,
+                "{min} to {max}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cards_priority_fix_adds_to_its_plan() {
+        let artifact = TestCatalog::EVENT.0 + 1;
+        let row = GcgCardAiRow {
+            card_id: artifact,
+            ai_priority_fix: 250,
+            ..GcgCardAiRow::default()
+        };
+        let catalog = artifact_catalog(Some(row));
+        let duel = holding(&catalog, artifact);
+
+        let plans = artifact_plans(&catalog, &duel);
+
+        let priorities: Vec<i32> = plans.iter().map(|plan| plan.priority).collect();
+        assert_eq!(priorities, [350]);
+    }
+
+    const WEAPON: u32 = 311_101;
+    const TALENT: u32 = 211_011;
+    const HEAL: u32 = 332_005;
+    const CHOICE: u32 = 111;
+
+    fn choice(
+        card_type: GcgCardType,
+        tags: &[&str],
+        conds: &[(GcgChooseCondType, u32)],
+        sorts: &[(GcgChooseSortType, bool)],
+    ) -> GcgChooseRow {
+        let conds = conds.iter().map(|&(kind, value)| GcgChooseCond {
+            kind: Some(kind),
+            value,
+        });
+        let sorts = sorts.iter().map(|&(kind, larger)| GcgChooseSort {
+            kind: Some(kind),
+            larger,
+            tag: String::new(),
+        });
+
+        GcgChooseRow {
+            id: CHOICE,
+            target_camp: GcgChooseCamp::Friendly,
+            card_type,
+            tag_list: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+            cond_list: conds.collect(),
+            sort_list: sorts.collect(),
+        }
+    }
+
+    /// The test catalog with `card` choosing by `row`; Hydro and Pyro wield catalysts.
+    fn choosing(
+        card: u32,
+        kind: GcgCardType,
+        cost: &[(CostKind, u8)],
+        row: GcgChooseRow,
+    ) -> TestCatalog {
+        CardCatalog::for_tests()
+            .card(card, kind, cost, &[])
+            .tags(card, &["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_CATALYST"])
+            .choose(card, &[CHOICE])
+            .choose_row(row)
+            .character_tags(1201, &["GCG_TAG_WEAPON_CATALYST"])
+            .character_tags(1301, &["GCG_TAG_WEAPON_CATALYST"])
+    }
+
+    fn catalyst_choice() -> GcgChooseRow {
+        choice(
+            GcgCardType::Character,
+            &["GCG_TAG_WEAPON_CATALYST"],
+            &[(GcgChooseCondType::IsAliveCharacter, 1)],
+            &[(GcgChooseSortType::CharacterOrder, true)],
+        )
+    }
+
+    fn weapon_plans(catalog: &CardCatalog, duel: &Duel) -> Vec<Plan> {
+        let tick = Tick::new(duel, catalog, Controller::A, PhaseKind::Action);
+        let params = CardPlanParams {
+            tags: vec![CardTag("GCG_TAG_WEAPON".to_owned())],
+            max_times_per_round: 1,
+            base: 190,
+            ..CardPlanParams::default()
+        };
+
+        tick.card_plans(&params)
+    }
+
+    fn targets(plans: &[Plan]) -> Vec<Vec<CardGuid>> {
+        plans
+            .iter()
+            .filter_map(|plan| match &plan.action {
+                PlanAction::PlayCard { targets, .. } => Some(targets.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_weapon_goes_to_the_first_living_character_its_choice_allows_and_is_accepted() {
+        let catalog = choosing(
+            WEAPON,
+            GcgCardType::Modify,
+            &[(CostKind::Matching, 2)],
+            catalyst_choice(),
+        )
+        .build();
+        let duel = holding(&catalog, WEAPON);
+
+        let plans = weapon_plans(&catalog, &duel);
+
+        let hydro = duel.field(Controller::A).characters[1];
+        assert_eq!(targets(&plans), [vec![hydro]]);
+        let op = plans[0]
+            .operation(duel.field(Controller::A).dice.faces())
+            .unwrap();
+        let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
+        assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
+    }
+
+    #[test]
+    fn a_choice_no_living_character_meets_makes_no_plan() {
+        let row = choice(
+            GcgCardType::Character,
+            &["GCG_TAG_WEAPON_BOW"],
+            &[(GcgChooseCondType::IsAliveCharacter, 1)],
+            &[],
+        );
+        let catalog =
+            choosing(WEAPON, GcgCardType::Modify, &[(CostKind::Matching, 2)], row).build();
+        let mut duel = holding(&catalog, WEAPON);
+        assert!(weapon_plans(&catalog, &duel).is_empty());
+
+        let catalog = choosing(
+            WEAPON,
+            GcgCardType::Modify,
+            &[(CostKind::Matching, 2)],
+            catalyst_choice(),
+        )
+        .build();
+        let characters = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, characters[1], 0);
+        set_hp(&mut duel, characters[2], 0);
+
+        assert!(weapon_plans(&catalog, &duel).is_empty());
+    }
+
+    #[test]
+    fn a_character_holding_a_card_with_an_excluded_tag_is_passed_over() {
+        let row = choice(
+            GcgCardType::Character,
+            &[],
+            &[(GcgChooseCondType::IsAliveCharacter, 1)],
+            &[(GcgChooseSortType::CharacterOrder, true)],
+        );
+        let exclude = GcgCardAiRow {
+            card_id: WEAPON,
+            target_exclude_tags: vec![3],
+            ..GcgCardAiRow::default()
+        };
+        let catalog = choosing(WEAPON, GcgCardType::Modify, &[(CostKind::Matching, 2)], row)
+            .card_ai(exclude)
+            .build();
+        let mut duel = holding(&catalog, WEAPON);
+        let cryo = duel.field(Controller::A).characters[0];
+        assert_eq!(targets(&weapon_plans(&catalog, &duel)), [vec![cryo]]);
+
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, WEAPON, on_active);
+
+        let hydro = duel.field(Controller::A).characters[1];
+        assert_eq!(targets(&weapon_plans(&catalog, &duel)), [vec![hydro]]);
+    }
+
+    #[test]
+    fn an_hp_sort_picks_the_lowest_hp_and_larger_the_highest() {
+        for (larger, expected) in [(false, 1), (true, 0)] {
+            let row = choice(
+                GcgCardType::Character,
+                &[],
+                &[(GcgChooseCondType::IsAliveCharacter, 1)],
+                &[(GcgChooseSortType::Hp, larger)],
+            );
+            let catalog = choosing(HEAL, GcgCardType::Event, &[(CostKind::Unaligned, 1)], row)
+                .tags(HEAL, &["GCG_TAG_FOOD"])
+                .build();
+            let mut duel = holding(&catalog, HEAL);
+            let characters = duel.field(Controller::A).characters.clone();
+            for (character, hp) in characters.iter().zip([8, 3, 5]) {
+                set_hp(&mut duel, *character, hp);
+            }
+            let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+            let plans = tick.card_plans(&CardPlanParams::default());
+
+            assert_eq!(
+                targets(&plans),
+                [vec![characters[expected]]],
+                "larger {larger}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_talent_targets_its_active_character_and_needs_that_characters_energy() {
+        let row = choice(
+            GcgCardType::Character,
+            &[],
+            &[
+                (GcgChooseCondType::IsAliveCharacter, 1),
+                (GcgChooseCondType::Card, 1101),
+                (GcgChooseCondType::Onstage, 1),
+            ],
+            &[],
+        );
+        let cost = [(CostKind::Element(Element::Cryo), 1), (CostKind::Energy, 2)];
+        let catalog = choosing(TALENT, GcgCardType::Modify, &cost, row)
+            .tags(TALENT, &["GCG_TAG_TALENT"])
+            .build();
+        let mut duel = holding(&catalog, TALENT);
+        duel.fields[Controller::A.index()].dice = Dice::new(vec![DieFace::Omni; 3]);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+        assert!(tick.card_plans(&CardPlanParams::default()).is_empty());
+
+        let cryo = duel.field(Controller::A).characters[0];
+        duel.character_mut(cryo).unwrap().energy = 2;
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.card_plans(&CardPlanParams::default());
+
+        assert_eq!(targets(&plans), [vec![cryo]]);
+    }
+
+    #[test]
+    fn a_summon_target_choice_makes_no_plan() {
+        let row = choice(GcgCardType::Summon, &[], &[], &[]);
+        let catalog = choosing(HEAL, GcgCardType::Event, &[(CostKind::Unaligned, 1)], row).build();
+        let duel = holding(&catalog, HEAL);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        assert!(tick.card_plans(&CardPlanParams::default()).is_empty());
+    }
+
+    /// `ai_easy_1.xml`'s Action branch, its talent and switch plans left out.
+    const EASY_ACTION: &str = r#"<root entry_id="main"><BehaviorTree ID="main"><Selector>
+        <Sequence><Condition name="ConditionCheckIsActionPhase"/>
+        <Action name="ActionGenPlayCardPlan" param1="GCG_TAG_ARTIFACT" param2="1" param3="200" param4="SPECIFY:3;SAME:2;COST_VOID:1;RECHARGE:10" param5="-50" param6="-50"/>
+        <Action name="ActionGenPlayCardPlan" param1="GCG_TAG_WEAPON" param2="1" param3="190" param4="SPECIFY:3;SAME:2;COST_VOID:1;RECHARGE:10" param5="-50" param6="-50"/>
+        <Action name="ActionGenCharacterPlan" param1="GCG_SKILL_TAG_Q" param2="180" param3="SPECIFY:3;SAME:3;COST_VOID:-30" param4="1"/>
+        <Action name="ActionGenCharacterPlan" param1="" param2="160" param3="SPECIFY:3;SAME:3;COST_VOID:-30" param4="1"/>
+        <Action name="ActionSortAndExecPlan"/>
+        </Sequence></Selector></BehaviorTree></root>"#;
+
+    #[test]
+    fn an_easy_tree_equips_its_weapon_before_attacking() {
+        let catalog = choosing(
+            WEAPON,
+            GcgCardType::Modify,
+            &[(CostKind::Matching, 2)],
+            catalyst_choice(),
+        )
+        .build();
+        let dice = [vec![DieFace::Omni; 2], vec![DieFace::Of(Element::Geo); 6]].concat();
+        let mut duel = main_with(&catalog, dice);
+        let weapon = duel.field(Controller::A).hand[0];
+        duel.cards.get_mut(&weapon).unwrap().id = CardId(WEAPON);
+        let tree = crate::ai::AiTree {
+            root: crate::ai::xml::parse("ai_easy_1", EASY_ACTION.as_bytes()).unwrap(),
+            protected: BTreeMap::new(),
+        };
+
+        let op = crate::ai::decide(&duel, &catalog, &tree, Controller::A);
+
+        let hydro = duel.field(Controller::A).characters[1];
+        let Operation::PlayCard { card, targets, .. } = op else {
+            panic!("{op:?} is not a card play");
+        };
+        assert_eq!((card, targets), (weapon, vec![hydro]));
     }
 }

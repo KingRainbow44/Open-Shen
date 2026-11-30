@@ -21,6 +21,7 @@ mod treasure_map;
 mod winter_camp;
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::exhibition::ExhibitionReads;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
@@ -39,12 +40,17 @@ fn build(r: &mut Registrar) {
     r.on_event(exhibition::on_challenge_finished);
     r.on_event(exhibition::on_gallery_started);
     r.on_event(exhibition::on_gallery_settled);
+    r.on_event(exhibition::on_dungeon_started);
+    r.on_event(exhibition::on_entered_scene);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
 fn init(world: &mut World, _: &WorldInit) {
     world.resource_mut::<VmInstallers>().0.push(install);
     world.init_resource::<exhibition::ExhibitionPlays>();
+    world.insert_resource(ExhibitionReads {
+        cur_dungeon: exhibition::cur_dungeon,
+    });
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {

@@ -10,6 +10,7 @@ use open_shen_types::{
     EntityId, GadgetId, LifeState, MonsterId, PlayerDieType, PointId, Retcode, Uid, UnixMillis,
 };
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
+use open_shen_world_group::challenge::strengthen_advice;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer, can_transfer};
@@ -115,7 +116,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         return;
     }
     state.dead_since = Some(now);
-    let notify = DungeonPlayerDieNotify {
+    let mut notify = DungeonPlayerDieNotify {
         revive_count: revives_used(&instance),
         wait_time,
         dungeon_id: instance.def.id.0,
@@ -137,6 +138,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         evt,
     );
     raise(world, event);
+    notify.strengthen_point_data_map = strengthen_advice(world, scene, uid);
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -312,14 +314,16 @@ pub(crate) fn revive_dead_avatars(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
     use open_shen_proto::game::{
         DungeonDieOptionReq, DungeonDieOptionRsp, DungeonWayPointActivateReq,
-        DungeonWayPointActivateRsp, PlayerDieOption,
+        DungeonWayPointActivateRsp, PlayerDieOption, StrengthenPointData,
     };
 
     use open_shen_types::{DungeonId, Vec3};
+    use open_shen_world_group::challenge::StrengthenAdviceHook;
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -397,6 +401,37 @@ mod tests {
         let sent = harness.sent::<DungeonPlayerDieNotify>();
         assert_eq!(sent[0].1.murderer_entity_id, murderer.raw());
         assert_eq!(sent[0].1.entity, Some(NotifyKiller::MonsterId(21_010_101)));
+    }
+
+    /// One bar naming the dungeon scene and the player it was asked for.
+    fn scene_advice(world: &World, scene: Entity, uid: Uid) -> BTreeMap<u32, StrengthenPointData> {
+        let Some(instance) = world.get::<DungeonScene>(scene) else {
+            return BTreeMap::new();
+        };
+        let point = StrengthenPointData {
+            base_point: instance.def.id.0,
+            cur_point: uid.0,
+            ..StrengthenPointData::default()
+        };
+        [(4, point)].into()
+    }
+
+    #[test]
+    fn the_die_notify_carries_the_strengthen_advice_for_its_player() {
+        let mut harness = Harness::new();
+        let hook = StrengthenAdviceHook(Some(scene_advice));
+        harness.world.insert_resource(hook);
+        harness.enter(OWNER, FIGHT);
+
+        all_dead(&mut harness, OWNER);
+
+        let sent = harness.sent::<DungeonPlayerDieNotify>();
+        let map = &sent[0].1.strengthen_point_data_map;
+        let bars: Vec<_> = map
+            .iter()
+            .map(|(kind, point)| (*kind, point.base_point, point.cur_point))
+            .collect();
+        assert_eq!(bars, [(4, FIGHT.0, OWNER.0)]);
     }
 
     #[test]

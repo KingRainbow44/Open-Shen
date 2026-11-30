@@ -268,6 +268,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   carries, and what is still missing (`docs/blocked-sweep-20261129`).
 - [11-29-2026] (16:40:31) A dated line under the Stygian Onslaught entry: the unlock value's
   season rule, built as an agent pick (083, `feat/feature-activity-stygian-unlock`).
+- [11-29-2026] (16:59:41) The GCG Heated Battle Mode rules entry now lists Practice and
+  Reinforcements as built from their cards' text, the hidden 510203 and 510302 unplaced (074,
+  `feat/gcg-engine-heated-battle-cost-fast`).
+- [11-29-2026] (19:20:09) The GCG Heated Battle Mode rules entry also wants what a revived
+  Practice character holds (074, `feat/gcg-engine-heated-battle-cost-fast`).
+- [11-29-2026] (22:21:54) The GCG AI trees and timing entry reworded: the official 3.4 trees and
+  AI rows the pack carries are read, and the entry covers post-3.4 decks, cards and rules (076,
+  `feat/gcg-engine-official-ai`).
+- [11-29-2026] (20:11:37) Dated lines under the exhibition keys, series and displays entry and
+  the mist trial exhibition server keys entry: the 3.4 rows are read, and what 3.4 still lacks
+  (062, 053, `feat/feature-activity-exhibition-tables`).
 
 ## Entries
 
@@ -1854,24 +1865,35 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### GCG AI trees and timing
 
-- **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/`,
-  `Server/Gcg/AiDecks.json`, `gcg.ai_think_ms`).
-- **Missing:** official `behavior_tree_file_name` per card group and the tree files, and the
-  five `ai_*_think_time` lists no 7.2 rule row carries (1 s today). A `default` tree rebuilt
-  from the official node set stands in. Also the NPC deck row's `protected_priority_list` and
-  the card row's `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num` and
-  `revise_priority`, which the plan nodes read as 0.
-- **Why server-side:** server config for the AI opponent; the think times may instead be an
-  obfuscated 7.2 rule column.
-- **Packets:** `GCGMessagePackNotify` (down, 24089) against each NPC opponent, with the capture
-  clock between the AI's turn starting and its operation. Its opening and fallen-character
+- **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/*.xml`,
+  `Server/Gcg/DeckAi.json`, `Server/Gcg/CardAi.json`, `Server/Gcg/RuleAi.json`; 076 "Official
+  trees and AI rows").
+- **Missing:** the pack carries official 3.4's tree files, each deck's
+  `behavior_tree_file_name` and `protected_priority_list`, each card's `block_ai_card_id`,
+  `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num`, `revise_priority` and target exclude
+  tags, and the rules' five `ai_*_think_time` lists, all read since GCG-67. Still missing:
+  - the same rows for decks, cards and rules added after 3.4: the later NPC decks play the
+    reconstructed `default` tree with no protected priorities, later cards have no AI row, and a
+    rule without a `RuleAi` row waits `gcg.ai_think_ms`;
+  - the skill AI columns of 3.4's `GCGSkillData` (`block_ai_card_id`, `block_ai_card_list`,
+    `block_ai_card_sum_num`, `block_ai_summon_num`, `is_not_add_ai_direct_use_skill_num`):
+    official `checkAICanUseSkill` holds a skill back while those cards or that many summons are
+    out, and `getAIDirectUseSkillTotalNum` leaves the flagged skills out of the trees' per-round
+    skill limit. Without them the AI re-casts statuses and summons it would hold, and every skill
+    counts toward the limit;
+  - each rule's `monster_think_time_ms`, the flat delay of a PvE intention seat, as
+    `RuleAi.json`'s optional `monsterThinkMs`; without it a monster seat thinks by the AI ranges.
+- **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
+  protected priority or a think time.
+- **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
+  capture clock between the AI's turn starting and its operation. Its opening and fallen-character
   choices, kept hand cards and dice, and which card it plays or skips with which dice, give the
-  protected priorities and the card AI fields.
-- **Derivation:** the AI's chosen operation per board state, over many turns, approximates its
-  tree; the delay per operation kind gives the think times. Several duels per opponent deck.
-- **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
-  measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
-  in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
+  deck's tree among the seven official files, its protected priorities and the card AI fields.
+- **Derivation:** the AI's chosen operation per board state, over many turns, picks the official
+  tree file it matches; the delay per operation kind gives the think times. Several duels per
+  opponent deck.
+- **Recoverable:** partial: the tree choice and protected priorities by matching the official
+  files' behaviour; think times only as measured delays, which include network time.
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-23-2026]` 076 stage 4 (deck and card AI
   fields).
 - `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
@@ -1884,6 +1906,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reroll, onstage, swap, first and later action think time ranges of rules 1 and 2). The engine
   reads `Server/Gcg/Ai/<name>.json` and `Server/Gcg/AiDecks.json`, so none of them is loaded.
   Still missing: rows for decks newer than 3.4.
+- `[11-29-2026]` 076, `feat/gcg-engine-official-ai` (GCG-67): the official 3.4 trees, deck,
+  card and rule AI rows in the live pack are read; the entry now covers post-3.4 rows, the skill
+  AI columns and the monster think time. Same packets: a skill the AI never uses while one of its
+  own cards or that many summons are out, over many duels, marks its block; the delay between a
+  PvE monster's turn opening and its operation, in a PvE duel, gives the monster think time.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -2325,6 +2352,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the text. Derivation: each settle's `score_list` entries (`id` the score row, `param` its
   value, `detail_param` the display param) pair the score row with the display whose condition
   held that run; a `param` that is `score` times `detail_param` marks a factor row's param.
+- [11-29-2026] The 3.4 key, series, writer and display rows are read (062 "Exhibitions", 053
+  "M8 exhibition bindings"); the 29 keys and 7 series once kept as constants all have their row.
+  Still missing: a key a post-3.4 script writes with no 3.4 row (`Activity_BD_*`,
+  `GeneralBattle_*` and the like) is -1 and writes nothing, and a post-3.4 series has no kind, so
+  its ids take no write.
 
 ### Instable spray buff gacha
 
@@ -3055,6 +3087,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/StrengthenPoint.json` (`strengthenPointType`, `rankLevel`, `level`, `point`; 620 rows),
   which nothing reads yet. Still missing: base rows for the dungeons newer than 3.4, and which of
   `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points.
+- [11-29-2026] `feat/world-dungeon-strengthen-advice`: both tables are read and a failed settle
+  sends the map; the 7.2 client's end dialog fills each bar with field 4 over field 1, so 1 is the
+  base. Still missing: base rows for the dungeons newer than 3.4, which send no map.
 
 ### Encounter point amounts
 
@@ -3321,6 +3356,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reactions or a success). One winning run per level, with distinguishable values.
 - **Recoverable:** partial (only ids some 7.2 watcher reads; `battleStatisticsData` guess only).
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-e-batch-2`.
+- [11-29-2026] The 3.4 rows mapping a mist trial dungeon and trigger to an exhibition id are in
+  the pack and read (series 10701, activity 5054, dungeons 7106 to 7112; 062 "Exhibitions"); the
+  settle's writes over them (`settleExhibitonData`) are FEA-253, not built. Still missing:
+  `battleStatisticsData` and the rows of mist trials after 3.4.
 
 ### Summer time sprint boat race groups
 
@@ -4345,8 +4384,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - Which mode cards official puts in play at a festival duel's start, for whom, and what their
     skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
     `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,
-    `Effect_Fix_Random_4`. Only Omnipotent Guide is built, placing 510101 on both sides with
-    `Effect_Fix_Paimon_8` read from its card text.
+    `Effect_Fix_Random_4`. Omnipotent Guide, Practice and Reinforcements are built from their
+    cards' text: 510101 with `Effect_Fix_Paimon_8`, 510201 and 510202 (on every character) with
+    `Card_Rule_5102011` and `5102021`, 510301 with `5103011` and `5103012`; the hidden 510203 and
+    510302 are not placed, as no text says what they do. A revived character gets a fresh 510202
+    (agent); whether official restores it, and through 510203 or otherwise, is not recovered.
 - **Why server-side:** the client's match table carries only ids, and card scripts are the
   server's (`079#gcg-skill-configs`); the client shows whatever cards the duel snapshot holds.
 - **Packets:**
@@ -4357,7 +4399,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GCGAskDuelRsp` (down, 27205): the duel snapshot, with each side's combat statuses and
     character statuses at the start (the mode cards, hidden ones included).
   - `GCGMessagePackNotify` (down, 24089): each round's rolls, cost revisions (`CostRevise`) and
-    card plays under the mode, and the turn after a defeat in Reinforcements.
+    card plays under the mode, the turn after a defeat in Reinforcements, and in Practice the
+    `ModifyAdd` of 510202 or 510203 (or none) when a defeated character is revived.
   - `PlayerGCGMatchDismissNotify` (down, 23926): a refused festival match, for its punish times.
   - A pick match queued alone: the time from `PlayerStartMatchRsp` to `PlayerMatchSuccNotify`
     whose `gcg_match_info` names no second player gives the AI wait; `GCGPickDetailNotify`

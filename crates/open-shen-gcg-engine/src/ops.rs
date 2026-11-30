@@ -641,12 +641,13 @@ impl Duel {
         if !self.may_play(catalog, card, targets) {
             return Err(OpError::BadCard(card));
         }
-        let revised = self.card_cost(catalog, who, card, cost);
-        // A talent's energy comes from the character it equips.
-        let payer = match placement {
-            Placement::Equip { target } => target,
-            Placement::Event { .. } | Placement::Support { .. } => card,
+        let equipped = match placement {
+            Placement::Equip { target } => Some(target),
+            Placement::Event { .. } | Placement::Support { .. } => None,
         };
+        let revised = self.card_cost(catalog, who, card, equipped, cost);
+        // A talent's energy comes from the character it equips.
+        let payer = equipped.unwrap_or(card);
         let energy = self.character(payer).map_or(0, |state| state.energy);
         let payment = self.check_payment(who, dice, &revised.cost, energy)?;
 
@@ -670,6 +671,11 @@ impl Duel {
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
+        *self.fields[who.index()]
+            .round_vars
+            .played
+            .entry(def.id)
+            .or_default() += 1;
         let targets = match placement {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
@@ -1081,17 +1087,11 @@ mod tests {
     use crate::dice::{CostKind, Dice, Element};
     use crate::phase::Phase;
     use crate::script::{Place, Side, Target};
-    use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
+    use crate::testing::{
+        T0, TestCatalog, add_to_hand, create, give_omni, in_main, msgs, with_card,
+    };
 
     const SCRIPTED: u32 = 900_001;
-
-    /// Puts a fresh card of `id` into `who`'s hand.
-    fn add_to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
-        let guid = duel.add_card(crate::ids::CardId(id), who, Zone::Hand);
-        duel.fields[who.index()].hand.push(guid);
-
-        guid
-    }
 
     #[test]
     fn a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play() {
@@ -1217,6 +1217,8 @@ mod tests {
         assert_eq!(duel.field(Controller::A).dice.len(), 1);
         assert!(!duel.field(Controller::A).hand.contains(&card));
         assert_eq!(duel.field(Controller::A).round_vars.plays, 1);
+        let played = std::collections::BTreeMap::from([(TestCatalog::EVENT, 1)]);
+        assert_eq!(duel.field(Controller::A).round_vars.played, played);
     }
 
     #[test]
@@ -1831,7 +1833,8 @@ mod tests {
                 .cost
                 .clone()
                 .unwrap();
-            duel.card_cost(&catalog, Controller::A, card, &row).cost
+            duel.card_cost(&catalog, Controller::A, card, None, &row)
+                .cost
         };
 
         let unaligned = |count| {

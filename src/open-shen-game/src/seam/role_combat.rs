@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
     ActOutcome, CastSource, ReactionKind, act_dungeon, act_team, act_under_way, arrive_in_act,
-    begin_act, count_reaction, leave_act, on_act_settled, season_over,
+    begin_act, count_reaction, has_run, leave_act, on_act_settled, season_over, surrender,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -11,14 +11,15 @@ use open_shen_player_core::avatar::{self, TrialId};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
-    RoleCombatBackToRestReq, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
-    RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatBackToRestReq, RoleCombatCheckEndReq, RoleCombatContinueFightReq,
+    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
+    RoleCombatStartFightRsp, RoleCombatSurrenderReq,
 };
 use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
 use open_shen_world_combat::{ElementReactionTriggered, ReactionType};
 use open_shen_world_dungeon::{
-    DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason, dungeon_of,
-    enter, enter_from, quit, settle,
+    DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason,
+    RestartReason, dungeon_of, enter, enter_from, quit, restart, settle,
 };
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
@@ -38,6 +39,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(start_fight);
     r.on_request(quit_stage);
     r.on_notify(back_to_rest);
+    r.on_notify(surrender_run);
+    r.on_notify(check_end);
+    r.on_notify(continue_fight);
     r.on_event(on_left_scene);
     r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
@@ -109,6 +113,95 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestR
     } else {
         debug!("{} stays in the lounge: its season still runs", ctx.uid);
     }
+}
+
+/// 8423: 20120 from `surrender`, its summary shown on the level load into the lounge that follows.
+fn surrender_run(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatSurrenderReq) {
+    end_run(world, ctx);
+}
+
+/// 20463, the act end page's check end: its lock waits on 20120, so it ends the run as 8423 does.
+fn check_end(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatCheckEndReq) {
+    end_run(world, ctx);
+}
+
+fn end_run(world: &mut World, ctx: &HandlerCtx) {
+    if surrender(world, ctx.player) {
+        enter_lounge(world, ctx);
+    }
+}
+
+/// 25643, no reply: in the run's current act it restarts it, elsewhere it heads into the lounge.
+fn continue_fight(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatContinueFightReq) {
+    if !has_run(world, ctx.player) {
+        debug!("{} has no Theater run to continue", ctx.uid);
+        return;
+    }
+
+    let standing = dungeon_of(world, ctx.player)
+        .and_then(|scene| dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON));
+    let act = act_dungeon(world, ctx.player)
+        .ok()
+        .filter(|act| standing == Some(*act));
+
+    match act {
+        Some(dungeon_id) => restart_act(world, ctx, dungeon_id),
+        None => enter_lounge(world, ctx),
+    }
+}
+
+/// The fight is entered again, so it starts on the restart's arrival with its targets recounted.
+fn restart_act(world: &mut World, ctx: &HandlerCtx, dungeon_id: DungeonId) {
+    match restart(world, ctx.player, RestartReason::Reenter) {
+        Ok(_) => begin_act(world, ctx.player, dungeon_id),
+        Err(error) => debug!("{} cannot restart act {dungeon_id}: {error}", ctx.uid),
+    }
+}
+
+/// The lounge restarts in place; from another dungeon its way out stays the first entrance's.
+fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
+    let Some(lounge) = lounge_dungeon(world) else {
+        warn!(
+            "the pack has no {LOUNGE_DUNGEON} dungeon to move {} into",
+            ctx.uid
+        );
+        return;
+    };
+
+    let entered = if stands_in(world, ctx.player, LOUNGE_DUNGEON) {
+        restart(world, ctx.player, RestartReason::Reenter)
+    } else if dungeon_of(world, ctx.player).is_some() {
+        enter_from(world, ctx.player, lounge).map(|scene| keep_way_out(world, scene))
+    } else {
+        let plan = EnterPlan {
+            dungeon_id: lounge,
+            entry_point: None,
+            arrival: None,
+            players: vec![ctx.player],
+        };
+        enter(world, plan)
+    };
+
+    if let Err(error) = entered {
+        debug!("{} stays out of the lounge: {error}", ctx.uid);
+    }
+}
+
+/// `enter_from` sends the lounge's quits back to the dungeon left; the lounge's own way out wins.
+fn keep_way_out(world: &mut World, scene: Entity) -> Entity {
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.quit_to = None;
+    }
+    scene
+}
+
+fn lounge_dungeon(world: &World) -> Option<DungeonId> {
+    let data = &world.resource::<GameData>().0;
+    data.dungeon()
+        .dungeons
+        .iter()
+        .find(|row| row.dungeon_type == LOUNGE_DUNGEON)
+        .map(|row| row.id)
 }
 
 fn leave_dungeon(world: &mut World, ctx: &HandlerCtx, dungeon_type: &str) {
@@ -316,8 +409,8 @@ mod tests {
     use open_shen_proto::game::{
         EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
         PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatSelectAvatarReq,
-        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, SceneInitFinishReq,
-        SceneInitFinishRsp,
+        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatSurrenderRsp,
+        SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
@@ -325,7 +418,7 @@ mod tests {
         RoleCombatLevelRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table,
     };
     use open_shen_types::{AvatarId, ClientSeq, DungeonId, SceneId, SceneType, Uid, UnixMillis};
-    use open_shen_world_dungeon::{FailReason, RestartReason, ReturnPoint, SettleResult, restart};
+    use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
     use open_shen_world_scene::enter::{Entering, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::PlayerLocation;
@@ -1271,5 +1364,163 @@ mod tests {
         let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
         let instance = fixture.world.get::<DungeonScene>(scene).unwrap();
         assert!(!matches!(instance.phase, DungeonPhase::Settled(_)));
+    }
+
+    fn lounge_quit_to(fixture: &Fixture) -> Option<DungeonId> {
+        let scene = scene_entity(&fixture.world, LOUNGE_SCENE).unwrap();
+        fixture.world.get::<DungeonScene>(scene).unwrap().quit_to
+    }
+
+    #[test]
+    fn surrendering_in_the_lounge_drops_the_run_and_enters_the_lounge_again() {
+        let mut fixture = in_the_lounge();
+
+        notify(&mut fixture, RoleCombatSurrenderReq::default());
+
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert!(act_team(&fixture.world, fixture.player).is_empty());
+        assert_eq!(
+            act_dungeon(&fixture.world, fixture.player),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn surrendering_inside_an_act_heads_into_the_lounge_with_its_way_out_kept() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        let back = fixture.world.get::<ReturnPoint>(player).copied();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let fielded = act_mirrors(&fixture);
+
+        notify(&mut fixture, RoleCombatSurrenderReq::default());
+        let heading_to = destination(&fixture);
+        transfer(&mut fixture);
+
+        assert_eq!(fielded, 1);
+        assert_eq!(heading_to, Some((LOUNGE_SCENE, Some(REST))));
+        assert_eq!(lounge_quit_to(&fixture), None);
+        assert_eq!(fixture.world.get::<ReturnPoint>(player).copied(), back);
+        assert!(stands_in(&fixture.world, player, LOUNGE_DUNGEON));
+        assert_eq!(act_mirrors(&fixture), 0);
+        assert_eq!(act_dungeon(&fixture.world, player), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn surrendering_from_the_big_world_enters_the_lounge() {
+        let mut fixture = started_with(both_acts());
+
+        notify(&mut fixture, RoleCombatSurrenderReq::default());
+
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+    }
+
+    #[test]
+    fn surrendering_without_a_run_moves_nothing() {
+        let mut fixture = fixture();
+
+        notify(&mut fixture, RoleCombatSurrenderReq::default());
+
+        assert_eq!(destination(&fixture), None);
+    }
+
+    fn surrender_retcodes(fixture: &mut Fixture) -> Vec<i32> {
+        let sent = fixture.world.resource_mut::<Outbox>().take();
+        sent.into_iter()
+            .filter_map(|outbound| RoleCombatSurrenderRsp::try_from(outbound.packet).ok())
+            .map(|rsp| rsp.retcode)
+            .collect()
+    }
+
+    #[test]
+    fn checking_the_end_inside_an_act_answers_20120_and_heads_into_the_lounge_without_the_run() {
+        let mut fixture = in_the_lounge();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        surrender_retcodes(&mut fixture);
+
+        notify(&mut fixture, RoleCombatCheckEndReq::default());
+
+        assert_eq!(surrender_retcodes(&mut fixture), [Retcode::SUCC.0]);
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert_eq!(
+            act_dungeon(&fixture.world, fixture.player),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn checking_the_end_without_a_run_answers_20120_with_fail_and_moves_nothing() {
+        let mut fixture = fixture();
+
+        notify(&mut fixture, RoleCombatCheckEndReq::default());
+
+        assert_eq!(surrender_retcodes(&mut fixture), [Retcode::FAIL.0]);
+        assert_eq!(destination(&fixture), None);
+    }
+
+    #[test]
+    fn continue_combat_without_a_run_moves_nothing() {
+        let mut fixture = fixture();
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+
+        assert_eq!(destination(&fixture), None);
+    }
+
+    #[test]
+    fn continue_combat_in_the_lounge_enters_it_again_and_keeps_the_run() {
+        let mut fixture = in_the_lounge();
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert_run_kept(&mut fixture);
+    }
+
+    #[test]
+    fn continue_combat_from_the_big_world_enters_the_lounge() {
+        let mut fixture = started_with(both_acts());
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+    }
+
+    #[test]
+    fn continue_combat_in_the_run_s_act_restarts_it_and_the_fight_starts_again_on_arrival() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+        let restarting = act_under_way(&fixture.world, player);
+        let heading_to = destination(&fixture);
+        transfer(&mut fixture);
+
+        assert_eq!(heading_to, Some((ACT_SCENE, Some(ACT))));
+        assert!(!restarting);
+        assert!(act_under_way(&fixture.world, player));
+        assert_eq!(act_dungeon(&fixture.world, player), Ok(ACT));
+    }
+
+    #[test]
+    fn continue_combat_in_a_won_act_heads_into_the_lounge_with_its_way_out_kept() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        let back = fixture.world.get::<ReturnPoint>(player).copied();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        win_act_by_gm(&mut fixture.world, player).unwrap();
+        settle_signals(&mut fixture);
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert_eq!(lounge_quit_to(&fixture), None);
+        assert_eq!(fixture.world.get::<ReturnPoint>(player).copied(), back);
+        assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 }
