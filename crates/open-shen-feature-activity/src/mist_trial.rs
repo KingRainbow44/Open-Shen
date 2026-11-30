@@ -16,12 +16,14 @@ use open_shen_proto::game::{
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSettleNotify,
 };
 use open_shen_resources::{
-    ActivityMistTrialLevelRow, NewActivityType, ResourcePack, WatcherTriggerType,
+    ActivityMistTrialLevelRow, ExhibitionServerTrigger, NewActivityType, ResourcePack,
+    WatcherTriggerType,
 };
 use open_shen_types::{AvatarId, DungeonId, Guid, Retcode, Uid};
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
+use crate::exhibition;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
 use crate::kind::ActivityKind;
@@ -65,6 +67,11 @@ pub struct MistTrialSettle {
     pub strongest_blow: u32,
     /// The avatar that dealt it, none when it is no longer held.
     pub best_hit: Option<MistTrialBestAvatar>,
+    /// Official `getMistTrialDamageBeared`.
+    pub damage_borne: u32,
+    pub burst_count: u32,
+    /// Official `getMistTrialElementReactionCount`, by reaction code.
+    pub reaction_counts: BTreeMap<u32, u32>,
 }
 
 /// Official `MistTrialStatUpdateEvent`: one stat of a mist trial dungeon moved for the player.
@@ -316,6 +323,7 @@ pub fn gallery_settled(
         }
         record.success_times += 1;
         let first = record.success_times == 1;
+        settle_exhibitions(world, player, level.dungeon_id, first, settle);
         if first || settle.duration_s < record.shortest_success_s {
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
@@ -337,6 +345,39 @@ pub fn gallery_settled(
     }
 
     send_to(world, player, notify);
+}
+
+/// Official `settleExhibitonData`'s writes on the ids the dungeon's server keys name.
+fn settle_exhibitions(
+    world: &mut World,
+    player: Entity,
+    dungeon: DungeonId,
+    first: bool,
+    settle: &MistTrialSettle,
+) {
+    use ExhibitionServerTrigger as Trigger;
+    let param = dungeon.0;
+    let held =
+        |world: &World, trigger| exhibition::server_replaceable(world, player, param, trigger);
+
+    let shortest = Trigger::MistTrialShortestSuccessTime;
+    if first || held(world, shortest) > settle.duration_s {
+        exhibition::set_server_replaceable(world, player, param, shortest, settle.duration_s);
+    }
+    let damage = Trigger::MistTrialLeastTakeDamage;
+    if first || held(world, damage) > settle.damage_borne {
+        exhibition::set_server_replaceable(world, player, param, damage, settle.damage_borne);
+    }
+    let blow = Trigger::MistTrialStrongestBlow;
+    if first || held(world, blow) < settle.strongest_blow {
+        exhibition::set_server_max_replaceable(world, player, param, blow, settle.strongest_blow);
+    }
+
+    let bursts = Trigger::MistTrialElementBurstCount;
+    let success = Trigger::MistTrialSuccess;
+    exhibition::set_server_max_reactions(world, player, param, &settle.reaction_counts);
+    exhibition::set_server_max_replaceable(world, player, param, bursts, settle.burst_count);
+    exhibition::add_server_accumulable(world, player, param, success, 1);
 }
 
 /// Official `onMistTrialDungeonSettle`: an open level's try, then a win's stats to the watchers.
@@ -465,11 +506,15 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::exhibition::{ExhibitionValue, set_server_replaceable, value};
+    use crate::ids::ExhibitionId;
     use crate::proto::MistTrialLevelBin;
     use crate::testing::{
-        BANNER, BEGIN, DAY_MS, Harness, MIST_TRIAL, MIST_TRIAL_AVATARS, MIST_TRIAL_DUNGEON,
-        MIST_TRIAL_LATE_LEVEL, MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE,
-        MIST_TRIAL_PICKS, MIST_TRIAL_TRIALS, NOW, UID, entry,
+        BANNER, BEGIN, DAY_MS, Harness, MIST_TRIAL, MIST_TRIAL_AVATARS, MIST_TRIAL_BLOW,
+        MIST_TRIAL_BURSTS, MIST_TRIAL_DAMAGE, MIST_TRIAL_DUNGEON, MIST_TRIAL_LATE_LEVEL,
+        MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE, MIST_TRIAL_PICKS,
+        MIST_TRIAL_REACTIONS, MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS, MIST_TRIAL_TRIALS, NOW, UID,
+        entry,
     };
 
     const FIRST: u32 = MIST_TRIAL_PICKS[0];
@@ -815,6 +860,92 @@ mod tests {
             .find(|level| level.level_id == MIST_TRIAL_LEVEL)
             .unwrap();
         assert_eq!(level.best_hit_avatar, Some(best(second)));
+    }
+
+    fn settle_with(harness: &mut Harness, settle: &MistTrialSettle) {
+        let player = harness.player;
+        gallery_settled(&mut harness.world, player, MIST_TRIAL_DUNGEON, settle);
+        harness.settle();
+    }
+
+    fn exhibition(harness: &Harness, id: u32) -> ExhibitionValue {
+        value(&harness.world, harness.player, ExhibitionId(id))
+    }
+
+    /// Shortest time, least damage, strongest blow, bursts, then reactions.
+    fn kept_bests(harness: &Harness) -> [u32; 5] {
+        let ids = [
+            MIST_TRIAL_SHORTEST,
+            MIST_TRIAL_DAMAGE,
+            MIST_TRIAL_BLOW,
+            MIST_TRIAL_BURSTS,
+            MIST_TRIAL_REACTIONS,
+        ];
+        ids.map(|id| exhibition(harness, id).replaceable)
+    }
+
+    #[test]
+    fn a_won_gallery_writes_the_dungeons_server_keys_as_official() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let first = MistTrialSettle {
+            success: true,
+            duration_s: 120,
+            damage_borne: 300,
+            strongest_blow: 900,
+            burst_count: 4,
+            reaction_counts: BTreeMap::from([(2, 3), (7, 1), (8, 5)]),
+            ..MistTrialSettle::default()
+        };
+        let worse = MistTrialSettle {
+            duration_s: 150,
+            damage_borne: 500,
+            strongest_blow: 500,
+            burst_count: 2,
+            reaction_counts: BTreeMap::from([(2, 1)]),
+            ..first.clone()
+        };
+        let better = MistTrialSettle {
+            duration_s: 90,
+            damage_borne: 100,
+            strongest_blow: 1500,
+            burst_count: 6,
+            reaction_counts: BTreeMap::from([(7, 9)]),
+            ..first.clone()
+        };
+        let world = &mut harness.world;
+        let shortest = ExhibitionServerTrigger::MistTrialShortestSuccessTime;
+        let damage = ExhibitionServerTrigger::MistTrialLeastTakeDamage;
+        set_server_replaceable(world, player, dungeon, shortest, 50);
+        set_server_replaceable(world, player, dungeon, damage, 10);
+
+        settle_with(&mut harness, &first);
+        settle_with(&mut harness, &worse);
+        assert_eq!(kept_bests(&harness), [120, 300, 900, 4, 4]);
+
+        settle_with(&mut harness, &better);
+        assert_eq!(kept_bests(&harness), [90, 100, 1500, 6, 9]);
+        let success = exhibition(&harness, MIST_TRIAL_SUCCESS);
+        assert_eq!((success.replaceable, success.accumulable), (0, 3));
+    }
+
+    #[test]
+    fn a_lost_gallery_writes_no_exhibition() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let lost = MistTrialSettle {
+            duration_s: 60,
+            damage_borne: 20,
+            strongest_blow: 700,
+            burst_count: 3,
+            reaction_counts: BTreeMap::from([(2, 4)]),
+            ..MistTrialSettle::default()
+        };
+
+        settle_with(&mut harness, &lost);
+
+        assert_eq!(kept_bests(&harness), [0; 5]);
+        let success = exhibition(&harness, MIST_TRIAL_SUCCESS);
+        assert_eq!(success, ExhibitionValue::default());
     }
 
     #[test]

@@ -391,7 +391,7 @@ and info hooks, and the moderation callout.
   all taken back when one fails), leaving any scene recalls them (a logout in a
   `PlayerPhase::Leaving` hook, before the save), and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
-  that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
+  that dealt it, the damage borne, bursts and reaction counts, a success being `LuaSuccess`. The first joining enables world-combat's mist
   trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
   reports 062's `DUNGEON_MIST_TRIAL_STAT`; `GadgetStateChanged` and `ChallengeFinished` feed
   the counts; `DungeonSettled` settles them and calls 062's
