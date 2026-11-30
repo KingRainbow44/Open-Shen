@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, GroupId, Uid};
-use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::{member, spawn_by_config};
 use open_shen_world_play::multistage::chess::{self, ChessMystery, ChessPlay};
 use open_shen_world_play::multistage::{self, mechanicus};
+use tracing::warn;
 
 use crate::multistage::{no_play, refused};
 
@@ -16,7 +19,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetMechanicusMonsterPoolVec", get_monster_pool)?;
     bind(lua, lib, "SetMechanicusChallengeState", set_challenge_state)?;
     bind(lua, lib, "CreateFoundation", create_foundation)?;
-    bind(lua, lib, "CreateFoundations", no_tower_defense)?;
+    bind(lua, lib, "CreateFoundations", create_foundations)?;
     bind(lua, lib, "AddChessBuildingPoints", add_chess_points)?;
     bind(lua, lib, "GetChessBuildingPoints", get_chess_points)?;
     bind(
@@ -116,6 +119,50 @@ fn create_foundation(
     }
     spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     Ok(0)
+}
+
+/// Official `TowerDefensePlayBase::createFoundations`; a gadget or point the group lacks is skipped.
+fn create_foundations(
+    cx: &mut ScriptCx,
+    (config_to_point, main_group_id, play_index): (BTreeMap<u32, u32>, u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    tower_defense_play(cx, main_group_id, play_index)?;
+    let script = cx
+        .world
+        .get::<Group>(group)
+        .map(|held| held.script.clone())
+        .ok_or(ScriptError::NoGroup(cx.frame.group_id))?;
+
+    for (config_id, point_id) in config_to_point {
+        let config_id = ConfigId(config_id);
+        let has_gadget = script
+            .gadgets
+            .iter()
+            .any(|gadget| gadget.config_id == config_id);
+        let has_point = script
+            .points
+            .iter()
+            .any(|point| point.config_id.0 == point_id);
+        if !has_gadget || !has_point {
+            warn!("foundation {config_id:?} or its point {point_id} is not in the group");
+            continue;
+        }
+        if let Err(error) = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id) {
+            warn!("foundation {config_id:?} not created: {error}");
+        }
+    }
+
+    Ok(0)
+}
+
+/// Official `findComp<TowerDefensePlayBase>`: only the chess and Irodori chess plays carry one.
+fn tower_defense_play(
+    cx: &ScriptCx,
+    group_id: u32,
+    play_index: u32,
+) -> Result<Entity, ScriptError> {
+    chess_play(cx, group_id, play_index)
 }
 
 /// Official `findPlay<ChessMultistagePlay>`, which also answers its `TowerDefensePlay` lookups.
@@ -370,6 +417,37 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["-1", "0", "303,301", "305", "0"]);
+    }
+
+    #[test]
+    fn create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play() {
+        let mut harness = Harness::new(
+            r#"
+            Record(context, ScriptLib.CreateFoundations(context, { [93] = 901 }, 9, 1))
+            ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3 }, { 1 })
+            Record(context, ScriptLib.CreateFoundations(context, { [93] = "x" }, 9, 1))
+            Record(context, ScriptLib.CreateFoundations(context, { [93] = 901 }, 9, 2))
+            Record(context, ScriptLib.CreateFoundations(context, { [94] = 901, [93] = 901 }, 9, 1))
+            "#,
+        );
+        harness.make_chess_dungeon();
+
+        assert_eq!(harness.call(), ["-1", "-1", "-1", "0"]);
+        harness.gadget(FOUNDATION);
+    }
+
+    #[test]
+    fn create_foundations_skips_a_gadget_without_its_point() {
+        let mut harness = Harness::new(
+            r#"
+            ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3 }, { 1 })
+            Record(context, ScriptLib.CreateFoundations(context, { [93] = 999 }, 9, 1))
+            "#,
+        );
+        harness.make_chess_dungeon();
+
+        assert_eq!(harness.call(), ["0"]);
+        assert!(harness.find_gadget(FOUNDATION).is_none());
     }
 
     #[test]

@@ -52,6 +52,7 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
   card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls
-  over `multistage::chess` (the points' own codes, the mystery table read whole); the Irodori
-  chess and `CreateFoundations` calls answer official's failure, as no Irodori play is built. No
+  over `multistage::chess` (the points' own codes, the mystery table read whole) and
+  `CreateFoundations` under a chess play; the Irodori chess calls answer official's failure, as
+  no Irodori play is built. No
   in-game check here: no 7.2 script inits a mechanicus, chess or Irodori chess play (WLD-388).

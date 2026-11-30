@@ -589,13 +589,16 @@ impl Harness {
 
     /// Group 9's spawned gadget: 91 the seal, 92 plain, 93 the foundation outside the suite.
     pub fn gadget(&self, config_id: ConfigId) -> Entity {
+        self.find_gadget(config_id).unwrap()
+    }
+
+    pub fn find_gadget(&self, config_id: ConfigId) -> Option<Entity> {
         open_shen_world_group::member(
             &self.world,
             self.group,
             open_shen_world_group::group::MemberKind::Gadget,
             config_id,
         )
-        .unwrap()
     }
 
     /// Raises `EVENT_LUA_NOTIFY` on group 9 from `uid` and returns what it recorded.
