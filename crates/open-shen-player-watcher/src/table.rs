@@ -823,6 +823,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::MusicGameBookModPageOpen),
     recovered_client(T::DungeonRewindHint),
     recovered_client(T::AdventureGlossaryUnlock),
+    recovered_leaf(T::Level1AreaExplorePercent),
+    recovered_leaf(T::MultiSceneLevel1AreaExplorePercent),
+    recovered_leaf(T::MultiAreaExplorePercent),
     recovered_server(
         T::AnyRankLevelReliquaryUpgradeLevel,
         On::RelicUpgraded,
@@ -1154,6 +1157,25 @@ mod tests {
             assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    fn assert_recovered_leaves(kinds: &[WatcherTriggerType]) {
+        for &kind in kinds {
+            let entry = handler(kind);
+            let provenance = entry.map(|entry| entry.provenance);
+            let mode = entry.map(|entry| &entry.mode);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_explore_percent_kinds_are_recovered_leaves() {
+        assert_recovered_leaves(&[
+            T::Level1AreaExplorePercent,
+            T::MultiSceneLevel1AreaExplorePercent,
+            T::MultiAreaExplorePercent,
+        ]);
     }
 
     #[test]
