@@ -9,6 +9,9 @@ use open_shen_types::DungeonId;
 
 use super::{AvatarCore, AvatarDepots};
 
+/// Official reads every talent point row at rank 0.
+const TALENT_RANK: u32 = 0;
+
 /// Official `Avatar::getStrengthenPoint`; a missing row, weapon or artifact counts 0.
 pub fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointType) -> u32 {
     let data = &world.resource::<GameData>().0;
@@ -23,7 +26,7 @@ pub fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPoi
         StrengthenPointType::Avatar => {
             let Some(row) = world
                 .get::<Avatar>(avatar)
-                .and_then(|avatar| data.avatar().avatars.get(avatar.avatar_id))
+                .and_then(|held| data.avatar().avatars.get(held.avatar_id))
             else {
                 return 0;
             };
@@ -48,7 +51,7 @@ pub fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPoi
                 .into_iter()
                 .flat_map(|state| state.skill_levels.values());
             levels
-                .map(|level| point(0, *level))
+                .map(|level| point(TALENT_RANK, *level))
                 .fold(0, u32::saturating_add)
         }
     }
