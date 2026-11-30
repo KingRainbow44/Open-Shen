@@ -91,8 +91,11 @@ pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 /// Set by the game, so 062's `checkMatchDungeon` answers a chess dungeon start; none is closed.
 #[derive(Resource, Clone, Copy, Default)]
 pub struct ChessMatchCheck {
-    pub check: Option<fn(&World, Entity, DungeonId) -> Result<(), Retcode>>,
+    pub check: Option<ChessMatchCheckFn>,
 }
+
+/// The player and the dungeon; `Err` refuses the start.
+pub type ChessMatchCheckFn = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
 /// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
