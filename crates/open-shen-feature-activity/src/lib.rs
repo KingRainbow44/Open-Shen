@@ -152,6 +152,7 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(gear::on_finish_play_picture);
+    r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
     sign_in::register(r);

@@ -2721,6 +2721,17 @@ impl Harness {
         M::try_from(rsp).ok().expect("the response of the request")
     }
 
+    /// Runs the registered `on_notify` handler of a request whose reply has no command id.
+    pub(crate) fn deliver(&mut self, packet: Packet) {
+        let ctx = self.ctx();
+        let Some(Handler::Notify(handler)) = self.registry.handler(packet.kind()) else {
+            panic!("no notify handler for {:?}", packet.kind());
+        };
+
+        handler(&mut self.world, &ctx, packet);
+        self.settle();
+    }
+
     /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.
     fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
         let mut outbox = self.world.resource_mut::<Outbox>();

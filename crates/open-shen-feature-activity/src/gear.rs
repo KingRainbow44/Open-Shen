@@ -5,8 +5,8 @@ use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
-    GearActivityDetailInfo, GearActivityFinishPlayPictureReq, GearActivityFinishPlayPictureRsp,
-    GearLevelData, JigsawPictureData,
+    GearActivityDetailInfo, GearActivityFinishPlayGearReq, GearActivityFinishPlayPictureReq,
+    GearActivityFinishPlayPictureRsp, GearLevelData, JigsawPictureData,
 };
 use open_shen_resources::{GearTables, NewActivityType, WatcherTriggerType};
 use open_shen_types::Retcode;
@@ -122,6 +122,26 @@ pub fn finish_play_gear(
     };
     world.entity_mut(player).insert(ended);
     Ok(())
+}
+
+/// `GearActivityFinishPlayGearRsp` has no command id, so the outcome is only logged.
+pub(crate) fn on_finish_play_gear(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GearActivityFinishPlayGearReq,
+) {
+    let columns = req.gear_column_info_list.iter();
+    let finish = GearFinish {
+        level_id: req.level_id,
+        is_success: req.is_success,
+        columns: columns
+            .map(|column| column.has_gear.then_some(column.gear_id))
+            .collect(),
+    };
+
+    if let Err(retcode) = finish_play_gear(world, ctx.player, &finish) {
+        debug!("gear level {} finish refused: {retcode:?}", req.level_id);
+    }
 }
 
 /// Official `onGearActivityStartPlayPictureReq`.
@@ -367,7 +387,7 @@ fn level_mut(detail: &mut GearDetailBin, level_id: u32) -> &mut GearLevelBin {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_proto::game::{ActivityInfoNotify, GearColumnInfo};
     use open_shen_resources::{GearJigsawRow, Table};
     use open_shen_types::UnixMillis;
 
@@ -657,5 +677,30 @@ mod tests {
         assert_ne!(play(&harness.world, harness.player).start_secs, 0);
         assert!(!saved(&harness).picture.unwrap_or_default().is_finished);
         assert!(harness.record(GEAR).quest_contents.is_empty());
+    }
+
+    #[test]
+    fn the_level_finish_request_finishes_the_started_level() {
+        let mut harness = at_day(1);
+        open_levels(&mut harness, &[1]);
+        let player = harness.player;
+        start_play_gear(&mut harness.world, player, 1).unwrap();
+        wait(&mut harness, 30);
+        let column = |gear_id, has_gear| GearColumnInfo {
+            gear_id,
+            has_gear,
+            ..GearColumnInfo::default()
+        };
+        let req = GearActivityFinishPlayGearReq {
+            level_id: 1,
+            is_success: true,
+            gear_column_info_list: vec![column(1, true), column(9, false), column(2, true)],
+            ..GearActivityFinishPlayGearReq::default()
+        };
+
+        harness.deliver(req.into());
+
+        assert_eq!(levels(&harness)[0], (1, true, true, 30, 30));
+        assert_eq!(harness.watcher_cur(GEAR_LEVEL_WATCHER), 1);
     }
 }
