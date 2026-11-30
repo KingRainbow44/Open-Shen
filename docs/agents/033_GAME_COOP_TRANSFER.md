@@ -2488,3 +2488,8 @@ the feature each proves:
   Every other join is still the other-server transfer. Test
   `a_join_naming_the_player_itself_fails_and_leaves_it_in_place`, seen failing first. In-game:
   none; the 7.2 client sent it only on the card game agreed result 071 no longer sends.
+- [11-29-2026] (22:25:21) rv854 fix on `fix/multi-gcg-match-accept`: the self-target refusal now
+  runs after the current avatar checks, as official `onJoinPlayerSceneReq` checks the avatar
+  before `joinPlayerScene` refuses a self target, so a dead avatar naming itself answers
+  `AVATAR_NOT_ALIVE` (102), not `FAIL`. Test
+  `a_dead_avatar_joining_itself_is_refused_as_dead_first`, seen failing first. In-game: none.

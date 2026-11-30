@@ -589,8 +589,12 @@ agent). On 7.2 the brief carries its game id and business type, but not `game_ui
 removes `GcgActiveDuel` and `GcgDuelLink` at once (official resets its game info before any
 answer) and sends an empty reply. Multi's
 `GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt `Running` and
-`EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel dungeon, and
-any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
+`EnterDungeon` is pushed again (agent). Every forwarded back is answered, as official
+`onServerGCGBackToDuelRsp`: `GCGBackToDuelRsp` with multi's retcode (`FAIL` when multi never
+answered), after the `EnterDungeon` request on success; `BackToDuel` carries the request's
+context for it. A reply for a duel that has since ended or been replaced is still answered but
+rejoins nothing (agent). Not built: official's 12129 inside the duel dungeon, and its client data
+version check (12142).
 
 Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `config_id` is the
 quest. Without a `GCGQuestLevelExcelConfigData` row for it the start answers `GCG_QUEST_ID_ERROR`
@@ -832,12 +836,13 @@ message GcgSettle {
 
 Intents pushed here, executed by the game (`src/open-shen-game/src/multi/gcg.rs`, through 036's
 `ServerCalls`): `CreateDuel`, `ForwardDuelInit`, `AskDuel`, `ForwardDuelOperation`, `GiveUpDuel`,
-`BackToDuel`. Each carries `uid`; replies come back as plain calls on this crate:
+`BackToDuel`. Each carries `uid` (`BackToDuel` the request's whole context, so the game answers
+it); replies come back as plain calls on this crate:
 `duel::on_created`, `duel::on_ask_reply`, `duel::on_back_reply`, `duel::on_push`,
 `duel::apply_settle`, all `fn(&mut World, Uid, ...)` that drop at `debug!` when the uid is no
 longer in the world. An ask, back or give-up reply whose `duel_id` and verify code no longer
 match the player's `GcgActiveDuel` (settled meanwhile, or a newer duel) reaches only
-`on_ask_reply`, which still answers the queued ask.
+`on_ask_reply`, which still answers the queued ask, or the back's `GCGBackToDuelRsp`.
 
 Also pushed: 032's `EnterDungeon`, and this crate's own `LeaveDungeon` (a leaf-only intent lives
 in the leaf; 032 executes it).
@@ -3090,3 +3095,14 @@ proves:
   first, seen failing; the already-built rules' new tests (a free first card, the Talent order,
   the fast action defeat) were seen failing against a broken copy. In-game: GCG-108 gained a
   standby Talent check, not run.
+- [11-29-2026] (22:25:21) rv854 fix on `fix/multi-gcg-match-accept` (GCG-26): every forwarded
+  `GCGBackToDuelReq` is answered, as official `onServerGCGBackToDuelRsp`. `BackToDuel` carries
+  the request's context, and the game sends `GCGBackToDuelRsp` with multi's retcode: 0 after the
+  `EnterDungeon` request on success, `GCG_BACK_DUEL_NO_GAME` for a room multi no longer holds and
+  `FAIL` for a call never answered. A reply for a duel since ended or replaced is still answered
+  and rejoins nothing (agent). Not built: official's client data version check (12142). Tests
+  `going_back_forwards_to_the_duel` (now checks the forwarded context),
+  `a_back_answered_for_the_duel_played_rejoins_its_table`,
+  `a_back_answered_after_its_duel_ended_rejoins_nothing` and
+  `a_back_without_a_game_or_an_answer_from_multi_answers_its_retcode`, seen failing first.
+  GCG-26's go-back check is unticked and now names the 25883 retcode 0. In-game: not run.

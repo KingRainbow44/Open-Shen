@@ -1142,3 +1142,8 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   card game row of the table above now does the same; the general row is unchanged. Test
   `a_formed_card_game_team_stops_the_match_without_an_agreed_result`, seen failing first.
   In-game: GCG-45, not run.
+- [11-29-2026] (22:25:21) rv854 fixes on `fix/multi-gcg-match-accept`: the formed card game test
+  now also asserts the co-op setting reset ("enter after apply"), which a formed card game team
+  used to skip; seen failing against a stop without the reset. FEA-208 reworded to say a formed
+  card game team resets the setting too and only a card game start leaves it; its in-game check
+  is unchanged. `formed`'s doc comment names both branches.
