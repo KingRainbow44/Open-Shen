@@ -275,9 +275,22 @@ mod tests {
             (9, HideAndSeekCamp::Prey, HideAndSeekSlot::Skill1)
         );
         assert!(skill.is_default);
+        assert_eq!(skill.skill_id, 20500);
         assert_eq!(skill.gallery_ability_group_index, None);
         assert_eq!((basic.id, basic.activity_id), (2, 5111));
         assert_eq!(basic.skill_list, [2, 3, 4]);
+    }
+
+    #[test]
+    fn a_seeded_skill_row_reads_its_gallery_index() {
+        let skill = r#"{"id": 3, "isDefault": true, "skillID": 20411, "galleryAbilityGroupIndex": 0,
+            "skillCategory": "HIDE_AND_SEEK_SKILL_CATEGORY_HUNTER",
+            "skillSubCategory": "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL1"}"#;
+
+        let skill: HideAndSeekSkillRow = serde_json::from_str(skill).unwrap();
+
+        assert_eq!((skill.id, skill.skill_id), (3, 20411));
+        assert_eq!(skill.gallery_ability_group_index, Some(0));
     }
 
     #[test]
