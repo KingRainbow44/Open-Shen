@@ -71,7 +71,7 @@ pub enum PickCall {
     GiveUp,
 }
 
-/// Runtime only: the player's seat in multi's two-player draft of this id.
+/// The player's seat in multi's two-player draft of this id; saved, so a relog rejoins it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPickLink(pub u32);
 

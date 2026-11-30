@@ -166,3 +166,8 @@ message GcgPveRunBin {
   uint32 level_id = 2;
   repeated uint32 affixes = 3;
 }
+
+// The `feature-gcg/pick-link` part: the seat's two-player draft in multi.
+message GcgPickLinkCompBin {
+  uint32 draft_id = 1;
+}
