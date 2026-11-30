@@ -5,6 +5,7 @@ use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_feature_activity::lifecycle::on_general_reward_taken;
 use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
+use open_shen_feature_activity::summer_time::{self, SprintBoatMark, SprintBoatMarkKind};
 use open_shen_feature_activity::treasure_map::{self, TreasureReads};
 use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
@@ -16,6 +17,7 @@ use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
 use open_shen_types::{GadgetId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
+use open_shen_world_group::challenge::mark::{ChallengeMarked, EventMark};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::load::block_group_script;
 use tracing::debug;
@@ -28,6 +30,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_event(chest_opened);
     }
     r.on_event(challenge_finished);
+    r.on_event(challenge_marked);
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
@@ -64,6 +67,27 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
         };
         treasure_map::on_challenge_finished(world, player, event.group_id, event.index.0, success);
     }
+}
+
+/// Official's sprint boat races listen; the flight marks have no 7.2 listener built.
+fn challenge_marked(world: &mut World, event: &ChallengeMarked) {
+    let kind = match event.mark {
+        EventMark::SprintBoatTime => SprintBoatMarkKind::Time,
+        EventMark::SprintBoatGatherPoint => SprintBoatMarkKind::GatherPoint,
+        EventMark::FlightTime | EventMark::FlightGatherPoint => return,
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.owner) else {
+        return;
+    };
+
+    let mark = SprintBoatMark {
+        group_id: event.group_id,
+        kind,
+        value: event.value,
+        limit: event.limit,
+        success: event.success,
+    };
+    summer_time::sprint_boat_marked(world, player, &mark);
 }
 
 /// Official iterates the group's gadget configs and stops at the first of the gadget id.
