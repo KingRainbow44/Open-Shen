@@ -986,3 +986,5 @@ feature each proves:
   answer to open question 1: the 7.2 client sends no `GetFriendShowNameCardInfoReq` and reads a
   friend's shown name cards from `SocialDetail` (FEA-87), so the request stays unhandled and no
   code changed. The task below and the catalogue line say retired; the human confirms.
+- [11-30-2026] On `feat/features-misc-gaps`: FEA-92 marked retired in the catalogue on the assumed
+  answer to open question 1; nothing built, the human decision kept on its line until confirmed.
