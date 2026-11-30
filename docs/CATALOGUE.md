@@ -10792,14 +10792,15 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
     A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
     check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
     responses.
-- [ ] **FEA-223** The other UGC requests (music game brief, state and update; the custom dungeon `custom.rs`; read requests answered success with empty contents) and each 7.2-only request the in-game checks find.
+- [ ] **FEA-223** The other UGC requests (music game brief, state and update, read requests answered success with empty contents; the custom dungeon `custom.rs`, every request answered not open as official) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
-  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_lookup_by_guid_or_code_finds_nothing`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
+  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
   - partial: every request of 073's answer table but the UGC dungeon writes past the four FEA-222 answers (they have no base `command`) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
   - blocked: client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
   - blocked: server data (079 "Custom dungeon tables and stages")
   - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-    it; it opens empty, and creating or entering a stage shows a refusal message.
+    it; it shows its not-open refusal or opens empty, never a spinner, and creating or entering a
+    stage shows a refusal message.
 ### 10.19 The activity calendar and the events menu
 Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs`, `record.rs`, `kind.rs`, `stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 

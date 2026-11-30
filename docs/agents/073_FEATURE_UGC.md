@@ -52,7 +52,10 @@ fn get_recommend(_: &mut World, _: &HandlerCtx, req: GetRecommendCustomDungeonRe
 Two answer shapes (agent):
 
 - **Read requests** (lists, state checks, update checks) answer success with empty contents, so
-  the menu opens and shows nothing.
+  the menu opens and shows nothing. The custom dungeon reads are the exception: official
+  `PlayerCustomDungeonComp` answers `CUSTOM_DUNGEON_NOT_OPEN` to its own list, the stored and
+  recommended lists and the code search while the player has no UGC server group, which this
+  server never assigns, so they answer that with empty contents.
 - **Write and enter requests** answer the feature's "not open" retcode and echo the request's
   identifying fields (type, guid, room id), so the client shows its own refusal message instead
   of a spinner.
@@ -66,9 +69,7 @@ Two answer shapes (agent):
 | `GetUgcBriefInfoReq` | `UGC_BRIEF_NOT_FOUND`, echo type and guid |
 | `GetUgcReq` | `UGC_DATA_NOT_FOUND`, echo guid, type, usage |
 | `SaveUgcReq`, `PublishUgcReq`, `DelUgcReq` | `UGC_NOT_OPEN`, echo type and guid |
-| `GetCustomDungeonReq` | `SUCC`, empty `brief_list`, no ban |
-| `GetRecommendCustomDungeonReq`, `GetStoreCustomDungeonReq` | `SUCC`, empty list |
-| `SearchCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_FOUND` |
+| `GetCustomDungeonReq`, `GetRecommendCustomDungeonReq`, `GetStoreCustomDungeonReq`, `SearchCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_OPEN`, empty lists, no ban, no brief |
 | `EnterCustomDungeonReq`, `TryCustomDungeonReq`, `SaveCustomDungeonRoomReq`, `ChangeCustomDungeonRoomReq`, `PublishCustomDungeonReq`, `RemoveCustomDungeonReq`, `StoreCustomDungeonReq`, `LikeCustomDungeonReq`, `ReplayCustomDungeonReq`, `BackPlayCustomDungeonOfficialReq`, `ExitCustomDungeonTryReq`, `OutStuckCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_OPEN` |
 | `CheckUgcDungeonFeatureSwitchReq` | `SUCC` |
 | `GetUgcDungeonBriefListReq` | `SUCC`, empty lists, echo `get_brief_type` |
@@ -154,7 +155,8 @@ One unit test file, `tests/answers.rs`, building the plugin into a test world an
 handler:
 
 - `read_requests_answer_success_with_nothing_in_them`
-- `a_lookup_by_guid_or_code_finds_nothing`
+- `a_brief_lookup_by_guid_finds_nothing`
+- `custom_dungeon_reads_answer_not_open_with_nothing_in_them`
 - `beatmap_publish_and_delete_answer_ugc_not_open`
 - `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
 - `every_write_request_answers_its_features_not_open_retcode`
@@ -273,3 +275,8 @@ None.
   answering by the two rules, retcodes `CUSTOM_DUNGEON_NOT_FOUND` (11073),
   `CUSTOM_DUNGEON_NOT_OPEN` (11093) and `UGC_BRIEF_NOT_FOUND` (11153). The other UGC dungeon
   writes and every 7.2 request id stay open as two tasks.
+- [11-30-2026] (09:27:54) Review fix on `feat/activity-requests-rest` (FEA-223): the custom
+  dungeon reads (`GetCustomDungeonReq`, `GetRecommendCustomDungeonReq`,
+  `GetStoreCustomDungeonReq`, `SearchCustomDungeonReq`) answer `CUSTOM_DUNGEON_NOT_OPEN` (11093)
+  as official does without a UGC server group, no longer success or `CUSTOM_DUNGEON_NOT_FOUND`.
+  Test seen failing first. The 7.2 cmd ids of these requests are still client recovery.
