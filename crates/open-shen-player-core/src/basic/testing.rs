@@ -225,8 +225,10 @@ pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
 pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
 /// `OTHER_AVATAR` at 5 with the 3.4 server columns: its own weapon, artifact, talents and skills.
 pub(crate) const SEEDED_TRIAL: TrialId = TrialId(906);
-/// `SEEDED_TRIAL`'s columns, every list flagged to take the template instead.
+/// `SEEDED_TRIAL`'s columns at 20 without its artifact, every list flagged to take the template.
 pub(crate) const TEMPLATED_TRIAL: TrialId = TrialId(907);
+/// `SEEDED_TRIAL`'s columns on a dynamic level, its weapon at 10.
+pub(crate) const DYNAMIC_SEEDED_TRIAL: TrialId = TrialId(908);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -621,11 +623,18 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         ..trial(id, OTHER_AVATAR, 5, false)
     };
     let templated = TrialAvatarRow {
+        trial_avatar_param_list: vec![OTHER_AVATAR.0, 20],
+        trial_reliquary_list: Vec::new(),
         is_trial_reliquary_list_use_template: true,
         is_trial_talent_list_use_template: true,
         is_trial_inherent_proud_skill_list_use_template: true,
         is_trial_avatar_skill_level_use_template: true,
         ..seeded(TEMPLATED_TRIAL)
+    };
+    let dynamic = TrialAvatarRow {
+        is_dynamic_level: true,
+        trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
+        ..seeded(DYNAMIC_SEEDED_TRIAL)
     };
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
@@ -635,6 +644,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         traveler_depot,
         seeded(SEEDED_TRIAL),
         templated,
+        dynamic,
     ]
 }
 

@@ -674,9 +674,9 @@ mod tests {
     };
     use crate::basic::props::set_prop;
     use crate::basic::testing::{
-        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, FAVONIUS_SWORD, Harness, LUMINE,
-        LUMINE_TRIAL, NOW, OTHER_AVATAR, RELIC, ROWLESS_TRIAL, SEEDED_TRIAL, TALENTS,
-        TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, DYNAMIC_SEEDED_TRIAL, FAVONIUS_SWORD,
+        Harness, LUMINE, LUMINE_TRIAL, NOW, OTHER_AVATAR, RELIC, ROWLESS_TRIAL, SEEDED_TRIAL,
+        TALENTS, TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
@@ -771,16 +771,35 @@ mod tests {
         let equipment = world.get::<Equipment>(avatar).copied().unwrap();
         let weapon = world.get::<Weapon>(equipment.weapon.unwrap()).unwrap();
         assert_eq!((weapon.item_id, weapon.level), (FAVONIUS_SWORD, 5));
-        assert!(equipment.relics.iter().all(Option::is_none));
+        let relic = world.get::<Reliquary>(equipment.relics[0].unwrap());
+        assert_eq!(relic.map(|relic| relic.item_id), Some(RELIC));
         let state = world
             .get::<AvatarDepots>(avatar)
             .unwrap()
             .current_state()
             .unwrap();
-        assert!(state.skill_levels.values().all(|level| *level == 1));
-        assert!(state.talents.is_empty());
+        assert!(state.skill_levels.values().all(|level| *level == 2));
+        assert_eq!(state.talents, [TalentId(TALENTS[0])].into());
         let proud: Vec<u32> = state.inherent_proud.iter().map(|proud| proud.0).collect();
         assert_eq!(proud, [903_101]);
+    }
+
+    #[test]
+    fn a_dynamic_seeded_trial_raises_its_weapon_from_the_weapons_own_level() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 1);
+
+        let avatar = lent(&mut harness, DYNAMIC_SEEDED_TRIAL);
+
+        let world = &harness.world;
+        let core = world.get::<AvatarCore>(avatar).unwrap();
+        assert_eq!(core.level, adjusted_level(5, 26, [-15, 15, 60]));
+        let equipment = world.get::<Equipment>(avatar).copied().unwrap();
+        let weapon = world.get::<Weapon>(equipment.weapon.unwrap()).unwrap();
+        assert_eq!(weapon.level, adjusted_level(10, 26, [-15, 15, 60]));
+        assert_eq!((core.level, weapon.level), (14, 18));
     }
 
     #[test]
