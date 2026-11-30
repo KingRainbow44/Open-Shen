@@ -21,6 +21,8 @@ use crate::team;
 pub struct SnapshotKind(pub u32);
 
 impl SnapshotKind {
+    /// Official `AVATAR_SNAPSHOT_TYPE_NONE`, which only the crystal link's copies carry.
+    pub const CRYSTAL_LINK: Self = Self(0);
     pub const ROGUE_ACTIVITY: Self = Self(1);
     pub const MIST_TRIAL_ACTIVITY: Self = Self(2);
     pub const TEAM_CHAIN_ACTIVITY: Self = Self(3);

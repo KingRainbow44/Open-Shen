@@ -23,5 +23,8 @@ open-shen-world-play = { workspace = true }
 open-shen-world-scene = { workspace = true }
 tracing = { workspace = true }
 
+[dev-dependencies]
+open-shen-player-core = { workspace = true }
+
 [lints]
 workspace = true

@@ -169,7 +169,7 @@ pub fn plan(
 ) -> Result<BlossomChestPlan, Retcode> {
     check(world, player, gadget)?;
 
-    // Official `isReunionPrivilegeValid`; Stellar Reunion is not built, so none ever is.
+    // Official `isReunionPrivilegeValid`; no seam reads the reunion privilege yet.
     if cost_type == ResinCostType::REUNION_PRIVILEGE {
         return Err(Retcode::FAIL);
     }

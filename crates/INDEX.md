@@ -39,6 +39,8 @@ in `src/`.
   first-login and bag overflow mails.
 - `open-shen-feature-match/`: Matchmaking, player side: the match state and its packets, calls to
   multi, general match bans, drafts, the mp play and scene play records.
+- `open-shen-feature-reunion/`: Stellar Reunion, player side: eligibility and activation, the
+  daily sign-in, the mission watchers and breakpoints, and the resin privilege (plan 084).
 - `open-shen-feature-role-combat/`: The Imaginarium Theater, player side: the current season, the
   cast pick starting a run, the run's save part and `RoleCombatDataNotify`.
 - `open-shen-feature-shop/`: Shops and goods limits, the battle pass run by operator calendar

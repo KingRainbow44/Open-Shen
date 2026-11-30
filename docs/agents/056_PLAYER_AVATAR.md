@@ -2518,3 +2518,7 @@ feature each proves:
   `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all` (a guid listed twice),
   `a_trial_wears_its_rows_specified_costume_and_otherwise_the_default`; the templated, dynamic
   and off-field tests pin code already in and passed at once.
+- [11-30-2026] `feat/proto-v72-gaps` (ACC-129): `AddNoGachaAvatarCardNotify`'s `initial_level` and
+  `initial_promote_level` reach the 7.2 client at 12 and 2, an agent guess (009, same date); the
+  card handler is unchanged and ACC-129 stays open, since the 7.2 card popup reads neither.
+  In-game check under PRO-60, not run.

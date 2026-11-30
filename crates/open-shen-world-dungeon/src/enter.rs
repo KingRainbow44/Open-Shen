@@ -662,6 +662,10 @@ fn may_restart(
             }
         }
         RestartReason::DieRetry => may_replay(world, instance)?,
+        // Official restarts these through their activity, which a reset in place would skip.
+        RestartReason::Reenter if instance.def.kind.is_special_replay() => {
+            return Err(Retcode::FAIL);
+        }
         RestartReason::Reenter => {}
     }
 
@@ -715,6 +719,7 @@ mod tests {
     use super::*;
     use crate::candidate::CandidateChecks;
     use crate::config::DungeonConfig;
+    use crate::events::DungeonStarted;
     use crate::pass::PassInput;
     use crate::testing::*;
 
@@ -1224,6 +1229,21 @@ mod tests {
         let again = check_enter(&harness.world, &plan(&harness, DAILY));
 
         assert_eq!(code(again), Err(Retcode::DUNGEON_ENTER_FAIL));
+    }
+
+    #[test]
+    fn a_special_replay_dungeon_refuses_a_replay_and_a_reenter() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, TOWER);
+        harness.kill_team(OWNER);
+        let player = harness.player(OWNER);
+
+        let replay = restart(&mut harness.world, player, RestartReason::DieRetry);
+        let reenter = restart(&mut harness.world, player, RestartReason::Reenter);
+
+        assert_eq!(code_of(replay), Retcode::FAIL);
+        assert_eq!(code_of(reenter), Retcode::FAIL);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 1);
     }
 
     #[test]

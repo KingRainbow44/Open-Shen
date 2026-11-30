@@ -832,10 +832,13 @@ impl Run {
     /// Round 4 review: ends the fight on a win or a quit and returns the act won, once; a loss
     /// keeps the fight for a retry in the same instance.
     pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32>;
-    /// Round 4 review: the next act; past the last act with a row the run is `AllFinish`.
+    /// q362: the next act, so one more round won; `ReadySelectAvatar`, or `WaitAllFinish` past
+    /// the last act with a row.
     pub(crate) fn move_on(&mut self, acts: &MultiTable<RoleCombatActRow>);
-    /// Round 4 review: `Entering(dungeon)` becomes `UnderWay`; a die retry's rejoin keeps it.
-    pub(crate) fn arrive(&mut self, dungeon: DungeonId);
+    /// `Entering(dungeon)` becomes `UnderWay` and the run `ReadyEnterFight`; true when it did.
+    pub(crate) fn arrive(&mut self, dungeon: DungeonId) -> bool;
+    /// q362: `WaitAllFinish` becomes `AllFinish`; true when it did.
+    pub(crate) fn finish_waiting(&mut self) -> bool;
     /// Round 4 review: leaving the act's scene ends an `UnderWay` fight.
     pub(crate) fn leave(&mut self);
 }
@@ -902,7 +905,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   owned, trial id among the row's guests, no pick twice, no character twice across sources (an own
   avatar and a guest lending the same one, open question 14), at least one; a rented avatar is
   refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
-  starts in `ReadyEnterFight` (agent pick for open question 6, below) and 312 carries it. The
+  starts in `ReadySelectCard` and official's order goes out: 7853 `INIT` with the run's coin, 312
+  with the new run, then the season detail 163 (q362, see "q362: the run's state machine"). The
   client's sender waits on no reply, so round 1 answered 5537 with nothing. Follow-up (round 5):
   the team confirm page waits on 5533 (open question 2), so 5537 answers 5533 with `SUCC` after
   the 312 that carries the new run, or with the refusal's retcode and nothing else. The difficulty
@@ -928,8 +932,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   3556 `FAIL`. Round 3: the game's seam answers 29804 (feature-role-combat keeps a `FAIL`
   fallback for a build without world-dungeon). `act_dungeon` refuses while the open state is
   closed (`OPEN_STATE_NOT_OPEN`), without a run (`FAIL`), when the run's season is not the
-  current one (`ROLE_COMBAT_SCHEDULE_NOT_MEET`, as the cast pick) and when the run is not in
-  `ReadyEnterFight` (`FAIL`); it then takes the run's season, difficulty and current act (act 1
+  current one (`ROLE_COMBAT_SCHEDULE_NOT_MEET`, as the cast pick) and when the run is in none
+  of the ready states (`FAIL`; `ReadySelectAvatar`, `ReadySelectCard` and `ReadyEnterFight`, q362); it then takes the run's season, difficulty and current act (act 1
   until round 4 moved runs on), and the first act row of that key naming a `dungeonId`, in file
   order. The seam enters that dungeon alone at the scene's born point and
   answers `SUCC`. From inside the lounge (dungeon 156, `DUNGEON_ROLE_COMBAT_REST`, scene 48000,
@@ -956,8 +960,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   after the pay; a `Fail` or a `Cancel` ends the act and keeps the run on it, so the same act is
   entered again. A won act is paid once: a second settle, or a settle of a Theater dungeon not
   entered through 29804 (a console `dungeon 149`), has no act under way, pays nothing and
-  attaches nothing. The run state stays `ReadyEnterFight` and nothing ends the run after its
-  last act: a 29804 past the last act row answers `FAIL` (open question 9). The client learns
+  attaches nothing. The run's state follows "q362: the run's state machine"; a 29804 past the
+  last act row answers `FAIL` (open question 9). The client learns
   the act from the run's fields 10 and 14 (see "Follow-up: the act list and the current act").
 - **Round 4 review: the fight.** A 29804 that entered the act marks the run `Entering` that
   dungeon (`begin_act`); the fight is under way only once the player joins that dungeon's scene
@@ -969,8 +973,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   fight is still `Entering`).
 - **Round 4 review: the end of a run.** A won act's coin is checked first: a change the coin
   limit refuses (1602) is logged, pays nothing and keeps the act. Otherwise the run moves to
-  the next act, and past the last act with a row the run is `AllFinish` (saved, sent in 312);
-  29804 then answers `FAIL`, as for any run past `ReadyEnterFight` (official's answer for a
+  the next act, and past the last act with a row the run waits on all finish (saved, sent in
+  312; q362); 29804 then answers `FAIL`, as for any run past the ready states (official's answer for a
   finished run is not recovered), and a cast pick in the same season starts a fresh run on act 1
   (orchestrator decision, open question 9).
 - **Follow-up: the act list and the current act.** Every 312 (the login burst and every run
@@ -1159,12 +1163,44 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   Tests: a finished run cleared with one empty 312, a run still going kept with nothing sent;
   the seam, through a real lounge and act transfer, back to rest after the last act's win
   clears the run on arriving in the lounge.
+- **q362: the run's state machine** (banked answer: build official's flow). A cast pick starts
+  the run in `ReadySelectCard`. Arriving in the act's scene starts the fight and moves the run to
+  `ReadyEnterFight` (312, saved). A won act moves the run to its next act and to
+  `ReadySelectAvatar`, or to `WaitAllFinish` past the last act with a row; the win's 312 and then
+  163 follow the act's coin. The run's field 1 `won_round_count` is the rounds won, the run's
+  act less one (`won_rounds`), as each won act moves the act on once; nothing more is saved, so
+  a run saved mid-run before q362 reads its rounds won from its act. Leaving the act's scene in
+  `WaitAllFinish` moves the run to `AllFinish` (312, saved), which the lounge's clear then drops.
+  The season detail 163 (`RoleCombatScheduleDetailNotify`, the detail at 8) goes out at login
+  after the run's 312, after the cast pick, after each won act, after the lounge's clear and
+  after a surrender (8423 or 20463: its 20120 and the dropped run's 312, then 163), only while
+  4700 is open (the gate 28867 and every Theater button share, opened by parent quest 70676's
+  7067602) and a season is current; it carries the season at 1 and its end at 15, as 28867
+  does. A lost act changes no run field, as before.
+  Review pick: until the select-avatar and card requests are paired, 312 (and 28867's run) sends
+  `READY_SELECT_CARD` and `READY_SELECT_AVATAR` as `READY_ENTER_FIGHT`, the state the client
+  could already leave before q362, so its pages never wait on a request nobody answers; the run
+  itself keeps and saves the state it is in.
+  Agent picks: 29804 is taken from each ready state, as the select-avatar and card requests that
+  move `ReadySelectAvatar` and `ReadySelectCard` on are not paired (open question 6); every won
+  act counts a round, as no act is told apart as a tarot act; leaving the act ends the wait on
+  all finish, as the client sends nothing for it that is paired; the run still finishes on "no
+  next act row", not on the difficulty's round count (`MOOOLJHAFPJ`, unconfirmed, open question
+  8); a surrender's 163 goes out with its dropped run, before the lounge entry it starts, as
+  nothing else marks that entry as the end of a run. Not built: the select-avatar and card
+  requests, and the rewards claim (open question 6).
+  Tests: the cast pick's order and the run's state, login with and without a current season and
+  with 4700 closed, the state after arriving, after a win and after the last win, the wait ended
+  on leaving, the rounds won in 312 and from an older save's act, the pick states on the wire,
+  163 after a win, after the lounge's clear and after a surrender, and the seam's 312
+  `ALL_FINISH` on leaving the last act, then 312 `NONE` and 163 on the lounge entry. Whether the
+  client shows each state as official's does: in-game.
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
   delta past `i64`. The act's
   `LEVEL_REWARD` is server-only (079): round 4 pays the act row's `entries` coin, 0 on a row
-  without entries; `INIT` stays 0 as in round 1.
+  without entries; `INIT` carries 0 as in round 1, sent on the cast pick since q362.
 - **Settings.** 6462 stores the five personal settings and 7142 echoes them back.
 - Card events, chance effects, tarot exchange, friend rental and the record handbook follow once
   their pairs are recovered; until then their requests answer a plain refusal, as 062's
@@ -1186,7 +1222,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   in the act heads back into the lounge; a 23111 outside an act answers `SUCC` and moves nothing.
   050: a dungeon entered with `enter_from` comes back to the one it left on quit, a refused one
   keeps the player on the old instance, and it needs a dungeon to stand in. `act_dungeon` refuses
-  an ended season, a run past `ReadyEnterFight` and a closed open state; `dungeon_of_act` picks
+  an ended season, a run past the ready states and a closed open state; `dungeon_of_act` picks
   the first row naming a dungeon in file order (not the lowest `levelId`) and ignores other
   seasons and difficulties; the resources fixture (its first row the higher `levelId`, without
   waves or entries) and load tests pin the act table's columns, its file order, its absence and
@@ -1295,20 +1331,25 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatTrialAvatarPreviewReq`, `Rsp` (L30-1) | 29957 `NDALLKBJNAK`, 25789 `LGMCKNIPBMH` | `flag` 15, `retcode` 12, `avatar_info_list` 3 | cmd id getters 0x1495D3730 and 0x14B674E00, parser 0x14B674CB0 (tags 96, 26), a 7.2 client's `78 01` |
 | `RoleCombatGetRentCountReq`, `Rsp` (L30-1) | 21938 `FACJNDGEOLE`, 3785 `EBONLPEGDNB` | empty, `rent_count` 10, `retcode` 14 | cmd id getters 0x15377D7F0 and 0x152A69400, parser 0x152A69420 (tags 80, 112) |
 | `RoleCombatData` (L31-2) | `DEOJOFKEACJ` | `cur_round` 7 | parser 0x149825840 (tag 56), apply 0x149D7F5A0 |
+| `RoleCombatData` (q362) | `DEOJOFKEACJ` | `won_round_count` 1 | parser 0x149825840, apply 0x149D7F5A0 (open question 4) |
+| `RoleCombatScheduleDetailNotify` (q362) | 163 `GDCFHAKONGE` | `combat_detail` 8 (`JAPEBHGGEMD`) | the maintainer-supplied 7.2 version dump |
 | `RoleCombatData`, `RoleCombatTeamAvatar` (L34-3) | `DEOJOFKEACJ` at 12, `FOLABPBHIHN` | `team_avatar_list` 12; `avatar_guid` 1, `avatar_type` 4, `use_time` 11 | apply 0x149D7F5A0 (instance 0x38), filter 0x14EF20D20 |
 
 Left unmapped, since nothing built sends them: the run's fields 1, 6, 8, 9, 11, 13, 15, 446 and
 555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
 `RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
 at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
-4, 9, 11, 13, 14 and 15, the rest of the act result, the season detail's other fields and the
-season detail notify 163 (open question 30). The parser of `DEOJOFKEACJ` confirms
+4, 9, 11, 13, 14 and 15, the rest of the act result, and the season detail's other fields (open
+question 30). The parser of `DEOJOFKEACJ` confirms
 every field number of the layout table
 above.
 
 The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
-that asks whether it is one of the current schedule's difficulty ids, so field 1 is a difficulty
-(the highest reached is the likely reading; open question 4).
+that asks whether it is one of the current schedule's difficulty ids, which reads as field 1
+being bounded by the difficulty ids. Official's 312 after a won act carries it one higher
+(open question 9), and the End Challenge dialog reads it as the performances completed, which
+reads as the rounds won. Mapped as `won_round_count` and sent as the rounds won (q362); the two
+readings stay open (open question 4).
 
 ## Server-only data
 
@@ -1360,6 +1401,13 @@ From L31-2: after the cast pick the event page reads "Currently battling in Act 
 opponents on a pack whose `Server/RoleCombatAct.json` has the run's act 1, and after a won act
 reads act 2.
 
+From q362 (blocked: client recovery, the select-avatar and card requests): the cast pick sends 7853
+`INIT`, 312 in `READY_ENTER_FIGHT` (the run's `READY_SELECT_CARD`, sent so until its request is
+paired) and 163; arriving in an act sends 312 in `READY_ENTER_FIGHT`; a won act sends 312 in
+`READY_ENTER_FIGHT` (the run's `READY_SELECT_AVATAR`) with field 1 one higher, then 163; the last
+act's win sends `WAIT_ALL_FINISH` and leaving the act `ALL_FINISH`; 163 at login lists the
+Events entry, and none goes out while 4700 is closed.
+
 ## Open questions
 
 1. Answered (orchestrator assumption, q263): Open Shen names chosen from the client module's
@@ -1375,9 +1423,11 @@ reads act 2.
    which makes it the likely answer to 27539, and 20120 the likely answer to 20463 (question 10).
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
-4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
-   the current schedule (see "Protocol mapping"); whether it is the run's or the highest reached
-   is open. Round 5: the apply stores 1 at 0x210, 8 at 0x1F0, 446 at 0x1E8 and 2 at 0x1F4.
+4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 has two readings:
+   the apply's lookup reads as a difficulty id of the current schedule (see "Protocol mapping"),
+   while official's 312 raises it by one per won act and the End Challenge dialog reads it as
+   the performances completed, both the rounds won. The build follows the rounds won (q362, the
+   run's act less one); which reading holds, and what the lookup tests, is open. Round 5: the apply stores 1 at 0x210, 8 at 0x1F0, 446 at 0x1E8 and 2 at 0x1F4.
    Their getters (0x149D838C0, 0x149D82450, 0x149D7D760, 0x149D838F0) have no native caller,
    but IL2CPP inlines getters, so the module's methods and the Theater pages' code were searched
    for direct reads of the offsets (the whole binary was not). 1 is read only by the apply's own
@@ -1399,7 +1449,8 @@ reads act 2.
    dialog reads 1 (its text while 1 is 0: "You have not completed any performances", another
    text formatting 1 otherwise), which fits 1 being the highest difficulty performed; 1, 8 and
    446 stay unset. 1 counts the rounds won in the run (one per won act, a tarot act not
-   counted, 0 before the first win); unmapped, so still unsent.
+   counted, 0 before the first win); unmapped, so still unsent. Built on the assumed answer (q362): mapped as
+   `won_round_count` and sent; every won act counts, as no act is told apart as a tarot act.
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
@@ -1421,7 +1472,17 @@ reads act 2.
    one difficulty; the rule is server data), then 312 in `READY_SELECT_CARD` with the cast. Not
    built: from that
    state the client's card and cast requests (unmapped) move the run on, and the L31-2 flow
-   works on `READY_ENTER_FIGHT`, so the agent pick stays until those requests are paired.
+   works on `READY_ENTER_FIGHT`. Built on the assumed answer (q362): a cast pick starts the run
+   in `READY_SELECT_CARD` after 7853 `INIT`, and arriving in an act moves it to
+   `READY_ENTER_FIGHT`. Agent pick: 29804 is taken from every ready state until the requests are
+   paired. Review pick: until then 312 sends `READY_SELECT_CARD` and `READY_SELECT_AVATAR` as
+   `READY_ENTER_FIGHT`, the state the L31-2 flow could leave, so no Theater page waits on an
+   unpaired request while the run keeps the state it is in (see "q362: the run's state
+   machine"). Static pairing, unproven: the
+   card reply is 1524 with its notify 29415; 1421's list at 3 carries the same field token as
+   the season detail's 14 and 8467's 14, so 1421 and 8467 are the likely rewards claim pair;
+   3438's field shares its token with the detail's 1483. The select-avatar and card requests
+   stay unpaired, so neither is built, nor the claim (its reward rows are not read).
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -1447,8 +1508,12 @@ reads act 2.
    difficulty's round count, `RoleCombatDifficulty`'s `MOOOLJHAFPJ`: 10 at 129) the win's 312
    is `WAIT_ALL_FINISH`, then `ALL_FINISH`; on the next lounge entry the run is
    cleared (312 `NONE`). Leaving the lounge settles it failed with 677 and its bool at 14 set.
-   Built: the lost act (already so). Not built: the rest needs the cast and card requests and
-   the unmapped field 1.
+   Built: the lost act (already so). Built on the assumed answer (q362): a won act's 312 in
+   `READY_SELECT_AVATAR` with field 1 one higher, then 163; past the last act with a row the
+   win's 312 is `WAIT_ALL_FINISH`, and leaving the act's scene moves it to `ALL_FINISH` (agent
+   pick: what official ends the wait on is not on the client), which the lounge entry clears.
+   Agent pick: the run still ends on "no next act row" rather than the difficulty's round count,
+   which stays unconfirmed (open question 8). Not built: the cast and card requests.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
     round 3 the server takes the player out on it. Round 5: matched by the pool handle each
@@ -1590,11 +1655,13 @@ reads act 2.
     963 (a time the Events entry is listed for 7 days after; the season's opening is the likely
     reading), and when official sends 163. Answered for 15 (L29-3, static): the season's end in
     unix seconds, which the enter page counts down to ("The enter page's time remaining"); 28867
-    now carries 1 and 15. Neither 163 nor any detail field is built until a
-    recording of an official 163 settles them. Without 163 no player sees the entry, and with an
+    now carries 1 and 15. Without 163 no player sees the entry, and with an
     empty detail a player past parent quest 70676 would not either. Official sends 163 at
     login, after the cast pick, after each won act and the last one, and on the
-    lounge entry after a run; unmapped, so not built.
+    lounge entry after a run. Built on the assumed answer (q362): 163
+    (`RoleCombatScheduleDetailNotify`, the detail at 8) at each of those moments and after a
+    surrender, while 4700 is open and a season is current, carrying 1 and 15 as 28867 does; its
+    other fields stay unset until a recording of an official 163 settles them.
 31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
     delegates whose targets are filled at run time. Live trace wanted: hook `OCNPGOPEEKC`'s
     `HFFPFDFELOJ`, `DPOMGAONAPG`, `PEHIGEANNNJ`, `NMGFAGGJGAE`, `GKAFGGMLNJB` and `IEEBOHKKCDJ`
@@ -1925,3 +1992,17 @@ reads act 2.
   answered (entries there); the state machine,
   field 1, 163 and the rewards they show stay unbuilt, as each needs an unmapped field or
   request. In-game: FUT-11's waves check, not run.
+- [11-30-2026] (10:30:00) q362 on `feat/endgame-runs-and-picks`, built on the assumed answer:
+  protocol 2510ba5 and 5ad9f77 map the run's field 1 (`won_round_count`) and 163 with the season
+  detail at 8 (goldens). The run's state machine follows official (see "q362: the run's state
+  machine"): `READY_SELECT_CARD` after the cast pick with 7853 `INIT` and 163, `READY_ENTER_FIGHT`
+  on arriving in an act, `READY_SELECT_AVATAR` and one more round won after a win,
+  `WAIT_ALL_FINISH` after the last and `ALL_FINISH` on leaving it; 163 also at login and on the
+  lounge's clear. Open questions 4, 6, 9 and 30 updated with the agent picks and the static
+  pairing. Not built: the select-avatar and card requests and the rewards claim, as their pairs
+  are not recovered. Tests first, seen failing on `todo!()`. In-game: FUT-11, not run.
+- [11-30-2026] Review fixes on `feat/endgame-runs-and-picks`: 312 sends `READY_SELECT_CARD` and
+  `READY_SELECT_AVATAR` as `READY_ENTER_FIGHT` until their requests are paired (the run keeps its
+  state); the run's field 1 is its act less one, with no save field of its own; 163 waits on
+  4700 like 28867 and also follows a surrender; open questions 4, 6 and 30 reworded. Tests seen
+  failing first. In-game: FUT-11's login burst check unticked (it now carries 163); not run.

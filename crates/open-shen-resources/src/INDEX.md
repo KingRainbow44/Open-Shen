@@ -185,7 +185,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
@@ -224,6 +224,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
   `CombineUnlockMethod` (`None` on a pack without the column); `ReliquaryDecomposeRow`, the
   strongbox recipe with the pack's 3.4-seeded `dropId` (0 on newer recipes).
+- `excel/crystal_link.rs`: 062's `CrystalLinkTables` (level, difficulty by schedule and id, cond
+  and effect buff rows with their group and ability names), `schedule_levels` and `difficulty`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
@@ -249,7 +251,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  chapter, preview (reward gadget, stay time), loop dungeon preview, buff (quality, ability
+  group name), buff energy band, buff cost and loop dungeon score reward rows; `buff_energy` and
+  `buff_cost`),
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
@@ -448,6 +452,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/reunion.rs`: 084's `ReunionTables`: the official 3.4 Stellar Reunion tables the 7.2
+  client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
+  `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
+  count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
@@ -531,8 +539,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
   Heated Battle Mode draft, a journey its stage's list, only the playable groups),
   `draw_candidates` (one group per character, by weight), `picked_deck`, `add_random_cards`
-  (the wiki's six per character from the seat's own groups, a talent only for a character in
-  the deck), and `PickDraft` (two
+  (the wiki's six per character from every shown group's cards, a talent only for a character
+  in the deck), and `PickDraft` (two
   seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
   round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and

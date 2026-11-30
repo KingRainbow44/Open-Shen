@@ -149,6 +149,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenGravenInnocenceCarveStage => {
             CondAction::Graven(GravenExec::CarveStage(nth(params, 0)?))
         }
+        Action::OpenCrystalLinkLevel => {
+            return Err(ExecError::Unsupported);
+        }
         Action::OpenWinterCampExplore
         | Action::OpenWinterCampBattle
         | Action::OpenWinterCampRace

@@ -25,6 +25,7 @@ fn dungeon_section_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_feature_activity::cond::update_conds;
     use open_shen_types::UnixMillis;
 
     use crate::testing::{BEGIN, FLEUR_FAIR, HOUR_MS, Harness, OTHER_DUNGEON};
@@ -40,6 +41,8 @@ mod tests {
         let first_day = harness.call();
 
         harness.set_now(UnixMillis(BEGIN.0 + 5 * 24 * HOUR_MS));
+        let owner = harness.owner();
+        update_conds(&mut harness.world, owner);
 
         assert_eq!(first_day, ["1"]);
         assert_eq!(harness.call(), ["2"]);
