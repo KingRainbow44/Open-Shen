@@ -347,8 +347,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
   (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount` from the optional
-  `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint` piece's `TransferOffset` (offset
-  and yaw) from `HomeWorldExtraFurnitureExcelConfigData` (official `rewriteExtraExcelConfig`);
+  `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
+  piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
+  (official `rewriteExtraExcelConfig`);
   `HomeBgmRow`, the realm music ids, their default unlock and their room and exterior flags.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
