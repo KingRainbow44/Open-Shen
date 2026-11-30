@@ -20,7 +20,8 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a fallen avatar refused through the view's
-  life state, `ExpeditionStarted` per avatar sent out, a wall timer to `FINISH_WAIT_REWARD` with a
+  life state, one on an activity expedition path through feature-activity's
+  `ExpeditionPathAvatars`, `ExpeditionStarted` per avatar sent out, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify` and `ExpeditionFinished`, caught up silently on
   `Spawned`; a start later than
   now, left by a clock since set back, starts again now, and a timer a live clock rewind fires

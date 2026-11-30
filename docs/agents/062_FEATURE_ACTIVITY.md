@@ -1275,8 +1275,8 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   the info goes out, as official. A slab not opening keeps nothing.
 - Condition pick, official order: no opening `CHANNELER_SLAB` answers `ACTIVITY_CLOSE` (the
   handler's wrapper); out of the player's own world `FAIL`; `start_slab_loop`'s condition checks
-  (the loop dungeon row, every pick offered once, no shared `exclusiveId`, the difficulty row)
-  `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
+  (the loop dungeon row, every pick offered once, no shared `exclusiveId`, a `loop_score` above
+  0 as official `checkLoopDungeonCondition`, the difficulty row) `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
   the index, difficulty, picks, `loop_score` of them and the co-op scheme's buff ids (always
   empty here: no wear request, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
 - First pass reward, official order: `ACTIVITY_CLOSE` without an opening slab; `FAIL` without a
@@ -1286,12 +1286,18 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   under limit `ACTIVITY_CHANNELLER_SLAB`, the index joins `first_pass_taken` and the info goes
   out. `open-shen-types` gains retcodes 9132 and 9137.
 - Buffs: a gained material whose use op is `ITEM_USE_ADD_CHANNELLER_SLAB_BUFF` (59 7.2 rows,
-  all `useOnGain`; 017's `ItemUseOp` gains it and player-core's on-gain ops list it, so the bag
-  never keeps them) adds param 0 to `buff_ids` while a slab is open; a buff already held only
-  logs, as official; no open slab drops it with a log. The info goes out on a new buff.
+  all `useOnGain`; 017's `ItemUseOp` gains it and player-core's on-gain ops list it) adds param
+  0 to `buff_ids` while a slab is open; a buff already held only logs, as official; no open slab
+  uses the material up for nothing, as official `internalUseItem`. As official
+  `checkItemUseConfig`, a material whose buff has no `ChannellerSlabBuffExcelConfigData` row
+  (017's `SlabTables::buffs`, 22 7.2 rows, ids 38 to 59) is not used: player-core classifies it
+  a plain material and the bag keeps it. The info goes out on a new buff.
 - Tokens: virtual item 122 (player-core's `AppliedVirtual::SlabToken`, never stored) adds to
-  `tokens` while a slab is open, refused past `u32::MAX` (official 9137); the kind's `coins`
-  hook shows them at 122, and the info goes out. Official's `onClear` takes them back; the
+  `tokens` while a slab is open; the kind's `coins` hook shows them at 122, and the info goes
+  out. As official `checkAddVirtualItem`, player-core's `check_grant` refuses the whole grant up
+  front through `SlabTokenCheck`, which `check_tokens` fills: `ACTIVITY_CLOSE` with no opening
+  slab, 9137 (`CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT`) past `u32::MAX`. A grant nobody checked
+  (`give`) still drops what the check would refuse, with a log. Official's `onClear` takes them back; the
   record's detail goes with the record here.
 - The detail: `buff_info.buff_id_list` the held buffs; each loop dungeon's
   `last_condition_id_list` and `is_first_pass_reward_taken`; the loop stage's
@@ -1309,8 +1315,16 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   `the_first_pass_reward_pays_once_after_a_scored_run`,
   `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`,
   `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`,
-  `the_detail_shows_the_buffs_picks_and_first_pass`; 017's loop dungeon row reads
-  `firstPassRewardId` and the use op. In-game checks under FEA-248.
+  `a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit`,
+  `a_buff_material_without_a_slab_is_used_up_for_nothing`,
+  `a_buff_material_without_its_buff_row_stays_in_the_bag`,
+  `a_condition_pick_out_of_the_own_big_world_is_refused`,
+  `a_condition_pick_scoring_nothing_is_refused`,
+  `the_detail_shows_the_buffs_picks_and_first_pass`; player-core
+  `a_slab_buff_material_without_its_buff_row_goes_to_the_bag`,
+  `check_grant_refuses_the_whole_batch_on_the_slab_token_check`; 017's loop dungeon row reads
+  `firstPassRewardId` and the use op, and the real pack test counts the buff rows. In-game checks
+  under FEA-248.
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -1935,6 +1949,7 @@ count: 7.2 scrambles both refresh counts and every 3.4 and 7.2 row holds them eq
   repeated ExpeditionPathBin paths = 7;  // ascending path id
   uint32 expedition_count = 8;
   repeated uint32 history = 9;         // ascending; official history_path_id_list
+  uint32 finish_count = 10;            // official expedition_finish_count
 message ExpeditionPathBin {
   uint32 path_id = 1; uint32 mark_id = 2; uint64 refresh_ms = 3;
   int32 state = 4;  // the client's ExpeditionState
@@ -1975,9 +1990,13 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   unless the current challenge is finished, and carries the current challenge id. It stops when
   the candidates or the marks run out.
 - Timer and finish: login (and the kind's start) starts one 3 second wall timer per player, a
-  runtime marker keeping it single; each tick, and the login, finish every `STARTED` path whose
-  start plus its difficulty's `needHours` has passed (no row or 0 hours: never), then the info
-  goes out once if any finished.
+  runtime marker holding its id keeping it single; the kind's settle cancels it, as official
+  `onSettle`. Each tick, and the login, finish every `STARTED` path whose start plus its
+  difficulty's `needHours` has passed (no row or 0 hours: never); each finished path adds one to
+  `finish_count`, as official `checkAndDealWithFinishedPath`. If any finished,
+  `ACTIVITY_EXPEDITION_FINISH` watchers (061's leaf, no params) are set to the count, then the
+  info goes out once. The leaf's refresh reads the opening expedition's count, as official
+  `refreshProgressImpl`.
 - Start, official order, every refusal `FAIL` (the handler's `ACTIVITY_CLOSE` without an opening
   expedition first): the content closed; the assist uid the player's own; no such path or not
   `NONE`; `expedition_count` at the daily limit; an avatar listed twice; no path or difficulty
@@ -2000,6 +2019,10 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   level past the list (official pays nothing then), the candidates fetch again and the info goes
   out. No content close check, as official.
 - An in-time challenge finish turns every `LOCKED` path `NONE` before its reward.
+- Avatar expeditions: as official `onAvatarExpeditionStartReq`, player-core's `check_start`
+  refuses (`FAIL`) an avatar any path of the opening expedition lists, right after the main
+  avatar check. player-core cannot name this crate, so the kind installs
+  `ExpeditionPathAvatars(holds_avatar)`, a world resource holding a plain function.
 - The detail's `path_info_list` (path, mark, state, start in seconds, avatars, bonus probability,
   challenge) and `expedition_count`.
 - Not built: assists (the friend brief check, the assist's offline record and
@@ -2014,8 +2037,12 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `the_reward_pays_the_level_and_fetches_a_new_path`,
   `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`,
   `the_reward_level_follows_the_thresholds`,
-  `the_detail_lists_the_paths_and_the_count`; 017 reads the four rows. In-game checks under
-  FEA-259.
+  `the_detail_lists_the_paths_and_the_count`,
+  `each_finished_path_counts_and_moves_the_finish_watcher`,
+  `a_settled_expedition_stops_its_timer_and_finishes_no_path`,
+  `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`; player-core
+  `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; 017 reads the four rows. In-game
+  checks under FEA-259.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
@@ -6121,3 +6148,10 @@ most need an operator calendar entry, set through admin:
   count, and 034's `expedition start|recall|reward`. Tests seen failing on `todo!()` stubs, then
   passing; the fetch's held candidate fix seen failing first too. Not built: assists and their
   list. In-game checks under FEA-259, not run.
+- [11-30-2026] (08:02:06) Review fixes for the activity kinds C batch on `feat/activity-kinds-c`
+  (FEA-248, FEA-259): the expedition counts its finished paths into `finish_count` (save field
+  10) and sets `ACTIVITY_EXPEDITION_FINISH` (061's leaf) to it, its settle cancels the path
+  timer, and player-core refuses an avatar expedition for an avatar on a path. The slab loop pick
+  refuses a score of 0, a token grant is refused up front (860, 9137), and a buff material whose
+  buff has no row stays in the bag (017 reads the buff rows). Tests seen failing on `todo!()`
+  stubs, then passing. In-game checks under FEA-248 and FEA-259, not run.

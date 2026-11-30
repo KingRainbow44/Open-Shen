@@ -15,7 +15,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
-  passes, last picks in `SlabLoopPicksBin`, last difficulty), the expedition's `ExpeditionDetailBin` (challenges and paths), `ExpeditionChallengeBin` and
+  passes, last picks in `SlabLoopPicksBin`, last difficulty), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
   `ExpeditionPathBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
@@ -138,9 +138,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `expedition_path.rs` from its start, login and daily refresh.
 - `src/expedition_path.rs`: The expedition's paths (official `ExpeditionActivity`'s path half):
   the daily draw onto free map marks (difficulty 1 never twice, locked until the day's challenge
-  is finished), a 3 second timer finishing started paths, `start` (`ExpeditionStartReq` on the
-  base schema), `recall` and `take_reward` (the bonus probability's reward level) for 034's
-  `expedition` command, and the detail's path list. Assists are not built.
+  is finished), a 3 second timer finishing started paths (stopped at the settle), counting them
+  for `ACTIVITY_EXPEDITION_FINISH`, `start` (`ExpeditionStartReq` on the base schema), `recall`
+  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command,
+  `holds_avatar` for player-core's avatar expedition check, and the detail's path list. Assists
+  are not built.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
   `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
@@ -321,7 +323,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result; an
   entry's last difficulty and picks, the base schema's `ChannellerSlabLoopDungeonSelectConditionReq`
   (the world's challenge info notify) and `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`, buffs
-  from their `useOnGain` materials and tokens from item 122.
+  from their `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up
+  front for player-core's `check_grant`.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,

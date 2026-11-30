@@ -49,7 +49,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
-  the output caps' check and `grant` their filter (`output_limit.rs`). `grant` loses Genesis;
+  the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
+  `SlabTokenCheck` about item 122. `grant` loses Genesis;
   recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
   the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
   added records its expiry batch, and `grant` checks the added ids for expiry.
@@ -82,7 +83,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex, slab buff
-  and card game card,
+  (a `Material` when its buff has no row) and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
   treasure map token, the slab token and the chess exp, obtained for their feature to apply),

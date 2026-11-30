@@ -1187,3 +1187,7 @@ each proves:
   control group, else the selector gadget's own group (`ArenaGadget` keeps it), and the check no
   longer refuses such a level. The test was seen failing on a `todo!()` stub, then passing.
   DUN-8's in-game check now starts arena 1 level 2 from the 7.2 arena page, unticked, not run.
+- [11-30-2026] (08:02:06) Review fix (DUN-8): a level whose gallery has no row answers `FAIL` at
+  the readiness check again, as before DUN-8; `difficulty_listener` refuses it and the check
+  carries the listener to the entry. Test `a_gallery_without_a_row_refuses_the_level`, seen
+  failing on the old body first.
