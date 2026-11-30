@@ -596,7 +596,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 
-- [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
+- [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
@@ -704,6 +704,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)
 - [ ] prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs): QST-271 (test)
+- [ ] prerequisite (schedule 1005 with official 3.4's sign-in 3 and mission 5 in the pack, 084's pack row fix): FUT-13 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248, PRO-161
 - [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): PRO-180

@@ -27,6 +27,7 @@ use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::reunion::ReunionTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
@@ -1224,6 +1225,7 @@ pub struct ActivityTables {
     /// Official 3.4's exhibition rows; empty when the pack has none.
     pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
+    pub reunion: ReunionTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub trial_avatar: TrialAvatarActivityTables,
@@ -1325,6 +1327,7 @@ impl ActivityTables {
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
             exhibition: ExhibitionTables::load(pack, &mut errors),
             ley_line: LeyLineTables::load(pack, &mut errors),
+            reunion: ReunionTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
@@ -1404,6 +1407,7 @@ impl ActivityTables {
         counts.extend(self.hide_and_seek.row_counts());
         counts.extend(self.exhibition.row_counts());
         counts.extend(self.ley_line.row_counts());
+        counts.extend(self.reunion.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.trial_avatar.row_counts());

@@ -538,6 +538,8 @@ and info hooks, and the moderation callout.
   `AvatarRenameAuditData` as JSON, `submit`) and the `AvatarRenameAuditResult` and
   `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`; an op
   that changed nothing is rejected with why (`verdict_applied`, `reset_applied`).
+- `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
+  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

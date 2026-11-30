@@ -300,6 +300,10 @@ pub use excel::region_search::{
     RegionSearchRegionRow, RegionSearchRow,
 };
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
+pub use excel::reunion::{
+    ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
+    ReunionSignInRow, ReunionTables, ReunionWatcherRow,
+};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

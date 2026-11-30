@@ -2753,6 +2753,7 @@ dependencies = [
  "open-shen-feature-gacha",
  "open-shen-feature-gcg",
  "open-shen-feature-mail",
+ "open-shen-feature-reunion",
  "open-shen-feature-role-combat",
  "open-shen-feature-shop",
  "open-shen-feature-social",
@@ -3123,6 +3124,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-reunion"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-player-watcher",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-feature-role-combat"
 version = "0.1.0"
 dependencies = [
@@ -3235,6 +3252,7 @@ dependencies = [
  "open-shen-feature-home",
  "open-shen-feature-mail",
  "open-shen-feature-match",
+ "open-shen-feature-reunion",
  "open-shen-feature-role-combat",
  "open-shen-feature-shop",
  "open-shen-feature-social",
