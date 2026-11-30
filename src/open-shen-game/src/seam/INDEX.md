@@ -536,12 +536,21 @@ and info hooks, and the moderation callout.
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
-  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `PlayerPhase::Leaving` hook before a logout's save), on joining a `DUNGEON_ROLE_COMBAT_REST`
+  scene feature-role-combat's `clear_finished_run`, `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
+- `role_combat_stage.rs`: With feature-role-combat, a Theater act scene fought from its row's
+  `act_waves`: on arrival (from `role_combat.rs`'s joining hook, a rejoin of the same fight
+  keeping it) the first wave spawned from its group's config entry with the row's monster, level
+  and affixes and, once anything spawned, the scene's group monsters removed (a
+  `GroupLoadHooks::created` hook for groups loading later, a reload respawning the wave's
+  monsters it held, a reset's reload left to the arrival that restages); the next wave once the last one's monsters
+  died or left (an `InfoHooks::leaving` hook), world-dungeon's `settle` as won only after a death
+  ends the last wave, and any `DungeonSettled` dropping the stage.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its

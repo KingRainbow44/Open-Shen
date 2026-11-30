@@ -4516,6 +4516,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   fortune teller 70350505 and the phonograph 70350504, nor their positions, states and the
   group's triggers. Without it nothing in the lounge opens the Theater's enter page (082
   "Reaching the enter page").
+- `[11-30-2026]` 082 round 8 (`feat/role-combat-theater`): the live pack holds the groups of scenes
+  48000 to 48003 (248000001 with the book, 248001001 to 248003001), but each act group holds all
+  its acts' monsters in its one suite, so the server spawns an act's monsters from its row's
+  `waves` and removes the suite's. Still missing: each act's place in the run (`actIndex`) and
+  its level (`levelId`). A wave's entry with group 0 is a summon and is not spawned.
 
 ### Stygian Onslaught bosses and rewards
 
