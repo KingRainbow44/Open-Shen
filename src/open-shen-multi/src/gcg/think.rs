@@ -17,6 +17,7 @@ impl ThinkTimes {
     /// A fresh draw for the wait; `first_action` marks the round's first Action wait.
     pub(crate) fn draw(&self, phase: Option<PhaseKind>, first_action: bool) -> Duration {
         let row = match self {
+            Self::Fixed(_) if phase.is_none() => return Duration::ZERO,
             Self::Fixed(think) => return *think,
             Self::Rule(row) => row,
         };
@@ -53,6 +54,7 @@ mod tests {
         swap_think_secs: [5, 7],
         first_action_think_secs: [3, 5],
         later_action_think_secs: [2, 4],
+        monster_think_ms: 0,
     };
 
     #[test]
@@ -76,7 +78,10 @@ mod tests {
 
     #[test]
     fn a_wait_no_tree_phase_covers_is_answered_at_once() {
+        let fixed = ThinkTimes::Fixed(Duration::from_millis(1500));
+
         assert_eq!(ThinkTimes::Rule(RULE_2).draw(None, false), Duration::ZERO);
+        assert_eq!(fixed.draw(None, false), Duration::ZERO);
     }
 
     #[test]
@@ -92,13 +97,11 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_without_a_row_waits_the_configured_time() {
+    fn a_rule_without_a_row_waits_the_configured_time_in_every_tree_phase() {
         let fixed = ThinkTimes::Fixed(Duration::from_millis(1500));
 
-        assert_eq!(
-            fixed.draw(Some(PhaseKind::Action), true),
-            Duration::from_millis(1500)
-        );
-        assert_eq!(fixed.draw(None, false), Duration::from_millis(1500));
+        for phase in [PhaseKind::Draw, PhaseKind::Action] {
+            assert_eq!(fixed.draw(Some(phase), true), Duration::from_millis(1500));
+        }
     }
 }
