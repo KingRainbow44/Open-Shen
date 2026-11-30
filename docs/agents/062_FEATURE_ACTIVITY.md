@@ -4083,6 +4083,15 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   and its normal or hard map row (else `RET_FAIL`), then `ActivityDungeon::IrodoriChess` with the
   given cards in place of the equipped set. The level open check and card points cap are not
   made. Test `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`.
+- Chess settle record (official `onChessDungeonSettle`, for 051's Irodori chess settle through
+  the game seam): `chess_dungeon_settled(world, player, level_id, is_hard_map, settle_score) ->
+  Option<bool>`, `None` without an opening Irodori (the settle's `is_activity_end`); else the
+  level's normal or hard best score (`IrodoriDetailBin.chess_levels`, an
+  `IrodoriChessLevelBin` per level) takes a higher score, resends the info and answers
+  `Some(true)`; an equal or lower one `Some(false)`. Not built: official's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report and the detail's chess level data. Tests
+  `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
+  `a_chess_settle_with_the_irodori_closed_records_nothing`.
 
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 
@@ -6912,3 +6921,6 @@ most need an operator calendar entry, set through admin:
   dungeon finish and success reward as "Fleur fair kind" above, 061's four
   `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` leaves and the game seam from 051's two events. Tests
   seen failing on `todo!()` first. In-game checks under FEA-279 and WLD-349, not run.
+- [11-30-2026] WLD-389's settle record on `feat/world-play-fleur-fair-finish-irodori-settle`:
+  `chess_dungeon_settled` and `IrodoriChessLevelBin` (lock blessed), as "Fleur fair and Irodori"
+  above. Tests seen failing on `todo!()` first.

@@ -1599,12 +1599,29 @@ impl IrodoriChessTables {
   and the level's normal or hard map; the game seam puts the cards on the scene as
   `IrodoriChessContext`. Official's level open check, equipped card set and card points cap are
   not made: the level scores and card picks have no 7.2 command.
+- Kills (official `onMonsterDie`): every `MonsterDied` of the scene adds one to
+  `kill_monsters` and its `kill_score` (the script's, a pool monster keeping its pool row's) to
+  `settle_score`, both saturating.
+- Settle (official `onDungeonSettle`, every result as official checks none): each settled player
+  gets `MultistagePlaySettleNotify` with `irodori_chess_settle_info` (7.2 field 489): the kill
+  count, the settle score, the scene time, `is_perfect` (kills equal to the most monsters held)
+  and the level record. The record is the game seam's `IrodoriChessRecord` over 062's
+  `chess_dungeon_settled` (official `IrodoriTowerDefensePlay::onDungeonSettle`): with the
+  player's Irodori open, `is_new_record` when the score beats the level's map best; closed,
+  `is_activity_end`. The 7.2 message keeps only `is_new_record` and `scene_time_ms`. The play is
+  kept on its scene at its end (`EndedIrodoriChess`), as the dungeon pass its end feeds settles
+  after the play is gone.
+
+```rust
+pub struct IrodoriChessRecord {
+    pub settle: fn(&mut World, Uid, &IrodoriChessContext, u32) -> Option<bool>,
+}
+```
+
 - Not built: the cards and their effects, the kill stage time, the player info and left monster
-  notifies (no 7.2 command) and the foundation towers. The settle has a 7.2 home,
-  `MultistagePlaySettleNotify`'s `irodori_chess_settle_info` (field 489), but official
-  `onDungeonSettle` fills it from the kill count and kill scores (`onMonsterDie`) and
-  `IrodoriTowerDefensePlay::onDungeonSettle`'s level record (new record, activity end), none of
-  which is built.
+  notifies (no 7.2 command), the foundation towers, and the record's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher (official
+  `triggerIrodoriChessSettleNewRecord`, a refreshable watcher over the level bests).
 - Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
   `building_points_add_subtract_and_answer_officials_codes`,
   `only_the_build_and_kill_stages_run`,
@@ -1612,7 +1629,10 @@ impl IrodoriChessTables {
   `the_stage_info_carries_the_points_cards_and_map_points`,
   `tower_values_add_up_for_a_tower_gadget_only`,
   `gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused`,
-  `destroying_a_gadget_outside_the_tower_gears_is_refused`. In-game: WLD-389.
+  `destroying_a_gadget_outside_the_tower_gears_is_refused`,
+  `each_kill_counts_and_adds_its_kill_score`,
+  `a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run`,
+  `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`. In-game: WLD-389.
 
 ### M8 sweep fixes (agent)
 
@@ -2574,3 +2594,8 @@ None.
   `FleurFairDungeonWon` with the section's success reward, as "Fleur fair play" above; 062 feeds
   the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds and pays the reward. Tests seen failing on
   `todo!()` first. In-game checks under WLD-349, not run.
+- [11-30-2026] WLD-389 on `feat/world-play-fleur-fair-finish-irodori-settle`: the Irodori chess
+  kills, settle score and dungeon settle notify with 062's level record, as "Irodori chess play"
+  above. Tests seen failing on `todo!()` first. In-game check under WLD-389, not run; it is
+  entered through `actdungeon irodori` while `EnterIrodoriChessDungeonReq` has no 7.2 command
+  (built on the assumed answer: the base schema, the client check kept on client recovery).

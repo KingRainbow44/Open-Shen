@@ -6425,9 +6425,10 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     player info and left monster notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers`
     and applying the tower values (048's foundation part), the entry's level open check and card
     points cap
-  - partial: the settle, which 7.2 can carry (`MultistagePlaySettleNotify`'s
-    `irodori_chess_settle_info`, field 489) / its kill count, kill scores and level record are not
-    built
+  - partial: the settle (`MultistagePlaySettleNotify`'s `irodori_chess_settle_info`, field 489)
+    with the kill count, kill scores, perfect run and 062's level record (new record, activity
+    end) / the record's `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher and the detail's chess
+    level data
   - unit-tested: world-play
     `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
     `building_points_add_subtract_and_answer_officials_codes`,
@@ -6436,17 +6437,25 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_stage_info_carries_the_points_cards_and_map_points`,
     `tower_values_add_up_for_a_tower_gadget_only`,
     `gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused`,
-    `destroying_a_gadget_outside_the_tower_gears_is_refused`; script-world-play
+    `destroying_a_gadget_outside_the_tower_gears_is_refused`,
+    `each_kill_counts_and_adds_its_kill_score`,
+    `a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run`,
+    `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`; script-world-play
     `the_irodori_chess_calls_answer_officials_failure_without_the_play`,
     `irodori_chess_points_cards_and_tower_values_read_the_play`; resources
     `the_irodori_chess_rows_read_their_7_2_shapes`,
     `a_dungeon_finds_its_map_and_a_gear_gadget_is_a_tower`; feature-activity
-    `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`; game
+    `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`,
+    `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
+    `a_chess_settle_with_the_irodori_closed_records_nothing`; game
     `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - [ ] **In-game:** with the Irodori activity open, `actdungeon irodori 1 <card_id...>`; the
     dungeon 7500 loads, and once its main group starts the play the build stage's
     `MultistagePlayInfoNotify` carries `irodori_chess_info` with the cards and the map's entrance
     and exit points.
+  - [ ] **In-game:** in that run, win the dungeon; the gate trace's `MultistagePlaySettleNotify`
+    carries `irodori_chess_settle_info` with `is_new_record` set on the level's first win and
+    unset on a second win with a lower score.
   - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
     - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
 - [x] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
