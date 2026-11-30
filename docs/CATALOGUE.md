@@ -4841,9 +4841,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     implemented" line.
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
-  - [ ] **In-game:** with the gate trace on, fight a moon slime (20012301) until it summons; each
-    summon's `SceneEntityAppearNotify` carries the `is_elite` official sends for it, and it drops
-    HP drops only where official does.
+  - [ ] **In-game:** with the gate trace on, fight a moon slime (20012301) until it summons, then a
+    Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries the `is_elite`
+    079's recording of its kind gave (a cicin: false), and only a kind recorded dropping HP drops
+    drops them as its HP falls (a cicin: none).
     - blocked: server data (079 "Summon drop and elite flags")
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action. A client gadget is left to its
