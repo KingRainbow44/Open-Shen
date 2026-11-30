@@ -136,6 +136,13 @@ pub struct MpPlayScoreRow {
     pub param: Vec<u32>,
 }
 
+impl MpPlayScoreRow {
+    /// False for a name official `MpPlayType` lacks, which would take `MP_PLAY_NONE`'s key 0.
+    pub(crate) fn has_known_type(&self) -> bool {
+        self.play_type != 0
+    }
+}
+
 /// Official `data::MpPlayType`, in the order of its name map.
 const MP_PLAY_TYPES: [&str; 6] = [
     "MP_PLAY_NONE",

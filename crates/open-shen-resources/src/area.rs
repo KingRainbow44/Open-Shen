@@ -601,7 +601,7 @@ pub struct DungeonTables {
     pub mp_play_matches: Table<MpPlayMatchRow>,
     /// Scene play entries, keyed by entry id; optional, a pack without them opens no scene play.
     pub mp_play_groups: Table<MpPlayGroupRow>,
-    /// Keyed by play type code; optional, as the entries.
+    /// Keyed by play type code; optional, as the entries; an unknown type's row is skipped.
     pub mp_play_scores: Table<MpPlayScoreRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
@@ -1806,6 +1806,8 @@ impl DungeonTables {
             load.errors.push(error);
             Table::default()
         });
+        let mut scores: Vec<MpPlayScoreRow> = load.optional_rows(MP_PLAY_SCORE_EXCEL);
+        scores.retain(MpPlayScoreRow::has_known_type);
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
@@ -1817,7 +1819,7 @@ impl DungeonTables {
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
-            mp_play_scores: load.optional_table(MP_PLAY_SCORE_EXCEL),
+            mp_play_scores: load.table(MP_PLAY_SCORE_EXCEL, scores),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
