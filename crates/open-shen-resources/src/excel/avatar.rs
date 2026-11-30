@@ -315,6 +315,8 @@ pub struct TrialAvatarRow {
     /// `[avatar_id, level]`.
     pub trial_avatar_param_list: Vec<u32>,
     pub is_dynamic_level: bool,
+    /// 0 wears the default outfit.
+    pub specified_costume_id: u32,
     /// 0 for the avatar row's depot; the avatar id itself means the traveler's current one.
     pub trial_skill_depot_id: u32,
     /// `[weapon_id, level]`; empty on a row the seed never reached, which takes the template.
@@ -931,7 +933,7 @@ mod tests {
     #[test]
     fn a_trial_row_reads_its_avatar_and_level_from_the_param_list() {
         let row: TrialAvatarRow = serde_json::from_str(
-            r#"{"isDynamicLevel": true, "trialAvatarId": 1,
+            r#"{"isDynamicLevel": true, "trialAvatarId": 1, "specifiedCostumeId": 201601,
                 "trialAvatarParamList": [10000021, 5], "LPGHPBEMBKH": true}"#,
         )
         .unwrap();
@@ -940,6 +942,7 @@ mod tests {
         assert_eq!(row.avatar_id(), AvatarId(10000021));
         assert_eq!(row.level(), 5);
         assert!(row.is_dynamic_level);
+        assert_eq!(row.specified_costume_id, 201601);
         assert_eq!(row.trial_skill_depot_id, 0);
         let short: TrialAvatarRow = serde_json::from_str(r#"{"trialAvatarId": 2}"#).unwrap();
         assert_eq!((short.avatar_id(), short.level()), (AvatarId(0), 0));

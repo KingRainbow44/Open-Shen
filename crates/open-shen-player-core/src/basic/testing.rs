@@ -620,6 +620,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_talent_list: vec![1, 2],
         trial_inherent_proud_skill_list: vec![2],
         trial_avatar_skill_level: 4,
+        specified_costume_id: OTHER_COSTUME.0,
         ..trial(id, OTHER_AVATAR, 5, false)
     };
     let templated = TrialAvatarRow {

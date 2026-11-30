@@ -14,7 +14,9 @@ use tracing::{debug, warn};
 
 use super::force::{FORCE_PARAM, ForceParams, weighted_force};
 use super::skill::first_level;
-use super::{AvatarCore, AvatarDepots, TalentId, avatar_info, info, props};
+use super::{
+    AvatarCore, AvatarDepots, AvatarFashion, CostumeId, TalentId, avatar_info, info, props,
+};
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop};
 use crate::equip::EquipSlot;
@@ -116,6 +118,7 @@ struct Loadout {
     depots: AvatarDepots,
     weapon: Weapon,
     relics: Vec<(usize, Reliquary)>,
+    costume: Option<CostumeId>,
 }
 
 /// This player's trial avatars in guid order, so in grant order; those being removed left out.
@@ -562,6 +565,8 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         relics.push(trial_relic(&data, *id)?);
     }
 
+    let costume = (row.specified_costume_id != 0).then_some(CostumeId(row.specified_costume_id));
+
     Some(Loadout {
         avatar_id,
         level,
@@ -569,6 +574,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         depots,
         weapon,
         relics,
+        costume,
     })
 }
 
@@ -640,9 +646,13 @@ fn build(
     let avatar_id = Avatar {
         avatar_id: loadout.avatar_id,
     };
+    let fashion = AvatarFashion {
+        costume: loadout.costume,
+        ..AvatarFashion::default()
+    };
     world
         .entity_mut(avatar)
-        .insert((avatar_id, core, loadout.depots, trial));
+        .insert((avatar_id, core, loadout.depots, trial, fashion));
 
     let weapon = spawn_trial_equip(world, player, avatar, TrialGear::Weapon(loadout.weapon))?;
     let mut equipment = Equipment {
@@ -671,12 +681,13 @@ mod tests {
     use super::*;
     use crate::avatar::{
         AVATARS, AddNotify, ObtainOutcome, avatar_data_notify, by_guid_with_trials, by_id, obtain,
+        worn_costume,
     };
     use crate::basic::props::set_prop;
     use crate::basic::testing::{
         AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, DYNAMIC_SEEDED_TRIAL, FAVONIUS_SWORD,
-        Harness, LUMINE, LUMINE_TRIAL, NOW, OTHER_AVATAR, RELIC, ROWLESS_TRIAL, SEEDED_TRIAL,
-        TALENTS, TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
+        Harness, LUMINE, LUMINE_TRIAL, NOW, OTHER_AVATAR, OTHER_COSTUME, RELIC, ROWLESS_TRIAL,
+        SEEDED_TRIAL, TALENTS, TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
@@ -800,6 +811,19 @@ mod tests {
         let weapon = world.get::<Weapon>(equipment.weapon.unwrap()).unwrap();
         assert_eq!(weapon.level, adjusted_level(10, 26, [-15, 15, 60]));
         assert_eq!((core.level, weapon.level), (14, 18));
+    }
+
+    #[test]
+    fn a_trial_wears_its_rows_specified_costume_and_otherwise_the_default() {
+        let worn = |trial| {
+            let mut harness = Harness::spawned();
+            born(&mut harness);
+            let avatar = lent(&mut harness, trial);
+            worn_costume(&harness.world, avatar)
+        };
+
+        assert_eq!(worn(SEEDED_TRIAL), OTHER_COSTUME.0);
+        assert_eq!(worn(LUMINE_TRIAL), 0);
     }
 
     #[test]
