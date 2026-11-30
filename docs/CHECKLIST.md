@@ -778,7 +778,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31 (test), PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
-- [ ] server data (079 "Gadget play configs"): WLD-202
+- [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246, CMB-97 (test)
 - [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177 (test)

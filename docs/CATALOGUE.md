@@ -3945,21 +3945,50 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     in scene 9, `SocialActivity_SailChallenge.lua`, 7.2's only `CreateVehicle` caller); a boat
     appears for the player and the challenge runs. Waits on the activity being open and its scene
     being enterable.
-- [ ] **WLD-202** Gadget plays run a crucible-style play on a gadget (`StartGadgetPlay`,
+- [x] **WLD-202** Gadget plays run a crucible-style play on a gadget (`StartGadgetPlay`,
   `StopGadgetPlay`, `AddGadgetPlayProgress`, `GetGadgetPlayProgress`, `GetGadgetPlayStage`,
   `GetGadgetPlayStageBeginProgress`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue`,
   `GadgetPlayUidOp`).
-  - partial: the nine calls answer official's failure for a gadget without a play / no play
-    component is built
-  - unit-tested: script-world-gadget `every_gadget_play_name_is_bound_before_its_first_call`,
+  - plan: 051
+  - crates: lua, world-gadget, script-world-gadget
+  - partial: official 3.4's `GadgetPlayComp` and `GadgetCruciblePlay` on a group gadget with a
+    `crucible_config` (`play_info` on its appear, the start refused without the scene owner's open
+    mp play, the countdown and stop timers, progress and stages with `OnPlayStageChange`, a win at
+    the last stage, a stop as a loss when the time runs out or the gadget leaves, uid values,
+    `GadgetPlayUidOp`, the start, data, stop and uid op notifies and the three play events); the
+    nine calls answer official's failure for a gadget without a play / the crucible's mp play
+    battle (no crate opens an mp play, so every start is refused; the battle score, watchers,
+    rewards and the stop's nicknames and pictures)
+  - unit-tested: lua `a_crucible_config_is_read_only_with_a_progress_stage`; world-gadget
+    `a_play_needs_a_duration_and_two_stages_from_zero`,
+    `the_stage_is_the_last_threshold_reached_and_its_begin_that_threshold`,
+    `a_crucible_gadget_appears_with_its_play_info_and_the_open_mp_plays_prepare_end`,
+    `a_start_without_the_open_mp_play_is_refused_and_tells_no_one`,
+    `a_start_tells_the_viewers_raises_the_start_and_the_countdown_end`,
+    `progress_tells_the_viewers_and_reaching_the_last_stage_wins`,
+    `taking_progress_away_stops_at_zero_and_never_wins`,
+    `the_duration_running_out_after_the_countdown_is_a_loss`,
+    `a_stop_inside_the_countdown_costs_the_whole_duration_and_no_countdown_end_follows`,
+    `uid_values_are_kept_on_a_stopped_play_and_dropped_at_a_stop`,
+    `a_uid_op_tells_the_viewers_and_an_empty_uid_list_is_refused`,
+    `a_running_play_whose_gadget_leaves_stops_as_a_loss`; script-world-gadget
+    `every_gadget_play_name_is_bound_before_its_first_call`,
     `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
-    `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`
-  - blocked: server data (079 "Gadget play configs")
+    `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
+    `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`
   - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`, Aster
     2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and submit
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
-    `ScriptLib.GadgetPlayUidOp` answering "the calling gadget has no gadget play", and no "is not
-    bound" line for `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
+    `ScriptLib.GadgetPlayUidOp` refused with "has no gadget play", and no "is not bound" line for
+    `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
+  - [ ] **In-game:** once a 7.2 gadget's `crucible_config` is in its group script and an mp play
+    battle opens its `mp_play_id`, view the gadget; its appear carries `play_info` (play type 1,
+    the config's duration, stages and countdown), and the script's `StartGadgetPlay` sends
+    `GadgetPlayStartNotify` (1850), then `GadgetPlayDataNotify` (21288) as progress is added and
+    `GadgetPlayStopNotify` (25600) at the end, with the client showing the play's timer and bar.
+    - blocked: server data (079 "Gadget play configs")
+    - blocked: prerequisite (an mp play battle that opens the scene owner's mp play)
+    - blocked: client recovery (the 7.2 field numbers of `GadgetPlayInfo` and `GadgetCrucibleInfo`)
 - [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
   - unit-tested: script-world-gadget
