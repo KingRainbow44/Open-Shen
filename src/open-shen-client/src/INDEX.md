@@ -21,8 +21,10 @@ for Windows.
 - `proxy.rs`: `ASTROLABE_EXPORTS`, the 7.2 `Astrolabe.dll` export names, and `export_arg`, which
   `build.rs` uses to forward each one to `AstrolabeOrig`, the original moved beside the executable.
 - `redirect.rs`: `rewrite_url`, `host_is_redirected`, `is_blocked_dispatch_host`, `secure_flag`.
-- `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once.
-- `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.
+- `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once, with
+  a mid-function site's own bytes in place.
+- `sites.rs`: `Site`, `Signature`, `Candidate`, `Hook`, `ServerKeySite` and the `SIGNATURES` table,
+  in resolve order.
 - `syscall.rs`: `is_stub_head`, `protect_stub_head`, a system call stub rebuilt from its neighbour.
 - `win/dns.rs`: `getaddrinfo` detour; the two global dispatch hosts resolve to `0.0.0.0`.
 - `win/fetch.rs`: `GET /starlight/patchConfig` over WinHTTP, over the origin's scheme only, within

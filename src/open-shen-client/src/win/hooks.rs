@@ -12,7 +12,7 @@ use super::{dns, http, il2cpp, security, wide, winhttp};
 use crate::config::PatchConfig;
 use crate::pe::{PeError, PeHeaders};
 use crate::scan::{Resolution, ScanReport, SectionView};
-use crate::sites::{Need, Section, Site};
+use crate::sites::{Hook, Need, Section, ServerKeySite, Site};
 
 /// The DOS, PE and section headers all sit in the image's first page.
 const HEADER_PAGE_LEN: usize = 0x1000;
@@ -114,6 +114,24 @@ impl Sites<'_> {
         self.address(site)
             .expect("install checked every Required site")
     }
+
+    /// The site's address with the registers its own candidate names.
+    fn server_key(&self) -> (usize, ServerKeySite) {
+        let report = self
+            .report
+            .sites
+            .iter()
+            .find(|report| report.signature.site == Site::ServerKeyLoad)
+            .expect("SIGNATURES lists ServerKeyLoad");
+        let Resolution::Found { rva, candidate } = report.resolution else {
+            unreachable!("install checked every Required site");
+        };
+        let Hook::ServerKey(site) = report.signature.candidates[candidate].hook else {
+            unreachable!("a unit test keeps every ServerKeyLoad candidate inside the routine");
+        };
+
+        (self.base + rva as usize, site)
+    }
 }
 
 fn report_failures(report: &ScanReport) -> Vec<InstallError> {
@@ -182,8 +200,9 @@ fn enable(
     exports: &Exports,
 ) -> Result<usize, InstallError> {
     il2cpp::set_ptr_to_string_ansi(sites.required(Site::PtrToStringAnsi));
-    // SAFETY: the address is the `ServerKeyLoad` site `scan` resolved.
-    let server_key = unsafe { security::server_key_detour(sites.required(Site::ServerKeyLoad)) }?;
+    let (server_key_address, server_key_site) = sites.server_key();
+    // SAFETY: the address is the `ServerKeyLoad` site `scan` resolved for that candidate.
+    let server_key = unsafe { security::server_key_detour(server_key_address, server_key_site) }?;
     // SAFETY: the address is the `SignCheck` site, whose signature the alias spells out.
     let sign_check =
         unsafe { transmute::<usize, security::SignCheckFn>(sites.required(Site::SignCheck)) };
