@@ -544,9 +544,10 @@ pub fn reload(world: &mut World, scene_id: SceneId);
   official `overrideGroupParam` applied: a listed member takes its pose, and with a nonzero
   centre every other monster, NPC, gadget and region moves by `center - entry.pos`, keeping its
   rotation. Then official `pos_follow_config_id_map`: each follower takes its leader's override
-  position (its own rotation kept), skipped when the leader has none (a zero centre and the
-  leader unlisted). The Lua key that fills the map is not in the 3.4 sources and the 7.2 client
-  carries no follow field, so it is server data
+  position (its own rotation kept): a listed leader's listed position even outside the script,
+  else with a nonzero centre a script leader's moved one, else nothing. The Lua key that fills
+  the map is not in the 3.4 sources and the 7.2 client carries no follow field, so it is server
+  data
   ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)); built on
   the candidate key, `follow_entity` on a monster, gadget or region (046's
   `GroupScript::pos_follow`), which the pack's home group scripts carry (racing group
@@ -2540,3 +2541,7 @@ None.
 - [11-30-2026] (06:07:42) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: `pos_follow`
   also reads `follow_entity` on a monster, as official `MonsterScriptConfig` carries
   `pos_follow_config_id` (an NPC does not). One lua test seen failing before the change.
+- [11-30-2026] (06:31:10) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: a leader the
+  override lists takes its listed position for its followers even when the script has no such
+  member, as official copies any `entity_override_param_map` entry. One world-group test seen
+  failing before the change.

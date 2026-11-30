@@ -101,11 +101,12 @@ pub(crate) fn overridden(
 fn follow_leaders(script: &mut GroupScript, over: &GroupOverride) {
     let follows: Vec<(ConfigId, ConfigId)> = script.pos_follow.clone().into_iter().collect();
     for (follower, leader) in follows {
-        let leader_overridden = over.center != Vec3::ZERO || over.members.contains_key(&leader);
-        if !leader_overridden {
-            continue;
-        }
-        if let Some(pos) = member_pos(script, leader) {
+        let leader_pos = match over.members.get(&leader) {
+            Some((pos, _)) => Some(*pos),
+            None if over.center != Vec3::ZERO => member_pos(script, leader),
+            None => None,
+        };
+        if let Some(pos) = leader_pos {
             set_member_pos(script, follower, pos);
         }
     }
@@ -278,6 +279,22 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
         let script = overridden(&followed, ENTRY, &over);
 
         assert_eq!(script.gadgets[1], followed.gadgets[1]);
+    }
+
+    #[test]
+    fn a_follower_of_a_listed_leader_outside_the_script_takes_the_listed_position() {
+        let mut followed = script();
+        followed.pos_follow = BTreeMap::from([(ConfigId(4), ConfigId(9))]);
+        let pos = Vec3::new(1.0, 2.0, 3.0);
+        let over = GroupOverride {
+            center: Vec3::ZERO,
+            members: BTreeMap::from([(ConfigId(9), (pos, Vec3::ZERO))]),
+        };
+
+        let script = overridden(&followed, ENTRY, &over);
+
+        let balloon = &script.gadgets[1];
+        assert_eq!((balloon.pos, balloon.rot), (pos, Vec3::new(0.0, 90.0, 0.0)));
     }
 
     #[test]
