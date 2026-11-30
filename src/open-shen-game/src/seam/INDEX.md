@@ -30,7 +30,8 @@ and info hooks, and the moderation callout.
   `on_chest_opened`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
-  `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
+  `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point; no 7.2
+  command id yet), `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial

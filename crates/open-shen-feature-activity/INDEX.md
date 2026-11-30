@@ -70,9 +70,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   every stage row with its open flag and record, resent at the daily refresh.
 - `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
-  `check_enter_dungeon` for the candidate team, `start_chess` for the console's entry and the GM
-  map and level calls; chess exp (item 129) obtained while open, capped by the days'
-  `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
+  `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
+  `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
+  and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
+  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),

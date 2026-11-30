@@ -1,6 +1,7 @@
-//! The activity dungeon starts (effigy, effigy V2, slab loop, mist and avatar trials) and settles.
+//! Activity dungeon starts (effigy, effigy V2, slab loop, chess, mist and avatar trials), settles.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::chess::start_chess;
 use open_shen_feature_activity::dungeon_context::{
     ChallengeEnd, DungeonEnd, challenge_settle_detail, check_enter_activity_dungeon,
     dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
@@ -12,8 +13,8 @@ use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDeta
 use open_shen_proto::game::dungeon_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
-    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
-    EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
+    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp, EnterChessDungeonReq,
+    EnterChessDungeonRsp, EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
@@ -33,6 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(start_effigy_challenge);
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
+    r.on_request(enter_chess_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
     r.on_request(enter_trial_avatar_activity_dungeon);
     r.init_world(|world, _| {
@@ -163,6 +165,24 @@ fn channeller_slab_enter_loop_dungeon(
         dungeon_index: index,
         difficulty_id: req.difficulty_id,
         ..ChannellerSlabEnterLoopDungeonRsp::default()
+    }
+}
+
+/// Official enters at the map's `entryPointId`; 7.2 has no command id for the request yet.
+fn enter_chess_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterChessDungeonReq,
+) -> EnterChessDungeonRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let map = data.activity().chess.maps.get(req.map_id);
+    let point_id = map.map_or(0, |map| map.entry_point_id);
+    let start = start_chess(world, ctx.player, req.map_id);
+
+    EnterChessDungeonRsp {
+        retcode: enter(world, ctx, start, point_id),
+        map_id: req.map_id,
+        ..EnterChessDungeonRsp::default()
     }
 }
 
