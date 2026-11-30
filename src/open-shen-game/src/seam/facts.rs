@@ -637,10 +637,12 @@ pub(crate) mod tests {
     pub(crate) const ANEMO: AvatarId = AvatarId(10000906);
     /// The fixture's Fire (two Pyro) and all-different (four elements) rows, each one ability.
     pub(crate) const FIRE: AbilityHash = AbilityHash::of("TeamResonance_Fire_Lv2");
+    #[cfg(feature = "feature-exploration")]
     pub(crate) const ALL_DIFFERENT: AbilityHash = AbilityHash::of("TeamResonance_AllDifferent");
     /// The Fire row's `paramList` puts 0.25 in the `%1` its `ModifyAbility` adds to this special.
     const FIRE_ATTACK_RATIO: &str = "TeamResonance_Fire_Lv2_AttackRatio";
     pub(crate) const FISHING_GROUP: &str = "AbilityGroup_Fishing_Test";
+    #[cfg(feature = "feature-exploration")]
     pub(crate) const FISHING: AbilityHash = AbilityHash::of("Fishing_Test");
 
     /// The fixture pack plus five elemental hero copies and the resonance and fishing abilities.
