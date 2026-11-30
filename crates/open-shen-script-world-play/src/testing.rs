@@ -17,8 +17,9 @@ use open_shen_resources::{
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
     GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
-    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, ItemTables, MonsterTables,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow,
+    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, NpcTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid,
@@ -34,6 +35,7 @@ use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
 use open_shen_world_play::multistage::chess::ChessReads;
+use open_shen_world_play::multistage::irodori_chess::IrodoriChessContext;
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
@@ -68,6 +70,7 @@ pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// A plain group 9 gadget outside its suite.
 pub(crate) const FOUNDATION: ConfigId = ConfigId(93);
 pub(crate) const CHESS_POINTS: u32 = 800;
+pub(crate) const IRODORI_POINTS: u32 = 600;
 /// A `DUNGEON_THEATRE_MECHANICUS` row on scene 3, as 7.2's 7001.
 const DUNGEON: DungeonId = DungeonId(7001);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -282,7 +285,28 @@ fn activity_tables() -> ActivityTables {
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
         chess: chess(),
+        irodori_chess: irodori_chess(),
         ..ActivityTables::default()
+    }
+}
+
+/// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`; gadget 92's id is a tower gear's.
+fn irodori_chess() -> IrodoriChessTables {
+    let map = IrodoriChessMapRow {
+        map_id: 1,
+        dungeon_id: DUNGEON.0,
+        init_building_points: IRODORI_POINTS,
+        ..IrodoriChessMapRow::default()
+    };
+    let gear = IrodoriChessGearRow {
+        gear_id: 1,
+        gadget_id: 70210002,
+    };
+    IrodoriChessTables {
+        maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
+        gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", vec![gear])
+            .unwrap(),
+        ..IrodoriChessTables::default()
     }
 }
 
@@ -585,6 +609,20 @@ impl Harness {
         let scene = self.scene();
         let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
         instance.team = BTreeSet::from([OWNER]);
+    }
+
+    /// `make_dungeon` with the owner alone on its team, entered with Irodori cards 7 and 9.
+    pub fn make_irodori_dungeon(&mut self) {
+        self.make_dungeon();
+        let scene = self.scene();
+        let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
+        instance.team = BTreeSet::from([OWNER]);
+        let context = IrodoriChessContext {
+            card_ids: BTreeSet::from([7, 9]),
+            level_id: 1,
+            is_hard_map: false,
+        };
+        self.world.entity_mut(scene).insert(context);
     }
 
     /// Group 9's spawned gadget: 91 the seal, 92 plain, 93 the foundation outside the suite.

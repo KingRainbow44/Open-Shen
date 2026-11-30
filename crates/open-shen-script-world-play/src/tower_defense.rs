@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GroupId, Uid};
+use open_shen_types::{ConfigId, EntityId, GroupId, Uid};
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::{member, spawn_by_config};
 use open_shen_world_play::multistage::chess::{self, ChessMystery, ChessPlay};
+use open_shen_world_play::multistage::irodori_chess::{self, IrodoriChessPlay};
 use open_shen_world_play::multistage::{self, mechanicus};
 use tracing::warn;
 
@@ -29,21 +30,36 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         chess_monster_pools,
     )?;
     bind(lua, lib, "SetChessMystery", set_chess_mystery)?;
-    bind(lua, lib, "AddIrodoriChessBuildingPoints", no_tower_defense)?;
-    bind(lua, lib, "GetIrodoriChessBuildingPoints", no_chess_points)?;
-    bind(lua, lib, "GetIrodoriChessSelectedCards", no_chess_pool)?;
-    bind(lua, lib, "DestroyIrodoriChessTower", no_tower_defense)?;
+    bind(
+        lua,
+        lib,
+        "AddIrodoriChessBuildingPoints",
+        add_irodori_points,
+    )?;
+    bind(
+        lua,
+        lib,
+        "GetIrodoriChessBuildingPoints",
+        get_irodori_points,
+    )?;
+    bind(
+        lua,
+        lib,
+        "GetIrodoriChessSelectedCards",
+        irodori_selected_cards,
+    )?;
+    bind(lua, lib, "DestroyIrodoriChessTower", destroy_irodori_tower)?;
     bind(
         lua,
         lib,
         "ForceSetIrodoriFoundationTowers",
-        no_tower_defense,
+        no_foundation_towers,
     )?;
     bind(
         lua,
         lib,
         "AddIrodoriChessTowerServerGlobalValue",
-        no_tower_defense,
+        add_irodori_tower_values,
     )
 }
 
@@ -162,7 +178,7 @@ fn tower_defense_play(
     group_id: u32,
     play_index: u32,
 ) -> Result<Entity, ScriptError> {
-    chess_play(cx, group_id, play_index)
+    chess_play(cx, group_id, play_index).or_else(|_| irodori_play(cx, group_id, play_index))
 }
 
 /// Official `findPlay<ChessMultistagePlay>`, which also answers its `TowerDefensePlay` lookups.
@@ -234,24 +250,74 @@ fn read_mystery(params: &Table) -> mlua::Result<ChessMystery> {
     Ok(mystery)
 }
 
-/// Only official's Irodori play carries an Irodori tower defense part, and it is not built.
-fn no_tower_defense_play() -> ScriptError {
-    ScriptError::BadArgument {
-        name: "play_index",
-        message: "no tower defense play: Irodori chess is not built".to_owned(),
-    }
+/// Official `findPlay<IrodoriChessMultistagePlay>`.
+fn irodori_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
+    let group_id = GroupId(group_id);
+    let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+    play.filter(|play| cx.world.get::<IrodoriChessPlay>(*play).is_some())
+        .ok_or_else(|| no_play(group_id, play_index))
 }
 
-fn no_tower_defense(_: &mut ScriptCx, _: MultiValue) -> Result<i64, ScriptError> {
-    Err(no_tower_defense_play())
+/// Official answers `subBuildingPoints`' own code, 9254 for too few points.
+fn add_irodori_points(
+    cx: &mut ScriptCx,
+    (group_id, play_index, delta): (u32, u32, i32),
+) -> Result<i64, ScriptError> {
+    let play = irodori_play(cx, group_id, play_index)?;
+    let added = irodori_chess::add_building_points(cx.world, play, delta);
+    Ok(added.err().map_or(0, |code| code.0.into()))
 }
 
-fn no_chess_points(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
-    Err(no_tower_defense_play())
+fn get_irodori_points(
+    cx: &mut ScriptCx,
+    (group_id, play_index): (u32, u32),
+) -> Result<OrZero, ScriptError> {
+    let play = irodori_play(cx, group_id, play_index)?;
+    let points = irodori_chess::building_points(cx.world, play);
+    Ok(OrZero(points.into()))
 }
 
-fn no_chess_pool(_: &mut ScriptCx, _: MultiValue) -> Result<Vec<u32>, ScriptError> {
-    Err(no_tower_defense_play())
+fn irodori_selected_cards(
+    cx: &mut ScriptCx,
+    (main_group_id, play_index): (u32, u32),
+) -> Result<Vec<u32>, ScriptError> {
+    cx.group()?;
+    let play = irodori_play(cx, main_group_id, play_index)?;
+    Ok(irodori_chess::selected_cards(cx.world, play))
+}
+
+fn destroy_irodori_tower(
+    cx: &mut ScriptCx,
+    (entity_id, main_group_id, play_index): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    cx.group()?;
+    irodori_play(cx, main_group_id, play_index)?;
+    let gadget =
+        cx.scene_entity(EntityId::from_raw(entity_id))
+            .ok_or(ScriptError::BadArgument {
+                name: "entity_id",
+                message: format!("no entity {entity_id} in this scene"),
+            })?;
+    irodori_chess::destroy_tower(cx.world, gadget).map_err(refused)?;
+    Ok(0)
+}
+
+/// Official's foundation towers go through the gadget's foundation part, which is not built.
+fn no_foundation_towers(_: &mut ScriptCx, _: MultiValue) -> Result<i64, ScriptError> {
+    Err(ScriptError::BadArgument {
+        name: "config_id_to_gear",
+        message: "the Irodori foundation towers are not built".to_owned(),
+    })
+}
+
+fn add_irodori_tower_values(
+    cx: &mut ScriptCx,
+    (main_group_id, play_index, gadget_id, values): (u32, u32, u32, BTreeMap<String, f32>),
+) -> Result<i64, ScriptError> {
+    cx.group()?;
+    let play = irodori_play(cx, main_group_id, play_index)?;
+    irodori_chess::add_tower_values(cx.world, play, gadget_id, values).map_err(refused)?;
+    Ok(0)
 }
 
 #[cfg(test)]
@@ -451,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn the_irodori_chess_calls_answer_officials_failure() {
+    fn the_irodori_chess_calls_answer_officials_failure_without_the_play() {
         let mut harness = mechanicus_dungeon(
             r#"
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 2, 6, {}, { 1 }))
@@ -460,10 +526,32 @@ mod tests {
             Record(context, #ScriptLib.GetIrodoriChessSelectedCards(context, 9, 1))
             Record(context, ScriptLib.DestroyIrodoriChessTower(context, 0, 9, 1))
             Record(context, ScriptLib.ForceSetIrodoriFoundationTowers(context, { [93] = 1 }, 9, 1))
-            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70350413, { SGV_AttackDamageLevel = 1 }))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70210002, { SGV_AttackDamageLevel = 1 }))
             "#,
         );
 
         assert_eq!(harness.call(), ["-1", "-1", "0", "0", "-1", "-1", "-1"]);
+    }
+
+    const IRODORI_INIT: &str = "ScriptLib.InitSceneMultistagePlay(context, 1, 6, {}, { 1 })";
+
+    #[test]
+    fn irodori_chess_points_cards_and_tower_values_read_the_play() {
+        let mut harness = Harness::new(&format!(
+            r#"{IRODORI_INIT}
+            Record(context, ScriptLib.GetIrodoriChessBuildingPoints(context, 9, 1))
+            Record(context, ScriptLib.AddIrodoriChessBuildingPoints(context, 9, 1, 100))
+            Record(context, ScriptLib.AddIrodoriChessBuildingPoints(context, 9, 1, -5000))
+            Record(context, ScriptLib.GetIrodoriChessBuildingPoints(context, 9, 1))
+            Record(context, table.concat(ScriptLib.GetIrodoriChessSelectedCards(context, 9, 1), ","))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70210002, {{ SGV_AttackDamageLevel = 1 }}))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70210001, {{ SGV_AttackDamageLevel = 1 }}))
+            Record(context, ScriptLib.ForceSetIrodoriFoundationTowers(context, {{ [93] = 1 }}, 9, 1))
+            "#
+        ));
+        harness.make_irodori_dungeon();
+
+        let expected = ["600", "0", "9254", "700", "7,9", "0", "-1", "-1"];
+        assert_eq!(harness.call(), expected);
     }
 }
