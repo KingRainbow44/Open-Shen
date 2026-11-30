@@ -12,9 +12,10 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/ability.rs`: `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` and their team twins:
   the indexed selectable group onto or off the started gallery's players (`{}` for all), -1 for
   a missing or stopped gallery or an index past the row's list.
-- `src/fleur_fair.rs`: The fleur fair play calls answer official's no-play failure, as no fleur
-  fair play is built; `GetFleurFairDungeonSectionId` is script-feature-activity's. No in-game
-  check: no 7.2 script calls them.
+- `src/fleur_fair.rs`: The six fleur fair play calls over world-play's `multistage::fleur_fair`
+  keyed `(group_id, play_index)`: the galleries, buff energy set, add and read, the gallery
+  stage finish and the gallery temp value; `GetFleurFairDungeonSectionId` is
+  script-feature-activity's. No in-game check here: no 7.2 script calls them (WLD-349).
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
@@ -47,7 +48,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   group lists and their groups, two coin collect skills and one instable spray buff, char amusement
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
   the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`; also chess map 1 at
-  level 1, `make_chess_dungeon` putting the owner on its team; Irodori chess map 1 with a gear on
+  level 1, `make_chess_dungeon` putting the owner on its team; fleur fair section 1 of activity
+  2003, `make_fleur_fair_dungeon` adding the owner's section read; Irodori chess map 1 with a gear on
   gadget config 92's gadget, `make_irodori_dungeon` adding the entry context) and group 9
   gadget 93 outside its suite.
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by

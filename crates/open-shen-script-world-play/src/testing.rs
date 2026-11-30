@@ -1,6 +1,6 @@
 //! Scene 3 from the real plugins, the owner standing in it, one control group, a probe.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
-    GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
+    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
     InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow,
     IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, NpcTables, ResourcePack,
     SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
@@ -35,6 +35,7 @@ use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
 use open_shen_world_play::multistage::chess::ChessReads;
+use open_shen_world_play::multistage::fleur_fair::FleurFairReads;
 use open_shen_world_play::multistage::irodori_chess::IrodoriChessContext;
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
@@ -286,8 +287,26 @@ fn activity_tables() -> ActivityTables {
         hide_and_seek: hide_and_seek(),
         chess: chess(),
         irodori_chess: irodori_chess(),
+        fleur_fair_dungeons: fleur_fair_sections(),
         ..ActivityTables::default()
     }
+}
+
+/// Fleur fair activity 2003's section 1: galleries 6006 and 6003, energy 100 of 500.
+fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
+    let section = FleurFairDungeonRow {
+        id: 20031,
+        activity_id: 2003,
+        section_id: 1,
+        dungeon_id: DUNGEON,
+        energy_grade_list: vec![100],
+        initial_energy: 100,
+        energy_limit: 500,
+        gallery_weights: vec![BTreeMap::from([(6006, 1)]), BTreeMap::from([(6003, 1)])],
+        ability_groups: vec![vec![13]],
+        ..FleurFairDungeonRow::default()
+    };
+    ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", vec![section]).unwrap()
 }
 
 /// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`; gadget 92's id is a tower gear's.
@@ -604,6 +623,17 @@ impl Harness {
     pub fn make_chess_dungeon(&mut self) {
         self.world.insert_resource(ChessReads {
             level: |_, uid| (uid == OWNER).then_some(1),
+        });
+        self.make_dungeon();
+        let scene = self.scene();
+        let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
+        instance.team = BTreeSet::from([OWNER]);
+    }
+
+    /// `make_dungeon` with the owner on its team, its opening fleur fair on section 1.
+    pub fn make_fleur_fair_dungeon(&mut self) {
+        self.world.insert_resource(FleurFairReads {
+            section: |_, uid| (uid == OWNER).then_some((2003, 1)),
         });
         self.make_dungeon();
         let scene = self.scene();
