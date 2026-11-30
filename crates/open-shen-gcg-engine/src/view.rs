@@ -165,6 +165,13 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
             controller,
             revise: None,
         },
+        Msg::DiscoverRefresh {
+            controller, count, ..
+        } if controller != viewer => Msg::DiscoverRefresh {
+            controller,
+            offered: Vec::new(),
+            count,
+        },
         other => other,
     }
 }
@@ -343,6 +350,31 @@ mod tests {
                 .iter()
                 .all(|card| card.id != CardId(0) && card.show)
         );
+    }
+
+    #[test]
+    fn a_refreshed_offer_shows_its_cards_to_the_picker_and_only_the_count_to_the_opponent() {
+        let (_, duel, _, offered) = pending_discover();
+        let refreshed = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::A),
+            msgs: vec![Msg::DiscoverRefresh {
+                controller: Controller::A,
+                offered: offered.clone(),
+                count: 2,
+            }],
+        };
+
+        let seen_by_b = duel.render(&refreshed, Controller::B).msgs;
+        let seen_by_a = duel.render(&refreshed, Controller::A).msgs;
+
+        let count_only = Msg::DiscoverRefresh {
+            controller: Controller::A,
+            offered: Vec::new(),
+            count: 2,
+        };
+        assert_eq!(seen_by_b, [count_only]);
+        assert_eq!(seen_by_a, refreshed.msgs);
     }
 
     #[test]

@@ -61,6 +61,12 @@ pub enum Operation {
     Discover {
         card: CardGuid,
     },
+    /// `GCGOperationDiscoverRefresh`: a new offer for one of the side's refreshes.
+    DiscoverRefresh,
+    /// `GCGOperationChangeCharacterIndex`: the side's characters in a new zone order.
+    ChangeCharacterIndex {
+        characters: Vec<CardGuid>,
+    },
 }
 
 impl Operation {
@@ -171,6 +177,7 @@ impl Duel {
                     false => Err(OpError::BadCard(card)),
                 }
             }
+            (Awaiting::Discover { .. }, Operation::DiscoverRefresh) => self.refresh_discover(who),
             (Awaiting::Action { .. }, op) => self.main_operation(catalog, who, op),
             _ => Err(OpError::WrongPhase(self.phase)),
         }
@@ -201,7 +208,9 @@ impl Duel {
             Operation::Redraw { .. }
             | Operation::Reroll { .. }
             | Operation::Surrender
-            | Operation::Discover { .. } => Err(OpError::WrongPhase(self.phase)),
+            | Operation::Discover { .. }
+            | Operation::DiscoverRefresh
+            | Operation::ChangeCharacterIndex { .. } => Err(OpError::WrongPhase(self.phase)),
         }
     }
 
@@ -386,6 +395,39 @@ impl Duel {
             selected: slots,
             faces,
         });
+    }
+
+    /// Redraws the pending offer from its pool, as many cards, for one of the side's refreshes.
+    fn refresh_discover(&mut self, who: Controller) -> Result<(), OpError> {
+        let field = &mut self.fields[who.index()];
+        if field.discover_refreshes == 0 {
+            return Err(OpError::NoRefresh);
+        }
+        field.discover_refreshes -= 1;
+        let count = field.discover_refreshes;
+
+        let pending = &self.discovers[0];
+        let (pool, size) = (pending.pool.clone(), pending.offered.len());
+        let offered = self.draw_offer(who, &pool, size);
+        self.discovers[0].offered.clone_from(&offered);
+
+        self.open_pack(ActionKind::Trigger, Some(who));
+        for card in &offered {
+            let card = self.snapshot(*card);
+            self.emit(Msg::NewCard { card });
+        }
+        self.emit(Msg::DiscoverRefresh {
+            controller: who,
+            offered: offered.clone(),
+            count,
+        });
+        self.emit(Msg::DiscoverRefreshCount {
+            controller: who,
+            count,
+        });
+        self.wait(Awaiting::Discover { who, offered });
+
+        Ok(())
     }
 
     /// Creates the picked offer where its effect named, then opens the turn again.
@@ -1725,6 +1767,7 @@ mod tests {
             after: Phase::Discover,
             allowed: vec![Controller::A],
             offered: offered.clone(),
+            can_refresh: false,
         };
         let shown: Vec<CardGuid> = msgs(&packs)
             .iter()
@@ -1749,6 +1792,126 @@ mod tests {
         assert_eq!(duel.cards[&summons[0]].id, duel.cards[&chosen].id);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
         assert_eq!(duel.phase(), Phase::Main);
+    }
+
+    /// A Discover of two of three summons, played by A and waiting for the pick; the play's packs.
+    fn discovering(refreshes: u32) -> (CardCatalog, Duel, Vec<CardGuid>, Vec<Pack>) {
+        let (event, dolls) = (900_020, [900_021, 900_022, 900_023]);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022, 900023],
+            "offer": 2, "place": {"type": "Summon", "side": "Own"}}]"#;
+        let catalog = dolls
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, doll| {
+                catalog.card(doll, GcgCardType::Summon, &[], &[])
+            });
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        duel.fields[0].discover_refreshes = refreshes;
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, event);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+
+        (catalog, duel, offered, packs)
+    }
+
+    #[test]
+    fn a_discover_refresh_spends_one_and_waits_on_a_new_offer_of_the_same_size() {
+        let (catalog, mut duel, first, _) = discovering(1);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::DiscoverRefresh, T0)
+            .unwrap();
+        let Awaiting::Discover { who, offered } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+        let stale = duel.apply(
+            &catalog,
+            Controller::A,
+            Operation::Discover { card: first[0] },
+            T0,
+        );
+        let pick = Operation::Discover { card: offered[0] };
+        duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        assert_eq!(who, Controller::A);
+        assert_eq!(offered.len(), 2);
+        assert!(offered.iter().all(|guid| !first.contains(guid)));
+        let refreshed = Msg::DiscoverRefresh {
+            controller: Controller::A,
+            offered: offered.clone(),
+            count: 0,
+        };
+        let count = Msg::DiscoverRefreshCount {
+            controller: Controller::A,
+            count: 0,
+        };
+        let all = msgs(&packs);
+        let at = |wanted: &Msg| all.iter().position(|msg| *msg == wanted);
+        assert!(
+            at(&refreshed).is_some() && at(&refreshed) < at(&count),
+            "{all:?}"
+        );
+        assert_eq!(duel.field(Controller::A).discover_refreshes, 0);
+        assert_eq!(stale.unwrap_err(), OpError::BadCard(first[0]));
+        let summons = &duel.field(Controller::A).summons;
+        assert_eq!(duel.cards[&summons[0]].id, duel.cards[&offered[0]].id);
+    }
+
+    #[test]
+    fn a_discover_refresh_with_none_left_or_outside_a_discover_is_refused() {
+        let (catalog, mut duel, _, _) = discovering(0);
+
+        let none_left = duel.apply(&catalog, Controller::A, Operation::DiscoverRefresh, T0);
+        let mut main = in_main(&catalog, [0, 0]);
+        main.fields[0].discover_refreshes = 1;
+        let in_main = main.apply(&catalog, Controller::A, Operation::DiscoverRefresh, T0);
+
+        assert_eq!(none_left.unwrap_err(), OpError::NoRefresh);
+        assert_eq!(in_main.unwrap_err(), OpError::WrongPhase(Phase::Main));
+    }
+
+    #[test]
+    fn a_discover_offer_can_be_refreshed_only_while_its_picker_has_a_refresh() {
+        let refreshable = |refreshes| {
+            let (_, _, _, packs) = discovering(refreshes);
+            msgs(&packs).into_iter().find_map(|msg| match msg {
+                Msg::PhaseChange {
+                    after: Phase::Discover,
+                    can_refresh,
+                    ..
+                } => Some(*can_refresh),
+                _ => None,
+            })
+        };
+
+        assert_eq!(refreshable(1), Some(true));
+        assert_eq!(refreshable(0), Some(false));
+    }
+
+    #[test]
+    fn no_phase_the_engine_runs_takes_a_character_order_change() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let mut characters = duel.field(Controller::A).characters.clone();
+        characters.reverse();
+
+        let refused = duel.apply(
+            &catalog,
+            Controller::A,
+            Operation::ChangeCharacterIndex { characters },
+            T0,
+        );
+
+        assert_eq!(refused.unwrap_err(), OpError::WrongPhase(Phase::Main));
     }
 
     #[test]

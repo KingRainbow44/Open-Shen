@@ -176,6 +176,13 @@ impl Operation {
                 card: card.get(),
                 ..Default::default()
             }),
+            Self::DiscoverRefresh => Op::DiscoverRefresh(proto::DiscoverRefreshBin::default()),
+            Self::ChangeCharacterIndex { characters } => {
+                Op::ChangeCharacterIndex(proto::ChangeCharacterIndexBin {
+                    characters: guids(characters),
+                    ..Default::default()
+                })
+            }
         };
 
         proto::OperationBin {
@@ -212,6 +219,10 @@ impl Operation {
             Op::Surrender(_) => Self::Surrender,
             Op::Discover(bin) => Self::Discover {
                 card: guid("card", bin.card)?,
+            },
+            Op::DiscoverRefresh(_) => Self::DiscoverRefresh,
+            Op::ChangeCharacterIndex(bin) => Self::ChangeCharacterIndex {
+                characters: guids("characters", bin.characters)?,
             },
         };
 
@@ -379,6 +390,10 @@ mod tests {
             },
             Operation::Pass,
             Operation::Surrender,
+            Operation::DiscoverRefresh,
+            Operation::ChangeCharacterIndex {
+                characters: vec![guid(3), guid(1), guid(2)],
+            },
         ];
         for op in ops {
             let bytes = op.to_bin().encode_to_vec();

@@ -134,6 +134,8 @@ pub struct Field {
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
     /// Characters already dealt this round's intention: those living at the roll, or since.
     pub round_planned: BTreeSet<CardGuid>,
+    /// Discover offers this side may still redraw; only Automatic Artistry grants any.
+    pub discover_refreshes: u32,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
@@ -278,6 +280,8 @@ pub(crate) struct PendingDiscover {
     pub(crate) ctx: ScriptCtx,
     pub(crate) offered: Vec<CardGuid>,
     pub(crate) place: Place,
+    /// The ids a refresh draws its new offer from.
+    pub(crate) pool: Vec<CardId>,
 }
 
 impl Duel {

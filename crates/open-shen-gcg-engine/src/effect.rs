@@ -809,18 +809,13 @@ impl Duel {
                 place,
             } => {
                 let offer = amount(self, *offer).unsigned_abs() as usize;
-                let mut pool = cards.clone();
-                let mut offered = Vec::new();
-                while offered.len() < offer && !pool.is_empty() {
-                    let bound = u32::try_from(pool.len()).expect("a pool fits u32");
-                    let id = pool.remove(self.rng.below(bound) as usize);
-                    offered.push(self.add_card(id, owner, Zone::Removed));
-                }
+                let offered = self.draw_offer(owner, cards, offer);
                 if !offered.is_empty() {
                     self.discovers.push(PendingDiscover {
                         ctx: ctx.clone(),
                         offered,
                         place: *place,
+                        pool: cards.clone(),
                     });
                 }
                 Vec::new()
@@ -915,6 +910,24 @@ impl Duel {
                     .collect()
             }
         }
+    }
+
+    /// Up to `offer` distinct picks of `pool`, created outside every zone for a Discover.
+    pub(crate) fn draw_offer(
+        &mut self,
+        owner: Controller,
+        pool: &[CardId],
+        offer: usize,
+    ) -> Vec<CardGuid> {
+        let mut pool = pool.to_vec();
+        let mut offered = Vec::new();
+        while offered.len() < offer && !pool.is_empty() {
+            let bound = u32::try_from(pool.len()).expect("a pool fits u32");
+            let id = pool.remove(self.rng.below(bound) as usize);
+            offered.push(self.add_card(id, owner, Zone::Removed));
+        }
+
+        offered
     }
 
     /// The cards `target` names for this script, defeated characters included.
@@ -3010,6 +3023,7 @@ mod tests {
             after: Phase::PreMain,
             allowed: Vec::new(),
             offered: Vec::new(),
+            can_refresh: false,
         };
         assert!(!msgs(&packs).contains(&&premain));
         assert_eq!(phase, Phase::Reroll);

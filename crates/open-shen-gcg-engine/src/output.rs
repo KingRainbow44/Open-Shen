@@ -158,6 +158,19 @@ pub enum Msg {
         allowed: Vec<Controller>,
         /// The cards a `Discover` phase offers, empty otherwise.
         offered: Vec<CardGuid>,
+        /// The offer's picker has a refresh left (7.2 `is_can_refresh`).
+        can_refresh: bool,
+    },
+    /// A side's Discover refreshes left (7.2 `discover_refresh_count`).
+    DiscoverRefreshCount {
+        controller: Controller,
+        count: u32,
+    },
+    /// A redrawn Discover offer; the opponent keeps only the count (7.2 `discover_refresh`).
+    DiscoverRefresh {
+        controller: Controller,
+        offered: Vec<CardGuid>,
+        count: u32,
     },
     AddCards {
         controller: Controller,
