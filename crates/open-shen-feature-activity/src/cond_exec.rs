@@ -15,6 +15,7 @@ use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, Sce
 use tracing::{debug, warn};
 
 use crate::fungus_fighter;
+use crate::gear;
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::kind::kind_of;
@@ -59,6 +60,8 @@ pub(crate) enum CondAction {
     OpenVintageBooth,
     /// A `FungusCultivateExcelConfigData` id.
     OpenFungusCultivate(u32),
+    /// `ActivityGearLevelExcelConfigData` ids.
+    OpenGearStages(Vec<u32>),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -126,6 +129,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
         }
+        Action::OpenGearStage => CondAction::OpenGearStages(listed(params)?),
     };
 
     Ok(parsed)
@@ -307,6 +311,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SetScoreLimit(row) => score::set_score_limit(world, player, activity, row),
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
+        CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -531,6 +536,10 @@ mod tests {
                 exec(Action::OpenFungusFighterFungusCaltivate, &["3"]),
                 CondAction::OpenFungusCultivate(3),
             ),
+            (
+                exec(Action::OpenGearStage, &["1", "2"]),
+                CondAction::OpenGearStages(vec![1, 2]),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),
@@ -559,6 +568,7 @@ mod tests {
                 exec(Action::OpenFungusFighterFungusCaltivate, &[]),
                 ExecError::BadParams,
             ),
+            (exec(Action::OpenGearStage, &["one"]), ExecError::BadParams),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,

@@ -28,22 +28,22 @@ use open_shen_resources::{
     ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
     FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow,
-    LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
-    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
+    GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
     WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
@@ -417,6 +417,13 @@ pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
+/// A `GEAR` on 7.2's id 5082: level 1 opens on day 1, level 2 on day 2.
+pub(crate) const GEAR: u32 = 5082;
+/// The gear's `TRIGGER_GEAR_FINISH_LEVEL_ID` watcher on level 1.
+pub(crate) const GEAR_LEVEL_WATCHER: u32 = 15_082_001;
+pub(crate) const GEAR_PICTURE_WATCHER: u32 = 15_082_007;
+/// The jigsaw row's quest state trigger.
+pub(crate) const GEAR_PICTURE_TRIGGER: u32 = 101;
 pub(crate) const TRIAL_INDEXES: [u32; 2] = [1, 2];
 pub(crate) const TRIAL_DUNGEONS: [DungeonId; 2] = [DungeonId(6131), DungeonId(6001)];
 /// An index of schedule 2 only, on `TRIAL_OTHER_DUNGEON`.
@@ -955,6 +962,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
     let decoration = WatcherTriggerType::VintageDecorationComplete;
+    let gear_level = WatcherTriggerType::GearFinishLevelId;
+    let gear_picture = WatcherTriggerType::GearFinishJigsawPicture;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
     let finish_delivery = TriggerConfig {
@@ -1000,6 +1009,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
+        exhibition_watcher(GEAR_LEVEL_WATCHER, gear_level, [1, 0], 1),
+        exhibition_watcher(GEAR_PICTURE_WATCHER, gear_picture, [0, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         ActivityWatcherRow {
@@ -1210,6 +1221,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
         },
         kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
+        with_watchers(
+            GEAR,
+            NewActivityType::Gear,
+            vec![GEAR_LEVEL_WATCHER, GEAR_PICTURE_WATCHER],
+        ),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -1327,6 +1343,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         char_amusement: char_amusement_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
+        gear: gear_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
         find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
@@ -2066,6 +2083,30 @@ fn effigy_tables() -> EffigyTables {
         v2_levels: Table::from_rows("v2 levels", vec![level(V2_LEVEL, 1), late_level]).unwrap(),
         v2_difficulties: Table::from_rows("v2 difficulties", difficulties).unwrap(),
         ..EffigyTables::default()
+    }
+}
+
+fn gear_tables() -> GearTables {
+    let level = |id, gear_ids: &[u32], open_day_index| GearLevelRow {
+        id,
+        gear_ids: gear_ids.to_vec(),
+        open_day_index,
+    };
+    let jigsaw = GearJigsawRow {
+        id: 1,
+        main_quest_id: 70_515,
+        quest_state_trigger_id: GEAR_PICTURE_TRIGGER,
+    };
+    let gears = [1, 2].map(|id| GearGadgetRow { id }).to_vec();
+
+    GearTables {
+        levels: Table::from_rows(
+            "gear levels",
+            vec![level(1, &[1, 1, 2], 1), level(2, &[1, 2, 2], 2)],
+        )
+        .unwrap(),
+        jigsaws: Table::from_rows("gear jigsaws", vec![jigsaw]).unwrap(),
+        gears: Table::from_rows("gears", gears).unwrap(),
     }
 }
 

@@ -765,6 +765,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
+    leaf(T::GearFinishLevelId),
+    leaf(T::GearFinishJigsawPicture),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageDecorationComplete),
     leaf(T::VintageCollectDecorationNum),
@@ -1048,6 +1050,14 @@ mod tests {
     #[test]
     fn chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report() {
         for kind in [T::ChessReachLevel, T::TreasureSeelieDoneRegion] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_gear_kinds_are_leaves_the_gear_reports() {
+        for kind in [T::GearFinishLevelId, T::GearFinishJigsawPicture] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

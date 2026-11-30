@@ -74,6 +74,21 @@ message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
   field 3 unlocked_cultivates uint32 repeated
+message GearDetailBin
+  field 1 levels GearLevelBin repeated
+  field 2 finished_level uint32 implicit
+  field 3 picture GearPlayBin implicit
+message GearLevelBin
+  field 1 level_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 is_finished bool implicit
+  field 4 shortest_time uint32 implicit
+  field 5 last_duration uint32 implicit
+message GearPlayBin
+  field 1 is_open bool implicit
+  field 2 is_finished bool implicit
+  field 3 shortest_time uint32 implicit
+  field 4 last_duration uint32 implicit
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin

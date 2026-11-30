@@ -163,6 +163,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
   the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
   `best_kept` resends the opening record after a win kept a new best.
+- `src/gear.rs`: The `GEAR` kind (official `GearActivity`): levels opened by the
+  `OPEN_GEAR_STAGE` exec on their open day after the one before is finished, the level and
+  jigsaw picture plays with official's checks, best and last times, the
+  `GEAR_FINISH_LEVEL_ID` and `GEAR_FINISH_JIGSAW_PICTURE` watchers, the picture's first finish
+  counting its quest state trigger, `GearActivityFinishPlayPictureReq` and the detail. The level
+  and picture start and level finish requests have no command id, so they are functions only.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.

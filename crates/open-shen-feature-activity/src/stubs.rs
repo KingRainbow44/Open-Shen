@@ -24,7 +24,6 @@ use open_shen_proto::game::{
     ExpeditionStartRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
     FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
-    GearActivityFinishPlayPictureReq, GearActivityFinishPlayPictureRsp,
     GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
@@ -94,7 +93,6 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
     GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
-    GearActivityFinishPlayPictureReq => GearActivityFinishPlayPictureRsp,
     GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
@@ -137,7 +135,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last eleven are the game seam's: six dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 21] = [
+    const HANDLED: [&str; 22] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -146,6 +144,7 @@ mod tests {
         "ActivityTakeWatcherRewardReq",
         "FungusCultivateReq",
         "FungusRenameReq",
+        "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "LeyLineChallengeSetReliquaryReq",
         "ChannellerSlabEnterLoopDungeonReq",

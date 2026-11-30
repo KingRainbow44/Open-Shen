@@ -20,6 +20,7 @@ pub mod fleur_fair;
 pub mod fungus_fighter;
 pub mod gcg_festival;
 pub mod gcg_pve;
+pub mod gear;
 pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;
@@ -148,6 +149,7 @@ fn build(r: &mut Registrar) {
     r.on_request(ley_line::on_set_reliquary);
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
+    r.on_request(gear::on_finish_play_picture);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
     sign_in::register(r);
