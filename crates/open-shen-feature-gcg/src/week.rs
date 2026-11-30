@@ -552,7 +552,7 @@ pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng)
     id
 }
 
-/// 7.2's 101 to 201 name no quest and read as no gate; 4.0's rows of those guests had none.
+/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate; 4.0's 108, 205, 212 had none.
 fn is_opened(row: &GcgWeekLevelRow, inputs: &WeekInputs) -> bool {
     let quest = row.open_quest_id;
     quest == QuestId(0)
