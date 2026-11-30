@@ -255,7 +255,7 @@ fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot)
     }
 }
 
-/// Official `onCaptureSuccEvent`: the scene comp counts every catch, the codex only an entering one.
+/// Official `onCaptureSuccEvent`: every catch counts, only an entering one unlocks its entry.
 #[cfg(feature = "feature-achievement")]
 fn record_capture(world: &mut World, player: Entity, monster_id: MonsterId, enters_codex: bool) {
     use open_shen_feature_achievement::CodexInput;
