@@ -14,12 +14,12 @@ use crate::exec::{ExecCtx, ExecError, MixinHooks, eval};
 use crate::group::teams_of;
 use crate::values::{ServerGlobalValues, set_server_global_value};
 
-const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";
-const ENERGY_KEY: &str = "SGV_SnezhnayaEnergy";
 const FRIGID_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT";
 const ENERGY_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT";
 /// A share of the energy limit, not an amount.
 const INIT_ENERGY: &str = "CONST_VALUE_SNEZHNAYA_INIT_ENERGY";
+const FRIGID_GV: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_GV";
+const ENERGY_GV: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_GV";
 
 pub(super) const CHANGE: MixinHooks = MixinHooks {
     on_invoke: Some(tick),
@@ -54,6 +54,14 @@ struct Limits {
     frigid: f32,
     energy: f32,
     init_energy: f32,
+}
+
+/// The pack's `CONST_VALUE_SNEZHNAYA_*` rows: the limits and the two shown keys.
+#[derive(Clone, Debug, PartialEq)]
+struct Consts {
+    limits: Limits,
+    frigid_key: String,
+    energy_key: String,
 }
 
 impl FrigidMeter {
@@ -97,14 +105,21 @@ struct FrigidResist {
     ratio: f32,
 }
 
-fn limits(data: &ResourcePack) -> Option<Limits> {
-    let consts = &data.item().const_values;
-    let value = |name| consts.get(name)?.first()?.parse::<f32>().ok();
+fn consts(data: &ResourcePack) -> Option<Consts> {
+    let rows = &data.item().const_values;
+    let text = |name| rows.get(name)?.first().cloned();
+    let value = |name| text(name)?.parse::<f32>().ok();
     let energy = value(ENERGY_LIMIT)?;
-    Some(Limits {
+    let limits = Limits {
         frigid: value(FRIGID_LIMIT)?,
         energy,
         init_energy: value(INIT_ENERGY)? * energy,
+    };
+
+    Some(Consts {
+        limits,
+        frigid_key: text(FRIGID_GV)?,
+        energy_key: text(ENERGY_GV)?,
     })
 }
 
@@ -128,11 +143,15 @@ fn held_meter(world: &World, player: Entity, limits: Limits) -> FrigidMeter {
 }
 
 /// Holds `meter` and writes each value a team entity of the player does not show yet.
-fn show(world: &mut World, player: Entity, meter: FrigidMeter) {
+fn show(world: &mut World, player: Entity, meter: FrigidMeter, consts: &Consts) {
     world.entity_mut(player).insert(meter);
 
+    let values = [
+        (consts.frigid_key.as_str(), meter.frigid),
+        (consts.energy_key.as_str(), meter.energy),
+    ];
     for team in teams_of(world, player) {
-        for (key, value) in [(FRIGID_KEY, meter.frigid), (ENERGY_KEY, meter.energy)] {
+        for (key, value) in values {
             let shown = world
                 .get::<ServerGlobalValues>(team)
                 .and_then(|values| values.get(key_hash(key)));
@@ -179,9 +198,9 @@ fn tick(
         return Ok(());
     };
     let data = world.resource::<GameData>().0.clone();
-    let Some(limits) = limits(&data) else {
+    let Some(consts) = consts(&data) else {
         debug!(
-            "{}: no Snezhnaya frigid limits in the pack, tick dropped",
+            "{}: no Snezhnaya frigid consts in the pack, tick dropped",
             ctx.entity
         );
         return Ok(());
@@ -189,8 +208,13 @@ fn tick(
 
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
     let resist = resist_factor(world, player);
-    let meter = held_meter(world, player, limits).tick(params.cost_type, speed, resist, limits);
-    show(world, player, meter);
+    let meter = held_meter(world, player, consts.limits).tick(
+        params.cost_type,
+        speed,
+        resist,
+        consts.limits,
+    );
+    show(world, player, meter, &consts);
 
     Ok(())
 }
@@ -266,12 +290,12 @@ fn show_on_arrival(
         return Ok(());
     };
     let data = world.resource::<GameData>().0.clone();
-    let Some(limits) = limits(&data) else {
+    let Some(consts) = consts(&data) else {
         return Ok(());
     };
 
-    let meter = held_meter(world, player, limits);
-    show(world, player, meter);
+    let meter = held_meter(world, player, consts.limits);
+    show(world, player, meter, &consts);
 
     Ok(())
 }
@@ -289,12 +313,16 @@ fn empty_on_leaving(
     let Some(meter) = world.get::<FrigidMeter>(player).copied() else {
         return Ok(());
     };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(consts) = consts(&data) else {
+        return Ok(());
+    };
 
     let empty = FrigidMeter {
         frigid: 0.0,
         ..meter
     };
-    show(world, player, empty);
+    show(world, player, empty, &consts);
 
     Ok(())
 }
@@ -313,6 +341,9 @@ mod tests {
     use crate::exec::testing::{Stage, mixin};
     use crate::team::init_server_entity_abilities;
     use crate::testing::OWNER;
+
+    const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";
+    const ENERGY_KEY: &str = "SGV_SnezhnayaEnergy";
 
     const LIMITS: Limits = Limits {
         frigid: 100.0,
@@ -379,15 +410,20 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_read_the_const_rows_and_the_start_energy_as_a_share() {
+    fn the_consts_read_the_limits_the_start_energy_as_a_share_and_the_shown_keys() {
         let stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let data = stage.harness.world.resource::<GameData>().0.clone();
 
         let mut bare = ResourcePack::for_tests("7.2.0");
         bare.set_item(ItemTables::default());
 
-        assert_eq!(limits(&data), Some(LIMITS));
-        assert_eq!(limits(&bare), None);
+        let read = Consts {
+            limits: LIMITS,
+            frigid_key: FRIGID_KEY.to_owned(),
+            energy_key: ENERGY_KEY.to_owned(),
+        };
+        assert_eq!(consts(&data), Some(read));
+        assert_eq!(consts(&bare), None);
     }
 
     fn team(stage: &mut Stage) -> Entity {

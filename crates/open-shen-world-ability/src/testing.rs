@@ -511,6 +511,8 @@ fn frigid_consts() -> ConstValues {
         row("CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT", "100"),
         row("CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT", "500"),
         row("CONST_VALUE_SNEZHNAYA_INIT_ENERGY", "0.5"),
+        row("CONST_VALUE_SNEZHNAYA_FRIGID_GV", "SGV_SnezhnayaFrigid"),
+        row("CONST_VALUE_SNEZHNAYA_ENERGY_GV", "SGV_SnezhnayaEnergy"),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
