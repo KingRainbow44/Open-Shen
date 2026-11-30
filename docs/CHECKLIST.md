@@ -427,7 +427,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (3 tests): DUN-36, DUN-37, DUN-38
-- [ ] **DUN 8.10** Settle and the result screen (2 tests): DUN-41
+- [ ] **DUN 8.10** Settle and the result screen (4 tests): DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51

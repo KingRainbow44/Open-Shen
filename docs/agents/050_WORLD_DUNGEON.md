@@ -2445,8 +2445,27 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   team points at 4: the client's parser reads tag 8 and tag 32 into 0x18 and 0x1C, and the dungeon
   end dialog's strengthen row fills its bar with 0x1C over 0x18, full once it reaches 0x18
   (protocol `7ff523e`, golden test). The seam's `strengthen_advice` covers `Cancel` too, as
-  official tests `!isSettledAndSuccess`. A domain shows it through the pause menu's quit, which
-  settles a lone run as failed; the all-dead prompt's own map (`DungeonPlayerDieNotify`) and a
-  failed challenge's (`DungeonChallengeFinishNotify`) are filled in official too but not here
-  (world-dungeon and world-group send them and cannot read player-core's avatars). Tests seen
-  failing on `todo!()` first. In-game: DUN-41's two checks, not run.
+  official tests `!isSettledAndSuccess`. The pause menu's quit settles a lone run as cancelled
+  (result 3), which the 7.2 client may not answer with a result screen; the all-dead prompt's own
+  map (`DungeonPlayerDieNotify`) and a failed challenge's (`DungeonChallengeFinishNotify`) are
+  filled in official too but not here (world-dungeon and world-group send them and cannot read
+  player-core's avatars). Tests seen failing on `todo!()` first. In-game: DUN-41's two checks,
+  not run.
+- [11-29-2026] (19:38:12) Review fixes and the two missing notifies for DUN-41. World-group's
+  `challenge::StrengthenAdviceHook` holds `StrengthenAdvice`, `fn(&World, scene, Uid)` returning
+  the map, and `challenge::strengthen_advice` calls it (empty with no hook), as
+  `ChallengeSettleHook` already does for the finish detail. The game seam sets it to
+  `scene_strengthen_points`: the scene's `DungeonScene` gives the dungeon, then the settle's own
+  team choice (`TowerRun` teams, nothing when `WorldFacts::in_mp`, else the active team).
+  `revive::on_all_dead` fills `DungeonPlayerDieNotify.strengthen_point_data_map` for the dead
+  player, and a challenge `finish` not won fills `DungeonChallengeFinishNotify`'s for the world
+  owner (official `getDungeonStrengthenDataOnChallengeFinish` on the group's owner player) before
+  either copy goes out. Both fields were already mapped in v72 (9 and 12). Tests: the die notify
+  and a failed challenge carrying the hook's map, a won challenge none (world-dungeon,
+  world-group), the hook reading the dungeon off its scene, a lone settler in a multiplayer world
+  and a tower level summing both halves (seam). Divergence kept: a chamber retry's `retire`
+  removes the `TowerRun` before its cancel settle, and the despawn cancel is read once the scene
+  is gone, so those maps fall back to the active team, one half (official still reads every tower
+  team). Keeping the run through `retire`'s settle would also hand that cancel a
+  `TowerLevelEndNotify`, so it is not a one-line reorder. In-game: DUN-41's all-dead prompt and
+  failed challenge checks, not run.

@@ -900,5 +900,9 @@ None.
   halves of the run's `TowerRun` teams, as official `getDungeonStrengthenPointData` reads the
   tower teams in a tower level. 7.2 maps `StrengthenPointData`'s base at 1 and the team's points
   at 4, read from the end dialog's bar. Official 3.4's base rows cover tower dungeons up to 3609
-  (159 of 435), so the newer floors still send an empty map and show no failure screen (079).
+  (159 of 435), so the newer floors still send an empty map and show no advice bars (079).
   In-game: DUN-41's Abyss check, not run.
+- [11-29-2026] (19:38:12) 050's DUN-41 follow-up: a failed chamber challenge's
+  `DungeonChallengeFinishNotify` and the all-dead prompt now carry the same map, both halves of
+  the `TowerRun` teams. A retry's `retire` cancel and a despawn cancel see no `TowerRun` and send
+  the active team's half instead (050 records why). In-game: none new for the tower.
