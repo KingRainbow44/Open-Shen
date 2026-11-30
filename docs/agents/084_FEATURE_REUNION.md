@@ -116,10 +116,13 @@ checks pass, so it is built with the `feature-reunion` cargo feature only.
   fire early), `WatcherProgressed` for `Reunion` watchers (`UpdateReunionWatcherNotify`), and
   six request handlers. A step that changes nothing is not written back, so the save stays clean.
 - `persist.rs`: the `feature-reunion/reunion` save part, official `PlayerReunionCompBin` fields.
-- `lib.rs`: `ReunionReads`, and `privilege_valid` and `use_privilege` for a game seam crossing
-  that is not built yet. World crates may not call a feature crate, so DUN-96's statue and
-  blossom claims need the seam to read the privilege (a follow-up); until then they refuse it.
-- `src/open-shen-game/src/seam/reunion.rs`: installs `ReunionReads` (`LoginInfo`'s `Relogin`).
+- `lib.rs`: `ReunionReads`, and `privilege_valid` and `use_privilege` for the game seam.
+  World crates may not call a feature crate, so world-gadget holds a `ReunionPrivilegeRead`
+  (`PrivilegeClaim::Dungeon` with the dungeon's type, `Blossom` with the chest row's refresh
+  type) that the seam installs; without it every privilege claim is `FAIL`.
+- `src/open-shen-game/src/seam/reunion.rs`: installs `ReunionReads` (`LoginInfo`'s `Relogin`)
+  and the privilege read; `interact.rs` spends a privilege claim's use with `use_privilege`
+  after the grant's item notifies (official `addPrivilegeCount` after `addItemBatch`).
 
 Unit tests cover `record.rs` and `config.rs` (eligibility, sign-in, claims, privilege counts,
 open days, level ranges), the save part and the burst rank. Handlers and notifies are in-game
@@ -181,3 +184,11 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   `GetReunionPrivilegeInfoReq` is dropped (no 7.2 req id), the settle timer re-arms, the watcher
   claim reply carries the mission info, unchanged steps are not written back, the reward ids are
   `RewardId`, the crate is out of `all-logic`, and schedule 1005's swapped ids go to the pack.
+- [11-30-2026] (16:10:00) DUN-96 and WLD-397, built on the assumed answer to open question 1
+  (the 3.4 privilege row): the statue and blossom chest claims with `resin_cost_type` 3 check
+  the privilege before the cost through world-gadget's `ReunionPrivilegeRead`, price one claim of
+  the row's original resin for two rolls (official 3.4 `StatueComp` and `BlossomChestComp`) and
+  spend the use with `ReunionPrivilegeChangeNotify` after the grant. Official's double limit
+  (`checkDropBonus` for bonus source 1) is not built: the privilege's daily count (3) keeps a
+  day's extra rolls below twice either cap. Whether the 7.2 page offers the claim at all stays
+  client recovery on the in-game checks.
