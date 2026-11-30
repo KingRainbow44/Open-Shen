@@ -2008,6 +2008,48 @@ normal, perfect and fever hits, caught gadget counts).
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
 - Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
 
+### Gadget plays (agent, WLD-202, build-first sprint)
+
+Official 3.4 `GadgetPlayComp` with its only play, `GadgetCruciblePlay` (play type 1), in
+world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, not this crate).
+
+- `open-shen-lua` reads a group gadget's `crucible_config = { duration, start_cd,
+  progress_stage, mp_play_id }` as `CrucibleConfig`, only with a non-empty `progress_stage`
+  (official `EntityMgr::addGadgetComp`). A malformed one logs a warning and the gadget gets no
+  play; the group still loads.
+- `GadgetPlay::from_config` is official `initCrucible`: a nonzero duration and two or more stages
+  starting at 0, else no play (official fails the gadget's creation; the gadget still spawns
+  here, with a warning). The appear carries `play_info` (`GadgetPlayInfo` with the crucible
+  info, `prepare_end_time` from the open mp play).
+- `start`: refused while started, and without the scene owner's open mp play of the config's
+  id (official `checkBattleStart`, through `MpPlayRead`, which nothing installs: Open Shen runs
+  no mp play battle, so every start answers -1 as official does with none open). Then the
+  countdown timer (`start_cd`), the stop timer (`start_cd + duration`), `start_time`, progress
+  0, `GadgetPlayStartNotify` to the viewers and `EVENT_GADGET_PLAY_START`.
+- The countdown's end raises `EVENT_GADGET_PLAY_START_CD`; the stop timer stops as a loss.
+- `add_progress` (started only): up to the last stage, which wins; a negative amount takes
+  progress away down to 0, and `AddGadgetPlayProgress` refuses a zero amount first, as official.
+  A stage change emits `GadgetPlayStageChanged`, which script-world-gadget runs as the
+  controller's `OnPlayStageChange(context, old, cur, final)` after the calling script returns
+  (official runs it inline); then `GadgetPlayDataNotify`. On a win the handler so runs after the
+  stop has reset the play, where official runs it at the last stage before stopping; running it
+  inline needs a nested controller call from the binding, not built.
+- Stop (`StopGadgetPlay`, the stop timer, a win, the gadget leaving the scene): cost time since
+  the countdown's end (the whole duration inside it), `GadgetPlayStopNotify` with each world
+  player's uid, then progress, start time, timers and uid values reset and
+  `EVENT_GADGET_PLAY_STOP` with `param3` the win.
+- Every play event carries the play type, the gadget's config id as `param2` and
+  `source_name`, and the gadget as source.
+- Uid values (`Get`/`SetGadgetPlayUidValue`) work on a stopped play too, refused past the int32
+  range; `GadgetPlayUidOp` tells the viewers `GadgetPlayUidOpNotify` (an empty uid list is -1).
+
+Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
+score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
+carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
+server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
+`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
+(client recovery).
+
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
 Official 3.4 `InstableSprayGallery::doBuffGacha`, `doBuffGachaInternal` and
@@ -2639,3 +2681,6 @@ None.
   `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear` and
   `an_interrupt_handler_failing_the_battle_settles_it_once`, seen failing first; two in-game
   checks under WLD-352 reworded and one added, not run.
+- [11-30-2026] (17:20:00) WLD-202 built (build-first sprint): world-gadget's `GadgetPlay` and
+  the nine calls over it ("Gadget plays" above); a crucible start waits on an mp play battle no
+  crate runs yet, and the configs stay on 079.

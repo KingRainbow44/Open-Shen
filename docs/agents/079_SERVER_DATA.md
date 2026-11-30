@@ -2778,6 +2778,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 values add none. The play
   itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
   recordings above stay the only source for 7.2 gadgets.
+- [11-30-2026] WLD-202 built: a group gadget's `crucible_config` now gives it the play, so a
+  recovered config goes into its group script as the key above. Still missing: every 7.2
+  gadget's values.
 
 ### Gadget chain event groups
 

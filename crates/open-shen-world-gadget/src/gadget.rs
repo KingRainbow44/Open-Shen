@@ -268,6 +268,10 @@ pub(crate) fn spawn_gadget_as(
         spawn.gadget_id,
         spawn.script,
     );
+    let crucible = spawn
+        .script
+        .and_then(|script| script.crucible_config.as_ref());
+    crate::play::attach(world, entity, crucible);
     init_gadget_props(world, entity, row, spawn.level, spawn.owner);
     let drop = spawn.script.and_then(|script| script.drop_id);
     if let (Some(script), Some(drop)) = (
