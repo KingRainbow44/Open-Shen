@@ -214,7 +214,29 @@ pub(crate) fn update_record_conds(
     activity: ActivityId,
     notify: Notify,
 ) -> bool {
-    let changes = evaluate(world, player, activity);
+    let changes = evaluate(world, player, activity, Reading::Live);
+    apply_changes(world, player, activity, &changes, notify)
+}
+
+/// Official `settle`'s `internalUpdateAllConds`: the activity finished, so each met cond expires.
+pub(crate) fn expire_record_conds(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    notify: Notify,
+) {
+    let changes = evaluate(world, player, activity, Reading::Finished);
+    apply_changes(world, player, activity, &changes, notify);
+}
+
+/// Stores each change, emits it, runs its execs, then notifies; false when there is none.
+fn apply_changes(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    changes: &[(ActivityCondId, CondState)],
+    notify: Notify,
+) -> bool {
     if changes.is_empty() {
         return false;
     }
@@ -228,7 +250,7 @@ pub(crate) fn update_record_conds(
     let Some(record) = activities.records.get_mut(&activity) else {
         return false;
     };
-    for &(cond, state) in &changes {
+    for &(cond, state) in changes {
         record.conds.insert(cond, state);
     }
     let mut notify_proto = ActivityCondStateChangeNotify {
@@ -238,7 +260,7 @@ pub(crate) fn update_record_conds(
         expire_cond_list: record.conds_in(CondState::Expired),
         ..ActivityCondStateChangeNotify::default()
     };
-    for &(cond_id, state) in &changes {
+    for &(cond_id, state) in changes {
         let changed = ActivityCondChanged {
             uid,
             activity_id: activity,
@@ -247,7 +269,7 @@ pub(crate) fn update_record_conds(
         };
         emit(world, changed);
     }
-    cond_exec::run_changed(world, player, activity, &changes);
+    cond_exec::run_changed(world, player, activity, changes);
     if notify == Notify::Send {
         // Official lists the sales after the execs, so the meet that activated one carries it.
         notify_proto.activated_sale_id_list = sale::activated_in(world, player, &[activity])
@@ -259,10 +281,18 @@ pub(crate) fn update_record_conds(
     true
 }
 
+/// `Finished` is official `checkCondVecIsMeet` on a finished activity: no cond holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Live,
+    Finished,
+}
+
 fn evaluate(
     world: &World,
     player: Entity,
     activity: ActivityId,
+    reading: Reading,
 ) -> Vec<(ActivityCondId, CondState)> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -278,6 +308,8 @@ fn evaluate(
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
+    let live = reading == Reading::Live;
+    let away = !in_own_world(world, player);
 
     with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
@@ -285,7 +317,10 @@ fn evaluate(
             let Some(cond_row) = tables.conds.get(id.0) else {
                 continue;
             };
-            let holds = eval_group(cond_row, ctx, &hook);
+            if live && away && reads_own_world(cond_row) {
+                continue;
+            }
+            let holds = live && eval_group(cond_row, ctx, &hook);
             let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
             let new = next_state(old, holds, cond_row.is_only_meet_once);
             if new != old {
@@ -293,6 +328,30 @@ fn evaluate(
             }
         }
         changes
+    })
+}
+
+/// 069's world-owner parts, which these items read, load only in the player's own world.
+fn in_own_world(world: &World, player: Entity) -> bool {
+    let owner = world.resource::<WorldOwner>().uid;
+    world
+        .get::<PlayerUid>(player)
+        .is_some_and(|uid| uid.0 == owner)
+}
+
+/// Owner-only 069 parts: a guest's world has none, so these conds hold until home.
+fn reads_own_world(row: &ActivityCondRow) -> bool {
+    use NewActivityCondType as Cond;
+
+    row.items.iter().any(|item| {
+        matches!(
+            item.cond_type,
+            TypeName::Known(
+                Cond::GroupBundleFinished
+                    | Cond::FinishRegionSearch
+                    | Cond::FinishRegionSearchLogic
+            )
+        )
     })
 }
 
@@ -365,13 +424,20 @@ fn unknown(item: &ActivityCondItem) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::world::{WorldKind, WorldOwner};
     use open_shen_resources::LogicType;
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
     use crate::ids::ActivityScheduleId;
     use crate::record::ActivityPhase;
-    use crate::testing::{COND_ISLAND, Harness, SUMMER};
+    use crate::testing::{
+        COND_DIG_BUNDLE, COND_ISLAND, COND_SEARCH_FINISHED, Caught, DIG_BUNDLE, GROUPED_DIG,
+        Harness, REGION_PLAY, REGION_SEARCH, SUMMER, UID, WATER_SPIRIT,
+    };
+
+    /// The world a guest visits.
+    const HOST: Uid = Uid(UID.0 + 1);
 
     /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -699,6 +765,66 @@ mod tests {
         settled.phase = ActivityPhase::Settled;
 
         assert!(!group(&row(Vec::new(), LogicType::None), &settled));
+    }
+
+    fn visit(harness: &mut Harness, owner: Uid) {
+        let kind = WorldKind::Big;
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: owner, kind });
+    }
+
+    fn recheck(harness: &mut Harness) {
+        crate::lifecycle::on_region_search_finished(&mut harness.world, UID);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_guests_recheck_keeps_a_met_bundle_cond_that_home_expires() {
+        let mut harness = Harness::open(GROUPED_DIG);
+        let met = |harness: &Harness| harness.record(GROUPED_DIG).conds_in(CondState::Met);
+        harness.finish_bundle(GROUPED_DIG, DIG_BUNDLE);
+        harness.world.resource_mut::<Caught>().finished.clear();
+
+        visit(&mut harness, HOST);
+        recheck(&mut harness);
+        assert_eq!(met(&harness), [COND_DIG_BUNDLE]);
+
+        visit(&mut harness, UID);
+        recheck(&mut harness);
+        assert!(met(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_guests_recheck_keeps_a_met_region_search_cond_that_home_expires() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        let met = |harness: &Harness| harness.record(WATER_SPIRIT).conds_in(CondState::Met);
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH, false);
+        harness
+            .world
+            .resource_mut::<Caught>()
+            .finished_searches
+            .clear();
+
+        visit(&mut harness, HOST);
+        recheck(&mut harness);
+        assert_eq!(met(&harness), [COND_SEARCH_FINISHED]);
+
+        visit(&mut harness, UID);
+        recheck(&mut harness);
+        assert!(met(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_guests_settle_still_expires_a_met_region_search_cond() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH, false);
+        visit(&mut harness, HOST);
+
+        harness.apply_next(Vec::new());
+
+        let expired = harness.record(WATER_SPIRIT).conds_in(CondState::Expired);
+        assert_eq!(expired, [COND_SEARCH_FINISHED]);
     }
 
     #[test]

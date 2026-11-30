@@ -1139,7 +1139,9 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
 - `add_recycle_progress`, official `addRecycleProgress`: -1 when the region belongs to no play.
   For each held play, each search holding the region must be started (else that play stops); its
   region's recycle progress grows, and at `recycleParam` under
-  `REGION_SEARCH_RECYCLE_PROGRESS` the recycle groups are drawn again. No notify.
+  `REGION_SEARCH_RECYCLE_PROGRESS` the recycle groups are drawn again. No notify. The region's
+  row is read only after the progress is added, so a region without a row keeps the progress and
+  draws nothing (official logs it).
 - `close_play`, official `delRegionSearchPlay`: every search's groups are unregistered at once,
   the play is dropped and the world notified; refused for a play not held.
 - `RegionSearchChangeRegionNotify` (only in the owner's own world): each held play of the region
@@ -3018,3 +3020,7 @@ None.
   opened; a guest's opens and closes wait in `PendingChanges` (player scope) for its own world's
   login; a rewardless take finishes and answers -1 with no notify; login skips the groups of a
   play whose row is gone. Tests seen failing first. In-game checks under FEA-173, not run.
+- [11-30-2026] (10:39:21) Region search follow-up on `fix/activity-cond-expiry` (FEA-173):
+  `add_recycle_progress` keeps a region's progress when its row is gone and draws nothing, as
+  official. Tests seen
+  failing first. In-game checks under FEA-173, not run.

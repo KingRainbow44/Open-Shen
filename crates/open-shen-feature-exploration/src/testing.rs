@@ -1817,6 +1817,15 @@ impl Harness {
         self.world.entity_mut(player).insert(offerings);
     }
 
+    /// A later pack without the region search region rows.
+    pub fn drop_region_search_regions(&mut self) {
+        let mut tables = exploration_tables(false);
+        tables.region_search_regions = Table::default();
+        let mut pack = test_pack(false);
+        pack.set_exploration(tables);
+        self.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
     /// A guest with an empty save in the owner's world.
     pub fn add_guest(&mut self, uid: Uid) -> Entity {
         let save = SaveEnvelope::default();

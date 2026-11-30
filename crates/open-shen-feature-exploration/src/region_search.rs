@@ -295,10 +295,7 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
     if plays.is_empty() {
         return -1;
     }
-    let Some(region_row) = tables.region_search_regions.get(region_id) else {
-        warn!("region search region {region_id} has no row");
-        return 0;
-    };
+    let region_row = tables.region_search_regions.get(region_id);
 
     for play_id in plays {
         let Some(mut play) = held_play(world, owner, play_id) else {
@@ -317,6 +314,10 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
                 break;
             }
             region.recycle_progress = region.recycle_progress.saturating_add(add);
+            let Some(region_row) = region_row else {
+                warn!("region search region {region_id} has no row, nothing drawn");
+                continue;
+            };
             let redraw = region_row.recycle_type == RegionSearchRecycleType::Progress
                 && region.recycle_progress >= region_row.recycle_param;
             if redraw {
@@ -1146,6 +1147,24 @@ mod tests {
         }
         assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
         assert_eq!(add_recycle_progress(&mut harness.world, player, 7, 1), -1);
+    }
+
+    #[test]
+    fn recycle_progress_in_a_region_whose_row_is_gone_is_kept_without_a_draw() {
+        let mut harness = opened();
+        let player = harness.player;
+        let before = first_region(&harness).recycle;
+        harness.drop_region_search_regions();
+
+        let world = &mut harness.world;
+        let code = add_recycle_progress(world, player, RS_FIRST_REGION, RS_RECYCLE_PARAM);
+        harness.settle();
+
+        assert_eq!(code, 0);
+        let region = first_region(&harness);
+        assert_eq!(region.recycle_progress, RS_RECYCLE_PARAM);
+        assert_eq!(region.recycle, before);
+        assert!(requests(&harness).is_empty());
     }
 
     #[test]
