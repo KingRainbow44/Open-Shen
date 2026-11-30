@@ -3322,7 +3322,7 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
-- [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: no 7.2 command reaches `StopReminderNotify` (009 11-29). Built on the assumed answer to 053's open question.
+- [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: the 7.2 client's 4838 handler shows a reminder rather than stopping one (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
   - see also: PRO-45
   - [ ] **In-game:** in scene 9, interact with conch gadget 81001 of group 199001081 (`EchoConch.lua`) so its reminder plays, then walk out of region 81003; the server log holds no `StopReminder` stub line, the gate trace shows nothing on 4838, and the conch's reminder ends on its own.
