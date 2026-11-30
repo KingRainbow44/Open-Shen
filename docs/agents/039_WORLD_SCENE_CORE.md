@@ -1990,6 +1990,7 @@ the feature each proves:
   back on the old side and be refused, left with no `CurrentArea`. Official makes no polygon check
   on area entry. The margin would pass a point within a fixed distance of the polygon
   (`AreaPolygon::distance_xz`, about 10 m).
+  - Built on this assumed answer (11-30, WLD-76) ahead of the in-game check: 10 m.
 
 ## Progress
 
@@ -2880,3 +2881,11 @@ the feature each proves:
   the three functions. Tests: `a_reinstated_scene_takes_its_id_and_its_tags_back` (was
   `a_reinstated_scene_takes_its_id_back`) and `a_scene_that_lives_with_the_world_is_never_retired`,
   both seen failing first.
+- [11-30-2026] (03:40:00) WLD-76 built on the assumed answer of the 11-26 open question: with
+  `area_polygon_check` on, a position within `POLYGON_MARGIN_M` (10 m) of the level 1 polygon
+  passes (resources' `AreaPolygon::distance_xz`, the plane distance to the nearest edge), so a
+  sprint or glide whose synced position trails the client's crossing is not refused. The in-game
+  check keeps a human decision blocker: keep or drop the margin once it has run. Tests
+  `distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out` and
+  `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`, seen failing first
+  (`feat/world-gather-drops-misc`).

@@ -205,7 +205,7 @@ climate_meter = true
 enforce = false
 kick = false
 [game.world.drop]             # 048
-max_split_count = 10
+max_split_count = 30
 [game.combat]                 # 043 CombatLimits, 042
 check_hit_sender = false
 # max_hit_damage = 100000000.0   unset: no cap

@@ -1840,10 +1840,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
   reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
 - [x] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
-- [ ] `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel` lacks.
-  Record its grid width and range (079#vision-level-grid-widths-and-ranges), verify in-game, and
-  retire `half_remote_level` once 040 carries the level. Blocked: server data, since official
-  reads the widths and ranges from its own design config and the client knows only the code.
+- [x] `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows): 040 carries the level at its recorded
+  range and width (079#vision-level-grid-widths-and-ranges). `half_remote_level` stays for a level
+  name 040 lacks (`RowLevel::Unknown`, none in 7.2), since dropping the key would refuse configs
+  that set it (agent).
 - [x] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
 - [x] `dynamic.rs`: dynamic, daily task and replacement tests.
@@ -2663,3 +2663,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [11-28-2026] (10:02:26) 049 knock-on on `feat/world-monster-guest-drop-ban`: a pool tide
   candidate clears the pool row's `guest_ban_drop` with its drop, as official's fresh
   `MonsterParam` never copies it (only `Group::createMonster` from a group entry does).
+- [11-30-2026] (03:40:00) `VISION_LEVEL_HALF_REMOTE` rows fill at 040's new `HalfRemote` level
+  (range 400, width 100, recorded). `RowLevel::HalfRemote` became `RowLevel::Unknown`, a name 040
+  lacks, which still takes `half_remote_level` and warns once; the half remote gadget test now
+  names an unknown level (`a_gadget_of_an_unknown_level_fills_with_the_configured_level`) and
+  `load_range_rounds_down_and_is_never_below_one` covers the new level
+  (`feat/world-gather-drops-misc`).

@@ -100,10 +100,10 @@ level, from its server-side design config (hk4e-sources `HK4EDesignConfig::findG
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum VisionLevel { Normal = 0, LittleRemote = 1, Remote = 2, Super = 3, Nearby = 4,
-                       SuperNearby = 5 }
+                       SuperNearby = 5, HalfRemote = 6 }
 
 impl VisionLevel {
-    pub const ALL: [Self; 6];
+    pub const ALL: [Self; 7];
     /// Script and config names, `VISION_LEVEL_NORMAL` and so on.
     pub fn from_name(name: &str) -> Option<Self>;
     pub const fn from_code(code: u32) -> Option<Self>;
@@ -964,3 +964,9 @@ each proves:
   3.4's order, so no static read orders `region_config_id` and `region_group_id` (009, 11-29
   entry). Which is which needs an official notify (`079#eye-point-region-ids`); the 7.2 notify
   keeps leaving both out.
+- [11-30-2026] (03:40:00) `VisionLevel::HalfRemote` (code 6, the 7.2 client's
+  `VISION_LEVEL_HALF_REMOTE`) on `feat/world-gather-drops-misc`. Its range 400 and grid width 100
+  come from recorded official appears and disappears (`079#vision-level-grid-widths-and-ranges`).
+  `VisionTable::from_rows` still requires the six 3.4 levels; a half remote row the overlay lacks
+  takes the recorded spec, so the 7.2.0 pack starts unchanged. Tests
+  `half_remote_takes_the_recorded_spec_unless_a_row_names_it`, the radius and code tests extended.

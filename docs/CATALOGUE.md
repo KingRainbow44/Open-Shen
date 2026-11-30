@@ -2277,9 +2277,15 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
     Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from outside
     it" line.
-- [ ] **WLD-76** With the polygon check on, an honest sprint or glide over a border is never refused
-  for lagging a few metres behind (WLD-75's sprint and glide crossing checks it in-game).
-  - blocked: prerequisite (WLD-75's sprint and glide crossing check showing the lag)
+- [x] **WLD-76** With the polygon check on, an honest sprint or glide over a border is never refused
+  for lagging a few metres behind: a position within 10 m of the area polygon passes.
+  - unit-tested: resources `distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out`;
+    world-scene `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`
+  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
+    Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
+    outside it" line.
+    - blocked: human decision (the margin is built on the assumed answer of 11-26: add it once the
+      sprint and glide crossing shows the lag; keep or drop it once this check has run)
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
   unlocked, resent on any unlock change; a home world sends none.
   - unit-tested: world-scene `scene_info_list_reads_is_locked_from_the_unlock_facts`,
@@ -2723,14 +2729,18 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_missing_monster_row_ends_the_fill`
   - [ ] **In-game:** approach a camp whose monster has a far script vision level (a world boss); its
     group loads from farther away than a hilichurl camp's.
-- [ ] **WLD-108** `VISION_LEVEL_HALF_REMOTE` gadgets load at their official range.
-  - partial: a half-remote gadget fills with the configurable `half_remote_level` (Normal by
-    default) and warns once / its real grid width and range are unrecovered (046 task)
-  - unit-tested: world-group `a_half_remote_gadget_fills_with_the_configured_level`
-  - blocked: server data (079 "Vision level grid widths and ranges")
+- [x] **WLD-108** `VISION_LEVEL_HALF_REMOTE` gadgets load at their official range: 040's
+  `VisionLevel::HalfRemote` (code 6) at the recorded range 400 and grid width 100 unless the
+  pack's `Server/VisionLevel.json` names the level.
+  - unit-tested: world-scene `half_remote_takes_the_recorded_spec_unless_a_row_names_it`,
+    `radius_cells_is_range_over_width_and_at_least_one`; world-group
+    `load_range_rounds_down_and_is_never_below_one`,
+    `a_gadget_of_an_unknown_level_fills_with_the_configured_level`; world-gadget
+    `a_half_remote_gadget_takes_its_own_level_over_the_configured_fallback`; game
+    `member_levels_map_each_gadget_row_by_its_level_name`
   - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose gadget
-    73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it appears as
-    you approach, and the server log holds exactly one half-remote fallback warning.
+    73172047 is a `VISION_LEVEL_HALF_REMOTE` row; it appears about 400 m out, and the server log
+    holds no unknown vision level warning.
 - [x] **WLD-109** A group refreshes by its `refresh_id` policy (minutes, daily at 04:00 in the
   configured day zone, weekly): past the period the suite is picked again and its saved state
   cleaned, and `GROUP_LOAD` carries the expiry in `param1`.
@@ -4047,13 +4057,14 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the same
     empty `ability_info` block as the bramble chest, still show their prompt and still open, pick or
     search.
-- [ ] **WLD-370** Burning the brambles off a bramble-wrapped chest makes it openable.
-  - partial: the bramble state built / burning the brambles needs the chest's gadget controller in
-    the pack
-  - blocked: server data (079 "Gadget and monster controllers")
-  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until the pack
-    carries `Server/GadgetController.json`, whose controller 053's `ExecuteGadgetLua` action runs to
-    set the chest to `Default`, and waits on the ability invoke path for gadget abilities.
+- [x] **WLD-370** Burning the brambles off a bramble-wrapped chest makes it openable: its
+  `GrassMaterial` modifier's `onRemoved` `ExecuteGadgetLua` runs the pack's `Chest_Interact`
+  controller (`Server/GadgetController.json`), which sets the chest to `Default`.
+  - unit-tested: script-world-gadget
+    `burning_the_brambles_off_runs_chest_interact_and_opens_the_chest`
+  - [ ] **In-game:** burn the brambles off that chest (gadget 70211103) with a Pyro attack; the
+    brambles burn away, the gate trace shows `GadgetStateNotify` to state 0, and the chest then
+    offers its prompt and opens.
 - [x] **WLD-217** Interactions (`GadgetInteractReq`) check visibility and distance
   (`CONST_VALUE_DISTANCE_CHECK`, 50 m fallback), log rejects at intervals, refuse disabled gadgets
   and unbuilt conditions, and answer a start op with no reward.
@@ -4072,12 +4083,11 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - [x] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
   - [x] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
-- [ ] **WLD-218** The distance check reads the default distance and the log interval from the
-  `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads.
-  - partial: first slot taken as the distance, second as the interval / unconfirmed: the 3.4
-    source dump holds no body of the const loader or the two getters, and the 7.2 client reads
-    nothing of the row (048 task)
-  - blocked: server data (079 "Distance check const slot order")
+- [x] **WLD-218** The distance check reads the default distance and the log interval from the
+  `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads: the first slot is the distance, the
+  second the interval, as recorded official answers show (079 "Distance check const slot order").
+  - unit-tested: world-gadget `interact_distance_reads_both_const_rows`,
+    `plan_refuses_a_gadget_beyond_the_reject_distance`
 - [x] **WLD-219** A quest gadget dies when used and drives its quest's `INTERACT_GADGET`.
   - unit-tested: world-gadget `a_quest_gadget_dies_when_used_and_reports_its_interaction`
   - [ ] **In-game:** reach a quest step that asks to examine an object (a quest gadget); pressing F
@@ -4341,8 +4351,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     message, charging nothing.
   - [ ] **In-game:** claim the open-world weekly boss reward three times in one week; the first
     three claims cost the discounted resin (30), the fourth the full cost.
-- [ ] **WLD-241** Boss chests outside dungeons take Original Resin only: the 7.2 client's boss
+- [x] **WLD-241** Boss chests outside dungeons take Original Resin only: the 7.2 client's boss
   chest dialog offers no Condensed Resin or other stand-in, as human answer 11-24 has it.
+  - unit-tested: game `an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held`
   - [ ] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
     (scene 3, group 133001313) and touch its chest; the start answers retcode 0 and the dialog
     offers only 'Use Original Resin' (40), with no Condensed Resin row; claiming with it takes 40
@@ -4435,9 +4446,20 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [x] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
     it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
     minute (it stays gone when the pick kept the later clock).
-- [ ] **WLD-247** Gather points respawn by their save type (interval or day begin) as official.
-  - partial: a flat `respawn_after` / save type slots unrecovered (048 task)
-  - blocked: server data (079 "Gather respawn and gather point lists")
+- [x] **WLD-247** Gather points respawn by their save type (interval or day begin) as official:
+  `OWN` every 48 h, `LOW`, `MID` and `HIGH` at the 1st, 2nd and 3rd day begin after the pick; a
+  row with no save type keeps the flat `respawn_after`.
+  - unit-tested: resources `a_gather_row_reads_its_save_type_and_none_when_absent_or_unknown`;
+    world-gadget `a_point_is_due_by_its_policy_else_after_the_flat_period`,
+    `save_types_take_their_const_slots_and_none_takes_no_policy`,
+    `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`
+  - partial: built on the 3.4 save types and the wiki's respawn times / a day-begin point counts
+    from its own pick, not official's per-group refresh time (048 agent pick)
+  - [ ] **In-game:** pick a gather point whose gather row has save type `GATHER_SAVE_TYPE_LOW`,
+    leave until its group unloads, type `time shift +1d` on stdin and return; it is back. Pick one
+    of a `GATHER_SAVE_TYPE_HIGH` row the same way; it is still gone after `+1d` and back after
+    `+3d`.
+    - blocked: server data (079 "Gather respawn and gather point lists": the per-group refresh time)
 - [x] **WLD-248** Picking an Anemoculus or Geoculus plays its pickup, gives its item and stays gone
   after a relog.
   - [x] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
@@ -4456,20 +4478,19 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
     runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
-- [ ] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
+- [x] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
   crystals) up to their maximum count.
-  - partial: `drop_subfield` and the `DropSubfield` action built / inert on the 7.2 pack, which
-    carries no subfield overlay; no per-player daily count (049 task); guest ban: WLD-408
+  - partial: `drop_subfield`, the `DropSubfield` action and the pack's official 3.4
+    `Server/DropSubfield.json` and `Server/EntityDropSubfield.json` rows built / no per-player
+    daily count (049 task; every 3.4 row leaves it to the const, 9999 a day); guest ban: WLD-408
   - unit-tested: world-gadget `an_ore_vein_drops_its_subfield_up_to_its_max_count`,
     `an_entity_without_a_row_or_a_listed_name_drops_nothing`,
     `the_drop_follows_the_entity_level_band`,
     `every_player_in_the_scene_gets_a_gadget_or_monster_drop`,
     `a_scene_without_players_drops_and_counts_nothing`,
     `the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only`
-  - blocked: server data (079 "Subfield drops")
   - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
-    breaks; the iron chunks drop where it stood and can be picked up. Cannot run until the pack
-    carries `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
+    breaks; the iron chunks drop where it stood and can be picked up.
 - [x] **WLD-251** Hitting a tree (`HitTreeNotify`) drops one wood log of its type into the bag, at
   most once per short interval.
   - see also: ACC-201, HOM-97
@@ -4498,6 +4519,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
+  - [ ] **In-game:** kill monsters until one drops more than 30 energy particles (item 2024) in
+    one line; 30 lie singly and one more holds the rest.
   - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.
@@ -4508,16 +4531,17 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
-- [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
+- [x] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
   - unit-tested: resources `a_material_row_reads_auto_enter_bag_under_its_3_4_name`,
     `a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread`,
     `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
-    `a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground`
-  - partial: `autoEnterBag` built, read from the pack's material column (format 2.12, seeded by
-    the pack tool from the official 3.4 values and the 8 later materials the official 4.0 values
-    mark, human answer 2026-11-26; false on other later materials), `Server/DropMaterial.json`
-    only on a pack without it; 10 stands in for `MAX_SPLIT_COUNT` (048 task)
-  - blocked: server data (079 "Drop landing and spread constants")
+    `a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground`,
+    `the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded`
+  - `autoEnterBag` is read from the pack's material column (format 2.12, seeded by the pack tool
+    from the official 3.4 values and the 8 later materials the official 4.0 values mark, human
+    answer 2026-11-26; false on other later materials), `Server/DropMaterial.json` only on a pack
+    without it; `max_split_count` defaults to the recorded official 30 (079 "Drop landing and
+    spread constants")
   - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
     scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
     material excel) go straight to the bag with a drop hint and leave no trifle.
@@ -5277,7 +5301,15 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     getting off the avatar stands where the boat is.
 - [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
+  - partial: the enter distance built (`VehicleLimits.enter_m`, slot 0 of
+    `CONST_VALUE_VEHICLE_CONFIG`, 30 m, recorded) / the create distance and cooldown, the ride
+    distance and the transfer exit not built: their slots are unrecovered
+  - unit-tested: world-gadget `a_vehicle_past_the_enter_distance_refuses_the_boarder`,
+    `vehicle_limits_read_only_the_recorded_enter_slot`
   - blocked: server data (079 "Vehicle const slot order")
+  - [ ] **In-game:** summon a Waverider and board it from beside it, then get off, swim a few
+    metres away and board it again; both boardings succeed (the 30 m check never refuses a
+    boarding the client offers).
 - [x] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
   locations in `ScenePlayerLocationNotify`.
   - unit-tested: world-gadget `a_rider_holds_the_vehicles_team_buff_only_while_seated`,

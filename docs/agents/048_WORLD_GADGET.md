@@ -591,9 +591,9 @@ pub fn apply(world: &mut World, claim: &BossChestClaim);
 ### World drops and pickup (`trifle.rs`)
 
 ```rust
-/// `[game.world.drop]`; `max_split_count` stands in for the unrecovered `MAX_SPLIT_COUNT`.
+/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, recorded as 30.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DropConfig { pub max_split_count: u32 }                  // default 10 (agent)
+pub struct DropConfig { pub max_split_count: u32 }                  // default 30 (recorded)
 
 pub const TRIFLE_LIFETIME: Duration = Duration::from_secs(600);     // agent, see expiry
 
@@ -708,7 +708,7 @@ the whole reward in the bag (official `GatherComp` and `MonsterEnvAnimalComp` ca
 #[derive(Component, Clone, Debug)]
 pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool, pub born: GadgetBornType }
 
-/// `[game.world.gather]`: `respawn_after` 48 h (human) and `check_every` 60 s (agent).
+/// `[game.world.gather]`: `respawn_after` 48 h for rows with no save type (human), `check_every` 60 s (agent).
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct GatherConfig { pub respawn_after: Duration, pub check_every: Duration }
 
@@ -745,7 +745,7 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`); then raise
   `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both events,
   `ANY_GADGET_DIE` first.
-- Respawn: every `check_every` for active groups, a gathered point older than `respawn_after` is
+- Respawn: every `check_every` for active groups, a gathered point due (below) is
   spawned again in the active suites and its record cleared; a one-off point never comes back.
   At group load 046's `GroupLoadHooks::restored` clears the records of due points before the
   suites spawn (official `refreshDeletedGatherInfo` in `Group::init`), so they come back with the
@@ -758,15 +758,15 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `ConstValueExcelConfigMgr::getGatherRefreshIdMap`, read from
   `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (7.2 `[990000, 990010, 990020, 990030]`, all
   `RefreshPolicyExcelConfigData` rows: a 172,800 s interval, then day-begin intervals of 1, 2 and
-  3 days). Which slot belongs to which
-  `GatherSaveType` is in the const loader the decompiled source lacks, and 604 of the 763 7.2 rows
-  carry no save type, so the flat `respawn_after` stands in until that is settled (Tasks). The
-  7.2 client shows no sign of the map either (client analysis): it has the 3.4 enum unchanged
-  (`GATHER_SAVE_TYPE_NONE` 0, `LOW` 1, `MID` 2, `HIGH` 3, `OWN` 4) and keeps each gather row's
-  save type, but no read of `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (const id 412) was found
-  in its native code (only an immediate id passed to its const value readers was searched), so
-  only the 3.4 binary data settles the order. Until it is known, `respawn_after` is 48 h for
-  every row (human).
+  3 days). The decompiled source lacks the loader that orders the slots; the official 3.4
+  `GatherData` save types (iron chunks `LOW`, white iron `MID`, crystal chunks `HIGH`, local
+  specialties `OWN`) and the Fandom wiki's respawn times (24, 48 and 72 hours, 46 hours) fit one
+  order only: `OWN` slot 0, `LOW` 1, `MID` 2, `HIGH` 3 (`079#gather-respawn-and-gather-point-lists`).
+  `GatherRow.save_type` (017's `GatherSaveType`) picks the policy and a point is due when
+  official `isTimeToRefresh` (017's `RefreshPolicyRow::next_refresh` in 046's `RefreshZone`) says
+  so, counted from its own pick (agent: official keeps one refresh time per group and day-begin
+  save type). The 604 of 763 7.2 rows with no save type keep the flat `respawn_after`, 48 h
+  (human).
 
 ### Gadget env animals (`env_animal.rs`)
 
@@ -1555,7 +1555,7 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   `SUB_REPLACE`. A group's `Vehicle` gadget gets the component with no owner and stamina 0, as
   official `initByConfig` returns early without a player.
 - `enter` in official order: the vehicle in a scene (-1), the player's current avatar alive
-  (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the vehicle block (-1), slot 0 only (-1), the
+  (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the enter distance (-1), the vehicle block (-1), slot 0 only (-1), the
   seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
   forced to the driver's peer and locked there (039's `AuthorityLocked`, official
   `GadgetVehicleComp::canChangeAuthority`) until `exit` frees the driver seat, which lifts the
@@ -2384,16 +2384,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the 7.2 client's native code (`079#distance-check-const-slot-order`).
 - [x] Read `autoEnterBag` from the pack's material column, which 018's pack tool seeds from the
   official 3.4 values; `Server/DropMaterial` only on a pack without it.
-- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data. Blocked: it is a function-local constant
-  whose value the 3.4 source dump never shows (`079#drop-landing-and-spread-constants`).
+- [x] `MAX_SPLIT_COUNT`: recorded official drops give 30 (`079#drop-landing-and-spread-constants`).
 - [x] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
-- [ ] Gather respawn by save type: confirm in the 3.4 binary data which
-  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes (no read of the
-  row was found in the 7.2 client's native code), then add
-  `GatherRow.save_type` and 017's `RefreshPolicyExcelConfigData` rows and respawn by interval or
-  day begin; keep `respawn_after` for a row with no save type. Blocked: the 3.4 source dump has
-  the getter of the slot map but no code filling it (`079#gather-respawn-and-gather-point-lists`).
+- [x] Gather respawn by save type: `GatherRow.save_type`, the slot order from the 3.4 save types
+  and the wiki's respawn times, respawn by interval or day begin; `respawn_after` for a row with
+  no save type (`079#gather-respawn-and-gather-point-lists`).
 - [x] Respawn due gather points at group load, once 046 has a hook between restore and create.
 - [x] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
 - [x] Chest revert under `ChestRecords::Clear`: once 046's suite `clean` runs
@@ -2430,10 +2426,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `VehicleInteractReq`, the leave and death cleanup, the appear info and the avatar's
   `cur_vehicle_info`, 017's vehicle block, the seam's `CreateVehicleReq` and 053's
   `CreateVehicle`, as designed under "Player vehicles"; tests first.
-- [ ] Recover which `CONST_VALUE_VEHICLE_CONFIG` slot official reads for each of its five vehicle
-  getters, then add the create distance and cooldown checks to `CreateVehicleReq`, the enter
-  distance check, the exit on a far teleport and the exit when the rider drifts away. Blocked:
-  neither the 3.4 source dump nor the 7.2 client gives the order (`079#vehicle-const-slot-order`).
+- [x] The enter distance check: slot 0 of `CONST_VALUE_VEHICLE_CONFIG`, recorded
+  (`VehicleLimits.enter_m`, avatar to vehicle in 3D, `FAIL` past it, as official `enterVehicle`).
+- [ ] Recover which slot official reads for the other four vehicle getters, then add the create
+  distance and cooldown checks to `CreateVehicleReq`, the exit on a far teleport and the exit when
+  the rider drifts away. Blocked: neither the 3.4 source dump, the 7.2 client nor the recordings
+  so far give the order (`079#vehicle-const-slot-order`).
 - [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
   codes; tests first.
 - [x] Vehicle exits that reach 061 before a leaving player's save: `VehicleExitHooks` in place
@@ -3982,3 +3980,28 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   monster aiming at an avatar may set a lock point); the skill gadget check and WLD-261's
   Columbina field check stay ticked, as their creates carry no 763 and their appear bytes are
   unchanged. The new check runs with the guest already in the scene, which the same `info` serves.
+- [11-30-2026] (03:55:00) Batch b17 (`feat/world-gather-drops-misc`):
+  - `MAX_SPLIT_COUNT` is 30, from recorded official drops; `[game.world.drop] max_split_count`
+    defaults to it (WLD-254). Test `the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded`,
+    seen failing first.
+  - Gather respawn by save type (WLD-247), as "Gather points" now says: `GatherRow.save_type`,
+    `OWN` slot 0 and `LOW` to `HIGH` slots 1 to 3 from the 3.4 save types and the wiki's respawn
+    times, due by official `isTimeToRefresh` from the point's own pick (agent: official keeps one
+    time per group and save type), `respawn_after` for rows without one. Tests
+    `a_point_is_due_by_its_policy_else_after_the_flat_period`,
+    `save_types_take_their_const_slots_and_none_takes_no_policy` and
+    `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`, the first and last seen
+    failing first.
+  - The enter distance check of `enter` (WLD-294), slot 0 of `CONST_VALUE_VEHICLE_CONFIG` from
+    recorded boardings; the other four getters wait. Tests
+    `a_vehicle_past_the_enter_distance_refuses_the_boarder` and
+    `vehicle_limits_read_only_the_recorded_enter_slot`, written with the check.
+  - `CONST_VALUE_DISTANCE_CHECK`'s slot order (WLD-218) is settled by recorded official answers,
+    as built; the live pack's 3.4 subfield rows make ore veins drop (WLD-250).
+  - Boss chests outside dungeons take original resin only (WLD-241): pinned by the seam test
+    `an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held`, which passes on
+    the existing code.
+  - The bramble chest (WLD-370) opens through the pack's `Chest_Interact` controller once its
+    `GrassMaterial` modifier's `ExecuteGadgetLua` runs; test
+    `burning_the_brambles_off_runs_chest_interact_and_opens_the_chest` (script-world-gadget), which
+    passes on the existing code.

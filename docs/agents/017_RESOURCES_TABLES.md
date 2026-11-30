@@ -492,7 +492,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   6,770 gadget rows in 7.2) as the name string read, empty when absent, which means Normal.
   `VisionLevel` is 040's and sits above this crate, so 046, 048 and 049 (monster spawn) map the
   name with `VisionLevel::from_name`; `VISION_LEVEL_HALF_REMOTE` (64 gadget rows, no monster row)
-  has no 040 level and takes 046's `GroupLoadConfig::half_remote_level` until it is recovered.
+  is 040's `HalfRemote`, at its recorded range and width.
+- `GatherRow.save_type` (`saveType`, 159 of 763 7.2 rows): `GatherSaveType`, `None` when absent
+  or unknown; 048 maps it to a refresh policy.
 - `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
   reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
   lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`

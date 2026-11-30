@@ -552,6 +552,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
 - [11-22-2026] Agent pick until that capture: `LittleRemote` seeded at range 160, width 40 (4
   cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
+- `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): recorded official appears and disappears
+  give `VISION_LEVEL_HALF_REMOTE` range 400 and grid width 100. `VisionLevel::HalfRemote` takes
+  that spec unless `Server/VisionLevel.json` names the level; the other six rows stay open.
 
 ### Drop trees
 
@@ -745,6 +748,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `sourceType`, official `DropSubfieldExcelConfig`'s item limit type (one-off or daily subfield
   drop), which the subfield's drop counts under (ACC-101); the 7.2.0 pack's rows lack it, so those
   drops count under none; a subfield newer than the 3.4 rows stays untyped.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the live pack carries the official 3.4
+  `Server/DropSubfield.json` (37 rows) and `Server/EntityDropSubfield.json` (58 rows), so the 3.4
+  ore veins and crates drop. Every 3.4 row leaves `dailyMaxCount` empty (the const's 9999), so
+  the daily count changes nothing on 3.4 rows. Still missing: rows for subfields and entities
+  newer than 3.4; recorded breaks per gadget and level exist, but the subfield each one fired
+  must be matched from the client's ability configs by hand.
 
 ### Drop landing and spread constants
 
@@ -781,6 +790,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
   until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
   non-sharer inside it rules it out.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `MAX_SPLIT_COUNT` is 30. Recorded split
+  lines land as one trifle per piece up to 26 pieces, and a line of 35 energy particles landed as
+  31 trifles, 30 single pieces and one holding the rest. `[game.world.drop] max_split_count`
+  defaults to 30; the surround range stays open.
 
 ### Item output limits
 
@@ -832,6 +845,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the slots of save types revisited; point lists only for groups
   visited.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): built on official 3.4 data and the wiki.
+  The 3.4 `GatherData` save types put iron chunks under `LOW`, white iron under `MID`, crystal
+  chunks under `HIGH` and local specialties under `OWN`; the Fandom wiki gives them 24, 48 and 72
+  hours and 46 hours. Only one slot order fits: `OWN` takes slot 0 (990000, a 172,800 s interval),
+  `LOW`, `MID` and `HIGH` slots 1 to 3 (990010 to 990030, 1 to 3 day begins). A row without a save
+  type keeps the flat `respawn_after`. Agent pick: a day-begin point counts from its own pick, not
+  from official's per-group refresh time per save type (`group_refresh_time_map_`), which a point
+  picked later in the same group shares. A revisit of two points of one save type picked on
+  different days in one group, recording when each reappears, settles that.
 
 ### Artifact stat weights
 
@@ -2425,6 +2447,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+- `[11-30-2026]` 048 batch b17 (`feat/world-gather-drops-misc`): official 3.4's
+  `InstableSprayGachaData` has three stages: stage 1 ends at 40 s with count weights
+  `[80, 20, 0, 0]`, stage 2 at 80 s with `[40, 60, 0, 0]`, stage 3 at 120 s with `[0, 40, 60, 0]`;
+  its overall row's `weight_down_percent` is 50 (the 7.2 row's unnamed 7 is the only candidate).
+  The 7.2 level rows (`buffIdList`, `buffWeightList`, `galleryId`) are client data in the pack.
+  Not built yet: the server overlay loader for these rows, the level table, and `doBuffGacha`
+  (stage by gallery seconds, count by weight, buffs without repeats, last draw weighted down).
 
 ### Gadget play configs
 
@@ -3659,6 +3688,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so one recording of each check names its slot.
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m).
+  Recorded boardings succeeded from up to 12.5 m between avatar and boat and failed from 33.9 m,
+  a range only slot 0 falls in; `enter` checks it. The other four stay open: the recorded summons
+  all succeeded and measured the avatar, while official measures the request position to the
+  scene point; no summon was refused for its cooldown; and the ride and teleport recordings
+  carry stale positions (the client stops reporting the seated avatar's moves). To settle them,
+  record the refusals the entry lists, with the scene point position for the summons.
 
 ### Expiring material delete rows
 
@@ -3883,6 +3919,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: an unmodified client offers an interaction only inside the gadget's
   trigger (50 m at most), so the request must be sent deliberately from farther away.
 - **Recorded:** `[11-26-2026]` plan 048, `feat/world-gadget-init-tags-and-distance-consts`.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): settled by recorded official answers.
+  Between 30 and 50 m from the avatar `DISTANCE_LONG` (520) is all but absent; from 50 m on it
+  answers a large share of asks, while the many accepts past 50 m follow from the server's avatar
+  position trailing the recorder's. The first slot (50) is the reject distance and the second
+  (900) the log interval, as built.
 
 ### Security channel decrypt tables
 
