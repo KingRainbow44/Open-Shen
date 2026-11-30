@@ -424,7 +424,8 @@ and info hooks, and the moderation callout.
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target goes to
   `scene_play.rs`'s `on_match_succ`; anything else only logs, as official for a play that is not
-  open; no mp play or general match activity opens here.
+  open; no mp play or general match activity opens here. Also feature-match's `JumpMpPlay`, only
+  logged (no mp play is built).
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its

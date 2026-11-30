@@ -38,7 +38,7 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   stop notifies, the co-op setting, `on_member_joined`, `on_member_left`, `on_team_started`.
 - `src/mp_play.rs`: `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq` and
   `MpPlayGuestReplyInviteReq` (official `checkInviteFlowCond`, `checkSkipMatchAvailability`, a
-  lone owner's match or `StartMatchedPlay`, a start with guests refused until the server-only
+  lone owner's match or a skip's `JumpMpPlay`, a start with guests refused until the server-only
   invite countdown is recovered), `MpPlayInvite` and its reply counting, the reply and result
   notifies.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.

@@ -22,6 +22,7 @@ use crate::draft::{MoveToDraftPositions, RunDraftExec};
 use crate::facts::MatchFacts;
 use crate::join::{JoinHostWorld, PreApproveGuests, SetWorldMpMode, StartMatchedPlay};
 use crate::match_state::{Confirming, MatchState, MatchTarget};
+use crate::mp_play::JumpMpPlay;
 use crate::punish::{self, MatchPunish, PunishEntry};
 use crate::request::{CancelMatch, ConfirmMatch, ReportMatchMember, StartMatch, SyncMatchUnit};
 use crate::scene_play::EnableDirectBattle;
@@ -64,6 +65,7 @@ pub(crate) struct Captured {
     pub approvals: Vec<PreApproveGuests>,
     pub joins: Vec<JoinHostWorld>,
     pub plays: Vec<StartMatchedPlay>,
+    pub jumps: Vec<JumpMpPlay>,
     pub directs: Vec<EnableDirectBattle>,
     pub drafts: Vec<RunDraftExec>,
     pub moves: Vec<MoveToDraftPositions>,
@@ -86,6 +88,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<PreApproveGuests>(|world, intent| captured(world).approvals.push(intent));
         r.on_intent::<JoinHostWorld>(|world, intent| captured(world).joins.push(intent));
         r.on_intent::<StartMatchedPlay>(|world, intent| captured(world).plays.push(intent));
+        r.on_intent::<JumpMpPlay>(|world, intent| captured(world).jumps.push(intent));
         r.on_intent::<EnableDirectBattle>(|world, intent| captured(world).directs.push(intent));
         r.on_intent::<RunDraftExec>(|world, intent| captured(world).drafts.push(intent));
         r.on_intent::<MoveToDraftPositions>(|world, intent| captured(world).moves.push(intent));
