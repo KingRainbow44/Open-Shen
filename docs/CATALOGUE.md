@@ -11080,10 +11080,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     (`<begin>` four 04:00 resets before now, `<end>` a month later), run `give 374702 9`; the gate
     trace shows `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
-  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec) and the camp rewards (each camp's watcher reward) are built / the booth edit, its watcher and the camp notifies are not
-  - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
+  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec), the camp rewards (each camp's watcher reward) and the booth edit's activity half (`decorate_booth`: the edit group, the used items held, the booth open, the gadget kept and shown, `VINTAGE_DECORATION_COMPLETE` by node count) are built / the request's world half (the gadget's custom tree, its conversion and slot check, 048 and 052 design neither) and the camp notifies are not
   - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id: the 7.0 client handles neither, and the group bundle field's 7.0 name sits only in a reminder pair 7.2 dropped, 009 11-28)
-  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_deco_row_matches_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`, `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`, `a_decoration_is_refused_by_officials_checks_in_order`; player-watcher `vintage_decoration_complete_is_a_leaf_the_booth_reports`
+  - plan: 062 ("Vintage booth decorating, the activity half")
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
     `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
@@ -11091,6 +11091,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same schedule, clear camp 1 (group 133003050); watcher 12016018
     finishes, and `TakeActivityWatcherRewardReq` for it grants reward 3057201 (20 of item 147,
     20000 Mora, 2 of item 104003).
+  - [ ] **In-game:** with the booth open (the check above), decorate the booth gadget of group
+    133002149 with five or more pieces of booth furniture held; the gate trace shows an
+    `ActivityInfoNotify` for 2016 whose `booth_data.gadget_id` is the gadget's config id, and
+    watcher 12016015 finishes.
+    - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`, and the booth's custom gadget tree is not built)
 - [ ] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
   - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).

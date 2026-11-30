@@ -1351,9 +1351,9 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   runs, as official; its param is unread, as official. It is no refresh exec.
 - `detail` always carries `booth_data` (official `mutable_booth_data`): `is_open` from
   `booth_open`, `gadget_id` 0 until a decoration is stored.
-- Not built: `VintageDecorateBoothReq` and with it the stored booth gadget and
-  `VINTAGE_DECORATION_COMPLETE` (official raises it only from that request, with the tree's node
-  count). The request has no 7.2 command id: the maintainer-supplied 7.2 version dump has one
+- Not built: `VintageDecorateBoothReq`'s world half; its activity half (the stored booth gadget
+  and `VINTAGE_DECORATION_COMPLETE`, official raises it only from that request, with the tree's
+  node count) is under "Vintage booth decorating, the activity half". The request has no 7.2 command id: the maintainer-supplied 7.2 version dump has one
   unnamed `{CustomGadgetTreeInfo, entity id}` message without a command id that may be it, or
   one of the snowman, Irodori flower or carving edit requests of the same shape (client
   recovery). Official's checks for when it lands: content open, the player in their own scene
@@ -1377,6 +1377,51 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   days ago, `quest finish 7368101`; the gate trace shows an `ActivityInfoNotify` whose vintage
   detail has `booth_data.is_open`. Clear camp 1; the event page offers watcher 12016018's reward
   and claiming it grants reward 3057201.
+
+### Vintage booth decorating, the activity half (`vintage_booth.rs`, agent, FEA-263)
+
+Official 3.4 `onVintageDecorateBoothReq`, `checkUsedItemNumLimit`, `updateBoothUsedItemInfo` and
+`VintageDecorationCompleteWatcher`, cut to what this crate owns. The request has no command id
+in either schema (client recovery, above), and its world half has no designed home: the
+gadget's `CustomGadgetComp` (the stored tree), official `JsonConfigMgr::convertCustomTreeInfo`
+and `checkCustomTreeInfo` (the custom gadget node configs, the slot check, `831`) belong to 048
+and 052, which design neither. So the activity half is built as a call that world half will make.
+
+```rust
+// open-shen-resources: VintageDecoRow gains
+pub edit_group_id_list: Vec<GroupId>,
+// vintage_booth.rs
+/// What official's request has checked and counted before the activity's own checks.
+pub struct BoothDecoration {
+    pub group_id: GroupId,
+    pub gadget_config_id: u32,
+    /// `checkCustomTreeInfo`'s used item counts.
+    pub used_items: BTreeMap<ItemId, u32>,
+    pub node_count: u32,
+}
+/// Official `onVintageDecorateBoothReq`'s activity checks and effects.
+pub fn decorate_booth(world: &mut World, player: Entity, decoration: &BoothDecoration)
+    -> Result<(), Retcode>;
+```
+
+```proto
+message VintageDetailBin { ..; uint32 booth_gadget_id = 11; } // official `booth_data_.gadget_id`
+```
+
+- Checks in official order: no opening `VINTAGE` `ACTIVITY_CLOSE`; the content closed, no deco
+  row for the schedule or the gadget's group not in its `editGroupIdList` `FAIL`; any used item
+  held below its count `ITEM_COUNT_NOT_ENOUGH` (609); the booth not open `FAIL`.
+- Then the booth's gadget is the config id, the record's info goes out (`booth_data.gadget_id`)
+  and `TRIGGER_VINTAGE_DECORATION_COMPLETE` reports the node count: official's watcher adds 1
+  when the count is at least `param[0]` (7.2: watcher 12016015, 5 nodes). 061's table gains the
+  trigger as a leaf. Official takes no item: the tree only has to be affordable.
+- Tests (each against a `todo!()` first): resources
+  `the_real_pack_vintage_deco_row_matches_the_7_2_data` gains the edit group;
+  `vintage_booth.rs` `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`,
+  `a_decoration_is_refused_by_officials_checks_in_order`; player-watcher
+  `vintage_decoration_complete_is_a_leaf_the_booth_reports`.
+- In-game, unticked under FEA-263 with `blocked: prerequisite`: nothing in the 7.2 client sends
+  the request.
 
 ### Vintage market (`vintage_market.rs`, agent, FEA-341)
 
@@ -5653,3 +5698,9 @@ most need an operator calendar entry, set through admin:
   row's `taskId`, and the detail carries names, least steps and the unlocked ids. Tests seen
   failing on `todo!()` stubs, then passing. The training runtime is not built. In-game checks
   under FEA-267 and FEA-347, not run.
+- [11-30-2026] (03:07:06) Vintage booth decorating's activity half on `feat/activity-kinds-a`
+  (FEA-263), as designed under "Vintage booth decorating, the activity half": `decorate_booth`
+  with official's edit group, used item and booth open checks, the kept gadget in the detail and
+  the `VINTAGE_DECORATION_COMPLETE` leaf. The request's world half (the custom gadget tree) and
+  the camp notifies stay unbuilt. Tests seen failing on a `todo!()` stub, then passing. In-game
+  check under FEA-263, not run.
