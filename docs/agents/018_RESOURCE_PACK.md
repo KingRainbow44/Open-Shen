@@ -937,6 +937,10 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `chest_drop_id`) is lost on the next build. Should the build gain a script overlay, or should
   such fixes live in a `Server/` table keyed by scene, group and config id? The `Server/` table:
   `ChestDropFix`.
+- Open: the maintainer-supplied map data set (PLT-180) has not been supplied. Where does it come
+  from, and which overlay tables does it seed? Nothing is built for it until it is supplied: the
+  tables it seeds are decided when it is obtained (Design, "Version folders"), so Open Shen has no
+  reader or test to write ahead of it.
 
 ## Progress
 
@@ -1536,3 +1540,8 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   added to the table above with its loader (060's entry of the same time holds the design). The
   pack's import of 3.4 data writes it, 301 rows for the 7.2.0 pack; the 114 points newer than 3.4
   have none.
+- [11-30-2026] (10:39:21) PLT-180 not built (build-first sprint, `docs/plt-180-blocker`): the
+  maintainer-supplied map data set has still not been supplied, and the tables it seeds are
+  decided only once it is (new open question). The overlay tables known today load through 017's
+  `server/` row structs, so the work left is in the pack repository: the `[map_data]` source, the
+  seeded overlay rows and their provenance in `overlay/README.md`.
