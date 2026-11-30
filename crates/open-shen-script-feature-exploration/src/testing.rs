@@ -741,13 +741,13 @@ impl Harness {
         self.world.entity_mut(owner).insert(links);
     }
 
-    /// The owner's map as the login seeds it: `OPEN_ZONE` open, `CLOSED_ZONE` closed.
     /// The owner holds the Michiae Matsuri play, as on entering scene 7.
     pub fn put_michiae(&mut self) {
         let owner = self.owner();
         regional_play::enter_scene(&mut self.world, owner, MICHIAE_SCENE);
     }
 
+    /// The owner's map as the login seeds it: `OPEN_ZONE` open, `CLOSED_ZONE` closed.
     pub fn put_death_zones(&mut self) {
         let zones = DeathZones(BTreeMap::from([(OPEN_ZONE, true), (CLOSED_ZONE, false)]));
         let owner = self.owner();

@@ -1687,7 +1687,6 @@ impl Harness {
         self.world.insert_resource(TestGameHour(hour));
     }
 
-    /// A guest with an empty save in the owner's world.
     pub fn set_offering_level(&mut self, offering_id: u32, level: u32) {
         let record = OfferingRecord {
             level,
@@ -1699,6 +1698,7 @@ impl Harness {
         self.world.entity_mut(self.player).insert(offerings);
     }
 
+    /// A guest with an empty save in the owner's world.
     pub fn add_guest(&mut self, uid: Uid) -> Entity {
         let save = SaveEnvelope::default();
         self.registry
