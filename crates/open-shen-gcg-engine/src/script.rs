@@ -1475,6 +1475,8 @@ pub enum Target {
     OpponentPrevious,
     /// The opponent's living character with the most HP, the first of a tie.
     OpponentHighestHp,
+    /// The owner's living character with the least HP, the first of a tie.
+    LowestHp,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

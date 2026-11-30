@@ -1041,6 +1041,7 @@ impl Duel {
             Target::FieldHighestHp => self.field_highest_hp(owner).into_iter().collect(),
             Target::OpponentLowestHp => self.lowest_hp(owner.other()).into_iter().collect(),
             Target::OpponentHighestHp => self.highest_hp(owner.other()).into_iter().collect(),
+            Target::LowestHp => self.lowest_hp(owner).into_iter().collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -4958,6 +4959,24 @@ mod tests {
 
         assert_eq!(unhurt, [own[0]]);
         assert_eq!(duel.targets(&catalog, &ctx, Target::LeastHurt), [own[1]]);
+    }
+
+    #[test]
+    fn lowest_hp_names_the_owners_living_character_with_the_least_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foes = duel.field(Controller::B).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let tied = duel.targets(&catalog, &ctx, Target::LowestHp);
+
+        set_hp(&mut duel, foes[1], 1);
+        set_hp(&mut duel, own[0], 6);
+        set_hp(&mut duel, own[1], 0);
+        set_hp(&mut duel, own[2], 4);
+
+        assert_eq!(tied, [own[0]]);
+        assert_eq!(duel.targets(&catalog, &ctx, Target::LowestHp), [own[2]]);
     }
 
     #[test]
