@@ -3330,4 +3330,13 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `area_level.rs` tests and `an_element_level_co_reads_the_scene_s_area_level_override`, each
     seen failing on a `todo!()` first; `a_player_level_type_ignores_the_area_level_override`
     guards the player arm and passed before the change.
+- [11-30-2026] CMB-33 review fix on `feat/client-recovery-gameplay-readers`: `AreaLevelOverrides`
+  is one world resource instead of a list per scene, and `area_level_override(scene)` reads the
+  last entry whose holder now stands in that scene, so a holder that changes scene takes its
+  override along. Each add first drops the entries of despawned holders, so a team entity
+  respawned per scene entry without its remove hook no longer grows the list. Tests
+  `a_holder_despawned_without_its_remove_hook_is_dropped_on_the_next_add` and
+  `an_override_follows_its_holder_into_another_scene`, seen failing on a `todo!()` first. Still a
+  documented guess: one player's team override sets the level for every target in that scene,
+  co-op partners' monsters included.
 

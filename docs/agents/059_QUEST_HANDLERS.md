@@ -3365,8 +3365,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `params[0]` an avatar id (`10000119`) or 0, `params[1]` a feature tag (1011, 2201 to 2204) or
     0, `params[2]` 0 or 1, `params[3]` 0 or empty. Every tag in use sits in the
     `FeatureTagGroupExcelConfigData` group of exactly the avatars a reader expects (2201: 10000119
-    and 10000125; 1011: the two travelers and their 11000xxx stand-ins), read through the
-    avatar row's `featureTagGroupID`, as `ByHasFeatureTag` reads it (045). So the excel pair is the
+    and 10000125; 1011: the two travelers 10000005 and 10000007, 10000134 and 10000135, and
+    11000134 and 11000135 standing in for those two), read through the avatar row's
+    `featureTagGroupID`, as `ByHasFeatureTag` reads it (045). So the excel pair is the
     11-28 entry's per-avatar table, and no config table the pack lacks is needed.
   - `AvatarCond` (`cond/player.rs`): `params[0]` wins when non-zero, else the tag; both 0 or
     missing never holds. Guess: `params[2]` 1 lets a trial avatar count, 0 counts only the
