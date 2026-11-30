@@ -395,7 +395,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement, chess or fungus fighter dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement, chess, Irodori chess or fungus fighter dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
@@ -849,6 +849,7 @@ const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [c
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
     | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
     | actdungeon amusement <stage_id> | actdungeon chess <map_id> \
+    | actdungeon irodori <level_id> [--hard] [card_id...] \
     | actdungeon fungus <dungeon_id> | actdungeon fungusplot <dungeon_id> <fungus_id...>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
@@ -868,7 +869,7 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy, slab, char amusement and chess starts; no fungus fighter or mist trial.
+/// The effigy, slab, char amusement, chess and Irodori chess starts; no fungus or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
@@ -880,6 +881,7 @@ fn start_of(
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
+    use open_shen_feature_activity::irodori::start_irodori_chess;
 
     let start = match request {
         ActivityDungeon::Effigy {
@@ -901,6 +903,11 @@ fn start_of(
             start_char_amusement(world, player, stage_id)
         }
         ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
+        ActivityDungeon::IrodoriChess {
+            level_id,
+            is_hard_map,
+            card_ids,
+        } => start_irodori_chess(world, player, level_id, is_hard_map, card_ids),
         ActivityDungeon::FungusFighter(_)
         | ActivityDungeon::MistTrial { .. }
         | ActivityDungeon::TrialAvatar { .. }
@@ -1260,10 +1267,11 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         .to_ascii_lowercase();
     if !matches!(
         kind.as_str(),
-        "effigy" | "effigy2" | "slab" | "amusement" | "chess"
+        "effigy" | "effigy2" | "slab" | "amusement" | "chess" | "irodori"
     ) {
         return Err(usage());
     }
+    let is_hard_map = kind == "irodori" && reader.flag("hard");
     let id = reader.u32("id").map_err(text)?;
     if kind == "amusement" {
         reader.finish().map_err(text)?;
@@ -1272,6 +1280,17 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
     if kind == "chess" {
         reader.finish().map_err(text)?;
         return Ok(ActivityDungeon::Chess { map_id: id });
+    }
+    if kind == "irodori" {
+        let mut card_ids = std::collections::BTreeSet::new();
+        while reader.has_more() {
+            card_ids.insert(reader.u32("card_id").map_err(text)?);
+        }
+        return Ok(ActivityDungeon::IrodoriChess {
+            level_id: id,
+            is_hard_map,
+            card_ids,
+        });
     }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
@@ -2272,6 +2291,13 @@ mod tests {
         assert_eq!(parse("amusement 1"), Ok(amusement));
         let chess = ActivityDungeon::Chess { map_id: 9999 };
         assert_eq!(parse("Chess 9999"), Ok(chess));
+        let irodori = |is_hard_map, cards: &[u32]| ActivityDungeon::IrodoriChess {
+            level_id: 1,
+            is_hard_map,
+            card_ids: cards.iter().copied().collect(),
+        };
+        assert_eq!(parse("irodori 1"), Ok(irodori(false, &[])));
+        assert_eq!(parse("irodori 1 --hard 9 7"), Ok(irodori(true, &[7, 9])));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
@@ -2284,6 +2310,8 @@ mod tests {
             "amusement 1 2",
             "chess 1 2",
             "chess",
+            "irodori",
+            "irodori 1 x",
         ];
         for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");

@@ -231,7 +231,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes and poetry):
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry and
+  chess entry): `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
+  normal or hard map and the given cards, no level open or card points check),
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
   once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
@@ -382,7 +384,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs, three sections in two
   `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, the
   `SUMMER_TIME` races on two groups with their medal watchers and day conds, a
-  `GRAVEN_INNOCENCE` with two camp stages over three single-group bundles, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `GRAVEN_INNOCENCE` with two camp stages over three single-group bundles, and a `DIG` whose `condGroupId` names a cond group, three weapon upgrade sales and Irodori chess
+  level 1 on dungeons 7500 and 7504);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.
