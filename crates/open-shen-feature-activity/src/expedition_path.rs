@@ -697,6 +697,7 @@ fn same_day(left: UnixMillis, right: UnixMillis, rules: DailyRules) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
     use open_shen_resources::{ExpeditionDifficultyRow, Table};
@@ -1238,6 +1239,9 @@ mod tests {
     #[test]
     fn a_finished_assisted_path_tells_the_friend() {
         let mut harness = opened();
+        let player = harness.player;
+        let mut profile = harness.world.entity_mut(player);
+        profile.entry::<Profile>().or_default().into_mut().nickname = "Paimon".to_owned();
         let hard = hard_paths(&harness)[0];
         send_assisted(&mut harness, hard, vec![friend(41)]);
 
@@ -1248,6 +1252,7 @@ mod tests {
             avatar_id: LENT,
             assist_time: secs(NOW),
             target_uid: UID.0,
+            target_nick_name: "Paimon".to_owned(),
             ..ExpeditionAssistRecordBin::default()
         };
         let expected = SendExpeditionAssist {
@@ -1321,5 +1326,22 @@ mod tests {
             (unfinished.retcode, unfinished.path_id),
             (Retcode::FAIL.0, hard)
         );
+    }
+
+    #[test]
+    fn a_taken_reward_answers_the_level_paid() {
+        let mut harness = opened_at([41, 21, 20, 1, 1, 1]);
+        let hard = hard_paths(&harness)[0];
+        send(&mut harness, hard, &[0, 1, 2]).unwrap();
+        after_hours(&mut harness, NOW.0, 10);
+
+        let reward = ExpeditionTakeRewardReq {
+            path_id: hard,
+            ..ExpeditionTakeRewardReq::default()
+        };
+        let taken: ExpeditionTakeRewardRsp = harness.request(reward.into());
+
+        assert_eq!((taken.retcode, taken.path_id), (0, hard));
+        assert_eq!(taken.reward_level, 1);
     }
 }

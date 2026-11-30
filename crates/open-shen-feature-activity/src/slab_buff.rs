@@ -825,17 +825,22 @@ mod tests {
     fn an_avatar_level_up_resends_the_energy() {
         let mut harness = holding(&[20]);
         let player = harness.player;
+        let before = self_energy(&harness.world, player, SchemeMode::Single);
         harness.sent();
 
-        let guid = open_shen_types::Guid(1);
+        let avatar = avatar::by_id(&harness.world, player, EXPEDITION_AVATARS[0]).unwrap();
+        harness.world.get_mut::<AvatarCore>(avatar).unwrap().level = 90;
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
         let kind = PlayerEventKind::AvatarLevelUp {
             guid,
             old_level: 20,
-            new_level: 21,
+            new_level: 90,
         };
         emit_player(&mut harness.world, player, kind);
         harness.settle();
 
+        let after = self_energy(&harness.world, player, SchemeMode::Single);
+        assert!(after > before, "{before} -> {after}");
         assert!(!harness.sent_of::<ActivityInfoNotify>().is_empty());
     }
 }
