@@ -319,7 +319,8 @@ mod tests {
 
     use open_shen_proto::game::{
         DungeonDieOptionReq, DungeonDieOptionRsp, DungeonWayPointActivateReq,
-        DungeonWayPointActivateRsp, PlayerDieOption, StrengthenPointData,
+        DungeonWayPointActivateRsp, PlayerDieOption, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+        StrengthenPointData,
     };
 
     use open_shen_types::{DungeonId, Vec3};
@@ -646,6 +647,30 @@ mod tests {
         assert_eq!(entering.reason, TransferReason::DungeonQuit);
         let left = harness.events::<DungeonLeft>();
         assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
+    }
+
+    // The 7.2 strengthen prompt's Leave Domain is this quit; official settles it as a cancel.
+    #[test]
+    fn a_quit_request_with_the_whole_team_down_settles_as_cancelled() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+
+        let req = PlayerQuitDungeonReq {
+            is_quit_immediately: true,
+            ..PlayerQuitDungeonReq::default()
+        };
+        let rsp: PlayerQuitDungeonRsp = harness.request(OWNER, req);
+
+        assert_eq!(rsp.retcode, 0);
+        let settled = harness.events::<DungeonSettled>();
+        assert_eq!(settled[0].result.outcome, DungeonOutcome::Cancel);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::Client);
+        assert_eq!(
+            harness.entering(OWNER).unwrap().reason,
+            TransferReason::DungeonQuit
+        );
     }
 
     #[test]
