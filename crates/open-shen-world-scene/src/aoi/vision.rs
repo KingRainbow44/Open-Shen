@@ -89,7 +89,7 @@ pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec {
 pub struct VisionTable([VisionSpec; LEVELS]);
 
 impl VisionTable {
-    /// Rejects a missing level or a zero width, as official; a missing half remote is recorded.
+    /// Rejects a missing level or a zero width, as official; half remote has a recorded default.
     pub fn from_rows(rows: &[(VisionLevel, VisionSpec)]) -> Result<Self, AoiError> {
         let mut specs = [None; LEVELS];
         specs[VisionLevel::HalfRemote.index()] = Some(RECORDED_HALF_REMOTE);

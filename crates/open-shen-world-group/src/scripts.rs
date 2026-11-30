@@ -48,7 +48,7 @@ pub struct SceneGroups {
     pub death_zone_listeners: Vec<GroupId>,
 }
 
-/// A member row's `visionLevel`; `Unknown` for a name 040's `VisionLevel` lacks.
+/// A member row's `visionLevel`; `Unknown` for a name `VisionLevel` lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowLevel {
     Level(VisionLevel),

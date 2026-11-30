@@ -67,7 +67,7 @@ pub struct GroupLoadConfig {
     pub unload_delay: Duration,
     pub max_unloads_per_pass: u32,
     pub pass_every: Duration,
-    /// Stands in for a vision level name 040 lacks; no 7.2 row names one.
+    /// Stands in for a vision level name `VisionLevel` lacks; no 7.2 row names one.
     pub half_remote_level: VisionLevel,
     /// On by default (human): their init suite is a guess, and some may be quest or activity only.
     pub unlisted_npc_born: bool,

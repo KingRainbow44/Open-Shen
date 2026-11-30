@@ -89,7 +89,7 @@ pub struct GatherRow {
     pub save_type: GatherSaveType,
 }
 
-/// Official `GatherSaveType`; 7.2 leaves it off 604 of its 763 rows.
+/// Official `GatherSaveType`; most 7.2 rows leave it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GatherSaveType {
     #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
