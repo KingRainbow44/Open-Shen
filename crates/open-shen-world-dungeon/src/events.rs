@@ -3,7 +3,7 @@ use open_shen_types::{DungeonId, Uid};
 
 use crate::enter::QuitReason;
 
-/// The first player finished entering; quest `EnterDungeon` content and watchers read it.
+/// At the instance's creation, before the transfer lands, and again on every in-place restart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DungeonStarted {
     pub scene: Entity,
