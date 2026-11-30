@@ -2098,18 +2098,22 @@ player of this world by uid.
 | `ClearExhibitionReplaceableDataById` | `(uid, exhibition_id)` | as the id adds | 0 after `clear_replaceable`; -1 |
 | `ClearPermanentSeriesExhibitionData` | `(uid, series_id)` | `uid` a scene player | 0 after `clear_permanent_series`; -1 for a missing player or a refused series |
 | `GetExhibitionReplaceableData`, `GetExhibitionAccumulableData` | `(uid, exhibition_id)` | `uid` a player | the field's value; 0 without the player or the value (`OrZero`) |
-| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | the frame's group a writer of the key, the play `play_param` names | 0 once held; -1 otherwise |
+| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | the frame's group id a writer of the key (no loaded group needed), the play `play_param` names | 0 once held; -1 otherwise |
 
 - The id's player (official `getPlayerPtrByExhibitionId`): none for an id with no series row,
   the player for a permanent series, the scene player for any other.
 - A writer of the key (official `checkLuaWriteExhibition` in `addReplaceableDataByLuaTrigger`,
   `clearReplaceableDataByLuaTrigger` and both `AfterSuccess` functions): 062's `check_lua_write`
-  with the frame's group id and its block entry's `group_tag_list` (019's `BlockGroupEntry`
-  `group_tags`). A key with no storage row is never writable; the id writes and clears and the
-  reads are not checked, as official.
+  with the frame's group id and the `group_tag_list` of its static block entry in the frame's
+  scene (019's `BlockGroupEntry` `group_tags`, loaded or not, as official
+  `findGroupInfoConfig`; no entry has no tags). A key with no storage row is never writable;
+  the id writes and clears and the reads are not checked, as official.
 - The crate installs 062's `ExhibitionReads` (the player's dungeon: its `ScenePresence` scene's
-  `DungeonScene`) and, on world-scene's `EnteredScene` (a new scene, never a re-enter), calls
-  062's `on_dungeon_entered` when the player stands in a dungeon.
+  `DungeonScene`) and calls 062's `on_dungeon_entered` for each player world-dungeon's
+  `DungeonStarted` lists (a new instance, or a restart in place, whose same-scene transfer
+  raises no `EnteredScene`) and on world-scene's `EnteredScene` when the player stands in a
+  dungeon (a player joining a running instance). The `EnteredScene` call runs after the groups
+  load, official's before (062 "Exhibitions").
 - `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
   g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
   field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
@@ -4366,3 +4370,9 @@ the feature each proves:
   `EnteredScene`, as designed under "M8 exhibition bindings". Test
   `a_key_write_clear_or_held_write_from_a_group_the_storage_row_lacks_is_minus_one`, seen failing
   on a `todo!()` stub first.
+- [11-29-2026] (21:00:29) Exhibition review fixes on `feat/feature-activity-exhibition-tables`:
+  the crate also calls `on_dungeon_entered` on world-dungeon's `DungeonStarted`, so a restart in
+  place zeroes the dungeon series, and the writer check reads the frame group id's static block
+  entry, so `AfterSuccess` needs no loaded group. Test
+  `a_dungeon_restart_zeroes_its_series_replaceable_values_with_no_scene_entry` seen failing
+  first.

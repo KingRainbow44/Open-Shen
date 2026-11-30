@@ -119,7 +119,7 @@ crates/open-shen-feature-activity/
   src/sign_in.rs       sign-in schedules, records, auto sign-in and claims
   src/stubs.rs         stub answers for the requests of undesigned activity kinds
   src/save.rs          ACTIVITIES PersistEntry
-  src/exhibition.rs    Exhibitions, the recovered key and series tables, PendingExhibition,
+  src/exhibition.rs    Exhibitions over 018's 3.4 exhibition tables, PendingExhibition,
                        the EXHIBITIONS PersistEntry
 ```
 
@@ -1540,17 +1540,24 @@ impl PendingExhibition {
   `ACTIVITY` series of that activity with `refreshEachTime` loses all its values; a series
   without it keeps them across schedules. Official `onEnterScene` of a dungeon scene, not a
   re-enter: the dungeon's first `DUNGEON` series (`getSeriesIdByDungeonId`) has every held
-  replaceable value zeroed (`clearSeriesExhibitionReplaceableData`); 053's crate calls
-  `on_dungeon_entered` on world-scene's `EnteredScene`.
-- `clear_permanent_series` refuses a series with no row (`UnknownSeries`) or one not
-  `PERMANENT` (`NotPermanent`), else erases every value of the series' ids (official
-  `clearSeriesExhibitionData` over `series_exhibition_map`).
+  replaceable value zeroed (`clearSeriesExhibitionReplaceableData`). Official's restart builds a
+  new scene, so it clears too. 053's crate calls `on_dungeon_entered` for each player
+  world-dungeon's `DungeonStarted` lists (a new instance or a restart in place, before the
+  groups load) and on world-scene's `EnteredScene` (also a player joining a running instance).
+  Gap: the `EnteredScene` call runs at `PostEnterScene`, after the groups loaded, where official
+  clears at `playerEnterScene`, before; a replaceable write from a group's load in between is
+  zeroed here and kept by official. No 7.2 script writes one there.
+- `clear_permanent_series` refuses a series with no row (`UnknownSeries`), one not
+  `PERMANENT` (`NotPermanent`) or one no exhibition row names (`EmptySeries`, official's -1 for
+  a series missing from `series_exhibition_map`), else erases every value of the series' ids
+  (official `clearSeriesExhibitionData`).
 - `PendingExhibition` holds keys, as official, and resolves them at the flush. `flush` adds the
-  uid's held writes to that player through `add_by_key` and forgets them; a key with no id lands
-  nothing. `add` refuses any write once 1000 uids are held, even for a held uid (`PendingFull`,
-  official's `size <= 999` check before the insert). 053's binding crate keys one per challenge
-  or gallery run; the play's end (official `flushTemporaryData`) flushes, on success, the play's
-  players standing in its scene.
+  uid's held writes to that player, `add` on each id the key names (official
+  `addValueByTemporaryData`), replaceable then accumulable, a zero skipped, and forgets them; a
+  key with no id lands nothing. `add` refuses any write once 1000 uids are held, even for a held
+  uid (`PendingFull`, official's `size <= 999` check before the insert). 053's binding crate
+  keys one per challenge or gallery run; the play's end (official `flushTemporaryData`) flushes,
+  on success, the play's players standing in its scene.
 - Watcher triggers (official `triggerExhibition*ValueIncrease`, `watcher.rs`): every write that
   lands (an active series), `flush` included, reports to 061 through `report_with`, both kinds
   `Leaf` entries there. An accumulable write reports `ExhibitionChange { id, field, before,
@@ -1608,11 +1615,16 @@ impl ExhibitionTables {
   on each id of the key whose series is active, a dungeon series takes writes only inside its
   dungeon, opening an activity record clears its `refreshEachTime` series and keeps the others,
   a dungeon entry zeroes its series' replaceable values only, the series is the row's, a pending
-  key with no id lands nothing. Script `exhibition.rs`: a key write, clear or held write from a
-  group the storage row lacks is -1 and writes nothing; one from a listed tag lands.
+  key with no id lands nothing, a held key naming two ids lands on both, a permanent series no
+  row names is `EmptySeries`. Script `exhibition.rs`: a key write, clear or held write from a
+  group the storage row lacks is -1 and writes nothing; one from a listed tag lands; an
+  `EnteredScene` into a dungeon scene and a `DungeonStarted` with no scene entry both zero the
+  dungeon series' replaceable values.
 - In-game: FEA-287's nursery check reruns on the rows (group 133301110 is a writer of
-  `Permanent_SumeruNurseryPlay_LevelCount`), and a new check that a group outside a key's
-  storage row writes nothing.
+  `Permanent_SumeruNurseryPlay_LevelCount`), a check that series 11401 starts over with a new
+  schedule of its activity, and one that a restart of dungeon 7301 zeroes series 10401's
+  replaceable values. FEA-288's check runs on the 3.1 Wind Maze galleries, the only 7.2
+  `AfterSuccess` callers.
 
 ### Expedition challenges (`expedition.rs`)
 
@@ -5452,3 +5464,9 @@ most need an operator calendar entry, set through admin:
   `checkLuaWriteExhibition` with the group's `group_tag_list`. Tests seen failing on `todo!()`
   stubs, then passing. FEA-253's settle writes are still unbuilt. In-game checks under FEA-287 to
   FEA-289, not run.
+- [11-29-2026] (21:00:29) Exhibition review fixes on `feat/feature-activity-exhibition-tables`:
+  `clear_permanent_series` refuses a series no row names (`EmptySeries`), a held key naming two
+  ids is tested to land on both, a dungeon restart zeroes the series through 053's
+  `DungeonStarted` call, and the `EnteredScene` ordering gap is recorded under "Exhibitions".
+  FEA-288's check moves to the Wind Maze galleries; FEA-287 gains the dungeon 7301 restart check.
+  New tests seen failing first. In-game checks not run.
