@@ -1119,8 +1119,9 @@ pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid);
   holds: 12 s since the last refresh, no tavern character invited, the owner neither in the duel
   dungeon nor in a duel. Then the entering player gets the owner's `GCGTavernNpcInfoNotify`.
   `checkCanRefreshScene`'s game-time gate (`CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` game hours
-  since the last refresh) is not built: the 7.2 constant table has no such row, so it reads 0 and
-  never refuses, as official reads an absent value (`079#gcg-tavern-refresh-interval`).
+  since the last refresh) is not built: neither the 7.2 constant table nor the official 3.4 to
+  4.0 server constants (type 517) carry it, so official reads 0 and never refuses
+  (`079#gcg-tavern-refresh-interval`); GCG-38 is built as that (11-30-2026).
 - Opening 3309 while someone is in the owner's tavern scene refreshes and broadcasts (official
   `onOpenStateChange`; the seam checks the scene).
 - A week change that seats guests (official `tryUnlockNpc` calling
@@ -3214,3 +3215,7 @@ proves:
   row holds reads as no gate (equal fallback, "Weekly guests"; 079 entry), so 7.2's 27 guests
   carrying 101 to 201 come by level like the rest. Test seen failing first. In-game: GCG-43's
   weekly list check, not run.
+- [11-30-2026] GCG-38 on `feat/gcg-modes-tavern`: marked built as official 3.4 runs it. The
+  refresh interval is constant type 517, which no official 3.4 to 4.0 server table carries, so
+  official's game-time gate reads 0 and never refuses; 079's entry named 518 (the settle
+  countdown) and is corrected. No code change. In-game: GCG-37's reseat checks cover it.

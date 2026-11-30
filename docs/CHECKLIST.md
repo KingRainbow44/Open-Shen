@@ -776,7 +776,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG PvE intentions"): GCG-68 (test)
 - [ ] server data (079 "GCG skill configs"): GCG-81
 - [ ] server data (079 "GCG tavern character quests"): GCG-41
-- [ ] server data (079 "GCG tavern refresh interval"): GCG-38
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31, PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)

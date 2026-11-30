@@ -12525,9 +12525,10 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** on an account at Invokation level 1, open 3308 and enter the tavern; the week rolls and its four guests sit at free seats without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so nothing is filled or seated.
   - [x] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [x] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
-- [ ] **GCG-38** The tavern reseats only after the official game-time interval since the last reseat.
-  - partial: reseats 12 real seconds after the last / no game-time gate
-  - blocked: server data (079 "GCG tavern refresh interval")
+- [x] **GCG-38** The tavern reseats only after the official game-time interval since the last reseat.
+  - partial: reseats 12 real seconds after the last, as official 3.4 does: no official table (the 3.4 to 4.0 server constants, the 7.2 client's) carries `CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` (type 517), so official `checkCanRefreshScene` reads 0 and its game-time gate never refuses (074 "Tavern scene", 11-30-2026) / the gate itself is not built, as no table turns it on
+  - unit-tested: feature-gcg `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`
+  - see also: GCG-37 (its 15 s reseat checks)
 - [x] **GCG-39** Challenging a seated regular plays its level as a `CONST` start (`config_id` the regular, official `startConstLevel`).
   - unit-tested: feature-gcg `a_const_start_needs_its_regular_seated_on_that_level`, `a_const_level_that_cannot_start_answers_const_level_locked`, `a_const_start_plays_a_seated_regulars_level_with_its_id_as_param`
   - [x] **In-game:** in the tavern, talk to a seated regular and challenge it; the card table loads (a `CONST` start of its level, `config_id` the regular).

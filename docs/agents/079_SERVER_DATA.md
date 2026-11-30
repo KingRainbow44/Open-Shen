@@ -3579,7 +3579,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reseats on every lone entry 12 real seconds after the last one, unless a duel or an invite
   holds it.
 - **Why server-side:** the 7.2 client's `ConstValueExcelConfigData` has no row of that name (3.4
-  type 518); the client never reseats the tavern itself.
+  type 517); the client never reseats the tavern itself.
 - **Packets:**
   - `GCGTavernNpcInfoNotify` (down, 28275): each entry into scene 1076 alone; the seats of its
     week guests (5) and regulars (9), each `GCGTavernNpcInfo` `id` (2) and `scene_point_id` (15).
@@ -3590,6 +3590,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   game hours narrow it, one recording.
 - **Recoverable:** full, to the precision of the gaps recorded.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the constant is type 517, not 518 (518 is
+  `CONST_VALUE_GCG_DUNGEON_SETTLE_DOWN_COUNT_TIME`, 600), and no official 3.4 to 4.0 server
+  constant table carries 517, so official 3.4 reads 0 and never refuses, as built. A 7.2 server
+  value is still wanted; a recording that bounds it turns the gate on.
 
 ### Mist trial exhibition server keys
 
