@@ -1,18 +1,41 @@
-//! Official `MechanicusMultistagePlay`: building points and the monster pool; no stages of its own.
+//! Official `MechanicusMultistagePlay`: building points, the monster pool, stages and values.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
+use open_shen_proto::game::{
+    CanUseSkillNotify, InBattleMechanicusInfo, InBattleMechanicusPlayerInfo,
+    InBattleMechanicusStageType, MultistagePlayInfo,
+};
 use open_shen_types::{GroupId, Uid};
 use open_shen_world_dungeon::{DungeonScene, PassInput, apply_input};
 use open_shen_world_scene::scene::players_in_scene;
+use tracing::warn;
 
+use super::MultistagePlay;
 use crate::error::PlayError;
 
 /// Official `data::MultistageStageType` codes the kind runs itself.
 pub const BUILD: u32 = 0;
 pub const KILL: u32 = 1;
 pub const FLIP_CARD: u32 = 2;
+
+/// Official `regValueSetters`' keys.
+pub(super) const VALUE_KEYS: [&str; 12] = [
+    "max_escapable_monsters",
+    "escaped_monsters",
+    "left_monsters",
+    "round",
+    "rounds",
+    "stage_bonus_building_points",
+    "card_flip_wait_seconds",
+    "building_stage_seconds",
+    "add_entrance_point",
+    "add_exit_point",
+    "clear_all_points",
+    "can_use_skill",
+];
 
 #[derive(Component, Clone, Debug, Default)]
 pub struct MechanicusPlay {
@@ -21,6 +44,20 @@ pub struct MechanicusPlay {
     /// Official `PlayerInfo::building_points_`; a uid missing is "not in battle".
     pub building_points: BTreeMap<Uid, u32>,
     pub monster_pool: Vec<u32>,
+    /// Official `current_round_`, which only rises.
+    pub round: u32,
+    pub left_monsters: u32,
+    pub escaped_monsters: u32,
+    pub max_escapable_monsters: u32,
+    pub round_escaped: BTreeMap<u32, u32>,
+    pub stage_bonus_building_points: u32,
+    pub card_flip_wait_seconds: u32,
+    pub building_stage_seconds: u32,
+    pub entrances: BTreeSet<u32>,
+    pub exits: BTreeSet<u32>,
+    pub can_use_skill: bool,
+    /// The scene clock's milliseconds at the stage start.
+    pub stage_begin_ms: u64,
 }
 
 /// Official `initByParamTable`.
@@ -47,17 +84,53 @@ pub(super) fn new(
         rounds: *rounds,
         init_building_points: *points,
         building_points: players.iter().map(|uid| (*uid, *points)).collect(),
-        monster_pool: Vec::new(),
+        ..MechanicusPlay::default()
     })
 }
 
-/// Official `initStage`: the kind's own stages are refused, the rest run on the base.
+/// Official `initStage`: build and kill only log; the card stage waits on picks 7.2 cannot send.
 pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
     match stage_type {
-        BUILD | KILL | FLIP_CARD => Err(PlayError::MultistageRefused(
-            "mechanicus build, kill and card stages are not built",
+        FLIP_CARD => Err(PlayError::MultistageRefused(
+            "mechanicus card picks have no 7.2 command",
         )),
         _ => Ok(()),
+    }
+}
+
+/// Official `onStageStart`.
+pub(super) fn on_stage_start(world: &mut World, play: Entity) {
+    let Some(held) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    let now_ms = world
+        .get::<PausableClock>(held.scene)
+        .map_or(0, PausableClock::now_ms);
+
+    if let Some(mut mechanicus) = world.get_mut::<MechanicusPlay>(play) {
+        mechanicus.stage_begin_ms = now_ms;
+    }
+}
+
+/// Official `onStageEnd`: a kill stage's end grants every player the stage bonus.
+pub(super) fn on_stage_end(world: &mut World, play: Entity) {
+    let is_kill = world
+        .get::<MultistagePlay>(play)
+        .is_some_and(|held| held.stage_type == KILL);
+    let Some(mechanicus) = world.get::<MechanicusPlay>(play) else {
+        return;
+    };
+    let bonus = mechanicus.stage_bonus_building_points;
+    if !is_kill || bonus == 0 {
+        return;
+    }
+    let uids: Vec<Uid> = mechanicus.building_points.keys().copied().collect();
+
+    let delta = i32::try_from(bonus).unwrap_or(i32::MAX);
+    for uid in uids {
+        if let Err(error) = add_building_points(world, play, uid, delta) {
+            warn!("mechanicus stage bonus {bonus} not added for {uid}: {error}");
+        }
     }
 }
 
@@ -75,6 +148,142 @@ pub(super) fn on_end(
         success,
     };
     apply_input(world, scene, &input);
+}
+
+/// Official `regValueSetters`; an entrance or exit without a map point row only logs.
+pub(super) fn set_value(
+    world: &mut World,
+    play: Entity,
+    key: &str,
+    value: u32,
+) -> Result<(), PlayError> {
+    let data = &world.resource::<GameData>().0;
+    let known = data.activity().mechanicus_map_points.contains(value);
+
+    let mut held = world
+        .get_mut::<MechanicusPlay>(play)
+        .ok_or(PlayError::MultistageRefused("not a mechanicus play"))?;
+    match key {
+        "max_escapable_monsters" => held.max_escapable_monsters = value,
+        "escaped_monsters" => set_escaped_monsters(&mut held, value),
+        "left_monsters" => held.left_monsters = value,
+        "round" if value > held.round => held.round = value,
+        "round" => warn!("mechanicus round {value} is not past {}", held.round),
+        "rounds" => held.rounds = value,
+        "stage_bonus_building_points" => held.stage_bonus_building_points = value,
+        "card_flip_wait_seconds" => held.card_flip_wait_seconds = value,
+        "building_stage_seconds" => held.building_stage_seconds = value,
+        "add_entrance_point" | "add_exit_point" if !known => {
+            warn!("mechanicus point {value} has no map point row");
+        }
+        "add_entrance_point" => {
+            held.entrances.insert(value);
+        }
+        "add_exit_point" => {
+            held.exits.insert(value);
+        }
+        "clear_all_points" => {
+            held.entrances.clear();
+            held.exits.clear();
+        }
+        "can_use_skill" => set_can_use_skill(world, play, value != 0),
+        _ => return Err(PlayError::NoPlayValueSetter(key.to_owned())),
+    }
+
+    Ok(())
+}
+
+/// Official `setExcapedMonsters`: a rise also counts toward the current round.
+fn set_escaped_monsters(held: &mut MechanicusPlay, value: u32) {
+    if value > held.escaped_monsters {
+        let round = held.round_escaped.entry(held.round).or_default();
+        *round += value - held.escaped_monsters;
+    }
+    held.escaped_monsters = value;
+}
+
+/// Official `setCanUseSkill`: the scene hears only a change.
+fn set_can_use_skill(world: &mut World, play: Entity, can_use_skill: bool) {
+    let Some(mut held) = world.get_mut::<MechanicusPlay>(play) else {
+        return;
+    };
+    if held.can_use_skill == can_use_skill {
+        return;
+    }
+    held.can_use_skill = can_use_skill;
+    let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
+        return;
+    };
+
+    let notify = CanUseSkillNotify {
+        is_can_use_skill: can_use_skill,
+        ..CanUseSkillNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+/// Official `toClient`'s `mechanicus_info`, without cards, gears or the monster pool's monsters.
+pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
+    let (Some(held), Some(mechanicus)) = (
+        world.get::<MultistagePlay>(play),
+        world.get::<MechanicusPlay>(play),
+    ) else {
+        return;
+    };
+    let player = |(uid, points): (&Uid, &u32)| InBattleMechanicusPlayerInfo {
+        uid: uid.0,
+        building_points: *points,
+        ..InBattleMechanicusPlayerInfo::default()
+    };
+    let mut player_list: Vec<_> = mechanicus.building_points.iter().map(player).collect();
+    let team = world
+        .get::<DungeonScene>(held.scene)
+        .map(|dungeon| dungeon.team.clone())
+        .unwrap_or_default();
+    let outside = team
+        .iter()
+        .filter(|uid| !mechanicus.building_points.contains_key(uid));
+    for uid in outside {
+        player_list.push(player((uid, &mechanicus.init_building_points)));
+    }
+
+    let mut mechanicus_info = InBattleMechanicusInfo {
+        stage: in_battle_stage(held.stage_type),
+        begin_time_ms: mechanicus.stage_begin_ms,
+        duration_ms: u64::from(held.duration_s) * 1000,
+        round: mechanicus.round,
+        total_round: mechanicus.rounds,
+        left_monster: mechanicus.left_monsters,
+        escaped_monster_num: mechanicus.escaped_monsters,
+        max_escape_monster_num: mechanicus.max_escapable_monsters,
+        player_list,
+        building_stage_duration: mechanicus.building_stage_seconds,
+        entrance_list: mechanicus.entrances.iter().copied().collect(),
+        exit_list: mechanicus.exits.iter().copied().collect(),
+        ..InBattleMechanicusInfo::default()
+    };
+    if held.stage_type == FLIP_CARD {
+        mechanicus_info.wait_seconds = mechanicus.card_flip_wait_seconds;
+    }
+
+    info.detail = Some(InfoDetail::MechanicusInfo(mechanicus_info));
+}
+
+/// Official `convertToInBattleStage`.
+fn in_battle_stage(stage_type: u32) -> InBattleMechanicusStageType {
+    match stage_type {
+        BUILD => InBattleMechanicusStageType::BUILD,
+        KILL => InBattleMechanicusStageType::KILL,
+        FLIP_CARD => InBattleMechanicusStageType::CARD_FLIP,
+        _ => InBattleMechanicusStageType::NONE,
+    }
 }
 
 /// 0 for a uid not in the play.
@@ -129,6 +338,8 @@ mod tests {
     use open_shen_world_dungeon::{
         DungeonDef, DungeonOutcome, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker,
     };
+
+    use open_shen_proto::game::MultistagePlayInfoNotify;
 
     use super::*;
     use crate::multistage::{self, find, start_stage};
@@ -266,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn mechanicus_own_stage_types_are_refused() {
+    fn build_and_kill_stages_run_and_the_card_stage_is_refused() {
         let mut harness = Harness::new();
         let play = play(&mut harness);
         let world = &mut harness.world;
@@ -277,8 +488,128 @@ mod tests {
         let flip = start_stage(world, play, 60, FLIP_CARD, "FlipStage_1", &none);
         let idle = start_stage(world, play, 0, 3, "IdleStage_1", &none);
 
-        assert!(build.is_err() && kill.is_err() && flip.is_err());
-        assert!(idle.is_ok());
+        assert!(build.is_ok() && kill.is_ok() && idle.is_ok());
+        assert!(flip.is_err());
+    }
+
+    #[test]
+    fn a_kill_stage_end_grants_the_stage_bonus_to_every_player() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+        let none = BTreeMap::new();
+
+        start_stage(world, play, 0, BUILD, "BuildStage_1", &none).unwrap();
+        multistage::end_stage(world, play, true);
+        let after_build = building_points(world, play, OWNER);
+        multistage::set_value(world, play, "stage_bonus_building_points", 50).unwrap();
+        start_stage(world, play, 0, KILL, "KillStage_1", &none).unwrap();
+        multistage::end_stage(world, play, true);
+
+        assert_eq!(after_build, 400);
+        assert_eq!(building_points(world, play, OWNER), 450);
+    }
+
+    fn held(harness: &Harness, play: Entity) -> &MechanicusPlay {
+        harness.world.get::<MechanicusPlay>(play).unwrap()
+    }
+
+    #[test]
+    fn value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+        let values = BTreeMap::from([
+            ("round".to_owned(), 2),
+            ("rounds".to_owned(), 5),
+            ("left_monsters".to_owned(), 7),
+            ("max_escapable_monsters".to_owned(), 10),
+            ("card_flip_wait_seconds".to_owned(), 8),
+            ("building_stage_seconds".to_owned(), 30),
+        ]);
+
+        multistage::set_values(world, play, &values).unwrap();
+        multistage::set_value(world, play, "escaped_monsters", 3).unwrap();
+        multistage::set_value(world, play, "round", 1).unwrap();
+        multistage::set_value(world, play, "escaped_monsters", 4).unwrap();
+        let unknown = multistage::set_value(world, play, "coins", 1);
+
+        assert!(matches!(unknown, Err(PlayError::NoPlayValueSetter(_))));
+        let held = held(&harness, play);
+        assert_eq!((held.round, held.rounds, held.left_monsters), (2, 5, 7));
+        assert_eq!(
+            (held.escaped_monsters, held.max_escapable_monsters),
+            (4, 10)
+        );
+        assert_eq!(held.round_escaped, BTreeMap::from([(2, 4)]));
+        assert_eq!(
+            (held.card_flip_wait_seconds, held.building_stage_seconds),
+            (8, 30)
+        );
+    }
+
+    #[test]
+    fn entrance_and_exit_points_need_a_map_point_row_and_clear_together() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+
+        multistage::set_value(world, play, "add_entrance_point", MECHANICUS_POINT).unwrap();
+        multistage::set_value(world, play, "add_entrance_point", 999).unwrap();
+        multistage::set_value(world, play, "add_exit_point", MECHANICUS_POINT).unwrap();
+        let before_clear = held(&harness, play).clone();
+        let world = &mut harness.world;
+        multistage::set_value(world, play, "clear_all_points", 0).unwrap();
+
+        assert_eq!(before_clear.entrances, BTreeSet::from([MECHANICUS_POINT]));
+        assert_eq!(before_clear.exits, BTreeSet::from([MECHANICUS_POINT]));
+        let cleared = held(&harness, play);
+        assert!(cleared.entrances.is_empty() && cleared.exits.is_empty());
+    }
+
+    #[test]
+    fn can_use_skill_tells_the_scene_only_on_a_change() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        harness.drain();
+        let world = &mut harness.world;
+
+        multistage::set_value(world, play, "can_use_skill", 1).unwrap();
+        multistage::set_value(world, play, "can_use_skill", 2).unwrap();
+        multistage::set_value(world, play, "can_use_skill", 0).unwrap();
+
+        let sent = harness.sent::<CanUseSkillNotify>();
+        let flags: Vec<bool> = sent.iter().map(|(_, sent)| sent.is_can_use_skill).collect();
+        assert_eq!(flags, [true, false]);
+    }
+
+    #[test]
+    fn the_stage_info_carries_the_mechanicus_stage_round_and_players() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+        multistage::set_value(world, play, "round", 2).unwrap();
+        multistage::set_value(world, play, "add_exit_point", MECHANICUS_POINT).unwrap();
+        harness.drain();
+
+        let world = &mut harness.world;
+        start_stage(world, play, 40, KILL, "KillStage_1", &BTreeMap::new()).unwrap();
+
+        let sent = harness.sent::<MultistagePlayInfoNotify>();
+        let info = sent[0].1.info.clone().unwrap();
+        let Some(InfoDetail::MechanicusInfo(mechanicus)) = info.detail else {
+            panic!("no mechanicus_info");
+        };
+        assert_eq!(mechanicus.stage, InBattleMechanicusStageType::KILL);
+        assert_eq!((mechanicus.round, mechanicus.total_round), (2, 3));
+        assert_eq!(mechanicus.duration_ms, 40_000);
+        assert_eq!(mechanicus.exit_list, [MECHANICUS_POINT]);
+        let players: Vec<(u32, u32)> = mechanicus
+            .player_list
+            .iter()
+            .map(|player| (player.uid, player.building_points))
+            .collect();
+        assert_eq!(players, [(OWNER.0, 400)]);
     }
 
     #[test]

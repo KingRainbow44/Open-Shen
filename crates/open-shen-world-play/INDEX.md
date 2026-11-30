@@ -136,7 +136,8 @@ mechanicus kinds.
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
-  `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
+  `MultistageEnded` to the scene's dungeon; the build and kill stages (the kill stage bonus),
+  the twelve value setters (`CanUseSkillNotify`), `mechanicus_info`; the card stage is refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (Lua builds types 1, 5 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`

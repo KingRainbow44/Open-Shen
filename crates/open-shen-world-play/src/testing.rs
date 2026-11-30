@@ -18,8 +18,8 @@ use open_shen_resources::{
     ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
     DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    HideAndSeekTables, ItemTables, MechanicusMapPointRow, MonsterTables, NpcTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -86,6 +86,8 @@ pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// The chess map `DUNGEON` plays in the test pack, a teach map.
 pub(crate) const CHESS_MAP: u32 = 9999;
+/// The one `MechanicusMapPointExcelConfigData` row.
+pub(crate) const MECHANICUS_POINT: u32 = 3;
 /// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
 pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -560,6 +562,13 @@ fn pack() -> ResourcePack {
         coin_collect_levels: coin_collect_levels(),
         chess: chess(),
         coin_collect_skills: coin_collect_skills(),
+        mechanicus_map_points: ResourceTable::from_rows(
+            "MechanicusMapPointExcelConfigData.json",
+            vec![MechanicusMapPointRow {
+                id: MECHANICUS_POINT,
+            }],
+        )
+        .unwrap(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());

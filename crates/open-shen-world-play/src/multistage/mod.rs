@@ -270,7 +270,8 @@ pub fn start_stage(
     held.stage_ended = false;
     held.begin_s = begin_s;
     match kind {
-        MultistageKind::Mechanicus | MultistageKind::Chess => {}
+        MultistageKind::Mechanicus => mechanicus::on_stage_start(world, play),
+        MultistageKind::Chess => {}
         MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_start(world, play),
     }
@@ -339,7 +340,7 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
     }
     let before = StageEvent::of(world, play);
     match kind {
-        MultistageKind::Mechanicus => {}
+        MultistageKind::Mechanicus => mechanicus::on_stage_end(world, play),
         MultistageKind::Chess => chess::on_stage_end(world, play),
         MultistageKind::CharAmusement => char_amusement::on_stage_end(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_end(world, play, success),
@@ -402,9 +403,10 @@ fn held_kind(world: &World, play: Entity) -> Option<MultistageKind> {
     world.get::<MultistagePlay>(play).map(|held| held.kind)
 }
 
-/// Official `setPlayValue`: only a key a kind registered a setter for, which only chess has.
+/// Official `setPlayValue`: only a key a kind registered a setter for.
 pub fn set_value(world: &mut World, play: Entity, key: &str, value: u32) -> Result<(), PlayError> {
     match held_kind(world, play) {
+        Some(MultistageKind::Mechanicus) => mechanicus::set_value(world, play, key, value),
         Some(MultistageKind::Chess) => chess::set_value(world, play, key, value),
         Some(_) => Err(PlayError::NoPlayValueSetter(key.to_owned())),
         None => Err(PlayError::MultistageRefused("no play")),
@@ -418,7 +420,12 @@ pub fn set_values(
     values: &BTreeMap<String, u32>,
 ) -> Result<(), PlayError> {
     let kind = held_kind(world, play).ok_or(PlayError::MultistageRefused("no play"))?;
-    let has_setter = |key: &str| kind == MultistageKind::Chess && chess::VALUE_KEYS.contains(&key);
+    let keys: &[&str] = match kind {
+        MultistageKind::Mechanicus => &mechanicus::VALUE_KEYS,
+        MultistageKind::Chess => &chess::VALUE_KEYS,
+        MultistageKind::CharAmusement | MultistageKind::HideAndSeek => &[],
+    };
+    let has_setter = |key: &str| keys.contains(&key);
     if let Some(key) = values.keys().find(|key| !has_setter(key)) {
         return Err(PlayError::NoPlayValueSetter(key.clone()));
     }
@@ -478,7 +485,7 @@ fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayI
         ..MultistagePlayInfo::default()
     };
     match held.kind {
-        MultistageKind::Mechanicus => {}
+        MultistageKind::Mechanicus => mechanicus::fill(world, play, &mut info),
         MultistageKind::Chess => chess::fill(world, play, &mut info),
         MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
         MultistageKind::HideAndSeek => hide_and_seek::fill(world, play, &mut info, shape),
