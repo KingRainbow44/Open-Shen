@@ -129,7 +129,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last eleven are the game seam's: six dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 25] = [
+    const HANDLED: [&str; 26] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -143,6 +143,7 @@ mod tests {
         "FungusRenameReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
+        "GetActivityScheduleReq",
         "LeyLineChallengeSetReliquaryReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",

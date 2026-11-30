@@ -79,6 +79,8 @@ pub(crate) const BULLET: GalleryId = GalleryId(6005);
 pub(crate) const COIN_COLLECT: GalleryId = GalleryId(33001);
 /// Scene 3, 120 s, a coin collect gallery no level names.
 pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
+/// Scene 3, 180 s, a bounce conjuring row.
+pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -343,6 +345,12 @@ fn galleries() -> Vec<GalleryRow> {
             LEVELLESS_COIN_COLLECT,
             "GALLERY_TYPE_COIN_COLLECT",
             120,
+            ["", "", "", ""],
+        ),
+        timed(
+            BOUNCE_CONJURING,
+            "GALLERY_TYPE_BOUNCE_CONJURING",
+            180,
             ["", "", "", ""],
         ),
     ]

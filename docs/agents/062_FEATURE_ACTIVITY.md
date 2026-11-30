@@ -359,7 +359,8 @@ Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUE
 `PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
 `DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
 (7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2),
-`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"). Every other type is
+`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"), `FINISH_REGION_SEARCH` and
+`FINISH_REGION_SEARCH_LOGIC` (1 each, under "Region search plays"). Every other type is
 activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
 false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
 
@@ -444,6 +445,13 @@ Chinese enum name, `否` in every 7.2 row, whose mapping official reads through 
 and business-info group types, the transfer point interaction pair,
 `ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
 own, see the kinds above).
+
+`OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) run on every activity, as
+official `BaseActivity::execAction`: `region_search.rs` asks `OpenRegionSearch { uid, play_id,
+activity_id, schedule_id, replaces }` (the record's schedule, official's `RegionSearchSource`; the
+activity names the reward limit type; `replaces` under "Region search plays") or
+`CloseRegionSearch { uid, play_id }`, which the game seam runs as 069's `change` on the asking
+player (FEA-173).
 
 #### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
 
@@ -806,7 +814,9 @@ Rules (official 3.4, agent reading):
   online player within a minute.
 - `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
   `OP_ACTIVITY_NOT_OPEN`.
-- Not built: bonus activities, `GetOpActivityInfoReq` (no 7.2 command id), login reward mails,
+- `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
+  without a refresh first, as official `getCurOpActivityInfo`.
+- Not built: bonus activities, login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
@@ -4266,9 +4276,12 @@ are 053 stubs; their requests get the stub answer above. Mist trial fight statis
 All `on_request`, so notifies precede the response (020).
 
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
-  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the 7.2 client's
-  `GetActivityScheduleRsp` (3417) handler does nothing, and no 7.2 sender of the request was
-  found (009, 11-28 entry).
+  schedule_id, begin_time, end_time, is_open }` (times in seconds), the login notify's list.
+  Built on base command 1926 only: the 7.2 client's `GetActivityScheduleRsp` (3417) handler does
+  nothing, and no 7.2 sender of the request was found (009, 11-28 entry). Official drops from
+  both the notify and the reply an entry beginning past `getActivityDisplayDays` from now; that
+  const is not recovered (the 7.2 `CONST_VALUE_ACTIVITY` holds 7 and 1000, unconfirmed), so
+  neither list drops it here.
 - `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id whose record is opening
   (official `isOpening`, as `onGetActivityInfoReq` checks), built by `info::activity_info`: ids,
   `activity_type` code (from the client code table under Data), times, `first_day_start_time`
@@ -4298,6 +4311,97 @@ All `on_request`, so notifies precede the response (020).
   record; the reward itself is kind logic.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
+
+### Bounce conjuring chapters (`bounce_conjuring.rs`, build-first sprint)
+
+Official `BounceConjuringActivity` without its coins, exhibition cards and match punish (FEA-281).
+Its chapters come from 017's `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`,
+`watcherIdList`) and its content stay from `BounceConjuringPreviewExcelConfigData`
+(`activityStayTime`); the 7.2 activity row lists only its quest watcher, so the chapter watchers
+are the kind's own (official `isContainsWatcher` and `fillWatcherProtoList`).
+
+```rust
+// feature-activity bounce_conjuring.rs
+pub struct ChapterSettle { gallery_id: u32, total_score: u32,
+    players: BTreeMap<u32, BounceConjuringGallerySettleInfo> }
+pub fn gallery_settled(world, player, &ChapterSettle)  // official onGallerySettleEvent
+pub fn report_score(world, player, gallery_id, total_score)  // BOUNCE_CONJURING_SCORE leaf
+message BounceConjuringDetailBin { map<uint32, uint32> best_scores = 1; }  // chapter -> best
+// kind.rs: ActivityKind::listed_watchers, official fillWatcherProtoList's override
+```
+
+- `ActivityIndex` maps every chapter watcher to each `BOUNCE_CONJURING` activity row.
+- Start, login and daily refresh add the watchers of each chapter whose `openDay` is reached,
+  skipping finished or taken ones; settle removes them all. Official adds them through the
+  server-only `OPEN_BOUNCE_CONJURING_STAGE` exec on the same days (the pack's
+  `Server/NewActivityExec.json` lists 1, 3 and 5 for chapters 1 to 3); the chapter `openDay`
+  stands in, as `channeller_slab.rs` does. The daily refresh resends the info.
+- The info lists an open chapter's watchers before the row's: opening, content not closed, the
+  chapter's day reached. The content closes the day after `activityStayTime` (official's
+  `CLOSE_BOUNCE_CONJURING_CONTENT` exec, day 11 on 5032) or at settle.
+- Detail (official `toClient`): every chapter row with its open time (official
+  `getBeginTimeByOpenDay` of its `openDay`) and best total, `content_close_time` the begin of day
+  `activityStayTime + 1`, `is_content_closed`.
+- `gallery_settled`: the opening bounce conjuring's chapter of the gallery, else nothing;
+  `BounceConjuringSettleNotify` (chapter, total, every gallery player's settle info, whether it
+  beat the best) to the player; a higher total becomes the best and resends the info. 7.2 has no
+  command for the notify, so it is dropped there.
+- `BOUNCE_CONJURING_SCORE` is a leaf: `report_score` steps a watcher whose p0 is the gallery and
+  whose p1 the total reaches; its refresh (official `RefreshableServerWatcher`) counts an unmoved
+  watcher from the opening activity's best of its gallery.
+- The game seam (`seam/bounce_conjuring.rs`) takes 051's bounce conjuring `GallerySettled` for
+  each gallery player still in the gallery's scene (official `onStop`'s `foreachPlayer`), reports
+  the watcher, then calls `gallery_settled`. The settle info's player card and exhibition cards
+  are not filled.
+- Tests: the chapter watcher listing by day, the score watcher's gallery and least total, the
+  best and the notify's new record flag, the refresh of a watcher added after the best, the
+  detail's times and the close, no best without an opening activity.
+
+### Region search plays and the water spirit kind (`region_search.rs`, `water_spirit.rs`)
+
+Review fixes to FEA-173, against official 3.4. Official `BaseActivity::checkCondIsMeet` reads the
+player's region search component for two base cond types, and `PlayerActivityComp` refreshes the
+activities on each `RegionSearchFinishSearchEvent`. Official `WaterSpiritActivity` (Endora's
+5020 in the 7.2 pack is `NEW_ACTIVITY_WATER_SPIRIT_CHALLENGE`) keeps the play it opened in its
+schedule bin, deletes it when a later open adds another, and deletes it in `onClear`.
+
+```rust
+// region_search.rs
+pub struct OpenRegionSearch { pub uid: Uid, pub play_id: u32, pub activity_id: u32,
+    pub schedule_id: u32, pub replaces: Option<u32> }
+#[derive(Resource, Clone, Copy, Default)]
+pub struct RegionSearchFinishReads {
+    pub play: fn(&World, Entity, u32) -> bool,          // official isPlayFinish
+    pub search: fn(&World, Entity, u32, u32) -> bool,   // official isRegionSearchFinish
+}
+// cond.rs: CondCtx gains play_finished: &dyn Fn(u32) -> bool and
+//          search_finished: &dyn Fn(u32, u32) -> bool, both over the reads
+// lifecycle.rs
+pub fn on_region_search_finished(world: &mut World, uid: Uid);  // the cond refresh
+// water_spirit.rs
+message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
+```
+
+- `FINISH_REGION_SEARCH` (`param[0]` the play) holds when 069's `play_finished` does, false with
+  no param; `FINISH_REGION_SEARCH_LOGIC` (`param[0]` the play, `param[1]` the search) when
+  `search_finished` does, false with fewer than two params. 7.2 uses each once, on Endora:
+  5020008 (play 1001) and 5020003 (play 1001, search 10010101).
+- `on_region_search_finished` runs on 069's `RegionSearchFinished` through the seam: the refresh
+  and cond update `on_group_bundle_finished` ends with, no kind hook.
+- The `WATER_SPIRIT_CHALLENGE` kind holds `region_search_play_id` in its detail. An
+  `OPEN_REGION_SEARCH` exec on it records the new play and names the one held before, when another,
+  as the open's `replaces`; 069 closes that one only once the new one opened, as official runs its
+  delete only after the base add succeeded. A `CLOSE_REGION_SEARCH` of the held play forgets it.
+  `on_settle` (settle and drop) closes the held play. Official closes it in `onClear`, at the next
+  schedule's start; settle stands in, as official's settle updates the conds once more with the
+  activity finished, so 5020001 expires and its expire exec closes play 1001 there.
+  Agent pick: the detail takes the new play when the open is asked, so a refused open of another
+  play still moves it (official keeps the old id); 7.2 has one play.
+- Not built: the water spirit's coins, scene play and phase, and its `checkCondIsMeet` override
+  (`FINISH_WATER_SPIRIT_PHASE`).
+- Tests: the two cond types over the reads; a finished search and play meeting their conds on
+  the finish; the replaced play named once, not for the same play; settle closing the held play
+  once; a closed play not closed again; another kind replacing and closing nothing.
 
 ## Persistence
 
@@ -4392,8 +4496,8 @@ dropped, and its `payload` stays empty.
 Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
 `ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
 `ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
-`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`. Never sent by the 7.2 client as
-far as found, so unanswered: `GetActivityScheduleReq`, `GetOpActivityInfoReq`. Stubbed
+`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`, and on base commands no 7.2
+client is known to send, `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Stubbed
 (`stubs.rs`, `ACTIVITY_CLOSE`): every other `*Req` of `cmd_activity.proto` with no designed
 handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`,
 `FlightActivityRestartReq`.
@@ -4734,9 +4838,9 @@ most need an operator calendar entry, set through admin:
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
   - [x] `ActivityTakeAllScoreRewardReq` on 7388 (Progress, 11-28 take-all entry).
-  - [ ] `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Blocked (client recovery): the
-    7.2 client's 3417 handler is empty and its op activity module sends no request, so no 7.2
-    sender of either is known; only the replies 3417 and 8609 have ids.
+  - [x] `GetActivityScheduleReq` and `GetOpActivityInfoReq`, on base commands 1926 and 1927
+    (11-30 entry). Their 7.2 senders stay client recovery: the 7.2 client's 3417 handler is
+    empty and its op activity module sends no request; only the replies 3417 and 8609 have ids.
   - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
     schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
@@ -4878,6 +4982,10 @@ most need an operator calendar entry, set through admin:
   - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
     `finishChallengeId` from official 3.4 rows.
   - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
+- [x] `bounce_conjuring.rs`, as designed under "Bounce conjuring chapters" (FEA-281); coins and
+  exhibition cards are not built.
+- [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
+  plays and the water spirit kind" (FEA-173).
 
 ## Open questions
 
@@ -6170,3 +6278,28 @@ most need an operator calendar entry, set through admin:
   refuses a score of 0, a token grant is refused up front (860, 9137), and a buff material whose
   buff has no row stays in the bag (017 reads the buff rows). Tests seen failing on `todo!()`
   stubs, then passing. In-game checks under FEA-248 and FEA-259, not run.
+- [11-30-2026] (06:56:23) The bounce conjuring kind on `feat/activity-requests-rest` (FEA-281),
+  as designed under "Bounce conjuring chapters": chapter watchers added by their `openDay` and
+  listed while open, each chapter's best total, `BounceConjuringSettleNotify`, the
+  `BOUNCE_CONJURING_SCORE` leaf with its refresh, and the detail with the content close.
+  Watchers 1503203 and 1503204 now count on 5032. Tests seen failing on `todo!()` stubs, then
+  passing. Coins, exhibition cards and the match punish are not built. In-game check under
+  FEA-281, not run.
+- [11-30-2026] (07:02:46) `GetActivityScheduleReq` and `GetOpActivityInfoReq` answered on
+  `feat/activity-requests-rest` (FEA-228), on base commands 1926 and 1927 (the protocol
+  repository's base gained both): the login notify's schedule list and the op data notify's
+  list. No 7.2 cmd id is known for either request, so a 7.2 client never reaches them; the
+  display days filter official applies is not built (const not recovered). Tests
+  `the_schedule_request_answers_the_notifys_list` and
+  `the_op_activity_request_answers_the_data_notifys_list`, seen failing on `todo!()` stubs.
+- [11-30-2026] (07:38:19) Region search execs on `feat/activity-requests-rest` (FEA-173): the cond exec parses
+  `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) and asks
+  `OpenRegionSearch` (the activity and its record's schedule, official's `RegionSearchSource`) or
+  `CloseRegionSearch` of 069's `region_search` through the game seam (`region_search.rs`). Tests
+  seen failing first.
+- [11-30-2026] (09:27:54) Region search review fixes on `feat/activity-requests-rest` (FEA-173),
+  designed under "Region search plays and the water spirit kind": `FINISH_REGION_SEARCH` and
+  `FINISH_REGION_SEARCH_LOGIC` over 069's plays, refreshed on 069's `RegionSearchFinished`; the
+  `WATER_SPIRIT_CHALLENGE` kind keeps its play, has a later open replace it and closes it at
+  settle; `OpenRegionSearch` carries the replaced play. Tests seen failing first. In-game checks
+  under FEA-173, not run.

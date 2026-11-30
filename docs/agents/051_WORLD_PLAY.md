@@ -1606,6 +1606,24 @@ impl EffigyV2Gallery {
   `only_the_highest_difficulty_shows_its_start_time`. The ability group, global value, enter,
   leave and settle calls are wiring; their in-game check is on the seam index.
 
+### Bounce conjuring kind (build-first sprint)
+
+Official `BounceConjuringGallery` without its match punish (FEA-281). `BounceConjuring` on the
+gallery entity holds each scorer's `BounceConjuringPlayer` (score, destroyed machines, damage,
+normal, perfect and fever hits, caught gadget counts).
+
+- `update_score`: the context's uid, else the table's `uid`, must be a gallery player in its
+  scene, else `FAIL`. Keys `add_score`, `add_destroyed_machine_count`, `add_damage` (a positive
+  float), `add_normal_hit_count`, `add_perfect_hit_count`, `add_fever_count` add to that player;
+  `catch_gadget_id` counts one catch of that gadget. The info is marked, and a score, normal or
+  perfect hit sends `GalleryBounceConjuringHitNotify` (gallery, added score, perfect) to the
+  scorer; 7.2 has no command for it, so it is dropped there.
+- Info: `bounce_conjuring_info` with the totals of score and destroyed machines.
+- Settle: `SettleDetail::BounceConjuring` with both totals and every gallery player's record, a
+  default one for a player who never scored, whatever the stop reason; its score is the total.
+  062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
+- Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
+
 ### Errors
 
 ```rust
@@ -1838,6 +1856,8 @@ feature each proves:
   info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
+- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
+  match punish is not built.
 
 ## Open questions
 
@@ -2118,3 +2138,12 @@ None.
   also takes them off a skill holder with no scene (a leave still queued); a return no longer
   re-attaches them, only a first entry does. Tests seen failing first, bar the first-entry one,
   which pins behaviour already built. New in-game check under WLD-381, not run.
+- [11-30-2026] (06:56:23) The bounce conjuring gallery kind on `feat/activity-requests-rest`
+  (FEA-281), as designed under "Bounce conjuring kind". Tests
+  `each_score_adds_to_its_player_and_the_info_shows_the_totals`,
+  `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`,
+  `a_player_outside_the_gallery_or_its_scene_is_refused` and
+  `the_settle_carries_the_total_and_every_players_record`. The base gallery's stop now takes its
+  ability groups off a player between scenes too, so a leaver whose `LeftScene` is still queued
+  is not left holding them (`a_stop_before_a_leavers_queued_leave_event_still_takes_its_groups`,
+  seen failing first).

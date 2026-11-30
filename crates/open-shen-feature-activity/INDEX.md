@@ -34,6 +34,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
+  bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`; pinned by `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
@@ -44,6 +45,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
+  without coins or cards): chapter watchers added by `openDay` and listed while open, each
+  chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
+  `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -79,7 +84,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
   level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
-  069's finished set, and the post-3.4 ones matched by
+  069's finished set, `FINISH_REGION_SEARCH` and its `_LOGIC` twin over 069's plays, and the
+  post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),
   `update_conds` with `ActivityCondStateChangeNotify` and each change's execs, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
@@ -89,8 +95,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
   score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
-  hunting stage opens, the common content close, and the notify mail once per schedule with the
-  schedule's end); the
+  hunting stage opens, the common content close, the region search opens and closes, and the
+  notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
@@ -192,7 +198,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
-  `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
+  `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
@@ -202,8 +208,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
-- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
-  ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
+  watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
@@ -216,8 +222,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   once per theme) and the detail's finished flower themes; the flower and poetry requests have
   no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
-  finish, kind exec and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS`
-  (channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
+  finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
+  builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
   and the type code lookup; a type with no 3.4 code runs on the base.
@@ -270,7 +276,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   before the world's first calendar runs its login hooks when that calendar lands; both replay
   each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
   its `ActivityInfoNotify`;
-  `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
+  `on_group_bundle_finished` runs each opening kind's hook, then the refresh, and
+  `on_region_search_finished` the refresh alone; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
   `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
@@ -298,7 +305,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   re-sending it and the sign-in tags when a window moves, and for the game seam's
   reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`),
   `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
-  counted, `OpActivityUpdateNotify`); the bonus activity requests answer not open.
+  counted, `OpActivityUpdateNotify`); `GetOpActivityInfoReq` answers the data notify's list;
+  the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -310,6 +318,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents, activated sales, the notify mail flag and the content closed flag;
   `read_detail` and `write_detail` for a kind's detail message.
+- `src/region_search.rs`: `OpenRegionSearch` (with the activity, its schedule and the play it
+  replaces) and `CloseRegionSearch`, asked by the cond execs, which the seam runs as 069's
+  `change`; `RegionSearchFinishReads`, 069's finished plays and searches for the conds.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
@@ -409,6 +420,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   made before it) and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
+- `src/water_spirit.rs`: The `WATER_SPIRIT_CHALLENGE` kind (official `WaterSpiritActivity`) cut
+  to its region search play: the play it holds (`WaterSpiritDetailBin`), replaced by a later open
+  and closed at settle.
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
   close execs; explore, battle and race stages started by priority or day once opened (again at
   login and each daily refresh), each started stage's group link bundle registered with 069 and

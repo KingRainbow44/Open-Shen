@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
+    CheckUgcDungeonFeatureSwitchReq, CheckUgcDungeonFeatureSwitchRsp, GetUgcDungeonBriefListReq,
+    GetUgcDungeonBriefListRsp, UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
     UgcDungeonOpStarredDungeonReq, UgcDungeonOpStarredDungeonRsp, UgcDungeonOpStarredRoomReq,
     UgcDungeonOpStarredRoomRsp, UgcDungeonStarredDungeonAndRoomNotify, UgcPlayerBuyItemInShopReq,
     UgcPlayerBuyItemInShopRsp,
@@ -8,6 +9,25 @@ use open_shen_proto::game::{
 use open_shen_types::Retcode;
 
 const EDIT_CLOSED: Retcode = Retcode::UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN;
+
+pub(crate) fn check_feature_switch(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: CheckUgcDungeonFeatureSwitchReq,
+) -> CheckUgcDungeonFeatureSwitchRsp {
+    CheckUgcDungeonFeatureSwitchRsp::default()
+}
+
+pub(crate) fn get_brief_list(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GetUgcDungeonBriefListReq,
+) -> GetUgcDungeonBriefListRsp {
+    GetUgcDungeonBriefListRsp {
+        get_brief_type: req.get_brief_type,
+        ..GetUgcDungeonBriefListRsp::default()
+    }
+}
 
 pub(crate) fn op_starred_dungeon(
     _: &mut World,

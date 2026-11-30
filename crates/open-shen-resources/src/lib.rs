@@ -128,6 +128,9 @@ pub use excel::avatar::{
     TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::bounce_conjuring::{
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
+};
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
@@ -278,7 +281,10 @@ pub use excel::random_quest::{
     QuestElemSample, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
     RandomQuestElem, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow, RandomTemplateRow,
 };
-pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+pub use excel::region_search::{
+    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
+    RegionSearchRegionRow, RegionSearchRow,
+};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
