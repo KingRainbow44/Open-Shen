@@ -315,8 +315,8 @@ pub fn gallery_settled(
             record.first_pass_time = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
         }
         record.success_times += 1;
-        let shortest = record.shortest_success_s;
-        if shortest == 0 || settle.duration_s < shortest {
+        let first = record.success_times == 1;
+        if first || settle.duration_s < record.shortest_success_s {
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
         }
@@ -815,6 +815,17 @@ mod tests {
             .find(|level| level.level_id == MIST_TRIAL_LEVEL)
             .unwrap();
         assert_eq!(level.best_hit_avatar, Some(best(second)));
+    }
+
+    #[test]
+    fn a_first_win_in_no_time_stays_the_fastest() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let [first_avatar, second_avatar] = MIST_TRIAL_AVATARS.map(|avatar| best(avatar.0));
+
+        settle(&mut harness, true, 0, vec![first_avatar.clone()]);
+        let later = settle(&mut harness, true, 30, vec![second_avatar]);
+
+        assert_eq!(later.best_avatar_list, [first_avatar]);
     }
 
     #[test]
