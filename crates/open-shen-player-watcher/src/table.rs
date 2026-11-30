@@ -854,6 +854,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     recovered_leaf(T::TowerStarsNumCrossBpSchedule),
     recovered_leaf(T::FinishChapter),
+    recovered_leaf(T::GcgPveModeScroeReach),
     recovered_client(T::RoleCombatOpenShop),
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
@@ -1077,6 +1078,20 @@ mod tests {
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
         assert!(handler(T::GcgObtainCoin).is_none());
+    }
+
+    #[test]
+    fn the_card_game_pve_score_kind_is_a_recovered_leaf_its_settle_reports() {
+        let entry = handler(T::GcgPveModeScroeReach);
+
+        assert!(matches!(
+            entry.map(|entry| &entry.mode),
+            Some(TriggerMode::Leaf)
+        ));
+        assert_eq!(
+            entry.map(|entry| entry.provenance),
+            Some(Provenance::Recovered)
+        );
     }
 
     #[test]

@@ -35,7 +35,12 @@ impl Duel {
                 target,
             } => {
                 let amount = amount(self, *value).unsigned_abs();
-                self.living(catalog, ctx, *target)
+                let mut targets = self.living(catalog, ctx, *target);
+                if *target == Target::OpponentRandom && !targets.is_empty() {
+                    let bound = u32::try_from(targets.len()).expect("a side's characters");
+                    targets = vec![targets[self.rng.below(bound) as usize]];
+                }
+                targets
                     .into_iter()
                     .map(|target| {
                         Action::Damage(Damage {
@@ -670,10 +675,20 @@ impl Duel {
                 Vec::new()
             }
 
-            Effect::ChangeOnstage { to } => match self.switching(ctx, *to) {
-                Some((side, hop)) => self.change_onstage(catalog, side, hop, ctx.skill),
-                None => Vec::new(),
-            },
+            Effect::ChangeOnstage { to } => {
+                let Some((side, hop)) = self.switching(ctx, *to) else {
+                    return Vec::new();
+                };
+                let left = self.active(side);
+                let actions = self.change_onstage(catalog, side, hop, ctx.skill);
+                if *to == SwitchTo::EventCharacterPreviousSwapping
+                    && let Some(left) = left
+                {
+                    self.swap_with_active(side, left);
+                }
+
+                actions
+            }
 
             Effect::ChangeCardVar {
                 token,
@@ -714,7 +729,7 @@ impl Duel {
                 actions
             }
 
-            Effect::DamageRevise { .. } => Vec::new(),
+            Effect::DamageRevise { .. } | Effect::DamageBonus { .. } => Vec::new(),
 
             Effect::UseSkill { skill, by } => {
                 let user = match by {
@@ -809,18 +824,13 @@ impl Duel {
                 place,
             } => {
                 let offer = amount(self, *offer).unsigned_abs() as usize;
-                let mut pool = cards.clone();
-                let mut offered = Vec::new();
-                while offered.len() < offer && !pool.is_empty() {
-                    let bound = u32::try_from(pool.len()).expect("a pool fits u32");
-                    let id = pool.remove(self.rng.below(bound) as usize);
-                    offered.push(self.add_card(id, owner, Zone::Removed));
-                }
+                let offered = self.draw_offer(owner, cards, offer);
                 if !offered.is_empty() {
                     self.discovers.push(PendingDiscover {
                         ctx: ctx.clone(),
                         offered,
                         place: *place,
+                        pool: cards.clone(),
                     });
                 }
                 Vec::new()
@@ -917,6 +927,24 @@ impl Duel {
         }
     }
 
+    /// Up to `offer` distinct picks of `pool`, created outside every zone for a Discover.
+    pub(crate) fn draw_offer(
+        &mut self,
+        owner: Controller,
+        pool: &[CardId],
+        offer: usize,
+    ) -> Vec<CardGuid> {
+        let mut pool = pool.to_vec();
+        let mut offered = Vec::new();
+        while offered.len() < offer && !pool.is_empty() {
+            let bound = u32::try_from(pool.len()).expect("a pool fits u32");
+            let id = pool.remove(self.rng.below(bound) as usize);
+            offered.push(self.add_card(id, owner, Zone::Removed));
+        }
+
+        offered
+    }
+
     /// The cards `target` names for this script, defeated characters included.
     pub(crate) fn targets(
         &self,
@@ -1006,6 +1034,25 @@ impl Duel {
             Target::FieldHighestHp => self.field_highest_hp(owner).into_iter().collect(),
             Target::OpponentLowestHp => self.lowest_hp(owner.other()).into_iter().collect(),
             Target::OpponentHighestHp => self.highest_hp(owner.other()).into_iter().collect(),
+            Target::OpponentTwoLowestHp => self.lowest_hp_two(owner.other()),
+            Target::OpponentRandom => self.fields[owner.other().index()].characters.clone(),
+            Target::EventCharacterSide => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.character)
+                .map(|character| {
+                    self.fields[self.owner(character).index()]
+                        .characters
+                        .clone()
+                })
+                .unwrap_or_default(),
+            Target::EventCharacterPrevious => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.character)
+                .and_then(|character| self.previous_character(self.owner(character)))
+                .into_iter()
+                .collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -1116,6 +1163,42 @@ impl Duel {
             .filter(|guid| self.life(*guid) == Some(Life::Alive));
 
         living.min_by_key(|guid| self.character(*guid).map_or(0, |state| state.hp))
+    }
+
+    /// `side`'s 2 living characters with the least HP, the first of a tie.
+    fn lowest_hp_two(&self, side: Controller) -> Vec<CardGuid> {
+        let mut living: Vec<CardGuid> = self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .filter(|guid| self.life(*guid) == Some(Life::Alive))
+            .collect();
+        living.sort_by_key(|guid| self.character(*guid).map_or(0, |state| state.hp));
+        living.truncate(2);
+
+        living
+    }
+
+    /// The new active character of `side` takes the slot `left` held, and `left` its slot.
+    fn swap_with_active(&mut self, side: Controller, left: CardGuid) {
+        let field = &mut self.fields[side.index()];
+        let (Some(active), Some(from)) = (
+            field.active,
+            field.characters.iter().position(|guid| *guid == left),
+        ) else {
+            return;
+        };
+        if active == from {
+            return;
+        }
+
+        field.characters.swap(active, from);
+        field.active = Some(from);
+        let characters = field.characters.clone();
+        self.emit(Msg::CharacterOrder {
+            controller: side,
+            characters,
+        });
     }
 
     /// `owner`'s next living character after the active one.
@@ -1840,11 +1923,15 @@ impl Duel {
                 let slot = field.characters.iter().position(|guid| *guid == target)?;
                 (field.active != Some(slot)).then_some((owner.other(), Hop::To(slot)))
             }
-            SwitchTo::EventCharacterNext => {
+            SwitchTo::EventCharacterNext | SwitchTo::EventCharacterPreviousSwapping => {
                 let character = ctx.event.as_ref()?.character?;
                 let side = self.owner(character);
                 let active = self.active(side) == Some(character);
-                (active && self.life(character) == Some(Life::Alive)).then_some((side, Hop::Next))
+                let hop = match to {
+                    SwitchTo::EventCharacterNext => Hop::Next,
+                    _ => Hop::Back,
+                };
+                (active && self.life(character) == Some(Life::Alive)).then_some((side, hop))
             }
         }
     }
@@ -3010,6 +3097,7 @@ mod tests {
             after: Phase::PreMain,
             allowed: Vec::new(),
             offered: Vec::new(),
+            can_refresh: false,
         };
         assert!(!msgs(&packs).contains(&&premain));
         assert_eq!(phase, Phase::Reroll);

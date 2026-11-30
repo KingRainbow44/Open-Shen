@@ -1,0 +1,42 @@
+{
+  "name": "Reaction_136",
+  "on_use": [
+    {
+      "type": "CreateCard",
+      "card": 151,
+      "place": {
+        "type": "CombatStatus",
+        "side": "Own"
+      },
+      "usage": {
+        "mastery": 1
+      },
+      "max_stack": 2147483647
+    },
+    {
+      "type": "Conditional",
+      "when": {
+        "type": "Compare",
+        "value": {
+          "in_play": 151,
+          "token": 8,
+          "per": 3
+        },
+        "cmp": "Ge",
+        "than": 1
+      },
+      "then": [
+        {
+          "type": "Damage",
+          "element": "Piercing",
+          "amount": {
+            "in_play": 151,
+            "token": 8,
+            "per": 3
+          },
+          "target": "OpponentRandom"
+        }
+      ]
+    }
+  ]
+}

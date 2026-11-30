@@ -43,6 +43,8 @@ pub enum OpError {
     BadTarget,
     #[error("character is defeated")]
     Defeated,
+    #[error("no Discover refresh left")]
+    NoRefresh,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

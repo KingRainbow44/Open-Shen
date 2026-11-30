@@ -1,0 +1,17 @@
+{
+  "name": "Reaction_135",
+  "on_use": [
+    {
+      "type": "CreateCard",
+      "card": 133,
+      "place": {
+        "type": "Status",
+        "on": "EventCharacter"
+      },
+      "usage": {
+        "mastery": 1
+      },
+      "max_stack": 2147483647
+    }
+  ]
+}

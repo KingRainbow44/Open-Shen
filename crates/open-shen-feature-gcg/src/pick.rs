@@ -579,6 +579,7 @@ fn finish(world: &mut World, room: Entity) {
             pve: None,
             opponent: opponent.clone(),
             ai_hp_bonus: 0,
+            challenges: Vec::new(),
         };
         duel::start_picked(world, player, uid, plan);
     }

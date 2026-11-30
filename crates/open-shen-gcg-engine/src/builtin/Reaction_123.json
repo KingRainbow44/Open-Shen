@@ -1,0 +1,40 @@
+{
+  "name": "Reaction_123",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": {
+        "mastery": 1
+      }
+    },
+    {
+      "type": "Conditional",
+      "when": {
+        "type": "Active",
+        "target": "EventCharacter"
+      },
+      "then": [
+        {
+          "type": "Damage",
+          "element": "Piercing",
+          "amount": {
+            "mastery": 1
+          },
+          "target": "EventCharacter"
+        },
+        {
+          "type": "Damage",
+          "element": "Piercing",
+          "amount": {
+            "mastery": 1
+          },
+          "target": "EventCharacterPrevious"
+        },
+        {
+          "type": "ChangeOnstage",
+          "to": "EventCharacterPreviousSwapping"
+        }
+      ]
+    }
+  ]
+}

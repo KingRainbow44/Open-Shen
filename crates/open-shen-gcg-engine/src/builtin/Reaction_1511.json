@@ -1,0 +1,40 @@
+{
+  "name": "Reaction_1511",
+  "triggers": [
+    {
+      "point": "DealDamage",
+      "when": {
+        "type": "All",
+        "of": [
+          {
+            "type": "CurDamageElement",
+            "of": [
+              {
+                "Of": "Pyro"
+              }
+            ]
+          },
+          {
+            "type": "EventByCharacter"
+          }
+        ]
+      },
+      "then": [
+        {
+          "type": "Damage",
+          "element": {
+            "Of": "Pyro"
+          },
+          "amount": {
+            "token": 8
+          },
+          "target": "OpponentCharacters"
+        },
+        {
+          "type": "DestroyCard",
+          "target": "This"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "Reaction_1512",
+  "triggers": [
+    {
+      "point": "DealDamage",
+      "when": {
+        "type": "All",
+        "of": [
+          {
+            "type": "CurDamageElement",
+            "of": [
+              {
+                "Of": "Electro"
+              }
+            ]
+          },
+          {
+            "type": "EventByCharacter"
+          }
+        ]
+      },
+      "then": [
+        {
+          "type": "Damage",
+          "element": "Piercing",
+          "amount": {
+            "token": 8
+          },
+          "target": "OpponentTwoLowestHp"
+        },
+        {
+          "type": "DestroyCard",
+          "target": "This"
+        }
+      ]
+    }
+  ]
+}
