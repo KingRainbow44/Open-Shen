@@ -209,6 +209,18 @@ pub(crate) fn server_replaceable(
     }
 }
 
+/// Whether the key names an id and every one still holds accumulable 0.
+pub(crate) fn server_accumulable_unset(
+    world: &World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+) -> bool {
+    let ids = server_ids(world, param, trigger);
+    let unset = |id: &ExhibitionId| value(world, player, *id).accumulable == 0;
+    !ids.is_empty() && ids.iter().all(unset)
+}
+
 /// Official `setReplaceableDataWithParam`: the value replaces what each id held.
 pub(crate) fn set_server_replaceable(
     world: &mut World,

@@ -336,11 +336,7 @@ pub fn gallery_settled(
             record.first_pass_time = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
         }
         record.success_times += 1;
-        let win = if record.success_times == 1 {
-            Win::First
-        } else {
-            Win::Repeat
-        };
+        let win = win_of(world, player, level.dungeon_id, record);
         let beaten = settle_exhibitions(world, player, level.dungeon_id, win, record, settle);
         if beaten.shortest {
             record.shortest_success_s = settle.duration_s;
@@ -363,6 +359,17 @@ pub fn gallery_settled(
     }
 
     send_to(world, player, notify);
+}
+
+/// Official `success_times == 1`, or a record older than the dungeon's success count, still 0.
+fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialLevelBin) -> Win {
+    let success = ExhibitionServerTrigger::MistTrialSuccess;
+    let unseen = exhibition::server_accumulable_unset(world, player, dungeon.0, success);
+    if record.success_times == 1 || unseen {
+        Win::First
+    } else {
+        Win::Repeat
+    }
 }
 
 /// Official `settleExhibitonData`'s writes; a key naming no id tests against the record instead.
@@ -1004,6 +1011,37 @@ mod tests {
         let last = harness.sent_of::<MistTrialSettleNotify>().pop().unwrap();
         assert_eq!(last.best_avatar_list, [first]);
         assert_eq!(last.best_hit_avatar, Some(second));
+    }
+
+    #[test]
+    fn a_record_older_than_its_exhibitions_counts_the_next_win_first() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let player = harness.player;
+        let [first, second] = MIST_TRIAL_AVATARS.map(|avatar| best(avatar.0));
+        let older = MistTrialLevelBin {
+            success_times: 2,
+            shortest_success_s: 60,
+            strongest_blow: 2000,
+            best_avatars: vec![to_bin(&first)],
+            ..MistTrialLevelBin::default()
+        };
+        let mut detail = MistTrialDetailBin::default();
+        detail.levels.insert(MIST_TRIAL_LEVEL, older);
+        write_detail(&mut harness.world, player, ActivityId(MIST_TRIAL), &detail);
+        let slower = MistTrialSettle {
+            success: true,
+            duration_s: 120,
+            damage_borne: 300,
+            strongest_blow: 900,
+            team: vec![second.clone()],
+            ..MistTrialSettle::default()
+        };
+
+        settle_with(&mut harness, &slower);
+
+        assert_eq!(kept_bests(&harness)[..3], [120, 300, 900]);
+        let notify = harness.sent_of::<MistTrialSettleNotify>().pop().unwrap();
+        assert_eq!(notify.best_avatar_list, [second]);
     }
 
     #[test]
