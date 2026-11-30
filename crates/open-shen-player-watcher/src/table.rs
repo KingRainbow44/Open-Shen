@@ -772,6 +772,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::IrodoriFinishFlowerTheme),
+    leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
@@ -972,7 +973,11 @@ mod tests {
 
     #[test]
     fn the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report() {
-        for kind in [T::TreasureMapDoneRegion, T::IrodoriFinishFlowerTheme] {
+        for kind in [
+            T::TreasureMapDoneRegion,
+            T::IrodoriFinishFlowerTheme,
+            T::IrodoriFinishPoetryTheme,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

@@ -55,7 +55,7 @@ pub fn finish_flower_theme_by_gm(
         emit(world, IrodoriFlowerThemeFinished { uid, theme_id });
     }
     let kind = WatcherTriggerType::IrodoriFinishFlowerTheme;
-    watcher::report_with(world, player, kind, &theme_id, flower_theme_step);
+    watcher::report_with(world, player, kind, &theme_id, theme_step);
     detail.satisfied_themes.push(theme_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -152,6 +152,8 @@ pub fn fill_poetry(
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriPoetryFilled { uid, theme_id });
     }
+    let kind = WatcherTriggerType::IrodoriFinishPoetryTheme;
+    watcher::report_with(world, player, kind, &theme_id, theme_step);
     send_info(world, player, activity);
 
     Ok(theme_data)
@@ -236,8 +238,8 @@ fn poetry_data(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> Irodo
     }
 }
 
-/// Official `IrodoriFinishFlowerThemeWatcher`: `param[0]` the theme.
-fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
+/// Official `IrodoriFinishFlowerThemeWatcher` and its poetry twin: `param[0]` the theme.
+fn theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*theme_id)).then_some(Step::Add(1))
 }
 
@@ -536,5 +538,32 @@ mod tests {
         let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
         assert_eq!(cur(theme_3), Some(1));
         assert_eq!(cur(unnamed), Some(0));
+    }
+
+    #[test]
+    fn a_fill_moves_its_poetry_theme_watcher_once() {
+        let mut harness = Harness::open(IRODORI);
+        hold_poetry_quests(&mut harness);
+        let watcher_of = |theme: &str| WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishPoetryTheme),
+            params: [theme, "", "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        let theme_1 = WatcherId::new(WatcherKind::Activity, 12_012_101);
+        let theme_2 = WatcherId::new(WatcherKind::Activity, 12_012_102);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, theme_1, &watcher_of("1"));
+        watcher::add(&mut harness.world, player, theme_2, &watcher_of("2"));
+        harness.settle();
+        scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
+        scan(&mut harness, PoetryEntity::Gadget(702)).unwrap();
+
+        let refused = fill(&mut harness, 1, 112);
+        fill(&mut harness, 1, 111).unwrap();
+
+        assert_eq!(refused, Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID));
+        let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
+        assert_eq!(cur(theme_1), Some(1));
+        assert_eq!(cur(theme_2), Some(0));
     }
 }

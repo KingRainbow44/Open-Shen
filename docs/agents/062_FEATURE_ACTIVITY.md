@@ -3875,10 +3875,13 @@ pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
   `IrodoriPoetryMinReached`, an `ActivityInfoNotify` goes out and the theme's data comes back
   (the reply's `is_get_inspiration` set).
 - Fill, in official order: a theme other than the current 10121; no row 10121; day index below
-  `unlockDay` -1; progress under the minimum 10122; a line already chosen -1; a line not available
-  10120; no line row 10120; player-quest's `write_quest_vars` of var 1 of the theme's
-  `mainQuestID` to the line's `var` refused (official `updateQuestVarByServer`) -1. Else the line is
-  chosen, `IrodoriPoetryFilled`, an `ActivityInfoNotify` and the theme's data.
+  `unlockDay` -1; progress under the minimum 10122; a line not available 10120; no line row
+  10120; player-quest's `write_quest_vars` of var 1 of the theme's `mainQuestID` to the line's
+  `var` refused (official `updateQuestVarByServer`) -1. Official's "line already chosen" -1 is
+  not built: the derived current theme never has a line. Else the line is chosen,
+  `IrodoriPoetryFilled`, the `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers whose `param[0]` is
+  the theme step by 1 (official `IrodoriFinishPoetryThemeWatcher`; 7.2's 12012101 to 12012103),
+  an `ActivityInfoNotify` and the theme's data.
 - Theme data (official `poetryThemeToClient`): id, the progress bounds, the scanned indexes in
   order, progress, the chosen line and the available lines. The detail's `poetry_data` carries
   the current theme and one entry per row by id; a theme with no record shows only its id and
