@@ -249,7 +249,7 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// 8423 for the game's seam: 20120 with the run-end summary, then the run dropped with its 312.
+/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, then the run dropped.
 pub fn surrender(world: &mut World, player: Entity) -> bool {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;

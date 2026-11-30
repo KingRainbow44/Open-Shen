@@ -11,9 +11,9 @@ use open_shen_player_core::avatar::{self, TrialId};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
-    RoleCombatBackToRestReq, RoleCombatContinueFightReq, RoleCombatQuitStageReq,
-    RoleCombatQuitStageRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
-    RoleCombatSurrenderReq,
+    RoleCombatBackToRestReq, RoleCombatCheckEndReq, RoleCombatContinueFightReq,
+    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
+    RoleCombatStartFightRsp, RoleCombatSurrenderReq,
 };
 use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
 use open_shen_world_combat::{ElementReactionTriggered, ReactionType};
@@ -40,6 +40,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(quit_stage);
     r.on_notify(back_to_rest);
     r.on_notify(surrender_run);
+    r.on_notify(check_end);
     r.on_notify(continue_fight);
     r.on_event(on_left_scene);
     r.on_event(on_reaction);
@@ -116,6 +117,15 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestR
 
 /// 8423: 20120 from `surrender`, its summary shown on the level load into the lounge that follows.
 fn surrender_run(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatSurrenderReq) {
+    end_run(world, ctx);
+}
+
+/// 20463, the act end page's check end: its lock waits on 20120, so it ends the run as 8423 does.
+fn check_end(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatCheckEndReq) {
+    end_run(world, ctx);
+}
+
+fn end_run(world: &mut World, ctx: &HandlerCtx) {
     if surrender(world, ctx.player) {
         enter_lounge(world, ctx);
     }
@@ -394,8 +404,8 @@ mod tests {
     use open_shen_proto::game::{
         EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
         PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatSelectAvatarReq,
-        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, SceneInitFinishReq,
-        SceneInitFinishRsp,
+        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatSurrenderRsp,
+        SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
@@ -1407,6 +1417,41 @@ mod tests {
 
         notify(&mut fixture, RoleCombatSurrenderReq::default());
 
+        assert_eq!(destination(&fixture), None);
+    }
+
+    fn surrender_retcodes(fixture: &mut Fixture) -> Vec<i32> {
+        let sent = fixture.world.resource_mut::<Outbox>().take();
+        sent.into_iter()
+            .filter_map(|outbound| RoleCombatSurrenderRsp::try_from(outbound.packet).ok())
+            .map(|rsp| rsp.retcode)
+            .collect()
+    }
+
+    #[test]
+    fn checking_the_end_inside_an_act_answers_20120_and_heads_into_the_lounge_without_the_run() {
+        let mut fixture = in_the_lounge();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        surrender_retcodes(&mut fixture);
+
+        notify(&mut fixture, RoleCombatCheckEndReq::default());
+
+        assert_eq!(surrender_retcodes(&mut fixture), [Retcode::SUCC.0]);
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert_eq!(
+            act_dungeon(&fixture.world, fixture.player),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
+    fn checking_the_end_without_a_run_answers_20120_with_fail_and_moves_nothing() {
+        let mut fixture = fixture();
+
+        notify(&mut fixture, RoleCombatCheckEndReq::default());
+
+        assert_eq!(surrender_retcodes(&mut fixture), [Retcode::FAIL.0]);
         assert_eq!(destination(&fixture), None);
     }
 
