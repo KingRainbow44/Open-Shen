@@ -16,6 +16,7 @@ message OfflineOp {
     ChargeBack charge_back = 6;
     AvatarRenameAuditResult avatar_rename_audit_result = 7;
     ResetAvatarRename reset_avatar_rename = 8;
+    ExpeditionAssist expedition_assist = 9;
   }
 }
 
@@ -108,6 +109,16 @@ enum ResetAvatarRenameReason {
 message ResetAvatarRename {
   uint32 avatar_id = 1;
   ResetAvatarRenameReason reason = 2;
+}
+
+// A friend's expedition path that took this player's shown avatar along has finished.
+message ExpeditionAssist {
+  uint32 avatar_id = 1;
+  // Unix seconds the path started.
+  uint32 assist_time = 2;
+  uint32 target_uid = 3;
+  string target_nick_name = 4;
+  string online_id = 5;
 }
 
 // Multi to the game a player is online on, after it queued an op for them.
