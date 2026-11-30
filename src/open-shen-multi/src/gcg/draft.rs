@@ -650,10 +650,14 @@ mod tests {
             .iter()
             .map(|player| (player.characters.len(), player.cards.len()))
             .collect();
-        assert_eq!(sizes, [(3, 6), (3, 6)]);
+        assert_eq!(sizes, [(3, 12), (3, 12)]);
+        let every_shown_card_twice: Vec<u32> = (311_101..311_107)
+            .flat_map(|card| [card, card])
+            .collect();
         for player in &duel.players {
-            let own = |card: &u32| player.characters.contains(&(card - 311_101 + 1101));
-            assert!(player.cards.iter().all(own), "{:?}", player.cards);
+            let mut cards = player.cards.clone();
+            cards.sort_unstable();
+            assert_eq!(cards, every_shown_card_twice);
         }
     }
 
