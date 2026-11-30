@@ -1046,6 +1046,31 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_match_draft_s_deck_draws_its_random_cards_from_groups_it_did_not_pick() {
+        let mut harness = harness_with(vec![rule(BUSINESS_MATCH, 1, 109, 6)]);
+        let player = harness.player;
+        let key = DraftKey::Match {
+            match_id: 109,
+            game_id: 1,
+        };
+        open(&mut harness.world, player, UID, key, &every(6)).unwrap();
+        harness.settle();
+
+        confirm_free(&mut harness);
+        confirm_free(&mut harness);
+
+        let creates = harness.captured().creates.clone();
+        let deck = &creates[0].plan.deck;
+        let picked: Vec<u32> = deck.characters.iter().map(|card| card.0).collect();
+        let from_unpicked = deck
+            .cards
+            .iter()
+            .any(|card| !picked.contains(&(card.0 % 100)));
+        assert_eq!(creates[0].plan.business, BusinessType::Match);
+        assert!(from_unpicked, "{deck:?}");
+    }
+
+    #[test]
     fn a_finish_with_the_player_gone_sends_the_finish_and_starts_no_duel() {
         let mut harness = opened();
         confirm_free(&mut harness);
