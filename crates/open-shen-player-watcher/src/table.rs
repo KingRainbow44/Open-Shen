@@ -494,6 +494,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::gallery_time_up,
         None,
     ),
+    leaf(T::BounceConjuringScore),
     server(
         T::GroupVariableSetValueTo,
         On::GroupVariableSet,
@@ -1067,6 +1068,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports() {
+        let mode = handler(T::BounceConjuringScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
