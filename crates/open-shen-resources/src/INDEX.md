@@ -176,7 +176,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
-  item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
+  item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped, coin A price),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
   and final gallery), `SummerTimeFloatSignalRow`, `SummerTimeRaceRow` (medal watchers, gold and time factors),
@@ -533,6 +533,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`HuntingV2MonsterBundle`), `DonationRow` (`ReputationDonation`) and `CityTotalRewardRow`
   (`ReputationCityTotalReward`, `finish_num` read from the obfuscated key); `TribeRow` reads the
   bounty and donation reward ids from obfuscated keys (agent).
+- `excel/vintage_market.rs`: 062's `VintageMarketTables`, the market store rows (stores, rounds,
+  attr upgrades, random templates, attr factors, events, env and npc events, strategies, help
+  skills, const) with official's cumulative attr cost, attr factor, round event and talk lookups
+  (agent).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
