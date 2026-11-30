@@ -93,12 +93,12 @@ The game server: world tasks, login and save, offline operations.
   and the social push shapes (`social.rs`), and with `feature-gcg` the card game glue
   (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
   the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
-  acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
-  task that runs each push in its world before the next, the `GcgSettle` offline op, the
-  `LeaveDungeon` quit, the random match seat (a pick game's flagged) and formed duel or pick
-  draft, a drafted opponent as the create's `ai_seat`, the invite duel's two-seat `PVP`
-  create (each seat hears the reply), and 071's `CardGameCheck` so a
-  refused card game start is answered with its punishment end).
+  acting only on the duel still played, every back answered with `GCGBackToDuelRsp`, the
+  `push.gcg` subscription queued to one forwarding task that runs each push in its world before
+  the next, the `GcgSettle` offline op, the `LeaveDungeon` quit, the random match seat (a pick
+  game's flagged) and formed duel or pick draft, a drafted opponent as the create's `ai_seat`,
+  the invite duel's two-seat `PVP` create (each seat hears the reply), and 071's
+  `CardGameCheck` so a refused card game start is answered with its punishment end).
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`, `[game.quest]` as player-quest's

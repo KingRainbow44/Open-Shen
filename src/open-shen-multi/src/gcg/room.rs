@@ -240,7 +240,10 @@ impl Room {
             return Vec::new();
         }
 
-        self.start(catalog, now)
+        // The asker's snapshot holds the start; a second copy stops its client on the VS page.
+        let mut deliveries = self.start(catalog, now);
+        deliveries.retain(|delivery| delivery.uid != uid);
+        deliveries
     }
 
     fn start(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
@@ -389,7 +392,11 @@ impl Room {
         } = &mut self.seats[controller.index()]
         {
             *seated = game;
-            *link = Link::Ready;
+            // Before the start the client loads the table again; its own ask carries the start.
+            *link = match self.state {
+                RoomState::WaitingInit { .. } => Link::Loading,
+                _ => Link::Ready,
+            };
         }
         true
     }
@@ -1026,6 +1033,43 @@ pub(crate) mod tests {
         assert!(room.init_finished(Uid(1), &catalog, now).is_empty());
         assert_eq!(room.duel.phase(), Phase::Redraw);
         assert_eq!(room.server_seq, [1, 0]);
+    }
+
+    #[test]
+    fn a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        let game = ServerId::new(GAME).unwrap();
+        assert!(room.back(Uid(1), game) && room.back(Uid(2), game));
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        assert!(
+            started.is_empty(),
+            "the asked snapshot already holds the start"
+        );
+        assert_eq!(room.duel.phase(), Phase::Redraw);
+    }
+
+    #[test]
+    fn an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        for uid in [Uid(1), Uid(2)] {
+            room.disconnected(uid, now);
+            room.rejoin(uid, None);
+        }
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        let pushed: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
+        assert_eq!(
+            pushed,
+            [Uid(1)],
+            "the asked snapshot already holds the start"
+        );
     }
 
     #[test]

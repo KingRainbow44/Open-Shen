@@ -29,8 +29,9 @@ and the world chat channel.
   or `TransferFinished`, once the guest's entry is done and the recipient's has posted),
   `left_unentered`.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
-  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` handler (official's
-  other-server branch: `JOIN_OTHER_WAIT`, then the guest's transfer), `Applying`,
+  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` handler (`FAIL` for a
+  self target, else official's other-server branch: `JOIN_OTHER_WAIT`, then the guest's
+  transfer), `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game; a repeat apply, possible once the guest's window ends, replaces the pending one and
   asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which sends the
