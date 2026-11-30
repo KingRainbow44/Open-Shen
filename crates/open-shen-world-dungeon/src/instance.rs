@@ -12,7 +12,7 @@ use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
-use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
@@ -387,6 +387,15 @@ fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinish
 
 /// A logout or a move away without `quit`; the scene itself goes with its last player.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    // Left a retired instance of the scene it heads into: the fresh one keeps the player.
+    let heading_back = world
+        .resource::<PlayerIndex>()
+        .get(left.uid)
+        .and_then(|player| world.get::<Entering>(player))
+        .is_some_and(|entering| entering.dest.scene_id == left.scene_id);
+    if heading_back {
+        return;
+    }
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
