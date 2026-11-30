@@ -13,10 +13,12 @@ use open_shen_world_group::challenge::{
     ChallengeFinished, ChallengeIndex, ChallengeResult, ChallengeSlots, ChallengeStarted,
 };
 use open_shen_world_group::group::Group;
+use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_play::gallery::{self, GalleryId};
 use open_shen_world_play::{GallerySettled, GalleryStarted};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::scene::SceneRoot;
 
 use ExhibitionField::{Accumulable, Replaceable};
 
@@ -108,9 +110,9 @@ fn add_by_key(
     (uid, key, value): (u32, String, u32),
     field: ExhibitionField,
 ) -> Result<i64, ScriptError> {
-    let group = cx.group()?;
+    cx.group()?;
     let player = scene_player(cx, uid)?;
-    may_write(cx, group, &key)?;
+    may_write(cx, &key)?;
     exhibition::add_by_key(cx.world, player, &key, field, value).map_err(refused)?;
     Ok(0)
 }
@@ -128,9 +130,9 @@ fn add_by_id(
 }
 
 fn clear_by_key(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<i64, ScriptError> {
-    let group = cx.group()?;
+    cx.group()?;
     let player = scene_player(cx, uid)?;
-    may_write(cx, group, &key)?;
+    may_write(cx, &key)?;
     exhibition::clear_replaceable_by_key(cx.world, player, &key).map_err(refused)?;
     Ok(0)
 }
@@ -177,8 +179,7 @@ fn add_after_success(
     (uid, key, value, play_param): (u32, String, u32, Table),
     field: ExhibitionField,
 ) -> Result<i64, ScriptError> {
-    let group = cx.group()?;
-    may_write(cx, group, &key)?;
+    may_write(cx, &key)?;
     let play = play_of(cx, &play_param)?;
     let mut plays = cx.world.resource_mut::<ExhibitionPlays>();
     let pending = plays.0.entry(play).or_default();
@@ -187,12 +188,23 @@ fn add_after_success(
     Ok(0)
 }
 
-/// Official `checkLuaWriteExhibition` for the frame's group, by its block entry's tags.
-fn may_write(cx: &ScriptCx, group: Entity, key: &str) -> Result<(), ScriptError> {
-    let held = cx.world.get::<Group>(group);
-    let held = held.ok_or(ScriptError::NoGroup(cx.frame.group_id))?;
-    let tags = &held.entry.group_tags;
-    exhibition::check_lua_write(cx.world, key, held.key.group, tags).map_err(refused)
+/// Official `checkLuaWriteExhibition` for the frame's group id, loaded or not.
+fn may_write(cx: &ScriptCx, key: &str) -> Result<(), ScriptError> {
+    let group_id = cx.frame.group_id;
+    let tags = block_group_tags(cx.world, cx.frame.scene, group_id);
+    exhibition::check_lua_write(cx.world, key, group_id, tags).map_err(refused)
+}
+
+/// Official `findGroupInfoConfig`'s tags: the scene's block entry; a group without one has none.
+fn block_group_tags(world: &World, scene: Entity, group_id: GroupId) -> &[u32] {
+    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return &[];
+    };
+    let scripts = world.get_resource::<SceneScripts>();
+    let groups = scripts.and_then(|scripts| scripts.0.get(&scene_id));
+    let entry = groups.and_then(|groups| groups.entries.get(&group_id));
+
+    entry.map_or(&[], |(_, entry)| entry.group_tags.as_slice())
 }
 
 /// Official `getOrCreateExhibitionTemporaryData`.
