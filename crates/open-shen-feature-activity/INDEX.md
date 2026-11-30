@@ -230,7 +230,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   detail at 90 with its resident info, always sent (the picked domain), and `season_records`
   (the current season's best clear per difficulty at 12, the hardest at 2; resent at the daily
   refresh);
-  `unlock_value` (resident info 14, this season's clears under `UNLOCK_CLEARS`) and the confirm's
+  `unlock_value` (resident info 14, the hardest clear of any season) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
   season edge, re-checked on `WallClockShifted`, cancelled on leaving, resending 8055 and the
   detail);
