@@ -149,8 +149,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `on_enter_tavern` (a lone entry reseats once 12 s passed, unless after a duel, during an invite
   or a duel; the player gets the notify), called by the seam. No game-time gate
   (`079#gcg-tavern-refresh-interval`), no `character_npc`.
-- `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join and
-  levels unlock at login, on a level-up and after a win a character level's
+- `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join
+  once their pre quest is finished, a finished pre quest brings its characters, an invite is
+  refused during a cond quest whose start dismisses the character, the owner leaving the
+  tavern dismisses it (`on_owner_leave_tavern`), levels unlock at login, on a level-up and after a win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
   deck) setting `GcgTavernInvite` on the seating's sit point; `GCGTCTavernInfoNotify` on tavern

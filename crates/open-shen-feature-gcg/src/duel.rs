@@ -21,7 +21,7 @@ use open_shen_proto::game::{
     GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
     GCGStartChallengeRsp, ItemParam,
 };
-use open_shen_resources::{GcgGameRow, GcgTables, reward};
+use open_shen_resources::{GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
 use tracing::debug;
 
@@ -65,6 +65,8 @@ pub enum StartError {
     Closed,
     #[error("no tavern character invited for this level")]
     NotInvited,
+    #[error("a cond quest of tavern character {0} is running")]
+    CondQuestRunning(u32),
     #[error("quest {0} has no quest level")]
     UnknownQuest(u32),
     #[error("quest {0} is not running")]
@@ -103,6 +105,7 @@ impl StartError {
             Self::UnknownLevel(_) => Retcode::GCG_GAME_ID_INVALID,
             Self::Closed => Retcode::FEATURE_CLOSED,
             Self::NotInvited => Retcode::GCG_TC_NO_INVITE_DATA,
+            Self::CondQuestRunning(_) => Retcode::GCG_TC_COND_QUEST,
             Self::UnknownQuest(_) => Retcode::GCG_QUEST_ID_ERROR,
             Self::QuestNotRunning(_) => Retcode::GCG_QUEST_NEED_UNFINISHED,
             Self::UnknownWeekGuest(_) => Retcode::GCG_WEEK_NPC_NOT_EXIST,
@@ -236,6 +239,15 @@ pub fn plan_start(
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
     if business == BusinessType::Quest && !(view.quest_running)(QuestId(config_id)) {
         return Err(StartError::QuestNotRunning(config_id));
+    }
+    let character = tables.character_levels.get(config_id);
+    let running = |row: &GcgCharacterLevelRow| {
+        let mut quests = row.cond_quest_list.iter();
+        quests.any(|&quest| (view.quest_running)(quest))
+    };
+    let busy = character.is_some_and(running);
+    if business == BusinessType::TavernChallenge && busy {
+        return Err(StartError::CondQuestRunning(config_id));
     }
 
     Ok(DuelPlan {
@@ -498,14 +510,18 @@ fn create_level(
         week: &tavern.week,
         scene: &tavern.scene,
     };
-    let mut plan = plan_start(
+    let planned = plan_start(
         &view,
         level.level_type,
         level.level_id,
         level.config_id,
         data.gcg(),
         &limits,
-    )?;
+    );
+    if let Err(StartError::CondQuestRunning(_)) = planned {
+        tavern::dismiss(world, ctx.player, ctx.uid);
+    }
+    let mut plan = planned?;
     plan.forbid_finish_challenges =
         forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
 
@@ -580,7 +596,7 @@ fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Optio
 }
 
 /// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
-fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
+pub(crate) fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
     let Some(active) = world.get::<GcgActiveDuel>(player).cloned() else {
         return;
     };
@@ -1788,6 +1804,47 @@ pub(crate) mod tests {
         assert_eq!(gated.game_id, GameId(2));
         let no_invite = StartError::NotInvited.retcode();
         assert_eq!(no_invite, Retcode::GCG_TC_NO_INVITE_DATA);
+    }
+
+    #[test]
+    fn a_character_start_during_one_of_its_cond_quests_is_refused() {
+        let sys = valid_deck_owner();
+        let challenges = unlocked();
+        let progress = GcgProgress::default();
+        let row = GcgCharacterLevelRow {
+            id: 4,
+            cond_quest_list: vec![QuestId(QUEST)],
+            ..GcgCharacterLevelRow::default()
+        };
+        let tables = GcgTables {
+            character_levels: Table::from_rows("characters", vec![row]).unwrap(),
+            ..start_tables()
+        };
+        let plan = |running: bool| {
+            let quest_running = move |quest: QuestId| running && quest == QuestId(QUEST);
+            let view = StartView {
+                sys: &sys,
+                progress: &progress,
+                challenges: &challenges,
+                is_open: &all_open,
+                creating_duel: false,
+                invite: Some(GcgTavernInvite {
+                    character_id: 4,
+                    level_id: GameId(1),
+                    ..GcgTavernInvite::default()
+                }),
+                quest_running: &quest_running,
+                week: &WeekState::default(),
+                scene: &TavernScene::default(),
+            };
+            let character = GCGLevelType::CHARACTER;
+            plan_start(&view, character, GameId(1), 4, &tables, &limits())
+        };
+
+        assert_eq!(plan(true), Err(StartError::CondQuestRunning(4)));
+        assert!(plan(false).is_ok());
+        let busy = StartError::CondQuestRunning(4).retcode();
+        assert_eq!(busy, Retcode::GCG_TC_COND_QUEST);
     }
 
     fn plan_of(business: BusinessType) -> DuelPlan {

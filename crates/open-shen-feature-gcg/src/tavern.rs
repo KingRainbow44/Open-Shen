@@ -7,19 +7,25 @@ use open_shen_player_core::avatar::{AvatarDepots, by_guid, choose_avatar};
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::item::{Cost, check_cost, pay};
+use open_shen_player_quest::api;
+use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::state::QuestState;
 use open_shen_proto::game::{
     ActionReasonType, GCGTCInviteReq, GCGTCInviteRsp, GCGTCTavernChallengeData,
     GCGTCTavernChallengeUpdateNotify, GCGTCTavernInfoNotify,
 };
 use open_shen_resources::{ConstValues, GcgCharacterLevelRow, GcgTables};
-use open_shen_types::{ElementType, ItemCount, ItemId, Retcode, Uid};
+use open_shen_types::{ElementType, ItemCount, ItemId, QuestId, Retcode, Uid};
 use tracing::debug;
 
-use crate::duel::enter_deck;
+use crate::duel::{enter_deck, give_up_active};
 use crate::intent::BroadcastTavernInfo;
-use crate::model::{GameId, GcgChallenges, GcgProgress, GcgTavern, GcgTavernInvite};
+use crate::model::{
+    BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgProgress, GcgTavern, GcgTavernInvite,
+};
 use crate::scene;
 use crate::unlock::{can_start, named_by_finish_cond};
+use crate::week::is_busy;
 
 /// Official `OPEN_STATE_GCG_TAVERN_SCENE_BUILDER`.
 pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
@@ -51,25 +57,74 @@ pub fn unlock_levels(
     grown
 }
 
-/// Official `tryUnlockAllCharacter`: each row without `isNeedUnlock` joins once with its levels.
+/// Official `tryUnlockAllCharacter`: each row without `isNeedUnlock` joins once with its levels,
+/// once its pre quest, if any, is finished.
 pub fn unlock_free(
     tavern: &mut GcgTavern,
     tables: &GcgTables,
     gcg_level: u32,
     can_start: &dyn Fn(GameId) -> bool,
+    finished: &dyn Fn(QuestId) -> bool,
 ) -> Vec<u32> {
     let mut joined = Vec::new();
     for row in tables.character_levels.iter() {
-        if row.is_need_unlock || tavern.characters.contains_key(&row.id) {
+        let waits = row.pre_quest_id != QuestId(0) && !finished(row.pre_quest_id);
+        if row.is_need_unlock || waits || tavern.characters.contains_key(&row.id) {
             continue;
         }
-        let mut levels = BTreeSet::new();
-        unlock_levels(&mut levels, row, gcg_level, can_start);
-        tavern.characters.insert(row.id, levels);
+        join(tavern, row, gcg_level, can_start);
         joined.push(row.id);
     }
 
     joined
+}
+
+/// Official `onQuestFinish`: the characters waiting on `quest` join, paid ones without paying.
+pub fn unlock_by_quest(
+    tavern: &mut GcgTavern,
+    tables: &GcgTables,
+    quest: QuestId,
+    gcg_level: u32,
+    can_start: &dyn Fn(GameId) -> bool,
+) -> Vec<u32> {
+    let mut joined = Vec::new();
+    for row in tables.character_levels.iter() {
+        if row.pre_quest_id != quest || tavern.characters.contains_key(&row.id) {
+            continue;
+        }
+        join(tavern, row, gcg_level, can_start);
+        joined.push(row.id);
+    }
+
+    joined
+}
+
+fn join(
+    tavern: &mut GcgTavern,
+    row: &GcgCharacterLevelRow,
+    gcg_level: u32,
+    can_start: &dyn Fn(GameId) -> bool,
+) {
+    let mut levels = BTreeSet::new();
+    unlock_levels(&mut levels, row, gcg_level, can_start);
+    tavern.characters.insert(row.id, levels);
+}
+
+/// Official `invite`'s quest checks: no cond quest running, then a new character's pre quest.
+pub fn quest_gate(
+    row: &GcgCharacterLevelRow,
+    held: bool,
+    quests: &dyn Fn(QuestId) -> QuestState,
+) -> Result<(), Retcode> {
+    if is_busy(&row.cond_quest_list, quests) {
+        return Err(Retcode::GCG_TC_COND_QUEST);
+    }
+    let waits = row.pre_quest_id != QuestId(0) && quests(row.pre_quest_id) != QuestState::Finished;
+    if !held && waits {
+        return Err(Retcode::GCG_TC_UNLOCK_CHARACTER_QUEST_NOT_FINISH);
+    }
+
+    Ok(())
 }
 
 /// Official `tryUnlockAllLevel`: the held characters whose level set grew.
@@ -154,11 +209,63 @@ pub(crate) fn challenge_data(
 
 /// Official `GCGTavernChallenge::onLogin`; the login burst right after carries the result.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    let finished = finished_pre_quests(world, player);
     update(world, player, |tavern, tables, gcg_level, can_start| {
-        let mut changed = unlock_free(tavern, tables, gcg_level, can_start);
+        let finished = |quest| finished.contains(&quest);
+        let mut changed = unlock_free(tavern, tables, gcg_level, can_start, &finished);
         changed.extend(unlock_all_levels(tavern, tables, gcg_level, can_start));
         changed
     });
+}
+
+fn finished_pre_quests(world: &World, player: Entity) -> BTreeSet<QuestId> {
+    let data = world.resource::<GameData>().0.clone();
+    data.gcg()
+        .character_levels
+        .iter()
+        .map(|row| row.pre_quest_id)
+        .filter(|&quest| quest != QuestId(0) && api::is_quest_finished(world, player, quest))
+        .collect()
+}
+
+/// Official `onQuestStart` and `onQuestFinish`.
+pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    match event.state {
+        QuestState::Unfinished => leave_for_cond_quest(world, player, event.uid, event.quest_id),
+        QuestState::Finished => {
+            let quest = event.quest_id;
+            let joined = update(world, player, |tavern, tables, gcg_level, can_start| {
+                unlock_by_quest(tavern, tables, quest, gcg_level, can_start)
+            });
+            notify_changed(world, player, event.uid, &joined);
+        }
+        _ => {}
+    }
+}
+
+/// Official `onCondQuestStart`: the invited character leaves, unless its duel is running.
+fn leave_for_cond_quest(world: &mut World, player: Entity, uid: Uid, quest: QuestId) {
+    let Some(invite) = world.get::<GcgTavernInvite>(player).copied() else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.gcg().character_levels.get(invite.character_id);
+    if !row.is_some_and(|row| row.cond_quest_list.contains(&quest)) || in_tavern_duel(world, player)
+    {
+        return;
+    }
+
+    dismiss(world, player, uid);
+}
+
+/// Official `GCGTavernChallenge::isInGame`.
+fn in_tavern_duel(world: &World, player: Entity) -> bool {
+    world
+        .get::<GcgActiveDuel>(player)
+        .is_some_and(|active| active.business == BusinessType::TavernChallenge)
 }
 
 /// Official `GCGTavernChallenge::onGCGLevelUp`.
@@ -183,27 +290,39 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// Official `getCharacterNpcSitPoint`: the current seating's invite point, 0 before a seating.
-pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
+/// Official `getCharacterNpcSitPoint`, 0 before a seating; a point the pairs lack takes their
+/// first sit point instead, where the 7.2 client looks for the character (074 question 3).
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables, values: &ConstValues) -> u32 {
     let row = tables.scene_distributions.get(tavern.scene.distribution_id);
-    row.map_or(0, |row| row.invite_scene_point)
+    let Some(invite) = row.map(|row| row.invite_scene_point) else {
+        return 0;
+    };
+    let pairs = point_pairs(values);
+    if pairs.iter().any(|&(sit, _)| sit == invite) {
+        return invite;
+    }
+
+    pairs.first().map_or(invite, |&(sit, _)| sit)
 }
 
 /// Official `findGCGCharacterNpcStandPoint`: the stand point paired with `sit`, else 0.
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
-    let Some(pairs) = values.get(TAVERN_POINTS).and_then(<[String]>::first) else {
-        return 0;
-    };
-    for pair in pairs.split(',') {
-        let Some((from, to)) = pair.split_once(':') else {
-            continue;
-        };
-        if from.trim().parse::<u32>() == Ok(sit) {
-            return to.trim().parse().unwrap_or(0);
-        }
-    }
+    let pairs = point_pairs(values);
+    let pair = pairs.iter().find(|&&(from, _)| from == sit);
+    pair.map_or(0, |&(_, stand)| stand)
+}
 
-    0
+/// The sit to stand pairs of `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value.
+fn point_pairs(values: &ConstValues) -> Vec<(u32, u32)> {
+    let Some(pairs) = values.get(TAVERN_POINTS).and_then(<[String]>::first) else {
+        return Vec::new();
+    };
+
+    pairs
+        .split(',')
+        .filter_map(|pair| pair.split_once(':'))
+        .filter_map(|(sit, stand)| Some((sit.trim().parse().ok()?, stand.trim().parse().ok()?)))
+        .collect()
 }
 
 /// Official `fillTavernInfo`: the owner's chosen avatar, the invited character and its duel flags.
@@ -249,7 +368,8 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: boo
     };
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(player);
-    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg()));
+    let values = &data.item().const_values;
+    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), values));
 
     invite.last_duel_won = is_win;
     invite.point_id = stand_point(&data.item().const_values, sit);
@@ -276,6 +396,14 @@ fn set_owner_in_duel(world: &mut World, player: Entity, uid: Uid, in_duel: bool)
     invite.owner_in_duel = in_duel;
     world.entity_mut(player).insert(invite);
     broadcast_info(world, player, uid);
+}
+
+/// Official `onOwnerLeaveTavern`: the character leaves, and its duel is given up.
+pub fn on_owner_leave_tavern(world: &mut World, player: Entity, uid: Uid) {
+    dismiss(world, player, uid);
+    if in_tavern_duel(world, player) {
+        give_up_active(world, player, uid);
+    }
 }
 
 /// Official `clearTavernInfo`: the invited character leaves and the owner's tavern hears it.
@@ -343,6 +471,10 @@ fn invite(
     let data = world.resource::<GameData>().0.clone();
     let row = data.gcg().character_levels.get(character_id);
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let held = world
+        .get::<GcgTavern>(player)
+        .is_some_and(|tavern| tavern.characters.contains_key(&row.id));
+    quest_gate(row, held, &|quest| api::state(world, player, quest))?;
 
     unlock_character(world, player, uid, row)?;
     let tavern = world.get::<GcgTavern>(player);
@@ -357,7 +489,9 @@ fn invite(
     let invite = GcgTavernInvite {
         character_id,
         level_id,
-        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg())),
+        point_id: tavern.map_or(0, |tavern| {
+            sit_point(tavern, data.gcg(), &data.item().const_values)
+        }),
         owner_in_duel: false,
         last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
@@ -434,6 +568,184 @@ mod tests {
         }
     }
 
+    fn no_quest(_: QuestId) -> bool {
+        false
+    }
+
+    const PRE_QUEST: QuestId = QuestId(7_052_605);
+    const COND_QUEST: QuestId = QuestId(7_066_501);
+
+    fn waiting(id: u32, is_need_unlock: bool) -> GcgCharacterLevelRow {
+        GcgCharacterLevelRow {
+            pre_quest_id: PRE_QUEST,
+            cond_quest_list: vec![COND_QUEST],
+            ..character(id, is_need_unlock)
+        }
+    }
+
+    fn waiting_tables() -> GcgTables {
+        let rows = vec![character(FREE, false), waiting(6, false), waiting(7, true)];
+        GcgTables {
+            character_levels: Table::from_rows("characters", rows).unwrap(),
+            ..gcg_tables()
+        }
+    }
+
+    #[test]
+    fn a_free_character_waiting_on_its_pre_quest_joins_only_once_it_is_finished() {
+        let tables = waiting_tables();
+        let mut tavern = GcgTavern::default();
+        let always = |_: GameId| true;
+        let finished = |quest: QuestId| quest == PRE_QUEST;
+
+        let before = unlock_free(&mut tavern, &tables, 1, &always, &no_quest);
+        let after = unlock_free(&mut tavern, &tables, 1, &always, &finished);
+
+        assert_eq!(before, [FREE]);
+        assert_eq!(after, [6]);
+    }
+
+    #[test]
+    fn finishing_a_pre_quest_brings_its_characters_paid_ones_included_once() {
+        let tables = waiting_tables();
+        let mut tavern = GcgTavern::default();
+        let always = |_: GameId| true;
+
+        let other = unlock_by_quest(&mut tavern, &tables, COND_QUEST, 1, &always);
+        let joined = unlock_by_quest(&mut tavern, &tables, PRE_QUEST, 1, &always);
+        let again = unlock_by_quest(&mut tavern, &tables, PRE_QUEST, 1, &always);
+
+        assert!(other.is_empty());
+        assert_eq!(joined, [6, 7]);
+        assert!(again.is_empty());
+        assert_eq!(ids(&tavern.characters[&7]), [71, 73]);
+    }
+
+    #[test]
+    fn an_invite_is_refused_during_a_cond_quest_then_before_a_new_characters_pre_quest() {
+        let row = waiting(7, true);
+        let running = |quest: QuestId| match quest {
+            COND_QUEST => QuestState::Unfinished,
+            _ => QuestState::None,
+        };
+        let idle = |_: QuestId| QuestState::None;
+        let done = |quest: QuestId| match quest {
+            PRE_QUEST => QuestState::Finished,
+            _ => QuestState::None,
+        };
+
+        assert_eq!(
+            quest_gate(&row, true, &running),
+            Err(Retcode::GCG_TC_COND_QUEST)
+        );
+        assert_eq!(
+            quest_gate(&row, false, &idle),
+            Err(Retcode::GCG_TC_UNLOCK_CHARACTER_QUEST_NOT_FINISH)
+        );
+        assert_eq!(quest_gate(&row, true, &idle), Ok(()));
+        assert_eq!(quest_gate(&row, false, &done), Ok(()));
+    }
+
+    fn waiting_harness() -> Harness {
+        let mut harness = Harness::new();
+        let mut pack = test_pack();
+        pack.set_gcg(waiting_tables());
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+        harness
+    }
+
+    fn invite_waiting(harness: &mut Harness, business: Option<BusinessType>) {
+        let invite = GcgTavernInvite {
+            character_id: 6,
+            ..GcgTavernInvite::default()
+        };
+        let mut player = harness.world.entity_mut(harness.player);
+        player.insert(invite);
+        if let Some(business) = business {
+            player.insert(GcgActiveDuel {
+                duel_id: 9,
+                verify_code: 1,
+                business,
+                game_id: GameId(61),
+                custom_params: Vec::new(),
+            });
+        }
+    }
+
+    fn quest_changed(harness: &mut Harness, quest_id: QuestId, state: QuestState) {
+        let changed = QuestStateChanged {
+            uid: UID,
+            quest_id,
+            state,
+        };
+        emit(&mut harness.world, changed);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_cond_quest_starting_dismisses_the_invited_character_unless_its_duel_runs() {
+        let mut harness = waiting_harness();
+        invite_waiting(&mut harness, Some(BusinessType::TavernChallenge));
+        quest_changed(&mut harness, COND_QUEST, QuestState::Unfinished);
+        assert!(invited(&harness).is_some());
+
+        invite_waiting(&mut harness, Some(BusinessType::WorldChallenge));
+        quest_changed(&mut harness, PRE_QUEST, QuestState::Unfinished);
+        assert!(invited(&harness).is_some());
+        quest_changed(&mut harness, COND_QUEST, QuestState::Unfinished);
+
+        assert!(invited(&harness).is_none());
+        assert_eq!(harness.captured().infos.len(), 1);
+    }
+
+    #[test]
+    fn a_finished_pre_quest_brings_its_characters_with_their_update_notify() {
+        let mut harness = waiting_harness();
+
+        quest_changed(&mut harness, PRE_QUEST, QuestState::Finished);
+
+        let tavern = harness.world.get::<GcgTavern>(harness.player).unwrap();
+        assert!(tavern.characters.contains_key(&6) && tavern.characters.contains_key(&7));
+        let notifies = harness.sent_of::<GCGTCTavernChallengeUpdateNotify>();
+        assert_eq!(notifies.len(), 2);
+    }
+
+    #[test]
+    fn leaving_the_tavern_dismisses_the_character_and_gives_up_only_its_duel() {
+        let mut harness = waiting_harness();
+        invite_waiting(&mut harness, Some(BusinessType::WorldChallenge));
+        on_owner_leave_tavern(&mut harness.world, harness.player, UID);
+        harness.settle();
+        assert!(invited(&harness).is_none());
+        assert!(harness.captured().give_ups.is_empty());
+
+        invite_waiting(&mut harness, Some(BusinessType::TavernChallenge));
+        on_owner_leave_tavern(&mut harness.world, harness.player, UID);
+        harness.settle();
+
+        assert!(invited(&harness).is_none());
+        assert_eq!(harness.captured().give_ups.len(), 1);
+    }
+
+    #[test]
+    fn a_seating_point_the_pairs_lack_gives_way_to_their_first_sit_point() {
+        let tables = gcg_tables();
+        let mut tavern = GcgTavern::default();
+        tavern.scene.distribution_id = 1;
+        let row = ConstValueRow {
+            name: TAVERN_POINTS.into(),
+            value: vec!["8:9".into(), "8:10".into()],
+        };
+        let values = ConstValues::from_rows("const", vec![row]).unwrap();
+
+        let sit = sit_point(&tavern, &tables, &values);
+
+        assert_eq!(sit, 8);
+        assert_eq!(stand_point(&values, sit), 9);
+    }
+
     fn character_tables() -> GcgTables {
         let rows = vec![character(FREE, false), character(PAID, true)];
         GcgTables {
@@ -467,8 +779,8 @@ mod tests {
         let mut tavern = GcgTavern::default();
         let always = |_: GameId| true;
 
-        let joined = unlock_free(&mut tavern, &tables, 1, &always);
-        let again = unlock_free(&mut tavern, &tables, 3, &always);
+        let joined = unlock_free(&mut tavern, &tables, 1, &always, &no_quest);
+        let again = unlock_free(&mut tavern, &tables, 3, &always, &no_quest);
 
         assert_eq!(joined, [FREE]);
         assert!(again.is_empty());
@@ -481,7 +793,7 @@ mod tests {
         let tables = character_tables();
         let mut tavern = GcgTavern::default();
         let always = |_: GameId| true;
-        unlock_free(&mut tavern, &tables, 1, &always);
+        unlock_free(&mut tavern, &tables, 1, &always, &no_quest);
 
         let grown = unlock_all_levels(&mut tavern, &tables, 3, &always);
 
@@ -684,11 +996,13 @@ mod tests {
         let tables = gcg_tables();
         let mut tavern = GcgTavern::default();
 
-        assert_eq!(sit_point(&tavern, &tables), 0);
+        let values = ConstValues::from_rows("const", Vec::new()).unwrap();
+
+        assert_eq!(sit_point(&tavern, &tables, &values), 0);
         tavern.scene.distribution_id = 1;
-        assert_eq!(sit_point(&tavern, &tables), INVITE_SIT);
+        assert_eq!(sit_point(&tavern, &tables, &values), INVITE_SIT);
         tavern.scene.distribution_id = 2;
-        assert_eq!(sit_point(&tavern, &tables), 106);
+        assert_eq!(sit_point(&tavern, &tables, &values), 106);
     }
 
     fn seat_tavern(harness: &mut Harness, distribution_id: u32) {

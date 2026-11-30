@@ -650,8 +650,20 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   checks; no reward condition is read. Any other duel created clears the invite (official
   `afterSetGameInfo` calling `onEnterOtherGame`). The invite is not saved: official clears it at
   a fresh login anyway.
-- 7.2 rows carry no `preQuestId` or `condQuestList`: read as official reads absent values, no
-  character waits on a quest and none is busy (`079#gcg-tavern-character-quests`).
+- Quests (built 11-30-2026, official 3.4): a row's `preQuestId` holds a character back from
+  `tryUnlockAllCharacter` until the quest is finished, and its finish (`QuestStateChanged`,
+  official `onQuestFinish`) brings every row waiting on it, a paid one without paying, with a
+  `GCGTCTavernChallengeUpdateNotify` each. `GCGTCInviteReq` checks the cond quests after the row
+  (`GCG_TC_COND_QUEST` while one runs), then, for a character not yet held, the pre quest
+  (`GCG_TC_UNLOCK_CHARACTER_QUEST_NOT_FINISH`) before the payment. A cond quest starting
+  dismisses the invited character unless its tavern duel runs (official `onQuestStart`,
+  `onCondQuestStart`), and a `CHARACTER` start during one is refused with `GCG_TC_COND_QUEST`
+  and dismisses it (official `startLevel`). No 3.4, 4.0 or 7.2 row carries either column, so
+  today no character waits and none is busy (`079#gcg-tavern-character-quests`).
+- The regulars' broadcast (built 11-30-2026): a change of a seated regular's cond quest sends
+  the tavern `GCGTavernNpcInfoNotify` again (official `onQuestStateChangeEvent`; agent: on any
+  state change, official on one into or out of running, which every real change is). No
+  regular row carries a cond quest either.
 - `GCGTCTavernInfoNotify` (7.2 25517), official `fillTavernInfo`: the owner's chosen avatar
   (`avatar_id`, its current depot's energy skill element as `element_type`) and the invite's
   `character_id`, `level_id` and `point_id`, zeros without one. Sent as official: to a player
@@ -672,9 +684,10 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   when the character is invited again (official `enterStateCharacterSit` leaves it) and gone
   with the invite. Both only change while invited. Tests: the in-duel span and the last result
   through settles, a new invite and the dismissal; the seam's calls are an in-game check.
-- Not built: the owner leaving the tavern (official `onLeaveScene` clears the
-  invite unless the destination is the duel dungeon; `LeftScene` carries no destination);
-  `onGiveUp`'s clear.
+- The owner leaving the tavern (built 11-30-2026, official `onLeaveScene` and
+  `onOwnerLeaveTavern`): the seam marks the owner's `LeftScene` of their own tavern and reads
+  the destination at the next `EnteredScene`; anywhere but the duel table dismisses the
+  invited character and gives up a running tavern duel. Not built: `onGiveUp`'s clear.
 - Client recovery: 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` is `["8:9", "8:10"]` (points 8 and
   10 sit, 9 stands, all far outside scene 1076's tavern), while every seating's
   `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
@@ -689,8 +702,10 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   same sit, whose other point (10) is a `GCGScenePointExcelConfigData` row giving the position and
   rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
   10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
-  client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
-  confirmation of 1 or 4 stands until the human rules on it (GCG-41).
+  client expects the invited character on 8 (stand 9). Built on the assumed answer of open
+  question 3 (11-30-2026): `sit_point` keeps the seating's `inviteScenePoint` when the const's
+  first value pairs it (3.4's 1 and 4) and otherwise takes that value's first sit point, 8 on
+  7.2, standing on 9; the human's ruling replaces it.
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -2238,6 +2253,7 @@ proves:
    sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
+   Built on that assumed answer (11-30-2026, "Tavern characters"); the human's ruling replaces it.
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal?
@@ -3219,3 +3235,9 @@ proves:
   refresh interval is constant type 517, which no official 3.4 to 4.0 server table carries, so
   official's game-time gate reads 0 and never refuses; 079's entry named 518 (the settle
   countdown) and is corrected. No code change. In-game: GCG-37's reseat checks cover it.
+- [11-30-2026] GCG-41 on `feat/gcg-modes-tavern`: built official 3.4's tavern character quest
+  rules over `preQuestId` and `condQuestList` (no official row carries them, so nothing changes
+  until a pack does), the regulars' cond quest broadcast, the owner leaving the tavern, and the
+  invited character on point 8 standing on 9 for 7.2, built on the assumed answer of open
+  question 3 ("Tavern characters"). Tests seen failing first. In-game: GCG-41's point 8 and 9
+  checks (reworded and unticked), the leave check and the pre quest check, none run.

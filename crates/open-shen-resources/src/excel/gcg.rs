@@ -711,6 +711,9 @@ pub struct GcgCharacterLevelRow {
     pub is_need_unlock: bool,
     pub cost_item_id: u32,
     pub cost_count: u32,
+    /// Absent on 3.4 to 4.0 and 7.2 rows alike, so no character waits or is ever busy.
+    pub pre_quest_id: QuestId,
+    pub cond_quest_list: Vec<QuestId>,
 }
 
 impl Row for GcgCharacterLevelRow {
@@ -1961,6 +1964,20 @@ mod tests {
 
         assert_eq!(row(r#"{"id": 1, "aiGameId": 10}"#).ai_game_id, 10);
         assert_eq!(row(r#"{"id": 101}"#).ai_game_id, 0);
+    }
+
+    #[test]
+    fn a_character_level_row_reads_its_pre_quest_and_cond_quests() {
+        let character: GcgCharacterLevelRow = serde_json::from_str(
+            r#"{"id": 8, "preQuestId": 7052605, "condQuestList": [7066501, 7066502]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(character.pre_quest_id, QuestId(7_052_605));
+        assert_eq!(
+            character.cond_quest_list,
+            [QuestId(7_066_501), QuestId(7_066_502)]
+        );
     }
 
     #[test]

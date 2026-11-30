@@ -29,7 +29,7 @@ use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_quest::event::ParentQuestStateChanged;
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_proto::game::GCGOperationReq;
 use open_shen_types::Uid;
 
@@ -61,6 +61,8 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
     r.on_event::<ParentQuestStateChanged>(unlock::on_parent_quest);
+    r.on_event::<QuestStateChanged>(tavern::on_quest_state);
+    r.on_event::<QuestStateChanged>(scene::on_quest_state);
     r.on_player(PlayerPhase::Spawned, arena::on_spawned);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);

@@ -3416,6 +3416,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: official 3.4's rules over both columns are
+  built; the official 3.4 and 4.0 server rows carry neither column for any character, so a 7.2
+  recording is the only source left, and an empty one would confirm the built behaviour.
 
 ### Snezhnaya frigid
 

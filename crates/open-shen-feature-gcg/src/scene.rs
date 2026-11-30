@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_quest::api;
+use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::game::{GCGTavernNpcInfo, GCGTavernNpcInfoNotify};
 use open_shen_resources::{ConstValues, GcgPointMotionType, GcgSceneDistributionRow, GcgTables};
@@ -306,6 +307,22 @@ pub(crate) fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     );
 }
 
+/// Official `onQuestStateChangeEvent` on any change of a seated regular's cond quest.
+pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(tavern) = world.get::<GcgTavern>(player) else {
+        return;
+    };
+    let regulars = tavern.scene.regulars.keys();
+    let mut rows = regulars.filter_map(|id| data.gcg().scene_const_npcs.get(*id));
+    if rows.any(|row| row.cond_quest_list.contains(&event.quest_id)) {
+        broadcast(world, player, event.uid);
+    }
+}
+
 /// Official `checkCanRefreshScene` minus the game-time gate (079#gcg-tavern-refresh-interval).
 fn can_refresh(world: &World, owner: Entity, in_duel_dungeon: bool) -> bool {
     let now = world.resource::<WallClock>().now();
@@ -400,6 +417,8 @@ fn npc_info(id: u32, level_id: u32, scene_point_id: u32) -> GCGTavernNpcInfo {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_resources::{
         GcgPointMotionType, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow,
         GcgWeekLevelRow, Table,
@@ -771,6 +790,41 @@ mod tests {
         let mut harness = Harness::new();
         harness.open(SCENE_BUILDER_OPEN_STATE);
         harness
+    }
+
+    #[test]
+    fn a_seated_regulars_cond_quest_changing_tells_the_tavern() {
+        const COND: QuestId = QuestId(7_066_501);
+        let mut harness = tavern_harness();
+        let busy = GcgSceneConstNpcRow {
+            id: 2,
+            cond_quest_list: vec![COND],
+            ..GcgSceneConstNpcRow::default()
+        };
+        let mut pack = testing::test_pack();
+        pack.set_gcg(GcgTables {
+            scene_const_npcs: Table::from_rows("regulars", vec![busy]).unwrap(),
+            ..testing::gcg_tables()
+        });
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+        let mut tavern = GcgTavern::default();
+        tavern.scene.regulars.insert(2, 101);
+        harness.world.entity_mut(harness.player).insert(tavern);
+
+        for quest_id in [QuestId(1), COND] {
+            let state = QuestState::Unfinished;
+            emit(
+                &mut harness.world,
+                QuestStateChanged {
+                    uid: UID,
+                    quest_id,
+                    state,
+                },
+            );
+            harness.settle();
+        }
+
+        assert_eq!(harness.captured().npcs.len(), 1);
     }
 
     #[test]
