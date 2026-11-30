@@ -669,11 +669,26 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   `ITEM_LIMIT_GM`), and `GM` skips the output caps and the total. The console `give` and
   currency `prop`, and an admin give queued for an offline player (its `GrantItems` op carries
   `item_limit_type` `GM`), grant under it; `give`'s reply names what each line lost, if any.
-- Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
-  off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the
-  alerts and their white lists (the drop roll while its activity is closed among them), and
-  official's per-source output control counts (`OutputControlLimitData`'s count columns,
-  `internalCheckItemLimitOutputCount`).
+- Forbid-all switch (official `getIsOutputLimitCanForbid`, `CONST_VALUE_OUTPUT_LIMIT_SWITCH`,
+  empty and so off in 7.2): when its first slot is non-zero every cap forbids past twice it,
+  whatever `isForbidOutput` says. As official `rewriteOutputLimitConfig`, a key whose rows leave
+  `isAllowUnspecifiedItemLimit` unset gets a cap of 0 under every limit type with an
+  `OutputControlLimit` row it has no cap under, so with the switch on only its listed sources
+  hand it out; rows of one key that disagree on the flag fail the pack load.
+- Alerts (official `checkIsItemLimitValid`): a kept line that takes its count past the cap but
+  not past twice it logs an `output alert` debug line, unless its row sets `isForbidAlert`.
+- Limit type output counts (official `checkAndRecordItemLimitOutputCount` and
+  `internalCheckItemLimitOutputCount`): `OutputControlLimit`'s `everydayLimit`, `historyLimit`
+  and `activityLimit` (0 or absent caps nothing) count outputs under the limit type itself in
+  `LimitTypeCounts` (official `OUTPUT_CONTROL_NONE` record), refused as the drop row counts are.
+  A drop roll checks it first, then the source type and the row's counts, and records it only
+  when all pass. Gathering and both env animal comps check and record it once a pick, before the
+  pay, the interaction failing with `FAIL` when refused. Saved beside the drop counts.
+- Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
+  pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
+  reward under its limit type and its reward row; the rebate mail count (limit type 41), as no
+  rebate mail exists here. The 7.2.0 pack's rows lack the count and alert columns the official
+  3.4 rows carry (079 "Item output limits").
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
   `DropRow.source_type` carries the row's `sourceType`, and a roll under another limit type is
   refused before the count caps, counting nothing, for every row with a type, capped or not.
@@ -2262,3 +2277,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   refuses a roll under another limit type, GM and none excepted. Test seen failing first:
   player-core `a_roll_under_another_limit_type_than_its_row_s_source_type_is_refused`. Still not
   built: the forbid-all switch, the alerts and the output control counts.
+- [11-30-2026] (12:50:07) `feat/player-core-limits-and-vehicles` (ACC-101): the forbid-all
+  switch with the `isAllowUnspecifiedItemLimit` zero caps, the alerts with `isForbidAlert`, and
+  the limit type output counts from `OutputControlLimit`'s count columns, checked on drop rolls,
+  gathering and env animals and saved (`limit_type_counts`). Tests were seen failing on `todo!()`
+  stubs first. In-game checks under ACC-101, not run.

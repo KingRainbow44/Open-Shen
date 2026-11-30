@@ -868,6 +868,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
   To record: in the same farming session, the roll at which a newer source stops dropping
   anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
+- `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s
+  `everydayLimit`, `historyLimit` and `activityLimit`) and the caps' `isForbidAlert` are read
+  (ACC-101); the official 3.4 rows carry both, the pack's `Server/OutputControlLimit` and
+  `Server/ItemLimit` lack the columns, so no limit type counts its own output until they are added
+  from 3.4. `ItemLimitWhiteListData` stays unread: it only mutes alerts and log levels.
 
 ### Gather respawn and gather point lists
 
