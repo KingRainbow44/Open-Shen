@@ -7419,7 +7419,7 @@ Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tow
 - [x] **DUN-72** A chamber pass reports to the watchers (`TOWER_STARS_NUM` with the stars it added, `DONE_TOWER_STARS` with the entrance stars, `FINISH_TOWER_LEVEL`, `DONE_TOWER_UNHURT`, `DONE_TOWER_GADGET_UNHURT`) and the quests (`FinishTowerLevel`).
   - unit-tested: feature-tower `tower_stars_count_only_the_stars_a_pass_added`, `entrance_stars_set_the_done_stars_watcher_only_upwards`, `a_finish_level_watcher_matches_its_floor_and_level_or_any`, `a_gadget_unhurt_watcher_needs_its_level_and_its_gadget_unhurt`, `a_watcher_added_after_the_stars_counts_them_at_once`, `an_unhurt_pass_moves_both_unhurt_watchers_and_a_hurt_one_neither`, `a_settled_pass_moves_every_tower_watcher`
   - [x] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for floor 1 and clear chamber 1 with three stars (`killall all` per wave); the achievements menu shows achievement 82051 (72 corridor stars) at 3 of 72, and still after `relog`.
-  - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as complete in the achievements menu.
+  - [x] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as complete in the achievements menu.
   - [x] **In-game:** clear floor 2 chamber 3 without any avatar taking damage; achievement 82047 shows as complete. Clear it again after taking a hit on an account without it; it stays open.
   - [x] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050 shows as complete.
 
