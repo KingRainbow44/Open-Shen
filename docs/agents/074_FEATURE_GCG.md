@@ -1281,11 +1281,15 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   `GCGStartArenaChallengeRsp` is not recovered (agent: `PlayerStartMatchReq` naming 201).
   Resources read the value row's `matchId` as an id-only match row, as the festivals' are.
   `matching::is_arena_match` names it; `check_can_match` then needs a running run (`FAIL`
-  without one) and no duel or draft, and seats the run's deck (`arena::run_deck`, no card back,
-  field or faces) instead of the current deck. The game seam sends `GcgMatchDeck.business_type`
-  `ARENA`, multi creates the team's duel with it (0 stays `MATCH`), and `on_match_formed`
-  makes an `ARENA` brief an `Arena` duel, whose settle counts on the run. The pool is a plain
-  two-player card game pool with no AI fallback.
+  without one) and no duel or draft, and seats the run's deck
+  (`arena::run_deck`, no card back, field or faces) instead of the current deck. The game seam
+  sends `GcgMatchDeck.business_type` `ARENA`, multi creates the team's duel with it (0 stays
+  `MATCH`), and `on_match_formed` makes an `ARENA` brief an `Arena` duel, whose settle counts on
+  the run. While the player starts, waits in or confirms match 201, a run start or cancel
+  answers `GCG_IN_MATCH` (agent, as official `checkCanEnterGame` refuses a game while in a
+  match), so the queued deck stays the run's (`matching::QueuedMatch`, set by the game). The
+  pool is a plain two-player card game pool with no AI fallback: a lone player waits until
+  multi's `[multi.match] host_timeout_ms` (an hour) or cancels.
 
 **PvE activity (GCG-103, business type `PVE_ACTIVITY`).** Data: `ActivityGCGPVEExcelConfigData`
 (45 challenges: `scheduleId`, `levelList` of three levels, each a `GCGGameExcelConfigData` id

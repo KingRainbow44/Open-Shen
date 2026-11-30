@@ -16,7 +16,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
   `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
   while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
-  (refused in co-op), `cancel` (both refused during an arena duel), `count` (the active arena
+  (refused in co-op), `cancel` (both refused during an arena duel and, `GCG_IN_MATCH`, while
+  queued for match 201), `count` (the active arena
   duel's settle on its run, ended at `ArenaLimits`), `run_deck` (what an arena match seats),
   `history`, `deck_detail`, and the schedule
   info, set deck, start, cancel, history, history deck and honor (always empty) handlers;
@@ -105,7 +106,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, the festival check, then no duel and the valid
   current deck as the seat multi keeps, with the match's game; the arena's match 201,
-  `is_arena_match`, seats the running run's deck), `refusal_end` (the ban or
+  `is_arena_match`, seats the running run's deck), `QueuedMatch` (the game's
+  hook naming the match a player is queued for), `refusal_end` (the ban or
   punishment end the start answer carries),
   `on_match_refused` and `refuse_match` (each refusal punishes by
   `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).

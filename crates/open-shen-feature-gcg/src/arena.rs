@@ -19,6 +19,7 @@ use open_shen_types::{Retcode, TimeZone, UnixMillis};
 use tracing::warn;
 
 use crate::deck::{self, DeckLimits};
+use crate::matching::{QueuedMatch, is_arena_match};
 use crate::model::{
     ArenaDeck, ArenaHistory, ArenaRun, BusinessType, Deck, DeckSlot, GcgActiveDuel, GcgArena,
     GcgCardId, GcgDeck, GcgDeckSystem,
@@ -460,12 +461,22 @@ fn check_schedule(arena: &GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     }
 }
 
-/// A start or cancel mid-duel would split the run from the duel whose settle counts on it.
+/// A start or cancel mid-duel or queued for one would split the run from the duel it counts on.
 fn check_no_arena_duel(world: &World, player: Entity) -> Result<(), Retcode> {
     if in_arena_duel(world, player) {
         return Err(Retcode::FAIL);
     }
+    if queued_for_arena(world, player) {
+        return Err(Retcode::GCG_IN_MATCH);
+    }
     Ok(())
+}
+
+fn queued_for_arena(world: &World, player: Entity) -> bool {
+    let hook = world.get_resource::<QueuedMatch>().and_then(|hook| hook.of);
+    let queued = hook.and_then(|of| of(world, player));
+    let data = &world.resource::<GameData>().0;
+    queued.is_some_and(|match_id| is_arena_match(data.gcg(), match_id))
 }
 
 fn in_arena_duel(world: &World, player: Entity) -> bool {
@@ -999,6 +1010,45 @@ mod tests {
         assert!(!started.schedule_detail_info.unwrap().is_in_challenge);
         assert_eq!(Retcode(cancelled.retcode), Retcode::FAIL);
         assert!(cancelled.schedule_detail_info.unwrap().is_in_challenge);
+    }
+
+    fn queued_for_201(_: &World, _: Entity) -> Option<u32> {
+        Some(201)
+    }
+
+    fn queued_for_1(_: &World, _: Entity) -> Option<u32> {
+        Some(1)
+    }
+
+    #[test]
+    fn a_player_queued_for_the_arena_match_can_neither_start_nor_cancel_a_run() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let ctx = harness.ctx(1);
+        harness.world.entity_mut(player).insert(running());
+        let cancel_req = GCGCancelArenaChallengeReq {
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGCancelArenaChallengeReq::default()
+        };
+
+        harness.world.insert_resource(QueuedMatch {
+            of: Some(queued_for_201),
+        });
+        let queued = on_cancel(&mut harness.world, &ctx, cancel_req);
+        harness.world.entity_mut(player).insert(with_deck());
+        let start_req = GCGStartArenaChallengeReq {
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGStartArenaChallengeReq::default()
+        };
+        let started = on_start(&mut harness.world, &ctx, start_req.clone());
+        harness.world.insert_resource(QueuedMatch {
+            of: Some(queued_for_1),
+        });
+        let other = on_start(&mut harness.world, &ctx, start_req);
+
+        assert_eq!(Retcode(queued.retcode), Retcode::GCG_IN_MATCH);
+        assert_eq!(Retcode(started.retcode), Retcode::GCG_IN_MATCH);
+        assert_eq!(Retcode(other.retcode), Retcode::SUCC);
     }
 
     #[test]

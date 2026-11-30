@@ -24,6 +24,12 @@ pub struct MatchRules {
     pub punish: Vec<Duration>,
 }
 
+/// Set by the game: the card game match the player is starting, queued or confirming for.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct QueuedMatch {
+    pub of: Option<fn(&World, Entity) -> Option<u32>>,
+}
+
 /// What multi seats for the player once a team forms.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchSeat {

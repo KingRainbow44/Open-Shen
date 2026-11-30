@@ -13,12 +13,13 @@ use open_shen_feature_gcg::intent::{
     ForwardPickCall, GiveUpDuel, LeaveDungeon,
 };
 use open_shen_feature_gcg::matching::{
-    MatchSeat, check_can_match, is_arena_match, refusal_end, refuse_match,
+    MatchSeat, QueuedMatch, check_can_match, is_arena_match, refusal_end, refuse_match,
 };
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
 use open_shen_feature_gcg::pick::{self, PickCall, PickStart};
+use open_shen_feature_match::match_state::{MatchState, MatchTarget};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -68,7 +69,17 @@ pub(crate) fn register(r: &mut Registrar) {
         world.insert_resource(CardGameCheck {
             check: Some(card_game_check),
         });
+        world.insert_resource(QueuedMatch {
+            of: Some(queued_card_game_match),
+        });
     });
+}
+
+fn queued_card_game_match(world: &World, player: Entity) -> Option<u32> {
+    match world.get::<MatchState>(player)?.target()? {
+        MatchTarget::Gcg { match_id } => Some(match_id),
+        _ => None,
+    }
 }
 
 /// 074's `check_can_match` in 071's start answer, with the ban or punishment end it names.
