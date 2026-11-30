@@ -45,7 +45,7 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     notify_detail(world, player);
 }
 
-/// 163 at login, after a cast pick, after each won act and on the lounge entry after a run.
+/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender; gated as 28867.
 pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -304,7 +304,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, then the run dropped.
+/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, the run dropped, then 163.
 pub fn surrender(world: &mut World, player: Entity) -> bool {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;
@@ -322,6 +322,7 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
 
     if ended {
         reset_run(world, player);
+        notify_detail(world, player);
     } else {
         debug!("{uid} has no Theater run to end");
     }
@@ -1182,7 +1183,7 @@ mod tests {
     }
 
     #[test]
-    fn surrendering_a_run_sends_its_summary_then_drops_it_with_a_312() {
+    fn surrendering_a_run_sends_its_summary_then_drops_it_with_a_312_and_the_season_detail() {
         let mut harness = started();
         let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
         role_combat.run.as_mut().unwrap().act = 2;
@@ -1197,7 +1198,11 @@ mod tests {
             .map(Packet::kind)
             .filter(|kind| *kind != PlayerPropNotify::KIND)
             .collect();
-        let expected = [RoleCombatSurrenderRsp::KIND, RoleCombatDataNotify::KIND];
+        let expected = [
+            RoleCombatSurrenderRsp::KIND,
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
         assert_eq!(kinds, expected);
     }
 
