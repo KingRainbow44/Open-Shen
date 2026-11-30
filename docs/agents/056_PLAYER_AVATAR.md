@@ -2440,3 +2440,6 @@ feature each proves:
   Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
   again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
   (the window is under the design).
+- [11-30-2026] `feat/proto-v72-gaps` (ACC-129): `AddNoGachaAvatarCardNotify`'s `initial_level` and
+  `initial_promote_level` reach the 7.2 client at 12 and 2, an agent guess (009, same date); the
+  card handler is unchanged. In-game check under ACC-129, not run.

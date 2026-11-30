@@ -1446,3 +1446,7 @@ recharge) under the feature each proves:
   - STALE, the 25 open `**In-game:**` items of the Tests list (and its three ticked ones): copies
     of the checks `docs/CATALOGUE.md` holds under FEA-32 to FEA-65, where their state lives. The
     list now names the catalogue features.
+- [11-30-2026] `feat/proto-v72-gaps` (FEA-53, mapping only): `BattlePassSetRewardPlanRsp` gains base
+  `unknown_02` (7.2 12, the same field as the notifies' `unknown_02`, now mapped at 10 and 8) and
+  `unknown_03` (15), 009 same date. Nothing sets either until 079 "Battle pass reward plans" says
+  when official does.

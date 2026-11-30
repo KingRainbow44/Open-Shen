@@ -1573,3 +1573,7 @@ each proves:
   are offline; a finished draft whose duel is refused force stops both seats (logged at warn).
   Tests seen failing first; expiry on the tick and the wiki draft's order gained tests.
   In-game: GCG-104's two-client checks, not run.
+- [11-30-2026] `feat/proto-v72-gaps` (GCG-30, mapping only): base `GCGMessage` gains
+  `change_character_index`, `discover_refresh_count` and `discover_refresh` (7.2 248, 1137 and
+  1539, named by the dump), their count as `refresh_count`; nothing sends them until Automatic
+  Artistry (GCG-65) lands.

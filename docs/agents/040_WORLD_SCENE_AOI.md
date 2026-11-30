@@ -970,3 +970,6 @@ each proves:
   `VisionTable::from_rows` still requires the six 3.4 levels; a half remote row the overlay lacks
   takes the recorded spec, so the 7.2.0 pack starts unchanged. Tests
   `half_remote_takes_the_recorded_spec_unless_a_row_names_it`, the radius and code tests extended.
+- [11-30-2026] `feat/proto-v72-gaps` (WLD-360): the eye point notify's region config and group ids
+  reach the 7.2 client at 13 and 14, an agent guess (009, same date, 079 "Eye point region ids").
+  In-game check under WLD-360, not run.

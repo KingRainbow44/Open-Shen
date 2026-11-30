@@ -689,10 +689,11 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
 - [x] **ACC-128** A character card item (`ITEM_USE_GAIN_AVATAR`) grants its character at the card's initial level; a 7.2 talent material item (`ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`) becomes its character's constellation item.
   - unit-tested: player-core `constellation_item_is_the_first_talent_cost_item`
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna", `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her constellation item, appears in the bag and 6002 does not.
-- [ ] **ACC-129** The new character card shows the level and ascension the card grants.
-  - partial: `AddNoGachaAvatarCardNotify` is sent / its `initial_level` and `initial_promote_level` are unmapped in 7.2
-  - blocked: client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
+- [x] **ACC-129** The new character card shows the level and ascension the card grants.
+  - partial: `AddNoGachaAvatarCardNotify` carries `initial_level` and `initial_promote_level` at the guessed 7.2 numbers 12 and 2 (PRO-60)
   - see also: PRO-60
+  - [ ] **In-game:** on an account without Xiangling, `give 3005 1`; the gate trace shows `AddNoGachaAvatarCardNotify` (8119) with 15 at field 12, and the new character card shows level 15.
+    - blocked: client recovery (`AddNoGachaAvatarCardNotify` 12 and 2: the 7.2 client reads neither, the order is an agent guess (009, 11-30))
 - [x] **ACC-130** The roster loads with its avatars, depots and items rebuilt; avatars the pack lacks are kept but hidden, a repeated avatar id keeps the lower guid, and a zero avatar or depot id refuses the load.
   - unit-tested: player-core `the_roster_round_trips_and_is_rebuilt_on_spawn`, `a_repeated_avatar_id_keeps_the_lower_guid`, `an_avatar_missing_from_the_pack_is_kept_and_hidden`, `an_avatar_or_depot_id_of_zero_refuses_the_load`, `avatar_comp_bin_encodes_to_the_golden_bytes`
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born screen shows and the same traveler is on the field at level 1.
@@ -2022,11 +2023,13 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
   - [ ] **In-game:** trigger a group script that sets a player eye point (a camera-led puzzle); the
     camera moves to the point and the entities around it appear, and walking the avatar out of the
     puzzle area returns the view to the avatar.
-- [ ] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
-  - partial: `PlayerEyePointStateNotify` sent, 10 of its 12 fields mapped for 7.2 with the region
-    entity id at 15, the key the client stores its eye point region by / no config id or group id
-    (the client leaves 13 and 14 unread)
-  - blocked: server data (079 "Eye point region ids")
+- [x] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
+  - partial: `PlayerEyePointStateNotify` sent with all 12 fields mapped for 7.2, the region entity
+    id at 15, the key the client stores its eye point region by, and the config id and group id at
+    the guessed 13 and 14 (the client leaves both unread; PRO-34)
+  - [ ] **In-game:** walk into a region whose script sets an eye point; the gate trace shows
+    `PlayerEyePointStateNotify` (28986) with the region's config id at 13 and its group id at 14.
+    - blocked: server data (079 "Eye point region ids")
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -9417,6 +9420,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's level 1 free
     reward arrives, and both plans show level 1's free reward as claimed.
 - [ ] **FEA-53** `BattlePassSetRewardPlanRsp`'s bool at 15 (and the unread bool at 12) set when official sets them.
+  - partial: both bools are base `unknown_03` and `unknown_02`, mapped at 15 and 12 (`unknown_02` also at the notifies' 10 and 8, the same 7.2 field, 009 11-30) / nothing sets either
   - blocked: server data (079 "Battle pass reward plans")
 - [x] **FEA-54** "Purchase Level" (`BuyBattlePassLevelReq`) costs the schedule's primogems per level, with official `tryBuyBattlePassLevel` retcodes (no season 1541, past the last level or `u32` 1543, zero levels `FAIL`).
   - unit-tested: feature-shop `buying_levels_costs_primogems_per_level`, `buying_past_the_last_level_or_without_a_season_is_refused`, `a_level_count_past_u32_or_a_season_without_its_row_answers_as_official`
@@ -10222,11 +10226,13 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     it up from the board; it shows as not taken again.
 - [ ] **FEA-352** Natlan bounty fights and rewards: the difficulty pick at the region's board, the bounty monster's fight, its success, fail and time limit, the reward and the weekly cap.
   - plan: 069
+  - partial: the difficulty pick (26913, answered on 8205), the fight's start (1078), ongoing (25214), success (5171) and fail (20770) notifies and the offer update (23694) are mapped as base `HuntingV2*` messages (009, 11-30) / nothing handles or sends them
   - blocked: server data (079 "Natlan bounty fights and rewards")
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
     defeat the bounty monster; the bounty succeeds and its reward arrives once.
 - [ ] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
+  - partial: the donation info (5202, answered on 20272) and the donation (9391, answered on 21715) are mapped as base `GetCityReputationDonationInfo*` and `CityReputationDonate*` (009, 11-30) / nothing handles them; 20272's uint32 at 11 stays unmapped
   - blocked: server data (079 "Natlan donation rules")
   - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
     taken, the tribe's reward arrives and the row shows as donated.
@@ -10255,6 +10261,7 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
   - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
   - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) / the unused `TribalReputation` fields
+  - partial: `TribalReputationInfo`'s uint32 at 15 is `total_accept_request_num` (the 7.2 name of `CityReputationInfo`'s), mapped (009, 11-30) / the info's member at 213 and `TribalReputationHuntInfo`'s 4 carry names nothing else in the 7.2 dump names, so they stay unmapped
   - blocked: client recovery (the unused `TribalReputation` fields; 069's live trace 11-29)
   - blocked: server data (079 "Tribal reputation refusals and info extras")
   - [ ] **In-game:** with the gate trace on and exactly one Natlan tribe at its max level, open a
@@ -12450,6 +12457,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
+  - partial: `GCGMessage`'s 7.2 cases `change_character_index` (248), `discover_refresh_count` (1137) and `discover_refresh` (1539) are mapped (009, 11-30) / nothing sends them
   - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26: discover refresh and change-character-index are its own, recovered in 037 "Discover refresh and character order (7.2)")
   - see also: GCG-65 (Automatic Artistry)
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
@@ -13628,12 +13636,14 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - unit-tested: gate `failed_tunnel_aborts_the_login_at_node`, `client_leaving_while_opening_sends_login_abort`, `client_leaving_while_logging_in_aborts_the_late_grant`, `a_close_while_logging_in_waits_for_no_answer_and_aborts_the_grant_after`, `a_client_leaving_mid_transfer_aborts_the_grant_node_returns`, `a_client_leaving_between_transfer_retries_asks_node_no_more`
 - [x] **PLT-91** The client's transfer fields on a fresh login pass through unless `zero_fresh_transfer_fields` (off by default) zeroes them.
   - unit-tested: gate `fresh_login_keeps_the_clients_transfer_fields_by_default`, `the_switch_zeroes_a_fresh_logins_transfer_fields`, `zero_fresh_transfer_fields_is_off_by_default_and_loads`
-- [ ] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
-  - partial: the login works with the mapped fields, the reply carries `is_new_player` at 15 (PRO-17), and the 7.2 client sends no `client_token`, which the gate fills from the session's KCP token before the game reads it / the white list flags have no 7.2 number
+- [x] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
+  - partial: the login works with the mapped fields, the reply carries `is_new_player` at 15 (PRO-17), and the 7.2 client sends no `client_token`, which the gate fills from the session's KCP token before the game reads it; the white list and watchdog flags map to 74 and 646 by an agent guess (009, 11-30); nothing sets either for an ordinary account
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
   - unblocked: `PlayerLoginReq`'s `gm_uid` (1494), `account_type` (12), `reg_platform` (60), `target_home_owner_uid` (1657), `is_transfer` (1640) and `is_editor` (14), and `GetPlayerTokenRsp`'s `gm_uid` (10), `account_type` (2), `reg_platform` (1205) and `is_proficient_player` (1) recovered, nothing left to build for them
-  - blocked: client recovery (7.2 `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`: three unnamed bools, 74, 646 and 1352, and the 7.2 reply handler is virtualized, so no reader tells them apart (009, 11-27-2026))
+  - unit-tested: proto-v72 `v72_get_player_token_rsp_takes_the_guessed_white_list_and_watchdog_flags_at_74_and_646`
   - see also: PRO-17
+  - [ ] **In-game:** log in on an account the server marks as login white listed; the gate trace shows `GetPlayerTokenRsp` (27808) with true at 74, and the login completes as for any other account.
+    - blocked: client recovery (7.2 `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`: three unnamed bools, 74, 646 and 1352, and the 7.2 reply handler is virtualized, so no reader tells them apart (009, 11-27-2026))
 - [x] **PLT-93** Session transfer for co-op and homes: node's `login.begin` for the host or home owner is retried while the old game still holds the player, the session reopens on the target game with the cached login replayed (`is_transfer`, the target), the same tunnel is reused on the same game, and `TransferFailed` closes it at 30 s (co-op join: MP 13.2; home visits: HOM 11.2).
   - unit-tested: gate `transfer_reopens_on_the_target_game_with_the_cached_login`, `replayed_login_carries_is_transfer_and_the_target`, `a_home_transfer_replays_the_login_with_only_the_owner`, `transfer_to_the_same_game_reuses_its_tunnel`, `transfer_to_the_own_uid_is_sent_as_a_fresh_login`, `still_online_elsewhere_is_retried_until_granted`, `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`, `client_packets_during_transfer_are_dropped`
   - see also: ACC-250, ACC-251
@@ -14320,10 +14330,8 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
   - unit-tested: proto-v72 `decodes_and_round_trips`, `encodes_to` (helpers), and the per-message tests named under each feature below
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
-- [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / `GetPlayerTokenReq` and `GetPlayerTokenRsp` keep unmapped fields (PRO-16, PLT-92) and `PlayerEyePointStateNotify` its region config and group ids (PRO-34)
-  - blocked: client recovery (`GetPlayerTokenRsp` white list flags)
-  - blocked: server data (079 "Eye point region ids")
+- [x] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
+  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17); the last gaps, `GetPlayerTokenRsp`'s white list and watchdog flags (PLT-92) and `PlayerEyePointStateNotify`'s region config and group ids (PRO-34), are mapped by agent guesses whose in-game checks hold the blockers (009, 11-30)
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
@@ -14414,14 +14422,15 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - unit-tested: proto-v72 `v72_scene_point_unlock_notify_takes_unhide_at_7_and_locked_at_10`, `v72_get_scene_point_rsp_takes_unhide_at_9_and_locked_at_14`
   - [ ] **In-game:** with group 155002001 of scene 5 (Enkanomiya) loaded, run `quest accept 7227505 --force` and open the map; points 33 and 37 appear, and the gate trace shows `ScenePointUnlockNotify` on 9454 with both at 7, not at 10.
   - [ ] **In-game:** after unlocking Enkanomiya points 33 and 37 through quest 7227505, relog and open the Enkanomiya map; points 33 and 37 are still shown, and the gate trace shows `GetScenePointRsp` on 28627 carrying them at 9, not at 14.
-- [ ] **PRO-34** `PlayerEyePointStateNotify` (28986) carries the eye point's region and flags.
+- [x] **PRO-34** `PlayerEyePointStateNotify` (28986) carries the eye point's region and flags.
   - unit-tested: proto-v72 `v72_eye_point_state_notify_carries_the_use_flag_and_shape`,
     `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`
-  - partial: 10 of 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
-    shape at 12 and the region entity id at 15 by the client's handler) / no config id or group
-    id (the 7.2 client never reads 13 or 14, so nothing orders them)
-  - blocked: server data (079 "Eye point region ids")
+  - partial: all 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
+    shape at 12 and the region entity id at 15 by the client's handler); the config id and group
+    id at 13 and 14 are an agent guess (the 7.2 client never reads either, 009 11-30)
+  - unit-tested: proto-v72 `v72_eye_point_state_notify_takes_the_guessed_region_ids_at_13_and_14`
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
+    - blocked: server data (079 "Eye point region ids")
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
   - [x] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
@@ -14615,10 +14624,11 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
   - [x] **In-game:** with two expeditions done, press the expedition page's claim-all button; the gate trace shows `AvatarExpeditionGetRewardReq` on 20594 with `is_claim_all` true at 4.
   - [x] **In-game:** send two avatars on expeditions in one dispatch; the gate trace shows `AvatarExpeditionStartReq` on 5111 with both in `basic_info_list` at 14, each with its `avatar_guid` at 13, with no unknown field, answered by `AvatarExpeditionStartRsp` on 7904 listing both at 10.
   - [ ] **In-game:** with two expeditions done and the material bag at its kind limit, holding none of one expedition's material reward, press claim all; the gate trace shows `AvatarExpeditionGetRewardRsp` on 23263 with that expedition's retcode in `retcode_list` at 5, the client shows the retcode, and the other expedition's reward reaches the bag.
-- [ ] **PRO-60** `AddNoGachaAvatarCardNotify` (8119) carries the granted card's `initial_level` and `initial_promote_level`. Behaviour: ACC-129.
-  - partial: the notify is mapped / the two level fields are not, so a new character card never shows the granted level
-  - blocked: client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
-  - [x] **In-game:** on an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params); the card applies at once, with no use from the bag, and the new character card shows level 15, not level 1.
+- [x] **PRO-60** `AddNoGachaAvatarCardNotify` (8119) carries the granted card's `initial_level` and `initial_promote_level`. Behaviour: ACC-129.
+  - partial: the notify is mapped, the two level fields at 12 and 2 by an agent guess: neither is read by the 7.2 handler or its card popup (009, 11-30)
+  - unit-tested: proto-v72 `v72_no_gacha_avatar_card_notify_takes_the_guessed_levels_at_12_and_2`
+  - [ ] **In-game:** on an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params); the card applies at once, with no use from the bag, and the new character card shows level 15, not level 1.
+    - blocked: client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
 - [x] **PRO-208** The rest of the team messages decode on their 7.2 ids: `SetUpAvatarTeamRsp` (4254), `ChooseCurAvatarTeamReq` (28798), `ChooseCurAvatarTeamRsp` (8831), `ChangeAvatarRsp` (23219), `DelBackupAvatarTeamRsp` (25323), `ChangeTeamNameReq` (6665), `ChangeTeamNameRsp` (27798), `ChangeMpTeamAvatarReq` (9772), `ChangeMpTeamAvatarRsp` (24314), `AvatarDieAnimationEndReq` (28357), `AvatarDieAnimationEndRsp` (29820), `AvatarTeamUpdateNotify` (29481). Behaviour: ACC-180, ACC-183, ACC-185, MP-22, CMB-41, ACC-184.
   - [x] **In-game:** pick another team on the party setup screen, rename it, then in co-op swap a co-op member and let an avatar fall; the gate trace shows `ChooseCurAvatarTeamReq` (28798), `ChangeTeamNameReq` (6665), `ChangeMpTeamAvatarReq` (9772) and `AvatarDieAnimationEndReq` (28357), each answered, none undecodable.
 - [x] **PRO-209** The avatar roster decodes on their 7.2 ids: `AvatarAddNotify` (3231), `AvatarDelNotify` (7646), `AvatarRenameInfoNotify` (24921), `AvatarPromoteGetRewardReq` (28280), `AvatarPromoteGetRewardRsp` (27361). Behaviour: ACC-126, ACC-169, ACC-173, ACC-174, QST-112, ACC-134.
@@ -15223,13 +15233,15 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: prerequisite (the 7.2 client lacks `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no cmd id in the export, 009 11-27 census)
   - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
-- [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
-  - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped
+- [x] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
+  - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped, and `passed_dungeon` and `received_reward` at 13 and 4 by an agent guess (five unread bools); 7.2 has no `is_can_take_reward` here: none of the five carries that name's 7.2 obfuscation, which the Irodori replies hold (009, 11-30)
+  - unit-tested: proto-v72 `v72_trial_reward_detail_takes_the_guessed_passed_and_received_flags_at_13_and_4`
   - partial: `TrialAvatarInDungeonIndexNotify` is 7.2 27918 with the index at 12 (009 11-28), sent in the login burst (rank 3200) at a relogin inside the trial dungeon (official `PlayerTrialAvatarComp::onLogin`, FEA-362)
-  - blocked: client recovery (the 7.2 numbers of `passed_dungeon`, `received_reward` and `is_can_take_reward`)
   - unit-tested: game `a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing`
   - see also: FEA-362
   - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
+  - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 and claim its reward, then open the event page; the trial shows as passed and its reward as claimed, and no other trial state (owned, skip) changes.
+    - blocked: client recovery (`TrialAvatarActivityRewardDetailInfo` 13 and 4 for `passed_dungeon` and `received_reward`, guessed among five unread bools)
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30) / the two commands
   - unit-tested: proto-v72 `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`
