@@ -359,7 +359,7 @@ impl Shard {
 
     /// A duel that cannot start force stops both seats, so neither is left past the pick page.
     async fn start_drafted(&mut self, id: DuelId, room: &DraftRoom) -> Option<CreateGcgDuelRsp> {
-        let request = room.duel_request(self.shared.pack.gcg());
+        let request = room.duel_request(self.shared.pack.gcg(), &mut below);
         let [(_, first_game), _] = room.seats();
         let sender = first_game.expect("a draft seats only players with a game");
 

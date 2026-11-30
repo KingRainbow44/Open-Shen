@@ -31,10 +31,10 @@ records, `StopFishing`, and the death zone and regional play functions.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,
   `GetAranaraCollectableCountByTypeAndState` and `RecieveAllAranaraCollectionByType` (with
   `EVENT_ARANARA_COLLECTION_COLLECTED` on its active group); `scene_owner`.
-- `src/region_search.rs`: `AddRegionSearchProgress` and `AddRegionRecycleProgress`: 0 for a
-  region some region search play searches, -1 otherwise or without the owner; no play is ever
-  open (079), so nothing is added. A search add then sends the world official's
-  `RegionSearchNotify` with no plays; a recycle add sends nothing. No 7.2 group calls them.
+- `src/region_search.rs`: `AddRegionSearchProgress` and `AddRegionRecycleProgress` on the scene
+  owner's held plays (069's `region_search`): 0 for a region some region search play searches,
+  -1 otherwise or without the owner. A search add then sends the world the owner's
+  `RegionSearchNotify`; a recycle add sends nothing.
 - `src/regional_play.rs`: `GetDeathZoneStatus` and `ChangeDeathZone` on the owner's death zone
   map (feature-exploration's `death_zone`, over its zone configs: the game's matched zones or
   the optional `Server/ConfigDeathZone.json`; id 0

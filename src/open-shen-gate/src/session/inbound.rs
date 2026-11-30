@@ -1,13 +1,14 @@
 use std::time::Instant;
 
 use open_shen_proto::game::{PacketHead, UnionCmdNotify};
-use open_shen_proto::{CmdId, Message, Packet, ProtoError, Version};
+use open_shen_proto::{CmdId, Message, MessageKind, Packet, ProtoError, Version};
 use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, info, trace, warn};
 
 use crate::metrics::{self, Direction, DropReason, UNDETECTED};
 use crate::session::SessionCore;
 use crate::session::cipher::InboundKey;
+use crate::session::cmd_frequency::Verdict;
 use crate::session::detect::detect_version;
 use crate::throttle::Throttle;
 
@@ -102,12 +103,12 @@ fn process(
         rtt_ms: None,
     };
     let Some(&version) = core.handle.version.get() else {
-        return detect_first(core, frame.cmd_id, frame.body, head, actions);
+        return detect_first(core, frame.cmd_id, frame.body, head, now, actions);
     };
     match version.decode(frame.cmd_id, frame.body) {
         Ok(packet) => {
             let wire = Wire::of(frame.cmd_id, frame.body);
-            deliver(core, version, packet, wire, head, actions)
+            deliver(core, version, packet, wire, head, now, actions)
         }
         Err(error) => {
             log_undecodable(core, Wire::of(frame.cmd_id, frame.body), frame.body, false);
@@ -122,6 +123,7 @@ fn detect_first(
     cmd_id: CmdId,
     body: &[u8],
     head: ClientHead,
+    now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     let shared = &core.shared;
@@ -141,7 +143,7 @@ fn detect_first(
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
             let wire = Wire::of(cmd_id, body);
-            deliver(core, version, detected.packet, wire, head, actions)
+            deliver(core, version, detected.packet, wire, head, now, actions)
         }
         Err(error) => {
             static REFUSED: Throttle = Throttle::new();
@@ -160,9 +162,14 @@ fn deliver(
     packet: Packet,
     wire: Wire,
     head: ClientHead,
+    now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     log_inbound(core, version, &packet, wire, false);
+    if !judge_cmd(core, packet.kind(), now)? {
+        actions.push(dropped(DropReason::CmdFrequency));
+        return Ok(());
+    }
     match packet {
         Packet::UnionCmdNotify(union) => split(core, version, *union, head, actions),
         packet => {
@@ -251,6 +258,23 @@ fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
     }
 
     Ok(())
+}
+
+/// Official `checkSinglePacketFreqLimit` on the frame's own command; `false` drops it.
+fn judge_cmd(core: &mut SessionCore, kind: MessageKind, now: Instant) -> Result<bool, CloseReason> {
+    static OVER: Throttle = Throttle::new();
+    let verdict = core.cmd_rate.hit(kind, now);
+    if verdict != Verdict::Pass
+        && let Some(count) = OVER.hit()
+    {
+        warn!("{kind:?} over its frequency limit, {verdict:?} ({count} so far)");
+    }
+
+    match verdict {
+        Verdict::Pass | Verdict::Logged => Ok(true),
+        Verdict::Discard => Ok(false),
+        Verdict::Disconnect => Err(CloseReason::PacketFreqTooHigh),
+    }
 }
 
 fn bad_frame(
@@ -364,7 +388,7 @@ mod tests {
     use open_shen_proto::{DecodeError, MessageKind};
 
     use super::*;
-    use crate::config::LimitsConfig;
+    use crate::config::{CmdFrequency, LimitsConfig};
     use crate::session::frame::write_frame;
     use crate::session::testing::{core, region_pad, shared};
 
@@ -537,6 +561,38 @@ mod tests {
             actions[..],
             [InboundAction::Close(CloseReason::PacketFreqTooHigh)]
         ));
+    }
+
+    #[test]
+    fn a_command_past_its_discard_rate_is_dropped_and_the_session_kept() {
+        let limit = CmdFrequency {
+            discard_packet_freq_limit: 2.0,
+            ..CmdFrequency::default()
+        };
+        let limits = LimitsConfig {
+            window_ms: 1000,
+            cmd_frequency: [("PingReq".to_owned(), limit)].into(),
+            ..LimitsConfig::default()
+        };
+        let mut core = detected(limits);
+        let start = Instant::now();
+
+        let mut actions = Vec::new();
+        for seq in 1..=3 {
+            actions.extend(process_inbound(
+                &mut core,
+                client_frame(&ping(seq), seq),
+                start,
+            ));
+        }
+
+        assert_eq!(forwarded_seqs(&actions), [1, 2]);
+        assert!(matches!(
+            actions[2],
+            InboundAction::Drop(DropReason::CmdFrequency)
+        ));
+        let ready = process_inbound(&mut core, client_frame(&ready(4), 4), start);
+        assert_eq!(forwarded_seqs(&ready), [4]);
     }
 
     #[test]

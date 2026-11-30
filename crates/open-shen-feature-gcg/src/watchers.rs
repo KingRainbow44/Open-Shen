@@ -8,7 +8,7 @@ use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     Step, WatcherConfig, report_with, report_with_cx, set_leaf_refresh,
 };
-use open_shen_resources::{GcgTables, WatcherTriggerType};
+use open_shen_resources::{GcgFestivalMode, GcgTables, WatcherTriggerType};
 
 use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
@@ -114,6 +114,17 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         }
     }
 
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(mode) = festival_mode(settle, data.gcg()) {
+        report_with(
+            world,
+            player,
+            T::GcgPlayFestivalMode,
+            &mode,
+            |config, mode| festival_play(config, *mode),
+        );
+    }
+
     let settled = QuestTrigger::GcgLevelSettle {
         level_id: settle.game_id.0,
         won: settle.is_win,
@@ -126,6 +137,24 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         settle,
         challenge_progress_now,
     );
+}
+
+/// The festival mode a settled match or invite duel's game plays, if any.
+fn festival_mode(settle: &Settle, tables: &GcgTables) -> Option<GcgFestivalMode> {
+    let business = BusinessType::from_wire(settle.business_type);
+    if !matches!(business, Some(BusinessType::Match | BusinessType::Pvp)) {
+        return None;
+    }
+    let mode = tables.games.get(settle.game_id.0)?.mode_type;
+
+    (mode != GcgFestivalMode::None).then_some(mode)
+}
+
+/// Activity 5119's "Complete N matches": param 0 a mode's number, 0 for any (agent).
+fn festival_play(config: &WatcherConfig, mode: GcgFestivalMode) -> Option<Step> {
+    let wanted = config.param(0).unwrap_or(0);
+
+    (wanted == 0 || wanted == mode.number()).then_some(Step::Add(1))
 }
 
 fn challenge_progress_now(cx: &Cx, config: &WatcherConfig, settle: &Settle) -> Option<Step> {
@@ -338,8 +367,8 @@ mod tests {
 
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::{
-        GcgBossLevelRow, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgWorldLevelRow,
-        Table, TypeName,
+        GcgBossLevelRow, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgGameRow,
+        GcgWorldLevelRow, Table, TypeName,
     };
 
     use super::*;
@@ -455,6 +484,53 @@ mod tests {
         assert_eq!(progress(&both, false), None);
         assert_eq!(progress(&any, false), Some(Step::Add(4)));
         assert_eq!(progress(&unknown, true), None);
+    }
+
+    #[test]
+    fn a_festival_match_counts_for_its_mode_or_any_mode() {
+        let any = watcher(T::GcgPlayFestivalMode, ["0", ""]);
+        let fast = watcher(T::GcgPlayFestivalMode, ["3", ""]);
+
+        assert_eq!(
+            festival_play(&any, GcgFestivalMode::Paimon),
+            Some(Step::Add(1))
+        );
+        assert_eq!(
+            festival_play(&fast, GcgFestivalMode::Fast),
+            Some(Step::Add(1))
+        );
+        assert_eq!(festival_play(&fast, GcgFestivalMode::RushPick), None);
+    }
+
+    #[test]
+    fn only_a_settled_match_or_invite_of_a_festival_game_reports_its_mode() {
+        let tables = GcgTables {
+            games: Table::from_rows("games", vec![festival_game(21, GcgFestivalMode::Paimon)])
+                .unwrap(),
+            ..GcgTables::default()
+        };
+        let settle = |business: BusinessType, game| Settle {
+            business_type: u32::try_from(business.wire().0).unwrap(),
+            game_id: GameId(game),
+            ..Settle::default()
+        };
+
+        let festival = festival_mode(&settle(BusinessType::Match, 21), &tables);
+        let invite = festival_mode(&settle(BusinessType::Pvp, 21), &tables);
+        let plain = festival_mode(&settle(BusinessType::Match, 1), &tables);
+        let world = festival_mode(&settle(BusinessType::WorldChallenge, 21), &tables);
+
+        assert_eq!(festival, Some(GcgFestivalMode::Paimon));
+        assert_eq!(invite, Some(GcgFestivalMode::Paimon));
+        assert_eq!((plain, world), (None, None));
+    }
+
+    fn festival_game(id: u32, mode_type: GcgFestivalMode) -> GcgGameRow {
+        GcgGameRow {
+            id,
+            mode_type,
+            ..GcgGameRow::default()
+        }
     }
 
     #[test]

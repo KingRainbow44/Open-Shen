@@ -5,6 +5,7 @@ pub(crate) mod activity_sale;
 pub(crate) mod aranara;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
+pub(crate) mod bounce_conjuring;
 pub(crate) mod char_amusement;
 pub(crate) mod chess;
 pub(crate) mod combat;

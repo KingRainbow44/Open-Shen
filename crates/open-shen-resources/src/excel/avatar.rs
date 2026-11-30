@@ -307,7 +307,7 @@ pub struct AvatarWeaponSkinRow {
     pub weapon_type: WeaponType,
 }
 
-/// A trial avatar; the client's columns only, the loadout ones are server-side.
+/// A trial avatar: the client's columns, then the server-only 3.4 loadout ones the pack seeds.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TrialAvatarRow {
@@ -315,8 +315,22 @@ pub struct TrialAvatarRow {
     /// `[avatar_id, level]`.
     pub trial_avatar_param_list: Vec<u32>,
     pub is_dynamic_level: bool,
+    /// 0 wears the default outfit.
+    pub specified_costume_id: u32,
     /// 0 for the avatar row's depot; the avatar id itself means the traveler's current one.
     pub trial_skill_depot_id: u32,
+    /// `[weapon_id, level]`; empty on a row the seed never reached, which takes the template.
+    pub trial_weapon_param_list: Vec<u32>,
+    pub trial_reliquary_list: Vec<u32>,
+    /// 1-based positions in the depot's `talents`.
+    pub trial_talent_list: Vec<u32>,
+    /// 1-based positions in the depot's `inherentProudSkillOpens`.
+    pub trial_inherent_proud_skill_list: Vec<u32>,
+    pub trial_avatar_skill_level: u32,
+    pub is_trial_reliquary_list_use_template: bool,
+    pub is_trial_talent_list_use_template: bool,
+    pub is_trial_inherent_proud_skill_list_use_template: bool,
+    pub is_trial_avatar_skill_level_use_template: bool,
 }
 
 impl TrialAvatarRow {
@@ -326,6 +340,14 @@ impl TrialAvatarRow {
 
     pub fn level(&self) -> u32 {
         self.trial_avatar_param_list.get(1).copied().unwrap_or(0)
+    }
+
+    /// Official `weapon.weapon_id` and `weapon.level`; `None` before the server columns are seeded.
+    pub fn weapon(&self) -> Option<(ItemId, u32)> {
+        match self.trial_weapon_param_list[..] {
+            [weapon_id, level, ..] => Some((ItemId(weapon_id), level)),
+            _ => None,
+        }
     }
 }
 
@@ -440,6 +462,9 @@ pub enum FetterCondType {
     UnlockTransPoint,
     #[serde(rename = "FETTER_COND_NOT_OPEN")]
     NotOpen,
+    /// 7.2 only; the pose's own `fetterId`, owned once its item is gained.
+    #[serde(rename = "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE")]
+    UnlockPhotographPose,
     #[serde(other)]
     Unknown,
 }
@@ -908,7 +933,7 @@ mod tests {
     #[test]
     fn a_trial_row_reads_its_avatar_and_level_from_the_param_list() {
         let row: TrialAvatarRow = serde_json::from_str(
-            r#"{"isDynamicLevel": true, "trialAvatarId": 1,
+            r#"{"isDynamicLevel": true, "trialAvatarId": 1, "specifiedCostumeId": 201601,
                 "trialAvatarParamList": [10000021, 5], "LPGHPBEMBKH": true}"#,
         )
         .unwrap();
@@ -917,6 +942,7 @@ mod tests {
         assert_eq!(row.avatar_id(), AvatarId(10000021));
         assert_eq!(row.level(), 5);
         assert!(row.is_dynamic_level);
+        assert_eq!(row.specified_costume_id, 201601);
         assert_eq!(row.trial_skill_depot_id, 0);
         let short: TrialAvatarRow = serde_json::from_str(r#"{"trialAvatarId": 2}"#).unwrap();
         assert_eq!((short.avatar_id(), short.level()), (AvatarId(0), 0));
@@ -977,6 +1003,15 @@ mod tests {
         let story: FetterRow =
             serde_json::from_str(r#"{"avatarId": 1, "fetterId": 2, "openConds": [{}]}"#).unwrap();
         assert!(story.open_conds.is_empty());
+        let pose: FetterRow = serde_json::from_str(
+            r#"{"avatarId": 10000021, "fetterId": 10304, "openConds":
+                [{"condType": "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE", "paramList": [10304]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pose.open_conds[0].cond_type,
+            FetterCondType::UnlockPhotographPose
+        );
     }
 
     #[test]

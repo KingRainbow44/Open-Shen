@@ -192,6 +192,8 @@ pub fn grant_equipment(
 /// Official `checkAddVirtualItem` answers -1 for both; `grant` loses them.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
+/// Lets the mail feature pick the overflow mail by grant reason.
+const NO_MAIL_CONFIG: u32 = 0;
 
 /// Official `checkAddItemBatch` alone refuses it: "virtual furniture cannot add to bag".
 fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
@@ -228,6 +230,9 @@ pub fn check_grant(
                 equipment.add(class, count, overflowed);
             }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
+            Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
+                check_slab_tokens(world, player, count)?;
+            }
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
                 if held.saturating_add(count) > stack_limit(&data, item) {
@@ -265,6 +270,16 @@ pub fn check_grant(
     }
     send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
     Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Official `checkAddVirtualItem`'s item 122 check; feature-activity installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
+
+/// Passes when no feature installed a check.
+fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let check = world.get_resource::<SlabTokenCheck>();
+    check.map_or(Ok(()), |check| (check.0)(world, player, count))
 }
 
 /// Pieces asked for per equipment store; official sums them saturating into the store count.
@@ -369,6 +384,17 @@ pub fn grant_or_mail(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> GrantOrMail {
+    grant_or_send_mail(world, player, items, NO_MAIL_CONFIG, reason)
+}
+
+/// Official `grantRewardsOrSendMail`: `grant_or_mail`, a refused batch mailed as `mail_config_id`.
+pub fn grant_or_send_mail(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    mail_config_id: u32,
+    reason: ActionReason,
+) -> GrantOrMail {
     let silent = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
         ..reason
@@ -387,6 +413,7 @@ pub fn grant_or_mail(
         items,
         reason: reason.reason_type,
         item_limit: reason.item_limit,
+        mail_config_id,
     };
     request(world, mail);
     GrantOrMail::Mailed
@@ -634,6 +661,7 @@ fn apply(
         AppliedVirtual::GcgExp
         | AppliedVirtual::TreasureMapToken
         | AppliedVirtual::ChessExp
+        | AppliedVirtual::SlabToken
         | AppliedVirtual::CityReputationExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,
@@ -708,6 +736,13 @@ fn use_on_gain(
                     avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
                 }
                 None => warn!("item {item} names no trace effect; nothing unlocked"),
+            },
+            ItemUseOp::UnlockPhotographPose => match first_param {
+                Some(pose) => {
+                    let pose = avatar::PhotographPoseId(pose);
+                    avatar::fetter::unlock_photograph_pose(world, player, pose);
+                }
+                None => warn!("item {item} names no photograph pose; nothing unlocked"),
             },
             ItemUseOp::GainCostume => match first_param {
                 Some(costume) => {
@@ -1459,6 +1494,29 @@ mod tests {
     }
 
     #[test]
+    fn check_grant_refuses_the_whole_batch_on_the_slab_token_check() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let token = AppliedVirtual::SlabToken.item_id();
+        let batch = |tokens| items(&[(MORA, 10), (token, tokens)]);
+        assert_eq!(strict(&mut harness, &batch(6)), Ok(()));
+
+        harness.world.insert_resource(SlabTokenCheck(|_, _, count| {
+            if count > 5 {
+                Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT)
+            } else {
+                Ok(())
+            }
+        }));
+
+        let refused = Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT);
+        assert_eq!(strict(&mut harness, &batch(6)), refused);
+        assert_eq!(strict(&mut harness, &batch(5)), Ok(()));
+        assert_eq!(reward(&mut harness, &batch(6)), GrantOrMail::Mailed);
+        assert_eq!(count(&harness.world, player, MORA), 0);
+    }
+
+    #[test]
     fn the_bag_checks_refuse_an_id_the_pack_does_not_classify() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -1520,6 +1578,7 @@ mod tests {
             items: batch.clone(),
             reason: ActionReasonType::QUEST_REWARD,
             item_limit: ItemLimitType::NONE,
+            mail_config_id: 0,
         };
         assert_eq!(harness.mailed(), [mailed]);
 
@@ -1528,6 +1587,24 @@ mod tests {
         assert!(matches!(outcome, GrantOrMail::Granted(report) if report.obtained.len() == 1));
         assert_eq!(count(&harness.world, player, MORA), 100);
         assert!(harness.mailed().is_empty());
+    }
+
+    #[test]
+    fn grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        let player = harness.player;
+        let batch = items(&[(DULL_BLADE, 1)]);
+        let reason = ActionReasonType::BATTLE_PASS_PAID_REWARD.into();
+
+        let outcome = grant_or_send_mail(&mut harness.world, player, &batch, 6, reason);
+
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        let mailed = harness.mailed();
+        assert_eq!(mailed.len(), 1);
+        assert_eq!(mailed[0].mail_config_id, 6);
+        assert_eq!(mailed[0].reason, ActionReasonType::BATTLE_PASS_PAID_REWARD);
     }
 
     #[test]

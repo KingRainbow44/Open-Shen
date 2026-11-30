@@ -2,8 +2,21 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    EnterUgcDungeonType, GetUgcReq, GetUgcRsp, RecordUsage, SaveUgcReq, SaveUgcRsp,
-    UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
+    BackPlayCustomDungeonOfficialReq, BackPlayCustomDungeonOfficialRsp, ChangeCustomDungeonRoomReq,
+    ChangeCustomDungeonRoomRsp, CheckUgcDungeonFeatureSwitchReq, CheckUgcDungeonFeatureSwitchRsp,
+    CheckUgcStateReq, CheckUgcStateRsp, CheckUgcUpdateReq, CheckUgcUpdateRsp, CustomDungeonRoom,
+    DelUgcReq, DelUgcRsp, EnterCustomDungeonReq, EnterCustomDungeonRsp, EnterCustomDungeonType,
+    EnterUgcDungeonType, ExitCustomDungeonTryReq, ExitCustomDungeonTryRsp, GetCustomDungeonReq,
+    GetCustomDungeonRsp, GetRecommendCustomDungeonReq, GetRecommendCustomDungeonRsp,
+    GetStoreCustomDungeonReq, GetStoreCustomDungeonRsp, GetUgcBriefInfoReq, GetUgcBriefInfoRsp,
+    GetUgcDungeonBriefListReq, GetUgcDungeonBriefListRsp, GetUgcDungeonBriefType, GetUgcReq,
+    GetUgcRsp, LikeCustomDungeonReq, LikeCustomDungeonRsp, OutStuckCustomDungeonReq,
+    OutStuckCustomDungeonRsp, PublishCustomDungeonReq, PublishCustomDungeonRsp, PublishUgcReq,
+    PublishUgcRsp, RecordUsage, RemoveCustomDungeonReq, RemoveCustomDungeonRsp,
+    ReplayCustomDungeonReq, ReplayCustomDungeonRsp, SaveCustomDungeonRoomReq,
+    SaveCustomDungeonRoomRsp, SaveUgcReq, SaveUgcRsp, SearchCustomDungeonReq,
+    SearchCustomDungeonRsp, StoreCustomDungeonReq, StoreCustomDungeonRsp, TryCustomDungeonReq,
+    TryCustomDungeonRsp, UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
     UgcDungeonOpStarredDungeonReq, UgcDungeonOpStarredDungeonRsp, UgcDungeonOpStarredRoomReq,
     UgcDungeonOpStarredRoomRsp, UgcDungeonStarredDungeonAndRoomNotify, UgcItemInfo, UgcNotify,
     UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp, UgcType,
@@ -158,6 +171,161 @@ fn answers_echo_the_requests_identifying_fields() {
     assert_eq!(team.enter_type, EnterUgcDungeonType::PLAY);
     assert_eq!((shop.shop_guid, shop.group_id), (5, 6));
     assert!(shop.buy_item_info_list.is_empty());
+}
+
+#[test]
+fn read_requests_answer_success_with_nothing_in_them() {
+    let state: CheckUgcStateRsp = answer(CheckUgcStateReq::default());
+    let update: CheckUgcUpdateRsp = answer(CheckUgcUpdateReq {
+        ugc_type: UgcType::MUSIC_GAME,
+        ..CheckUgcUpdateReq::default()
+    });
+    let briefs: GetUgcDungeonBriefListRsp = answer(GetUgcDungeonBriefListReq {
+        get_brief_type: GetUgcDungeonBriefType::HISTORY,
+        ..GetUgcDungeonBriefListReq::default()
+    });
+    let switch: CheckUgcDungeonFeatureSwitchRsp =
+        answer(CheckUgcDungeonFeatureSwitchReq::default());
+
+    assert_eq!(state.retcode, 0);
+    assert_eq!((update.retcode, update.ugc_type), (0, UgcType::MUSIC_GAME));
+    assert!(update.update_ugc_guid_list.is_empty());
+    assert_eq!(briefs.retcode, 0);
+    assert_eq!(briefs.get_brief_type, GetUgcDungeonBriefType::HISTORY);
+    assert!(briefs.brief_list.is_empty() && briefs.starred_room_list.is_empty());
+    assert_eq!(switch.retcode, 0);
+}
+
+#[test]
+fn a_brief_lookup_by_guid_finds_nothing() {
+    let brief: GetUgcBriefInfoRsp = answer(GetUgcBriefInfoReq {
+        ugc_type: UgcType::MUSIC_GAME,
+        ugc_guid: 42,
+        ..GetUgcBriefInfoReq::default()
+    });
+
+    assert_eq!(brief.retcode, Retcode::UGC_BRIEF_NOT_FOUND.0);
+    assert_eq!((brief.ugc_type, brief.ugc_guid), (UgcType::MUSIC_GAME, 42));
+    assert_eq!(brief.brief, None);
+}
+
+#[test]
+fn custom_dungeon_reads_answer_not_open_with_nothing_in_them() {
+    let closed = Retcode::CUSTOM_DUNGEON_NOT_OPEN.0;
+
+    let own: GetCustomDungeonRsp = answer(GetCustomDungeonReq::default());
+    let recommend: GetRecommendCustomDungeonRsp = answer(GetRecommendCustomDungeonReq {
+        is_refresh: true,
+        ..GetRecommendCustomDungeonReq::default()
+    });
+    let stored: GetStoreCustomDungeonRsp = answer(GetStoreCustomDungeonReq::default());
+    let search: SearchCustomDungeonRsp = answer(SearchCustomDungeonReq {
+        dungeon_code: "ABCD".to_owned(),
+        ..SearchCustomDungeonReq::default()
+    });
+
+    let own_closed = GetCustomDungeonRsp {
+        retcode: closed,
+        ..GetCustomDungeonRsp::default()
+    };
+    assert_eq!(own, own_closed);
+    let recommend_closed = GetRecommendCustomDungeonRsp {
+        retcode: closed,
+        ..GetRecommendCustomDungeonRsp::default()
+    };
+    assert_eq!(recommend, recommend_closed);
+    let stored_closed = GetStoreCustomDungeonRsp {
+        retcode: closed,
+        ..GetStoreCustomDungeonRsp::default()
+    };
+    assert_eq!(stored, stored_closed);
+    assert_eq!(search.retcode, closed);
+    assert_eq!(search.custom_dungeon_brief, None);
+}
+
+#[test]
+fn beatmap_publish_and_delete_answer_ugc_not_open() {
+    let publish: PublishUgcRsp = answer(PublishUgcReq {
+        ugc_guid: 42,
+        ugc_type: UgcType::MUSIC_GAME,
+        ..PublishUgcReq::default()
+    });
+    let delete: DelUgcRsp = answer(DelUgcReq {
+        ugc_guid: 42,
+        ugc_type: UgcType::MUSIC_GAME,
+        ..DelUgcReq::default()
+    });
+
+    let closed = Retcode::UGC_NOT_OPEN.0;
+    assert_eq!(
+        (publish.retcode, publish.ugc_guid, publish.ugc_type),
+        (closed, 42, UgcType::MUSIC_GAME)
+    );
+    assert_eq!(
+        (delete.retcode, delete.ugc_guid, delete.ugc_type),
+        (closed, 42, UgcType::MUSIC_GAME)
+    );
+}
+
+#[test]
+fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
+    let closed = Retcode::CUSTOM_DUNGEON_NOT_OPEN.0;
+    let room = |room_id| CustomDungeonRoom {
+        room_id,
+        ..CustomDungeonRoom::default()
+    };
+
+    let enter: EnterCustomDungeonRsp = answer(EnterCustomDungeonReq {
+        dungeon_guid: DUNGEON_GUID,
+        dungeon_id: 9,
+        enter_type: EnterCustomDungeonType::PLAY,
+        ..EnterCustomDungeonReq::default()
+    });
+    let tried: TryCustomDungeonRsp = answer(TryCustomDungeonReq {
+        room_id: 3,
+        ..TryCustomDungeonReq::default()
+    });
+    let saved: SaveCustomDungeonRoomRsp = answer(SaveCustomDungeonRoomReq {
+        custom_dungeon_room: Some(room(4)),
+        ..SaveCustomDungeonRoomReq::default()
+    });
+    let changed: ChangeCustomDungeonRoomRsp = answer(ChangeCustomDungeonRoomReq {
+        room_id: 5,
+        ..ChangeCustomDungeonRoomReq::default()
+    });
+    let removed: RemoveCustomDungeonRsp = answer(RemoveCustomDungeonReq {
+        dungeon_guid: DUNGEON_GUID,
+        ..RemoveCustomDungeonReq::default()
+    });
+    let published: PublishCustomDungeonRsp = answer(PublishCustomDungeonReq::default());
+    let stored: StoreCustomDungeonRsp = answer(StoreCustomDungeonReq::default());
+    let liked: LikeCustomDungeonRsp = answer(LikeCustomDungeonReq::default());
+    let replayed: ReplayCustomDungeonRsp = answer(ReplayCustomDungeonReq::default());
+    let back: BackPlayCustomDungeonOfficialRsp =
+        answer(BackPlayCustomDungeonOfficialReq::default());
+    let exited: ExitCustomDungeonTryRsp = answer(ExitCustomDungeonTryReq::default());
+    let unstuck: OutStuckCustomDungeonRsp = answer(OutStuckCustomDungeonReq::default());
+
+    assert_eq!(enter.retcode, closed);
+    assert_eq!(enter.enter_type, EnterCustomDungeonType::PLAY);
+    assert_eq!(enter.custom_dungeon, None);
+    assert_eq!((tried.retcode, tried.room_id), (closed, 3));
+    assert_eq!((saved.retcode, saved.room_id), (closed, 4));
+    assert_eq!((changed.retcode, changed.room_id), (closed, 5));
+    assert_eq!(
+        (removed.retcode, removed.dungeon_guid),
+        (closed, DUNGEON_GUID)
+    );
+    let plain = [
+        published.retcode,
+        stored.retcode,
+        liked.retcode,
+        replayed.retcode,
+        back.retcode,
+        exited.retcode,
+        unstuck.retcode,
+    ];
+    assert_eq!(plain, [closed; 7]);
 }
 
 #[test]

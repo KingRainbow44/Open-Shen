@@ -7,9 +7,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
-    FishpondConfig, FishpondPoint, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint,
-    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow, HomeEventRow,
-    HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeGroupConfig,
+    FishpondConfig, FishpondPoint, FishtankConfig, GadgetConfigs, GadgetRow, GadgetTables,
+    GatherBundlePoint, GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow,
+    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeGroupConfig,
     HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
     HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow,
     ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
@@ -49,7 +49,10 @@ pub(crate) const LAVA_FISH: ItemId = ItemId(379041);
 pub(crate) const POND: ItemId = ItemId(373601);
 pub(crate) const LAVA_POND: ItemId = ItemId(373603);
 pub(crate) const TANK: ItemId = ItemId(373602);
+/// A tank with no `Fishtank.json` entry.
+pub(crate) const BARE_TANK: ItemId = ItemId(373604);
 pub(crate) const POND_CAPACITY: u32 = 2;
+pub(crate) const TANK_CAPACITY: u32 = 3;
 pub(crate) const FISH_MONSTER: MonsterId = MonsterId(28050101);
 /// Two fishpond scene points of `EXTERIOR`, by local entity id.
 pub(crate) const FISH_POINT: u32 = 2;
@@ -330,6 +333,7 @@ pub(crate) fn tables() -> HomeTables {
                 special_row(POND, "Fishpond"),
                 special_row(LAVA_POND, "LavaFishpond"),
                 special_row(TANK, "Fishtank"),
+                special_row(BARE_TANK, "Fishtank"),
                 furniture_row(CAT, 30, 0, 0, "Animal"),
                 furniture_row(FIELD, 0, 0, 0, ""),
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
@@ -447,6 +451,12 @@ pub(crate) fn tables() -> HomeTables {
             (POND, capacity(POND_CAPACITY)),
             (LAVA_POND, capacity(POND_CAPACITY)),
         ]),
+        fishtanks: HashMap::from([(
+            TANK,
+            FishtankConfig {
+                max_fish_count: TANK_CAPACITY,
+            },
+        )]),
         bgms: Table::from_rows("bgms", bgms()).unwrap(),
         events: Table::from_rows("events", events()).unwrap(),
         ..HomeTables::default()

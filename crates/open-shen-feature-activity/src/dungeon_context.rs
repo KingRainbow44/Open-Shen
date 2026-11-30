@@ -17,7 +17,7 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::ley_line::LeyLineFight;
 use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
-use crate::slab_loop::LoopRun;
+use crate::slab_loop::{LoopRun, loop_score};
 
 /// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -158,6 +158,23 @@ pub fn dungeon_settle_detail(
             Some(SettleDetail::ChannelerSlabLoopDungeonResultInfo(result))
         }
         _ => None,
+    }
+}
+
+/// What official's starts keep on the activity once the dungeon is entered; the slab loop only.
+pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
+    if let ActivityDungeon::SlabLoop {
+        dungeon_index,
+        difficulty,
+        conditions,
+    } = context
+    {
+        let run = LoopRun {
+            dungeon_index: *dungeon_index,
+            difficulty: *difficulty,
+            conditions,
+        };
+        crate::slab_loop::remember_entry(world, player, run);
     }
 }
 
@@ -328,6 +345,9 @@ pub fn start_slab_loop(
         (*id, offered.map(|row| row.exclusive_id))
     });
     check_conditions(picks)?;
+    if loop_score(slab, dungeon_index, difficulty, &conditions) == 0 {
+        return Err(Retcode::FAIL);
+    }
     let row = slab.loop_difficulty(dungeon_index, difficulty);
     let row = row.ok_or(Retcode::FAIL)?;
 

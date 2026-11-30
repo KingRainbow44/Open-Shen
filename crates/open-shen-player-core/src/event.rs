@@ -136,6 +136,10 @@ pub enum PlayerEventKind {
     CostumeChanged {
         guid: Guid,
     },
+    /// A successful `AvatarChangeWeaponSkinReq`, once per avatar it named.
+    WeaponSkinChanged {
+        guid: Guid,
+    },
     /// Official `FetterLevelUpdateEvent`, once per exp add that moved the friendship level.
     FetterLevelUp {
         guid: Guid,

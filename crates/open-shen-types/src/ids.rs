@@ -108,6 +108,7 @@ impl ItemLimitType {
     pub const FORGE_DROP: Self = Self(58);
     pub const ACTIVITY_TRIAL_AVATAR: Self = Self(62);
     pub const MONTH_CARD: Self = Self(65);
+    pub const BIRTHDAY_BENEFIT: Self = Self(67);
     pub const ACHIEVEMENT_REWARD: Self = Self(68);
     pub const ACHIEVEMENT_GOAL_REWARD: Self = Self(69);
     pub const DESTROY_RETURN_MATERIAL: Self = Self(70);

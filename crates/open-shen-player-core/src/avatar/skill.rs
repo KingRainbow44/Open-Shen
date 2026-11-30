@@ -464,7 +464,7 @@ pub(super) fn open_depot(
 }
 
 /// Official `findProudSkillId(group, 1)`.
-fn first_level(tables: &AvatarTables, group: u32) -> Option<ProudSkillId> {
+pub(super) fn first_level(tables: &AvatarTables, group: u32) -> Option<ProudSkillId> {
     tables
         .proud_skills
         .iter()

@@ -30,6 +30,9 @@ const PAIMON: &str = "Paimon";
 /// The 7.2 create page stops waiting on its own after this long.
 const APPLY_WAIT: Duration = Duration::from_secs(10);
 
+/// Which slot each blueprint request reads is server data (079 "Home blueprint cooldown slots").
+const CD_LIMIT: &str = "CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlueprintSlotId(pub u32);
 
@@ -210,6 +213,30 @@ struct WaitingApply {
     timer: TimerId,
 }
 
+/// The blueprint requests official holds back for a while after one goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Cooldown {
+    Create,
+    SetOption,
+    Search,
+    Preview,
+}
+
+impl Cooldown {
+    const fn refusal(self) -> Retcode {
+        match self {
+            Self::Create => Retcode::HOME_BLUEPRINT_CREATE_CD,
+            Self::SetOption => Retcode::HOME_BLUEPRINT_SET_OPTION_CD,
+            Self::Search => Retcode::HOME_BLUEPRINT_SEARCH_CD,
+            Self::Preview => Retcode::HOME_BLUEPRINT_PREVIEW_CD,
+        }
+    }
+}
+
+/// Runtime only, official `last_*_blueprint_time_`: the second each request last went on.
+#[derive(Component, Default)]
+struct LastGoneOn(BTreeMap<Cooldown, u32>);
+
 /// Runtime only: the last code a search found, which a preview may then name.
 #[derive(Component)]
 struct LastSearch {
@@ -293,6 +320,46 @@ fn slot_info(slot: BlueprintSlotId, filled: Option<&BlueprintSlot>) -> HomeBluep
     }
 }
 
+/// Official `now < last + cd`, in whole seconds.
+fn off_cooldown(world: &World, player: Entity, cooldown: Cooldown) -> Result<(), Retcode> {
+    let last = world.get::<LastGoneOn>(player);
+    let Some(&last) = last.and_then(|last| last.0.get(&cooldown)) else {
+        return Ok(());
+    };
+
+    if now_secs(world) < last.saturating_add(cooldown_secs(world)) {
+        return Err(cooldown.refusal());
+    }
+
+    Ok(())
+}
+
+/// The smallest slot, never longer than the one official reads, until 079 names each request's.
+fn cooldown_secs(world: &World) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let slots = data.item().const_values.get(CD_LIMIT).unwrap_or_default();
+
+    slots
+        .iter()
+        .filter_map(|slot| slot.parse().ok())
+        .min()
+        .unwrap_or(0)
+}
+
+/// Official stamps a request only once it goes on, so a refusal never restarts the wait.
+fn start_cooldown(world: &mut World, player: Entity, cooldown: Cooldown) {
+    let now = now_secs(world);
+    let mut entity = world.entity_mut(player);
+    let mut last = entity.entry::<LastGoneOn>().or_default().into_mut();
+    last.0.insert(cooldown, now);
+}
+
+/// Official stamps the create cooldown as the layout goes to multi, so a waiting apply sets none.
+fn publish_create(world: &mut World, ctx: &HandlerCtx, publish: BlueprintRequest) {
+    start_cooldown(world, ctx.player, Cooldown::Create);
+    ask(world, ctx, publish);
+}
+
 fn ask(world: &mut World, ctx: &HandlerCtx, request: BlueprintRequest) {
     let call = BlueprintCall {
         uid: ctx.uid,
@@ -351,7 +418,7 @@ pub fn on_create(
                 arrangement,
             };
             match approval {
-                Approval::Direct => ask(world, ctx, publish),
+                Approval::Direct => publish_create(world, ctx, publish),
                 Approval::AskOwner(owner) => {
                     let asked = Asked { owner, slot };
                     ask_owner(world, ctx, asked, publish);
@@ -377,6 +444,7 @@ fn check_create(
     home: &CreateHome,
 ) -> Result<(Placement, Approval), Retcode> {
     let approval = create_approval(world, ctx)?;
+    off_cooldown(world, ctx.player, Cooldown::Create)?;
 
     let module = home.module.ok_or(Retcode::HOME_UNKOWN)?;
     let exterior = check_layout(world, module, home.room, layout)?;
@@ -478,8 +546,12 @@ pub(crate) fn on_set_option(
 ) {
     let slot = BlueprintSlotId(req.slot_id);
     let copy = CopyOption::from_allowed(req.is_allow_copy);
-    match filled_code(world, ctx.player, slot) {
+    let checked = in_a_home(world)
+        .and_then(|_| off_cooldown(world, ctx.player, Cooldown::SetOption))
+        .and_then(|()| filled_code(world, ctx.player, slot));
+    match checked {
         Ok(share_code) => {
+            start_cooldown(world, ctx.player, Cooldown::SetOption);
             let set = BlueprintRequest::SetCopy {
                 slot,
                 share_code,
@@ -530,8 +602,12 @@ fn delete_answer(slot: BlueprintSlotId, retcode: Retcode) -> HomeDeleteBlueprint
 }
 
 pub(crate) fn on_search(world: &mut World, ctx: &HandlerCtx, req: HomeSearchBlueprintReq) {
-    match check_search(world, ctx, &req.share_code) {
+    let checked = in_own_home(world, ctx.uid)
+        .and_then(|()| off_cooldown(world, ctx.player, Cooldown::Search))
+        .and_then(|()| check_search(world, ctx, &req.share_code));
+    match checked {
         Ok(()) => {
+            start_cooldown(world, ctx.player, Cooldown::Search);
             let lookup = BlueprintRequest::Lookup {
                 share_code: req.share_code,
                 purpose: LookupPurpose::Search,
@@ -646,6 +722,7 @@ pub fn preview(
 ) {
     match check_preview(world, ctx, &req.share_code, home) {
         Ok(()) => {
+            start_cooldown(world, ctx.player, Cooldown::Preview);
             let lookup = BlueprintRequest::Lookup {
                 share_code: req.share_code,
                 purpose: LookupPurpose::Preview,
@@ -674,6 +751,7 @@ fn check_preview(
     if !home.editing {
         return Err(Retcode::HOME_NOT_IN_EDIT_MODE);
     }
+    off_cooldown(world, ctx.player, Cooldown::Preview)?;
     if share_code.is_empty() {
         return Err(Retcode::FAIL);
     }
@@ -1112,7 +1190,7 @@ fn agree(world: &mut World, player: Entity) {
         return refuse(world, player, Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY);
     }
     if let Some(apply) = take_apply(world, player) {
-        ask(world, &apply.ctx, apply.publish);
+        publish_create(world, &apply.ctx, apply.publish);
     }
 }
 
@@ -1484,6 +1562,7 @@ mod tests {
         );
         assert_eq!(two_blocks, Retcode::FAIL.0);
         assert_eq!(create(&mut harness, 1, exterior.clone()), 0);
+        harness.advance_secs(u64::from(BLUEPRINT_CD_SECS));
         assert_eq!(create(&mut harness, 2, room.clone()), 0);
 
         let room_placement = Placement {
@@ -1682,6 +1761,96 @@ mod tests {
         assert_eq!(malformed, vec![invalid; 5]);
         assert!(calls(&mut away).is_empty());
         assert!(calls(&mut harness).is_empty());
+    }
+
+    fn set_option(harness: &mut Harness, slot_id: u32) -> Option<HomeSetBlueprintSlotOptionRsp> {
+        let ctx = ctx(harness);
+        let req = HomeSetBlueprintSlotOptionReq {
+            slot_id,
+            is_allow_copy: false,
+            ..HomeSetBlueprintSlotOptionReq::default()
+        };
+        on_set_option(&mut harness.world, &ctx, req);
+        harness.sent_of::<HomeSetBlueprintSlotOptionRsp>().pop()
+    }
+
+    #[test]
+    fn a_search_in_its_cooldown_is_refused_and_the_refusal_starts_no_new_wait() {
+        let mut harness = at_home();
+
+        let malformed = search(&mut harness, "42").unwrap();
+        let first = search(&mut harness, CODE);
+        harness.advance_secs(1);
+        let early = search(&mut harness, OTHER_CODE).unwrap();
+        harness.advance_secs(u64::from(BLUEPRINT_CD_SECS) - 1);
+        let later = search(&mut harness, OTHER_CODE);
+
+        let invalid = Retcode::HOME_BLUEPRINT_SHARE_CODE_INVALID.0;
+        assert_eq!(malformed.retcode, invalid);
+        assert_eq!(first, None);
+        assert_eq!(early.retcode, Retcode::HOME_BLUEPRINT_SEARCH_CD.0);
+        assert_eq!(later, None);
+        let searches = vec![
+            lookup(CODE, LookupPurpose::Search),
+            lookup(OTHER_CODE, LookupPurpose::Search),
+        ];
+        assert_eq!(calls(&mut harness), searches);
+    }
+
+    #[test]
+    fn a_preview_in_its_cooldown_is_refused_after_the_edit_mode_check() {
+        let mut harness = at_home();
+        fill(&mut harness, 1, CODE);
+        let not_editing = PreviewHome {
+            editing: false,
+            ..editing()
+        };
+
+        let first = preview_code(&mut harness, CODE, &editing());
+        let outside_edit_mode = preview_code(&mut harness, CODE, &not_editing);
+        let early = preview_code(&mut harness, CODE, &editing());
+        harness.advance_secs(u64::from(BLUEPRINT_CD_SECS));
+        let later = preview_code(&mut harness, CODE, &editing());
+
+        assert_eq!(first, 0);
+        assert_eq!(outside_edit_mode, Retcode::HOME_NOT_IN_EDIT_MODE.0);
+        assert_eq!(early, Retcode::HOME_BLUEPRINT_PREVIEW_CD.0);
+        assert_eq!(later, 0);
+        assert_eq!(calls(&mut harness).len(), 2);
+    }
+
+    #[test]
+    fn a_create_in_its_cooldown_is_refused() {
+        let mut harness = at_home();
+        let exterior = || layout(EXTERIOR, vec![block(1, &[])]);
+
+        let first = create(&mut harness, 1, exterior());
+        let early = create(&mut harness, 2, exterior());
+        harness.advance_secs(u64::from(BLUEPRINT_CD_SECS));
+        let later = create(&mut harness, 2, exterior());
+
+        assert_eq!(first, 0);
+        assert_eq!(early, Retcode::HOME_BLUEPRINT_CREATE_CD.0);
+        assert_eq!(later, 0);
+        assert_eq!(calls(&mut harness).len(), 2);
+    }
+
+    #[test]
+    fn a_slot_option_in_its_cooldown_is_refused_after_the_home_check() {
+        let mut harness = at_home();
+        fill(&mut harness, 1, CODE);
+
+        let first = set_option(&mut harness, 1);
+        let early = set_option(&mut harness, 1).unwrap();
+        let empty_early = set_option(&mut harness, 2).unwrap();
+        harness.advance_secs(u64::from(BLUEPRINT_CD_SECS));
+        let later = set_option(&mut harness, 1);
+
+        let cooling = Retcode::HOME_BLUEPRINT_SET_OPTION_CD.0;
+        assert_eq!(first, None);
+        assert_eq!((early.retcode, empty_early.retcode), (cooling, cooling));
+        assert_eq!(later, None);
+        assert_eq!(calls(&mut harness).len(), 2);
     }
 
     #[test]

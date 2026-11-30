@@ -490,7 +490,7 @@ fn set_name_card(world: &mut World, player: Entity, card: ItemId) -> Result<(), 
     Ok(())
 }
 
-fn on_set_birthday(
+pub(crate) fn on_set_birthday(
     world: &mut World,
     ctx: &HandlerCtx,
     req: SetPlayerBirthdayReq,
@@ -513,6 +513,7 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     profile.birthday = Some(birthday);
     let field = ProfileField::Birthday;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    super::birthday::try_grant(world, player);
     Ok(())
 }
 

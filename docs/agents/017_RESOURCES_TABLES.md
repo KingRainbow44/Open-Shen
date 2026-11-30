@@ -1855,3 +1855,16 @@ character's stats at level 1 and after a level and ascension).
   `graven_camp_stages`, `graven_camp_levels`, `graven_race_levels`, `graven_photo_stages` and
   `graven_carve_stages`; `NewActivityActionType` names the four `OPEN_GRAVEN_INNOCENCE_*`
   actions and `CLOSE_GRAVEN_INNOCENCE_CONTENT`.
+- [11-30-2026] (06:56:23) `BounceConjuringTables` under `ActivityTables::bounce_conjuring`, on
+  `feat/activity-requests-rest` for 062's bounce conjuring kind (FEA-281): the optional
+  `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`, `watcherIdList`) and
+  `BounceConjuringPreviewExcelConfigData` (activity, `activityStayTime`), present on the 7.2 pack
+  with 3 and 1 rows.
+- [11-30-2026] (07:38:19) 069's region search rows on `feat/activity-requests-rest` (FEA-173):
+  `RegionSearchRow` gains `reviseLevel`, `RegionSearchCondRow` its conds (`RegionSearchCond`,
+  `RegionSearchCondType`), `logicType`, `rewardId` and `totalProgress`, and the new optional
+  `RegionSearchRegionExcelConfigData` (`RegionSearchRegionRow`: oneoff and recycle groups, recycle
+  count, type and param) loads as `ExplorationTables::region_search_regions`;
+  `NewActivityActionType` names `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH`. Tests written
+  with the rows.
+

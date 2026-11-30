@@ -433,6 +433,7 @@ fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity 
         init_config: InitConfig::default(),
         garbage_gadgets: Vec::new(),
         monster_pools: Vec::new(),
+        pos_follow: BTreeMap::new(),
     };
     let entry = BlockGroupEntry {
         id: CHILDE_GROUP,

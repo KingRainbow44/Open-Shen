@@ -79,7 +79,7 @@ fn take_extra(
     let tables = data.shop();
     let schedule = tables.battle_pass_schedules.get(season.schedule_id);
     let schedule = schedule.ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
-    let items = extra_reward(world, player, schedule)?;
+    let items = reward::items(&data, schedule.extra_paid_reward_id).map_err(|_| Retcode::FAIL)?;
     let need = |level| {
         let row = tables.battle_pass_levels.get(level);
         row.map(|row| row.level_up_need_point)
@@ -101,7 +101,8 @@ fn take_extra(
     };
     send_to(world, player, notify);
 
-    item::grant(world, player, &items, PAID_REWARD);
+    let mail = schedule.over_limit_mail_id;
+    item::grant_or_send_mail(world, player, &items, mail, PAID_REWARD);
     save(world, player);
 
     Ok(())
@@ -127,4 +128,35 @@ fn item_params(items: &[ItemCount]) -> Vec<ItemParam> {
         ..ItemParam::default()
     });
     params.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    #[test]
+    fn a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.give(GEM, 9999);
+        let player = harness.player;
+
+        let taken = take_extra(&mut harness.world, player, ProductPlayType::BattlePassExtra);
+        harness.settle();
+
+        assert_eq!(taken, Ok(()));
+        assert!(harness.pass().extra_taken);
+        assert_eq!(harness.count(GEM), 9999);
+        let mailed = harness.overflow_mails();
+        assert_eq!(mailed.len(), 1);
+        assert_eq!(mailed[0].mail_config_id, OVER_LIMIT_MAIL);
+        assert_eq!(
+            mailed[0].items,
+            [ItemCount {
+                item: GEM,
+                count: 7
+            }]
+        );
+    }
 }

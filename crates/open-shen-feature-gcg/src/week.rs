@@ -67,6 +67,7 @@ pub struct WeekInputs<'a> {
     pub gcg_level: u32,
     pub clock: WeekClock,
     pub quests: &'a dyn Fn(QuestId) -> QuestState,
+    pub is_quest: &'a dyn Fn(QuestId) -> bool,
 }
 
 /// Official `getUnlockNpcCount`, the week starting on Monday.
@@ -493,7 +494,7 @@ impl Pools {
     fn new(inputs: &WeekInputs) -> Self {
         let mut pools = Self::default();
         for row in inputs.tables.week_levels.iter() {
-            if inputs.gcg_level < row.open_gcg_level || !is_opened(row, inputs.quests) {
+            if inputs.gcg_level < row.open_gcg_level || !is_opened(row, inputs) {
                 continue;
             }
             let pool = pools.of_kind(GuestKind::of(row));
@@ -551,8 +552,12 @@ pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng)
     id
 }
 
-fn is_opened(row: &GcgWeekLevelRow, quests: &dyn Fn(QuestId) -> QuestState) -> bool {
-    row.open_quest_id == QuestId(0) || quests(row.open_quest_id) == QuestState::Finished
+/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate; 4.0's 108, 205, 212 had none.
+fn is_opened(row: &GcgWeekLevelRow, inputs: &WeekInputs) -> bool {
+    let quest = row.open_quest_id;
+    quest == QuestId(0)
+        || !(inputs.is_quest)(quest)
+        || (inputs.quests)(quest) == QuestState::Finished
 }
 
 /// Official `is*CondQuestAllValid`, inverted: a guest is busy while one of its quests runs.
@@ -649,11 +654,13 @@ fn update<R>(
     let result = world.resource_scope(|world, mut rng: Mut<WorldRng>| {
         let reader: &World = world;
         let quests = |quest| api::state(reader, player, quest);
+        let is_quest = |quest| data.quest().subs.get(quest).is_some();
         let inputs = WeekInputs {
             tables: data.gcg(),
             gcg_level,
             clock,
             quests: &quests,
+            is_quest: &is_quest,
         };
         let result = step(&mut week, &inputs, &mut rng);
         scene::seat_new_guests(&mut week, &scene, data.gcg(), &mut rng);
@@ -839,6 +846,7 @@ mod tests {
             gcg_level,
             clock: clock(),
             quests,
+            is_quest: &|_| true,
         }
     }
 
@@ -945,6 +953,21 @@ mod tests {
         assert_eq!(low.len(), 10);
         assert!(!low.contains(&105) && !low.contains(&106));
         assert_eq!(high.len(), 12);
+    }
+
+    #[test]
+    fn a_guest_whose_open_quest_has_no_quest_row_comes_ungated() {
+        let tables = tables();
+        let one_day_of_all = refresh_row(1, 1, 20, &[]);
+        let unknown = WeekInputs {
+            is_quest: &|quest| quest != OPEN_QUEST,
+            ..inputs(&tables, 5, &no_quests)
+        };
+        let mut rng = WorldRng::from_seed(3);
+
+        let rolled = roll(&one_day_of_all, &unknown, &mut rng).unwrap();
+
+        assert_eq!(rolled.len(), 12);
     }
 
     #[test]

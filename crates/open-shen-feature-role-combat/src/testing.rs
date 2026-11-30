@@ -12,13 +12,14 @@ use open_shen_proto::game::{
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow,
-    ResourcePack, RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow,
-    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
-    RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
-    TrialAvatarTemplateRow, WeaponRow, WeaponTables,
+    ResourcePack, RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,
+    RoleCombatActWave, RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow,
+    RoleCombatLevelRow, RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, ItemId, SceneId, SkillDepotId, TimeZone, Uid, UnixMillis,
+    AvatarId, ClientSeq, ConfigId, DungeonId, GroupId, ItemId, MonsterId, SceneId, SkillDepotId,
+    TimeZone, Uid, UnixMillis,
 };
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -38,6 +39,8 @@ pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
 /// After `roll_first_act`, the dungeon of the level the first act always rolls.
 pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
 pub(crate) const ROLLED_LEVEL: u32 = 911;
+/// Act 1's one wave: this monster of its scene's group; act 2 has no waves.
+pub(crate) const ACT_WAVE_MONSTER: (GroupId, ConfigId) = (GroupId(248_001_001), ConfigId(1005));
 
 /// Act 1's targets: `TIME`, Swirl, then Swirl or Overloaded; Swirl alone has no act entry.
 pub(crate) const TIME_TARGET: u32 = 3;
@@ -87,7 +90,16 @@ fn role_combat_tables() -> RoleCombatTables {
             entry(TIME_TARGET, ACT_COIN),
             entry(SWIRL_OR_OVERLOADED_TARGET, SWIRL_OR_OVERLOADED_COIN),
         ],
-        ..RoleCombatActRow::default()
+        waves: vec![RoleCombatActWave {
+            wave: 1,
+            monsters: vec![RoleCombatActMonster {
+                group_id: ACT_WAVE_MONSTER.0,
+                config_id: ACT_WAVE_MONSTER.1,
+                monster_id: MonsterId(26_110_101),
+                level: 90,
+                affix_ids: vec![1526, 9009],
+            }],
+        }],
     };
     let second = RoleCombatActRow {
         act_index: 2,
@@ -95,6 +107,7 @@ fn role_combat_tables() -> RoleCombatTables {
         scene_id: SceneId(48_002),
         dungeon_id: Some(SECOND_ACT_DUNGEON),
         entries: Vec::new(),
+        waves: Vec::new(),
         ..act.clone()
     };
     RoleCombatTables {

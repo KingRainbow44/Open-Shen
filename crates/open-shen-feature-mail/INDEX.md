@@ -29,6 +29,7 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   while a fetch is in flight); pages of 100 under one `transaction`. The badge's 7.2 red dot
   flag is set while either count is above zero.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
-  `overflow_mails` (one mail per 50 attachments, the reason's template or the overflow text).
+  `overflow_mails` (one mail per 50 attachments, the grant's own mail id, else the reason's
+  template or the overflow text).
 - `src/testing.rs`: Test-only `Harness`: a restored player over a one-material pack (its output
   capped under `CAPPED`), every pushed intent captured.

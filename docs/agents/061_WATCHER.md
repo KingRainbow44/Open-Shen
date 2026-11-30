@@ -2797,6 +2797,11 @@ achievements) under the feature each proves:
   `GEAR_FINISH_JIGSAW_PICTURE` (FEA-286) on `feat/activity-kinds-a`: leaves, reported by 062's
   booth decoration and gear kind ("Vintage booth decorating, the activity half", "Gear"). None
   moves from the 7.2 client: the requests behind them have no 7.2 command id.
+- [11-30-2026] `ACTIVITY_EXPEDITION_FINISH` on `feat/activity-kinds-c` (FEA-259): a leaf, set by
+  062's expedition paths to the opening expedition's saved finish count when a path finishes,
+  with the same count as its refresh (official `ActivityExpeditionFinishWatcher`). The two 7.2
+  battle pass missions on it move only from the console's path start, as the 7.2 client has no
+  path request.
 - [11-30-2026] `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (FEA-342) on `feat/activity-kinds-d`:
   a leaf, reported by 062's summer time races ("Summer time sprint boat races") with the race's
   score as `Step::Max` when `param[0]` is the race's group. The medal watchers' groups are in the

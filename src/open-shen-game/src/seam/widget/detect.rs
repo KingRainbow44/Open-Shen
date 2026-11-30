@@ -98,19 +98,34 @@ fn look_for_gather_point(
 
 /// Each group's dead one-offs, read once per search since a saved group decodes its state.
 #[derive(Default)]
-struct DeadOneoffs(HashMap<(SceneId, GroupId), BTreeSet<ConfigId>>);
+pub(super) struct DeadOneoffs(HashMap<(SceneId, GroupId), BTreeSet<ConfigId>>);
 
 impl DeadOneoffs {
-    fn holds(&mut self, world: &World, scene: SceneId, point: &OneoffGatherPoint) -> bool {
+    pub(super) fn holds(
+        &mut self,
+        world: &World,
+        scene: SceneId,
+        point: &OneoffGatherPoint,
+    ) -> bool {
+        self.got(world, scene, point.group, point.config)
+    }
+
+    /// Official `isGotOneoffGatherPointByGroupConfigId` for a held hint's point.
+    pub(super) fn holds_hint(&mut self, world: &World, hint: &DetectorHint) -> bool {
+        let (group, config) = (GroupId(hint.group), ConfigId(hint.config));
+        self.got(world, hint.scene, group, config)
+    }
+
+    fn got(&mut self, world: &World, scene: SceneId, group: GroupId, config: ConfigId) -> bool {
         self.0
-            .entry((scene, point.group))
-            .or_insert_with(|| dead_oneoff_gadgets(world, scene, point.group))
-            .contains(&point.config)
+            .entry((scene, group))
+            .or_insert_with(|| dead_oneoff_gadgets(world, scene, group))
+            .contains(&config)
     }
 }
 
 /// Official `isGotAllOneoffGatherByPointType`: the points got anywhere against the main world's.
-fn every_point_got(
+pub(super) fn every_point_got(
     world: &World,
     scripts: &SceneScripts,
     point_type: u32,
@@ -172,7 +187,7 @@ fn scatter(centre: Vec3, hint_radius: u32, turn: f32, reach: f32) -> Vec3 {
     Vec3::new(x, centre.y, z)
 }
 
-fn unit(rng: &mut WorldRng) -> f32 {
+pub(super) fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 

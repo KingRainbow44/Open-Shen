@@ -13,7 +13,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow};
 use open_shen_types::{
-    Guid, ItemCount, ItemId, ItemLimitType, LifeState, PointId, SceneId, Uid, UnixMillis,
+    AvatarId, Guid, ItemCount, ItemId, ItemLimitType, LifeState, PointId, SceneId, Uid, UnixMillis,
 };
 use tracing::{debug, error, warn};
 
@@ -297,6 +297,20 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
+/// The opening expedition's official `isAvatarInExpedition`; feature-activity installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct ExpeditionPathAvatars(pub fn(&World, Entity, AvatarId) -> bool);
+
+/// False when no feature installed the check.
+fn on_expedition_path(world: &World, player: Entity, avatar: Entity) -> bool {
+    let Some(check) = world.get_resource::<ExpeditionPathAvatars>() else {
+        return false;
+    };
+
+    let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+    avatar_id.is_some_and(|avatar_id| (check.0)(world, player, avatar_id))
+}
+
 /// Official `onAvatarExpeditionStartReq`'s checks; the life state is the world view's.
 pub fn check_start(
     world: &World,
@@ -322,6 +336,9 @@ pub fn check_start(
     }
     if choose_avatar(world, player) == Some(guid) {
         return Err(Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
+    }
+    if on_expedition_path(world, player, avatar) {
+        return Err(Retcode::FAIL);
     }
 
     if world.get::<AvatarExpedition>(avatar).is_some() {
@@ -1644,6 +1661,27 @@ mod tests {
             fallen_traveler.unwrap_err(),
             Retcode::AVATAR_EXPEDITION_AVATAR_DIE
         );
+    }
+
+    #[test]
+    fn an_avatar_on_an_expedition_path_cannot_go_on_an_expedition() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let (_, on_path) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, free) = obtained(&mut harness, LUMINE);
+        harness
+            .world
+            .insert_resource(ExpeditionPathAvatars(|_, _, avatar_id| {
+                avatar_id == OTHER_AVATAR
+            }));
+        let world = &harness.world;
+
+        let refused = check_start(world, player, on_path, EXPEDITION, 4);
+        let started = check_start(world, player, free, EXPEDITION, 4);
+
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
+        assert!(started.is_ok());
     }
 
     #[test]

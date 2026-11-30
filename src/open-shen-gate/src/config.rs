@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -5,6 +6,7 @@ use std::time::Duration;
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
 use open_shen_crypto::RsaKeys;
 use open_shen_kcp::KcpConfig;
+use open_shen_proto::MessageKind;
 use open_shen_transport::BrokerConfig;
 use serde::{Deserialize, Deserializer};
 
@@ -65,6 +67,18 @@ pub struct LimitsConfig {
     /// Connect to `GetPlayerTokenReq`, and with `[gate.kcp] idle_timeout_ms` the sdk retry window.
     pub token_deadline_ms: u64,
     pub login_deadline_ms: u64,
+    /// Official `CmdFrequencyConfig` by command name, judged per `window_ms`; none by default.
+    pub cmd_frequency: BTreeMap<String, CmdFrequency>,
+}
+
+/// `[gate.limits.cmd_frequency.<Command>]`, in packets a second; 0 leaves a limit off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CmdFrequency {
+    /// Past it the gate only logs.
+    pub frequency_limit: f32,
+    pub discard_packet_freq_limit: f32,
+    pub disconnect_freq_limit: f32,
 }
 
 impl Default for GateConfig {
@@ -115,6 +129,7 @@ impl Default for LimitsConfig {
             bad_frames_before_close: 8,
             token_deadline_ms: 30_000,
             login_deadline_ms: 30_000,
+            cmd_frequency: BTreeMap::new(),
         }
     }
 }
@@ -249,6 +264,30 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             "packets_per_window of 0 floods every window".into(),
         ));
     }
+    check_cmd_frequency(&config.limits.cmd_frequency).map_err(|detail| ("limits", detail))
+}
+
+/// A name no command carries, or a rate that is not a finite non-negative number, is refused.
+fn check_cmd_frequency(rows: &BTreeMap<String, CmdFrequency>) -> Result<(), String> {
+    for (name, row) in rows {
+        if !MessageKind::ALL.iter().any(|kind| kind.name() == name) {
+            return Err(format!(
+                "cmd_frequency names {name}, which no command carries"
+            ));
+        }
+
+        let rates = [
+            row.frequency_limit,
+            row.discard_packet_freq_limit,
+            row.disconnect_freq_limit,
+        ];
+        if rates.iter().any(|rate| !rate.is_finite() || *rate < 0.0) {
+            return Err(format!(
+                "cmd_frequency.{name} needs finite rates of 0 or more"
+            ));
+        }
+    }
+
     Ok(())
 }
 
@@ -319,6 +358,24 @@ mod tests {
         assert!(load("listen_port = 1").is_err());
         assert!(load("[gate.kcp]\nwindow = 1").is_err());
         assert!(load("[gate.limits]\nmax_bytes = 1").is_err());
+    }
+
+    #[test]
+    fn a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused() {
+        let config = load(
+            "[gate.limits.cmd_frequency.EvtDoSkillSuccNotify]\n\
+             frequency_limit = 30\ndiscard_packet_freq_limit = 60.5\n",
+        )
+        .unwrap();
+        let row = config.limits.cmd_frequency["EvtDoSkillSuccNotify"];
+
+        assert_eq!(row.frequency_limit, 30.0);
+        assert_eq!(row.discard_packet_freq_limit, 60.5);
+        assert_eq!(row.disconnect_freq_limit, 0.0);
+        assert!(load("[gate.limits.cmd_frequency.NoSuchReq]\nfrequency_limit = 1\n").is_err());
+        assert!(load("[gate.limits.cmd_frequency.PingReq]\nfrequency_limit = -1\n").is_err());
+        assert!(load("[gate.limits.cmd_frequency.PingReq]\nlimit = 1\n").is_err());
+        assert!(load("").unwrap().limits.cmd_frequency.is_empty());
     }
 
     #[test]

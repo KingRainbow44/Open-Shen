@@ -52,7 +52,10 @@ fn get_recommend(_: &mut World, _: &HandlerCtx, req: GetRecommendCustomDungeonRe
 Two answer shapes (agent):
 
 - **Read requests** (lists, state checks, update checks) answer success with empty contents, so
-  the menu opens and shows nothing.
+  the menu opens and shows nothing. The custom dungeon reads are the exception: official
+  `PlayerCustomDungeonComp` answers `CUSTOM_DUNGEON_NOT_OPEN` to its own list, the stored and
+  recommended lists and the code search while the player has no UGC server group, which this
+  server never assigns, so they answer that with empty contents.
 - **Write and enter requests** answer the feature's "not open" retcode and echo the request's
   identifying fields (type, guid, room id), so the client shows its own refusal message instead
   of a spinner.
@@ -66,9 +69,7 @@ Two answer shapes (agent):
 | `GetUgcBriefInfoReq` | `UGC_BRIEF_NOT_FOUND`, echo type and guid |
 | `GetUgcReq` | `UGC_DATA_NOT_FOUND`, echo guid, type, usage |
 | `SaveUgcReq`, `PublishUgcReq`, `DelUgcReq` | `UGC_NOT_OPEN`, echo type and guid |
-| `GetCustomDungeonReq` | `SUCC`, empty `brief_list`, no ban |
-| `GetRecommendCustomDungeonReq`, `GetStoreCustomDungeonReq` | `SUCC`, empty list |
-| `SearchCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_FOUND` |
+| `GetCustomDungeonReq`, `GetRecommendCustomDungeonReq`, `GetStoreCustomDungeonReq`, `SearchCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_OPEN`, empty lists, no ban, no brief |
 | `EnterCustomDungeonReq`, `TryCustomDungeonReq`, `SaveCustomDungeonRoomReq`, `ChangeCustomDungeonRoomReq`, `PublishCustomDungeonReq`, `RemoveCustomDungeonReq`, `StoreCustomDungeonReq`, `LikeCustomDungeonReq`, `ReplayCustomDungeonReq`, `BackPlayCustomDungeonOfficialReq`, `ExitCustomDungeonTryReq`, `OutStuckCustomDungeonReq` | `CUSTOM_DUNGEON_NOT_OPEN` |
 | `CheckUgcDungeonFeatureSwitchReq` | `SUCC` |
 | `GetUgcDungeonBriefListReq` | `SUCC`, empty lists, echo `get_brief_type` |
@@ -87,13 +88,14 @@ and there are none.
 ### What the schema lets this build
 
 `Registrar::on_request` takes only messages with a base `command` id, and both the request and
-its response need one. Today that is `GetUgcReq`, `SaveUgcReq`, `UgcDungeonOpStarredDungeonReq`,
-`UgcDungeonOpStarredRoomReq`, `UgcDungeonCandidateTeamCreateReq` and
-`UgcPlayerBuyItemInShopReq`, so the crate answers those six. Every other request in the table
-(all of `cmd_custom_dungeon.proto`, so no `custom.rs` yet) waits on task 4: a base `command`
-for it and its response. Of the six, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq`
-with both responses (`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so those two answer a 7.2 client; the
-other four do not yet. Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
+its response need one. The protocol repository gave base commands 1928 to 1969 to the brief,
+publish, update, state and delete requests, every custom dungeon request and response, and
+`GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq`, so the crate answers the whole
+table but the UGC dungeon writes past the four it already answered (enter, add, save, edit,
+publish, import, tower, buff, chest, restart, switch room have no base `command` yet). Of all
+these, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq` with both responses
+(`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so only those two answer a 7.2 client; the other
+requests' 7.2 cmd ids are client recovery (Progress 11-28 11:10). Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
 7.2 client reads publishing and share links as open until those flags are recovered from the 7.2
 client (protocol repository, v72 overrides); the `is_ugc_feature_closed` fallback reaches it.
 
@@ -138,8 +140,8 @@ None.
 
 ## Packets
 
-Handled with `on_request`: the six requests listed under "What the schema lets this build"; the
-rest of the table waits on task 4. Sent: `UgcNotify` and
+Handled with `on_request`: every request of the answer table with a base `command` (see "What the
+schema lets this build"); the UGC dungeon writes without one wait on task 4. Sent: `UgcNotify` and
 `UgcDungeonStarredDungeonAndRoomNotify` at login. No ordering constraints: each response is the
 only packet its request causes.
 
@@ -152,8 +154,11 @@ None. The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
 One unit test file, `tests/answers.rs`, building the plugin into a test world and calling each
 handler:
 
-- `every_read_request_answers_success_with_empty_contents` (not written yet: none of the read
-  requests has a base `command`, see "What the schema lets this build")
+- `read_requests_answer_success_with_nothing_in_them`
+- `a_brief_lookup_by_guid_finds_nothing`
+- `custom_dungeon_reads_answer_not_open_with_nothing_in_them`
+- `beatmap_publish_and_delete_answer_ugc_not_open`
+- `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
 - `every_write_request_answers_its_features_not_open_retcode`
 - `answers_echo_the_requests_identifying_fields`
 - `login_sends_ugc_notify_with_publishing_closed`
@@ -184,12 +189,15 @@ dungeon menu).
 - [x] Write `tests/answers.rs` against `todo!()` handlers; watch it fail.
 - [x] Implement the handlers in `music.rs` and `dungeon.rs` for the six requests the schema
   routes, and the login notifies.
-- [ ] Give the other requests in the table and their responses a base `command`, then answer
-  them by the two rules: the rest of `music.rs` and `dungeon.rs`, `custom.rs`, and
-  `every_read_request_answers_success_with_empty_contents`. Blocked: the 7.2 numbering maps none
-  of these requests (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`,
+- [x] Give the brief, publish, update, state and delete requests, the custom dungeon requests,
+  `GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq` a base `command`, then answer
+  them by the two rules in `music.rs`, `custom.rs` and `dungeon.rs` (FEA-223).
+- [ ] Give the remaining UGC dungeon writes a base `command` and answer them
+  `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`.
+- [ ] Map the 7.2 cmd ids of the requests answered on base commands only. Blocked: the 7.2
+  numbering maps none of them (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`,
   `CheckUgcUpdateRsp` and `RemoveCustomDungeonRsp`), so a 7.2 client's request never decodes;
-  their 7.2 command ids are client recovery in the protocol repository (FEA-223).
+  client recovery in the protocol repository (FEA-223).
 - [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
   it by the two rules. Blocked: waits on the FEA-222 and FEA-223 in-game checks.
 - [x] Record the in-game items in the crate's `INDEX.md`; full gate.
@@ -262,3 +270,13 @@ None.
     class shaped like `RemoveCustomDungeonReq`, and which menu sends it is not settled.
   - Not reached: the UGC dungeon requests, and `CheckUgcStateReq` (an empty request with a
     retcode-only reply, which the shapes alone cannot pick out).
+- [11-30-2026] (07:08:51) FEA-223 built on `feat/activity-requests-rest`: base commands 1928 to
+  1969 in the protocol repository, `custom.rs` and the rest of `music.rs` and `dungeon.rs`
+  answering by the two rules, retcodes `CUSTOM_DUNGEON_NOT_FOUND` (11073),
+  `CUSTOM_DUNGEON_NOT_OPEN` (11093) and `UGC_BRIEF_NOT_FOUND` (11153). The other UGC dungeon
+  writes and every 7.2 request id stay open as two tasks.
+- [11-30-2026] (09:27:54) Review fix on `feat/activity-requests-rest` (FEA-223): the custom
+  dungeon reads (`GetCustomDungeonReq`, `GetRecommendCustomDungeonReq`,
+  `GetStoreCustomDungeonReq`, `SearchCustomDungeonReq`) answer `CUSTOM_DUNGEON_NOT_OPEN` (11093)
+  as official does without a UGC server group, no longer success or `CUSTOM_DUNGEON_NOT_FOUND`.
+  Test seen failing first. The 7.2 cmd ids of these requests are still client recovery.

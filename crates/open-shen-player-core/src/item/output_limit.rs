@@ -525,6 +525,7 @@ mod tests {
             items: batch.to_vec(),
             reason: REASON,
             item_limit: PERSISTENT_LIMIT,
+            mail_config_id: 0,
         };
         assert_eq!(harness.mailed(), [mailed]);
         assert_eq!(counted(&harness, PERSISTENT_LIMIT, material(ORE)), None);

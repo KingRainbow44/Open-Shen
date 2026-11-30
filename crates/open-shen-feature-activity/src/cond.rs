@@ -24,6 +24,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::kind::kind_of;
 use crate::record::{Activities, ActivityRecord, CondActive, CondState};
+use crate::region_search;
 use crate::sale;
 use crate::send_to;
 
@@ -47,6 +48,9 @@ pub struct CondCtx<'a> {
     pub quest_var: &'a dyn Fn(u32) -> i32,
     /// A bundle finished under the record's activity, 069's finished set.
     pub bundle_finished: &'a dyn Fn(u32) -> bool,
+    /// 069's plays: official `isPlayFinish`, then `isRegionSearchFinish` of a play's search.
+    pub play_finished: &'a dyn Fn(u32) -> bool,
+    pub search_finished: &'a dyn Fn(u32, u32) -> bool,
 }
 
 impl CondCtx<'_> {
@@ -110,6 +114,17 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
         TypeName::Known(Cond::GroupBundleFinished) => {
             let bundle = first.and_then(|bundle| u32::try_from(bundle).ok());
             bundle.is_some_and(|bundle| (ctx.bundle_finished)(bundle))
+        }
+        TypeName::Known(Cond::FinishRegionSearchLogic) => {
+            let id = |slot| item.param(slot).and_then(|id| u32::try_from(id).ok());
+            match (id(0), id(1)) {
+                (Some(play), Some(search)) => (ctx.search_finished)(play, search),
+                _ => false,
+            }
+        }
+        TypeName::Known(Cond::FinishRegionSearch) => {
+            let play = first.and_then(|play| u32::try_from(play).ok());
+            play.is_some_and(|play| (ctx.play_finished)(play))
         }
         TypeName::Unknown(name) => match &**name {
             NOT_TAKE_ALL_WATCHER => !all_ids(&|id| record.taken_watchers.contains(&id)),
@@ -293,6 +308,9 @@ pub(crate) fn with_ctx<R>(
     let quest_var = |key: u32| quest_global_var(world, player, key);
     let is_finished = group_bundle::reads(world).is_finished;
     let bundle_finished = |bundle: u32| is_finished(world, player, activity.0, bundle);
+    let finished = region_search::finish_reads(world);
+    let play_finished = |play: u32| (finished.play)(world, player, play);
+    let search_finished = |play: u32, search: u32| (finished.search)(world, player, play, search);
     let ctx = CondCtx {
         now: world.resource::<WallClock>().now(),
         rules: *world.resource::<DailyRules>(),
@@ -302,6 +320,8 @@ pub(crate) fn with_ctx<R>(
         quest_finished: &quest_finished,
         quest_var: &quest_var,
         bundle_finished: &bundle_finished,
+        play_finished: &play_finished,
+        search_finished: &search_finished,
     };
 
     read(&ctx)
@@ -359,6 +379,8 @@ mod tests {
     const DAY_MS: u64 = 86_400_000;
     /// The one bundle `eval_at`'s activity finished.
     const FINISHED_BUNDLE: u32 = 50_490_401;
+    const FINISHED_PLAY: u32 = 1001;
+    const FINISHED_SEARCH: u32 = 10_010_101;
 
     fn item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
         named(TypeName::Known(cond_type), params)
@@ -390,6 +412,8 @@ mod tests {
             quest_finished: &finished,
             quest_var: &|key| if key == 9 { 2 } else { 0 },
             bundle_finished: &|bundle| bundle == FINISHED_BUNDLE,
+            play_finished: &|play| play == FINISHED_PLAY,
+            search_finished: &|play, search| (play, search) == (FINISHED_PLAY, FINISHED_SEARCH),
         };
         eval_item(item, &ctx)
     }
@@ -417,6 +441,8 @@ mod tests {
             quest_finished: &|_| false,
             quest_var: &|_| 0,
             bundle_finished: &|_| false,
+            play_finished: &|_| false,
+            search_finished: &|_, _| false,
         };
         eval_group(row, &ctx, &|_| None)
     }
@@ -524,6 +550,20 @@ mod tests {
     }
 
     #[test]
+    fn finish_region_search_reads_the_play_and_its_logic_twin_the_search() {
+        let play = |params: &[&str]| eval(&item(NewActivityCondType::FinishRegionSearch, params));
+        let search =
+            |params: &[&str]| eval(&item(NewActivityCondType::FinishRegionSearchLogic, params));
+
+        assert_eq!(play(&["1001"]), Some(true));
+        assert_eq!(play(&["1002"]), Some(false));
+        assert_eq!(play(&[]), Some(false));
+        assert_eq!(search(&["1001", "10010101"]), Some(true));
+        assert_eq!(search(&["1001", "10010102"]), Some(false));
+        assert_eq!(search(&["1001"]), Some(false));
+    }
+
+    #[test]
     fn an_unknown_cond_type_asks_the_kind_and_defaults_to_false() {
         let salvage = item(NewActivityCondType::FinishSalvageStage, &["1"]);
         let later = named(
@@ -541,6 +581,8 @@ mod tests {
             quest_finished: &|_| false,
             quest_var: &|_| 0,
             bundle_finished: &|_| false,
+            play_finished: &|_| false,
+            search_finished: &|_, _| false,
         };
 
         assert_eq!(eval(&salvage), None);
@@ -619,6 +661,8 @@ mod tests {
                 quest_finished: &quest_finished,
                 quest_var: &|_| 0,
                 bundle_finished: &|_| false,
+                play_finished: &|_| false,
+                search_finished: &|_, _| false,
             };
             eval_group(&chess, &ctx, &|_| None)
         };

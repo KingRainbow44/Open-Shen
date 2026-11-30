@@ -44,9 +44,11 @@ and info hooks, and the moderation callout.
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
   the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
-  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
+  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
+  and `FAIL` for a gallery with no row)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
-  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group);
+  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group,
+  else on the gadget's own group);
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
@@ -74,6 +76,9 @@ and info hooks, and the moderation callout.
   (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
   `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
   refusal is logged.
+- `bounce_conjuring.rs`: With world-play and feature-activity, a bounce conjuring
+  `GallerySettled` for a player still in the gallery's scene: 062's `report_score`, then
+  `gallery_settled` with each player's settle info.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -89,6 +94,8 @@ and info hooks, and the moderation callout.
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
   `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+- `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
+  `coin_collect::chosen_skill` for the player.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
@@ -111,7 +118,8 @@ and info hooks, and the moderation callout.
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
+  feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
@@ -149,8 +157,9 @@ and info hooks, and the moderation callout.
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
   each 7.2 `item_param_list` entry, stopping at the first refusal);
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
-  id from world-scene's `OnField`, renewed first on a weapon wear (`renew_weapon_id`); the
-  upgrade's fight prop maps from player-core's `fight_prop_map`.
+  id from world-scene's `OnField`, renewed first on a weapon wear (`renew_weapon_id`), and after
+  a `WeaponSkinChanged` for a field avatar, past the response; the upgrade's fight prop maps
+  from player-core's `fight_prop_map`.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
@@ -169,7 +178,10 @@ and info hooks, and the moderation callout.
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
-  the player's own blossoms, 062's `UnregisterGroupBundle` executor, the winter camp's
+  the player's own blossoms, 062's `UnregisterGroupBundle` executor, 062's `OpenRegionSearch`
+  and `CloseRegionSearch` as 069's region search `change` (with `RegionSearchReads`: the
+  activity cond, group places, the avatar and the relogin flag), 062's `RegionSearchFinishReads`
+  and `RegionSearchFinished` to 062's cond refresh, the winter camp's
   `WinterCampReads` (a group's gadget count from its script) and a successful
   `ChallengeFinished` to the scene owner's winter camp battle stage with the group's bundle; `PlayerJoinedWorld` sends the guest
   the host's `WorldOwnerDailyTaskNotify` (player-quest's `daily::world_notify`),
@@ -244,7 +256,8 @@ and info hooks, and the moderation callout.
   `HideAndSeekSetReadyReq`, neither answered, and `HideAndSeekSelectSkillReq` (051's
   `select_skills`, answered), `HideAndSeekEntered` counting the player's identity, and
   `HideAndSeekEnded` putting each kept team back once no play runs and clearing the owner's
-  activity while it holds that play index and no play of it runs.
+  activity while it holds that play index and no play of it runs; 071's `HideAndSeekMatch` as the
+  world owner's running play's match id.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or
@@ -379,7 +392,8 @@ and info hooks, and the moderation callout.
   (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, or without a drop row
   the domain statue's drop through `interact.rs`'s `reward_items` (`roll_statue_drop`), priced as
   the domain's statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`),
-  answered by 9785.
+  answered by 9785; the claim's resin (`claim_rolls` times the statue's) to `claim_paid`; the
+  claim ended on every scene leave and on a confirmed fight (`end_reliquary_claim`).
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
@@ -531,12 +545,21 @@ and info hooks, and the moderation callout.
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
-  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `PlayerPhase::Leaving` hook before a logout's save), on joining a `DUNGEON_ROLE_COMBAT_REST`
+  scene feature-role-combat's `clear_finished_run`, `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
+- `role_combat_stage.rs`: With feature-role-combat, a Theater act scene fought from its row's
+  `act_waves`: on arrival (from `role_combat.rs`'s joining hook, a rejoin of the same fight
+  keeping it) the first wave spawned from its group's config entry with the row's monster, level
+  and affixes and, once anything spawned, the scene's group monsters removed (a
+  `GroupLoadHooks::created` hook for groups loading later, a reload respawning the wave's
+  monsters it held, a reset's reload left to the arrival that restages); the next wave once the last one's monsters
+  died or left (an `InfoHooks::leaving` hook), world-dungeon's `settle` as won only after a death
+  ends the last wave, and any `DungeonSettled` dropping the stage.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its
@@ -571,7 +594,9 @@ and info hooks, and the moderation callout.
   loaded tavern group, `BroadcastTavernNpcs` and `BroadcastTavernInfo` send to everyone in the
   owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
-  `onPostEnterSceneEvent`). The owner entering dungeon 2162 and leaving it call
+  `onPostEnterSceneEvent`). The owner's next entry after leaving their own tavern
+  (`LeftScene`) calls `tavern::on_owner_leave_tavern` unless it is into dungeon 2162. The owner
+  entering dungeon 2162 and leaving it call
   `tavern::on_owner_enter_duel` and `on_owner_leave_duel`. `GCGSettleOptionReq` goes to
   `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).
@@ -707,10 +732,13 @@ and info hooks, and the moderation callout.
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
-  `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
-  its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the bonfire row's
-  `combatDestroyDistance` to the fighter's avatar takes this world's bonfires (`MISS`), a
-  creator gadget goes when its owner's scene differs or the avatar is past
+  `detector_data`. With feature-exploration the light stone's quick use goes to
+  `widget/light_stone.rs`, its result in the Rsp's `sky_crystal_detector_quick_use_result`, and
+  the world gets feature-exploration's `LightStoneLimit` over feature-widget's
+  `slotted_energy_limit`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget
+  dies at its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the
+  bonfire row's `combatDestroyDistance` to the fighter's avatar takes this world's bonfires
+  (`MISS`), a creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
@@ -744,3 +772,9 @@ and info hooks, and the moderation callout.
   opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
   either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
   owner's hint cleared on `Gathered` and `GadgetDied`.
+- `widget/light_stone.rs`: With feature-exploration, the light stone's quick use (official
+  `WidgetLightStone::onQuickUse`): feature-widget's `check_charge`, the energy left set through
+  feature-exploration's `set_var`, `apply_use` (the level's group as success), then from the
+  detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
+  standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
+  any height, the nearest moved on x and height) settled by `settle_search`.

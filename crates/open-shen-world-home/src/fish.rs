@@ -23,6 +23,7 @@ use crate::visitors::{HomeRole, role};
 
 /// The special furniture type official 3.4 lets into a fishpond scene point.
 const POINT_FISH_TYPE: &str = "Fish";
+const TANK_TYPE: &str = "Fishtank";
 
 /// A pond piece's fish; they stay while its guid holds the same furniture.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -108,12 +109,9 @@ pub fn check_update(
     let data = world.resource::<GameData>().0.clone();
     let tables = data.home();
     let row = raise_row(tables, pond.furniture_id).ok_or(Retcode::FAIL)?;
-    let capacity = tables
-        .fishponds
-        .get(&pond.furniture_id)
-        .ok_or(Retcode::FAIL)?;
+    let capacity = capacity(tables, pond.furniture_id).ok_or(Retcode::FAIL)?;
     let fish: Vec<ItemId> = info.fish_id_list.iter().copied().map(ItemId).collect();
-    if fish.len() > capacity.max_fish_count as usize {
+    if fish.len() > capacity as usize {
         return Err(Retcode::HOME_FISH_FARMING_LIMIT);
     }
     let takes = |id: &ItemId| {
@@ -474,6 +472,15 @@ fn store(world: &mut World, module_id: u32, ponds: BTreeMap<u32, Pond>) {
     }
 }
 
+/// A tank's capacity is in `Fishtank.json`, every other pond's in `Fishpond.json`, as official.
+fn capacity(tables: &HomeTables, id: ItemId) -> Option<u32> {
+    if special_type(tables, id) == TANK_TYPE {
+        return tables.fishtanks.get(&id).map(|tank| tank.max_fish_count);
+    }
+
+    tables.fishponds.get(&id).map(|pond| pond.max_fish_count)
+}
+
 fn special_type(tables: &HomeTables, id: ItemId) -> &str {
     let row = tables.furniture.get(id);
     row.map_or("", |row| row.special_furniture_type.as_str())
@@ -497,8 +504,9 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use crate::testing::{
-        EXTERIOR, FISH, FISH_MONSTER, FISH_POINT, GUEST, LAVA_FISH, LAVA_POND, OTHER_FISH_POINT,
-        OWNER, POINT_CAPACITY, POND, POND_CAPACITY, ROOM, TABLE, TANK, piece, tables, world,
+        BARE_TANK, EXTERIOR, FISH, FISH_MONSTER, FISH_POINT, GUEST, LAVA_FISH, LAVA_POND,
+        OTHER_FISH_POINT, OWNER, POINT_CAPACITY, POND, POND_CAPACITY, ROOM, TABLE, TANK,
+        TANK_CAPACITY, piece, tables, world,
     };
 
     fn module_with(pieces: &[(SceneId, Furniture)]) -> ModuleState {
@@ -638,7 +646,7 @@ mod tests {
         let pieces = [
             (EXTERIOR, piece(POND, 30)),
             (EXTERIOR, piece(TABLE, 31)),
-            (ROOM, piece(TANK, 32)),
+            (ROOM, piece(BARE_TANK, 32)),
             (EXTERIOR, piece(LAVA_POND, 33)),
         ];
         let world = pond_world(&pieces, BTreeMap::new());
@@ -663,6 +671,19 @@ mod tests {
             Retcode::HOME_INVALID_CLIENT_PARAM
         );
         assert!(check_update(&world, OWNER, &info(33, &[LAVA_FISH])).is_ok());
+    }
+
+    #[test]
+    fn a_tank_holds_fish_up_to_its_own_capacity() {
+        let world = pond_world(&[(ROOM, piece(TANK, 32))], BTreeMap::new());
+        let full = vec![FISH; TANK_CAPACITY as usize];
+        let too_many = vec![FISH; TANK_CAPACITY as usize + 1];
+
+        let plan = check_update(&world, OWNER, &info(32, &full)).unwrap();
+        let refused = check_update(&world, OWNER, &info(32, &too_many)).unwrap_err();
+
+        assert_eq!(plan.needed, BTreeMap::from([(FISH, TANK_CAPACITY)]));
+        assert_eq!(refused, Retcode::HOME_FISH_FARMING_LIMIT);
     }
 
     #[test]

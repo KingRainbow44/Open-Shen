@@ -240,6 +240,7 @@ fn activity_tables() -> ActivityTables {
         id,
         recharge_speed_faster,
         collect_range_bigger: true,
+        ..CoinCollectSkillRow::default()
     };
     let buff = InstableSprayBuffRow {
         id: 22,

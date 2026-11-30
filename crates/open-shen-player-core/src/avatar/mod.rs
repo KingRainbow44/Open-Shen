@@ -54,8 +54,8 @@ pub use skill::{
     check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
 };
 pub use skin::{
-    AvatarFashion, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId, check_trace,
-    check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
+    AvatarFashion, PhotographPoseId, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId,
+    check_trace, check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
 };
 pub use strengthen::strengthen_point_data;
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
@@ -161,6 +161,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
+    registrar.on_player(PlayerPhase::Login, fashion::take_off_exclusive_flycloaks);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
     registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
     registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
@@ -179,6 +180,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(fashion::on_avatar_wear_flycloak);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
+    registrar.on_request(recommend::on_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_avatar_recommendation);
     registrar.on_request(recommend::on_get_reliquary_recommendation);
     registrar.on_request(rename::on_item_rename);

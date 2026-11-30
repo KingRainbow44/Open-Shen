@@ -1,10 +1,12 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod arena_challenge;
+pub mod bounce_conjuring;
 pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
 pub mod chess;
+pub mod coin_collect;
 pub mod cond;
 mod cond_exec;
 mod delivery;
@@ -15,6 +17,7 @@ pub mod effigy_v2;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
@@ -41,6 +44,7 @@ pub mod proto;
 pub mod push_tips;
 pub mod quest_content;
 pub mod record;
+pub mod region_search;
 mod retired_page;
 mod sale;
 mod save;
@@ -60,12 +64,14 @@ mod vintage_camp;
 pub mod vintage_hunting;
 mod vintage_market;
 mod watcher;
+mod water_spirit;
 pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::WeaponSaleRatio;
+use open_shen_player_core::item::{SlabTokenCheck, WeaponSaleRatio};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -129,6 +135,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<PlayerEvent>(chess::on_player_event);
+    r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -143,6 +150,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<ParentQuestStateChanged>(delivery::on_parent_quest);
     r.on_event::<WallClockShifted>(ley_line::on_clock_shifted);
     r.on_notify(handlers::on_get_activity_info);
+    r.on_request(handlers::on_get_activity_schedule);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);
     r.on_request(handlers::on_take_score_reward);
@@ -153,6 +161,9 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(gear::on_finish_play_picture);
+    r.on_request(slab_loop::on_select_condition);
+    r.on_request(slab_loop::on_take_first_pass_reward);
+    r.on_request(expedition_path::on_start_req);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
@@ -168,12 +179,18 @@ fn init(world: &mut World, init: &WorldInit) {
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
+    world.insert_resource(ExpeditionPathAvatars(expedition_path::holds_avatar));
+    world.insert_resource(SlabTokenCheck(|world, player, count| {
+        let checked = slab_loop::check_tokens(world, player, count);
+        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+    }));
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
     }
 
     watcher::install_refreshes(world);
+    bounce_conjuring::install_refresh(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
