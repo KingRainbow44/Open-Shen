@@ -13,15 +13,28 @@ pub(crate) enum ThinkTimes {
     Rule(GcgRuleAiRow),
 }
 
+/// The wait the AI seat thinks over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Wait {
+    pub(crate) phase: Option<PhaseKind>,
+    /// The round's first Action wait.
+    pub(crate) first_action: bool,
+    /// A PvE intention seat, official `GCGMonsterController`.
+    pub(crate) monster: bool,
+}
+
 impl ThinkTimes {
-    /// A fresh draw for the wait; `first_action` marks the round's first Action wait.
-    pub(crate) fn draw(&self, phase: Option<PhaseKind>, first_action: bool) -> Duration {
+    /// A fresh draw for the wait; a wait no tree phase covers is answered at once.
+    pub(crate) fn draw(&self, wait: Wait) -> Duration {
         let row = match self {
-            Self::Fixed(_) if phase.is_none() => return Duration::ZERO,
+            Self::Fixed(_) if wait.phase.is_none() => return Duration::ZERO,
             Self::Fixed(think) => return *think,
             Self::Rule(row) => row,
         };
-        let Some([low, high]) = range(row, phase, first_action) else {
+        if wait.monster && row.monster_think_ms != 0 {
+            return Duration::from_millis(u64::from(row.monster_think_ms));
+        }
+        let Some([low, high]) = range(row, wait.phase, wait.first_action) else {
             return Duration::ZERO;
         };
 
@@ -57,6 +70,19 @@ mod tests {
         monster_think_ms: 0,
     };
 
+    const MONSTER_RULE: GcgRuleAiRow = GcgRuleAiRow {
+        monster_think_ms: 3000,
+        ..RULE_2
+    };
+
+    fn wait(phase: Option<PhaseKind>, first_action: bool) -> Wait {
+        Wait {
+            phase,
+            first_action,
+            monster: false,
+        }
+    }
+
     #[test]
     fn each_wait_reads_its_own_range_of_the_rule() {
         let cases = [
@@ -80,8 +106,11 @@ mod tests {
     fn a_wait_no_tree_phase_covers_is_answered_at_once() {
         let fixed = ThinkTimes::Fixed(Duration::from_millis(1500));
 
-        assert_eq!(ThinkTimes::Rule(RULE_2).draw(None, false), Duration::ZERO);
-        assert_eq!(fixed.draw(None, false), Duration::ZERO);
+        assert_eq!(
+            ThinkTimes::Rule(RULE_2).draw(wait(None, false)),
+            Duration::ZERO
+        );
+        assert_eq!(fixed.draw(wait(None, false)), Duration::ZERO);
     }
 
     #[test]
@@ -89,7 +118,7 @@ mod tests {
         let times = ThinkTimes::Rule(RULE_2);
 
         for _ in 0..64 {
-            let think = times.draw(Some(PhaseKind::Draw), false);
+            let think = times.draw(wait(Some(PhaseKind::Draw), false));
 
             assert_eq!(think.subsec_nanos(), 0);
             assert!((5..=7).contains(&think.as_secs()), "{think:?}");
@@ -101,7 +130,36 @@ mod tests {
         let fixed = ThinkTimes::Fixed(Duration::from_millis(1500));
 
         for phase in [PhaseKind::Draw, PhaseKind::Action] {
-            assert_eq!(fixed.draw(Some(phase), true), Duration::from_millis(1500));
+            assert_eq!(
+                fixed.draw(wait(Some(phase), true)),
+                Duration::from_millis(1500)
+            );
         }
+    }
+
+    #[test]
+    fn a_monster_seat_waits_the_rules_flat_monster_time_for_every_wait() {
+        let times = ThinkTimes::Rule(MONSTER_RULE);
+
+        for phase in [None, Some(PhaseKind::Draw), Some(PhaseKind::Action)] {
+            let monster = Wait {
+                monster: true,
+                ..wait(phase, true)
+            };
+
+            assert_eq!(times.draw(monster), Duration::from_secs(3), "{phase:?}");
+        }
+    }
+
+    #[test]
+    fn a_monster_seat_whose_rule_lacks_the_monster_time_thinks_as_any_ai() {
+        let monster = Wait {
+            monster: true,
+            ..wait(Some(PhaseKind::Draw), false)
+        };
+
+        let think = ThinkTimes::Rule(RULE_2).draw(monster);
+
+        assert!((5..=7).contains(&think.as_secs()), "{think:?}");
     }
 }

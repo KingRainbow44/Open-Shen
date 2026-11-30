@@ -14,7 +14,7 @@ use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
 use tracing::debug;
 
-use super::think::ThinkTimes;
+use super::think::{ThinkTimes, Wait};
 use super::wire::{self, RoomMeta};
 
 /// `GCGGameBriefData.game_uid`; a partition hands out only ids congruent to its own number.
@@ -548,9 +548,13 @@ impl Room {
                 let phase = PhaseKind::of(self.duel.awaiting());
                 let first_action =
                     first_action_of_round(&mut self.ai_action_round, self.duel.round(), phase);
-                *self
-                    .ai_due
-                    .insert(now + self.times.ai_think.draw(phase, first_action))
+                let wait = Wait {
+                    phase,
+                    first_action,
+                    monster: self.duel.is_monster(ai),
+                };
+
+                *self.ai_due.insert(now + self.times.ai_think.draw(wait))
             }
         };
         if due > now {

@@ -71,7 +71,7 @@ impl Duel {
     }
 
     /// Official `GCGMonsterController`: the seat with a plan plays its intentions, dice free.
-    pub(crate) fn is_monster(&self, who: Controller) -> bool {
+    pub fn is_monster(&self, who: Controller) -> bool {
         !self.seats[who.index()].intentions.is_empty()
     }
 

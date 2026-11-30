@@ -74,8 +74,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   it) and `failed_settles`.
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
-- `src/gcg/think.rs`: `ThinkTimes`, the AI seat's delay per wait (official `getThinkTime`, a
-  whole-second draw from the rule's range), or `gcg.ai_think_ms` for a rule without a row.
+- `src/gcg/think.rs`: `ThinkTimes` and `Wait`, the AI seat's delay per wait (official
+  `getThinkTime`, a whole-second draw from the rule's range; a monster seat's flat
+  `monsterThinkMs`), or `gcg.ai_think_ms` for a rule without a row.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
