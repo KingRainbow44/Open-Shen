@@ -10143,16 +10143,14 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: `plays_of_region` and the script calls answer (0 or -1, an empty `RegionSearchNotify`) / no play is ever open
   - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
   - blocked: server data (079 "Death zone and regional play configs")
-- [x] **FEA-174** Death zones on the world owner: seeded at login from the zone configs (the game's zones matched from the client polygons, else the `Server/ConfigDeathZone.json` overlay), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
+- [x] **FEA-174** Death zones on the world owner: seeded at login from `Server/ConfigDeathZone.json` (official 3.4's 45 zones, one per 7.2 `DeathZone` polygon, each zone's `polygonList` its own id; a pack without the file matches the zones from the client polygons), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
   - unit-tested: feature-exploration `the_owner_starts_with_each_zone_at_its_default`, `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`, `a_guest_in_the_owners_world_is_not_seeded`, `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`, `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`, `the_height_border_keeps_a_group_out`, `matched_configs_replace_the_packs_empty_overlay`, `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`
-  - partial: zones are matched assuming a zone id equals its polygon id / unconfirmed against the client's sector volumes
-  - blocked: server data (079 "Death zone and regional play configs")
-  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` lists zone 330101 closed by
-    default, log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
+  - [ ] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
+    by default), log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
-  - [ ] **In-game:** on a pack with a `Server/ConfigDeathZone.json`, close one of its zones through
-    its group's `ChangeDeathZone` on the host, then have a second account join in co-op; the guest
-    gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each scene entry.
+  - [ ] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
+    (FEA-175's walk), then have a second account join in co-op; the guest gets the host's
+    `DeathZoneInfoNotify` with 330111 open on joining and on each scene entry.
 - [x] **FEA-175** Walking into a death zone: a 1 s timer walks the scene's common polygons and sends `PlayerDeathZoneNotify` when the zone stood in changes.
   - unit-tested: feature-exploration `polygon_at_reads_the_first_polygon_holding_the_position`, `zone_of_polygon_reads_the_polygon_lists_and_0_for_none`
   - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, log in and walk into a Sumeru
@@ -10160,10 +10158,19 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the zone and the first `DeathZoneInfoNotify` lists every matched zone closed. Marana's group
     133301038 reopens 330111 on its load through its own script (`LF_InitLevel`, as official), so a
     later notify lists that zone open and its death field groups switch to logic state 1.
-- [x] **FEA-176** Death zone scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` answer official's empty-config values.
-  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_a_float_0_and_refuse_every_write`, `set_dark_pressure_level_is_minus_one`
-  - partial: regional play vars answer as an empty config / the configs are server-only
-  - blocked: server data (079 "Death zone and regional play configs")
+- [x] **FEA-176** Death zone and regional play scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` over the play `Server/ConfigRegionalPlay.json` binds to the scene entered (official 3.4's Michiae Matsuri on scene 7, the light stone on scene 6), which puts its ability group on the team and sends `RegionalPlayInfoNotify`.
+  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_0_and_refuse_writes_without_a_held_play`, `regional_play_vars_of_the_michiae_play_clamp_into_its_range`, `set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area`; feature-exploration `entering_the_bound_scene_starts_its_play_with_its_ability_group`, `michiae_starts_with_no_pressure_and_a_full_crystal_at_the_offering_level`, `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`, `a_guest_keeps_its_vars_apart_and_starts_none`, `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`
+  - see also: PLT-311
+  - partial: the scene plays, their vars and ranges, team ability groups and notify / the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers, the light stone's energy (FEA-204), saving the vars
+  - blocked: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
+  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the client gets
+    `RegionalPlayInfoNotify` for `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at
+    300, and the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; note whether the dark
+    pressure meter shows. Teleport back to Teyvat (scene 3): the notify comes again and the group
+    is taken off the team.
+  - [ ] **In-game:** walk into The Chasm's underground (scene 6); the client gets
+    `RegionalPlayInfoNotify` for `LightStone` (type 2600) with var 2600, the team gets
+    `DynamicAbility_LightStone_TriggerLine`, and no client error follows.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142, `V3_0/DeathFieldStandard`); the
     group loads in its empty suite 3 (its monsters wait on quest 7303510) and no Lua error follows.
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
@@ -10173,18 +10180,19 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the three nodes 302006 to 302008 with the dendro seeds beside them, kill every monster in the
     group: the suite 2 monsters 302001 to 302003 and the elite 302016 that node 302007 spawns when
     it breaks. When the last one dies the core goes from 1 to 201; then use the core 302005. It
-    turns to state 202, the server log shows `ChangeDeathZone` refused, and chest 302004 appears
-    (suite 4). Leave the group's range and come back (or relog): its group load (play phase 3) logs
-    `ChangeDeathZone` refused again and refreshes it to suite 3. No `DeathZoneInfoNotify` is sent:
-    note whether the client lifts the erosion around the core.
-  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` has a zone, open by default,
-    whose `groupList` holds 133301302, run the `V3_0/DeathFieldPlay` check above; using the core
+    turns to state 202 and chest 302004 appears (suite 4); its zone 330105, closed by default in
+    the live pack, stays closed, so `ChangeDeathZone` answers 0 and no `DeathZoneInfoNotify` is
+    sent. Leave the group's range and come back (or relog): its group load (play phase 3)
+    refreshes it to suite 3. Note whether the client lifts the erosion around the core.
+  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` opens zone 330105 by default,
+    run the `V3_0/DeathFieldPlay` check above; using the core
     302005 now sends `DeathZoneInfoNotify` with that zone closed and the server log shows no refused
     `ChangeDeathZone`. Note whether the client lifts the erosion around the core, and that the zone
     stays closed after a relog.
   - [ ] **In-game:** with group 177007001 (scene 7, `dynamic_load`, registered by an exec of quest
     4004714 under activity 2011) loaded, `tp 373 302 312 7` and walk into region 1008;
-    `AddRegionalPlayVarValue` answers -1 and template reminder 155 still shows.
+    `AddRegionalPlayVarValue` answers 0, a `RegionalPlayInfoNotify` shows var 2501 raised (to at
+    most 300), and template reminder 155 still shows.
     - blocked: server data (079 "Quest accept data")
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
@@ -10423,8 +10431,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     page opens on that scheme with its fireworks and params.
 - [ ] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`).
   - unit-tested: feature-widget `a_light_stone_clears_its_sky_crystal_hint`
-  - partial: the reported hint clear (official `WidgetLightStone::onClientReport`) / the quick use
-  - blocked: server data (079 "Death zone and regional play configs")
+  - partial: the reported hint clear (official `WidgetLightStone::onClientReport`) / the quick use: the light stone's level from gadget chain 100003, the light stone play's energy (var 2600, `levelEnergyLimitArray`, cost 1 by default), the level's cooldown group and the sky crystal search (`gatherPointType` 4012, `gridSearchRange`, `nearbyRadius`, `hintRadius`)
+  - see also: FEA-176
 - [x] **FEA-205** The treasure map detector's detection and its treasure spot answer.
   - unit-tested: game `the_treasure_detector_is_refused_in_official_order`; feature-activity `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`
   - see also: FEA-273
@@ -13660,9 +13668,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-271** Activity overlays: `Server/NewActivityCondGroupExcelConfigData.json`, `Server/NewActivityExec.json` day execs and the server columns of `Server/NewActivityCondExcelConfigData.json` (state flag and execs written onto the excel cond) (FEA activities).
   - unit-tested: resources `a_row_reads_its_group_and_cond_ids`, `section_and_unlock_rows_read_by_activity_in_file_order`, `an_unknown_activity_a_day_0_or_a_repeated_row_fails_the_load`, `a_server_row_writes_its_state_flag_and_execs_onto_the_excel_cond`, `a_server_row_for_a_cond_the_excel_lacks_fails_naming_the_row`
   - blocked: server data (079 "Activity schedules and conditions")
-- [x] **PLT-272** `Server/ConfigDeathZone.json` death zones (level groups, polygons) (WLD).
+- [x] **PLT-272** `Server/ConfigDeathZone.json` death zones (level groups, polygons) (WLD); the live pack carries official 3.4's 45 zones, one per 7.2 `DeathZone` polygon.
   - unit-tested: resources `a_full_zone_reads_its_level_groups_and_polygons`, `a_group_two_zones_list_fails_the_load_naming_the_second`, `a_zone_listed_twice_fails_the_load`
-  - blocked: server data (079 "Death zone and regional play configs")
+- [x] **PLT-311** `Server/ConfigRegionalPlay.json` regional plays (play type, bound scene, ability groups, vars by their ids, offering) and the Michiae Matsuri anti erosion and erosion area excels (FEA regional plays); the live pack carries official 3.4's three plays.
+  - unit-tested: resources `the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`, `a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`, `an_unknown_var_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`
+  - see also: FEA-176
 - [x] **PLT-273** Artifact stat weights: `Server/ReliquaryMainStatWeight.json`, `ReliquarySubStatWeight.json` and `ReliquaryPowerupWeight.json` (seeded, pack format 2.3) (ACC artifacts).
   - unit-tested: resources `weights_land_on_their_main_prop_and_affix_rows`, `powerup_weights_land_on_their_multiple`, `a_weight_for_an_id_the_excel_lacks_fails_naming_file_and_row`
   - blocked: server data (079 "Artifact stat weights")

@@ -2745,62 +2745,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
-  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
-- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
-  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
-  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
-  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
-  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
-  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
-  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
-  player stands in through `polygonList`, and creates the plays and their vars from the second.
-  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
-  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
-  scene 3 groups that read or switch a zone act as if none covered them
-  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
-- **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
-  nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
-  client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
-  `groupList` or play config, which this entry covers.
+  `069_FEATURE_EXPLORATION.md` (`regional_play`).
+- **Missing:** the `regional_play/ConfigRegionalPlay.json` rows of the plays newer than 3.4. The
+  live pack's `Server/ConfigRegionalPlay.json` is official 3.4's file (`MichiaeMatsuri`,
+  `LightStone`, `DeathZone`) and its `Server/ConfigDeathZone.json` official 3.4's 45 zones, one
+  per 7.2 `DeathZone` polygon; both are read. The 7.2 client's abilities name two more var types,
+  `DirtyWaterErosion` and `MoonFatigueValue`, whose plays (`playType`, `bindScene` or
+  `bindPolygonType`, `varList` with `initValue`, `abilityGroupNameList`, `isTeam`) and var ids no
+  file holds. Without them those vars read 0 and every write is refused, and no play starts.
+- **Why server-side:** a server JSON config, and 3.4's file predates these plays.
 - **Packets:**
-  - `DeathZoneInfoNotify` (down, 6911): `death_zone_info_list` (6) of `id` (5) and `is_open` (6),
-    the owner's whole map, on every scene entry and world join, and to the world after a switch.
-    A login on a fresh account gives every zone id and its default.
-  - `PlayerDeathZoneNotify` (down, 22687): `cur_death_zone_id` (1) each time the player crosses
-    into another polygon's zone (0 outside every zone), while walking the polygons.
-  - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
-    way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
-    state, set at its load and after each switch.
   - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
-    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
-    Michiae Matsuri's scene 7).
-- **Derivation:** the login `DeathZoneInfoNotify` gives `isDefaultOpen` per zone id.
-  `PlayerDeathZoneNotify` while walking the polygons confirms 069's polygon-to-zone mapping.
-  Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the
-  standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. `level`
-  (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
-  var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
-- **Recoverable:** partial (defaults, group lists, and each play's name, type, vars and value
-  bounds from recordings; the play config's SGV names, `offeringID` and
-  `isCanBeResetAfterRespawn` guess only).
+    of `type` (5) and `value` (2), when a play starts or ends and after each var change.
+- **Derivation:** entering the play's scene or region gives its name, type, var ids and their
+  starting values (`initValue` on a fresh account); the scene entered names `bindScene`, a
+  polygon `bindPolygonType`. The ability groups, `isTeam`, the value bounds and the play's SGV
+  names stay a guess.
+- **Recoverable:** partial (name, type, var ids and starting values).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`;
-  `[11-23-2026]` plans 017, 053 and 069, `feat/resources-reward-plan-and-death-zone-overlays`
-  (the zone config's overlay below).
-- [11-23-2026] `death_zone/ConfigDeathZone.json` has a home: the optional
-  `Server/ConfigDeathZone.json`, official's rows as they are, `[{"id": 330101, "isDefaultOpen":
-  true, "level": 2, "groupList": [133301142], "polygonList": [330101]}]`; a row with only `id`
-  and `isDefaultOpen` is enough (017 `server/death_zone.rs`). The login `DeathZoneInfoNotify` of
-  a fresh account gives `id` and `isDefaultOpen`; `groupList` per zone comes from the switches as
-  described above. A zone listed twice, or a group two zones list, fails the load. 069 seeds,
-  saves and sends the owner's map and 053 reads and switches it; `level`, `polygonList` and
-  `regional_play/ConfigRegionalPlay.json` still have no reader.
-- [11-23-2026] Without the overlay, 069 matches the zones from the client polygons: one zone per
-  `DeathZone` polygon (zone id = polygon id, `polygonList` that id), `groupList` the death field
-  groups inside it alone, and every zone closed at level 0 as a placeholder, so no death field
-  acts. A recording replaces them through the overlay: the fresh account's login
-  `DeathZoneInfoNotify` gives the real `isDefaultOpen` of each zone, `PlayerDeathZoneNotify`
-  while walking checks the polygon-to-zone match 069 now walks too, and the switches give the
-  group lists (above).
+  `[11-23-2026]` plans 017, 053 and 069, `feat/resources-reward-plan-and-death-zone-overlays`;
+  `[11-29-2026]` plans 017, 053 and 069, `feat/feature-exploration-regional-play-config` (the
+  3.4 plays read, the entry trimmed to the plays newer than 3.4).
 
 ### Activity group loading execs
 
