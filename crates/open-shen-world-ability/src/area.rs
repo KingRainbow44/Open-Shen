@@ -58,7 +58,9 @@ pub(crate) type AreaFilter = (
 pub(crate) fn sync_area_groups(world: &mut World, players: &mut QueryState<AreaQuery, AreaFilter>) {
     let moved: Vec<(Entity, Option<AreaKey>)> = players
         .iter(world)
-        .map(|(player, current, held)| (player, held.map(|held| held.area), current.map(AreaKey::of)))
+        .map(|(player, current, held)| {
+            (player, held.map(|held| held.area), current.map(AreaKey::of))
+        })
         .filter(|(_, before, now)| before != now)
         .map(|(player, _, now)| (player, now))
         .collect();
