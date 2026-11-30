@@ -344,6 +344,10 @@ message GcgBackToDuelReq
   field 3 uid uint32 implicit
 message GcgBackToDuelRsp
   field 1 retcode int32 implicit
+message GcgDuelChallenge
+  field 1 id uint32 implicit
+  field 2 challenge_type string implicit
+  field 3 progress uint32 implicit
 message GcgDuelStats
   field 1 defeated_characters uint32 implicit
   field 2 alive_hp_sum uint32 implicit
@@ -408,6 +412,7 @@ message GcgPlayerData
   field 10 fixed_deck bool implicit
   field 11 game uint32 implicit
   field 12 forbid_finish_challenges uint32 repeated
+  field 13 challenges GcgDuelChallenge repeated
 message GcgPushNotify
   field 1 uid uint32 implicit
   field 2 duel_id uint32 implicit
