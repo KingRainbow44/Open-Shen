@@ -12,6 +12,11 @@ pub enum NewActivityActionType {
     FleurFairOpenDungeonSection,
     FleurFairOpenMinigame,
     CloseFleurFairContent,
+    OpenGravenInnocenceCampStage,
+    OpenGravenInnocencePhotoStage,
+    OpenGravenInnocenceRaceLevel,
+    OpenGravenInnocenceCarveStage,
+    CloseGravenInnocenceContent,
     AcceptQuest,
     CancelQuest,
     LoadDynamicGroup,
@@ -52,6 +57,21 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_MINIGAME" => Self::FleurFairOpenMinigame,
             "NEW_ACTIVITY_ACTION_CLOSE_FLEUR_FAIR_CONTENT" => Self::CloseFleurFairContent,
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_CAMP_STAGE" => {
+                Self::OpenGravenInnocenceCampStage
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_PHOTO_STAGE" => {
+                Self::OpenGravenInnocencePhotoStage
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_RACE_LEVEL" => {
+                Self::OpenGravenInnocenceRaceLevel
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_CARVE_STAGE" => {
+                Self::OpenGravenInnocenceCarveStage
+            }
+            "NEW_ACTIVITY_ACTION_CLOSE_GRAVEN_INNOCENCE_CONTENT" => {
+                Self::CloseGravenInnocenceContent
+            }
             "NEW_ACTIVITY_ACTION_ACCEPT_QUEST" => Self::AcceptQuest,
             "NEW_ACTIVITY_ACTION_CANCEL_QUEST" => Self::CancelQuest,
             "NEW_ACTIVITY_ACTION_LOAD_DYNAMIC_GROUP" => Self::LoadDynamicGroup,
@@ -237,6 +257,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_FLEUR_FAIR_CONTENT"),
             Some(NewActivityActionType::CloseFleurFairContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_RACE_LEVEL"),
+            Some(NewActivityActionType::OpenGravenInnocenceRaceLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_GRAVEN_INNOCENCE_CONTENT"),
+            Some(NewActivityActionType::CloseGravenInnocenceContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

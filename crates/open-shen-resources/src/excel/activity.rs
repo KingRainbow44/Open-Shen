@@ -15,6 +15,10 @@ use crate::excel::fleur_fair::{
 };
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gear::GearTables;
+use crate::excel::graven_innocence::{
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+};
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
@@ -78,6 +82,13 @@ const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConf
 const FLEUR_FAIR_CHAPTER_EXCEL: &str = "ExcelBinOutput/FleurFairChapterExcelConfigData.json";
 const FLEUR_FAIR_MINIGAME_EXCEL: &str = "ExcelBinOutput/FleurFairMiniGameExcelConfigData.json";
 const FLEUR_FAIR_PREVIEW_EXCEL: &str = "ExcelBinOutput/FleurFairPreviewExcelConfigData.json";
+const GRAVEN_CAMP_STAGE_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampStageExcelConfigData.json";
+const GRAVEN_CAMP_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampLevelExcelConfigData.json";
+const GRAVEN_RACE_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceRaceLevelExcelConfigData.json";
+const GRAVEN_PHOTO_STAGE_EXCEL: &str =
+    "ExcelBinOutput/GravenInnocencePhotoStageExcelConfigData.json";
+const GRAVEN_CARVE_STAGE_EXCEL: &str =
+    "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
@@ -1073,6 +1084,11 @@ pub struct ActivityTables {
     pub fleur_fair_chapters: Table<FleurFairChapterRow>,
     pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
     pub fleur_fair_previews: Table<FleurFairPreviewRow>,
+    pub graven_camp_stages: Table<GravenInnocenceCampStageRow>,
+    pub graven_camp_levels: Table<GravenInnocenceCampLevelRow>,
+    pub graven_race_levels: Table<GravenInnocenceRaceLevelRow>,
+    pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
+    pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
@@ -1162,6 +1178,11 @@ impl ActivityTables {
             fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
             fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),
             fleur_fair_previews: table(pack, FLEUR_FAIR_PREVIEW_EXCEL, &mut errors),
+            graven_camp_stages: table(pack, GRAVEN_CAMP_STAGE_EXCEL, &mut errors),
+            graven_camp_levels: table(pack, GRAVEN_CAMP_LEVEL_EXCEL, &mut errors),
+            graven_race_levels: table(pack, GRAVEN_RACE_LEVEL_EXCEL, &mut errors),
+            graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
+            graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
@@ -1227,6 +1248,11 @@ impl ActivityTables {
             self.fleur_fair_chapters.len(),
             self.fleur_fair_minigames.len(),
             self.fleur_fair_previews.len(),
+            self.graven_camp_stages.len(),
+            self.graven_camp_levels.len(),
+            self.graven_race_levels.len(),
+            self.graven_photo_stages.len(),
+            self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),
             self.arena_challenges.len(),

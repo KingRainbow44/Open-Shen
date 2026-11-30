@@ -182,7 +182,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `summer_time_races`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -330,6 +330,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   placed by value), `gear_count` and `quest_state_trigger_id`.
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/graven_innocence.rs`: 062's Graven Innocence rows: `GravenInnocenceCampStageRow` (its
+  levels in play order), `GravenInnocenceCampLevelRow` (challenge index, bundle),
+  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow` and `GravenInnocenceCarveStageRow`.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
