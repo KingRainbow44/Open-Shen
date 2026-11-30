@@ -1,4 +1,4 @@
-//! The Stellar Reunion tables official 3.4 reads, which the 7.2 client still ships (plan 084).
+//! The Stellar Reunion tables official 3.4 reads, which the 7.2 client still ships.
 
 use open_shen_types::RewardId;
 use serde::Deserialize;
