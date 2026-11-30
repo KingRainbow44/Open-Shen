@@ -2857,3 +2857,8 @@ None.
   vars and saves them with the last play; a same-scene transfer leaves the held play alone and
   `LeftScene` (a transfer out) ends the plays; a non-team play's groups go on every avatar.
   In-game checks under FEA-176, not run.
+- [11-29-2026] (21:45:47) `feat/feature-exploration-regional-play-config` (FEA-176), second
+  review fixes: a `PlayerPhase::Leaving` hook ends the plays on a logout or going home with the
+  disabled notify; groups change before the notifies, as official `enable` and `disable`; the
+  save part keeps unknown var ids and fails on a duplicate, as official `fromBin`, and a leave
+  with nothing held no longer marks it changed. In-game checks under FEA-176, not run.
