@@ -473,9 +473,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   difficulty, Normal included. Unlock fixes: the detail always carries the resident info, with
   the picked domain at 9 and the value at 14, either 0 when there is none. With no pick the
   client's 5027 handler then auto-picks the lowest open domain through 7624, which the server
-  accepts; a 5027 in the login burst lands before the detail, so that pick waits for a later
-  5027. The ticked FUT-12 domain pick check pointed the other way: its difficulty dropdown was
-  unchanged by a pick, which took the detail from no resident info to one. The FUT-12 check for
+  accepts; a 5027 in the login burst lands before the detail, so the auto-pick rides the 5027
+  that follows `GetActivityInfoRsp` ("Auto-pick after the info reply"). The ticked FUT-12 domain
+  pick check pointed the other way: its difficulty dropdown was unchanged by a pick, which took the detail from no resident info to one. The FUT-12 check for
   a player with no pick and no clear settles it. A confirm below the threshold, or at a
   difficulty with no `LeyLineDifficulty` row (locked as the client locks it), is refused with
   `_DIFFICULTY_NOT_OPEN` (14273), the retcode a missing level draws (agent pick); a first clear
@@ -555,6 +555,28 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   fires and the player picks on the page: an always-present empty resident info would put the
   popular list's other source in play (open question 15). The login send also lands before the
   client's `GetActivityInfoReq`, so it could not auto-pick either way.
+- **Auto-pick after the info reply (L32-1 fix).** The 7.2 client's 5027 handler (0x15291C9A0)
+  sends 7624 with the lowest listed id only while its module holds a resident info whose domain
+  (0x44) is 0 ("The artifact domain pick"); that resident info comes from the detail
+  (0x15291E810). The burst's 5027 lands before `PlayerLoginRsp` and the detail only arrives in
+  `GetActivityInfoRsp` afterwards, so no burst 5027 can auto-pick, and the client keeps nothing
+  across a relog (L32-1 seen in-game: no 7624 over seven logins). Official 3.4 has no Stygian
+  Onslaught, so the 7.2 client decides: `on_get_activity_info` is registered with `on_notify`,
+  places its reply itself, then sends 5027 (every `LeyLineReliquary` id) when the reply held an
+  opening 5701-type record, so the client holds the detail when the list lands. Picked or not:
+  the client only auto-picks with domain 0, and a repeat list changes nothing. The burst's 5027
+  stays (the L28-3 check reads it). Not changed: a record opening mid-session still sends 5027
+  from `on_start` before `send_changes`' `ActivityInfoNotify`, so that session's auto-pick waits
+  for the client's next `GetActivityInfoReq` (whether the 7.2 client asks after a mid-session
+  opening was not read). Tests: the reply is followed by 5027 when it carries activity 5269, and
+  no 5027 follows a reply without it (closed or not asked); harness `request` takes the reply an
+  `on_notify` handler placed.
+
+  ```rust
+  pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq);
+  /// From `on_get_activity_info`, after its reply.
+  pub(crate) fn notify_reliquaries_after_info(world: &mut World, player: Entity, answered: &[ActivityId]);
+  ```
 - **Artifact claim (22026, claim round).** The seam's `take_reliquary_reward` answers 9785, in
   this order: `_LEY_LINE_NOT_ACTIVE` (14291) when activity 5269 is not opening (agent pick: the
   reply's handler gives 14291 its own text); `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) with no
@@ -821,7 +843,8 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    request was tied to it; 1680 and 1516, sent from the main page's `SetupView` (0x154170A70),
    are the empty requests nearest to it (1680's sender 0x152918A10, read this round), not
    evidence. Answered for sending (q334 assumed): its handler keeps no request state, so the
-   server sends it unasked at login and on the record's opening. Claim round: 22026 and 9785 are
+   server sends it unasked at login, on the record's opening and after `GetActivityInfoRsp`
+   (L32-1 fix, "Auto-pick after the info reply"). Claim round: 22026 and 9785 are
    paired by shape alone (a resin cost type up, items down). Records round: 8502's handler
    (0x1529193A0) shows any non-zero retcode but 14293, which it drops silently, so 8502 answers a
    request that carries the popular list; with 20391 answered by 28510, 6042 and 1404 (both a
@@ -1103,3 +1126,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   its row is locked on the server too; leaving cancels the season timer. Docs: `SeasonWatch`
   named, the design sketch matched to the code, the CHECKLIST batches. Tests seen failing first.
   In-game checks under FUT-12, not run.
+- [11-29-2026] (21:03:22) L32-1 fix on `fix/feature-activity-stygian-auto-pick`: the auto-pick
+  never fired because every 5027 landed before the detail ("Auto-pick after the info reply", from
+  the 5027 handler read in "The artifact domain pick"; the client database was not reachable this
+  round, so nothing new was read). `on_get_activity_info` now places its reply itself and sends
+  5027 after it when it carries activity 5269. Tests seen failing on `todo!()` first. FUT-12's
+  auto-pick check reworded to that order, its FAIL line dropped; in-game check not run.

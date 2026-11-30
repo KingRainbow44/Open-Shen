@@ -284,10 +284,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L32-3** In co-op a monster kill moves the `BATTLE_FOR_MONSTER_DIE` achievements (82056,
   82057) only for the killer, or for the world owner on a console kill, never for every player in
   the world (11-30 L32-3). Tests: QST-166.
-- [ ] **L32-1** On a new account that never picked a Stygian Onslaught artifact domain, the 7.2
-  client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
-  arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
-  manual pick (11-30 L32-1). Tests: FUT-12.
 
 ## 2. Unbuilt work
 
