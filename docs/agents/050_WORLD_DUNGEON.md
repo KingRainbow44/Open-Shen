@@ -670,8 +670,8 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   price where one purchase (`CONST_VALUE_RESIN_PARAM` slot 3, 60) is three claims of the cost,
   and count as that day's purchase (055's `resin::purchase_price`, `count_purchase`).
   `REUNION_PRIVILEGE` asks world-gadget's `reunion_privilege_valid` with the dungeon's type before
-  the cost (official `isReunionPrivilegeValid`, kind 1; `FAIL` when it says no or nothing is
-  installed), then prices the row's cost for two rolls; the seam spends the use with FUT-13's
+  the cost (official `isReunionPrivilegeValid`, kind 1; `FAIL` when it says no, nothing is
+  installed or the dungeon row is missing), then prices the row's cost for two rolls; the seam spends the use with FUT-13's
   `use_privilege` after the grant. `OP_ACTIVITY` prices the row's original resin cost; once the seam's
   cost check passes, 062's `pick_op_bonus` (official `tryGetMaxDropCountInDungeon`) gives the
   rolls and the seam spends the bonus with `use_op_bonus` after the grant (062 "Operation

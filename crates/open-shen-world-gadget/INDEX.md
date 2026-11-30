@@ -321,7 +321,8 @@ monster weapons and the monster death pipeline.
   `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
   claims, three rolls where the cost is 20 original resin, else 681). `PRIVILEGE_ROLLS`,
   `PrivilegeClaim` and `reunion_privilege_valid` over `ReunionPrivilegeRead`, official
-  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid).
+  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid);
+  a claim with an empty type name is never valid.
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
   `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd, the
   creator's item limit type), inserted on

@@ -339,7 +339,8 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   the 7.2 recipe takes 60 original resin, three 20-resin claims) only where `resin` equals
   the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681). `REUNION_PRIVILEGE` asks
   world-gadget's `reunion_privilege_valid` with the chest row's refresh type before the cost
-  (official `isReunionPrivilegeValid`, kind 2; `FAIL` when it says no or nothing is installed),
+  (official `isReunionPrivilegeValid`, kind 2; `FAIL` when it says no, nothing is installed or
+  the refresh type has no name),
   then prices one claim of original resin for two rolls; the seam spends the use with FUT-13's
   `use_privilege` after the grant.
   `OP_ACTIVITY` prices the row's original resin; once the seam's cost check passes, 062's

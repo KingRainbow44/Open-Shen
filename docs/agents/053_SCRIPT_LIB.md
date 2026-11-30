@@ -2093,7 +2093,8 @@ component below; with one (world-gadget's `GadgetPlay`, 051 "Gadget plays") it r
   `every_gadget_play_name_is_bound_before_its_first_call`,
   `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
   `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
-  `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`.
+  `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
+  `adding_zero_progress_answers_minus_one_even_on_a_started_play`.
 - In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
   something loads group 133001413.
 ### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)

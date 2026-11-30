@@ -1960,7 +1960,8 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
 
 - `open-shen-lua` reads a group gadget's `crucible_config = { duration, start_cd,
   progress_stage, mp_play_id }` as `CrucibleConfig`, only with a non-empty `progress_stage`
-  (official `EntityMgr::addGadgetComp`).
+  (official `EntityMgr::addGadgetComp`). A malformed one logs a warning and the gadget gets no
+  play; the group still loads.
 - `GadgetPlay::from_config` is official `initCrucible`: a nonzero duration and two or more stages
   starting at 0, else no play (official fails the gadget's creation; the gadget still spawns
   here, with a warning). The appear carries `play_info` (`GadgetPlayInfo` with the crucible
@@ -1972,9 +1973,12 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
   0, `GadgetPlayStartNotify` to the viewers and `EVENT_GADGET_PLAY_START`.
 - The countdown's end raises `EVENT_GADGET_PLAY_START_CD`; the stop timer stops as a loss.
 - `add_progress` (started only): up to the last stage, which wins; a negative amount takes
-  progress away down to 0. A stage change emits `GadgetPlayStageChanged`, which
-  script-world-gadget runs as the controller's `OnPlayStageChange(context, old, cur, final)`
-  after the calling script returns (official runs it inline); then `GadgetPlayDataNotify`.
+  progress away down to 0, and `AddGadgetPlayProgress` refuses a zero amount first, as official.
+  A stage change emits `GadgetPlayStageChanged`, which script-world-gadget runs as the
+  controller's `OnPlayStageChange(context, old, cur, final)` after the calling script returns
+  (official runs it inline); then `GadgetPlayDataNotify`. On a win the handler so runs after the
+  stop has reset the play, where official runs it at the last stage before stopping; running it
+  inline needs a nested controller call from the binding, not built.
 - Stop (`StopGadgetPlay`, the stop timer, a win, the gadget leaving the scene): cost time since
   the countdown's end (the whole duration inside it), `GadgetPlayStopNotify` with each world
   player's uid, then progress, start time, timers and uid values reset and
