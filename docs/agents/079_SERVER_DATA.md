@@ -3493,7 +3493,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   load. The pack has none yet. 3.4 data gives the column for 866 quests of the 3.4 hangouts
   (four of them on two points); for the newer ones, the derivation above (a quest accepted while
   P is current belongs to P) needs one run per branch, as a quest seen under several points is
-  ambiguous.
+  ambiguous. The first recordings give one point each for 1,681 more quests the 7.2 binout holds
+  and agree with 3.4 data on 112 of the 113 quests both cover, so the next pack can carry both.
 
 ### Avatar rename mails
 
