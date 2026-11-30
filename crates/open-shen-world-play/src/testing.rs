@@ -18,8 +18,9 @@ use open_shen_resources::{
     ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
     DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, ItemTables, MechanicusMapPointRow, MonsterTables, NpcTables, ResourcePack,
-    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    HideAndSeekTables, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables,
+    MechanicusMapPointRow, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -88,6 +89,10 @@ pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 pub(crate) const CHESS_MAP: u32 = 9999;
 /// The one `MechanicusMapPointExcelConfigData` row.
 pub(crate) const MECHANICUS_POINT: u32 = 3;
+/// `DUNGEON`'s Irodori chess map 1 starts its player at these points.
+pub(crate) const IRODORI_POINTS: u32 = 800;
+/// The gadget of Irodori chess gear 1.
+pub(crate) const IRODORI_TOWER: u32 = 70350413;
 /// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
 pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -543,6 +548,28 @@ fn chess() -> ChessTables {
     }
 }
 
+/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gear 1 is `IRODORI_TOWER`.
+fn irodori_chess() -> IrodoriChessTables {
+    let map = IrodoriChessMapRow {
+        map_id: 1,
+        dungeon_id: DUNGEON.0,
+        init_building_points: IRODORI_POINTS,
+        entrance_point_list: vec![1, 2],
+        exit_point_list: vec![3],
+        ..IrodoriChessMapRow::default()
+    };
+    let gear = IrodoriChessGearRow {
+        gear_id: 1,
+        gadget_id: IRODORI_TOWER,
+    };
+    IrodoriChessTables {
+        maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
+        gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", vec![gear])
+            .unwrap(),
+        ..IrodoriChessTables::default()
+    }
+}
+
 fn pack() -> ResourcePack {
     let seal = GadgetRow {
         id: SEAL_GADGET,
@@ -561,6 +588,7 @@ fn pack() -> ResourcePack {
         hide_and_seek: hide_and_seek(),
         coin_collect_levels: coin_collect_levels(),
         chess: chess(),
+        irodori_chess: irodori_chess(),
         coin_collect_skills: coin_collect_skills(),
         mechanicus_map_points: ResourceTable::from_rows(
             "MechanicusMapPointExcelConfigData.json",

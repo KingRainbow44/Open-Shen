@@ -132,6 +132,13 @@ mechanicus kinds.
   before hide with `HideAndSeekEntered`, world-scene's `SingleAvatarMode` from the start to the
   end or drop (fields grow back), and `HideAndSeekEnded` (also when its group's removal drops it,
   which leaves the group registered).
+- `src/multistage/irodori_chess.rs`: Official `IrodoriChessMultistagePlay` and its
+  `IrodoriTowerDefensePlay`, no cards or towers' foundation part: `IrodoriChessContext` (the
+  entry's cards and level on the dungeon scene), `IrodoriChessPlay` from the dungeon's map row
+  (a one-player team and the context required), the build and kill stages only, `left_monsters`
+  keeping the most held, building points (out-of-scene no-op, 9254 for too few, -1 past the
+  maximum), the selected cards, `destroy_tower` (a gear gadget only), tower values kept per
+  gadget id, and `irodori_chess_info`.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
@@ -164,7 +171,7 @@ mechanicus kinds.
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
   map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
-  default skills, variants with
+  default skills, Irodori chess map 1 on dungeon 5311 with its tower gear, variants with
   group 9 `dynamic_load`, at the born point or out of its load range, players entering through
   the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
