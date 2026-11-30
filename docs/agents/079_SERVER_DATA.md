@@ -292,6 +292,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (02:27:27) A dated line under the parent quest video keys entry: the overlay's
   optional `aesKey` carries the AES key string, sent at 3 and 773 (059,
   `fix/quest-video-aes-key-clean`).
+- [11-30-2026] (03:29:56) Two dated lines under the quest accept data entry: the rows the next
+  pack carries for it (080 C2) and the open list of what is still missing (080 C1),
+  `feat/quest-accept-audit`.
 
 ## Entries
 
@@ -1259,6 +1262,38 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   none now have it, all `Inferred` or `Curated` (843 sub quests, every step of 77681 among them),
   and main 75024's first step 7502401 has a `Curated` entry. 1,847 sub quests in 1,529 mains still
   have none, so those mains stay `NoAcceptData`.
+- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry. 328 are for steps
+  that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
+  1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
+  does not hold (249 `FanSeed`, 60 of 080's `Inferred` rows). They agree with official 3.4's own
+  rows on 71% of the steps both hold and with 080's rule rows on 73%, so no rule is withdrawn. A
+  main takes them only where it keeps every shape finding, accept cycle, static chain end and
+  forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
+  steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
+  7727603).
+- [11-30-2026] plan 080 C1, the open list. Still missing after C2, recoverable per main as for B3:
+  - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
+    `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the
+    official schedule no longer runs, so they can no longer be recorded: 40090, 40097 to 40105,
+    40107 to 40119, 40123 to 40136, 40139 to 40141, 40144 to 40146, 40150, 40152 to 40154, 40157
+    to 40168, 40171 to 40186, 40188 to 40198, 40203, 40205, 40206, 40210 to 40213, 40217 to
+    40221, 40225 to 40233, 40236 to 40238, 40240 to 40243 and 40248 to 40252.
+  - 86 mains with a derived shape finding, each step, kind and anchor in
+    `docs/wiki/missing-resources/quest-accept-shape.md`: AQ 605, 1014, 1015, 2009, 3022, 4015,
+    5018, 6001, 8009, 8011, 8022; LQ 487, 11103, 13021, 15019, 15046, 15050, 16004; IQ 21034,
+    21036, 25021, 25032; EQ 40089, 40097, 40099, 40192, 40197; WQ 800, 999, 70065, 70075, 70115,
+    70516, 70660, 70678, 70818, 71047, 71121, 71654, 72013, 72266, 72736, 73007, 73212, 73220,
+    73235, 73238, 73264, 73281, 73285, 73287, 73351, 74000, 74001, 74014, 74082, 74092, 74131,
+    74152, 74228, 74246, 74716, 75000, 75006, 75030, 75039, 75090, 75104, 75261, 75952, 76004,
+    76070, 76113, 76158, 76193, 76653, 76656, 76667, 77012, 77100, 77131, 77164, 77165, 77243,
+    77278 and 77669. 1014, 1015, 2009, 487, 11103, 40089, 999, 70516, 70660, 72266, 73007 and
+    73285 keep the rows official holds as they are; the rest need the run after each step's
+    finish that shows which steps it accepts.
+  - 7 mains with an accept cycle and no finding: 8010, 73087, 74043, 74140, 74150, 74151, 76101.
+  - 805 mains with hints only (WQ 472, LQ 153, AQ 94, IQ 57, EQ 29), in the shape page: a relog
+    while a hinted step runs shows which steps are live together.
+  - The finish and fail combs B7 leaves open (35 lists) and B8 assumes (q253), and every comb of
+    a step with no row.
 
 ### Post-3.4 quest, talk and watcher server types
 
