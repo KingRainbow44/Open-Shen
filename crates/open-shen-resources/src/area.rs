@@ -599,9 +599,9 @@ pub struct DungeonTables {
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
-    /// Scene play entries, keyed by entry id.
+    /// Scene play entries, keyed by entry id; optional, a pack without them opens no scene play.
     pub mp_play_groups: Table<MpPlayGroupRow>,
-    /// Keyed by play type code.
+    /// Keyed by play type code; optional, as the entries.
     pub mp_play_scores: Table<MpPlayScoreRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
@@ -1816,8 +1816,8 @@ impl DungeonTables {
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
-            mp_play_groups: load.read_table(MP_PLAY_GROUP_EXCEL),
-            mp_play_scores: load.read_table(MP_PLAY_SCORE_EXCEL),
+            mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
+            mp_play_scores: load.optional_table(MP_PLAY_SCORE_EXCEL),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
