@@ -653,7 +653,10 @@ mod tests {
         assert!(info.is_teach_dungeon_finished);
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
+        other.sent();
         on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true);
+        other.settle();
+        assert!(other.sent().is_empty(), "no opening chess, nothing resent");
     }
 
     #[test]
