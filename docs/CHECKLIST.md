@@ -382,7 +382,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190, ACC-191
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (7 tests): ACC-197, ACC-290, ACC-293
-- [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-203, ACC-205, ACC-207
+- [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
 - [ ] **ACC 1.41** World and combat commands (2 tests): ACC-223, ACC-230
@@ -470,7 +470,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (6 tests): DUN-68, DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (12 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
-- [ ] **QST 9.2** The quest log, variables and quest notifies (6 tests): QST-19, QST-20, QST-22, QST-27, QST-29
+- [ ] **QST 9.2** The quest log, variables and quest notifies (8 tests): QST-19, QST-20, QST-22, QST-27, QST-28, QST-29
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-290, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223, QST-222
@@ -738,17 +738,17 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256, WLD-325 (test), WLD-326 (test), WLD-329 (test), WLD-335, FEA-280
-- [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
+- [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,141 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
-- [ ] server data (079 "Battle pass reward plans"): FEA-51, FEA-53, PLT-267
+- [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53, PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128
 - [ ] server data (079 "Boss and blossom chests"): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
 - [ ] server data (079 "Card game card count limits"), server data (079 "GCG skill configs"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts"): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 362 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241
 - [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134
@@ -759,12 +759,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252, WLD-254
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
-- [ ] server data (079 "Dungeon first pass rewards"): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4): DUN-41
+- [ ] server data (079 "Dungeon first pass rewards", the 34 dungeons other than 4011 and 4015): ACC-204
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 3689, 3694, 4662, 4686 and 4690): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
-- [ ] server data (079 "Expiring material delete rows"): ACC-124
+- [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026 and 220139): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fleur fair dungeon params and section execs"): WLD-349, FEA-279
@@ -781,7 +781,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG tavern character quests"): GCG-41
 - [ ] server data (079 "GCG tavern refresh interval"): GCG-38
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43
-- [ ] server data (079 "Gacha banners and pools"): FEA-2, FEA-18, FEA-23, FEA-31, PLT-265
+- [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31, PLT-265
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, WLD-370, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget chain event groups"): WLD-369
 - [ ] server data (079 "Gadget play configs"): WLD-202
@@ -791,7 +791,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
-- [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284
+- [ ] server data (079 "Group link bundle server fields", all but the 217 bundle defaults the pack holds): FEA-171, FEA-172, FEA-284
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek reply command ids"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
@@ -813,7 +813,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352
 - [ ] server data (079 "Natlan donation rules"): FEA-353
-- [ ] server data (079 "Parent quest video keys"): QST-28 (test), PLT-266
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145

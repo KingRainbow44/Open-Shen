@@ -8,21 +8,21 @@ use open_shen_resources::formula::accept_cycle;
 use open_shen_resources::{
     AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
-    BuffStackType, CombatProperty, CombineUnlockMethod, ConfigPredicate, CookFoodType, CountRange,
-    DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
-    DungeonEntryRow, DynamicFloat, ExhibitionSeriesType, ExpeditionOpenCondType, ExpireRule,
-    ForgeUnlockMethod, GivingMethod, GroupVarOp, HideAndSeekCamp, HideAndSeekSlot,
-    HuntingDifficulty, HuntingPointType, ItemLimitKey, ItemLimitRefresh, ItemUseOp, ItemUseTarget,
-    Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType,
-    MixinKind, MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, Presence, QualityType, QuestCondType, QuestContentType, QuestExecType,
-    QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType,
-    ResourcePack, ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType,
-    ServerBuffType, Site, SpecialFurnitureType, StrengthenPointType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, VintageTraderDemand, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
-    monster_base_props, read_rows,
+    BuffStackType, ChestDropFixRow, CombatProperty, CombineUnlockMethod, ConfigPredicate,
+    CookFoodType, CountRange, DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType,
+    DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat, ExhibitionSeriesType,
+    ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod, GivingMethod, GroupVarOp,
+    HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemLimitKey,
+    ItemLimitRefresh, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
+    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
+    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, PredicateKind, PredicateParams, Presence, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
+    StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    VintageTraderDemand, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2023,7 +2023,8 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
     let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
 
     let dungeon = resources.dungeon();
-    assert_eq!(dungeon.strengthen_bases.len(), 369);
+    // The 369 official 3.4 rows; recorded dungeons newer than 3.4 append to them.
+    assert!(dungeon.strengthen_bases.len() >= 369);
     assert_eq!(dungeon.strengthen_points.len(), 620);
     let base = dungeon.strengthen_bases.get(DungeonId(103)).unwrap();
     assert_eq!(
@@ -3989,7 +3990,18 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
-    assert!(drops.chest_drop_fixes.is_empty());
+    let pack = PackDir::open(&config).unwrap();
+    let fixes: Vec<ChestDropFixRow> =
+        read_rows(&pack, "Server/ChestDropFix.json", Presence::Optional).unwrap();
+    assert_eq!(drops.chest_drop_fixes.len(), fixes.len());
+    for fix in &fixes {
+        let tag = fix.drop_tag.as_deref();
+        let tag_drops = tag.is_none_or(|tag| drops.chest_drops.find(tag, u32::MAX).is_some());
+        let drop = fix
+            .chest_drop_id
+            .is_none_or(|id| drops.drops.get(id).is_some());
+        assert!(tag_drops && drop, "{fix:?}");
+    }
     assert_eq!(drops.monster_drop_tags.len(), 1150);
     let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
     assert_eq!(
@@ -3998,7 +4010,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     );
     assert!(drops.drops.get(hilichurl.drop_id).is_some());
 
-    assert_eq!(drops.rewards.len(), 15645);
+    // Rewards recorded after the seed append to its 15645 rows.
+    assert!(drops.rewards.len() >= 15645);
     let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
     let line = |item, count| ItemCount {
         item: ItemId(item),
@@ -4394,12 +4407,16 @@ fn the_real_pack_group_link_bundles_match_the_7_2_data() {
     assert!(camp.is_default_show_mark);
     assert!(camp.is_default_activate);
     let defaults = tables.group_link_bundles.iter();
-    assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 153);
+    let on = defaults.filter(|row| row.is_default_activate).count();
     let pack = PackDir::open(&config).unwrap();
     let file = "Server/GroupLinksBundleDefault.json";
     let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     let off = rows.iter().filter(|row| row["isDefaultActivate"] == false);
-    assert_eq!((rows.len(), off.count()), (209, 56));
+    let off = off.count();
+    // The seed's 209 rows, 56 of them off; recorded bundles append to them.
+    assert!(rows.len() >= 209);
+    assert_eq!(off, 56);
+    assert_eq!(on, rows.len() - off);
     let paid = tables.group_link_rewards.iter();
     assert_eq!(paid.filter(|row| row.drop_id.0 != 0).count(), 6);
 }
@@ -5133,7 +5150,12 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Item]).unwrap();
 
     let deletes = &resources.item().material_deletes;
-    assert_eq!(deletes.len(), 98);
+    let pack = PackDir::open(&config).unwrap();
+    let file = "Server/MaterialDelete.json";
+    let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
+    assert_eq!(deletes.len(), rows.len());
+    // Recorded deletes append to the seed's 98 rows.
+    assert!(deletes.len() >= 98);
     let resin = deletes.get(ItemId(107012)).unwrap();
     assert_eq!(
         resin.rule,
@@ -5148,7 +5170,7 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let dated = deletes
         .iter()
         .filter(|row| matches!(row.rule, ExpireRule::DateTime { .. }));
-    assert_eq!(dated.count(), 97);
+    assert!(dated.count() >= 97);
     assert!(deletes.iter().all(|row| row.returns.is_empty()));
 }
 
