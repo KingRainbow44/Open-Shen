@@ -693,7 +693,7 @@ mod tests {
         assert_eq!(harness.sequence(), ["9 stage 63 1 5 0 BossStage_1"]);
         let held = held(&harness, play);
         assert_eq!(held.gallery_cost_s, 4);
-        assert!(held.boss_cost_s >= 5);
+        assert_eq!(held.boss_cost_s, 5);
     }
 
     #[test]
