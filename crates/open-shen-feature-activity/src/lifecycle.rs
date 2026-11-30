@@ -738,17 +738,28 @@ mod tests {
     }
 
     #[test]
-    fn settle_leaves_an_unmet_cond_unmet() {
+    fn settle_expires_only_the_conds_that_were_met() {
         let mut harness = Harness::open(BANNER);
-        let before = harness.record(BANNER);
-        assert!(before.conds_in(CondState::Met).contains(&COND_DAY_ONE));
-        assert!(!before.conds_in(CondState::Met).contains(&COND_WATCHER));
+        let met = harness.record(BANNER).conds_in(CondState::Met);
+        assert!(!met.contains(&COND_WATCHER));
 
         harness.apply_next(Vec::new());
 
-        let expired = harness.record(BANNER).conds_in(CondState::Expired);
-        assert!(expired.contains(&COND_DAY_ONE));
-        assert!(!expired.contains(&COND_WATCHER));
+        let record = harness.record(BANNER);
+        assert!(record.conds_in(CondState::Met).is_empty());
+        assert_eq!(record.conds_in(CondState::Expired), met);
+    }
+
+    #[test]
+    fn an_expiring_cond_closes_its_region_search_play_at_settle() {
+        let mut harness = Harness::open(SEARCH_DIG);
+        assert_eq!(harness.caught().region_opens.len(), 1);
+
+        harness.apply_next(Vec::new());
+
+        let closes = &harness.caught().region_closes;
+        assert_eq!(closes.len(), 1);
+        assert_eq!(closes[0].play_id, REGION_PLAY);
     }
 
     fn var_changes(harness: &Harness) -> Vec<CondState> {

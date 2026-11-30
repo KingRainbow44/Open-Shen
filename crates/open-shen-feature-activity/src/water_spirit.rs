@@ -69,7 +69,6 @@ fn is_water_spirit(world: &World, activity: ActivityId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::record::CondState;
     use crate::testing::*;
 
     fn opens(harness: &Harness) -> Vec<(u32, Option<u32>)> {
@@ -132,18 +131,6 @@ mod tests {
         harness.apply_next(Vec::new());
 
         assert_eq!(closes(&harness), [REGION_PLAY]);
-    }
-
-    #[test]
-    fn the_expiring_cond_closes_its_play_at_settle_once() {
-        let mut harness = Harness::open(ENDORA);
-        assert_eq!(opens(&harness), [(REGION_PLAY, None)]);
-
-        harness.apply_next(Vec::new());
-
-        assert_eq!(closes(&harness), [REGION_PLAY]);
-        let expired = harness.record(ENDORA).conds_in(CondState::Expired);
-        assert_eq!(expired, [COND_ENDORA_PLAY]);
     }
 
     #[test]

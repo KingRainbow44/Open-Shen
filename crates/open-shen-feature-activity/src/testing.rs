@@ -429,10 +429,10 @@ pub(crate) const REGION_SEARCH: u32 = 10_010_101;
 pub(crate) const COND_SEARCH_FINISHED: u32 = 5_020_003;
 /// `FINISH_REGION_SEARCH` of `REGION_PLAY`.
 pub(crate) const COND_PLAY_FINISHED: u32 = 5_020_008;
-/// A `WATER_SPIRIT_CHALLENGE` whose day one cond opens `REGION_PLAY` and closes it on expiring.
-pub(crate) const ENDORA: u32 = 5021;
-/// After 7.2's 5020001 and 5020002 together.
-pub(crate) const COND_ENDORA_PLAY: u32 = 5_021_001;
+/// A kind with no settle hook, so only its cond's expire exec closes `REGION_PLAY`.
+pub(crate) const SEARCH_DIG: u32 = 5021;
+/// 7.2's 5020002 open and 5020001 close of `REGION_PLAY` in one day one cond.
+pub(crate) const COND_SEARCH_PLAY: u32 = 5_021_001;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
@@ -1025,7 +1025,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 None,
             )],
             ..cond(
-                COND_ENDORA_PLAY,
+                COND_SEARCH_PLAY,
                 vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
             )
         },
@@ -1280,11 +1280,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::WaterSpiritChallenge,
             vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
         ),
-        with_conds(
-            ENDORA,
-            NewActivityType::WaterSpiritChallenge,
-            vec![COND_ENDORA_PLAY],
-        ),
+        with_conds(SEARCH_DIG, NewActivityType::Dig, vec![COND_SEARCH_PLAY]),
         kind(GCG_PVE, NewActivityType::GcgPve),
         with_watchers(
             LEY_LINE,
