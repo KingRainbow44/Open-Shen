@@ -1,7 +1,8 @@
-//! `FleurFairDungeonExcelConfigData` with official's two server columns, when a pack carries them.
+//! The fleur fair excels; the dungeon rows with official's two server columns when a pack has them.
 
 use std::collections::BTreeMap;
 
+use open_shen_types::DungeonId;
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -14,6 +15,9 @@ pub struct FleurFairDungeonRow {
     pub id: u32,
     pub activity_id: u32,
     pub section_id: u32,
+    pub dungeon_id: DungeonId,
+    pub open_day: u32,
+    pub watcher_id_list: Vec<u32>,
     pub energy_grade_list: Vec<u32>,
     /// Server column, official `gallery_config`: per room, gallery id to draw weight.
     pub gallery_weights: Vec<BTreeMap<u32, u32>>,
@@ -26,6 +30,57 @@ impl Row for FleurFairDungeonRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+/// `FleurFairChapterExcelConfigData`, keyed by chapter.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FleurFairChapterRow {
+    pub chapter_id: u32,
+    pub open_day: u32,
+}
+
+impl Row for FleurFairChapterRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.chapter_id
+    }
+}
+
+/// `FleurFairMiniGameExcelConfigData`; a balloon or fall minigame's `config_id` is its gallery.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FleurFairMiniGameRow {
+    pub id: u32,
+    pub mini_game_type: String,
+    pub config_id: u32,
+    pub open_day: u32,
+}
+
+impl Row for FleurFairMiniGameRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `FleurFairPreviewExcelConfigData`, keyed by activity.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FleurFairPreviewRow {
+    pub activity_id: u32,
+    /// Days, read as an open day for the content close time.
+    pub activity_stay_time: u32,
+}
+
+impl Row for FleurFairPreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
     }
 }
 
@@ -84,6 +139,9 @@ mod tests {
             id: 20031,
             activity_id: 2003,
             section_id: 1,
+            dungeon_id: DungeonId(5310),
+            open_day: 1,
+            watcher_id_list: vec![1200351, 1200352],
             energy_grade_list: vec![100, 200, 300],
             gallery_weights: vec![
                 BTreeMap::from([(6003, 4), (6004, 1)]),
@@ -93,6 +151,35 @@ mod tests {
             ability_groups: vec![vec![13, 14], vec![15, 16], vec![17]],
         };
         assert_eq!(table.get(20031), Some(&expected));
+    }
+
+    #[test]
+    fn the_fleur_fair_rows_read_their_7_2_shapes() {
+        let chapter = r#"{"chapterId": 2, "descTextMapHash": 2509233674, "icon": "UI_RomanNumIcon_2",
+            "id": 2, "mainQuest": 4141115, "miniQuest": [7080001, 7000801], "openDay": 4,
+            "preQuest": 4141016, "titleTextMapHash": 1381316290}"#;
+        let minigame = r#"{"avatarIdList": [10000006, 10000016, 10000029], "configId": 1003,
+            "galleryId": 1001, "id": 1002, "miniGameType": "FLEUR_FAIR_MINI_GAME_BALLOON",
+            "openDay": 4, "watcherIdList": [1200314, 1200315, 1200316]}"#;
+        let preview = r#"{"activityId": 2003, "activityStayTime": 18, "gameplayPreQuest": 4141016,
+            "id": 1, "rewardPreview": 30902, "unlockPlayerLevel": 20, "unlockQuestID": 39604}"#;
+
+        let chapter: FleurFairChapterRow = serde_json::from_str(chapter).unwrap();
+        let minigame: FleurFairMiniGameRow = serde_json::from_str(minigame).unwrap();
+        let preview: FleurFairPreviewRow = serde_json::from_str(preview).unwrap();
+
+        assert_eq!((chapter.chapter_id, chapter.open_day), (2, 4));
+        let expected = FleurFairMiniGameRow {
+            id: 1002,
+            mini_game_type: "FLEUR_FAIR_MINI_GAME_BALLOON".to_owned(),
+            config_id: 1003,
+            open_day: 4,
+        };
+        assert_eq!(minigame, expected);
+        assert_eq!(
+            (preview.activity_id, preview.activity_stay_time),
+            (2003, 18)
+        );
     }
 
     #[test]

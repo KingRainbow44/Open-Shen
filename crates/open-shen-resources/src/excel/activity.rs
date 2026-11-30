@@ -9,7 +9,10 @@ use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
-use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
+use crate::excel::fleur_fair::{
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    check_fleur_fair_dungeons,
+};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gear::GearTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
@@ -71,6 +74,9 @@ const FIND_HILICHURL_ASSIGNMENT_EXCEL: &str =
     "ExcelBinOutput/FindHilichurlAssignmentExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
+const FLEUR_FAIR_CHAPTER_EXCEL: &str = "ExcelBinOutput/FleurFairChapterExcelConfigData.json";
+const FLEUR_FAIR_MINIGAME_EXCEL: &str = "ExcelBinOutput/FleurFairMiniGameExcelConfigData.json";
+const FLEUR_FAIR_PREVIEW_EXCEL: &str = "ExcelBinOutput/FleurFairPreviewExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
@@ -1042,6 +1048,9 @@ pub struct ActivityTables {
     /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
     pub item_limits: ActivityItemLimits,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
+    pub fleur_fair_chapters: Table<FleurFairChapterRow>,
+    pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
+    pub fleur_fair_previews: Table<FleurFairPreviewRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
@@ -1127,6 +1136,9 @@ impl ActivityTables {
             schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
             item_limits,
             fleur_fair_dungeons,
+            fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
+            fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),
+            fleur_fair_previews: table(pack, FLEUR_FAIR_PREVIEW_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
@@ -1188,6 +1200,9 @@ impl ActivityTables {
             self.day_execs.len(),
             self.schedules.len(),
             self.fleur_fair_dungeons.len(),
+            self.fleur_fair_chapters.len(),
+            self.fleur_fair_minigames.len(),
+            self.fleur_fair_previews.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),
             self.arena_challenges.len(),

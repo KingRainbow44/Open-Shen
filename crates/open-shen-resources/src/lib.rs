@@ -182,7 +182,9 @@ pub use excel::fireworks::{
 pub use excel::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
-pub use excel::fleur_fair::FleurFairDungeonRow;
+pub use excel::fleur_fair::{
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+};
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
     FungusTables, FungusTrainingDungeonRow,
