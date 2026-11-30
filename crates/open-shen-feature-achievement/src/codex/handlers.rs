@@ -9,13 +9,14 @@ use open_shen_proto::game::{
     QueryCodexMonsterBeKilledNumReq, QueryCodexMonsterBeKilledNumRsp, Retcode,
     SetCodexPushtipsReadReq, SetCodexPushtipsReadRsp, ViewCodexReq, ViewCodexRsp,
 };
+use open_shen_resources::AnimalCodexCountType;
 
 use super::index::CodexIndex;
 use super::state::Codex;
 use super::types::CodexType;
 use crate::send_to;
 
-/// A repeated id fails the whole query; an entry not unlocked counts 0; captures are never counted.
+/// A repeated id fails the whole query; an entry not unlocked counts 0 in both lists.
 pub(crate) fn on_query_kills(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -30,19 +31,32 @@ pub(crate) fn on_query_kills(
     }
 
     let codex = world.get::<Codex>(ctx.player).cloned().unwrap_or_default();
-    let killed = req
+    let index = world.resource::<CodexIndex>();
+    let (killed, captured) = req
         .codex_id_list
         .iter()
-        .map(|id| match codex.is_unlocked(CodexType::Animal, *id) {
-            true => codex.killed.get(id).copied().unwrap_or(0),
-            false => 0,
-        })
-        .collect();
+        .map(|&id| entry_counts(&codex, index, id))
+        .unzip();
     QueryCodexMonsterBeKilledNumRsp {
         be_killed_num_list: killed,
-        be_captured_num_list: vec![0; req.codex_id_list.len()],
+        be_captured_num_list: captured,
         codex_id_list: req.codex_id_list,
         ..Default::default()
+    }
+}
+
+/// 3.4's killed and captured counts, the entry's own count also in the list 7.2 reads for its type.
+fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) {
+    if !codex.is_unlocked(CodexType::Animal, codex_id) {
+        return (0, 0);
+    }
+    let killed = codex.killed.get(&codex_id).copied().unwrap_or(0);
+    let captured = codex.captured.get(&codex_id).copied().unwrap_or(0);
+
+    match index.count_type(codex_id) {
+        AnimalCodexCountType::Capture => (captured, captured),
+        AnimalCodexCountType::Fish => (killed, killed),
+        _ => (killed, captured),
     }
 }
 
@@ -199,7 +213,7 @@ mod tests {
     use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
 
     use crate::codex::index::tests::{
-        BARE_TIP, BARE_TIP_CODEX, BIRD, BIRD_CODEX, FISH_CODEX, SLIME, SLIME_CODEX, SWORD,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, BIRD_CODEX, FISH, FISH_CODEX, SLIME, SLIME_CODEX, SWORD,
         SWORD_CODEX, TIP, TIP_CODEX,
     };
     use crate::codex::record::record;
@@ -260,6 +274,27 @@ mod tests {
         assert_eq!(rsp.codex_id_list, [FISH_CODEX, SLIME_CODEX, 1]);
         assert_eq!(rsp.be_killed_num_list, [0, 2, 0]);
         assert_eq!(rsp.be_captured_num_list, [0, 0, 0]);
+    }
+
+    #[test]
+    fn an_entry_answers_its_count_type_s_own_count_in_the_list_the_page_reads() {
+        let mut harness = Harness::new();
+        let inputs = [
+            CodexInput::MonsterKilled { monster_id: SLIME },
+            CodexInput::MonsterKilled { monster_id: BIRD },
+            CodexInput::AnimalNetted { monster_id: BIRD },
+            CodexInput::AnimalNetted { monster_id: BIRD },
+            CodexInput::AnimalCaptured { monster_id: BIRD },
+            CodexInput::FishCaught { monster_id: FISH },
+        ];
+        for input in inputs {
+            record_in(&mut harness, input);
+        }
+
+        let rsp = query(&mut harness, &[SLIME_CODEX, BIRD_CODEX, FISH_CODEX]);
+
+        assert_eq!(rsp.be_killed_num_list, [1, 2, 1]);
+        assert_eq!(rsp.be_captured_num_list, [0, 2, 1]);
     }
 
     #[test]

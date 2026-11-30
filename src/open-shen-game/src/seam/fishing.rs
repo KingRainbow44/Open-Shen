@@ -301,7 +301,9 @@ fn on_fishing_succ(
     }
     #[cfg(feature = "feature-achievement")]
     if let Some(row) = fish {
-        super::achievement::record_catch(world, player, row.monster_id);
+        let monster_id = row.monster_id;
+        let caught = open_shen_feature_achievement::CodexInput::FishCaught { monster_id };
+        super::achievement::record_catch(world, player, caught);
     }
     let furniture = fish.is_some_and(|row| row.is_furniture());
     let trigger = QuestTrigger::FishingSucc {

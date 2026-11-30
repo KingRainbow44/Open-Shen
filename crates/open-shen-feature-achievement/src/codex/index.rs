@@ -147,11 +147,12 @@ impl CodexIndex {
         }
     }
 
-    /// The entry an input unlocks; `WeaponPromoted` unlocks nothing.
+    /// The entry an input unlocks; `WeaponPromoted` and `AnimalNetted` unlock nothing.
     pub fn unlock(&self, monsters: &MonsterTables, input: &CodexInput) -> Option<(CodexType, u32)> {
         let found = match *input {
             CodexInput::MonsterKilled { monster_id }
-            | CodexInput::AnimalCaptured { monster_id } => {
+            | CodexInput::AnimalCaptured { monster_id }
+            | CodexInput::FishCaught { monster_id } => {
                 (CodexType::Animal, self.animal(monsters, monster_id)?)
             }
             CodexInput::AnimalSeen { monster_id } => {
@@ -161,7 +162,7 @@ impl CodexIndex {
                 (CodexType::Animal, self.animal(monsters, monster_id)?)
             }
             CodexInput::ItemObtained { item } => self.obtained(item)?,
-            CodexInput::WeaponPromoted { .. } => return None,
+            CodexInput::WeaponPromoted { .. } | CodexInput::AnimalNetted { .. } => return None,
             CodexInput::MainQuestFinished { main_quest_id } => {
                 (CodexType::Quest, *self.by_main_quest.get(&main_quest_id)?)
             }

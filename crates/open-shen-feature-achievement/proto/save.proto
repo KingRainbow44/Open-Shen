@@ -27,6 +27,8 @@ message CodexCompBin {
   uint32 data_version = 5;
   // Tutorial codex ids, oldest first; official `recent_viewed_pushtips_list`.
   repeated uint32 recent_push_tips = 6;
+  // Animal codex id to capture widget catches.
+  map<uint32, uint32> captured = 7;
 }
 
 message CodexTypeBin {

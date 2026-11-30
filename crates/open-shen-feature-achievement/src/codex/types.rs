@@ -46,6 +46,14 @@ pub enum CodexInput {
     AnimalCaptured {
         monster_id: MonsterId,
     },
+    /// Official `onFishingSucc`: a fish catch unlocks and counts as a kill of the fish.
+    FishCaught {
+        monster_id: MonsterId,
+    },
+    /// Official `PlayerSceneComp::onCaptureSuccEvent`: counted whether or not it enters the codex.
+    AnimalNetted {
+        monster_id: MonsterId,
+    },
     /// Official `SeeAnimalEvent`.
     AnimalSeen {
         monster_id: MonsterId,

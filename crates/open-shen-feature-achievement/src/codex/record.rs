@@ -33,10 +33,16 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
     world.resource_scope(|world, index: Mut<CodexIndex>| {
         let monsters = data.monster();
         match input {
-            CodexInput::MonsterKilled { monster_id } => {
+            CodexInput::MonsterKilled { monster_id } | CodexInput::FishCaught { monster_id } => {
                 if let Some(codex_id) = index.animal(monsters, monster_id) {
                     count_kill(world, player, codex_id);
                 }
+            }
+            CodexInput::AnimalNetted { monster_id } => {
+                if let Some(codex_id) = index.animal(monsters, monster_id) {
+                    count_capture(world, player, codex_id);
+                }
+                return;
             }
             CodexInput::WeaponPromoted {
                 item,
@@ -99,6 +105,13 @@ fn count_kill(world: &mut World, player: Entity, codex_id: u32) {
     let mut codex = entity.entry::<Codex>().or_default().into_mut();
     let killed = codex.killed.entry(codex_id).or_default();
     *killed = killed.saturating_add(1);
+}
+
+fn count_capture(world: &mut World, player: Entity, codex_id: u32) {
+    let mut entity = world.entity_mut(player);
+    let mut codex = entity.entry::<Codex>().or_default().into_mut();
+    let captured = codex.captured.entry(codex_id).or_default();
+    *captured = captured.saturating_add(1);
 }
 
 /// Official `tryUpdateWeaponMaxPromoteLevelAndNotify`: level 0 and a lower level change nothing.
@@ -323,10 +336,11 @@ mod tests {
     use super::*;
     use crate::codex::handlers::on_view;
     use crate::codex::index::tests::{
-        BARE_TIP, BARE_TIP_CODEX, BIRD, BOOK_CODEX, MAIN_QUEST, ORE, ORE_CODEX, PAID_TIP,
-        PAID_TIP_CODEX, QUEST_CODEX, RANK_2_RING, SET_BRACER, SET_CODEX, SET_DRESS, SET_NECKLACE,
-        SET_OTHER_BRACER, SET_RING, SET_SHOES, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP,
-        TIP_CODEX, UNREWARDED_TIP, UNREWARDED_TIP_CODEX, UNWATCHED_TIP, UNWATCHED_TIP_CODEX,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, BIRD_CODEX, BOOK_CODEX, FISH, FISH_CODEX, MAIN_QUEST, ORE,
+        ORE_CODEX, PAID_TIP, PAID_TIP_CODEX, QUEST_CODEX, RANK_2_RING, SET_BRACER, SET_CODEX,
+        SET_DRESS, SET_NECKLACE, SET_OTHER_BRACER, SET_RING, SET_SHOES, SLIME, SLIME_CODEX, SWORD,
+        SWORD_CODEX, TIP, TIP_CODEX, UNREWARDED_TIP, UNREWARDED_TIP_CODEX, UNWATCHED_TIP,
+        UNWATCHED_TIP_CODEX,
     };
     use crate::codex::state::Codex;
     use crate::testing::{BOOK, GEM, Harness, UID};
@@ -403,6 +417,20 @@ mod tests {
         let sent = updates(&mut harness);
         assert_eq!(sent, [(ProtoCodexType::ANIMAL, 28_010_101, 0)]);
         assert!(codex(&harness).is_unlocked(CodexType::Animal, 28_010_101));
+    }
+
+    #[test]
+    fn a_net_capture_counts_without_unlocking_and_a_fish_catch_counts_as_a_kill() {
+        let mut harness = Harness::new();
+
+        record_in(&mut harness, CodexInput::AnimalNetted { monster_id: BIRD });
+        record_in(&mut harness, CodexInput::FishCaught { monster_id: FISH });
+
+        let state = codex(&harness);
+        assert_eq!(state.captured[&BIRD_CODEX], 1);
+        assert!(!state.is_unlocked(CodexType::Animal, BIRD_CODEX));
+        assert_eq!(state.killed[&FISH_CODEX], 1);
+        assert!(state.is_unlocked(CodexType::Animal, FISH_CODEX));
     }
 
     #[test]
