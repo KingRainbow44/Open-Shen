@@ -4639,7 +4639,7 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
 }
 
 #[test]
-fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
+fn the_real_pack_hide_and_seek_rows_match_the_7_2_data_and_the_seeded_3_4_indexes() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -4683,12 +4683,13 @@ fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
         (13, 12),
         (14, 0),
     ];
+    let any_seeded = tables
+        .skills
+        .iter()
+        .any(|skill| skill.gallery_ability_group_index.is_some());
     for (id, index) in seeded {
         let found = tables.skills.get(id).unwrap().gallery_ability_group_index;
-        assert!(
-            found.is_none_or(|found| found == index),
-            "skill {id}: {found:?}"
-        );
+        assert_eq!(found, any_seeded.then_some(index), "skill {id}");
     }
 }
 
