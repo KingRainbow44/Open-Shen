@@ -1484,48 +1484,73 @@ read; scripts write them by Lua key and read them by id.
 
 ```rust
 pub struct ExhibitionId(pub u32);          // ids.rs
-pub struct ExhibitionSeriesId(pub u32);    // ids.rs; an id's series is id / 1000
+pub struct ExhibitionSeriesId(pub u32);    // ids.rs; an id's series is its row's, never id / 1000
 #[derive(Component)]
 pub struct Exhibitions(BTreeMap<ExhibitionId, ExhibitionValue>);   // on the player root
 pub struct ExhibitionValue { pub replaceable: u32, pub accumulable: u32 }
 pub enum ExhibitionField { Replaceable, Accumulable }
-pub enum SeriesKind { Permanent, Activity(ActivityId) }
-pub enum ExhibitionRefusal { UnknownKey(String), UnknownSeries(ExhibitionSeriesId), NotPermanent(ExhibitionSeriesId), PendingFull }
+pub enum SeriesKind { Permanent, Activity(ActivityId), Dungeon(DungeonId) }
+pub enum ExhibitionRefusal { UnknownKey(String), NotWriter(String), UnknownSeries(ExhibitionSeriesId),
+    NotPermanent(ExhibitionSeriesId), PendingFull }
+/// Installed by 053's binding crate; until then no player stands in a dungeon.
+#[derive(Resource)]
+pub struct ExhibitionReads { pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId> }
 
-pub fn lua_key(key: &str) -> Option<ExhibitionId>;
-pub fn series_kind(id: ExhibitionId) -> Option<SeriesKind>;
+pub fn series_kind(world: &World, id: ExhibitionId) -> Option<SeriesKind>;
+pub fn check_lua_write(world: &World, key: &str, group: GroupId, group_tags: &[u32]) -> Result<(), ExhibitionRefusal>;
 pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue;
 pub fn add(world: &mut World, player: Entity, id: ExhibitionId, field: ExhibitionField, value: u32);
 pub fn add_by_key(world: &mut World, player: Entity, key: &str, field: ExhibitionField, value: u32) -> Result<(), ExhibitionRefusal>;
 pub fn clear_replaceable(world: &mut World, player: Entity, id: ExhibitionId);
 pub fn clear_replaceable_by_key(world: &mut World, player: Entity, key: &str) -> Result<(), ExhibitionRefusal>;
 pub fn clear_permanent_series(world: &mut World, player: Entity, series: ExhibitionSeriesId) -> Result<(), ExhibitionRefusal>;
+pub(crate) fn on_activity_started(world: &mut World, player: Entity, activity: ActivityId);
+pub fn on_dungeon_entered(world: &mut World, player: Entity, dungeon: DungeonId);
 
-/// Official `ExhibitionTemporaryData`: writes per uid, held until a play succeeds.
-pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<ExhibitionId, ExhibitionValue>>);
+/// Official `ExhibitionTemporaryData`: writes per uid and key, held until a play succeeds.
+pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<String, ExhibitionValue>>);
 impl PendingExhibition {
-    pub fn add(&mut self, uid: Uid, id: ExhibitionId, field: ExhibitionField, value: u32) -> Result<(), ExhibitionRefusal>;
+    pub fn add(&mut self, uid: Uid, key: &str, field: ExhibitionField, value: u32) -> Result<(), ExhibitionRefusal>;
     pub fn flush(&mut self, world: &mut World, uid: Uid, player: Entity);
     pub fn is_empty(&self) -> bool;
 }
 ```
 
 - Both fields add (official `SAFE_ADD`, saturating). Replaceable is the per-run value scripts
-  clear; accumulable only grows. A read of an id never written is 0.
-- A write lands only on an id of an active series (official `isInActiveSeries`): a permanent
-  series always, an activity series while that activity's record is opening (`is_opening`), an
-  unknown series never. The call still succeeds, as official's does. Official's dungeon series
-  (active in a listed dungeon) has no recovered row, so it is not built.
-- `add_by_key` and `clear_replaceable_by_key` refuse a key with no id (`UnknownKey`).
-- `clear_permanent_series` refuses a series with no recovered kind (`UnknownSeries`) or one not
-  permanent (`NotPermanent`), else erases every value of the series (official
-  `clearSeriesExhibitionData`).
-- `PendingExhibition` holds ids, the caller resolving the key first (official keeps the key and
-  resolves it at the flush; the key table is constant here, so the two agree). `flush` adds the
-  uid's held writes to that player through `add` and forgets them. `add` refuses any write once
-  1000 uids are held, even for a held uid (`PendingFull`, official's `size <= 999` check before
-  the insert). 053's binding crate keys one per challenge or gallery run; the play's end
-  (official `flushTemporaryData`) flushes, on success, the play's players standing in its scene.
+  and refreshes clear; accumulable only grows, and only a whole series clear erases it. A read of
+  an id never written is 0.
+- The tables are official 3.4's, through 018's `ActivityTables::exhibition` (below). An id's
+  series is its `PlayerExhibition` row's `seriesId` (official `getSeriesIdByExhibitionId`;
+  10201041 is in series 10301, so `id / 1000` is wrong).
+- A write lands only on an id of an active series (official `isInActiveSeries`): `PERMANENT`
+  always, `ACTIVITY` while the activity `openParam` names has an opening record (`is_opening`),
+  `DUNGEON` while the player stands in the dungeon `openParam` names (`ExhibitionReads`), an id
+  with no row or a series with no row never. The call still succeeds, as official's does.
+- A Lua key names every id whose `EXHIBITION_KEY_LUA` row carries it (official
+  `getLuaKeyExhibitionSet`; `is_hunter` is 10101036 and 10102036). `add_by_key` and
+  `clear_replaceable_by_key` work on each id of the key, each checked for an active series, and
+  refuse a key with no id (`UnknownKey`). Server keys (`EXHIBITION_KEY_SERVER`) are not Lua keys.
+- `check_lua_write` is official `checkLuaWriteExhibition`: the key's `ExhibitionLuaStorage` row
+  must exist, and list the writing group in `groupIds` or share a tag with the group's
+  `group_tag_list` (`groupTags`); otherwise `NotWriter`. 053's bindings call it with the frame's
+  group before a key write, clear or held write. A storage row whose key names no exhibition
+  passes the check; the write then finds no id.
+- Series refresh (official `clearLastScheduleExhibitionData` from `BaseActivity::start` via
+  `clear`): when a record opens (`open_activity`, before the kind's `on_start`), every
+  `ACTIVITY` series of that activity with `refreshEachTime` loses all its values; a series
+  without it keeps them across schedules. Official `onEnterScene` of a dungeon scene, not a
+  re-enter: the dungeon's first `DUNGEON` series (`getSeriesIdByDungeonId`) has every held
+  replaceable value zeroed (`clearSeriesExhibitionReplaceableData`); 053's crate calls
+  `on_dungeon_entered` on world-scene's `EnteredScene`.
+- `clear_permanent_series` refuses a series with no row (`UnknownSeries`) or one not
+  `PERMANENT` (`NotPermanent`), else erases every value of the series' ids (official
+  `clearSeriesExhibitionData` over `series_exhibition_map`).
+- `PendingExhibition` holds keys, as official, and resolves them at the flush. `flush` adds the
+  uid's held writes to that player through `add_by_key` and forgets them; a key with no id lands
+  nothing. `add` refuses any write once 1000 uids are held, even for a held uid (`PendingFull`,
+  official's `size <= 999` check before the insert). 053's binding crate keys one per challenge
+  or gallery run; the play's end (official `flushTemporaryData`) flushes, on success, the play's
+  players standing in its scene.
 - Watcher triggers (official `triggerExhibition*ValueIncrease`, `watcher.rs`): every write that
   lands (an active series), `flush` included, reports to 061 through `report_with`, both kinds
   `Leaf` entries there. An accumulable write reports `ExhibitionChange { id, field, before,
@@ -1538,29 +1563,56 @@ impl PendingExhibition {
   `set_leaf_refresh` at world init. Tests: an accumulable write steps its watcher by what it
   added, a replaceable watcher counts each crossing, a late watcher starts from the held value.
 - Not built: the server-side writes (`ExhibitionServerTriggerType`, monster damage, element
-  reactions) and settle scores, cards and lists: no 7.2 caller reaches them yet.
+  reactions, the mist trial settle's server keys of FEA-253) and settle scores, cards and lists:
+  the score rows' display link and post-3.4 rows are still server-only
+  (`079#exhibition-keys-series-and-displays`), and no 7.2 caller reaches the rest.
+  `isDisuse` is loaded and unread, as official never reads it.
 
-The tables behind it are server-only (`079#exhibition-keys-series-and-displays`); the crate
-holds what 7.2 Lua and the pack recover, as constants:
+018's tables (`open-shen-resources` `server/exhibition.rs`, inside `ActivityTables` as
+`exhibition: ExhibitionTables`), each optional, from the pack's official 3.4 rows:
 
-- Lua keys, official `PlayerExhibitionExcelConfig`'s key to id map: 29 pairs. Two from script
-  tables (`{id = 11601101, key = "Permanent_SumeruNurseryPlay_LevelCount"}` in
-  `V3_0/SumeruOneLineDraw`, `11601102` `Permanent_SumeruNurseryPlay_FarmCount` in
-  `V3_0/SumeruFarm`), three from the comments over `V2_8/BoatRace_V2`'s guide reads (11405108 to
-  11405110, `Activity_SummerTimeV2_BoatRace_Guide1` to `3`), seven from the summer dungeon groups
-  that read an id and then write a key once (11401108, 11401109 Kazuha, 11402108, 11402109 Mona,
-  11403109 Fischl, 11404109, 11404110 Xinyan `_Guide1`/`_Guide2`). Since L19, 17 more: the keys
-  `V3_3/HideAndSeek_Gallery_V3` writes (`is_hunter`, `hunter_catch_sum`, `prey_keep_invisible`,
-  `hunter_catch_multiple_prey_max` and the hunter and prey result cards), with their official
-  3.4 ids in series 10102 (10102004 to 10102041).
-- Series: an id's series is `id / 1000`, the rule `ExhibitionListExcelConfigData` rows follow
-  (those rows cover only other series). 11601 is permanent (its keys say `Permanent_`); 11401 to
-  11405 are activity 2014 (`SUMMER_TIME_2_8`), the only activity whose watchers read their ids.
-  Agent picks. 10102 is activity 5111, official 3.4's series row (7.2's
-  `ExhibitionScoreExcelConfigData` also lists 10102 as hide and seek's).
-- Official also checks that the writing group may write the key (`checkLuaWriteExhibition`, the
-  key row's group and group tag lists). Those lists are not recovered, so any group may write a
-  recovered key (agent pick).
+```rust
+pub enum ExhibitionKeyType { Server, Lua }            // EXHIBITION_KEY_*
+pub struct PlayerExhibitionRow { pub id: u32, pub series_id: u32, pub key_type: ExhibitionKeyType,
+    pub trigger_key: String, pub replaceable: u32, pub accumulable: u32, pub is_disuse: bool,
+    pub param: Vec<String> }                          // Server/PlayerExhibition.json
+pub enum ExhibitionSeriesType { Activity, Dungeon, Permanent }   // EXHIBITION_SERIES_*
+pub struct ExhibitionSeriesRow { pub series_id: u32, pub series_type: ExhibitionSeriesType,
+    pub open_param: u32, pub refresh_each_time: bool }   // Server/ExhibitionSeries.json
+pub struct ExhibitionLuaStorageRow { pub id: u32, pub key: String, pub scene_ids: Vec<SceneId>,
+    pub group_ids: Vec<GroupId>, pub group_tags: Vec<u32> }  // Server/ExhibitionLuaStorage.json
+pub struct ExhibitionDisplayRow { pub display_id: u32, pub series_id: u32,
+    pub cond_type: ExhibitionDisplayCond, pub params: Vec<ExhibitionDisplayParam> }
+                                                      // Server/ExhibitionDisplay.json
+pub struct ExhibitionTables { pub exhibitions, pub series, pub lua_storage, pub displays, .. }
+impl ExhibitionTables {
+    pub fn new(exhibitions, series, lua_storage, displays) -> Result<Self, PackError>;
+    pub fn lua_key_exhibitions(&self, key: &str) -> &[u32];
+    pub fn series_exhibitions(&self, series_id: u32) -> &[u32];
+    pub fn lua_storage_of(&self, key: &str) -> Option<&ExhibitionLuaStorageRow>;
+}
+```
+
+- Load refuses what official's `rewrite*` refuses: a non-zero `replaceable` or `accumulable`
+  (official keeps both as initial values that must be 0), and a repeated id, series or display.
+  A storage key listed twice is refused too (official `lua_trigger_key_map`). Lua trigger keys
+  are trimmed (official `StringUtils::trim`); `groupTags` are number strings in the pack.
+- Display rows (`EXHIBITION_DISPLAY_COND_*` with `EXHIBITION_DISPLAY_COND_PARAM_*` params) are
+  loaded and typed for official `getDisplayValue`; nothing evaluates them until the score rows'
+  display link is recovered (079).
+- 7.2 constants: none kept. Every one of the 29 recovered key pairs and 7 series has its 3.4 row.
+- Tests: resources `server/exhibition.rs` (rows read, a non-zero initial value refused, a
+  repeated storage key refused, a key naming two ids, the write check by group, by tag and
+  refused, the series lookup) and the real pack test (row counts, `is_hunter`'s two ids, series
+  11601 permanent and 10401 a dungeon series). Feature-activity `exhibition.rs`: a key write lands
+  on each id of the key whose series is active, a dungeon series takes writes only inside its
+  dungeon, opening an activity record clears its `refreshEachTime` series and keeps the others,
+  a dungeon entry zeroes its series' replaceable values only, the series is the row's, a pending
+  key with no id lands nothing. Script `exhibition.rs`: a key write, clear or held write from a
+  group the storage row lacks is -1 and writes nothing; one from a listed tag lands.
+- In-game: FEA-287's nursery check reruns on the rows (group 133301110 is a writer of
+  `Permanent_SumeruNurseryPlay_LevelCount`), and a new check that a group outside a key's
+  storage row writes nothing.
 
 ### Expedition challenges (`expedition.rs`)
 
@@ -4008,7 +4060,7 @@ most need an operator calendar entry, set through admin:
 - `calendar.rs`, `lifecycle.rs`, `info.rs`: FEA-224, FEA-226, FEA-227, FEA-229.
 - `cond.rs`: FEA-335.
 - `watcher.rs`: FEA-337.
-- `exhibition.rs`: FEA-289 (blocked with it on 079 "Exhibition keys, series and displays").
+- `exhibition.rs`: FEA-287, FEA-288, FEA-289.
 - `op.rs`, `sign_in.rs`: FEA-242, FEA-243.
 - `stubs.rs`: FEA-238.
 - `gcg_pve.rs`: GCG-103.
@@ -5391,3 +5443,12 @@ most need an operator calendar entry, set through admin:
   never-from-both claim now rests on CMB-85's in-game check, which uses a lone monster. Noted the
   6.5/6.6/7.0 gap and the playerless avatar edge above; `ElementReactionTriggered`'s doc names its
   real consumer. In-game check under CMB-85, not run.
+- [11-29-2026] (20:17:21) Exhibition tables on `feat/feature-activity-exhibition-tables` (FEA-287,
+  FEA-288, FEA-289): the 29 hard-coded Lua keys and 7 series are gone; ids, series, Lua writers
+  and displays come from the pack's official 3.4 rows through 018's `ActivityTables::exhibition`,
+  as designed under "Exhibitions". A key names every id carrying it, an id's series is its row's,
+  a dungeon series counts inside its dungeon, a `refreshEachTime` series is erased when its
+  activity starts, a dungeon entry zeroes its series' replaceable values, and the bindings check
+  `checkLuaWriteExhibition` with the group's `group_tag_list`. Tests seen failing on `todo!()`
+  stubs, then passing. FEA-253's settle writes are still unbuilt. In-game checks under FEA-287 to
+  FEA-289, not run.

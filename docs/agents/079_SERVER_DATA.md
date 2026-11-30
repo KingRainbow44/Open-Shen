@@ -276,6 +276,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (22:21:54) The GCG AI trees and timing entry reworded: the official 3.4 trees and
   AI rows the pack carries are read, and the entry covers post-3.4 decks, cards and rules (076,
   `feat/gcg-engine-official-ai`).
+- [11-29-2026] (20:11:37) The exhibition keys, series and displays entry and the mist trial
+  exhibition server keys entry trimmed to what 3.4 lacks: the 3.4 rows are read (062, 053,
+  `feat/feature-activity-exhibition-tables`).
 
 ## Entries
 
@@ -2311,13 +2314,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `exhibition.rs`),
   `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity` `exhibition.rs`).
-- **Missing:** official `PlayerExhibitionExcelConfig` (each exhibition id's series and Lua keys),
-  the Lua key table's writer groups and group tags (`checkLuaWriteExhibition`),
-  `ExhibitionSeriesExcelConfig` (series type `PERMANENT`, `ACTIVITY` or `DUNGEON` and its param)
-  and `ExhibitionDisplayExcelConfig` (what a settle shows). Today 12 key pairs and 6 series are
-  recovered as constants (062 "Exhibitions"); any other key's write is -1 and any other id's
-  write is dropped, so exhibition values stay 0 outside the Sumeru nursery and the 2.8 summer
-  activity. Any group may write a recovered key.
+- **Missing:** the rows official 3.4 lacks. The pack carries and the server reads 3.4's
+  `PlayerExhibitionExcelConfig`, Lua key writers, `ExhibitionSeriesExcelConfig` and
+  `ExhibitionDisplayExcelConfig` (062 "Exhibitions"). A key a post-3.4 script writes with no 3.4
+  row (`Activity_BD_*`, `GeneralBattle_*` and the like) is -1 and writes nothing, and a
+  post-3.4 series has no kind, so its ids take no write. Also `ExhibitionScoreExcelConfig`'s
+  server columns (the 11-27 line below).
 - **Why server-side:** the client only receives exhibition values inside settle notifies; the
   key, series and display tables are server excel, and 7.2's `ExhibitionListExcelConfigData`,
   `ExhibitionCardExcelConfigData` and `ExhibitionScoreExcelConfigData` carry only display rows.
@@ -2330,13 +2332,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `ActivityUpdateWatcherNotify` (down, 24207) for activity watchers whose trigger is
     `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` or `_REPLACEABLE_VALUE_SETTLE_NUM`, after each write.
 - **Derivation:** a script's key write followed by a watcher step or a settle card on exhibition
-  id N pairs that key with N; the id's series is `N / 1000` (every list row has it). A series
+  id N pairs that key with N; the id's series is the list row's `seriesID`. A series
   whose values move only while one activity is open, or only inside listed dungeons, is
   `ACTIVITY` with that activity or `DUNGEON` with those dungeons; one written on the open world
   with no activity is `PERMANENT`. A write from a group that leaves the value unchanged shows the
   group is not a writer. One recording per activity or dungeon.
-- **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
-  their absence; display formulas guess only).
+- **Recoverable:** partial (post-3.4 key pairs and series kinds from recordings; writer groups
+  only by their absence; display formulas guess only).
 - **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.
 - [11-26-2026] Series 10102 (hide and seek V3, activity 5111) and the 17 keys
   `V3_3/HideAndSeek_Gallery_V3` writes are seeded from the official 3.4 rows (062 "Exhibitions",
@@ -2349,6 +2351,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the text. Derivation: each settle's `score_list` entries (`id` the score row, `param` its
   value, `detail_param` the display param) pair the score row with the display whose condition
   held that run; a `param` that is `score` times `detail_param` marks a factor row's param.
+- [11-29-2026] The 3.4 key, series, writer and display rows are read (062 "Exhibitions", 053
+  "M8 exhibition bindings"); the 29 keys and 7 series once kept as constants all have their row.
 
 ### Instable spray buff gacha
 
@@ -3325,13 +3329,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Mist trial exhibition server keys
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `mist_trial.rs`).
-- **Missing:** official's server exhibition rows that map a mist trial dungeon and an
-  `ExhibitionServerTriggerType` (`MIST_TRIAL_SHORTEST_SUCCESS_TIME`, `_LEAST_TAKE_DAMAGE`,
-  `_STRONGEST_BLOW`, `_ELEMENT_BURST_COUNT`, `_ELEMENT_REACTION_COUNT`, `_SUCCESS`) to an
-  exhibition id, which `onMistTrialDungeonSettle` and `settleExhibitonData` write, and the level
-  row's `battleStatisticsData` (the exhibition list ids the settle notify shows). Without them
-  the mist trial record keeps the shortest success time and the strongest blow itself, and the
-  least damage, burst, reaction and success exhibitions are not written.
+- **Missing:** the level row's `battleStatisticsData` (the exhibition list ids the settle notify
+  shows), and the server exhibition rows of mist trials after 3.4. The 3.4 rows mapping a
+  dungeon and an `ExhibitionServerTriggerType` to an exhibition id are in the pack and read
+  (series 10701, activity 5054, dungeons 7106 to 7112; 062 "Exhibitions"); the settle's writes
+  over them (`settleExhibitonData`) are FEA-253, not built.
 - **Why server-side:** official reads the trigger rows from the server's exhibition excel; the
   7.2 client's `MistTrialSettleNotify` no longer carries the exhibition maps, and 7.2's
   `ExhibitionListExcelConfigData` holds display rows only.
