@@ -164,6 +164,7 @@ fn remove_on_kill(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{ClientAbilityChangeNotify, ClientAbilityInitFinishNotify};
     use open_shen_resources::{DynamicFloat, LocalId, MixinKind};
     use open_shen_types::FightProp;
     use open_shen_world_scene::climate::ResistQuery;
@@ -287,6 +288,39 @@ mod tests {
         let player = stage.harness.player(OWNER);
         let held = stage.harness.world.get::<ClimateResists>(player).unwrap();
         assert_eq!(held.0.len(), 1);
+    }
+
+    #[test]
+    fn a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        let warmth = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let (_, site) = resist_site(AvatarStageType::Current, -999.0);
+        let id = stage.ability_with(avatar, vec![(warmth, site)], &[], 1);
+        stage.apply(avatar, id, 0, 24);
+        assert_eq!(ratio(&mut stage), 0.0);
+
+        let entity_id = stage.harness.entity_id(avatar);
+        let ctx = stage.harness.ctx(OWNER);
+        let world = &mut stage.harness.world;
+        let init = ClientAbilityInitFinishNotify {
+            entity_id,
+            ..ClientAbilityInitFinishNotify::default()
+        };
+        crate::init::on_init_finish(world, &ctx, init);
+        let reinit = ClientAbilityChangeNotify {
+            entity_id,
+            is_init_hash: true,
+            ..ClientAbilityChangeNotify::default()
+        };
+        crate::init::on_ability_change(world, &ctx, reinit);
+
+        assert_eq!(ratio(&mut stage), 1.0);
     }
 
     #[test]
