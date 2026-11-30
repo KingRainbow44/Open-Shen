@@ -38,11 +38,11 @@ use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
 
-/// The columns 014 promotes onto the player row.
 /// Runtime only: this login's `PlayerLoginReq.platform_type`, official `Player::getPlatformType`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginPlatform(pub u32);
 
+/// The columns 014 promotes onto the player row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub nickname: String,
