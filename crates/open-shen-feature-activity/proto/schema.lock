@@ -150,6 +150,15 @@ message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
   field 3 active_camp_index uint32 implicit
+message SprintBoatBin
+  field 1 is_touched bool implicit
+  field 2 best_score uint32 implicit
+  field 3 left_time_s uint32 implicit
+  field 4 gather_points uint32 implicit
+  field 5 gather_limit uint32 implicit
+  field 6 new_score uint32 implicit
+message SummerTimeDetailBin
+  field 1 sprint_boats map<uint32,SprintBoatBin> repeated
 message TreasureMapBonusBin
   field 1 config_id uint32 implicit
   field 2 is_active bool implicit

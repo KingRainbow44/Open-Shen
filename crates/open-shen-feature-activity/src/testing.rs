@@ -40,12 +40,13 @@ use open_shen_resources::{
     ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
     SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
-    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow,
-    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    SummerTimeFloatSignalRow, SummerTimeRaceRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -553,6 +554,13 @@ pub(crate) const DELIVERY_FINISH_WATCHER: u32 = 5_006_901;
 /// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
+/// Race 1 from day 1 on `RACE_GROUP`: medal watchers to 10000 and 30000, time 150, gold 1500.
+pub(crate) const RACE_GROUP: GroupId = GroupId(144_001_108);
+pub(crate) const RACE_WATCHERS: [u32; 2] = [1_200_501, 1_200_502];
+/// Race 2 from day 3 on `LATE_RACE_GROUP`, one medal watcher.
+pub(crate) const LATE_RACE_GROUP: GroupId = GroupId(144_004_063);
+pub(crate) const LATE_RACE_WATCHER: u32 = 1_200_504;
+const RACE_CONDS: [u32; 2] = [2_005_021, 2_005_022];
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -816,6 +824,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
             COND_ISLAND,
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
+        cond(
+            RACE_CONDS[0],
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+        ),
+        cond(
+            RACE_CONDS[1],
+            vec![
+                cond_item(NewActivityCondType::DaysLess, &["18"]),
+                cond_item(NewActivityCondType::DaysGreatEqual, &["3"]),
+            ],
+        ),
         ActivityCondRow {
             meet_exec: vec![
                 cond_exec(NewActivityActionType::LoadDynamicGroup, VAR_GROUP.0, None),
@@ -985,6 +1004,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let effigy_score = WatcherTriggerType::EffigyChallengeScore;
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let sprint_boat = WatcherTriggerType::GroupSummerTimeSprintBoatReachPoints;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
         params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
@@ -1031,6 +1051,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
         exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
+        exhibition_watcher(RACE_WATCHERS[0], sprint_boat, [RACE_GROUP.0, 0], 10_000),
+        exhibition_watcher(RACE_WATCHERS[1], sprint_boat, [RACE_GROUP.0, 0], 30_000),
+        exhibition_watcher(
+            LATE_RACE_WATCHER,
+            sprint_boat,
+            [LATE_RACE_GROUP.0, 0],
+            10_000,
+        ),
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
@@ -1202,7 +1230,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::TreasureSeelie,
             SEELIE_REGION_WATCHERS.to_vec(),
         ),
-        kind(SUMMER_TIME, NewActivityType::SummerTime),
+        with_watchers(
+            SUMMER_TIME,
+            NewActivityType::SummerTime,
+            vec![RACE_WATCHERS[0], RACE_WATCHERS[1], LATE_RACE_WATCHER],
+        ),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         with_conds(
             WINTER_CAMP,
@@ -1361,6 +1393,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
+        summer_time_races: Table::from_rows("races", summer_time_races()).unwrap(),
         fleur_fair_chapters: fleur_fair_chapters(),
         fleur_fair_minigames: fleur_fair_minigames(),
         fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
@@ -1742,6 +1775,21 @@ pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
     ];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
+fn summer_time_races() -> Vec<SummerTimeRaceRow> {
+    let race = |id, activity_cond_id, medal_watcher| SummerTimeRaceRow {
+        id,
+        activity_cond_id,
+        medal_watcher,
+        gold_factor: 1500,
+        time_factor: 150,
+    };
+
+    vec![
+        race(1, RACE_CONDS[0], RACE_WATCHERS.to_vec()),
+        race(2, RACE_CONDS[1], vec![LATE_RACE_WATCHER]),
+    ]
 }
 
 /// 2003's 18 day stay.

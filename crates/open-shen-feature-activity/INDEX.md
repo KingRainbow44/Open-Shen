@@ -15,7 +15,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  best scores), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  touch, best score and last marks), the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
@@ -324,14 +325,18 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
-  login, all unregistered at settle. Signals, races and stages are not built.
+  login, all unregistered at settle. The sprint boat races (official `onMarkedChallengeEvent`):
+  `sprint_boat_marked` keeps a race's gather count, scores a won race, raises its
+  `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
+  race. Signals and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
   trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs, three sections in two
-  `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, the
+  `SUMMER_TIME` races on two groups with their medal watchers and day conds, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.

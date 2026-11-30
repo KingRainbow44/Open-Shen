@@ -47,7 +47,7 @@ pub mod score;
 mod sign_in;
 mod slab_loop;
 mod stubs;
-mod summer_time;
+pub mod summer_time;
 #[cfg(test)]
 mod testing;
 pub mod treasure_map;
