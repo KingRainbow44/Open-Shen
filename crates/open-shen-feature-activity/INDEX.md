@@ -13,12 +13,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
-  limit at 20, its finished watchers at 21), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
-  bargains) and `VintageBargainBin`,
+  bargains, the booth gadget, the open hunting stages) and `VintageBargainBin`, the gear's
+  `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
@@ -82,7 +83,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the notify mail once per schedule with the schedule's end; a kind's own execs through its
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
-  score limit, the vintage booth opening, and the notify mail once per schedule with the
+  score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
+  hunting stage opens, the common content close, and the notify mail once per schedule with the
   schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
@@ -155,8 +157,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers, every
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   `FungusCultivateReq` and `FungusRenameReq` (official `fungusCultivate`, `fungusRename`), with
-  `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus. The
-  training runtime and round settle are not built.
+  `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus (the GM's
+  too); both requests answer 10410 once the record's content is closed. The training runtime
+  and round settle are not built.
 - `src/gcg_festival.rs`: The `GCG_FESTIVAL` kind's detail (Heated Battle Mode,
   `GCGFestivalDetailInfo`): the mode open while the schedule names a festival row from its
   `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.
@@ -167,8 +170,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `OPEN_GEAR_STAGE` exec on their open day after the one before is finished, the level and
   jigsaw picture plays with official's checks, best and last times, the
   `GEAR_FINISH_LEVEL_ID` and `GEAR_FINISH_JIGSAW_PICTURE` watchers, the picture's first finish
-  counting its quest state trigger, `GearActivityFinishPlayPictureReq` and the detail. The level
-  and picture start and level finish requests have no command id, so they are functions only.
+  counting its quest state trigger, `GearActivityFinishPlayPictureReq`,
+  `GearActivityFinishPlayGearReq` (an `on_notify`, its reply has no command id) and the detail.
+  The level and picture start requests have no command id, so they are functions only.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -191,7 +195,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
-  the kind's activity coins) and the schedule list built from a record; `send_info` for a kind's
+  the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
@@ -287,7 +291,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   key, then `ActivityTriggerUpdated`) and `quest_content` (the count while opening).
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
-  contents, activated sales and the notify mail flag;
+  contents, activated sales, the notify mail flag and the content closed flag;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
@@ -325,8 +329,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
-  `finish`, `relog_with` puts back what no plugin here saves, and `request` takes the reply an
-  `on_notify` handler placed itself.
+  `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
+  `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
   region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
   fragment shares; the active region's groups registered at its revise level, tokens (item 114
@@ -368,7 +372,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a repeat, as official) and opens and registers the next of its stage, and the detail's
   `camp_stage_map`. Camp rewards and the camp notifies are not built.
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
-  `VintageActivity`): `open_stage` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
+  `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
   `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
   point `HuntingStart` names) and `hunting_gallery_started`, which counts the stage's
   `questTriggerId`. The transfer, the hunting galleries and their settle are not built.

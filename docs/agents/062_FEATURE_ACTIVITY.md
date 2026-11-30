@@ -1439,10 +1439,10 @@ pub struct VintageHuntingRow { pub id: u32, pub gallery_id: u32, pub point_id: P
     pub quest_trigger_id: u32, pub open_day: u32 }
 // NewActivityActionType gains OpenVintageHuntingStage
 // cond_exec.rs: CondAction gains
-OpenVintageHuntingStage(u32),
+OpenVintageHuntingStages(Vec<u32>),
 // vintage_hunting.rs
-/// Official `openHuntingStage`, then the info.
-pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32);
+/// Official `execAction`'s `OPEN_VINTAGE_HUNTING_STAGE`: each `openHuntingStage`, then the info.
+pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]);
 /// What the world half needs to transfer the player and start the stage's gallery.
 pub struct HuntingStart { pub stage_id: u32, pub gallery_id: u32, pub point_id: PointId }
 /// Official `onVintageHuntingStartGalleryReq`'s activity checks.
@@ -1457,9 +1457,11 @@ pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: U
 message VintageDetailBin { ..; repeated uint32 open_hunting_stages = 12; } // ascending
 ```
 
-- `open_stage`: the overlay's `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE` (conds 2016015 to
-  2016017, stages 1 to 3). A stage with no row is logged and nothing opens, as official; else
-  it is open, and the record's info goes out.
+- `open_stages`: the overlay's `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE` (conds 2016015
+  to 2016017, stages 1 to 3), official's loop over every param: one that does not read is
+  skipped, each stage opens in turn, and a stage with no row is logged and stops the exec
+  without the info (the ones before it stay open); else the record's info goes out once. An
+  exec with no param is refused at parse.
 - `start_hunting`: no opening `VINTAGE` `ACTIVITY_CLOSE`; the content closed, no row or the stage
   not open `FAIL`. The caller checks the player's own world, scene 3 and the gallery, then
   transfers to the row's `pointId` (official `getVintageHuntingTransferPosAndRot`).
@@ -1471,7 +1473,8 @@ message VintageDetailBin { ..; repeated uint32 open_hunting_stages = 12; } // as
 - Tests (each against a `todo!()` first): resources
   `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; `cond_exec.rs`
   `each_run_exec_reads_its_params` gains the exec; `vintage_hunting.rs`
-  `the_open_exec_opens_a_stage_with_a_row_and_resends_the_info`,
+  `the_open_exec_opens_each_listed_stage_and_resends_the_info`,
+  `the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing`,
   `start_hunting_names_the_gallery_and_point_of_an_open_stage`,
   `start_hunting_is_refused_closed_or_unopened`,
   `a_started_hunting_gallery_counts_its_quest_trigger_each_time`,
@@ -2721,19 +2724,28 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
 - Unlock: the pack's server cond overlay carries official 3.4's cultivate execs (2017301 to
   2017310, params 1 to 10). The exec adds its id once and sends the record's info every time,
   as official. A bad param is refused at parse.
-- `cultivate`: no opening activity `ACTIVITY_CLOSE` (official's content close, 10410, is not
-  built); no cultivate row, an id not unlocked, a step under `minStep` or the row's fungus not
+- `cultivate`: no opening activity `ACTIVITY_CLOSE`; the content closed
+  `FUNGUS_FIGHTER_CONTENT_CLOSED` (10410, official's `isContentClosed`: the record's
+  `content_closed`, below); no cultivate row, an id not unlocked, a step under `minStep` or the row's fungus not
   held `FAIL`. Else a first cultivation sets `is_cultivate` and counts the row's `taskId` with
   `update_quest_content` (FEA-347; 0 counts nothing, as the GM path); a step below the held
   `min_cultivate_step`, or the first one, keeps it, answers `is_new_record` and sends the info.
   Every accepted call then reports `TRIGGER_FUNGUS_FIGHTER_CULTIVATE_FUNGUS` with (row, step),
   as `cultivate_by_gm` does. Official sends no info for a first cultivation that is not a new
   record; one cannot happen, since the first step always is one.
-- `rename`: no opening activity `ACTIVITY_CLOSE`; no fungus row, a `name_id` not in its row's
+- `rename`: no opening activity `ACTIVITY_CLOSE`; the content closed 10410; no fungus row, a `name_id` not in its row's
   `nameIdList` or the fungus not held `FAIL`; else the name is kept and the info goes out. The
   reply echoes `fungus_id` and, on success, `name_id`.
 - `detail`'s `FungusDetail` gains `name_id`, `capture_order` and `min_cultivate_step`, and the
   info gains `unlock_cultivate_id_list`; 7.2 maps only `name_id` of these.
+- `cultivate_by_gm` keeps the least step too (official `cultivateByGm`), so a later request's
+  `is_new_record` compares against it.
+- Content close: the base runs `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (official
+  `commonCloseContent`; 7.2's only row is cond 2017501, day 19 of 2017): once per schedule it
+  sets `ActivityRecord::content_closed` (`ActivityRecordBin` 22) and resends the info, whose
+  `is_common_content_closed` carries it (7.2 maps no such field). Official's kind hook
+  `onContentClosed` (the fungus fighter's training observers and runtime) has nothing built to
+  clear. The training and plot entries' content close checks are not built.
 - Not built: the training runtime (fungus select, backups, monster rounds, round settle, final
   score and the per-dungeon snapshot): its three requests have no 7.2 command id, and its
   monster spawning needs 050's dungeon play hooks no plan has designed for it.
@@ -2744,9 +2756,12 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
   `the_first_cultivation_counts_the_task_once_and_a_lower_step_is_a_new_record`,
   `every_cultivation_moves_the_watchers_its_row_and_step_match`,
   `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`,
-  `the_cultivate_and_rename_requests_answer_with_the_outcome`.
-- In-game, unticked under FEA-267 and FEA-347, `blocked: client recovery` until the requests
-  have 7.2 command ids.
+  `the_cultivate_and_rename_requests_answer_with_the_outcome`,
+  `cultivate_and_rename_are_refused_once_the_content_closes`,
+  `gm_cultivation_keeps_the_least_step`; `cond_exec.rs`
+  `the_close_content_exec_closes_the_record_once_and_resends_the_info`.
+- In-game, unticked under FEA-267 and FEA-347 with `blocked: prerequisite`: the 7.2 client
+  lacks both requests (PRO-176).
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
@@ -3780,11 +3795,12 @@ pub fn best_kept(world: &mut World, player: Entity); // resends the opening GCG_
 ### Gear (`gear.rs`, agent, FEA-286)
 
 Official 3.4 `GearActivity` (`NEW_ACTIVITY_GEAR`, activity 5082 in 7.2): gear levels and the
-jigsaw picture that counts the quest content. Only `GearActivityFinishPlayPictureReq` and its
-reply carry a base command id; `GearActivityStartPlayGearReq` and
-`GearActivityStartPlayPictureReq` carry none, and `GearActivityFinishPlayGearReq` has no reply
-command, so those three are functions a handler will call once the 7.2 client's ids are
-recovered (it has none: 009's 11-27 entry). The picture reply is handled on the base schema.
+jigsaw picture that counts the quest content. `GearActivityFinishPlayPictureReq` and its reply
+and `GearActivityFinishPlayGearReq` (658, its reply has none) carry a base command id;
+`GearActivityStartPlayGearReq` and `GearActivityStartPlayPictureReq` carry none in either
+schema, so the starts are functions a handler will call once the 7.2 client's ids are recovered
+(it has none of the four: 009's 11-27 entry). Both finishes are handled on the base schema. No
+7.2 session reaches a level or the picture: without a start, every finish answers `FAIL`.
 
 ```rust
 // open-shen-resources, excel/gear.rs: ActivityTables::gear
@@ -3816,6 +3832,9 @@ pub fn finish_play_picture(world: &mut World, player: Entity, is_success: bool)
     -> Result<(), Retcode>;
 pub(crate) fn on_finish_play_picture(world: &mut World, ctx: &HandlerCtx,
     req: GearActivityFinishPlayPictureReq) -> GearActivityFinishPlayPictureRsp;
+/// An `on_notify`: the reply has no command id, so the outcome is only logged.
+pub(crate) fn on_finish_play_gear(world: &mut World, ctx: &HandlerCtx,
+    req: GearActivityFinishPlayGearReq);
 pub struct GearFinish { pub level_id: u32, pub is_success: bool,
     /// Each column of the request's `gear_column_info_list`, its gear when `has_gear` holds.
     pub columns: Vec<Option<u32>> }
@@ -3838,9 +3857,10 @@ message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_ti
   levels 1 to 6), official `tryopenStage` per level: no row `FAIL` and the exec stops there; an
   open level stays; a level opens once the schedule day reaches its `open_day_index` and the
   finished level is the one before it, otherwise it stays closed. Then the info goes out. A
-  param that does not read is refused at parse.
-- `start_play_gear`: no opening gear `FAIL` (official answers -1 for a closed activity), no row
-  or a closed level `FAIL`; else the play starts now.
+  param that does not read is skipped, as official's `strToNum` loop; no param at all is
+  refused at parse.
+- No opening gear answers `ACTIVITY_CLOSE` (860) on every play call, as official's handlers.
+- `start_play_gear`: no row or a closed level `FAIL`; else the play starts now.
 - `finish_play_gear`, official `onGearActivityFinishPlayGearReq`: the same activity and level
   checks; no play started `FAIL`; more than 15 columns `FAIL`; a placed gear with no gear row,
   or more of a gear than the level's list holds, `FAIL`; a start after now or a finish in the
@@ -3849,13 +3869,17 @@ message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_ti
   `TRIGGER_GEAR_FINISH_LEVEL_ID` (official `GearFinishStageWatcher`: `param[0]` the level), opens
   the picture once every level is finished, raises the finished level to the highest, tries
   the next level, and sends the info. Success or not, the play ends and the finish time is kept.
-- `start_play_picture`: no opening gear or the picture not open `FAIL`; else the play starts.
-- `finish_play_picture`, official `onGearActivityFinishPlayPictureReq`: no opening gear, the
-  picture not open, no play started or a start after now `FAIL`. The picture keeps the duration;
-  a success with no trigger id `FAIL`; else it keeps the shortest time, counts the jigsaw row's
-  `quest_state_trigger_id` with `update_quest_content` on its first finish (7.2: key 101, which
-  quest 7051502 waits on), reports `TRIGGER_GEAR_FINISH_JIGSAW_PICTURE`, finishes and sends the
-  info. The play ends either way. The reply echoes `is_success`.
+- `on_finish_play_gear` (658): each `gear_column_info_list` entry is a column, its `gear_id`
+  placed when `has_gear` holds; then `finish_play_gear`.
+- `start_play_picture`: the picture not open `FAIL`; else the play starts.
+- `finish_play_picture`, official `onGearActivityFinishPlayPictureReq`: the picture not open, no
+  play started or a start after now `FAIL`. The picture keeps the duration; a success with no
+  trigger id `FAIL` and the play keeps running (official returns before clearing it); else it
+  keeps the shortest time, counts the jigsaw row's `quest_state_trigger_id` with
+  `update_quest_content` on its first finish (7.2: key 101, which quest 7051502 waits on),
+  reports `TRIGGER_GEAR_FINISH_JIGSAW_PICTURE`, finishes and sends the info, and the play ends.
+  The reply echoes `is_success` once a gear is opening; on 860 it is false, as official sets it
+  only after finding the activity.
 - `detail`: `GearActivityDetailInfo` with every level row in id order (open, finished, shortest
   time, last duration, `open_time` the begin of its open day as official
   `getBeginTimeByOpenDay`) and the picture. `on_daily_refresh` sends the info, as official.
@@ -3867,10 +3891,13 @@ message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_ti
   `finishing_a_level_is_refused_by_officials_checks`,
   `the_last_level_opens_the_picture_and_its_first_finish_counts_the_quest_content`,
   `the_picture_is_refused_closed_or_unstarted`, `the_detail_lists_every_level_and_the_picture`,
-  `the_picture_request_answers_with_the_outcome`; player-watcher
+  `the_picture_request_answers_with_the_outcome`,
+  `a_picture_finish_without_a_trigger_id_fails_and_keeps_the_play_running`,
+  `the_level_finish_request_finishes_the_started_level`; player-watcher
   `the_gear_kinds_are_leaves_the_gear_reports`.
-- In-game, unticked under FEA-286 with `blocked: prerequisite`: the 7.2 client lacks the gear
-  and picture requests.
+- In-game, unticked under FEA-286: the detail check runs today; the play check carries
+  `blocked: client recovery`, since no start request has a command id and 7.2 has neither
+  finish.
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -5873,3 +5900,11 @@ most need an operator calendar entry, set through admin:
   counting the stage's `questTriggerId`. The request handler, transfer, galleries and settle stay
   unbuilt. Tests seen failing on `todo!()` stubs, then passing. In-game checks under FEA-340,
   not run.
+- [11-30-2026] (04:31:44) Review fixes for the activity kinds batch on `feat/activity-kinds-a`
+  (FEA-263, FEA-267, FEA-286, FEA-340): gear calls answer 860 with no opening gear (the picture
+  reply's `is_success` false then), a picture finish with no trigger id keeps the play running,
+  `GearActivityFinishPlayGearReq` (658) is handled on the base schema; the gear and hunting open
+  execs skip a param that does not read and the hunting one opens every listed stage; the GM
+  cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
+  fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
+  and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
