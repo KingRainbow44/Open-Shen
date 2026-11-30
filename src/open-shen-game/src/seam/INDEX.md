@@ -474,11 +474,6 @@ and info hooks, and the moderation callout.
   point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
   `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
-- `quest_vehicle.rs`: Executors of player-quest's assumed vehicle intents, with world-gadget:
-  `SpawnVehicle` in the player's own world (world-gadget's `create_player_vehicle` on the loaded
-  scene at the placed pose or the named dummy point's, then `enter` slot 0 for `Driver` when the
-  player stands in that scene), `ExitVehicle` (`exit` from the ridden vehicle when its gadget
-  matches or any was asked) and `ClearVehicle` (`clear_owned_vehicles` on the loaded scene).
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy
@@ -486,6 +481,13 @@ and info hooks, and the moderation callout.
   `ClientTransmit` transfer, out of a dungeon too; a point that never resolved, in the other
   world kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
+- `quest_vehicle.rs`: Executors of player-quest's assumed vehicle intents, with world-gadget, in
+  the player's own world only: `SpawnVehicle` (world-gadget's `create_player_vehicle` on the
+  loaded scene at the placed pose or the named dummy point's, marked `QuestVehicle` so never
+  saved, then `enter` the `DRIVER_SEAT` for `Driver` when the player stands in that scene within
+  `CONST_VALUE_VEHICLE_CONFIG` slot 0's enter distance, else on foot), `ExitVehicle` (`exit` from
+  the ridden vehicle when its gadget matches or any was asked) and `ClearVehicle`
+  (`clear_owned_vehicles`: the live ones die, the saved ones are forgotten).
 - `rand_task.rs`: Random tasks, official `SceneEncounterComp` and `SceneEncounterRandTask`:
   `RandTaskRules` from three const rows, `RandTaskEncounter` on each big world scene (never
   saved), the 5 s check (remote tasks and leftover groups leave, then a due refresh spawns a

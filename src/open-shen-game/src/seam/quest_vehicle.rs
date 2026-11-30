@@ -5,13 +5,22 @@ use open_shen_player_quest::intent::{
     Boarding, ClearVehicle, ExitVehicle, ScenePoint, SpawnVehicle,
 };
 use open_shen_types::Vec3;
-use open_shen_world_gadget::vehicle::{clear_owned_vehicles, enter, exit, riding};
+use open_shen_world_gadget::vehicle::{
+    DRIVER_SEAT, QuestVehicle, clear_owned_vehicles, enter, exit, riding,
+};
 use open_shen_world_gadget::{Gadget, VehicleSpawn, create_player_vehicle};
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::scene::{dummy_point, scene_entity};
+use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, warn};
 
 use super::quest_exec::own_world;
+
+const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
+
+/// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
+const ENTER_SLOT: usize = 0;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(spawn_vehicle);
@@ -19,7 +28,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(clear_vehicle);
 }
 
-/// Boarding needs the player standing in the vehicle's scene; the vehicle stands either way.
+/// Boarding needs the player within the enter distance; the vehicle stands, unsaved, either way.
 fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
@@ -51,6 +60,7 @@ fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
             return;
         }
     };
+    world.entity_mut(vehicle).insert(QuestVehicle);
     if intent.boarding == Boarding::Empty {
         return;
     }
@@ -62,9 +72,28 @@ fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
         debug!("{intent:?}: the player stands in another scene, so stays on foot");
         return;
     }
-    if let Err(retcode) = enter(world, vehicle, player, 0) {
+    if !in_reach(world, player, pos) {
+        debug!("{intent:?}: the player stands past the enter distance, so stays on foot");
+        return;
+    }
+    if let Err(retcode) = enter(world, vehicle, player, DRIVER_SEAT) {
         warn!("{intent:?}: the player is not seated: {retcode:?}");
     }
+}
+
+fn in_reach(world: &World, player: Entity, vehicle_pos: Vec3) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let max_m = data.item().const_values.u32_at(VEHICLE_CONFIG, ENTER_SLOT);
+    let avatar_pos = current_avatar(world, player)
+        .and_then(|avatar| world.get::<Transform>(avatar))
+        .map(|at| at.pos);
+
+    avatar_pos.is_some_and(|avatar_pos| within_enter_distance(avatar_pos, vehicle_pos, max_m))
+}
+
+/// Official `enterVehicle`'s distance check, in 3D; a pack without the const skips it.
+fn within_enter_distance(avatar_pos: Vec3, vehicle_pos: Vec3, max_m: Option<u32>) -> bool {
+    max_m.is_none_or(|max_m| avatar_pos.distance(vehicle_pos) <= max_m as f32)
 }
 
 fn pose(world: &World, intent: &SpawnVehicle) -> Option<(Vec3, Vec3)> {
@@ -78,6 +107,10 @@ fn pose(world: &World, intent: &SpawnVehicle) -> Option<(Vec3, Vec3)> {
 }
 
 fn exit_vehicle(world: &mut World, intent: ExitVehicle) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
     let Some((vehicle, _)) = riding(world, intent.uid) else {
         return;
     };
@@ -94,10 +127,26 @@ fn exit_vehicle(world: &mut World, intent: ExitVehicle) {
     }
 }
 
+/// A scene not loaded still loses the saved vehicles of the gadget.
 fn clear_vehicle(world: &mut World, intent: ClearVehicle) {
-    let Some(scene) = scene_entity(world, intent.scene_id) else {
-        debug!("{intent:?} with its scene not loaded, nothing to clear");
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
         return;
-    };
-    clear_owned_vehicles(world, scene, intent.uid, intent.gadget_id);
+    }
+    clear_owned_vehicles(world, intent.uid, intent.scene_id, intent.gadget_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_driver_past_the_enter_distance_is_not_seated() {
+        let vehicle = Vec3::new(734.5, 268.5, 13724.5);
+        let at = |metres: f32| Vec3::new(vehicle.x + metres, vehicle.y, vehicle.z);
+
+        assert!(within_enter_distance(at(29.0), vehicle, Some(30)));
+        assert!(!within_enter_distance(at(31.0), vehicle, Some(30)));
+        assert!(within_enter_distance(at(500.0), vehicle, None));
+    }
 }

@@ -382,8 +382,10 @@ monster weapons and the monster death pipeline.
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`),
-  `clear_owned_vehicles` (the quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one
-  gadget in a scene die with `SUB_KILL_SERVER_GADGET`), `enter`, `exit`,
+  `QuestVehicle` (a quest summon's marker, kept out of the save), `clear_owned_vehicles` (the
+  quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one gadget in a scene die with
+  `ATTACK_BY_RECYCLE`, as official `clearVehicleByUidAndConfigid`, and the saved ones of that
+  scene are forgotten), the public `DRIVER_SEAT`, `enter`, `exit`,
   `riding`, `rider_vehicle_type` (official `getCurVehicleType`), the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   `player_leaving` hook that gets a rider off as it leaves its scene, avatar guid intact, the
@@ -397,8 +399,8 @@ monster weapons and the monster death pipeline.
   `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the
   `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
 - `src/vehicle_save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
-  the world owner's vehicles in player scenes, gadget id and pose, kept in `SavedVehicles` and
-  made again when their scene spawns (official `initVehicleEntity`).
+  the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
+  `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

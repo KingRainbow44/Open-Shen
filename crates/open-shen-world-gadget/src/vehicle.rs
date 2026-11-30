@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_resources::{VehicleConfig, VehicleStamina, VehicleType};
-use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
+use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{
     Blocked, BuffId, CreatureDied, FightProps, HpOutcome, HpReason, Life, add_team_buff,
@@ -43,9 +43,10 @@ use crate::gadget::{
     vision_level,
 };
 use crate::monster::level::owner_world_level;
+use crate::vehicle_save::forget_saved;
 
 /// Official `enterVehicle` refuses every other slot.
-const DRIVER_SEAT: u32 = 0;
+pub const DRIVER_SEAT: u32 = 0;
 
 /// Official `procVehicleStamina` caps one recovery step at this many points.
 const MAX_RECOVER_STEP: f32 = 100_000.0;
@@ -68,6 +69,10 @@ pub struct Vehicle {
     /// Client scene ms `motion` was kept from, official `last_motion_state_change_time_ms_`.
     pub motion_changed_ms: u32,
 }
+
+/// Summoned by a quest exec, so never saved: most 7.2 mains never clear what they summon.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuestVehicle;
 
 /// Official `VehicleMember`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,11 +318,16 @@ fn replace_older(world: &mut World, vehicle: Entity, owner: Uid, gadget_id: Gadg
     }
 }
 
-/// For the assumed quest `CLEAR_VEHICLE`: `owner`'s vehicles of `gadget_id` in `scene` die.
-pub fn clear_owned_vehicles(world: &mut World, scene: Entity, owner: Uid, gadget_id: GadgetId) {
+/// Assumed quest `CLEAR_VEHICLE`: `owner`'s `gadget_id` vehicles in `scene_id` die, saved ones too.
+pub fn clear_owned_vehicles(world: &mut World, owner: Uid, scene_id: SceneId, gadget_id: GadgetId) {
+    forget_saved(world, owner, scene_id, gadget_id);
+
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return;
+    };
     for (vehicle, vehicle_gadget) in owned_vehicles(world, scene, owner) {
         if vehicle_gadget == gadget_id {
-            destroy(world, vehicle, HpReason::SubKillServerGadget);
+            destroy(world, vehicle, HpReason::AttackByRecycle);
         }
     }
 }
@@ -1171,7 +1181,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_kills_only_the_owners_vehicles_of_that_gadget() {
+    fn clearing_recycles_only_the_owners_vehicles_of_that_gadget() {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         harness.add_guest();
@@ -1179,16 +1189,23 @@ mod tests {
         harness.enter(GUEST, scene, AT);
         let owned = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         let guests = spawn(&mut harness, scene, GUEST, SKIFF).unwrap();
+        harness.give_hp(owned, SKIFF_HP);
 
-        clear_owned_vehicles(&mut harness.world, scene, OWNER, PLAIN);
+        clear_owned_vehicles(&mut harness.world, OWNER, BIG_WORLD, PLAIN);
         harness.settle();
         let kept = harness.world.get::<InScene>(owned).is_some();
-        clear_owned_vehicles(&mut harness.world, scene, OWNER, SKIFF);
+        clear_owned_vehicles(&mut harness.world, OWNER, BIG_WORLD, SKIFF);
         harness.settle();
 
         assert!(kept);
         assert!(harness.world.get::<InScene>(owned).is_none());
         assert!(harness.world.get::<InScene>(guests).is_some());
+        let died: Vec<(Entity, HpReason)> = harness
+            .events::<CreatureDied>()
+            .into_iter()
+            .map(|died| (died.entity, died.reason))
+            .collect();
+        assert_eq!(died, [(owned, HpReason::AttackByRecycle)]);
     }
 
     #[test]

@@ -14,7 +14,7 @@ use tracing::debug;
 
 use crate::gadget::Gadget;
 use crate::proto::{OwnerVehiclesCompBin, SceneVehiclePartBin, SceneVehiclesPartBin};
-use crate::vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
+use crate::vehicle::{QuestVehicle, Vehicle, VehicleSpawn, create_player_vehicle};
 
 pub const OWNER_VEHICLES: PersistEntry = PersistEntry {
     tag: "world-gadget/vehicles",
@@ -78,6 +78,29 @@ fn take_saved(world: &mut World, owner: Entity, scene_id: SceneId) -> Option<Vec
     saved.0.remove(&scene_id)
 }
 
+/// Untouched unless an entry goes, so the save part stays clean.
+pub(crate) fn forget_saved(world: &mut World, owner: Uid, scene_id: SceneId, gadget_id: GadgetId) {
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    let held = world
+        .get::<SavedVehicles>(player)
+        .and_then(|saved| saved.0.get(&scene_id))
+        .is_some_and(|vehicles| vehicles.iter().any(|saved| saved.gadget_id == gadget_id));
+    if !held {
+        return;
+    }
+
+    let Some(mut saved) = world.get_mut::<SavedVehicles>(player) else {
+        return;
+    };
+    let vehicles = saved.0.entry(scene_id).or_default();
+    vehicles.retain(|saved| saved.gadget_id != gadget_id);
+    if vehicles.is_empty() {
+        saved.0.remove(&scene_id);
+    }
+}
+
 /// The owner's vehicles in player scenes, as official `toBin` reads `player_vehicle_map_`.
 fn live_vehicles(world: &World, owner: Uid) -> Vec<(SceneId, Entity)> {
     let Some(mut vehicles) = world.try_query::<(Entity, &Vehicle, &InScene)>() else {
@@ -86,6 +109,7 @@ fn live_vehicles(world: &World, owner: Uid) -> Vec<(SceneId, Entity)> {
     let mut live: Vec<(SceneId, Entity)> = vehicles
         .iter(world)
         .filter(|(_, vehicle, _)| vehicle.owner == Some(owner))
+        .filter(|(entity, _, _)| world.get::<QuestVehicle>(*entity).is_none())
         .filter_map(|(entity, _, in_scene)| {
             let root = world.get::<SceneRoot>(in_scene.scene)?;
             root.kind.is_player_scene().then_some((root.id, entity))
@@ -195,6 +219,7 @@ fn from_bin(bin: OwnerVehiclesCompBin) -> SavedVehicles {
 mod tests {
     use super::*;
     use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, SKIFF};
+    use crate::vehicle::clear_owned_vehicles;
 
     const SUMMONED_AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const SAILED_TO: Vec3 = Vec3::new(180.0, 1.0, 160.0);
@@ -277,6 +302,35 @@ mod tests {
         let owner = reloaded.player(OWNER);
         let saved = reloaded.world.get::<SavedVehicles>(owner).unwrap();
         assert_eq!(saved.0, BTreeMap::from([(BIG_WORLD, vec![sailed_skiff()])]));
+    }
+
+    #[test]
+    fn a_quest_vehicle_stays_out_of_the_owners_save() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let skiff = summon(&mut harness, scene, OWNER);
+        harness.world.entity_mut(skiff).insert(QuestVehicle);
+
+        let envelope = harness.log_out_saved(OWNER);
+        let mut reloaded = Harness::new(&[]);
+        reloaded.restore_owner(&envelope);
+
+        let owner = reloaded.player(OWNER);
+        let saved = reloaded.world.get::<SavedVehicles>(owner);
+        assert!(saved.is_none_or(|saved| saved.0.is_empty()));
+    }
+
+    #[test]
+    fn clearing_forgets_the_owners_saved_vehicles_of_that_gadget() {
+        let envelope = saved_after_sailing();
+        let mut harness = Harness::new(&[]);
+        harness.restore_owner(&envelope);
+
+        clear_owned_vehicles(&mut harness.world, OWNER, BIG_WORLD, SKIFF);
+
+        let owner = harness.player(OWNER);
+        let saved = harness.world.get::<SavedVehicles>(owner).unwrap();
+        assert!(saved.0.is_empty());
     }
 
     #[test]
