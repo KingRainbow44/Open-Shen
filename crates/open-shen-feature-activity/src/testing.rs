@@ -2492,7 +2492,7 @@ impl Harness {
             Some(Handler::Notify(handler)) => {
                 handler(&mut self.world, &ctx, packet);
                 self.settle();
-                self.take_response()
+                self.take_response(&ctx)
             }
             None => panic!("no request handler for {:?}", packet.kind()),
         };
@@ -2500,15 +2500,30 @@ impl Harness {
         M::try_from(rsp).ok().expect("the response of the request")
     }
 
-    /// The reply an `on_notify` handler placed itself; the rest stays in the outbox, in order.
-    fn take_response(&mut self) -> Packet {
+    /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.
+    fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
         let mut outbox = self.world.resource_mut::<Outbox>();
         let mut response = None;
-        for outbound in outbox.take() {
-            if response.is_none() && outbound.client_seq.is_some() {
-                response = Some(outbound.packet);
-            } else {
-                outbox.send_packet(outbound.to, outbound.packet);
+        for Outbound {
+            to,
+            packet,
+            client_seq,
+        } in outbox.take()
+        {
+            match (client_seq, to) {
+                (Some(seq), _) if response.is_none() && seq == ctx.client_seq => {
+                    response = Some(packet);
+                }
+                // `respond_packet` addresses every response to its one player.
+                (Some(client_seq), Recipient::Player(uid)) => {
+                    let placed = HandlerCtx {
+                        uid,
+                        client_seq,
+                        ..*ctx
+                    };
+                    outbox.respond_packet(&placed, packet);
+                }
+                (_, to) => outbox.send_packet(to, packet),
             }
         }
 
