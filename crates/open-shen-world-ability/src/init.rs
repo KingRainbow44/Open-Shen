@@ -146,7 +146,7 @@ pub(crate) fn on_ability_change(
     }
 }
 
-/// The 7.2 client re-inits an avatar on a revival and resends every modifier it still holds.
+/// The 7.2 client drops a re-inited avatar's modifiers, any parent's, and re-adds what applies.
 fn forget_client_modifiers(world: &mut World, entity: Entity) {
     let keys: Vec<ModifierKey> = world
         .get::<Modifiers>(entity)
