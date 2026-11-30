@@ -130,6 +130,7 @@ pub(super) fn register(r: &mut Registrar) {
             world.resource_mut::<BlossomReads>().activity_cond = activity_cond;
             world.resource_mut::<RegionSearchReads>().activity_cond = activity_cond;
             world.insert_resource(group_bundle_reads());
+            world.insert_resource(region_search_finish_reads());
             world.insert_resource(winter_camp_reads());
         });
         r.on_event(activity_settled);
@@ -139,6 +140,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_intent(open_region_search);
         r.on_intent(close_region_search);
         r.on_event(group_bundle_finished);
+        r.on_event(region_search_finished);
         r.on_event(winter_camp_challenge_finished);
     }
 }
@@ -730,6 +732,23 @@ fn owner_of_intent(world: &World, uid: Uid) -> Option<Entity> {
         return None;
     }
     world.resource::<PlayerIndex>().get(uid)
+}
+
+#[cfg(feature = "feature-activity")]
+fn region_search_finish_reads() -> open_shen_feature_activity::region_search::RegionSearchFinishReads
+{
+    open_shen_feature_activity::region_search::RegionSearchFinishReads {
+        play: region_search::play_finished,
+        search: region_search::search_finished,
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn region_search_finished(
+    world: &mut World,
+    event: &open_shen_feature_exploration::events::RegionSearchFinished,
+) {
+    open_shen_feature_activity::lifecycle::on_region_search_finished(world, event.uid);
 }
 
 /// Official `getGroupGadgetNum` reads the group's script, loaded or not.
