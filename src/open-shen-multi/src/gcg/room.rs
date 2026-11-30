@@ -387,7 +387,11 @@ impl Room {
         } = &mut self.seats[controller.index()]
         {
             *seated = game;
-            *link = Link::Ready;
+            // Before the start the client loads the table again; its own ask carries the start.
+            *link = match self.state {
+                RoomState::WaitingInit { .. } => Link::Loading,
+                _ => Link::Ready,
+            };
         }
         true
     }
@@ -1011,6 +1015,23 @@ pub(crate) mod tests {
         assert!(room.init_finished(Uid(1), &catalog, now).is_empty());
         assert_eq!(room.duel.phase(), Phase::Redraw);
         assert_eq!(room.server_seq, [1, 0]);
+    }
+
+    #[test]
+    fn a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        let game = ServerId::new(GAME).unwrap();
+        assert!(room.back(Uid(1), game) && room.back(Uid(2), game));
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        assert!(
+            started.is_empty(),
+            "the asked snapshot already holds the start"
+        );
+        assert_eq!(room.duel.phase(), Phase::Redraw);
     }
 
     #[test]
