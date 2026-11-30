@@ -200,6 +200,8 @@ pub(crate) struct Seat {
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
+    /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
+    pub(crate) starting_characters: Vec<CardGuid>,
 }
 
 /// A wait's start and its end, set only while a duration is configured.
@@ -307,6 +309,7 @@ impl Duel {
                 card_back: seat.card_back,
                 field_show: seat.field_show,
                 intentions: seat.intentions,
+                starting_characters: Vec::new(),
             }),
             first_hand: setup.first,
             round: 1,
@@ -438,6 +441,9 @@ impl Duel {
                 attachments: Vec::new(),
             });
             self.fields[controller.index()].characters.push(guid);
+            self.seats[controller.index()]
+                .starting_characters
+                .push(guid);
         }
     }
 
