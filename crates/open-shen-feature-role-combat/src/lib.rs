@@ -19,7 +19,7 @@ pub use cast::CastSource;
 pub use fight::{
     act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, leave_act, season_over,
 };
-pub use handlers::reset_run;
+pub use handlers::{reset_run, surrender};
 pub use settle::{ActOutcome, on_act_settled};
 pub use target::{ReactionKind, count_reaction};
 
