@@ -26,6 +26,7 @@ const SLAB_CHAPTER_EXCEL: &str = "ExcelBinOutput/ChannellerSlabChapterExcelConfi
 const SLAB_PREVIEW_EXCEL: &str = "ExcelBinOutput/ChannellerSlabPreviewExcelConfigData.json";
 const SLAB_LOOP_PREVIEW_EXCEL: &str =
     "ExcelBinOutput/ChannellerSlabLoopDungeonPreviewExcelConfigData.json";
+const SLAB_BUFF_EXCEL: &str = "ExcelBinOutput/ChannellerSlabBuffExcelConfigData.json";
 
 /// 3.4 `EffigyDifficulty` and `ChannellerSlabDifficulty`, which share their codes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -392,6 +393,21 @@ impl Row for SlabLoopPreviewRow {
     }
 }
 
+/// `ChannellerSlabBuffExcelConfigData` by id; a buff material naming no row stays unused.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SlabBuffRow {
+    pub id: u32,
+}
+
+impl Row for SlabBuffRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct EffigyTables {
     pub challenges: Table<EffigyChallengeRow>,
@@ -489,6 +505,7 @@ pub struct SlabTables {
     pub chapters: Table<SlabChapterRow>,
     pub previews: Table<SlabPreviewRow>,
     pub loop_previews: Table<SlabLoopPreviewRow>,
+    pub buffs: Table<SlabBuffRow>,
 }
 
 impl SlabTables {
@@ -502,10 +519,11 @@ impl SlabTables {
             chapters: super::activity::table(pack, SLAB_CHAPTER_EXCEL, errors),
             previews: super::activity::table(pack, SLAB_PREVIEW_EXCEL, errors),
             loop_previews: super::activity::table(pack, SLAB_LOOP_PREVIEW_EXCEL, errors),
+            buffs: super::activity::table(pack, SLAB_BUFF_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 8] {
+    pub(crate) fn row_counts(&self) -> [usize; 9] {
         [
             self.loop_dungeons.len(),
             self.loop_difficulties.len(),
@@ -515,6 +533,7 @@ impl SlabTables {
             self.chapters.len(),
             self.previews.len(),
             self.loop_previews.len(),
+            self.buffs.len(),
         ]
     }
 
