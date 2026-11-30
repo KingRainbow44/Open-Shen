@@ -210,11 +210,11 @@ fn state(
     Some(state)
 }
 
-fn section_row<'a>(
-    sections: &'a Table<FleurFairDungeonRow>,
+fn section_row(
+    sections: &Table<FleurFairDungeonRow>,
     activity: ActivityId,
     section: u32,
-) -> Option<&'a FleurFairDungeonRow> {
+) -> Option<&FleurFairDungeonRow> {
     sections
         .iter()
         .find(|row| row.activity_id == activity.0 && row.section_id == section)
