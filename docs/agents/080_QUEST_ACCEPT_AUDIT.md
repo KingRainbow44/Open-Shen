@@ -1044,11 +1044,14 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **T5.** Group var writers (Design, "Group var writers"): `Server/GroupQuestVarWriter.json`,
   its loader and the runtime that writes the world owner's global var on the row's group event
   (Progress, 11-28). QST-288.
-- [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
+- [x] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
-  of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
-- [ ] **C2.** Once recordings exist: re-check a sample of derived mains (at least 398, 1014, 2009,
-  3007, 70828) against them; a rule a recording contradicts is withdrawn and its batches redone.
+  of Design, "Capture". EQ mains whose event has closed are listed as unrecordable. Written
+  after C2, from a pack with its rows (Progress, 11-30). QST-95.
+- [x] **C2.** Against 079's quest accept rows: re-check a sample of derived mains (at least 398,
+  1014, 2009, 3007, 70828) against them; a rule they contradict is withdrawn and its batches
+  redone. 079's rows, all `Captured`, fill 328 rowless steps and replace 309 seeded or rule rows;
+  no rule is withdrawn (Progress, 11-30). QST-87, QST-96.
 
 Each batch: run the shape check before and after, write the rows, the README sentence, the
 tests, the in-game checks and a Progress line here, and a dated line under 079's entry.
@@ -1839,3 +1842,48 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   field, as 018's `Inferred` and `Extracted` precedent has it), a batch rule never rewrites a
   `Captured` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
   reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Captured`.
+- [11-30-2026] (03:29:56) C2 on `feat/quest-accept-audit`, with 079's quest accept rows. Checked
+  against the rows they share with the 7.2.0-wave63 pack, the rows 079 rates highest agree on the
+  accept cond with official 3.4's own rows on 733 of 1,034 steps (71%; 80% counting a row that
+  names only some of official's conds), with the seed's `FanSeed` rows on 4,388 of 5,042 (87%) and
+  with this plan's `Inferred` rows on 386 of 532 (73%): B3 106 of 137, B4 21 of 35, B6.1 6 of 10,
+  B6.2 15 of 18, B6.3 3 of 20, B6.4 17 of 22, B6.5 8 of 14, B9 14 of 25, B10 16 of 27, B13 4 of
+  16, B14 4 of 12 (anchors) and 139 of 192 (sets). The rule rows disagree no more often than
+  official's own rows do, so no rule is withdrawn; where one differs and the checks below allow,
+  the new row replaces it (60 rows). The sample: 1014 (8 of 8), 1015 (15 of 15) and 3007 (29 of
+  29) agree on every step they hold, and each shared talk of 1014, 1015 and 2009 follows its plot
+  step's `FINISH_PLOT` as the seeded rows need, so B1's withdrawal stands; 398 agrees on 9 of 10
+  and 2009 on 26 of 27, and both keep official 3.4's rows (398's 39808 would wait on 39810
+  failing, which never comes); 70828 has no step those rows cover. 6011's rows serialize its
+  `subIdSet`, against R10, but take a new `SerializedSubIdSet` hint, so 6011 keeps B13's rows
+  until its check runs. The rows the pack takes: every row for a step with no row unless its cause
+  is in conflict, and a row 079 rates highest over a `FanSeed` or `Inferred` row that names
+  different conds, never in a main whose 7.2 step set official 3.4 holds (official wins there, its
+  equal seed rows included), a main with a ticked in-game check under 9.7, or a hand `Curated`
+  row; a row naming a cause official 3.4 contradicts in most of the rows it holds, or a later step
+  waiting on another main's step official 3.4 never backs, is left out. Then per main, against the
+  wave63 pack: no new shape finding (hints included), no new accept cycle, no static chain end
+  lost and no forced playthrough left open that ended before; 54 mains failing one keep their
+  rows. Result, 637 rows over 314 mains: 328 for rowless steps (237 mains, 219 of them now rowed
+  on every step; 7519801, 7727503 and 7727603 also take R9's giving begin exec) and 309 replacing
+  249 `FanSeed` and 60 `Inferred` rows in 95 mains. Every row taken is `Captured` (human answer
+  2026-11-28), the eight that also carry a rule's comb or exec among them (B7's finish comb on
+  502405, 7513410, 7609308 and 7609309, R9's begin exec on 7519801, 7710318, 7727503 and 7727603);
+  the rule rows they leave in place stay `Inferred`. On the pack with them: findings 3,867 to
+  3,720, derived 352 to 324, mains with a derived finding 92 to 86 (blocking 51 to 48), accept
+  cycles 54 to 50, `NoAcceptData` mains 1,529 to 1,310, startable mains 2,182 to 2,358, mains the
+  static chain check walks to their end 3,871 to 3,908. Cleared: 601, 5024, 6026, 75511 and 75935
+  (76101 keeps its cycle); fewer findings or cycles in 605, 607, 608, 3022 and 6001. Tests
+  `the_c2_mains_keep_no_derived_finding`, `every_step_of_a_c2_filled_main_has_an_accept_row` and
+  `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (forced play that
+  forces no rowless step, past the 18 filled mains forced play left open before C2) seen failing
+  on wave63 and passing on a pack with the rows; the other pack tests pass on both. The wiki pages
+  `quest-accept.md` and `quest-accept-shape.md` are regenerated from that pack. In-game checks:
+  QST-91 (601, 5024, 6026), QST-94 (75511, 75935) and three filled mains under QST-87, none run;
+  they wait on a pack built with the rows, and QST-87 and QST-96 stay open until a live pack
+  carries them.
+- [11-30-2026] (03:29:56) C1: the open list, written from the pack with C2's rows into 079's quest
+  accept entry (QST-95): 1,519 rowless steps in 1,310 mains (119 EQ mains whose activity the
+  official schedule no longer runs, so they cannot be recorded), 86 mains with a derived finding
+  (12 of them on rows official holds as they are), 7 with only an accept cycle, 805 with hints
+  only, and the combs B7 and B8 leave open. B8 stays built on the assumed answer to q253.
