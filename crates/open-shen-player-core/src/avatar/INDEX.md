@@ -48,7 +48,10 @@ the avatar save part and the avatar login notifies.
   `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
   `ITEM_USE_GAIN_FLYCLOAK` use op), `check_wear_flycloak` and `wear_flycloak` with the
   `AvatarWearFlycloakReq` handler (the 7.2 guid list, `AvatarFlycloakChangeNotify` to the world
-  per changed avatar), the owned and worn glider readers (140001 owned and worn by default).
+  per changed avatar; a glider an exclusive rule keeps off the login's platform refused with 169,
+  `FLYCLOAK_PLATFORM_TYPE_ERR`), the login hook that silently puts 140001 back on an avatar
+  wearing one (official `FashionComp::onLogin`), the owned and worn glider readers (140001 owned
+  and worn by default).
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror, one `FetterLevelUp` when the level moved),
@@ -57,8 +60,9 @@ the avatar save part and the avatar login notifies.
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
   `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`), and the entry refresh:
-  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point) and the level,
-  promote and point unlock listener, one notify per avatar whose entries changed.
+  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point, pose) and the
+  level, promote and point unlock listener, one notify per avatar whose entries changed;
+  `unlock_photograph_pose` (`ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`).
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
@@ -129,9 +133,11 @@ the avatar save part and the avatar login notifies.
   max energy, as official).
 - `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
-  echoing the avatar id and element type; the Training Guide's
-  `BatchGetGameplayRecommendationReq`, answered `SUCC` with the request echoed and each entry
-  refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
+  echoing the avatar id and element type; official `GetGameplayRecommendationReq` and the
+  Training Guide's `BatchGetGameplayRecommendationReq` (the request echoed, one entry per
+  request), each entry from the avatar's server recommendation row: the depot's skill order or a
+  slot's main stats, plain or by element, `AVATAR_ID_ERROR` without a row. Only the skill order
+  reaches the 7.2 client, whose reliquary responses map no main stat list.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
   pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
   `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
@@ -153,12 +159,13 @@ the avatar save part and the avatar login notifies.
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
-- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned costumes, trace effects, weapon
-  skins and gained gliders), `AvatarFashion` (the worn ones), `unlock_trace_effect` with
-  `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with the
-  `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's),
-  `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
-  the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
+- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
+  trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn
+  ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and
+  `set_trace` with the `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the
+  avatar's), `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with the
+  `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
+  `WeaponSkinChanged` once per avatar on success, a guid listed twice counted once), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and level,
   weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
@@ -172,5 +179,9 @@ the avatar save part and the avatar login notifies.
   `remove` and `remove_by_grant` (off the team at
   once, a removed lead handing `last_current` to the new one, despawned with its gear and
   `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
-  trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the
-  avatar's initial weapon, and the `Spawned` rebuild of saved trial avatars.
+  trial), `promote_at`, the loadout from the trial, template and trial reliquary rows (official
+  `initTrialConfig`: a row with the seeded server columns takes its own weapon at the dynamic
+  level, artifacts, talents, inherent proud skills and skill level, each list its template's when
+  flagged; a row without them the template's and the avatar's initial weapon; the row's
+  `specifiedCostumeId` worn), and the `Spawned`
+  rebuild of saved trial avatars.

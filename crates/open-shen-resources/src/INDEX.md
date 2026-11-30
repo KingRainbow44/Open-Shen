@@ -13,8 +13,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
-  `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward and mail rows), `CraftTables`,
+  `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
+  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -192,7 +193,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
   (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
   level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
-  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns), trial template and trial reliquary rows;
+  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns, then the seeded server loadout columns with `weapon`), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
@@ -377,7 +378,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3 and the unlock
   threshold), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), and the three
   `Server/LeyLine*` overlays of `server/ley_line.rs`.
-- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
+- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),
+  `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
   `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key),
@@ -594,12 +596,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
   zones list, fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry`, `CountRange` and `DropCountLimits` (the row's
-  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none), the `Server/DropTable.json` and
+  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none; its `sourceType`), the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
   item the material excel lacks, or one listed twice, fails the load.
+- `server/exclusive_rule.rs`: `ExclusiveRuleRow` (`id`, `exclusivePlatform`, `ruleType`,
+  `objectId`), a row of the optional `Server/ExclusiveRule.json` (official
+  `ExclusiveRuleExcelConfig`), `ExclusiveRuleType` and `ExclusivePlatform` with `admits` (official
+  `isPsnPlatform`, PS4 and PS5); `AvatarTables::exclusive_object_can_use` reads it.
 - `server/exhibition.rs`: `ExhibitionTables` (`PlayerExhibitionRow`, `ExhibitionSeriesRow`,
   `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
   `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,
@@ -674,6 +680,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CoopTables::quest_points`; a point the excel lacks, a repeated quest or an unknown key fails,
   and `keep_whole_hangouts` keeps only the rows of the coop series' mains (`hangout_mains`)
   whose every step has one.
+- `server/recommendation.rs`: `GameplayRecommendationRow` (`avatarId`, `skills`, `reliquaries`,
+  `elementReliquaries`) with `RecommendedSkills`, `RecommendedMainProps` and `MainPropShare`, a
+  row of the optional `Server/GameplayRecommendation.json` (official 3.4
+  `GameplayRecommendationAvatarConfig`).
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as

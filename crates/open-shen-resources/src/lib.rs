@@ -248,7 +248,7 @@ pub use excel::ley_line::{
     LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables,
 };
-pub use excel::mail::MailRow;
+pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
 pub use excel::matching::{
     DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
 };
@@ -355,6 +355,7 @@ pub use server::daily_task_pool::{
 };
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
+pub use server::exclusive_rule::{ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType};
 pub use server::exhibition::{
     ExhibitionDisplayCond, ExhibitionDisplayParam, ExhibitionDisplayParamType,
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
@@ -378,6 +379,9 @@ pub use server::ley_line::{
 };
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::recommendation::{
+    GameplayRecommendationRow, MainPropShare, RecommendedMainProps, RecommendedSkills,
+};
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };

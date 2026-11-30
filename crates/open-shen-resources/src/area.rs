@@ -69,7 +69,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
-use crate::excel::mail::MailRow;
+use crate::excel::mail::{BirthdayMailRow, MailRow};
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
@@ -112,10 +112,12 @@ use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
+use crate::server::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
+use crate::server::recommendation::GameplayRecommendationRow;
 use crate::server::regional_play::{RegionalPlayConfigs, read_regional_plays};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
@@ -217,6 +219,8 @@ const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigDat
 const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
 const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
+const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
+const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
 /// Official `FetterExcelConfigMgr` merges these five into one fetter list.
@@ -395,6 +399,7 @@ const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const MAIL_EXCEL: &str = "ExcelBinOutput/MailExcelConfigData.json";
+const BIRTHDAY_MAIL_EXCEL: &str = "ExcelBinOutput/BirthdayMailExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
@@ -469,6 +474,10 @@ pub struct AvatarTables {
     /// Both read optionally: a pack without them renames nobody.
     pub renames: Table<AvatarRenameRow>,
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
+    /// Optional, server-only; without it every object is usable on every platform.
+    pub exclusive_rules: Table<ExclusiveRuleRow>,
+    /// Optional, server-only; without it every recommendation is refused.
+    pub recommendations: Table<GameplayRecommendationRow>,
 }
 
 #[derive(Debug, Default)]
@@ -511,6 +520,8 @@ pub struct DropTables {
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
     pub mails: Table<MailRow>,
+    /// Optional; without it no birthday mail is sent.
+    pub birthday_mails: Table<BirthdayMailRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
@@ -998,6 +1009,8 @@ impl AvatarTables {
             expeditions: load.read_table(EXPEDITION_EXCEL),
             renames: load.optional_table(AVATAR_RENAME_EXCEL),
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
+            exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
+            recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
         };
         load.finish(tables)
     }
@@ -1034,6 +1047,8 @@ impl AvatarTables {
             self.expeditions.len(),
             self.renames.len(),
             self.inappropriate_names.len(),
+            self.exclusive_rules.len(),
+            self.recommendations.len(),
         ]
     }
 
@@ -1042,6 +1057,20 @@ impl AvatarTables {
         self.inappropriate_names.iter().any(|row| {
             row.rename_ids.contains(&rename_id) && row.names.iter().any(|listed| listed == name)
         })
+    }
+
+    /// Official `isExclusiveObjectCanUse`: an object no rule names is usable everywhere.
+    pub fn exclusive_object_can_use(
+        &self,
+        rule_type: ExclusiveRuleType,
+        object_id: u32,
+        platform_type: u32,
+    ) -> bool {
+        let rule = self
+            .exclusive_rules
+            .iter()
+            .find(|row| row.rule_type == rule_type && row.object_id == object_id);
+        rule.is_none_or(|rule| rule.exclusive_platform.admits(platform_type))
     }
 
     /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
@@ -1218,10 +1247,12 @@ impl DropTables {
             });
         let rewards = load.read_table(REWARD_EXCEL);
         let mails = load.read_table(MAIL_EXCEL);
+        let birthday_mails = load.optional_table(BIRTHDAY_MAIL_EXCEL);
         load.finish(Self {
             drops,
             rewards,
             mails,
+            birthday_mails,
             chest_drops,
             chest_drop_fixes,
             monster_drop_tags,
@@ -1234,6 +1265,7 @@ impl DropTables {
             self.drops.len(),
             self.rewards.len(),
             self.mails.len(),
+            self.birthday_mails.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
             self.monster_drop_tags.len(),
@@ -2271,6 +2303,33 @@ mod tests {
         assert_eq!(level(5), Some(1));
         assert_eq!(level(10), Some(10));
         assert_eq!(level(26), Some(20));
+    }
+
+    #[test]
+    fn a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere() {
+        let tables = AvatarTables {
+            exclusive_rules: Table::from_rows(
+                "rules",
+                parse(
+                    r#"[{"id": 2001, "exclusivePlatform": "EXCLUSIVE_PSN",
+                         "ruleType": "EXCLUSIVE_RULE_FLYCLOAK", "objectId": 140003},
+                        {"id": 1001, "exclusivePlatform": "EXCLUSIVE_PSN",
+                         "ruleType": "EXCLUSIVE_RULE_WEAPON_AFFIX", "objectId": 140002}]"#,
+                ),
+            )
+            .unwrap(),
+            ..AvatarTables::default()
+        };
+        let glider = |id, platform| {
+            tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, id, platform)
+        };
+
+        assert!(glider(140003, 4));
+        assert!(glider(140003, 8));
+        assert!(!glider(140003, 3));
+        assert!(!glider(140003, 1));
+        assert!(glider(140002, 3));
+        assert!(glider(140001, 3));
     }
 
     #[test]

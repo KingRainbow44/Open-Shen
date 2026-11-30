@@ -11,6 +11,7 @@ use open_shen_proto::game::{
 use open_shen_types::{Guid, ItemId};
 
 use super::{CostumeId, FlycloakId, by_guid, info};
+use crate::event::{PlayerEventKind, emit_player};
 
 /// A trace effect, the `itemId` of its `AvatarTraceEffectExcelConfigData` row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -20,6 +21,10 @@ pub struct TraceEffectId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeaponSkinId(pub u32);
 
+/// A photograph pose, the `fetterId` of its `PhotographPosenameExcelConfigData` row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PhotographPoseId(pub u32);
+
 /// Player entity: the cosmetics the player owns.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wardrobe {
@@ -28,6 +33,7 @@ pub struct Wardrobe {
     pub weapon_skins: BTreeSet<WeaponSkinId>,
     /// Gained ones; the default glider is owned without being listed.
     pub flycloaks: BTreeSet<FlycloakId>,
+    pub photograph_poses: BTreeSet<PhotographPoseId>,
 }
 
 /// Avatar entity: the cosmetics it wears.
@@ -273,11 +279,20 @@ pub(crate) fn on_avatar_change_weapon_skin(
     ctx: &HandlerCtx,
     req: AvatarChangeWeaponSkinReq,
 ) -> AvatarChangeWeaponSkinRsp {
-    let guids: Vec<_> = req.avatar_guid_list.iter().copied().map(Guid).collect();
+    let mut guids: Vec<Guid> = Vec::with_capacity(req.avatar_guid_list.len());
+    for guid in req.avatar_guid_list.iter().copied().map(Guid) {
+        if !guids.contains(&guid) {
+            guids.push(guid);
+        }
+    }
     let skin = (req.weapon_skin_id != 0).then_some(WeaponSkinId(req.weapon_skin_id));
     let retcode = match check_wear_skin(world, ctx.player, &guids, skin) {
         Ok(plan) => {
             wear_skin(world, plan);
+            for &guid in &guids {
+                let changed = PlayerEventKind::WeaponSkinChanged { guid };
+                emit_player(world, ctx.player, changed);
+            }
             Retcode::SUCC
         }
         Err(retcode) => retcode,
@@ -636,5 +651,30 @@ mod tests {
         assert_eq!(refused.retcode, Retcode::FAIL.0);
         assert_eq!(refused.weapon_skin_id, BOW_SKIN.0);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all() {
+        let (mut harness, [(_, first), (_, second)]) = with_two_avatars();
+        let player = harness.player;
+        unlock_weapon_skins(&mut harness.world, player, &[SWORD_SKIN]);
+        let ctx = harness.ctx();
+        let req = |skin: WeaponSkinId| AvatarChangeWeaponSkinReq {
+            avatar_guid_list: vec![first.0, second.0, first.0],
+            weapon_skin_id: skin.0,
+            ..Default::default()
+        };
+
+        on_avatar_change_weapon_skin(&mut harness.world, &ctx, req(BOW_SKIN));
+        on_avatar_change_weapon_skin(&mut harness.world, &ctx, req(SWORD_SKIN));
+        harness.settle();
+
+        let changed: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter(|kind| matches!(kind, PlayerEventKind::WeaponSkinChanged { .. }))
+            .collect();
+        let expected = [first, second].map(|guid| PlayerEventKind::WeaponSkinChanged { guid });
+        assert_eq!(changed, expected);
     }
 }

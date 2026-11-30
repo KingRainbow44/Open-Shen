@@ -33,6 +33,7 @@ message AvatarCompBin
   field 7 choose_avatar_guid fixed64 implicit
   field 8 renames AvatarRenameBin repeated
   field 9 rename_cooldown RenameCooldownBin implicit
+  field 10 photograph_poses uint32 repeated
 message AvatarRenameAuditBin
   field 1 name string implicit
   field 2 submit_time_ms fixed64 implicit
@@ -61,6 +62,7 @@ message BasicCompBin
   field 17 client_total_tick_secs double implicit
   field 18 last_login_time_ms fixed64 implicit
   field 19 cur_login_time_ms fixed64 implicit
+  field 20 birthday_benefit_year uint32 implicit
 message BossChestTakeBin
   field 1 group_id uint32 implicit
   field 2 config_id uint32 implicit

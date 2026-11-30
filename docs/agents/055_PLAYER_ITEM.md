@@ -673,11 +673,15 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the
   alerts and their white lists (the drop roll while its activity is closed among them), and
   official's per-source output control counts (`OutputControlLimitData`'s count columns,
-  `internalCheckItemLimitOutputCount`). Also not built, as no brief covered it: official
-  `internalCheckOutputControl` refuses a drop roll whose limit type is not its row's
-  `sourceType` unless that type's `OutputControlLimitData` row sets `isIgnoreItemLimitType`, or
-  whose `sourceType` has no such row; here it would refuse the rolls of every source still
-  passing none.
+  `internalCheckItemLimitOutputCount`).
+- Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
+  `DropRow.source_type` carries the row's `sourceType`, and a roll under another limit type is
+  refused before the count caps, counting nothing, for every row with a type, capped or not.
+  Official 3.4 sets no `isIgnoreItemLimitType`, so that flag is not read. Not official: a roll
+  under none passes (official refuses it), as the sources ported without their type would lose
+  every drop, and a source type with no `OutputControlLimit` row is not refused (official
+  refuses; 3.4 has a row for every type its drop rows carry), so a pack without the overlay
+  keeps dropping.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
@@ -2253,3 +2257,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `GM` roll still counts; the console and offline admin gives grant under `ItemLimitType::GM`;
   the total skips currencies and applied virtual items before any table lookup. Tests were seen
   failing first. In-game checks under ACC-101, not run.
+- [11-30-2026] (05:35:58) `feat/account-items-mail` (ACC-101): the source type match built
+  (Design, "Source type match"): `DropRow` keeps `sourceType`, and `drop_count::check_and_record`
+  refuses a roll under another limit type, GM and none excepted. Test seen failing first:
+  player-core `a_roll_under_another_limit_type_than_its_row_s_source_type_is_refused`. Still not
+  built: the forbid-all switch, the alerts and the output control counts.

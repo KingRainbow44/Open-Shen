@@ -12,6 +12,9 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
   `AuditRules`, `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`, the monthly
   submit count reset.
+- `birthday.rs`: `BirthdayBenefit` (the year last mailed, saved) and `try_grant`, official
+  `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on the day,
+  at login, the daily refresh and `SetPlayerBirthdayReq`.
 - `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, kept as
   `ChooseAvatar`, its first team, the spring auto use percent, the nickname set without an audit.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
@@ -29,7 +32,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states, the default name card and the picture repair), a missing
   `Stamina` filled at the limit on `Spawned`,
-  `summary` and `ProfileSummary`.
+  `summary` and `ProfileSummary`, and `LoginPlatform` (the login's platform type, which the game
+  writes).
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set` (one-entry change notify),
   `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.

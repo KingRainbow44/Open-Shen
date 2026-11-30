@@ -7,7 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
-use open_shen_player_core::intent::SendMail;
+use open_shen_player_core::intent::{SendMail, SendOverflowMail};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
@@ -89,6 +89,7 @@ pub(crate) const PLANNED_OPTIONS: [(u32, bool); 3] = [(10, true), (10, true), (0
 /// A `Server/BattlePassRewardPlan.json` row whose options default to plans 1 and 2.
 pub(crate) const TWO_PLAN_SCHEDULE: u32 = 7400;
 pub(crate) const MAIL_CONFIG: u32 = 14;
+pub(crate) const OVER_LIMIT_MAIL: u32 = 6;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
 pub(crate) const LEVEL_COST: u32 = 150;
@@ -333,6 +334,7 @@ fn battle_pass_tables() -> ShopTables {
         cycle_point_upper_limit: CYCLE_POINT_CAP,
         extra_paid_reward_id: EXTRA_REWARD,
         extra_paid_add_point: EXTRA_POINTS,
+        over_limit_mail_id: OVER_LIMIT_MAIL,
         reward_plan: None,
     };
     let tier = |option_value, option_flag| RewardPlanOption {
@@ -537,12 +539,21 @@ pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
 #[derive(Resource, Default)]
 pub(crate) struct Mails(pub Vec<SendMail>);
 
+#[derive(Resource, Default)]
+pub(crate) struct OverflowMails(pub Vec<SendOverflowMail>);
+
 const MAIL_CATCHER: Plugin = Plugin {
     name: "test-mail-catcher",
     api: 1,
     build: |r| {
-        r.init_world(|world, _| world.insert_resource(Mails::default()));
+        r.init_world(|world, _| {
+            world.insert_resource(Mails::default());
+            world.insert_resource(OverflowMails::default());
+        });
         r.on_intent::<SendMail>(|world, mail| world.resource_mut::<Mails>().0.push(mail));
+        r.on_intent::<SendOverflowMail>(|world, mail| {
+            world.resource_mut::<OverflowMails>().0.push(mail);
+        });
     },
 };
 
@@ -726,6 +737,10 @@ impl Harness {
 
     pub(crate) fn mails(&self) -> &[SendMail] {
         &self.world.resource::<Mails>().0
+    }
+
+    pub(crate) fn overflow_mails(&self) -> &[SendOverflowMail] {
+        &self.world.resource::<OverflowMails>().0
     }
 
     /// Installs `ScheduleReads` over these schedule windows, each `(schedule, begin, end)`.

@@ -2027,6 +2027,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity), forms the reason map. One fresh account; one full-bag recording per reward source.
 - **Recoverable:** full for reasons recorded.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] Overflow half settled from official 3.4: only two callers of
+  `grantRewardsOrSendMail` exist. The Spiral Abyss first pass and commemorative rewards mail as
+  `CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS` (3, in the 7.2.0 pack), and the battle pass Chorus
+  delivery as the schedule's server column `overLimitMailId`, which 3.4's battle pass schedule
+  table sets to 6 on every row. Next pack: seed `overLimitMailId` into
+  `BattlePassScheduleExcelConfigData` (6 on the 3.4 ids and, as the equal fallback, on the 7.2-only
+  ones). No other 3.4 overflow is mailed, so the reason map stays empty and recording overflows
+  is no longer needed. Still open: the first-login mails (`firstLogin`).
+- `[11-30-2026]` `feat/account-items-mail`: the mails by reason (FEA-77) need nothing more from
+  the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
+  other mail senders are built or have nothing to send here (065 System mails).
 
 ### GCG skill configs
 
@@ -2188,6 +2199,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   login. For
   `trialAvatarList`, also note when `AvatarDelNotify` (down, unmapped) arrives without a
   `REMOVE_TRIAL_AVATAR` step: the step that ended is the last one in the list.
+- [11-30-2026] Official 3.4 data holds the loadout columns for 189 trial ids, every one in the
+  7.2.0 pack with the same avatar: weapon `id;level`, the reliquary list, talents, inherent proud
+  skills and skill level, each column either a list or the template marker, and no core proud
+  skill level. The server now reads them as the trial row's `trialWeaponParamList` (`[id,
+  level]`), `trialReliquaryList`, `trialTalentList`, `trialInherentProudSkillList`,
+  `trialAvatarSkillLevel` and `isTrialReliquaryListUseTemplate`,
+  `isTrialTalentListUseTemplate`, `isTrialInherentProudSkillListUseTemplate`,
+  `isTrialAvatarSkillLevelUseTemplate` (a template marker sets the flag and leaves the list
+  empty). Next pack: seed those columns into `TrialAvatarExcelConfigData` for the 189 ids, and
+  add 3.4's 73 `TrialReliquaryExcelConfigData` rows the pack lacks (1441 to 10005), which the
+  seeded lists name; a missing one fails the grant. The 7.2-only trial ids still need the
+  recordings above.
 
 ### Trial avatar combat force
 
@@ -2249,7 +2272,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Missing:** official's `CmdFrequencyConfig` rows: per client command, a `frequency_limit` that
   only logs, a `discard_packet_freq_limit` that drops the packet and a `disconnect_freq_limit`
   that closes the session, each in packets a second, judged per `check_interval` window. The gate
-  has only the whole-session count today, so no single command is ever dropped or closed on.
+  judges rows from `[gate.limits.cmd_frequency]`, empty by default, so no single command is
+  dropped or closed on until an operator adds one.
 - **Why server-side:** official loads the table from its server database
   (`DbCmdFrequencyConfigMgr` in hk4e-sources); the client never sees it.
 - **Packets:** none carries the limits. The only signal is the server's reaction to a client that
@@ -2261,6 +2285,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** guess only, and against a live official server, which this project does not
   probe.
 - **Recorded:** `[11-20-2026]` `fix/gate-openstate-burst`.
+- `[11-30-2026]` `feat/account-items-mail`: the check is built and reads the rows from the
+  gate config; neither official 3.4 data nor the 7.2 client data holds them, so the default stays
+  empty.
 
 ### Level tag series beyond the client table
 
@@ -2298,6 +2325,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
 - [11-30-2026] The pack's `RewardExcelConfigData` holds reward 10102, the first pass reward of
   dungeons 4011 and 4015. The other 32 of the 33 ids (34 dungeons) still have no reward row.
+- [11-30-2026] The client's `firstPassRewardPreviewID` is only a preview id; official grants the
+  server column `first_pass_reward_id`, which 3.4's dungeon table holds for every 3.4 dungeon with
+  a first pass reward (4011 and 4015 name 230002, 4007 names 230001, 1008 names 230013, ...), and
+  the 7.2.0 pack already holds those 3.4 reward rows. The server now reads it as the dungeon row's
+  `firstPassRewardId` before the preview. Next pack: seed `firstPassRewardId` into
+  `DungeonExcelConfigData` from the 3.4 column for every dungeon id 3.4 knows. That leaves 4061 to
+  4064 (previews 10317 to 10320) and 7201 to 7203 (preview 31301), newer than 3.4: for those, a
+  first clear's `ItemAddHintNotify` with `ACTION_REASON_DUNGEON_FIRST_PASS` gives the reward row,
+  as the packets above say.
 
 ### Dungeon previous difficulty gates
 
@@ -3415,6 +3451,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the traveler); repeat per version, since the statistics move.
 - **Recoverable:** full for the avatars recorded, as of the recording date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
+- `[11-30-2026]` `feat/account-items-mail`: the 3.4 config is read from the optional
+  `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
+  (`skillDepotId`, `skillIdList`), `reliquaries` and `elementReliquaries` (`elementType`,
+  `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
+  recorded rows hold it, so the next pack ships none and every avatar stays refused until
+  recordings fill it as Derivation says.
 
 ### GCG tavern character quests
 
@@ -3806,6 +3848,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only gliders a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.
+- [11-30-2026] Official 3.4 data holds the table: three rows, all `EXCLUSIVE_PSN`, rule 2001
+  `EXCLUSIVE_RULE_FLYCLOAK` on glider 140003, rules 1001 and 1002 `EXCLUSIVE_RULE_WEAPON_AFFIX`
+  on weapons 11412 and 15415. The server reads it as `Server/ExclusiveRule.json`
+  (`{"id", "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType", "objectId"}`). Next pack: write the
+  three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a recording shows one refused.
 
 ### GCG card preview flags
 
@@ -3857,6 +3904,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
+- [11-30-2026] Official 3.4 data holds the two weapon rows (1001 on 11412, 1002 on 15415, both
+  `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
+  exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
+  affix grant does not ask it yet.
 
 ### Vehicle const slot order
 
@@ -4165,6 +4216,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
 - **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.
+- `[11-30-2026]` `feat/account-items-mail`: still missing; neither official 3.4 data nor
+  the recorded rows hold the table, so ACC-17 stays unbuilt.
 
 ### Forge and combine unlock methods
 

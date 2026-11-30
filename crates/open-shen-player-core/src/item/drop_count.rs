@@ -28,7 +28,7 @@ pub struct ActivityDropCounts {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ActivityBeginTimes(pub HashMap<TypeName<NewActivityType>, BTreeSet<UnixMillis>>);
 
-/// Official `checkAndRecordBeforeDrop`: false, counting nothing, past a row's cap; GM only counts.
+/// Official `checkAndRecordBeforeDrop`: false, counting nothing, past a cap or off its source type.
 pub(super) fn check_and_record(
     world: &mut World,
     player: Entity,
@@ -37,9 +37,17 @@ pub(super) fn check_and_record(
     limit: ItemLimitType,
 ) -> bool {
     let data = world.resource::<GameData>().0.clone();
-    let Some(caps) = data.drops().drops.get(drop).map(|row| row.count_limits) else {
+    let Some(row) = data.drops().drops.get(drop) else {
         return true;
     };
+    if !source_admits(row.source_type, limit) {
+        debug!(
+            "drop {drop} refused: rolled under {limit}, its row's source is {}",
+            row.source_type
+        );
+        return false;
+    }
+    let caps = row.count_limits;
     if caps.is_unlimited() {
         return true;
     }
@@ -92,6 +100,12 @@ pub(super) fn check_and_record(
     true
 }
 
+/// Official `internalCheckOutputControl`'s type match, but a roll under none passes (unported).
+fn source_admits(source: ItemLimitType, limit: ItemLimitType) -> bool {
+    [ItemLimitType::NONE, ItemLimitType::GM, source].contains(&limit)
+        || source == ItemLimitType::NONE
+}
+
 /// Official `isCrossActivityBeginTime`: the first begin after `last` has been reached.
 fn began_since(begins: &BTreeSet<UnixMillis>, last: UnixMillis, now: UnixMillis) -> bool {
     let mut later = begins.range((Bound::Excluded(last), Bound::Unbounded));
@@ -120,7 +134,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW, test_pack,
+        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW, SOURCED_DROP,
+        SOURCED_DROP_LIMIT, test_pack,
     };
     use crate::item::{RollError, roll_drop};
 
@@ -229,6 +244,27 @@ mod tests {
         let counts = harness.world.get::<DropCounts>(harness.player).unwrap();
         assert_eq!(counts.history, [(HISTORY_DROP, 3)].into());
         assert!(!counts.daily.contains_key(&LOOT_CHEST_DROP));
+    }
+
+    #[test]
+    fn a_roll_under_another_limit_type_than_its_row_s_source_type_is_refused() {
+        let mut harness = harness();
+        let monster = ItemLimitType::MONSTER_EXCEL_DROP;
+
+        assert_eq!(roll(&mut harness, SOURCED_DROP, 1, monster), None);
+        assert_eq!(
+            roll(&mut harness, SOURCED_DROP, 1, SOURCED_DROP_LIMIT),
+            Some(1)
+        );
+        assert_eq!(
+            roll(&mut harness, SOURCED_DROP, 1, ItemLimitType::GM),
+            Some(1)
+        );
+        assert_eq!(
+            roll(&mut harness, SOURCED_DROP, 1, ItemLimitType::NONE),
+            Some(1)
+        );
+        assert_eq!(roll(&mut harness, EVERYDAY_DROP, 1, monster), Some(1));
     }
 
     #[test]

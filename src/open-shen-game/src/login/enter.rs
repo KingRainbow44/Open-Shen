@@ -9,6 +9,7 @@ use open_shen_ecs::prelude::{
     ProtocolVersion, Recipient, Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
 };
 use open_shen_player_core::avatar;
+use open_shen_player_core::basic::LoginPlatform;
 use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -144,6 +145,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         PlayerCreatedAt(input.created_at),
         ClientLanguage(LanguageType(raw_language)),
         ClientToken(input.req.client_token),
+        LoginPlatform(input.req.platform_type),
         input.protocol_version.clone(),
         LastSave(now),
         LastPing(now),
@@ -220,6 +222,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
             .kick_session(&old, CloseReason::ServerRelogin);
     }
     let token = ClientToken(input.req.client_token);
+    let platform = LoginPlatform(input.req.platform_type);
     let info = LoginInfo {
         kind: LoginKind::Relogin,
         is_new: false,
@@ -228,7 +231,13 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     // Restamped as official `Player::login` does; the old `PingClock` fails the timescale check.
     cx.world
         .entity_mut(player)
-        .insert((info, token, input.protocol_version.clone(), LastPing(now)))
+        .insert((
+            info,
+            token,
+            platform,
+            input.protocol_version.clone(),
+            LastPing(now),
+        ))
         .remove::<PingClock>();
     let online = OnlineEntry {
         world: input.world.clone(),
