@@ -40,7 +40,14 @@ pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
 const PROP_PREFIX: &str = "PROP_";
 
 pub fn stock() -> Vec<CommandSpec> {
-    #[cfg_attr(not(feature = "feature-activity"), expect(unused_mut))]
+    #[cfg_attr(
+        not(any(
+            feature = "feature-activity",
+            feature = "feature-gacha",
+            feature = "feature-role-combat"
+        )),
+        expect(unused_mut)
+    )]
     let mut specs = vec![
         CommandSpec {
             name: "help",
