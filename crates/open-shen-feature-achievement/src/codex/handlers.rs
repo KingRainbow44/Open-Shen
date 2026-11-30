@@ -45,7 +45,7 @@ pub(crate) fn on_query_kills(
     }
 }
 
-/// 3.4's killed and captured counts, the entry's own count also in the list 7.2 reads for its type.
+/// 3.4's killed and captured counts; a capture entry answers captures in both, a fish one kills.
 fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) {
     if !codex.is_unlocked(CodexType::Animal, codex_id) {
         return (0, 0);
