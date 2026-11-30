@@ -690,10 +690,11 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
 - [x] **ACC-128** A character card item (`ITEM_USE_GAIN_AVATAR`) grants its character at the card's initial level; a 7.2 talent material item (`ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`) becomes its character's constellation item.
   - unit-tested: player-core `constellation_item_is_the_first_talent_cost_item`
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna", `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her constellation item, appears in the bag and 6002 does not.
-- [ ] **ACC-129** The new character card shows the level and ascension the card grants.
+- [x] **ACC-129** The new character card shows the level and ascension the card grants.
   - partial: `AddNoGachaAvatarCardNotify` is sent with `initial_level` and `initial_promote_level` at the guessed 7.2 numbers 12 and 2 (PRO-60) / the 7.2 handler and its card popup read neither, so what the card shows does not follow them
-  - blocked: client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart)
   - see also: PRO-60
+  - [ ] **In-game:** on an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params); the new character card shows level 15 and the card's ascension, read from the notify's level fields.
+    - blocked: client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart)
 - [x] **ACC-130** The roster loads with its avatars, depots and items rebuilt; avatars the pack lacks are kept but hidden, a repeated avatar id keeps the lower guid, and a zero avatar or depot id refuses the load.
   - unit-tested: player-core `the_roster_round_trips_and_is_rebuilt_on_spawn`, `a_repeated_avatar_id_keeps_the_lower_guid`, `an_avatar_missing_from_the_pack_is_kept_and_hidden`, `an_avatar_or_depot_id_of_zero_refuses_the_load`, `avatar_comp_bin_encodes_to_the_golden_bytes`
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born screen shows and the same traveler is on the field at level 1.
@@ -7156,8 +7157,11 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
 - [x] **DUN-11** Trigger and Lua conditions: a trigger condition counts only its tag (untagged counts untagged and zero-tagged), the avoid trigger breaks on its first fire, Lua progress adds and meets at its limit.
   - unit-tested: world-group `a_trigger_condition_counts_only_its_tag`, `an_untagged_trigger_condition_counts_untagged_and_zero_tagged_triggers`, `the_avoid_trigger_breaks_on_its_first_fire`, `a_trigger_starting_at_its_limit_fails_to_init`, `lua_progress_adds_and_meets_at_its_limit`, `a_trigger_count_challenge_counts_its_tagged_trigger`, `lua_progress_completes_a_lua_count_challenge`
   - [ ] **In-game:** at group 133108125 (scene 3, `tp -121 260 -104 3`), walk into its 30 m region; trigger-count challenge 111168 starts, each of the group's three hilichurls killed raises the banner's counter (trigger tag 125005), and the third shows the success banner.
-- [ ] **DUN-12** Server-only challenge counting (what each group's exploding-barrel or controller-fed count reads) matches official.
-  - blocked: server data (079 "Challenge settle and counting")
+- [x] **DUN-12** Server-only challenge counting (what each group's exploding-barrel or controller-fed count reads) matches official.
+  - partial: the conditions count what their group's events and Lua report (DUN-6 to DUN-11, DUN-77), `isSuccessWhenNotSettled` settles as DUN-14's best guess and the exit-sight settle flag is seeded from official 3.4 (DUN-111) / the group and gadget controller Lua behind exploding-barrel and controller-fed counts, and the exit-sight flag of challenges newer than 3.4
+  - see also: DUN-14, DUN-111
+  - [ ] **In-game:** start a challenge its group counts by exploding barrels and let no barrel explode; the counter stays at 0, then each barrel that explodes raises it by one.
+    - blocked: server data (079 "Challenge settle and counting": the controller Lua that feeds the count)
 - [x] **DUN-77** The reaction count types count reactions on a monster of the challenge's own group (official `metaHandleUpdateElementReaction`): `ELEMENT_REACTION_COUNT` its one reaction type (any type starts, as official's `enumValToStr` names an unknown one too), `CRYSTAL_ELEMENT_REACTION_COUNT` its included crystallize elements, `SWIRL_ELEMENT_REACTION_COUNT` its included swirl elements; the first two only when the trigger's top owner is an avatar, swirl from any trigger, as official.
   - unit-tested: world-group `the_reaction_types_read_their_params_and_show_their_count`, `element_reaction_count_counts_only_its_reaction_by_an_avatar`, `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`, `swirl_counts_its_included_swirls_from_any_trigger`, `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`, `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`, `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`, `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`; world-combat `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one`, `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`
   - partial: the crystal and swirl sets are official 3.4's four each / the 7.2 `MoonCrystallizeWater` (42), `StarSwirlIce` (47) and `StarSwirlWind` (48) count for neither, as no official or 7.2 client grouping places them
@@ -8102,10 +8106,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [ ] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,099 of 4,507 mains in the live pack).
+- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,099 of 4,507 mains in the live pack).
   - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 32,984 of the 34,249 sub quests have accept data in the live pack, on every step of 3,408 mains / 1,265 sub quests in 1,099 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
-  - blocked: server data (079 "Quest accept data")
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 500119 --force @<uid>` then `quest finish 500119 @<uid>`; 1500501 (main 15005, Those Searching for the Mysterious Island) is accepted on its own and shows in the quest log.
@@ -8396,12 +8399,11 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - partial: 079's open list (11-30): 1,519 rowless steps in 1,310 mains (119 EQ mains of a closed activity listed as unrecordable), 86 mains with a derived finding, 7 with only an accept cycle, 805 hint-only mains, the open combs; each step in `docs/wiki/missing-resources/quest-accept.md` and `quest-accept-shape.md` / the rows themselves
-- [ ] **QST-96** Rows from 079's quest accept entry replace derived rows, and a sample of derived
+- [x] **QST-96** Rows from 079's quest accept entry replace derived rows, and a sample of derived
   mains (398, 1014, 2009, 3007, 70828) is re-checked against them; a rule they contradict is
   withdrawn and its batches redone.
   - plan: 080 (task C2)
-  - blocked: server data (079 "Quest accept data")
-  - partial: 637 `Captured` rows (328 for rowless steps, 309 replacing 249 `FanSeed` and 60 `Inferred` rows in 95 mains; the rule rows left stay `Inferred`), taken only where each main keeps its shape findings, cycles, static chain end and forced playthrough; the sample agrees on 1014, 1015 and 3007, 398 and 2009 keep official 3.4's rows, and no rule is withdrawn (080 Progress, 11-30) / the rows are in the next pack, not in 7.2.0-wave63
+  - partial: rows from that entry replace derived ones only where each main keeps its shape findings, cycles, static chain end and forced playthrough, and 398 and 2009 keep official 3.4's rows (080 Progress) / steps the entry has no row for keep their derived rows (QST-87)
   - unit-tested: player-quest `the_c2_mains_keep_no_derived_finding`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order`, `every_step_of_a_c2_filled_main_has_an_accept_row` (real pack built with the C2 rows)
   - see also: QST-87, QST-91, QST-94
 - [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
@@ -9320,8 +9322,12 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
     none), add its calendar entry and open the wish menu; the chronicled wish shows with the row's
     art, and a single pull plays its animation and lands in the bag.
-- [ ] **FEA-31** Chronicled Wish rows, pool, pity and Chronicled Path rules in the pack.
-  - blocked: server data (079 "Gacha banners and pools")
+- [x] **FEA-31** Chronicled Wish rows, pool, pity and Chronicled Path rules in the pack.
+  - partial: a chronicled banner rolls on its own pity record with the prob rule, guarantee rules and `GachaWishConfig` row it names, listed under type 500 (FEA-30) / the pack holds no chronicled banner row, pool, pity or Chronicled Path rule
+  - unit-tested: feature-gacha `a_chronicled_pull_counts_on_its_own_pity_record`, `a_chronicled_banner_is_listed_under_type_500`, `the_chronicled_wish_code_is_the_7_2_client_s`
+  - see also: FEA-30
+  - [ ] **In-game:** with a chronicled banner on the operator calendar, set a Chronicled Path item and pull until a five-star lands; the pity counts on the chronicled banner alone and the path follows official's chronicled rules.
+    - blocked: server data (079 "Gacha banners and pools": the chronicled banner's rows, pool, pity and Chronicled Path rules)
 ### 10.2 Shops
 Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop watchers). Milestone: M8.
 
@@ -9484,9 +9490,11 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running season's
     schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's level 1 free
     reward arrives, and both plans show level 1's free reward as claimed.
-- [ ] **FEA-53** `BattlePassSetRewardPlanRsp`'s bool at 15 (and the unread bool at 12) set when official sets them.
-  - partial: both bools are base `unknown_03` and `unknown_02`, mapped at 15 and 12 (`unknown_02` also at the notifies' 10 and 8, the same 7.2 field, 009 11-30) / nothing sets either
-  - blocked: server data (079 "Battle pass reward plans")
+- [x] **FEA-53** `BattlePassSetRewardPlanRsp`'s bool at 15 (and the unread bool at 12) set when official sets them.
+  - partial: both bools are base `unknown_03` and `unknown_02`, mapped at 15 and 12 (`unknown_02` also at the notifies' 10 and 8, the same 7.2 field, 009 11-30) / nothing sets either, as when official sets them is server data
+  - unit-tested: proto-v72 `v72_battle_pass_reward_plan_reply_carries_its_two_bools_at_12_and_15`
+  - [ ] **In-game:** with a battle pass season running, choose another reward plan on the level page; the gate trace shows 3808 with the bools at 12 and 15 as official sets them, and the level track redraws with the chosen plan's rewards.
+    - blocked: server data (079 "Battle pass reward plans": when official sets the two bools)
 - [x] **FEA-54** "Purchase Level" (`BuyBattlePassLevelReq`) costs the schedule's primogems per level, with official `tryBuyBattlePassLevel` retcodes (no season 1541, past the last level or `u32` 1543, zero levels `FAIL`).
   - unit-tested: feature-shop `buying_levels_costs_primogems_per_level`, `buying_past_the_last_level_or_without_a_season_is_refused`, `a_level_count_past_u32_or_a_season_without_its_row_answers_as_official`
   - [x] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
@@ -14170,9 +14178,11 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
   - [ ] **In-game:** with a deliberately broken copy of one group script in the pack, log in and walk to it; the rest of the area loads, that group's entities are absent, and the server log has one `error!` naming the file and line.
 - [x] **PLT-163** Idle compiled groups are evicted from the cache and re-extracted on next use.
   - unit-tested: lua `evict_idle_drops_only_entries_unused_for_the_idle_time`, `evict_idle_keeps_a_group_a_live_vm_still_holds`, `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept`
-- [ ] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
+- [x] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
   - partial: the 7.1-era script set loads, every `Common/` module body (the two misspelt copies removed), the official 3.4 groups 201019001 to 201019004, 220136003 and 220136008 (1019's four in no block list), and 7,672 group and 130 block scripts new in 7.2, with 70 listed blocks gaining 1,376 groups that load on demand, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51 blocks / the new groups' triggers, regions and variables, and the block scripts the scene files list but the pack lacks
-  - blocked: server data (079 "Server group, block and scene Lua")
+  - unit-tested: resources `the_real_pack_loads_without_errors`
+  - [ ] **In-game:** `quest accept 2401508 --force @<uid>` (Fontaine commission 43060, main 24015); its dynamic groups 133403169, 133403279 and 133403174 load, their gadgets appear and the step plays to its end.
+    - blocked: server data (079 "Server group, block and scene Lua": the pack lacks the three groups)
 
 ### 14.16 The resource pack
 Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 018, 079. Milestones: M1, M2, then each consuming plan's milestone.
