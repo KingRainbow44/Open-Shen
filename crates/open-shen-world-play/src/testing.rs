@@ -562,7 +562,7 @@ fn chess() -> ChessTables {
     }
 }
 
-/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gear 1 is `IRODORI_TOWER`.
+/// Section 1 plays `DUNGEON` with one gallery per room.
 fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     let section = FleurFairDungeonRow {
         id: 20031,
@@ -595,6 +595,7 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
     ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
 }
 
+/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gear 1 is `IRODORI_TOWER`.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
