@@ -410,6 +410,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::signal;
+    use open_shen_feature_role_combat::act_waves;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::Command;
@@ -418,20 +419,31 @@ mod tests {
         EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
         PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatSelectAvatarReq,
         RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatSurrenderRsp,
-        SceneInitFinishReq, SceneInitFinishRsp,
+        SceneInitFinishReq, SceneInitFinishRsp, VisionType,
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
-        RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow,
-        RoleCombatLevelRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table,
+        RoleCombatActMonster, RoleCombatActRow, RoleCombatActWave, RoleCombatAvatarConfigRow,
+        RoleCombatExtraLevelTargetRow, RoleCombatLevelRow, RoleCombatScheduleRow, RoleCombatTables,
+        SceneRow, SceneTables, Table,
     };
-    use open_shen_types::{AvatarId, ClientSeq, DungeonId, SceneId, SceneType, Uid, UnixMillis};
+    use open_shen_types::{
+        AvatarId, ClientSeq, ConfigId, DungeonId, EntityCategory, GroupId, MonsterId, SceneId,
+        SceneType, Uid, UnixMillis,
+    };
     use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
+    use open_shen_world_group::group::{FromGroup, MemberKind};
+    use open_shen_world_scene::aoi::{Visibility, VisionLevel};
+    use open_shen_world_scene::authority::AuthorityRule;
     use open_shen_world_scene::enter::{Entering, ScenePresence};
+    use open_shen_world_scene::entity::{
+        SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+    };
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::PlayerLocation;
     use open_shen_world_scene::scene::{SceneLayouts, get_or_spawn_scene_of_kind, scene_entity};
 
+    use super::super::role_combat_stage::{ActStage, WaveMonster};
     use super::*;
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
@@ -1556,5 +1568,141 @@ mod tests {
         assert_eq!(lounge_quit_to(&fixture), None);
         assert_eq!(fixture.world.get::<ReturnPoint>(player).copied(), back);
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    const WAVE_GROUP: GroupId = GroupId(248_001_001);
+    const WAVE_CONFIG: ConfigId = ConfigId(1001);
+
+    /// Act 1 with one wave of a monster from a group the act scene lacks.
+    fn act_with_a_wave() -> RoleCombatActRow {
+        let monster = RoleCombatActMonster {
+            group_id: WAVE_GROUP,
+            config_id: WAVE_CONFIG,
+            monster_id: MonsterId(26_250_201),
+            level: 85,
+            affix_ids: Vec::new(),
+        };
+        let wave = RoleCombatActWave {
+            wave: 1,
+            monsters: vec![monster],
+        };
+
+        RoleCombatActRow {
+            waves: vec![wave],
+            ..act(SCHEDULE, Some(ACT))
+        }
+    }
+
+    /// A run arrived in act 1 from scene 3, and the act scene.
+    fn in_an_act_with_a_wave() -> (Fixture, Entity) {
+        let mut fixture = started_with(vec![act_with_a_wave()]);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+
+        let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+        (fixture, scene)
+    }
+
+    /// The stage of act 1 fighting its first wave, which the fixture's scene cannot spawn.
+    fn stage_by_hand(fixture: &mut Fixture, scene: Entity) {
+        let mut waves = act_waves(&fixture.world, fixture.player).unwrap();
+        waves.next_wave(|_| true);
+
+        let stage = ActStage {
+            player: fixture.player,
+            wave: 1,
+            waves,
+        };
+        fixture.world.entity_mut(scene).insert(stage);
+    }
+
+    fn stage_wave(fixture: &Fixture, scene: Entity) -> Option<u32> {
+        fixture.world.get::<ActStage>(scene).map(|stage| stage.wave)
+    }
+
+    fn phase(fixture: &Fixture, scene: Entity) -> DungeonPhase {
+        fixture.world.get::<DungeonScene>(scene).unwrap().phase
+    }
+
+    /// The first wave's monster standing in the act scene, as the stage spawns it.
+    fn wave_monster(fixture: &mut Fixture, scene: Entity) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform::default(),
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        let monster = spawn_entities(&mut fixture.world, vec![(None, spec)], meet).unwrap()[0];
+
+        let from = FromGroup {
+            group: fixture.world.spawn_empty().id(),
+            group_id: WAVE_GROUP,
+            config_id: WAVE_CONFIG,
+            kind: MemberKind::Monster,
+        };
+        fixture
+            .world
+            .entity_mut(monster)
+            .insert((from, WaveMonster(1)));
+        monster
+    }
+
+    #[test]
+    fn an_act_whose_waves_spawn_nothing_stays_unstaged_and_unsettled() {
+        let (fixture, scene) = in_an_act_with_a_wave();
+
+        assert_eq!(stage_wave(&fixture, scene), None);
+        assert_eq!(phase(&fixture, scene), DungeonPhase::Running);
+        assert!(act_under_way(&fixture.world, fixture.player));
+    }
+
+    #[test]
+    fn rejoining_the_act_keeps_its_stage_and_a_restart_drops_it() {
+        let (mut fixture, scene) = in_an_act_with_a_wave();
+        stage_by_hand(&mut fixture, scene);
+
+        on_joining(&mut fixture.world, fixture.player, ACT_SCENE);
+        let rejoined = stage_wave(&fixture, scene);
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+        transfer(&mut fixture);
+
+        assert_eq!(rejoined, Some(1));
+        assert_eq!(stage_wave(&fixture, scene), None);
+        assert!(act_under_way(&fixture.world, fixture.player));
+    }
+
+    #[test]
+    fn a_wave_monster_gone_without_dying_clears_its_wave_but_never_wins_the_act() {
+        let (mut fixture, scene) = in_an_act_with_a_wave();
+        stage_by_hand(&mut fixture, scene);
+        let monster = wave_monster(&mut fixture, scene);
+        let miss = VisionContext {
+            kind: VisionType::MISS,
+            param: 0,
+        };
+
+        despawn_entities(&mut fixture.world, &[monster], miss);
+        settle_signals(&mut fixture);
+
+        assert_eq!(stage_wave(&fixture, scene), None);
+        assert_eq!(phase(&fixture, scene), DungeonPhase::Running);
+        assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(ACT));
+    }
+
+    #[test]
+    fn a_settled_act_drops_its_stage() {
+        let (mut fixture, scene) = in_an_act_with_a_wave();
+        stage_by_hand(&mut fixture, scene);
+
+        win_act_by_gm(&mut fixture.world, fixture.player).unwrap();
+        settle_signals(&mut fixture);
+
+        assert_eq!(stage_wave(&fixture, scene), None);
     }
 }

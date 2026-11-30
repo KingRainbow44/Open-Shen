@@ -1,18 +1,25 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{RoleCombatActMonster, RoleCombatActRow};
 use open_shen_types::{ConfigId, GroupId};
+use tracing::warn;
 
 use crate::fight::act_row;
 use crate::run::{Fight, RoleCombat};
 
-/// An act's monster waves in wave order; each wave lets the next in once its monsters all died.
+/// An act's monster waves in wave order; each wave lets the next in once its monsters are gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActWaves {
     /// The waves still to come, the next one last.
     waiting: Vec<Vec<RoleCombatActMonster>>,
-    alive: BTreeSet<(GroupId, ConfigId)>,
+    alive: BTreeMap<(GroupId, ConfigId), RoleCombatActMonster>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NextWave {
+    Fighting,
+    AllCleared,
 }
 
 impl ActWaves {
@@ -36,24 +43,40 @@ impl ActWaves {
 
         (!waiting.is_empty()).then(|| Self {
             waiting,
-            alive: BTreeSet::new(),
+            alive: BTreeMap::new(),
         })
     }
 
-    /// The next wave's monsters; `None` once every wave came.
-    pub fn next_wave(&mut self) -> Option<Vec<RoleCombatActMonster>> {
-        self.alive.clear();
-        self.waiting.pop()
+    /// Spawns the next wave via `spawn`; a wave none of whose monsters spawn counts as cleared.
+    pub fn next_wave(&mut self, mut spawn: impl FnMut(&RoleCombatActMonster) -> bool) -> NextWave {
+        while let Some(wave) = self.waiting.pop() {
+            self.alive = wave
+                .into_iter()
+                .filter(|monster| spawn(monster))
+                .map(|monster| ((monster.group_id, monster.config_id), monster))
+                .collect();
+            if !self.alive.is_empty() {
+                return NextWave::Fighting;
+            }
+
+            warn!("a Theater act wave spawned nothing, so it counts as cleared");
+        }
+
+        NextWave::AllCleared
     }
 
-    /// The monsters of the wave that did spawn; a wave none of them did is already clear.
-    pub fn fighting(&mut self, spawned: impl IntoIterator<Item = (GroupId, ConfigId)>) {
-        self.alive.extend(spawned);
+    /// True when it was the current wave's last monster; any other monster changes nothing.
+    pub fn gone(&mut self, group: GroupId, config: ConfigId) -> bool {
+        self.alive.remove(&(group, config)).is_some() && self.alive.is_empty()
     }
 
-    /// True when the death was the current wave's last; any other monster changes nothing.
-    pub fn died(&mut self, group: GroupId, config: ConfigId) -> bool {
-        self.alive.remove(&(group, config)) && self.alive.is_empty()
+    /// The current wave's monsters of `group` not gone yet, for a group that loaded again.
+    pub fn alive_in(&self, group: GroupId) -> Vec<RoleCombatActMonster> {
+        self.alive
+            .values()
+            .filter(|monster| monster.group_id == group)
+            .cloned()
+            .collect()
     }
 }
 
@@ -77,6 +100,7 @@ mod tests {
     use crate::testing::*;
 
     const GROUP: GroupId = GroupId(248_001_001);
+    const OTHER_GROUP: GroupId = GroupId(248_002_001);
 
     fn monster(config: u32) -> RoleCombatActMonster {
         RoleCombatActMonster {
@@ -111,11 +135,20 @@ mod tests {
         monsters.iter().map(|monster| monster.config_id.0).collect()
     }
 
-    fn keys(monsters: &[RoleCombatActMonster]) -> Vec<(GroupId, ConfigId)> {
-        monsters
-            .iter()
-            .map(|monster| (monster.group_id, monster.config_id))
-            .collect()
+    /// Each wave's configs as `next_wave` asks to spawn them, every one spawning.
+    fn spawned_waves(waves: &mut ActWaves) -> Vec<Vec<u32>> {
+        let mut spawned = Vec::new();
+        loop {
+            let mut wave = Vec::new();
+            let next = waves.next_wave(|monster| {
+                wave.push(monster.config_id.0);
+                true
+            });
+            if next == NextWave::AllCleared {
+                return spawned;
+            }
+            spawned.push(wave);
+        }
     }
 
     #[test]
@@ -127,9 +160,7 @@ mod tests {
 
         let mut waves = ActWaves::of(&row).unwrap();
 
-        assert_eq!(configs(&waves.next_wave().unwrap()), [1001, 1002]);
-        assert_eq!(configs(&waves.next_wave().unwrap()), [1006]);
-        assert_eq!(waves.next_wave(), None);
+        assert_eq!(spawned_waves(&mut waves), [vec![1001, 1002], vec![1006]]);
     }
 
     #[test]
@@ -155,36 +186,32 @@ mod tests {
 
         let mut waves = ActWaves::of(&row).unwrap();
 
-        assert_eq!(configs(&waves.next_wave().unwrap()), [1001]);
-        assert_eq!(configs(&waves.next_wave().unwrap()), [1003]);
-        assert_eq!(waves.next_wave(), None);
+        assert_eq!(spawned_waves(&mut waves), [vec![1001], vec![1003]]);
     }
 
     #[test]
-    fn only_the_last_death_of_a_wave_clears_it() {
+    fn only_the_last_monster_of_a_wave_to_go_clears_it() {
         let row = act(vec![wave(1, vec![monster(1001), monster(1002)])]);
         let mut waves = ActWaves::of(&row).unwrap();
-        let first = waves.next_wave().unwrap();
-        waves.fighting(keys(&first));
+        waves.next_wave(|_| true);
 
-        let deaths = [
-            waves.died(GROUP, ConfigId(1001)),
-            waves.died(GROUP, ConfigId(1001)),
-            waves.died(GROUP, ConfigId(1002)),
+        let gone = [
+            waves.gone(GROUP, ConfigId(1001)),
+            waves.gone(GROUP, ConfigId(1001)),
+            waves.gone(GROUP, ConfigId(1002)),
         ];
 
-        assert_eq!(deaths, [false, false, true]);
+        assert_eq!(gone, [false, false, true]);
     }
 
     #[test]
     fn a_monster_outside_the_wave_clears_nothing() {
         let row = act(vec![wave(1, vec![monster(1001)])]);
         let mut waves = ActWaves::of(&row).unwrap();
-        let first = waves.next_wave().unwrap();
-        waves.fighting(keys(&first));
+        waves.next_wave(|_| true);
 
-        let other_config = waves.died(GROUP, ConfigId(1099));
-        let other_group = waves.died(GroupId(248_002_001), ConfigId(1001));
+        let other_config = waves.gone(GROUP, ConfigId(1099));
+        let other_group = waves.gone(OTHER_GROUP, ConfigId(1001));
 
         assert!(!other_config && !other_group);
     }
@@ -193,18 +220,63 @@ mod tests {
     fn only_the_spawned_monsters_of_a_wave_are_waited_on() {
         let row = act(vec![wave(1, vec![monster(1001), monster(1002)])]);
         let mut waves = ActWaves::of(&row).unwrap();
-        waves.next_wave().unwrap();
-        waves.fighting([(GROUP, ConfigId(1002))]);
 
-        assert!(waves.died(GROUP, ConfigId(1002)));
+        let next = waves.next_wave(|monster| monster.config_id == ConfigId(1002));
+
+        assert_eq!(next, NextWave::Fighting);
+        assert!(waves.gone(GROUP, ConfigId(1002)));
     }
 
     #[test]
-    fn a_death_before_any_wave_fights_clears_nothing() {
+    fn a_wave_none_of_whose_monsters_spawn_gives_way_to_the_next() {
+        let row = act(vec![
+            wave(1, vec![monster(1001)]),
+            wave(2, vec![monster(1006)]),
+        ]);
+        let mut waves = ActWaves::of(&row).unwrap();
+
+        let next = waves.next_wave(|monster| monster.config_id != ConfigId(1001));
+
+        assert_eq!(next, NextWave::Fighting);
+        assert!(waves.gone(GROUP, ConfigId(1006)));
+    }
+
+    #[test]
+    fn waves_that_spawn_nothing_leave_nothing_to_fight() {
+        let row = act(vec![
+            wave(1, vec![monster(1001)]),
+            wave(2, vec![monster(1006)]),
+        ]);
+        let mut waves = ActWaves::of(&row).unwrap();
+
+        let next = waves.next_wave(|_| false);
+
+        assert_eq!(next, NextWave::AllCleared);
+        assert!(!waves.gone(GROUP, ConfigId(1001)));
+    }
+
+    #[test]
+    fn a_monster_gone_before_any_wave_fights_clears_nothing() {
         let row = act(vec![wave(1, vec![monster(1001)])]);
         let mut waves = ActWaves::of(&row).unwrap();
 
-        assert!(!waves.died(GROUP, ConfigId(1001)));
+        assert!(!waves.gone(GROUP, ConfigId(1001)));
+    }
+
+    #[test]
+    fn a_group_loading_again_gets_back_only_its_monsters_still_up() {
+        let other = RoleCombatActMonster {
+            group_id: OTHER_GROUP,
+            ..monster(1003)
+        };
+        let row = act(vec![wave(1, vec![monster(1001), monster(1002), other])]);
+        let mut waves = ActWaves::of(&row).unwrap();
+        waves.next_wave(|_| true);
+        waves.gone(GROUP, ConfigId(1001));
+
+        let again = waves.alive_in(GROUP);
+
+        assert_eq!(configs(&again), [1002]);
     }
 
     #[test]
@@ -212,8 +284,13 @@ mod tests {
         let harness = in_act();
 
         let mut waves = act_waves(&harness.world, harness.player).unwrap();
+        let mut first = Vec::new();
+        waves.next_wave(|monster| {
+            first.push((monster.group_id, monster.config_id));
+            true
+        });
 
-        assert_eq!(keys(&waves.next_wave().unwrap()), [ACT_WAVE_MONSTER]);
+        assert_eq!(first, [ACT_WAVE_MONSTER]);
     }
 
     #[test]

@@ -55,5 +55,6 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   target's entry coin).
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
 - `src/wave.rs`: `ActWaves`, an act row's monster waves in order (summons left out), each
-  cleared by its last spawned monster's death, and `act_waves` (the fight's row's waves for the
-  game's seam).
+  spawned through the caller (a wave spawning nothing counts as cleared, `NextWave`) and cleared
+  once its last spawned monster is gone, the monsters still up in a group for its reload, and
+  `act_waves` (the fight's row's waves for the game's seam).

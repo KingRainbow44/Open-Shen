@@ -23,7 +23,7 @@ pub use fight::{
 pub use handlers::{clear_finished_run, reset_run, surrender};
 pub use settle::{ActOutcome, on_act_settled};
 pub use target::{ReactionKind, count_reaction};
-pub use wave::{ActWaves, act_waves};
+pub use wave::{ActWaves, NextWave, act_waves};
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
