@@ -184,6 +184,14 @@ impl DraftRoom {
         self.to_both(&stop)
     }
 
+    /// A relog may move a seat to another server; a stranger changes nothing.
+    pub(crate) fn seat_on(&mut self, uid: Uid, game: ServerId) {
+        let seat = self.players.iter_mut().find(|player| player.uid == uid.0);
+        if let Some(seat) = seat {
+            seat.game = game.get();
+        }
+    }
+
     /// A seat that is not in the draft changes nothing.
     pub(crate) fn disconnected(&mut self, uid: Uid) {
         if self.draft.seats().contains(&uid) {
@@ -348,6 +356,7 @@ mod tests {
     const SECOND_GROUP: u32 = 171_102;
     const SENDER: u32 = 4;
     const OTHER_GAME: u32 = 5;
+    const MOVED_GAME: u32 = 6;
     const NOW_S: u32 = 1_795_003_200;
 
     const ROUND_S: u32 = 30;
@@ -570,6 +579,30 @@ mod tests {
             packets_of(&detail, 2)[..],
             [Packet::GCGPickDetailNotify(_)]
         ));
+    }
+
+    #[test]
+    fn a_seat_back_on_another_game_hears_the_draft_there_and_a_stranger_moves_nothing() {
+        let mut room = opened();
+        let moved = ServerId::new(MOVED_GAME).unwrap();
+
+        room.seat_on(Uid(2), moved);
+        room.seat_on(Uid(3), moved);
+        let (_, detail, _) = room.call(&call(GcgPickAction::DETAIL, 2, &[]), NOW_S, &mut below);
+
+        let games: Vec<(Uid, u32)> = detail
+            .iter()
+            .map(|delivery| (delivery.uid, delivery.game.get()))
+            .collect();
+        assert_eq!(games, [(Uid(2), MOVED_GAME)]);
+        let seats = room.seats();
+        assert_eq!(
+            seats,
+            [
+                (Uid(1), ServerId::new(SENDER)),
+                (Uid(2), Some(moved))
+            ]
+        );
     }
 
     #[test]

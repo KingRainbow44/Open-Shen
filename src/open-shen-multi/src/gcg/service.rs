@@ -286,8 +286,12 @@ impl Shard {
         }
     }
 
-    /// A seat's select, confirm, detail or give up; a draft multi no longer holds is no game.
-    pub(super) async fn pick_call(&mut self, request: GcgPickCallReq) -> GcgPickCallRsp {
+    /// A seat's select, confirm, detail or give up from `sender`; a draft gone is no game.
+    pub(super) async fn pick_call(
+        &mut self,
+        request: GcgPickCallReq,
+        sender: ServerId,
+    ) -> GcgPickCallRsp {
         let id = NonZeroU32::new(request.draft_id).map(DuelId);
         let now_s = self.now_s();
         let found = id.and_then(|id| self.drafts.get_mut(&id).map(|room| (id, room)));
@@ -299,6 +303,7 @@ impl Shard {
             };
         };
 
+        room.seat_on(Uid(request.uid), sender);
         let (rsp, deliveries, state) = room.call(&request, now_s, &mut below);
         self.deliver(id, deliveries).await;
         self.after_draft(id, state).await;
