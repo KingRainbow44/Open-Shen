@@ -547,6 +547,11 @@ pub enum Effect {
     CopyOpponentHand {
         count: Value,
     },
+    /// Living targets lose these applied elements, as no reaction.
+    RemoveAura {
+        elements: Vec<Element>,
+        target: Target,
+    },
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -719,6 +724,7 @@ impl Effect {
             | Self::Henshin { .. }
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
+            | Self::RemoveAura { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }

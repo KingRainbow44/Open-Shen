@@ -3,6 +3,7 @@ use crate::damage::{Damage, DamageElement};
 use crate::dice::{DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
+use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
 use crate::script::{
     CardFilter, CardMark, CardTag, DeckSpot, DiceGen, Effect, HandPick, MarkPick, Modifier, Place,
@@ -523,6 +524,20 @@ impl Duel {
                 }
                 actions
             }
+
+            Effect::RemoveAura { elements, target } => {
+                for target in self.living(catalog, ctx, *target) {
+                    for element in elements {
+                        let aura = &mut self.character_mut(target).expect("living").aura;
+                        if aura.remove(*element) {
+                            let token = attach_token(*element);
+                            self.emit_token(target, token, 1, 0, Reason::Effect);
+                        }
+                    }
+                }
+                Vec::new()
+            }
+
             Effect::ActAgain => {
                 self.fields[owner.index()].round_vars.act_again = true;
                 Vec::new()
@@ -2686,6 +2701,38 @@ mod tests {
         assert!(duel.character(b).unwrap().aura.is_empty());
         assert_eq!(hp(&duel, &[b]), [9]);
         assert_eq!(duel.stats[0].reactions, 1);
+    }
+
+    #[test]
+    fn remove_aura_takes_only_the_named_elements_and_sets_off_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[]);
+        aura.apply(Element::Dendro, catalog.reactions(), &[]);
+        let remove = |elements: &[Element]| Effect::RemoveAura {
+            elements: elements.to_vec(),
+            target: Target::OpponentActive,
+        };
+
+        let cryo_and_pyro = remove(&[Element::Cryo, Element::Pyro]);
+        run(&mut duel, &catalog, a, cryo_and_pyro);
+        let left = duel.character(b).unwrap().aura.elements().to_vec();
+        run(&mut duel, &catalog, a, remove(&[Element::Dendro]));
+
+        assert_eq!(left, [Element::Dendro]);
+        assert!(duel.character(b).unwrap().aura.is_empty());
+        assert_eq!(duel.stats[0].reactions, 0);
+        let gone = Msg::TokenChange {
+            card: b,
+            token: attach_token(Element::Dendro),
+            before: 1,
+            after: 0,
+            reason: Reason::Effect,
+        };
+        assert!(msgs(&duel.take_log()).contains(&&gone));
     }
 
     #[test]

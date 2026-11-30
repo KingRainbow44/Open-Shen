@@ -19,6 +19,13 @@ impl Aura {
         self.0.clear();
     }
 
+    /// Takes `element` off, as no reaction; whether it was applied.
+    pub(crate) fn remove(&mut self, element: Element) -> bool {
+        let before = self.0.len();
+        self.0.retain(|present| *present != element);
+        self.0.len() < before
+    }
+
     /// An `ElementShell`'s element stays applied whatever reacted with it.
     pub(crate) fn keep(&mut self, element: Element) {
         if !self.0.contains(&element) {
