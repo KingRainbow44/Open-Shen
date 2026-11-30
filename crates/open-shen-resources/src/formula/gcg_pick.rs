@@ -274,9 +274,17 @@ pub fn picked_deck(tables: &GcgTables, picks: &[u32]) -> PickedDeck {
 pub const RANDOM_CARDS_PER_CHARACTER: usize = 6;
 
 /// Agent: uniform from the seat's own groups' cards, talents of its characters only, copy capped.
-pub fn add_random_cards(deck: &mut PickedDeck, tables: &GcgTables, picks: &[u32], below: Below<'_>) {
+pub fn add_random_cards(
+    deck: &mut PickedDeck,
+    tables: &GcgTables,
+    picks: &[u32],
+    below: Below<'_>,
+) {
     let playable = |card: &u32| {
-        let character = tables.deck_cards.get(*card).map(|row| row.related_character_id);
+        let character = tables
+            .deck_cards
+            .get(*card)
+            .map(|row| row.related_character_id);
         character.is_none_or(|character| character == 0 || deck.characters.contains(&character))
     };
     let shown: BTreeSet<u32> = picks

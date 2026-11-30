@@ -1884,7 +1884,11 @@ pub(crate) mod tests {
 
         dismiss_if_busy(&mut harness.world, &ctx, &Err(StartError::InDuel));
         assert!(invited(&harness));
-        dismiss_if_busy(&mut harness.world, &ctx, &Err(StartError::CondQuestRunning(4)));
+        dismiss_if_busy(
+            &mut harness.world,
+            &ctx,
+            &Err(StartError::CondQuestRunning(4)),
+        );
 
         assert!(!invited(&harness));
     }

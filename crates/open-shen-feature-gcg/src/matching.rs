@@ -335,7 +335,10 @@ mod tests {
             Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE)
         );
         assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_CUR_DECK_INVALID));
-        harness.world.entity_mut(harness.player).insert(WorldFacts::default());
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(WorldFacts::default());
         let active = GcgActiveDuel {
             duel_id: 5,
             verify_code: 7,
