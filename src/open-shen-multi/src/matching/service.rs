@@ -276,7 +276,7 @@ impl MatchService {
         }
     }
 
-    /// A formed card game team's `Match` duel, or its pick draft, in its first player's partition.
+    /// A formed team's `MATCH` or `ARENA` duel, or its pick draft, in its first player's partition.
     async fn create_duel(&self, members: &[Uid], match_id: u32) -> CreateGcgDuelRsp {
         let failed = |retcode: Retcode| CreateGcgDuelRsp {
             retcode: retcode.0,
