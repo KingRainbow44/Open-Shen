@@ -87,6 +87,8 @@ and info hooks, and the moderation callout.
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
   `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+- `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
+  `coin_collect::chosen_skill` for the player.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
@@ -243,7 +245,8 @@ and info hooks, and the moderation callout.
   `HideAndSeekSetReadyReq`, neither answered, and `HideAndSeekSelectSkillReq` (051's
   `select_skills`, answered), `HideAndSeekEntered` counting the player's identity, and
   `HideAndSeekEnded` putting each kept team back once no play runs and clearing the owner's
-  activity while it holds that play index and no play of it runs.
+  activity while it holds that play index and no play of it runs; 071's `HideAndSeekMatch` as the
+  world owner's running play's match id.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or

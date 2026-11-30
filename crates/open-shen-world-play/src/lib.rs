@@ -45,6 +45,8 @@ fn build(r: &mut Registrar) {
     });
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
+    // Before the base, whose owner stop despawns the gallery the skill groups are read from.
+    r.on_event(gallery::coin_collect::on_left_scene);
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
@@ -60,6 +62,7 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
+    world.init_resource::<gallery::coin_collect::CoinCollectChoice>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);

@@ -4296,12 +4296,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Mp play and scene play invite countdown
 
-- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `mp_play.rs`; the scene play
-  invite, not built, reads the same value).
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `mp_play.rs` and
+  `scene_play.rs`).
 - **Missing:** official `ConstValueExcelConfigMgr::getInviteValidTimeSec`, the seconds an owner's
   mp play or scene play invite stays open (`startInviteFlow` keeps the invite until
-  `now + cd + 5` s and sends `cd` in the invite notify). Today an mp play start with guests in the
-  world answers `FAIL` and sends no invite.
+  `now + cd + 5` s and sends `cd` in the invite notify). Today an mp play or scene play start with
+  guests in the world answers `FAIL` and sends no invite.
 - **Why server-side:** no generic invite row in the 7.2 client's `ConstValueExcelConfigData`
   (only the dungeon candidate, dungeon restart and card game ones); hk4e-sources shows only the
   getter, and its `checkConfig` names the backing row in a string the decompile leaves out.
@@ -4316,7 +4316,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   grace.
 - **Recoverable:** full, from one recorded invite; no 7.2 mp play is current and scene plays open
   only inside activities, so the recording waits on one that runs.
-- **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`.
+- **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`;
+  `[11-30-2026]` plan 071, `feat/activity-requests-misc` (the scene play start reads it too).
 
 ### Quest single-mode refresh flag
 

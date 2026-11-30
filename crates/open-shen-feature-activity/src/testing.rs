@@ -20,32 +20,32 @@ use open_shen_resources::{
     ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables,
     BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
     ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
-    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow,
-    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
-    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
-    ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
-    GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
-    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables,
+    CoinCollectLevelRow, ConstValueRow, ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow,
+    DeliveryTables, DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow,
+    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow,
+    GearLevelRow, GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables,
+    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -211,6 +211,8 @@ pub(crate) const SALVAGE_CHALLENGES: [u32; 3] = [20_104_301, 20_104_401, 20_104_
 const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
 /// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
+/// 7.2's coin collect: level 1 offers skills 3 and 1, level 2 none.
+pub(crate) const COIN_COLLECT: u32 = 5112;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
@@ -1158,6 +1160,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(LEY_LINE, NewActivityType::LeyLineChallenge),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
+        kind(COIN_COLLECT, NewActivityType::CoinCollect),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
@@ -1369,8 +1372,19 @@ pub(crate) fn activity_tables() -> ActivityTables {
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         trial_avatar: trial_avatar_tables(),
+        coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
+            .unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {
+    let level = |id, skill_no_list| CoinCollectLevelRow {
+        id,
+        skill_no_list,
+        ..CoinCollectLevelRow::default()
+    };
+    vec![level(1, vec![3, 1]), level(2, Vec::new())]
 }
 
 /// Schedule 1 lists `TRIAL_INDEXES`, schedule 2 `TRIAL_OTHER_INDEX`.

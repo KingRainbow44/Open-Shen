@@ -509,10 +509,21 @@ state a bound name reads. Each is checked against official 3.4.
   (`is_have_ball`, `ball_place_info`) once a ball is set, nothing before, as official `toClient`.
 - `gallery/coin_collect.rs`, official `CoinCollectGallery`'s `uid_2_choose_skill_no_map_`:
   `CoinCollectSkills(BTreeMap<Uid, u32>)` on the gallery from `init`. Official fills it at start
-  and on a player entering from each player's `CoinCollectActivity` choice; 062 has no coin
-  collect kind and the 7.2 numbering gives `CoinCollectChooseSkillReq` no command id, so it stays
-  empty and `GetCoinCollectGalleryPlayerSkillInfo` answers `{}` for every uid, as official does
-  for a player with no choice. Abilities, score and settle of the class are not built.
+  and on a gallery player's first entry from each player's opening `CoinCollectActivity` choice
+  (`getChooseSkillNoByLevelId`), read here through the `CoinCollectChoice` resource the game sets
+  to 062's `coin_collect::chosen_skill`; a player without the activity gets no entry, so
+  `GetCoinCollectGalleryPlayerSkillInfo` answers `{}` for it. Official `onPreStart` seeds each
+  level's choice with its first `skillNoList` entry (0 for none) and only
+  `CoinCollectChooseSkillReq` changes it, which the 7.2 client lacks, so the choice is always the
+  level's first skill. Each chosen skill row's `abilityName` groups (a list in 7.2) go on the
+  player's avatars with the none filter after the choices at the start and on a first entry,
+  and come off at the stop and when the player leaves the scene, as official
+  `addCoinCollectAbilityGroupToPlayer` and `delCoinCollectAbilityGroupToPlayer`. Official
+  `onPlayerEnter` acts only for a player missing from `player_info_map_`, which a leave never
+  clears, so a leaver's return gets nothing back; here a player already in `CoinCollectSkills`
+  is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
+  is still found; the stop also takes the groups off a player with no scene yet (a leave whose
+  `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
 - `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
   table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
 
@@ -1492,13 +1503,13 @@ pub struct PlayerScores {
 
 Official 3.4 `CoinCollectGallery::onStart`, `updatePlayerScore`, `toClient` and `onStop`, and
 `CoinCollectResultReachWatcher`. Replaces "score and settle ... not built" under the coin collect
-kind; its abilities and the activity's best record stay unbuilt.
+kind; the activity's best record stays unbuilt (its abilities: the kind paragraph above).
 
 ```rust
 /// Official `coin_total_num_`, `coin_collect_num_` and `last_collect_coin_cost_time_`.
 #[derive(Component)] pub struct CoinCollect { pub level_id: u32, pub coin_total: u32,
     pub coin_collect: u32, /** seconds, as the script sends it */ pub last_collect_s: f32 }
-/// Official `CoinCollectGalleryFinishEvent`, without its empty skill map.
+/// Official `CoinCollectGalleryFinishEvent`, without its skill map (only the best record reads it).
 pub struct CoinCollectResult { pub level_id: u32, pub coin_num: u32, pub time_ms: u32,
     pub coin_total: u32 }
 pub enum SettleDetail { ..., CoinCollect(CoinCollectResult) }
@@ -2096,3 +2107,14 @@ None.
   - BLOCKED, kept open, server data: the mechanicus stages and the chess kind (079 "Tower defense
     controller scripts"); the fleur fair and Irodori chess kinds (079 "Fleur fair dungeon params
     and section execs", and `EnterIrodoriChessDungeonReq` has no 7.2 command).
+- [11-30-2026] (05:42:56) WLD-381 on `feat/activity-requests-misc`, against official 3.4
+  `CoinCollectGallery` and `CoinCollectActivity`: the skill choice and the kind's abilities, as
+  the coin collect paragraph under the kind modules now says. 017 reads `skillNoList` and
+  `abilityName`; 062 adds `coin_collect::chosen_skill`; the game seam sets `CoinCollectChoice`.
+  Tests seen failing on stubs first. In-game check recorded under WLD-381, not run.
+- [11-30-2026] (06:27:28) WLD-381 review fixes on `feat/activity-requests-misc`, against official
+  3.4 `CoinCollectGallery::onPlayerEnter` and `onPlayerLeaveScene`: the kind's leave now runs
+  before the base's, so an owner whose leave stops the gallery loses the skill groups; the stop
+  also takes them off a skill holder with no scene (a leave still queued); a return no longer
+  re-attaches them, only a first entry does. Tests seen failing first, bar the first-entry one,
+  which pins behaviour already built. New in-game check under WLD-381, not run.

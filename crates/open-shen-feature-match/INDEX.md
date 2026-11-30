@@ -1,7 +1,7 @@
 # Index of `open-shen-feature-match/`
 
 Matchmaking, player side (plan 071): the match state and its packets, the calls to multi and its
-pushes, general match bans, drafts, the mp play and scene play records and the mp play invites.
+pushes, general match bans, drafts, the mp play and scene play records and their invites.
 
 ## Notes
 
@@ -45,13 +45,17 @@ pushes, general match bans, drafts, the mp play and scene play records and the m
   empty).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
-  `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
-  is stub-only).
+  `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (the running hide and seek play's
+  match through the game's `HideAndSeekMatch`, and the next ban's length).
 - `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
   `on_match_reply`.
+- `src/scene_play.rs`: `ScenePlayOwnerCheckReq`, `ScenePlayOwnerStartInviteReq` and
+  `ScenePlayGuestReplyInviteReq` (official `checkInviteFlowCond`, a lone owner's mp play match, a
+  start with guests refused until the server-only invite countdown is recovered),
+  `ScenePlayInvite`, the reply and result notifies.
 - `src/testing.rs`: Test-only `Harness` over a hand-built pack, with every intent captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 punish rows and the
   148 drafts, 11 of them galleries.

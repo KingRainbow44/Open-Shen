@@ -418,8 +418,13 @@ force quit forgiven at the reset, the earlier agent pick) until it is recovered.
 still refuses a general start (`MP_MATCH_IN_PUNISH`, with `punish_end_time`).
 `PlayerGetForceQuitBanInfoReq`, official `onPlayerGetForceQuitBanInfoReq`, reads the match id of
 the scene owner's running hide and seek play and answers `expire_time` as the ban the next force
-quit would earn (`punishTime` of `times + 1`), empty with no such play; hide and seek is
-stub-only, so it is answered empty (`SUCC`, match id and expire time 0) until 062 provides it.
+quit would earn (`punishTime` of `times + 1`, the last row past the table, the count read
+without a refresh), empty with no such play or a play without a match (match id 0). The match id
+comes through the `HideAndSeekMatch` resource the game sets: the world owner's running play
+(062's `findCurrentHideAndSeekPlay`, the seam's `running_play`), its `HideAndSeekPlay::match_id`.
+Only official `startHideAndSeekByMatch` gives a play a match id; the GM and draft starts give 0
+and no matched start is built, so the answer stays empty in practice. The 7.2 command id of the
+request is unknown (FEA-331), so no 7.2 client reaches it yet.
 
 ### Invite flows (`invite.rs`)
 
@@ -539,11 +544,48 @@ Records are opened and closed by world-play (051) through events `PlayOpened` an
 (Crucible, Aster, Dragonspine, Water Sprite, Winter Camp), so no record opens in practice (agent:
 build the flow, expect it idle).
 
-Scene play: `ScenePlayOwnerCheckReq` (7.2 21411) and `ScenePlayOwnerStartInviteReq` (22320) are
-mapped since 11-24-2026 (009), but a lone owner's skip-match start enables a scene play battle
-(051: listed, not designed) and the start with guests sends the invite countdown below. No 7.2
-scene play opens outside an activity action, so the check would only ever answer
-`MP_PLAY_NOT_ACTIVE`. Not built.
+Scene play: `ScenePlayOwnerCheckReq` (7.2 21411), `ScenePlayOwnerStartInviteReq` (22320) and
+`ScenePlayGuestReplyInviteReq` (25808) are answered in `scene_play.rs`, official
+`ScenePlayHandler` over `PlayerScenePlayComp`'s `checkInviteFlowCond`, `startInviteFlow`,
+`onInviteFlowEnd` and `onGuestReplyInvite`. No 7.2 scene play opens outside an activity action,
+so the check answers `MP_PLAY_NOT_ACTIVE` in practice.
+
+```rust
+/// Official `PlayerScenePlayComp::InviteInfo`, counted as the mp play's.
+#[derive(Component)] pub struct ScenePlayInvite(pub MpPlayInvite);
+pub fn check_invite(world: &World, player: Entity, play_id: u32, is_skip_match: bool)
+    -> Result<(), StartRefusal>;
+```
+
+- A play is open when its record's phase is `Open` (official `isScenePlayOpen`).
+- `check_invite`, official order: in no world (`FAIL`; a home is a world here, as official
+  `getCurWorld`, so it runs the checks below and the match check refuses it); the owner's, then each world player's play
+  not open (`MP_PLAY_NOT_ACTIVE` naming the player; the host-first walk is agent, as the mp
+  play's); official's battle check (a battle already enabled, `FAIL`) always passes, no battle
+  runs here; then `check_skip_match` for a skip, its refusal naming nobody (official returns
+  `wrong_uid` 0 there), else `check_availability` naming the owner. No feature switch.
+- `ScenePlayOwnerCheckReq`: the answer echoes `play_id` and `is_skip_match`, `check_invite`'s
+  refusal and `wrong_uid`, then a reward still owed to the owner (`MP_PLAY_REMAIN_REWARDS`,
+  naming the owner); `param_list` stays empty (the checks here carry no params).
+- `ScenePlayOwnerStartInviteReq`: the answer echoes both fields with `check_invite`'s retcode;
+  in no world `FAIL`; a lone owner ends the invite flow at once (official `onInviteFlowEnd`): a
+  skip enables a direct scene play battle (051, not built: logged, nothing starts, the answer
+  stays `SUCC` as official's), otherwise `check_availability` and the match starts as an mp play
+  match of the play id (official `startMatch(MATCH_TYPE_MP_PLAY, play_id)`), a refusal only
+  logged. With guests, official sends each player `ScenePlayOwnerInviteNotify { invite_cd,
+  is_remain_reward }` and keeps the invite until `now + cd + 5` s; until the countdown is
+  recovered ([079](079_SERVER_DATA.md#mp-play-and-scene-play-invite-countdown)) the start
+  answers `FAIL` and opens no invite, as the mp play's.
+- `ScenePlayGuestReplyInviteReq`, official order: in no world, or the guest the world's host
+  (`FAIL`); the host's play not open, its invite missing, for another play or past its deadline,
+  or no `MpPlayMatchExcelConfigData` row (`FAIL`). Then `ScenePlayGuestReplyNotify` to the world
+  but the guest, the reply counted, `ScenePlayInviteResultNotify { is_all_agree }` to the world
+  once every player answered, and the flow's end (above) once every player agreed, which drops
+  the invite. The answer echoes `play_id` and `is_agree` with the retcode.
+
+Tests: the open check naming its player, the skip and match refusals, a home against no world,
+the owed reward, the echo, a lone owner's start and skip, the start with guests, the reply's
+notifies and start, a refusal, the late and stray replies, a play no longer open.
 
 ### Mp play owner check, invite and guest reply (`mp_play.rs`)
 
@@ -740,8 +782,7 @@ Registered with `on_notify` and answered at once with `Outbox::respond`: `Player
 Registered with `on_request` and answered at once: `PlayerCancelMatchReq`,
 `PlayerConfirmMatchReq`, `PlayerGetForceQuitBanInfoReq`, `DraftOwnerStartInviteReq`,
 `DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `MpPlayOwnerCheckReq`,
-`MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`. Not registered (all three have 7.2
-ids; they wait on the scene play battles above): `ScenePlayOwnerCheckReq`,
+`MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`, `ScenePlayOwnerCheckReq`,
 `ScenePlayOwnerStartInviteReq`, `ScenePlayGuestReplyInviteReq`.
 
 Sent: `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `PlayerMatchStopNotify`,
@@ -749,8 +790,8 @@ Sent: `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `PlayerMatchStopNotify`,
 `PlayerGCGMatchConfirmNotify`, `PlayerGCGMatchDismissNotify`,
 `PlayerMatchAgreedResultNotify`, the draft notifies, `MpPlayGuestReplyNotify`,
 `MpPlayInviteResultNotify`, `ScenePlayInfoListNotify` (login burst). Not sent yet:
-`MpPlayOwnerInviteNotify` (waits on the invite countdown), `ScenePlayOwnerInviteNotify`,
-`ScenePlayGuestReplyNotify` and `ScenePlayInviteResultNotify` (wait on the scene plays).
+`MpPlayOwnerInviteNotify` and `ScenePlayOwnerInviteNotify` (wait on the invite countdown).
+`ScenePlayGuestReplyNotify` and `ScenePlayInviteResultNotify` are sent once an invite opens.
 
 Order on start: `PlayerStartMatchRsp` at once, then `PlayerMatchInfoNotify` once multi added the
 unit (official `onPlayerStartMatchReq` answers before `startMatch`, `onAddMatchUnitRsp` only logs,
@@ -906,9 +947,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   reply handlers. Built: `mp_play.rs` with official `checkMatchAvailability` and
   `checkSkipMatchAvailability`; a start with guests answers `FAIL` until the invite countdown is
   recovered (079#mp-play-and-scene-play-invite-countdown).
-- [ ] The scene play owner check, invite and guest reply handlers. Blocked: 051's scene play
-  battles and the invite countdown (079#mp-play-and-scene-play-invite-countdown); FEA-330,
-  WLD-352.
+- [x] The scene play owner check, invite and guest reply handlers (FEA-330). Built:
+  `scene_play.rs`; a skip's direct battle waits on 051's scene play battles (WLD-352) and a start
+  with guests answers `FAIL` until the invite countdown is recovered
+  (079#mp-play-and-scene-play-invite-countdown).
 - [x] `persist.rs`; record in-game items; full gate.
 - [x] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table. Built:
   `RANK_SCENE_PLAY` (4200) in the game's `login/burst.rs`, `play::notify_scene_plays`.
@@ -1147,3 +1189,19 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   used to skip; seen failing against a stop without the reset. FEA-208 reworded to say a formed
   card game team resets the setting too and only a card game start leaves it; its in-game check
   is unchanged. `formed`'s doc comment names both branches.
+- [11-30-2026] (05:52:33) FEA-330 on `feat/activity-requests-misc`, against official 3.4
+  `ScenePlayHandler` and `PlayerScenePlayComp`: the scene play owner check, start and guest reply
+  in `scene_play.rs`, as "Mp play and scene play" now describes. Where official differs from the
+  mp play's: a skip refusal names nobody, the result notify goes out before the start, the start
+  drops the invite, and a lone owner's match refusal is only logged. Tests seen failing on stubs
+  first. In-game checks recorded under FEA-330, not run.
+- [11-30-2026] (05:56:47) FEA-331 on `feat/activity-requests-misc`, against official 3.4
+  `onPlayerGetForceQuitBanInfoReq`: the ban info answers the running hide and seek play's match
+  and the next ban's length, as "Punishment" now says; the match id comes through
+  `HideAndSeekMatch`, set by the game to the world owner's running play (051's new
+  `HideAndSeekPlay::match_id`, 0 for every start built here). Tests seen failing on a stub first.
+  The request still has no 7.2 command id, so the in-game check is blocked on client recovery.
+- [11-30-2026] (06:27:28) FEA-330 review fix on `feat/activity-requests-misc`: `check_invite`'s
+  no-world test reads an empty member list instead of a missing host, so a home runs the checks
+  and the match check refuses it (`MATCH_INCORRECT_SCENE`), as official `getCurWorld` finds a
+  home. Test seen failing first. No in-game check: no 7.2 scene play opens in a home.

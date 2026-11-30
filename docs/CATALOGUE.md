@@ -5976,10 +5976,29 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `get_coin_collect_gallery_player_skill_info_reads_the_choice_and_its_skill_row`
   - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
     133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
-- [ ] **WLD-381** Coin collect skill choices and the kind's abilities.
-  - partial: the skill info reader built / choices stay empty, since the 7.2 client has no
-    `CoinCollectChooseSkillReq`; the kind's abilities are unbuilt
-  - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
+- [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
+  the activity open takes its level's chosen skill at the start or on its first entry, and the
+  skill row's `abilityName` groups sit on its avatars until it leaves or the gallery stops; a
+  leaver's return gets nothing back, as official.
+  - unit-tested: world-play `each_player_choosing_a_skill_gets_its_groups_at_the_start`,
+    `a_player_without_an_opening_activity_chooses_nothing`,
+    `the_skill_groups_come_off_a_leaver_stay_off_on_its_return_and_end_with_the_stop`,
+    `a_player_away_at_the_start_gets_the_skill_groups_on_its_first_entry`,
+    `the_owners_skill_groups_come_off_when_its_leave_stops_the_gallery`,
+    `a_stop_before_a_leavers_queued_leave_event_still_takes_its_skill_groups`;
+    feature-activity `each_level_chooses_its_first_skill_and_one_without_a_skill_0`,
+    `a_player_without_the_opening_activity_chooses_nothing`; resources
+    `a_coin_collect_level_reads_its_gallery_coin_count_and_skills`,
+    `a_coin_collect_skill_reads_its_abilities_and_leaves_the_unmapped_recharge_flag_false`
+  - partial: the choice is the level's first skill, official's seeded default / the 7.2 client
+    has no `CoinCollectChooseSkillReq` to change it
+  - [ ] **In-game:** with the coin collect activity 5112 open, start level 1 (gallery 33001,
+    group 133004067); the gate trace shows an `AbilityChangeNotify` adding
+    `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
+    the level's first) to the avatars at the start and one taking them off when it ends.
+  - [ ] **In-game:** start coin collect level 1 as above, then teleport to a waypoint away from
+    the course; the gallery stops and the gate trace shows an `AbilityChangeNotify` taking both
+    groups off the avatars.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -10739,16 +10758,25 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** same start, the guest refuses; host and guest both see the invite end unagreed and no match starts.
     - blocked: prerequisite (a 7.2 mp play that opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
-- [ ] **FEA-330** Scene play owner checks, invites and guest replies (`ScenePlayOwnerCheckReq` 21411, `ScenePlayOwnerStartInviteReq` 22320, both mapped).
-  - plan: 071 (task "Register the draft guest replies, and build the mp play and scene play owner check, invite and guest reply handlers"; needs official `checkMatchAvailability`, `checkSkipMatchAvailability` and 051's scene play battles)
-  - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
+- [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play (a skip's direct battle is 051's, not built); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
+  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
+  - partial: the checks, a lone owner's match start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; a skip's direct scene play battle (051) is not built, so a skip start answers `SUCC` and starts nothing; no 7.2 scene play opens outside an activity action, so the check answers `MP_PLAY_NOT_ACTIVE` in practice
+  - [ ] **In-game:** alone in the own world with a scene play open, start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
+    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
+  - [ ] **In-game:** in co-op with a guest, the host starts an open scene play and invites the world; the guest gets the invite prompt with its countdown, agrees, and both are matched into the play.
+    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
+    - blocked: server data (079 "Mp play and scene play invite countdown")
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
   - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
   - partial: the ban rules are built / no play calls the force quit hook (no 7.2 matched play opens), and every force quit is forgiven at the first reset instead of the official daily recover count
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
-- [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
-  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28; official answers it from the current hide and seek multistage play's match, so its sender is that play's leave flow, which no 7.2 play reaches, 071 11-29)
+- [x] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info: the match of the world owner's running hide and seek play and the length of the ban its next force quit would earn, empty without such a play or match.
+  - unit-tested: feature-match `the_ban_info_names_the_running_match_and_the_length_of_its_next_ban`, `the_ban_info_past_the_table_reads_the_last_row`, `the_ban_info_is_empty_without_a_running_matched_play`
+  - partial: the answer is built / only a matched hide and seek start gives a play a match id and none is built, so it answers empty in practice
+  - [ ] **In-game:** with a hide and seek play started by a match and one earlier force quit from that match, open the play's leave flow; the gate trace shows the ban info answered with the match id and the second punish row's length.
+    - blocked: prerequisite (a matched hide and seek start; 7.2 schedules no hide and seek and none is built)
+    - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28; official answers it from the current hide and seek multistage play's match, so its sender is that play's leave flow, which no 7.2 play reaches, 071 11-29)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -11567,12 +11595,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
     3`) and land with at least 1000; watcher 1200323 shows finished.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
-  - partial: the leaves are written / no 7.2 activity lists their watchers
+  - partial: `BOUNCE_CONJURING_FINISH_COUNT` (watchers 1503201, 1503202) and the other leaves are written and tested under QST-174 / `BOUNCE_CONJURING_SCORE` (watchers 1503203, 1503204, gallery 7006 scoring 1600 and 2100) has no watcher kind, since 051 has no bounce conjuring gallery to settle a score; no 7.2 activity row lists any of the four (client data, so an operator calendar entry cannot add them)
   - see also: QST-174
-  - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
+  - [ ] **In-game:** waits on a 7.2 activity listing watcher 1503201 or 1503202
     (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the watcher
     counts one. Interrupt a second run instead; it counts nothing.
+    - blocked: prerequisite (an activity listing watchers 1503201 to 1503204; no 7.2 activity does)
 - [x] **FEA-282** Coin collect's level watchers count a finished level by its coins.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
