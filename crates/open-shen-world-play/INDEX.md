@@ -92,6 +92,10 @@ mechanicus kinds.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
   gallery (a prepare included) whose revive point is a `points` entry of its loaded group;
   `point` also finds hide and seek's born points.
+- `src/gallery/vintage_hunting.rs`: Official `VintageHuntingGallery`: `VintageHunting` (the stage
+  the row naming the gallery picks: boars scored by stage 1's `boarScoreList`, captures typed by
+  the hunting monster table, boss weak times), the info oneof, `is_finish` and an avatar death
+  stopping it, and the settle's `SettleDetail::VintageHunting` (`HuntingSettle`).
 - `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346),
   and `BackRebornGalleryReq` (2858, a notify handler: its reply has no command) back to the
   running gallery's revive point with `GALLERY_BACK` and the control group's event.
