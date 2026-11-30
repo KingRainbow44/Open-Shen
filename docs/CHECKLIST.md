@@ -654,7 +654,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
-- [ ] prerequisite (CMB-98): CMB-97 (test)
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does): QST-39 (test)
@@ -785,7 +784,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202
-- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246
+- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246, CMB-97 (test)
 - [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
