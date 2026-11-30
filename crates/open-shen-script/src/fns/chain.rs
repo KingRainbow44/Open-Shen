@@ -76,7 +76,7 @@ fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError
     })
 }
 
-/// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for it.
+/// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for the chain.
 pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged {
         chain_id,
@@ -97,7 +97,7 @@ pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
         .collect();
     scenes.sort();
     for (_, scene) in scenes {
-        for group in registered_groups(world, scene) {
+        for group in registered_groups(world, scene, chain_id) {
             let evt = ScriptEvent {
                 param1: old_level.into(),
                 param2: level.into(),
@@ -114,8 +114,8 @@ pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// The scene's groups whose block entry lists 3101, ascending group id.
-fn registered_groups(world: &World, scene: Entity) -> Vec<Entity> {
+/// The scene's groups whose block entry lists 3101 and whose condition, if any, names the chain.
+fn registered_groups(world: &World, scene: Entity, chain_id: u32) -> Vec<Entity> {
     let code = EventType::GadgetChainLevelChange.code();
     let groups = world.resource::<GroupIndex>().of_scene(scene);
 
@@ -123,8 +123,11 @@ fn registered_groups(world: &World, scene: Entity) -> Vec<Entity> {
         .into_iter()
         .map(|(_, group)| group)
         .filter(|&group| {
-            let held = world.get::<Group>(group);
-            held.is_some_and(|held| held.entry.register_events.contains(&code))
+            world.get::<Group>(group).is_some_and(|held| {
+                let condition = held.entry.chain_condition.as_ref();
+                held.entry.register_events.contains(&code)
+                    && condition.is_none_or(|chains| chains.contains(&chain_id))
+            })
         })
         .collect()
 }
@@ -236,5 +239,32 @@ mod tests {
             .into_iter()
             .any(|out| GadgetChainLevelChangeNotify::try_from(out.packet).is_ok());
         assert!(!notified);
+    }
+
+    #[test]
+    fn a_chain_condition_limits_the_change_event_to_the_chains_it_names() {
+        let mut harness = harness(
+            "ScriptLib.SetChainLevel(context, 100004, 3, false)
+             ScriptLib.SetChainLevel(context, 100004, 4, false)",
+        );
+        let conditioned = harness.group(9);
+        let mut group = harness.world.get_mut::<Group>(conditioned).unwrap();
+        group.entry.register_events = vec![EventType::GadgetChainLevelChange.code()];
+        group.entry.chain_condition = Some(vec![SEEDED]);
+        assert_eq!(call(&mut harness), ["8 100004 1 3", "8 100004 3 4"]);
+
+        let mut group = harness.world.get_mut::<Group>(conditioned).unwrap();
+        group.entry.chain_condition = Some(vec![SEEDED, REVISABLE]);
+        let log = call(&mut harness);
+
+        assert_eq!(
+            log,
+            [
+                "8 100004 4 3",
+                "9 100004 4 3",
+                "8 100004 3 4",
+                "9 100004 3 4"
+            ]
+        );
     }
 }

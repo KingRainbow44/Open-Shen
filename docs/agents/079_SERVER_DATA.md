@@ -2491,6 +2491,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (every listener re-reads its own chain with `GetChainLevel`, so an
   extra event only repeats what it shows; the per-chain set stays a guess).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.
+- [11-30-2026] WLD-369: official 3.4 `loadGroupInfoScriptConfig` reads the condition from the
+  block's group entry, `event_condition = { [3101] = { <chain ids> } }`, and only 3101 is
+  supported there. Neither the official 3.4 nor the 4.0 block scripts carry the key on any group,
+  nor does the pack. The server now reads it and routes by it; a 3101 listener without one keeps
+  hearing every chain (agent fallback), so a recorded set lands as that key on the group entry.
 
 ### Group link bundle server fields
 

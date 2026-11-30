@@ -2192,10 +2192,12 @@ rest -1).
   `PlayerEventKind::GadgetChainLevelChanged` for the world owner with `source_name` the chain id,
   `param1` the old level, `param2` the new one and `uid` the owner, to each active group whose
   block entry lists 3101 in `group_register_event_type_list`, ascending scene then group id.
-  Official sends it only to the groups its server group config lists for the chain (079, "Gadget
-  chain event groups"), checked against those block registrations; the 7.2 blocks register 89
-  groups, the `V3_1/PermissonOperator` ones, each with an empty source, so every chain reaches
-  all 89 (agent). The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
+  Official sends it only to the groups whose block entry's `event_condition[3101]` lists the
+  chain (`loadGroupInfoScriptConfig`, 079 "Gadget chain event groups"); 019's
+  `BlockGroupEntry::chain_condition` reads it and a group with one hears only its chains. No
+  official 3.4 or 4.0 block, and none in the pack, carries the key, so a listener without one
+  hears every chain (agent fallback): the 7.2 blocks register 89 groups, the
+  `V3_1/PermissonOperator` ones, each with an empty source. The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
 - `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
   one game minute a second. The clock moves without `PlayerGameTimeNotify`, and every player in
   the frame's scene gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }`, as official.
@@ -2217,6 +2219,7 @@ rest -1).
   `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
   `set_chain_level_answers_official_codes_and_clamps_to_the_max`,
   `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+  `a_chain_condition_limits_the_change_event_to_the_chains_it_names`,
   `skip_teyvat_time_moves_the_clock_and_answers_official_codes`,
   `stop_fishing_needs_the_player_in_the_frames_scene`; in `open-shen-script-player-quest`'s
   `giving.rs`,
@@ -4414,3 +4417,8 @@ the feature each proves:
   gadget controller bindings; the point list is the caller's `owner` gathers (agent, the loader
   unrecovered). Test `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`,
   seen failing on a `todo!()` first.
+- [11-30-2026] (14:00:00) `feat/world-script-groups-and-calls` (WLD-369, build-first sprint): the
+  chain change event follows a group entry's `event_condition[3101]` when it has one, as official
+  `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
+  Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
+  `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.

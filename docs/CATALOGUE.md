@@ -3723,12 +3723,17 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     the urn's three torches (the torch routes of groups 133309218, 133309219 and 133309220); the urn
     500001 turns to `GearStart`, the server log shows chain 100004 raised by one with a
     `GadgetChainLevelChangeNotify`, and cutscene 109 plays. After `relog` the level holds.
-- [ ] **WLD-369** The chain level change event reaches only the groups whose condition names the
+- [x] **WLD-369** The chain level change event reaches only the groups whose condition names the
   chain, as official.
-  - partial: the event reaches every group registering 3101 / official sends it only to groups whose
-    condition names the chain
-  - blocked: server data (079 "Gadget chain event groups")
+  - unit-tested: lua `block_extraction_reads_the_renamed_lua_keys`; script
+    `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+    `a_chain_condition_limits_the_change_event_to_the_chains_it_names`
   - see also: ACC-199, ACC-200
+  - [ ] **In-game:** raise a chain at the urn of group 133309500 (scene 3) with a
+    `V3_1/PermissonOperator` group of that chain loaded; that group sets its worktop options right
+    after the `GadgetChainLevelChangeNotify`, and a loaded listener of another chain does not.
+    - blocked: server data (079 "Gadget chain event groups": no script carries a group's
+      `event_condition`, so every 3101 listener hears every chain until one does)
 - [x] **WLD-189** The 16 challenge calls drive group challenges: `ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, `PauseChallenge`, `StartFatherChallenge`,
   `EndFatherChallenge`, `AttachChildChallenge`, `ModifyFatherChallengeProperty`,
