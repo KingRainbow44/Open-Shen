@@ -2057,9 +2057,11 @@ Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes throu
 script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
 `progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
 { duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
-script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
-play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
-name is bound to official's answer for a gadget without the component.
+script gadget carries one and no source holds the per-gadget values, so no 7.2 gadget holds a
+play (`079#gadget-play-configs`). Each name answers official's value for a gadget without the
+component below; with one (world-gadget's `GadgetPlay`, 051 "Gadget plays") it runs the play:
+0 on success, the read value for the getters, -1 for a refusal, and `GetGadgetPlayUidValue`
+-1 for a value past the int32 range.
 
 | Name | Lua arguments | Official answer without the component |
 |---|---|---|
@@ -2090,7 +2092,8 @@ name is bound to official's answer for a gadget without the component.
 - Tests (`play.rs`, through Lua on group 7 with a plain gadget 1):
   `every_gadget_play_name_is_bound_before_its_first_call`,
   `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
-  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
+  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
+  `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`.
 - In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
   something loads group 133001413.
 ### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
