@@ -17,8 +17,8 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
 pub use events::{
-    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
-    HideAndSeekEntered, SealBattleEnded,
+    CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, GallerySettled,
+    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, SealBattleEnded,
 };
 pub use gallery::coin_collect::CoinCollectResult;
 pub use gallery::kinds::{
@@ -48,6 +48,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
+    r.on_event(multistage::chess::on_dungeon_settled);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_clock_rewound);

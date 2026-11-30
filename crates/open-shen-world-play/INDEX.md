@@ -1,7 +1,7 @@
 # Index of `open-shen-world-play/`
 
 The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
-battles on seal gadgets, and multistage plays with the char amusement, hide and seek and
+battles on seal gadgets, and multistage plays with the char amusement, chess, hide and seek and
 mechanicus kinds.
 
 ## Notes
@@ -100,6 +100,13 @@ mechanicus kinds.
   (official checks, then `CharAmusementTeamSwitch` for the play's team), the end's
   `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
+- `src/multistage/chess.rs`: Official `ChessMultistagePlay` and its `TowerDefensePlay` points,
+  no cards or towers: `ChessReads` (the seam's team chess levels), `ChessPlay` from the dungeon's
+  map row and the team's level rows (the escape limit also into the group's variable), building
+  points (out-of-scene no-op, 9254 for too few, the co-op factor from `CONST_VALUE_CHESS_PARAMS`),
+  the six value setters, the mystery and round pools, kill stage seconds, `chess_info`, the play
+  kept on its scene at the end, and the dungeon settle's `MultistagePlaySettleNotify` and
+  `ChessDungeonSettled` per play player.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
@@ -120,7 +127,7 @@ mechanicus kinds.
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
   `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
-  `MultistageKind` (Lua builds types 1 and 7, type 3 is `hide_and_seek::start`'s),
+  `MultistageKind` (Lua builds types 1, 5 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock, `rewrite_stage_time`), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
@@ -142,7 +149,8 @@ mechanicus kinds.
   and back to revive point event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
-  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
+  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
+  map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
   default skills, a variant with
   group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
