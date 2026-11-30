@@ -1,17 +1,28 @@
-//! The ability actions that write a level's `ElementCoeffExcelConfigData` value to the server map.
+//! The ability actions that write a level's `ElementCoeffExcelConfigData` value to the server.
 
 use std::sync::Once;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction, SystemValueType};
+use open_shen_resources::{
+    ActionParams, ConfigAction, ElementCoeffRow, OvergrowTrigger, REACTION_DAMAGE_SUFFIX,
+    SystemValueType,
+};
 use open_shen_world_ability::exec::try_eval;
-use open_shen_world_ability::{ExecCtx, ExecError, set_server_override};
-use open_shen_world_combat::{MasteryCurve, creature_level, mastery_bonus};
+use open_shen_world_ability::{
+    ExecCtx, ExecError, key_hash, modifier_applier, set_server_dynamic_value, set_server_override,
+};
+use open_shen_world_combat::{
+    DamageProps, MasteryCurve, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, ReactionType,
+    creature_level, mastery_bonus, reaction_add_hurt_prop,
+};
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
+use crate::client::ClientGadget;
+use crate::gadget::Gadget;
 use crate::monster::Monster;
 use crate::monster::level::dungeon_revise_level;
+use crate::vehicle::top_owner;
 
 /// Where an `ElementLevelCo` target stands, which official reads its level from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +84,125 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
     let value = (delta + 1.0) * row.player_shield_level_co;
     set_server_override(world, ctx, &params.override_map_key, value);
     Ok(())
+}
+
+/// Official `setOvergrowDamgeToGlobalValueHandler`; the reaction criticals are never set here.
+pub(crate) fn set_overgrow_damage_to_global_value(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::OvergrowDamage(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    if ctx.sender.is_none() || world.get::<Gadget>(ctx.entity).is_none() {
+        return Ok(());
+    }
+    let trigger = params.reaction_trigger_type;
+    let Some(caster) = overgrow_caster(world, ctx, trigger) else {
+        debug!("{}: an overgrow core with no caster", ctx.entity);
+        return Ok(());
+    };
+    let (caster, is_avatar) = avatar_side(world, caster);
+    let own = creature_level(world, caster);
+    let Some(level) = overgrow_level(is_avatar, place(world, caster), own) else {
+        debug!("{}: no element level for the overgrow core", ctx.entity);
+        return Ok(());
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.ability().element_coeffs.get(level) else {
+        debug!("{}: no element coeff row at level {level}", ctx.entity);
+        return Ok(());
+    };
+
+    let (name, reaction) = overgrow_reaction(trigger);
+    let props = world
+        .get::<DamageProps>(caster)
+        .cloned()
+        .unwrap_or_default();
+    let mastery = mastery_or_zero(world, caster, MasteryCurve::ReactionAddHurt);
+    let bonus = overgrow_bonus(&props, reaction, trigger, mastery);
+    let key = format!("{name}{REACTION_DAMAGE_SUFFIX}");
+    let value = overgrow_damage(row, is_avatar, bonus);
+    set_server_dynamic_value(world, ctx.entity, key_hash(&key), value);
+    Ok(())
+}
+
+/// Official `Gadget::getPropOwner`, or for Burgeon the applier of the running modifier.
+fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Option<Entity> {
+    if trigger == OvergrowTrigger::Fire && ctx.modifier.is_some() {
+        return modifier_applier(world, ctx);
+    }
+    let prop_owner = world
+        .get::<ClientGadget>(ctx.entity)
+        .and_then(|client| client.prop_owner);
+
+    prop_owner.or_else(|| world.get::<Gadget>(ctx.entity)?.owner)
+}
+
+/// An avatar, or `findTopOwnerOrSelf` when that is one, reads the player column.
+fn avatar_side(world: &World, caster: Entity) -> (Entity, bool) {
+    if world.get::<Avatar>(caster).is_some() {
+        return (caster, true);
+    }
+
+    match top_owner(world, caster) {
+        Some(top) if world.get::<Avatar>(top).is_some() => (top, true),
+        _ => (caster, false),
+    }
+}
+
+/// The ability name official prefixes the suffix with, and the reaction its bonus is for.
+fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
+    match trigger {
+        OvergrowTrigger::Fire => (
+            "ElementAbility_OverGrow_Mushroom_Fire",
+            ReactionType::OVERGROW_MUSHROOM_FIRE,
+        ),
+        OvergrowTrigger::Electric => (
+            "ElementAbility_OverGrow_Mushroom_Electric",
+            ReactionType::OVERGROW_MUSHROOM_ELECTRIC,
+        ),
+        OvergrowTrigger::None | OvergrowTrigger::MushroomVariation => {
+            ("ElementAbility_OverGrow", ReactionType::OVERGROW)
+        }
+    }
+}
+
+/// Official `getElementLevel`: an avatar side's own level, else the place's as for system values.
+fn overgrow_level(is_avatar: bool, place: Place, own: Option<u32>) -> Option<u32> {
+    if is_avatar {
+        return own;
+    }
+
+    system_value_level(SystemValueType::ElementLevelCo, Some(-1.0), place, own)
+}
+
+/// Official B1: the reaction's add hurt and the mastery curve, plus a variation core's deltas.
+fn overgrow_bonus(
+    props: &DamageProps,
+    reaction: ReactionType,
+    trigger: OvergrowTrigger,
+    mastery: f32,
+) -> f32 {
+    let add_hurt = reaction_add_hurt_prop(reaction).map_or(0.0, |prop| props.get(prop));
+    let variation = match trigger {
+        OvergrowTrigger::MushroomVariation => {
+            props.get(OVERGROW_VARIATION) + props.get(OVERGROW_VARIATION_EXTRA)
+        }
+        _ => 0.0,
+    };
+
+    add_hurt + mastery + variation
+}
+
+fn overgrow_damage(row: &ElementCoeffRow, is_avatar: bool, bonus: f32) -> f32 {
+    let level_co = match is_avatar {
+        true => row.player_element_level_co,
+        false => row.element_level_co,
+    };
+
+    (bonus + 1.0) * level_co
 }
 
 fn mastery_or_zero(world: &World, target: Entity, curve: MasteryCurve) -> f32 {
@@ -200,6 +330,79 @@ mod tests {
             system_value_level(element, Some(-1.0), Place::OffScene, Some(90)),
             None
         );
+    }
+
+    #[test]
+    fn each_trigger_names_its_reaction_and_a_variation_core_bloom() {
+        let fire = (
+            "ElementAbility_OverGrow_Mushroom_Fire",
+            ReactionType::OVERGROW_MUSHROOM_FIRE,
+        );
+        let electric = (
+            "ElementAbility_OverGrow_Mushroom_Electric",
+            ReactionType::OVERGROW_MUSHROOM_ELECTRIC,
+        );
+        let bloom = ("ElementAbility_OverGrow", ReactionType::OVERGROW);
+
+        assert_eq!(overgrow_reaction(OvergrowTrigger::Fire), fire);
+        assert_eq!(overgrow_reaction(OvergrowTrigger::Electric), electric);
+        assert_eq!(overgrow_reaction(OvergrowTrigger::None), bloom);
+        assert_eq!(overgrow_reaction(OvergrowTrigger::MushroomVariation), bloom);
+    }
+
+    #[test]
+    fn an_avatar_side_caster_reads_its_own_level_wherever_it_stands() {
+        for place in [DUNGEON, Place::OpenWorld, Place::OffScene] {
+            assert_eq!(overgrow_level(true, place, Some(90)), Some(90));
+        }
+        assert_eq!(overgrow_level(true, DUNGEON, None), None);
+    }
+
+    #[test]
+    fn another_caster_reads_the_place_s_level_as_an_element_level_co() {
+        assert_eq!(overgrow_level(false, DUNGEON, Some(90)), Some(25));
+        assert_eq!(
+            overgrow_level(false, Place::OpenWorldMonster, Some(72)),
+            Some(72)
+        );
+        assert_eq!(overgrow_level(false, Place::OpenWorld, Some(1)), None);
+        assert_eq!(overgrow_level(false, Place::OffScene, Some(90)), None);
+    }
+
+    #[test]
+    fn the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas() {
+        let props = DamageProps(
+            [
+                ("Actor_ElemReactOvergrowDelta", 0.4),
+                ("Actor_ElemReactOvergrowFireDelta", 0.1),
+                (OVERGROW_VARIATION, 0.2),
+                (OVERGROW_VARIATION_EXTRA, 0.3),
+            ]
+            .into(),
+        );
+        let bloom = ReactionType::OVERGROW;
+
+        let plain = overgrow_bonus(&props, bloom, OvergrowTrigger::None, 0.5);
+        let variation = overgrow_bonus(&props, bloom, OvergrowTrigger::MushroomVariation, 0.5);
+        let burgeon = ReactionType::OVERGROW_MUSHROOM_FIRE;
+        let fire = overgrow_bonus(&props, burgeon, OvergrowTrigger::Fire, 0.0);
+
+        assert!((plain - 0.9).abs() < 1e-6, "{plain}");
+        assert!((variation - 1.4).abs() < 1e-6, "{variation}");
+        assert!((fire - 0.1).abs() < 1e-6, "{fire}");
+    }
+
+    #[test]
+    fn the_damage_is_one_plus_the_bonus_times_the_side_s_level_co() {
+        let row = ElementCoeffRow {
+            level: 90,
+            element_level_co: 2.0,
+            player_element_level_co: 1446.85,
+            player_shield_level_co: 0.0,
+        };
+
+        assert!((overgrow_damage(&row, true, 0.5) - 2170.275).abs() < 1e-2);
+        assert!((overgrow_damage(&row, false, 0.5) - 3.0).abs() < 1e-6);
     }
 
     #[test]

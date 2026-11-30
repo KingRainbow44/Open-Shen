@@ -374,7 +374,8 @@ monster weapons and the monster death pipeline.
   ability actions registered in `lib.rs`: a level's `ElementCoeffExcelConfigData` value into the
   running ability's server override map. The level is 7.2's configured one (none while its key
   is unset), the dungeon revise level, or an open-world monster's own level (standing in for the
-  area level the pack lacks; other open-world targets get none).
+  area level the pack lacks; other open-world targets get none). `SetOvergrowDamgeToGlobalValue`
+  writes a Bloom family core's reaction damage into its server dynamic values.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

@@ -293,6 +293,12 @@ fn init(world: &mut World, _: &WorldInit) {
         )
         .expect("one executor per ability action kind");
     executors
+        .action(
+            ActionKind::SetOvergrowDamgeToGlobalValue,
+            system_value::set_overgrow_damage_to_global_value,
+        )
+        .expect("one executor per ability action kind");
+    executors
         .action(ActionKind::DropSubfield, subfield::drop_subfield_action)
         .expect("one executor per ability action kind");
     executors

@@ -762,7 +762,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
 }
 
 /// Official `findTopOwner`: up the gadget owners; none for an unowned entity or a long chain.
-fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
+pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let mut top = crate::gadget::owner(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {
         match crate::gadget::owner(world, top) {
