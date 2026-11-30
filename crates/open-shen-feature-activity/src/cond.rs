@@ -339,7 +339,7 @@ fn in_own_world(world: &World, player: Entity) -> bool {
         .is_some_and(|uid| uid.0 == owner)
 }
 
-/// Official reads these from the player's own components wherever the player is.
+/// Owner-only 069 parts: a guest's world has none, so these conds hold until home.
 fn reads_own_world(row: &ActivityCondRow) -> bool {
     use NewActivityCondType as Cond;
 
