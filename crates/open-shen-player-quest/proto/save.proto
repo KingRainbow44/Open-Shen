@@ -163,7 +163,7 @@ message MainCoopBin {
   map<uint32, int32> temp_vars = 6;
 }
 
-// The `player-quest/exec-state` part: what post-3.4 execs write that no other system owns.
+// The `player-quest/exec-state` part: what quest execs write that no other system owns.
 message ExecStateBin {
   // Primary scenery id to its sub scenery and `QuestSceneryState`.
   map<uint32, SceneryBin> sceneries = 1;

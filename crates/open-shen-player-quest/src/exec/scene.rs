@@ -58,7 +58,7 @@ pub(super) fn activate_persistent_dungeon_scene(
     persistent_scene(cx.world, ExecParams::of(exec)).map(|_| ())
 }
 
-/// Official `resetPlayerPersistentDungeonByMuip` on the scene, in the player's own world.
+/// Official's GM `resetPlayerPersistentDungeonByMuip` borrowed for the scene, own world only.
 pub(super) fn clear_persistent_dungeon_scene(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -92,7 +92,7 @@ fn persistent_scene(world: &World, params: ExecParams) -> Result<SceneId, ExecEr
     }
 }
 
-/// `["3", "2", "1409"]`: nothing here makes a scene temp resource, so there is none to delete.
+/// `["3", "2", "1409"]`: a scene, a kind, a point of it; nothing here makes a temp resource.
 pub(super) fn del_scene_temp_res(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);

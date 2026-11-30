@@ -69,7 +69,7 @@ pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(),
     Ok(())
 }
 
-/// Both ends included, reversed ends swapped, as official `RandomUtils::rand`.
+/// Assumed: both ends included, reversed ends swapped.
 fn draw(rng: &mut WorldRng, first: i32, second: i32) -> i64 {
     let (low, high) = (first.min(second), first.max(second));
     let span = high.abs_diff(low);

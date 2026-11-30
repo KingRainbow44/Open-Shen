@@ -30,7 +30,7 @@ pub(crate) fn unlock_events_item_of(
     Ok(())
 }
 
-/// No 7.2 row; an avatar id, as `ChangeAvatarReq` picks a team member.
+/// No 7.2 row; an avatar id, whose team member the world makes current as a `ChangeAvatarReq`.
 pub(super) fn change_current_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let change = ChangeCurrentAvatar {
         uid: cx.uid,
