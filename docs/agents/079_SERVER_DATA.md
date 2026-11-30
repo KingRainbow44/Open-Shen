@@ -1350,6 +1350,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   lends its trial list as a locked team (`0` locks the team as it stands), either unlock releases
   any held loan. The recordings of 11-22 above check them; the `copy_from_avatar_type` of the
   922 notify there also says whether the official loan is mirror avatars or trial ones.
+- [11-30-2026] Vehicle execs built on assumed readings (059 Progress 11-30 02:54:30):
+  `ENTER_VEHICLE` summons and seats, `CREATE_VEHICLE` summons, `EXIT_VEHICLE` unseats,
+  `CLEAR_VEHICLE` kills the player's vehicles of a gadget. To check them, record through 75083
+  (7508301), 15048 (1504806, 1504808) and 7012 (701257, 701220) the `SceneEntityAppearNotify`
+  (down, 7.2 id unmapped) of the vehicle, `VehicleInteractRsp` and `VehicleStaminaNotify` at the
+  step, and `SceneEntityDisappearNotify` with its disappear type at the clear: whether the server
+  summons the vehicle or seats the player in one already standing, and which reason kills it.
 
 ### Random tasks and encounter quests
 

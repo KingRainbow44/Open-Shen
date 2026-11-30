@@ -1112,8 +1112,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - [x] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
     `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: built on assumed readings (Progress 11-30 02:40:41; the
     11-22 readings stay open until 079's capture checks them).
-  - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
-    11-23 on `feat/world-gadget-vehicle-feeds`).
+  - [x] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): built on an assumed reading with
+    `CREATE_VEHICLE`, `EXIT_VEHICLE` and `CLEAR_VEHICLE` (Progress 11-30 02:54:30).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
   - [x] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: built on reading (a)
     each, the assumed answer (Progress 11-28 07:50:38 and 11-30 02:36:46; the 079 recordings
@@ -3110,3 +3110,28 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `a_bad_mirror_list_lends_nothing`,
     `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`. In-game under QST-76, not
     run.
+- [11-30-2026] (02:54:30) Build-first sprint, QST-221 and the vehicle part of QST-77 on
+  `feat/quest-post34-execs-triggers`, built on assumed readings (each new test seen failing on a
+  `todo!()` stub first). None of these is in 3.4; the readings fit the 7.2 params:
+  - `ENTER_VEHICLE` (`["45004101", "3", "[3_352000004:734.661,...]"]` or a dummy point name such as
+    `Q7508301`): `params[0]` the vehicle gadget, `params[1]` the scene, `params[2]` the point read
+    as the talk `TRANS_SCENE_DUMMY_POINT` reads its own (now `exec.rs`'s `scene_point`, moved
+    there in a `refactor:` commit). The seam (`quest_vehicle.rs`) summons the player's vehicle
+    there through world-gadget's `create_player_vehicle` (an older one of the gadget dies) and
+    seats the player in slot 0 when they stand in that scene. Own world only, as the talk
+    transfer; a guest's exec is refused.
+  - `CREATE_VEHICLE` (2 uses, `["45001001", "3", "Q201002_Skiff"]`): the same with nobody seated.
+  - `EXIT_VEHICLE` (67 uses: `["0"]`, `[]` or a vehicle gadget): the player gets off the ridden
+    vehicle when its gadget matches, any for `0` or nothing.
+  - `CLEAR_VEHICLE` (28 uses, `["20321", "45007001"]`): the player's vehicles of that gadget in
+    that scene die, through world-gadget's new `clear_owned_vehicles`
+    (`SUB_KILL_SERVER_GADGET`; which reason official uses is unread).
+  - `CLEAR_FEATURE_TAG_VEHICLE` stays unbuilt: its `FeatureTagExcelConfigData` tags (30010
+    `NATSAURUSDRAGON`, 30012 `HOOKWALKER`, 30015 `SHAMANSAURUS`, 30019 `PAINT_SEELIE`) name the
+    7.x feature tag forms, which no plan builds.
+  - Tests: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`,
+    `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`,
+    `exit_vehicle_names_its_gadget_and_zero_or_nothing_means_any`,
+    `clear_vehicle_names_the_scene_then_the_gadget`; world-gadget
+    `clearing_kills_only_the_owners_vehicles_of_that_gadget`. The seam's executors are wiring,
+    checked in-game (QST-221, QST-77), not run.

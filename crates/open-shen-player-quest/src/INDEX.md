@@ -175,7 +175,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `GadgetGivingChanged`,
   `BargainFinished`, `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
-  `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
+  `splitToList`), `scene_point` (a scene and a dummy point name or a placed `[...]` point, shared
+  with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
@@ -220,6 +221,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
+- `exec/vehicle.rs`: The assumed vehicle execs: `ENTER_VEHICLE` and `CREATE_VEHICLE` (gadget,
+  scene and a named or placed point, `exec.rs`'s `scene_point`, into `SpawnVehicle` with the
+  player driving or nobody; refused outside the own world), `EXIT_VEHICLE` (`ExitVehicle`, `0` or
+  no param for any vehicle) and `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget).
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
@@ -266,7 +271,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `SetClimateArea`, `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
-  `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, and the talk execs'
+  `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, the assumed vehicle execs'
+  `SpawnVehicle` with `Boarding`, `ExitVehicle` and `ClearVehicle`, and the talk execs'
   `TransferToScenePoint` with `ScenePoint` and `SetGadgetTalkState`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up

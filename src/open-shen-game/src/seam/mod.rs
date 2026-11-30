@@ -59,6 +59,7 @@ mod quest;
 mod quest_entity;
 mod quest_exec;
 mod quest_transmit;
+mod quest_vehicle;
 mod rand_task;
 pub(crate) mod rename_audit;
 mod revive;
@@ -157,6 +158,7 @@ fn build(r: &mut Registrar) {
         }
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             quest::register_gadget(r);
+            quest_vehicle::register(r);
         }
     }
     if r.has(open_shen_player_watcher::PLUGIN.name) {

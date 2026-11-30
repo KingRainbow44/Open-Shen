@@ -381,7 +381,9 @@ monster weapons and the monster death pipeline.
   owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
-  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
+  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`),
+  `clear_owned_vehicles` (the quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one
+  gadget in a scene die with `SUB_KILL_SERVER_GADGET`), `enter`, `exit`,
   `riding`, `rider_vehicle_type` (official `getCurVehicleType`), the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   `player_leaving` hook that gets a rider off as it leaves its scene, avatar guid intact, the

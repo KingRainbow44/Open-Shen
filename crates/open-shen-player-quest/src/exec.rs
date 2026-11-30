@@ -5,6 +5,7 @@ mod mirror;
 mod player;
 mod quest;
 mod trial;
+mod vehicle;
 mod world;
 
 use std::collections::BTreeMap;
@@ -400,6 +401,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::SetIsGameTimeLockedV2,
         player::set_is_game_time_locked,
     ),
+    recovered(QuestExecType::ClearVehicle, vehicle::clear_vehicle),
     recovered(
         QuestExecType::SetMapLayerUnlockState,
         player::set_map_layer_unlock_state,
@@ -413,7 +415,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::UnlockMirrorAvatarTeam,
         mirror::unlock_mirror_avatar_team,
     ),
+    recovered(QuestExecType::EnterVehicle, vehicle::enter_vehicle),
+    recovered(QuestExecType::ExitVehicle, vehicle::exit_vehicle),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
+    recovered(QuestExecType::CreateVehicle, vehicle::create_vehicle),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(
         QuestExecType::BatchSetOpenState,

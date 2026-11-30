@@ -45,13 +45,13 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, LockGameTime,
-    LockWeather, NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite,
-    RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
+    ChangeAvatarElement, ChangeLevelTag, ClearVehicle, CreatePatternGroup, ExitVehicle,
+    FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupMonster,
+    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
     RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup, ReviveTeam, SetActivityCondState,
     SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
-    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
-    UnregisterQuestSceneRange,
+    SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
+    UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
@@ -2220,6 +2220,9 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<TransferPlayer>);
         registrar.on_intent(log_intent::<SetGadgetTalkState>);
         registrar.on_intent(log_intent::<RegisterQuestSceneRange>);
+        registrar.on_intent(log_intent::<SpawnVehicle>);
+        registrar.on_intent(log_intent::<ExitVehicle>);
+        registrar.on_intent(log_intent::<ClearVehicle>);
     },
 };
 

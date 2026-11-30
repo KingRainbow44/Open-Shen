@@ -313,6 +313,15 @@ fn replace_older(world: &mut World, vehicle: Entity, owner: Uid, gadget_id: Gadg
     }
 }
 
+/// For the assumed quest `CLEAR_VEHICLE`: `owner`'s vehicles of `gadget_id` in `scene` die.
+pub fn clear_owned_vehicles(world: &mut World, scene: Entity, owner: Uid, gadget_id: GadgetId) {
+    for (vehicle, vehicle_gadget) in owned_vehicles(world, scene, owner) {
+        if vehicle_gadget == gadget_id {
+            destroy(world, vehicle, HpReason::SubKillServerGadget);
+        }
+    }
+}
+
 /// `owner`'s vehicles in `scene`, with their gadget ids.
 fn owned_vehicles(world: &World, scene: Entity, owner: Uid) -> Vec<(Entity, GadgetId)> {
     let Some(mut vehicles) = world.try_query::<(Entity, &Vehicle, &Gadget, &InScene)>() else {
@@ -1159,6 +1168,27 @@ mod tests {
         assert!(harness.world.get::<InScene>(second).is_some());
         let plain = spawn(&mut harness, scene, OWNER, PLAIN);
         assert!(matches!(plain, Err(VehicleError::NotAVehicle(id)) if id == PLAIN));
+    }
+
+    #[test]
+    fn clearing_kills_only_the_owners_vehicles_of_that_gadget() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(OWNER, scene, AT);
+        harness.enter(GUEST, scene, AT);
+        let owned = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let guests = spawn(&mut harness, scene, GUEST, SKIFF).unwrap();
+
+        clear_owned_vehicles(&mut harness.world, scene, OWNER, PLAIN);
+        harness.settle();
+        let kept = harness.world.get::<InScene>(owned).is_some();
+        clear_owned_vehicles(&mut harness.world, scene, OWNER, SKIFF);
+        harness.settle();
+
+        assert!(kept);
+        assert!(harness.world.get::<InScene>(owned).is_none());
+        assert!(harness.world.get::<InScene>(guests).is_some());
     }
 
     #[test]

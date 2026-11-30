@@ -474,6 +474,11 @@ and info hooks, and the moderation callout.
   point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
   `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
+- `quest_vehicle.rs`: Executors of player-quest's assumed vehicle intents, with world-gadget:
+  `SpawnVehicle` in the player's own world (world-gadget's `create_player_vehicle` on the loaded
+  scene at the placed pose or the named dummy point's, then `enter` slot 0 for `Driver` when the
+  player stands in that scene), `ExitVehicle` (`exit` from the ridden vehicle when its gadget
+  matches or any was asked) and `ClearVehicle` (`clear_owned_vehicles` on the loaded scene).
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy

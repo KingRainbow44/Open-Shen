@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DepotPlan;
-use open_shen_types::{EntityId, GroupId, MainQuestId, QuestId, SceneId, TalkId, Uid, Vec3};
+use open_shen_types::{
+    EntityId, GadgetId, GroupId, MainQuestId, QuestId, SceneId, TalkId, Uid, Vec3,
+};
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -328,6 +330,44 @@ pub enum ScenePoint {
     Named(Arc<str>),
     Placed { pos: Vec3, rot: Option<Vec3> },
 }
+
+/// Assumed for the post-3.4 `ENTER_VEHICLE` and `CREATE_VEHICLE`: a player vehicle at the point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpawnVehicle {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub gadget_id: GadgetId,
+    pub point: ScenePoint,
+    pub boarding: Boarding,
+}
+
+impl Intent for SpawnVehicle {}
+
+/// `Driver` seats the player in slot 0 once the vehicle stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Boarding {
+    Driver,
+    Empty,
+}
+
+/// Assumed for `EXIT_VEHICLE`: off the vehicle the player rides; `None` takes any gadget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitVehicle {
+    pub uid: Uid,
+    pub gadget_id: Option<GadgetId>,
+}
+
+impl Intent for ExitVehicle {}
+
+/// Assumed for `CLEAR_VEHICLE`: the player's vehicles of this gadget in the scene die.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClearVehicle {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub gadget_id: GadgetId,
+}
+
+impl Intent for ClearVehicle {}
 
 /// Official `modifyCollectionState`, run by the seam on feature-exploration's Aranara records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
