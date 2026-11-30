@@ -122,7 +122,7 @@ fn send_equip_change(world: &mut World, avatar: Entity, slot: EquipSlot) {
     send(world, Recipient::World { except: None }, notify);
 }
 
-/// Not official, skins are post-3.4: a weapon change's new weapon entity redraws the skin.
+/// Not official, skins are post-3.4: a guessed redraw through a weapon change's new entity.
 fn weapon_after_skin(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::WeaponSkinChanged { guid } = event.kind else {
         return;
