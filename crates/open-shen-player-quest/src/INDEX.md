@@ -136,8 +136,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `MainCoopConfig`), point start (its quest accepted past its conds), save (save points moved,
   `MainCoopSaved` raised, the save point contents and conds checked), finish (an end save point
   reached from the current point finishes its end point), the point finish by `endQuestList`,
-  the login reload of the start coop, cancel, reward, dialog save (echoed, stores nothing) and
-  viewed requests, the progress clear (the
+  the point move on a start quest's start (`on_quest_started`, from `lifecycle::start`), the
+  coop point accept rule (`can_accept_quest`), the login reload of the start coop, cancel, reward, dialog save (echoed,
+  stores nothing) and viewed requests, the progress clear (the
   coop sent `INVALID`, its quest series cancelled), the `MAIN_COOP_START` and
   `MAIN_COOP_ENTER_SAVE_POINT` conds, the two `MAIN_COOP_*` save point contents and the
   `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).

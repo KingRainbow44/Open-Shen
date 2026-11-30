@@ -408,6 +408,8 @@ pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
 pub(crate) const COOP_MIDDLE_QUEST: QuestId = QuestId(93902);
 /// Accepted by `MAIN_COOP_START` of `COOP_CHAPTER`, finished on reaching `COOP_SAVE`.
 pub(crate) const COOP_OPENING: QuestId = QuestId(93903);
+/// A rewind step of `COOP_MIDDLE` only, accepted once `COOP_MIDDLE_QUEST` runs, like 1900109.
+pub(crate) const COOP_FOLLOW: QuestId = QuestId(93904);
 /// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
 pub(crate) const COOP_REWARD: u32 = 94001;
 /// Each task drops one `MATERIAL` and shows this reward.
@@ -1067,6 +1069,7 @@ fn test_coop() -> CoopTables {
             (COOP_QUEST, vec![COOP_POINT]),
             (COOP_OPENING, vec![COOP_POINT]),
             (COOP_MIDDLE_QUEST, vec![COOP_MIDDLE]),
+            (COOP_FOLLOW, vec![COOP_MIDDLE]),
         ]),
     }
 }
@@ -1269,6 +1272,13 @@ fn task_subs(
         QuestContentType::MainCoopEnterSavePoint,
         &save_point,
     )];
+    let mut coop_follow = sub(
+        COOP_FOLLOW,
+        COOP_MAIN,
+        4,
+        state(COOP_MIDDLE_QUEST, QuestState::Unfinished),
+    );
+    coop_follow.is_rewind = true;
 
     vec![
         step,
@@ -1284,6 +1294,7 @@ fn task_subs(
         coop,
         coop_middle,
         coop_opening,
+        coop_follow,
     ]
 }
 

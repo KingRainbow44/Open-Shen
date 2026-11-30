@@ -176,20 +176,16 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
 }
 
 fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
+    if event.state != state::QuestState::Finished {
+        return;
+    }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-
-    match event.state {
-        state::QuestState::Unfinished => coop::on_quest_started(world, player, event.quest_id),
-        state::QuestState::Finished => {
-            daily::on_quest_finished(world, player, event.quest_id);
-            personal_line::on_quest_finished(world, player, event.quest_id);
-            coop::on_quest_finished(world, player, event.quest_id);
-            coop::refresh(world, player);
-        }
-        _ => {}
-    }
+    daily::on_quest_finished(world, player, event.quest_id);
+    personal_line::on_quest_finished(world, player, event.quest_id);
+    coop::on_quest_finished(world, player, event.quest_id);
+    coop::refresh(world, player);
 }
 
 /// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.

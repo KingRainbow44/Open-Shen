@@ -1218,10 +1218,10 @@ mod tests {
     use crate::ops::AcceptSource;
     use crate::state::{ParentQuestState, QuestState};
     use crate::testing::{
-        COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_LATER, COOP_LOOSE_ENDING,
-        COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST, COOP_OPENING, COOP_POINT,
-        COOP_QUEST, COOP_REWARD, COOP_SAVE, Harness, MATERIAL, QUEST, REWARD_MORA, content, kinds,
-        of, run_exec,
+        COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
+        COOP_LOOSE_ENDING, COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST,
+        COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_SAVE, Harness, MATERIAL, QUEST,
+        REWARD_MORA, content, kinds, of, run_exec,
     };
 
     fn chapters(harness: &mut Harness) -> Vec<(u32, wire::coop_chapter::State, Vec<u32>)> {
@@ -1744,6 +1744,24 @@ mod tests {
             refused,
             Err(crate::error::QuestError::CoopPoint(_))
         ));
+    }
+
+    #[test]
+    fn a_quest_waiting_on_a_point_s_start_quest_is_accepted_under_the_new_point() {
+        let mut harness = started();
+        let accept = QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        };
+
+        harness.push(accept);
+
+        assert_eq!(coop_book(&harness).point, COOP_MIDDLE);
+        assert_eq!(
+            quest_state(&harness, COOP_FOLLOW),
+            Some(QuestState::Unfinished)
+        );
     }
 
     #[test]

@@ -268,6 +268,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         .map_or(&[][..], |accept| &accept.begin_exec);
     run_execs(world, player, quest, main, begin);
     emit_state(world, player, quest, QuestState::Unfinished);
+    coop::on_quest_started(world, player, quest);
     register_scene_ranges(world, player, quest);
     content::refresh_quest(world, player, quest);
     quest_var_changed(world, player, main);
