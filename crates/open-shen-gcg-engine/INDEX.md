@@ -119,9 +119,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks and the mode's cards, places characters,
   shuffles, then puts the mode's cards in both sides' combat statuses and on every character;
-  draws stop at
-  the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
-  `Draw` pack, an effect's draws join the open one.
+  draws stop at the rule's hand limit and the rest leave play; only a phase draw or a redraw
+  opens its own `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.

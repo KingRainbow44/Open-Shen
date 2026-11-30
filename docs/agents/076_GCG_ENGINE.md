@@ -2049,13 +2049,17 @@ and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog, for `SeatKind::Built`
 A `DuelMode` card is placed in each side's combat statuses before the first draw, the deck
 shuffle's guids first, then each character status on every character of both sides, side A's
 first; one the catalog cannot run refuses the setup (`UnplayableMode`). It is stored with the
-setup (`DuelSetupBin` 5 to 7) so a replay places it again. The built-in
-`Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is Omnipotent Guide's skill 77, read from card
-510101's text (074 "Heated Battle Mode"); Practice's `Card_Rule_5102011` and `Card_Rule_5102021`
-and Reinforcements' `Card_Rule_5103011` and `Card_Rule_5103012` are built-ins read from cards
-510201, 510202 and 510301's text with the existing cost, quick switch and `ActAgain` vocabulary;
-the official scripts are server data (`079#gcg-heated-battle-mode-rules`). A mode card's `FixRerollDice` faces come before every other
-card's, so the Guide's eight Omni replace the roll whatever the active character wears. With
+setup (`DuelSetupBin` 5 to 7) so a replay places it again. A defeat strips a character status
+with the other attachments, and a `Revive` places a fresh one (`NewCard`, `ModifyAdd`; agent,
+074 "Heated Battle Mode"). The built-in `Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is
+Omnipotent Guide's skill 77, read from card 510101's text (074 "Heated Battle Mode");
+Practice's `Card_Rule_5102011` and `Card_Rule_5102021` and Reinforcements' `Card_Rule_5103011`
+and `Card_Rule_5103012` are built-ins read from cards 510201, 510202 and 510301's text with the
+existing cost, quick switch and `ActAgain` vocabulary; the official scripts are server data
+(`079#gcg-heated-battle-mode-rules`). A play cost's event carries the character a card is
+equipped to, so a `PlayCardCostRevise` can ask `EventAboutHolder`; the hand's cost preview
+uses the active character. A mode card's `FixRerollDice` faces come before every other card's,
+so the Guide's eight Omni replace the roll whatever the active character wears. With
 `skip_reroll` the change to `Dice` allows no seat and the roll goes straight to `PreMain`.
 
 ### Output
@@ -3445,3 +3449,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   sides at setup, checked by `UnplayableMode` like the combat ones; Practice's and
   Reinforcements' rule scripts are built-ins from their cards' text (074 "Heated Battle Mode").
   Tests first, seen failing. In-game checks under GCG-108 and GCG-109, not run.
+- [11-29-2026] (19:20:09) `feat/gcg-engine-heated-battle-cost-fast`, review fixes: `card_cost`
+  takes the equip target into its event's character (Practice's Talent cut reads it through
+  `EventAboutHolder`), and a revived character gets the mode's character statuses again.
+  Tests first, seen failing. In-game check under GCG-108, not run.

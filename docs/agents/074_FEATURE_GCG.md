@@ -1574,8 +1574,8 @@ many cards that select must carry.
     two players with `FEATURE_CLOSED` (no draft room in multi). The game hands `GcgPickStart` to
     `pick::on_match_formed`, which opens the draft by `DraftKey::Match`.
   - Multi's `duel_mode` plays `PICK` with no mode status and `RUSH_PICK` with its hidden card
-    510401, which the catalog refuses until its skills are scripted
-    (`079#gcg-heated-battle-mode-rules`).
+    510401, which the catalog refuses until its skills other than the built-in `5103011` are
+    scripted (`079#gcg-heated-battle-mode-rules`).
   - `GcgFestivalMode::is_built` keeps both pick modes out, so the festival flag stays off and the
     match check answers 12151, until a pick match can form on the 7.2 pack: the match rows 104
     and 108 to 125 and the AI fallback (official `match_ai_time_limit` and the match row's
@@ -1650,8 +1650,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     (`schedule_day_index`, reset days from 1) has reached its `openDay` (agent; the 7.2 page's
     date counts whole days from the begin). `closeDay` is not read (every 7.2 row opens on day
     1; whether official closes the mode before the record ends is not recovered). The flag is
-    also false while the schedule's mode is not built (`GcgFestivalMode::is_built`; agent pick:
-    official would open it, but its match button would only answer 12151 here).
+    also false while the schedule's mode is not built (`GcgFestivalMode::is_built`) or its
+    `matchId` has no match row (agent pick: official would open it, but its match button would
+    only fail here).
   - A card game match whose id a festival row names (`festival::match_game`, run by
     `check_can_match` after the match row and punishment checks): the open schedule's row must
     name that id, and its mode must be built (`GcgFestivalMode::is_built`, the one list multi's
@@ -1662,15 +1663,15 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     match keeps game 0.
   - Multi's `duel_mode` turns any game row into the engine's `DuelMode`: the mode's combat
     statuses for both sides and its character statuses on every character from the start, and
-    `isIgnoreDicePhase` as no reroll (7.2 also sets
-    it on journey AI games 50311 to 50322 and puzzle game 61231, none startable yet); a game of a
-    mode with no rules built, or one a later pack adds (`Unknown`), is refused with
-    `GCG_GAME_ID_INVALID`. Which cards official puts in
-    play for a mode, and what the hidden ones do, is server data
+    `isIgnoreDicePhase` as no reroll (7.2 also sets it on journey AI games 50311 to 50322 and
+    puzzle game 61231, none startable yet); a game of a mode with no rules built, or one a
+    later pack adds (`Unknown`), is refused with `GCG_GAME_ID_INVALID`. Which cards official
+    puts in play for a mode, and what the hidden ones do, is server data
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
   - The match row stays required as official `getMatchData`, so only 101 and 102 can queue on
-    the 7.2 pack; the rows for 103 to 125 are server data (same 079 entry), so Reinforcements'
-    103 answers `FAIL` from the match row check until one lands.
+    the 7.2 pack; the rows for 103 to 125 are server data (same 079 entry), so every other
+    schedule's page stays closed until its row lands, Reinforcements' 5119003 (103) and the
+    built modes' 5119005 to 5119007 (105 to 107) included.
   - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
     for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
     come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text
@@ -1686,9 +1687,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     5102011 a `PlayCardCostRevise` of 2 with `per_round` 1 ("When you play any card: Spend 2
     fewer Elemental Dice. (Once per Round)"); 510202 on every character of both sides
     (`DuelMode.character_statuses`, as its row is a `GCG_CARD_STATE`), its 5102021 a
-    `SkillUseCostRevise` of 1 for its character and a `PlayCardCostRevise` of 1 for a Talent
-    card while its character is active, sharing `per_round` 1 ("When you play a Talent card or
-    a Character uses a Skill: Spend 1 fewer Elemental Die. (Once per Round)").
+    `SkillUseCostRevise` of 1 for its character's skills but Techniques and a
+    `PlayCardCostRevise` of 1 for a Talent card equipped to its character (`EventAboutHolder`
+    on the play's target), sharing `per_round` 1 ("When you play a Talent card or a Character
+    uses a Skill: Spend 1 fewer Elemental Die. (Once per Round)").
   - Reinforcements (game 23): 510301 in each side's combat statuses, its 5103011 a
     `ChangeCharacterSetQuick` with no usage and no round limit (as Katheryne's, without its
     `per_round`), its 5103012 a `CharacterDefeated` trigger hearing the opponent's defeats while
@@ -1698,11 +1700,16 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Agent picks: the hidden 510203 (5102031) and 510302 (5103021) are not placed, as no text
     says what they do. A revision that changes no cost takes no round use, so a free card or a
     skill paid by energy alone leaves Practice's cut for the next one. The cuts apply in the
-    engine's board order: the active character's 510202 before the combat status 510201, so a
-    Talent card takes 1 then 2. The Talent cut is read from the active character's 510202 (the
-    hand's cost preview has no target), so a Talent equipped to a standby character spends the
-    active one's use. Reinforcements' quick switch comes first among the side's combat
-    statuses, so a "next switch is fast" card such as Leave It to Me! is kept for later.
+    engine's board order: the active character's 510202, then the combat status 510201, then
+    the standby characters' 510202, so a Talent card for the active character takes 1 then 2
+    and one for a standby character 2 then 1 (a 2-die Talent then keeps its target's cut). The
+    hand's cost preview has no target, so it shows a Talent with the active character's cut.
+    A Technique takes no cut from 510202, as the text names Skills; every other
+    `SkillUseCostRevise` still cuts a Technique (engine behaviour before this mode). A defeat
+    strips 510202 with every other attachment; a revived character gets a fresh 510202 with
+    its round use unspent (whether official does this through 510203 is not recovered).
+    Reinforcements' quick switch comes first among the side's combat statuses, so a "next
+    switch is fast" card such as Leave It to Me! is kept for later.
   - Tests: each rule in a duel against the test catalog with the built-in scripts (gcg-engine),
     the real pack's three cards playable, multi's `duel_mode` for games 22 and 23, and the
     festival check and open flag for both modes. In-game: GCG-108 and GCG-109.
@@ -1710,8 +1717,8 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111): the draft and its hook-up are
     built ("Pick duels"); both stay out of `is_built` until a pick match can form on the 7.2
     pack (its match rows and AI fallback are server data), and Sprinting Stratagems' card 510401
-    waits on `5104011`, `5103011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` ("4 different
-    random Elemental Dice").
+    waits on `5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` ("4 different random
+    Elemental Dice"); its `5103011` is Reinforcements' built-in.
   - Automatic Artistry: GCG-65.
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
     Mode matches") is not reported; an invite with `festival_mode_type`
@@ -3024,3 +3031,11 @@ proves:
   `5103012`, `DuelMode.character_statuses` for 510202, multi's `duel_mode` for games 22 and 23,
   and both modes in `GcgFestivalMode::is_built`. Tests first, seen failing. Match 103 still
   answers `FAIL` for lack of its 7.2 row (079). In-game: GCG-108, GCG-109, not run.
+- [11-29-2026] (19:20:09) `feat/gcg-engine-heated-battle-cost-fast`, review fixes: Practice's
+  Talent cut comes from the 510202 of the Talent's target (the play's equip target now rides
+  on the cost event), a Technique takes no cut from 510202, a revived character gets a fresh
+  510202 (agent), and the festival flag also needs the match row, so only the pages of
+  5119001 and 5119002 open on the 7.2 pack (see "Heated Battle Mode", agent picks). Tests
+  first, seen failing; the already-built rules' new tests (a free first card, the Talent order,
+  the fast action defeat) were seen failing against a broken copy. In-game: GCG-108 gained a
+  standby Talent check, not run.
