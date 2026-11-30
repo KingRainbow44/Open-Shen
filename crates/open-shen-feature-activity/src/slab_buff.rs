@@ -26,6 +26,8 @@ const MP_ENERGY_LIMIT: &str = "CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT"
 /// Official keeps the purple buff to this slot and every other quality out of it.
 const PURPLE_SLOT: u32 = 1;
 const LAST_SLOT: u32 = 11;
+/// Not official, which has no cap: a team's size, so a crafted list cannot fan out brief calls.
+const MAX_ASSIST_FRIENDS: usize = 4;
 
 /// Official `is_mp`: which of the two buff schemes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -404,8 +406,13 @@ pub(crate) fn on_save_assist(
         world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     }
-
     let uids: BTreeSet<Uid> = infos.iter().map(|info| Uid(info.uid)).collect();
+    if uids.len() > MAX_ASSIST_FRIENDS {
+        let rsp = save_assist_rsp(infos, Retcode::FAIL);
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
+    }
+
     let fetch = FetchFriendBriefs {
         ctx: *ctx,
         uids: uids.into_iter().collect(),
@@ -693,6 +700,26 @@ mod tests {
             .map(|info| info.avatar_level)
             .collect();
         assert_eq!(levels, [90, 20]);
+    }
+
+    #[test]
+    fn a_save_naming_more_friends_than_a_team_fails_without_a_fetch() {
+        let mut harness = holding(&[90]);
+        let infos = (20002..20007).map(|uid| ChannellerSlabAssistInfo {
+            uid,
+            avatar_id: 10000002,
+            ..ChannellerSlabAssistInfo::default()
+        });
+        let req = ChannellerSlabSaveAssistInfoReq {
+            assist_info_list: infos.collect(),
+            ..ChannellerSlabSaveAssistInfoReq::default()
+        };
+
+        harness.deliver(req.into());
+
+        assert!(harness.caught().friend_briefs.is_empty());
+        let rsp = harness.sent_of::<ChannellerSlabSaveAssistInfoRsp>();
+        assert_eq!(rsp.last().map(|rsp| rsp.retcode), Some(Retcode::FAIL.0));
     }
 
     #[test]

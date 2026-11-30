@@ -366,7 +366,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `SlabTokenSpend`.
 - `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
   bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
-  requests), the assist save over the friends' briefs refitting both schemes, the detail's buff
+  requests), the assist save over the friends' briefs (four friends at most, a cap official
+  lacks) refitting both schemes, the detail's buff
   info, and `SlabLoopScheme`, `loop_scheme` and `on_loop_scene_entered` for the game's loop
   dungeon ability groups.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
