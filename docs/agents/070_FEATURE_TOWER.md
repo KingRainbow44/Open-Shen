@@ -709,7 +709,11 @@ each proves:
 
 ## Open questions
 
-None.
+1. Does the server answer `TowerLevelEndChoiceReq` (21034)? Official 3.4 has no such message, and
+   the 7.2 client sends `TowerEnterLevelReq` right after it without waiting. The one reply the
+   7.2 tower module registers that no tower request pairs is 26738 (retcode at 14, a `uint32`
+   list at 13 the module keeps); whether it answers 21034 and what the list holds is not
+   recovered, so nothing answers 21034 (11-30-2026 progress entry).
 
 ## Progress
 
@@ -922,3 +926,12 @@ None.
   - Dungeon 3511 "reloading every 2 minutes" after floor 2 ended was the test run's own console
     teleport into the chamber, repeated by its helper loop; every reload in the log follows a
     console `teleport`, and no server timer fired after the settle.
+- [11-30-2026] (01:15:42) `fix/proto-tower-surrender-and-21034`, two gaps the packet-log verifier
+  saw in Spiral Abyss gate traces; protocol only, no server change.
+  - `TowerSurrenderReq`'s bool at 11 is `is_reconfigure_party` (AstaPS, Starlight-Protocol's 7.0
+    dump). Official 3.4 has no such field, so `on_surrender` ignores it: every surrender resets
+    the run as before.
+  - The empty 21034 before each next-chamber `TowerEnterLevelReq` is `TowerLevelEndChoiceReq`
+    (Open Shen name): `is_restart_floor` at 12 and `is_show_end` at 3, sent as the client leaves
+    a chamber's end page (next chamber, next floor, Try Again, the floor end page). It decodes
+    now and has no handler; whether official answers it is open question 1.
