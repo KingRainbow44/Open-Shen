@@ -50,7 +50,7 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let Some(row) = current_row(world) else {
+    let Ok(row) = page_season(world, player) else {
         return;
     };
 
@@ -663,6 +663,18 @@ mod tests {
             theater_kinds(&off_season.sent()),
             [RoleCombatDataNotify::KIND]
         );
+    }
+
+    #[test]
+    fn login_with_the_theater_closed_sends_the_run_and_no_season_detail() {
+        let mut harness = Harness::new();
+        harness.close_theater();
+        let player = harness.player;
+
+        harness.registry.run_login_burst(&mut harness.world, player);
+
+        let sent = theater_kinds(&harness.sent());
+        assert_eq!(sent, [RoleCombatDataNotify::KIND]);
     }
 
     #[test]
