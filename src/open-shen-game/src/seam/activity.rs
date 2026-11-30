@@ -1,6 +1,7 @@
 //! The activity glue: the calendar fetch, and the quest's activity reads, exec and accepts.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::assist::{FetchFriendBriefs, on_friend_briefs};
 use open_shen_feature_activity::expedition_path::{SendExpeditionAssist, add_assist_record};
 use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_feature_activity::lifecycle::on_general_reward_taken;
@@ -35,6 +36,9 @@ pub(super) fn register(r: &mut Registrar) {
     }
     r.on_event(challenge_finished);
     r.on_intent(send_expedition_assist);
+    if !has_social(r) {
+        r.on_intent(no_friend_briefs);
+    }
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
@@ -48,6 +52,21 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+#[cfg(feature = "feature-social")]
+fn has_social(r: &Registrar) -> bool {
+    r.has(open_shen_feature_social::PLUGIN.name)
+}
+
+#[cfg(not(feature = "feature-social"))]
+fn has_social(_: &Registrar) -> bool {
+    false
+}
+
+/// Without social no briefs come, so the waiting slab save or expedition start fails at once.
+fn no_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
+    on_friend_briefs(world, fetch, Err(Retcode::FAIL));
 }
 
 /// Official sends the assist through the offline message service, so an offline friend gets it too.
@@ -314,6 +333,10 @@ fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_feature_activity::assist::AssistAsk;
+    use open_shen_proto::game::ChannellerSlabSaveAssistInfoRsp;
+    use open_shen_types::ClientSeq;
+
     use super::*;
 
     const DAY_MS: u64 = 86_400_000;
@@ -364,5 +387,32 @@ mod tests {
         ));
         assert!(!takes_cond_state(None, &listed, ACTIVITY, NOW));
         assert!(!takes_cond_state(Some(&record), &listed, ACTIVITY, END));
+    }
+
+    #[test]
+    fn without_social_an_assist_fetch_fails_its_request_at_once() {
+        let mut world = World::new();
+        world.init_resource::<Outbox>();
+        let ctx = HandlerCtx {
+            uid: Uid(1),
+            player: world.spawn_empty().id(),
+            client_seq: ClientSeq(3),
+            sent_ms: None,
+        };
+        let fetch = FetchFriendBriefs {
+            ctx,
+            uids: vec![Uid(2)],
+            ask: AssistAsk::SlabSave(Vec::new()),
+        };
+
+        no_friend_briefs(&mut world, fetch);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let packets = sent.into_iter().map(|outbound| outbound.packet);
+        let rsp: Vec<ChannellerSlabSaveAssistInfoRsp> = packets
+            .filter_map(|packet| packet.try_into().ok())
+            .collect();
+        assert_eq!(rsp.len(), 1);
+        assert_eq!(rsp[0].retcode, Retcode::FAIL.0);
     }
 }
