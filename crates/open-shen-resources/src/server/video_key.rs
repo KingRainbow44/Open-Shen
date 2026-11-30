@@ -12,6 +12,9 @@ pub(crate) struct QuestVideoKeyRow {
     parent_quest_id: MainQuestId,
     #[serde(deserialize_with = "decimal_u64")]
     video_key: u64,
+    /// `"0123456789abcdef0123456789abcdef"`, sent as is; most rows omit it.
+    #[serde(default)]
+    aes_key: Box<str>,
 }
 
 /// A main the excel lacks, or one keyed twice, fails naming the row.
@@ -24,6 +27,7 @@ pub(crate) fn attach_video_keys(
     let slots = slots(path, mains.iter().map(|main| main.id.0), ids)?;
     for (slot, row) in slots.into_iter().zip(rows) {
         mains[slot].video_key = row.video_key;
+        mains[slot].aes_key = row.aes_key;
     }
     Ok(())
 }
@@ -64,6 +68,20 @@ mod tests {
     fn a_key_past_the_json_safe_integers_survives() {
         let keys = keyed(r#"[{"parentQuestId": 351, "videoKey": "18446744073709551615"}]"#);
         assert_eq!(keys.unwrap(), [0, u64::MAX]);
+    }
+
+    #[test]
+    fn an_aes_key_lands_beside_its_video_key_and_a_row_without_one_leaves_it_empty() {
+        let json = r#"[
+            {"parentQuestId": 35, "videoKey": "1234567890123456", "aesKey": "0123456789abcdef"},
+            {"parentQuestId": 351, "videoKey": "1"}
+        ]"#;
+        let mut mains = mains();
+        attach_video_keys(PATH, &mut mains, serde_json::from_str(json).unwrap()).unwrap();
+
+        let aes_keys: Vec<&str> = mains.iter().map(|main| &*main.aes_key).collect();
+        assert_eq!(aes_keys, ["0123456789abcdef", ""]);
+        assert_eq!(mains[0].video_key, 1_234_567_890_123_456);
     }
 
     #[test]
