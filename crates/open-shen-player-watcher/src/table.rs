@@ -618,6 +618,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::FleurFairDungeonMissionFinish),
     leaf(T::FinishDungeonAndChallengeRemainTimeGreaterThan),
     leaf(T::FinishDungeonWithMistTrialStat),
     leaf(T::DungeonMistTrialStat),
@@ -1178,6 +1179,13 @@ mod tests {
     #[test]
     fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
         let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_fleur_fair_dungeon_mission_finish_kind_is_a_leaf_the_fleur_fair_reports() {
+        let mode = handler(T::FleurFairDungeonMissionFinish).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
