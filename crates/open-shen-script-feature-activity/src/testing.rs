@@ -16,21 +16,21 @@ use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityTables, ActivityCondExec, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AsterMidDifficultyRow,
-    AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
-    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
-    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
-    MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow, QuestTables, ResourcePack,
-    RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
-    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName,
-    VintagePresentRow, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
-    WinterCampExploreRow, WinterCampTables,
+    AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, CrystalLinkLevelRow,
+    CrystalLinkTables, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow,
+    ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusRow,
+    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType, NpcTables,
+    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow,
+    SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -275,6 +275,21 @@ fn table() -> VisionTable {
     .unwrap()
 }
 
+/// `CRYSTAL_LINK`'s level 1, open from day 1.
+fn crystal_link_tables() -> CrystalLinkTables {
+    let level = CrystalLinkLevelRow {
+        level_id: 1,
+        schedule_id: CRYSTAL_LINK * 1000 + 1,
+        open_day: 1,
+        ..CrystalLinkLevelRow::default()
+    };
+
+    CrystalLinkTables {
+        levels: ResourceTable::from_rows("crystal link levels", vec![level]).unwrap(),
+        ..CrystalLinkTables::default()
+    }
+}
+
 fn activities() -> ActivityTables {
     let summer = NewActivityRow {
         activity_id: SUMMER,
@@ -368,6 +383,7 @@ fn activities() -> ActivityTables {
         luminance_stages: ResourceTable::from_rows("stages", stages()).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        crystal_link: crystal_link_tables(),
         fungus: FungusTables {
             fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
             ..FungusTables::default()
