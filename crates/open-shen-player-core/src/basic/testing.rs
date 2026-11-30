@@ -9,9 +9,9 @@ use open_shen_resources::{
     AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
     AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
-    DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
-    ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
+    AvatarWeaponSkinRow, BirthdayMailRow, ConstValueRow, ConstValues, CountRange, CraftTables,
+    CurveInfo, DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility,
+    EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
     InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
@@ -291,6 +291,10 @@ pub(crate) const UNSEEDED_RENAME: u32 = 3;
 pub(crate) const AUDIT_FAIL_MAIL: u32 = 90;
 pub(crate) const RESET_MAIL: u32 = 89;
 pub(crate) const IP_RESET_MAIL: u32 = 99;
+/// The 7.2 birthday mail in effect since 2022-09-28, its reward made up: one `FINE_ORE`.
+pub(crate) const BIRTHDAY_MAIL: u32 = 82;
+pub(crate) const BIRTHDAY_REWARD: RewardId = RewardId(240_006);
+pub(crate) const BIRTHDAY_REWARD_ITEM: ItemId = FINE_ORE;
 /// The 7.2 `needExp` of friendship levels 1 to 10.
 pub(crate) const FETTER_EXP_7_2: [u32; 10] =
     [1000, 1550, 2050, 2600, 3175, 3750, 4350, 4975, 5650, 6325];
@@ -459,6 +463,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_drops(DropTables {
         drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
+        birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
     let chair = FurnitureRow {
@@ -1687,6 +1692,24 @@ fn reward_rows() -> Vec<RewardRow> {
             reward_id: FETTER_REWARD,
             reward_item_list: vec![line(NAME_CARD_ITEM, 1)],
         },
+        RewardRow {
+            reward_id: BIRTHDAY_REWARD,
+            reward_item_list: vec![line(BIRTHDAY_REWARD_ITEM, 1)],
+        },
+    ]
+}
+
+/// The 7.2 rows' dates; the 2021 one names a reward the pack lacks, so it must not be picked.
+fn birthday_mail_rows() -> Vec<BirthdayMailRow> {
+    let row = |id, mail_id, reward_id, date| BirthdayMailRow {
+        id,
+        mail_id,
+        reward_id,
+        effective_date: LocalTime::parse(date).unwrap(),
+    };
+    vec![
+        row(2, 35, MISSING_REWARD, "2021-09-28 03:59:59"),
+        row(3, BIRTHDAY_MAIL, BIRTHDAY_REWARD, "2022-09-28 00:00:00"),
     ]
 }
 

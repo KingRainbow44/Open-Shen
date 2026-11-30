@@ -69,7 +69,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
-use crate::excel::mail::MailRow;
+use crate::excel::mail::{BirthdayMailRow, MailRow};
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
@@ -396,6 +396,7 @@ const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const MAIL_EXCEL: &str = "ExcelBinOutput/MailExcelConfigData.json";
+const BIRTHDAY_MAIL_EXCEL: &str = "ExcelBinOutput/BirthdayMailExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
@@ -514,6 +515,8 @@ pub struct DropTables {
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
     pub mails: Table<MailRow>,
+    /// Optional; without it no birthday mail is sent.
+    pub birthday_mails: Table<BirthdayMailRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
@@ -1235,10 +1238,12 @@ impl DropTables {
             });
         let rewards = load.read_table(REWARD_EXCEL);
         let mails = load.read_table(MAIL_EXCEL);
+        let birthday_mails = load.optional_table(BIRTHDAY_MAIL_EXCEL);
         load.finish(Self {
             drops,
             rewards,
             mails,
+            birthday_mails,
             chest_drops,
             chest_drop_fixes,
             monster_drop_tags,
@@ -1251,6 +1256,7 @@ impl DropTables {
             self.drops.len(),
             self.rewards.len(),
             self.mails.len(),
+            self.birthday_mails.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
             self.monster_drop_tags.len(),

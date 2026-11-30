@@ -1,6 +1,7 @@
 //! The player entity's own components: profile, props, open states, resin, clocks and guids.
 
 pub mod audit;
+pub mod birthday;
 pub mod born;
 pub mod cond;
 pub mod daily;
@@ -70,6 +71,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, on_login);
     registrar.login_notify(LoginRank(100), notify_all);
     profile::register(registrar);
+    birthday::register(registrar);
     registrar.on_request(props::on_set_player_prop);
     registrar.on_request(open_state::on_set_open_state);
     registrar.on_request(time::on_set_pause);
