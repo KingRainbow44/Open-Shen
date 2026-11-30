@@ -3307,3 +3307,14 @@ proves:
   match 201 seats the running run's deck and forms an `ARENA` duel through multi. Tests seen
   failing first. In-game: the arena duel check stays blocked on 079 "GCG arena match pool";
   not run.
+- [11-30-2026] Review fixes on `feat/gcg-modes-tavern`: the invited tavern character sits on the
+  seating's invite point again (1 or 4 on 7.2, the human's 11-26-2026 ruling), so open question
+  3 stays open and blocks GCG-41; a festival invite's `PVP` duel counts toward
+  `TRIGGER_GCG_PLAY_FESTIVAL_MODE`; a week guest's cond quest change resends the tavern NPCs
+  (official `GCGWeekChallenge::onQuestStateChangeEvent`); a pick seat's random cards come from
+  its own groups, no talent of a character outside the deck; an arena run start or cancel while
+  queued for match 201 answers `GCG_IN_MATCH`, and queueing for 201 from co-op answers
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE`; the tavern dismissal on a busy start is tested. Each
+  new test failed before its fix, multi's draft test excepted. In-game: GCG-41's invite and settle
+  checks back on the invite point (unticked), GCG-102's queue check (blocked on 079 "GCG arena
+  match pool") and GCG-106's invite check, none run.
