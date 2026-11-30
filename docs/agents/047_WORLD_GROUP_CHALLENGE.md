@@ -1174,3 +1174,16 @@ each proves:
   The hook is a resource the game seam sets; when it fills no viewer's detail, the one notify
   goes to all as before. Tests `a_settle_hook_fills_each_viewers_own_finish_notify` and
   `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all` were seen failing on `todo!()` first.
+- [11-30-2026] (06:08:19) Design, `feat/activity-kinds-c` (DUN-8, build-first sprint fallback):
+  an arena level whose gallery names no control group raises `EVENT_SELECT_DIFFICULTY` on the
+  selector gadget's own group instead of refusing the level (the game seam's
+  `arena_challenge.rs`, `difficulty_listener`). Gallery 5001 has no control group in the 3.4
+  server table or the 7.2 client table, yet group 133001575, which holds selector 575010, listens
+  for the event itself; official 3.4 raises it on no group. Not official: it replaces DUN-113's
+  `FAIL` for such a gallery. Test
+  `a_gallery_without_a_control_group_is_heard_by_its_selectors_group`, in place of
+  `a_gallery_without_a_control_group_refuses_the_level`.
+- [11-30-2026] (06:21:14) Built as designed above (DUN-8): `difficulty_listener` picks the
+  control group, else the selector gadget's own group (`ArenaGadget` keeps it), and the check no
+  longer refuses such a level. The test was seen failing on a `todo!()` stub, then passing.
+  DUN-8's in-game check now starts arena 1 level 2 from the 7.2 arena page, unticked, not run.
