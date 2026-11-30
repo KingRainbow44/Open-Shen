@@ -1,0 +1,58 @@
+//! Stellar Reunion, player side: eligibility, sign-in, mission watchers and the privilege.
+
+mod config;
+mod handlers;
+mod persist;
+pub mod proto;
+mod record;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_watcher::WatcherProgressed;
+
+pub use config::PrivilegeKind;
+pub use record::Reunion;
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-reunion",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
+    r.persist(persist::REUNION);
+    r.on_player(PlayerPhase::Login, handlers::on_login);
+    r.on_event::<PlayerEvent>(handlers::on_player_event);
+    r.on_event::<WatcherProgressed>(handlers::on_watcher_progressed);
+    r.on_request(handlers::on_brief_info);
+    r.on_request(handlers::on_sign_in_info);
+    r.on_request(handlers::on_take_sign_in);
+    r.on_request(handlers::on_mission_info);
+    r.on_request(handlers::on_take_watcher);
+    r.on_request(handlers::on_take_mission);
+    r.on_request(handlers::on_privilege_info);
+}
+
+/// Official `isReunionPrivilegeValid`: a running reunion with a use left today that covers it.
+pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_type: &str) -> bool {
+    let Some(active) = world
+        .get::<Reunion>(player)
+        .and_then(|record| record.active.as_ref())
+    else {
+        return false;
+    };
+    let now = world.resource::<WallClock>().now();
+    let pack = world.resource::<GameData>().0.clone();
+    let tables = &pack.activity().reunion;
+
+    !active.is_finished(now)
+        && active.remaining_privilege(tables) > 0
+        && active.privilege_matches(tables, kind, sub_type)
+}
+
+/// Official `addPrivilegeCount` after a doubled claim; false while no reunion runs.
+pub fn use_privilege(world: &mut World, player: Entity) -> bool {
+    handlers::use_privilege(world, player)
+}

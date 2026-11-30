@@ -49,6 +49,7 @@ open-shen-feature-gcg = { path = "crates/open-shen-feature-gcg" }
 open-shen-feature-home = { path = "crates/open-shen-feature-home" }
 open-shen-feature-mail = { path = "crates/open-shen-feature-mail" }
 open-shen-feature-match = { path = "crates/open-shen-feature-match" }
+open-shen-feature-reunion = { path = "crates/open-shen-feature-reunion" }
 open-shen-feature-role-combat = { path = "crates/open-shen-feature-role-combat" }
 open-shen-feature-shop = { path = "crates/open-shen-feature-shop" }
 open-shen-feature-social = { path = "crates/open-shen-feature-social" }
