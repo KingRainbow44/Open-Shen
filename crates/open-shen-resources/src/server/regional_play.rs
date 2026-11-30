@@ -122,24 +122,21 @@ impl RegionalPlayConfigs {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-}
 
-/// Official `rewriteRegionalPlayConfig`: a scene or var type two plays claim fails the load.
-pub(crate) fn check_regional_plays(
-    path: &str,
-    plays: BTreeMap<String, RegionalPlayConfig>,
-) -> Result<RegionalPlayConfigs, PackError> {
-    let mut checked: Vec<RegionalPlayConfig> = Vec::with_capacity(plays.len());
-    for (row, (name, mut play)) in plays.into_iter().enumerate() {
-        play.name = name;
-        if let Some(message) = claimed_twice(&checked, &play) {
-            let path = path.to_owned();
-            return Err(PackError::Invalid { path, row, message });
+    /// Official `rewriteRegionalPlayConfig`: a scene or var type two plays claim fails the load.
+    pub fn new(path: &str, plays: BTreeMap<String, RegionalPlayConfig>) -> Result<Self, PackError> {
+        let mut checked: Vec<RegionalPlayConfig> = Vec::with_capacity(plays.len());
+        for (row, (name, mut play)) in plays.into_iter().enumerate() {
+            play.name = name;
+            if let Some(message) = claimed_twice(&checked, &play) {
+                let path = path.to_owned();
+                return Err(PackError::Invalid { path, row, message });
+            }
+            checked.push(play);
         }
-        checked.push(play);
-    }
 
-    Ok(RegionalPlayConfigs(checked))
+        Ok(Self(checked))
+    }
 }
 
 fn claimed_twice(checked: &[RegionalPlayConfig], play: &RegionalPlayConfig) -> Option<String> {
@@ -176,7 +173,7 @@ pub(crate) fn read_regional_plays(pack: &PackDir) -> Result<RegionalPlayConfigs,
             warn!("{REGIONAL_PLAY_OVERLAY}: optional config is absent, loading it empty");
             Ok(RegionalPlayConfigs::default())
         }
-        read => check_regional_plays(REGIONAL_PLAY_OVERLAY, read?),
+        read => RegionalPlayConfigs::new(REGIONAL_PLAY_OVERLAY, read?),
     }
 }
 
@@ -207,7 +204,7 @@ mod tests {
     }"#;
 
     fn plays(json: &str) -> Result<RegionalPlayConfigs, PackError> {
-        check_regional_plays(PATH, serde_json::from_str(json).unwrap())
+        RegionalPlayConfigs::new(PATH, serde_json::from_str(json).unwrap())
     }
 
     #[test]
