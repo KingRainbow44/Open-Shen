@@ -1,11 +1,17 @@
-//! The 7.2 character screen's and Training Guide's recommendation requests, answered with none.
+//! The recommendation requests: official 3.4's from `Server/GameplayRecommendation.json`, the
+//! 7.2 character screen's answered with none.
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::get_gameplay_recommendation_req::Detail as Request;
+use open_shen_proto::game::get_gameplay_recommendation_rsp::Detail as Response;
 use open_shen_proto::game::{
     BatchGetGameplayRecommendationReq, BatchGetGameplayRecommendationRsp,
+    GameplayRecommendationElementReliquaryResponse, GameplayRecommendationReliquaryMainPropData,
+    GameplayRecommendationReliquaryResponse, GameplayRecommendationSkillResponse,
     GetAvatarRecommendationReq, GetAvatarRecommendationRsp, GetGameplayRecommendationReq,
     GetGameplayRecommendationRsp, GetReliquaryRecommendationReq, GetReliquaryRecommendationRsp,
 };
+use open_shen_resources::{GameplayRecommendationRow, RecommendedMainProps, ResourcePack};
 use open_shen_types::Retcode;
 
 pub(crate) fn on_get_avatar_recommendation(
@@ -29,18 +35,33 @@ pub(crate) fn on_get_reliquary_recommendation(
     }
 }
 
+pub(crate) fn on_get_gameplay_recommendation(
+    world: &mut World,
+    _: &HandlerCtx,
+    req: GetGameplayRecommendationReq,
+) -> GetGameplayRecommendationRsp {
+    recommendation(&world.resource::<GameData>().0, &req)
+}
+
 /// The guide opens only on a `SUCC` list; a refused entry falls back to the client's skill order.
 pub(crate) fn on_batch_get_gameplay_recommendation(
-    _: &mut World,
+    world: &mut World,
     _: &HandlerCtx,
     req: BatchGetGameplayRecommendationReq,
 ) -> BatchGetGameplayRecommendationRsp {
-    batch_answer(&req)
+    batch_answer(&world.resource::<GameData>().0, &req)
 }
 
-fn batch_answer(req: &BatchGetGameplayRecommendationReq) -> BatchGetGameplayRecommendationRsp {
+fn batch_answer(
+    data: &ResourcePack,
+    req: &BatchGetGameplayRecommendationReq,
+) -> BatchGetGameplayRecommendationRsp {
     BatchGetGameplayRecommendationRsp {
-        rsp_list: req.req_list.iter().map(unrecommended).collect(),
+        rsp_list: req
+            .req_list
+            .iter()
+            .map(|entry| recommendation(data, entry))
+            .collect(),
         option_flag: req.option_flag,
         reason: req.reason,
         source_page: req.source_page,
@@ -49,22 +70,90 @@ fn batch_answer(req: &BatchGetGameplayRecommendationReq) -> BatchGetGameplayReco
     }
 }
 
-/// Official 3.4 refuses an avatar without the server's recommendation config this way.
-fn unrecommended(req: &GetGameplayRecommendationReq) -> GetGameplayRecommendationRsp {
-    GetGameplayRecommendationRsp {
+/// Official `onGetGameplayRecommendationReq`: an avatar without a row is `AVATAR_ID_ERROR`.
+fn recommendation(
+    data: &ResourcePack,
+    req: &GetGameplayRecommendationReq,
+) -> GetGameplayRecommendationRsp {
+    let mut rsp = GetGameplayRecommendationRsp {
         avatar_id: req.avatar_id,
-        retcode: Retcode::AVATAR_ID_ERROR.0,
         r#type: req.r#type,
+        ..Default::default()
+    };
+    let Some(row) = data.avatar().recommendations.get(req.avatar_id) else {
+        rsp.retcode = Retcode::AVATAR_ID_ERROR.0;
+        return rsp;
+    };
+
+    match &req.detail {
+        Some(Request::SkillRequest(skill)) => {
+            rsp.detail = Some(Response::SkillResponse(skills(row, skill.skill_depot_id)));
+        }
+        Some(Request::ReliquaryRequest(slot)) => {
+            let response = GameplayRecommendationReliquaryResponse {
+                main_prop_data_list: main_props(&row.reliquaries, 0, slot.equip_type),
+                equip_type: slot.equip_type,
+                ..Default::default()
+            };
+            rsp.detail = Some(Response::ReliquaryResponse(response));
+        }
+        Some(Request::ElementReliquaryRequest(slot)) => {
+            let (element, equip) = (slot.element_type, slot.equip_type);
+            let response = GameplayRecommendationElementReliquaryResponse {
+                main_prop_data_list: main_props(&row.element_reliquaries, element, equip),
+                equip_type: equip,
+                element_type: element,
+                ..Default::default()
+            };
+            rsp.detail = Some(Response::ElementReliquaryResponse(response));
+        }
+        None => rsp.retcode = -1,
+    }
+    rsp
+}
+
+fn skills(row: &GameplayRecommendationRow, depot: u32) -> GameplayRecommendationSkillResponse {
+    let order = row
+        .skills
+        .iter()
+        .find(|skills| skills.skill_depot_id == depot);
+    GameplayRecommendationSkillResponse {
+        skill_id_list: order
+            .map(|skills| skills.skill_id_list.clone())
+            .unwrap_or_default(),
+        skill_depot_id: depot,
         ..Default::default()
     }
 }
 
+/// Official `composeGameplayRecommendationReliquaryMainPropDataList`, in config order.
+fn main_props(
+    slots: &[RecommendedMainProps],
+    element: u32,
+    equip: u32,
+) -> Vec<GameplayRecommendationReliquaryMainPropData> {
+    let slot = slots
+        .iter()
+        .find(|slot| (slot.element_type, slot.equip_type) == (element, equip));
+    let shares = slot.into_iter().flat_map(|slot| &slot.main_props);
+    shares
+        .map(|share| GameplayRecommendationReliquaryMainPropData {
+            permillage: share.permillage,
+            main_prop_id: share.main_prop_id,
+            ..Default::default()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GameplayRecommendationSkillRequest;
-    use open_shen_proto::game::get_gameplay_recommendation_req::Detail;
+    use open_shen_proto::game::{
+        GameplayRecommendationElementReliquaryRequest, GameplayRecommendationReliquaryRequest,
+        GameplayRecommendationSkillRequest,
+    };
 
     use super::*;
+    use crate::basic::testing::{AETHER, OTHER_AVATAR, test_pack};
 
     fn skill_req(avatar_id: u32, skill_depot_id: u32) -> GetGameplayRecommendationReq {
         let skill = GameplayRecommendationSkillRequest {
@@ -74,39 +163,117 @@ mod tests {
         GetGameplayRecommendationReq {
             avatar_id,
             r#type: 3,
-            detail: Some(Detail::SkillRequest(skill)),
+            detail: Some(Request::SkillRequest(skill)),
+            ..Default::default()
+        }
+    }
+
+    fn share(main_prop_id: u32, permillage: u32) -> GameplayRecommendationReliquaryMainPropData {
+        GameplayRecommendationReliquaryMainPropData {
+            main_prop_id,
+            permillage,
             ..Default::default()
         }
     }
 
     #[test]
-    fn the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order() {
+    fn the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order() {
         let req = BatchGetGameplayRecommendationReq {
-            req_list: vec![skill_req(10_000_025, 2501), skill_req(10_000_014, 1401)],
+            req_list: vec![skill_req(AETHER.0, 504), skill_req(OTHER_AVATAR.0, 9901)],
             option_flag: true,
             source_page: 5,
-            avatar_id: 10_000_025,
+            avatar_id: AETHER.0,
             reason: 1,
             ..Default::default()
         };
 
-        let rsp = batch_answer(&req);
+        let rsp = batch_answer(&test_pack(), &req);
 
-        let refused = |avatar_id| GetGameplayRecommendationRsp {
-            avatar_id,
+        let refused = GetGameplayRecommendationRsp {
+            avatar_id: AETHER.0,
             retcode: Retcode::AVATAR_ID_ERROR.0,
             r#type: 3,
             ..Default::default()
         };
+        let skills = GameplayRecommendationSkillResponse {
+            skill_id_list: vec![3, 1, 2],
+            skill_depot_id: 9901,
+            ..Default::default()
+        };
+        let recommended = GetGameplayRecommendationRsp {
+            avatar_id: OTHER_AVATAR.0,
+            r#type: 3,
+            detail: Some(Response::SkillResponse(skills)),
+            ..Default::default()
+        };
         let expected = BatchGetGameplayRecommendationRsp {
-            rsp_list: vec![refused(10_000_025), refused(10_000_014)],
+            rsp_list: vec![refused, recommended],
             option_flag: true,
             reason: 1,
             retcode: Retcode::SUCC.0,
             source_page: 5,
-            avatar_id: 10_000_025,
+            avatar_id: AETHER.0,
             ..Default::default()
         };
         assert_eq!(rsp, expected);
+    }
+
+    #[test]
+    fn a_depot_or_slot_without_config_answers_succ_with_nothing() {
+        let rsp = recommendation(&test_pack(), &skill_req(OTHER_AVATAR.0, 9902));
+
+        let empty = GameplayRecommendationSkillResponse {
+            skill_depot_id: 9902,
+            ..Default::default()
+        };
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.detail, Some(Response::SkillResponse(empty)));
+    }
+
+    #[test]
+    fn a_slot_answers_its_main_props_plain_or_for_its_element() {
+        let data = test_pack();
+        let plain = GameplayRecommendationReliquaryRequest {
+            equip_type: 4,
+            ..Default::default()
+        };
+        let element = GameplayRecommendationElementReliquaryRequest {
+            equip_type: 4,
+            element_type: 7,
+            ..Default::default()
+        };
+        let req = |detail| GetGameplayRecommendationReq {
+            avatar_id: OTHER_AVATAR.0,
+            detail: Some(detail),
+            ..Default::default()
+        };
+
+        let plain = recommendation(&data, &req(Request::ReliquaryRequest(plain)));
+        let element = recommendation(&data, &req(Request::ElementReliquaryRequest(element)));
+
+        let sands = GameplayRecommendationReliquaryResponse {
+            main_prop_data_list: vec![share(10004, 700), share(10007, 300)],
+            equip_type: 4,
+            ..Default::default()
+        };
+        assert_eq!(plain.detail, Some(Response::ReliquaryResponse(sands)));
+        let elemental = GameplayRecommendationElementReliquaryResponse {
+            main_prop_data_list: vec![share(10007, 1000)],
+            equip_type: 4,
+            element_type: 7,
+            ..Default::default()
+        };
+        let expected = Some(Response::ElementReliquaryResponse(elemental));
+        assert_eq!(element.detail, expected);
+    }
+
+    #[test]
+    fn a_request_without_a_detail_is_refused_with_minus_one() {
+        let req = GetGameplayRecommendationReq {
+            avatar_id: OTHER_AVATAR.0,
+            ..Default::default()
+        };
+
+        assert_eq!(recommendation(&test_pack(), &req).retcode, -1);
     }
 }

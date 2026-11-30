@@ -14,15 +14,16 @@ use open_shen_resources::{
     EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
-    InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
-    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
-    MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
-    OutputLimit, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
-    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, ReliquaryAffixRow,
-    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    GameplayRecommendationRow, InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits,
+    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MainPropShare,
+    MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow,
+    ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
+    QuestTables, RecommendedMainProps, RecommendedSkills, ReliquaryAffixRow, ReliquaryDecomposeRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -421,6 +422,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
         inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
         exclusive_rules: Table::from_rows("exclusive rules", vec![psn_glider_rule()]).unwrap(),
+        recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -1058,6 +1060,28 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
         aether,
     ]
+}
+
+/// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands plain and for element 7.
+fn recommendation() -> GameplayRecommendationRow {
+    let share = |main_prop_id, permillage| MainPropShare {
+        main_prop_id,
+        permillage,
+    };
+    let sands = |element_type, main_props| RecommendedMainProps {
+        element_type,
+        equip_type: 4,
+        main_props,
+    };
+    GameplayRecommendationRow {
+        avatar_id: OTHER_AVATAR,
+        skills: vec![RecommendedSkills {
+            skill_depot_id: 9901,
+            skill_id_list: vec![3, 1, 2],
+        }],
+        reliquaries: vec![sands(0, vec![share(10004, 700), share(10007, 300)])],
+        element_reliquaries: vec![sands(7, vec![share(10007, 1000)])],
+    }
 }
 
 fn psn_glider_rule() -> ExclusiveRuleRow {

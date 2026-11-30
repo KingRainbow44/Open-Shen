@@ -374,6 +374,9 @@ pub use server::ley_line::{
 };
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::recommendation::{
+    GameplayRecommendationRow, MainPropShare, RecommendedMainProps, RecommendedSkills,
+};
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };

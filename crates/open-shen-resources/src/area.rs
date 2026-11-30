@@ -116,6 +116,7 @@ use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
+use crate::server::recommendation::GameplayRecommendationRow;
 use crate::server::regional_play::{RegionalPlayConfigs, read_regional_plays};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
@@ -218,6 +219,7 @@ const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigDa
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
 const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
 const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
+const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
 /// Official `FetterExcelConfigMgr` merges these five into one fetter list.
@@ -473,6 +475,8 @@ pub struct AvatarTables {
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
     /// Optional, server-only; without it every object is usable on every platform.
     pub exclusive_rules: Table<ExclusiveRuleRow>,
+    /// Optional, server-only; without it every recommendation is refused.
+    pub recommendations: Table<GameplayRecommendationRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1003,6 +1007,7 @@ impl AvatarTables {
             renames: load.optional_table(AVATAR_RENAME_EXCEL),
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
             exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
+            recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
         };
         load.finish(tables)
     }
@@ -1040,6 +1045,7 @@ impl AvatarTables {
             self.renames.len(),
             self.inappropriate_names.len(),
             self.exclusive_rules.len(),
+            self.recommendations.len(),
         ]
     }
 

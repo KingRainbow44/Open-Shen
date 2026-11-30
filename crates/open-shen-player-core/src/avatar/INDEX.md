@@ -133,9 +133,10 @@ the avatar save part and the avatar login notifies.
   max energy, as official).
 - `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
-  echoing the avatar id and element type; the Training Guide's
-  `BatchGetGameplayRecommendationReq`, answered `SUCC` with the request echoed and each entry
-  refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
+  echoing the avatar id and element type; official `GetGameplayRecommendationReq` and the
+  Training Guide's `BatchGetGameplayRecommendationReq` (the request echoed, one entry per
+  request), each entry from the avatar's server recommendation row: the depot's skill order or a
+  slot's main stats, plain or by element, `AVATAR_ID_ERROR` without a row.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
   pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
   `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
