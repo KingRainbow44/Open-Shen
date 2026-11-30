@@ -16,6 +16,7 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
+use open_shen_feature_exploration::region_search::{self, RegionSearchReads};
 use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
 use open_shen_feature_exploration::{
     CityId, aranara, city, death_zone, explore, regional_play, request, routine,
@@ -119,6 +120,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(blossom_bag_reward);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
+    r.init_world(|world, _| world.insert_resource(region_search_reads()));
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
     r.init_world(|world, _| world.insert_resource(CityLevelRead(owner_city_level)));
     #[cfg(feature = "feature-activity")]
@@ -126,6 +128,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.init_world(|world, _| {
             world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
             world.resource_mut::<BlossomReads>().activity_cond = activity_cond;
+            world.resource_mut::<RegionSearchReads>().activity_cond = activity_cond;
             world.insert_resource(group_bundle_reads());
             world.insert_resource(winter_camp_reads());
         });
@@ -133,6 +136,8 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
+        r.on_intent(open_region_search);
+        r.on_intent(close_region_search);
         r.on_event(group_bundle_finished);
         r.on_event(winter_camp_challenge_finished);
     }
@@ -287,6 +292,15 @@ fn group_link_reads() -> GroupLinkReads {
         group_place,
         is_relogin,
         ..GroupLinkReads::default()
+    }
+}
+
+fn region_search_reads() -> RegionSearchReads {
+    RegionSearchReads {
+        group_place,
+        avatar_pos,
+        is_relogin,
+        ..RegionSearchReads::default()
     }
 }
 
@@ -678,6 +692,44 @@ fn unregister_group_bundle(
     if !group_link::unregister(world, player, intent.bundle_id, false) {
         debug!("{intent:?} refused");
     }
+}
+
+/// Official opens the play on the activity's player; its groups live in the owner's world only.
+#[cfg(feature = "feature-activity")]
+fn open_region_search(
+    world: &mut World,
+    intent: open_shen_feature_activity::region_search::OpenRegionSearch,
+) {
+    let Some(owner) = owner_of_intent(world, intent.uid) else {
+        debug!("{intent:?} outside the player's own world, dropped");
+        return;
+    };
+    let (play, activity, schedule) = (intent.play_id, intent.activity_id, intent.schedule_id);
+    if !region_search::open_play(world, owner, play, activity, schedule) {
+        debug!("{intent:?} refused");
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn close_region_search(
+    world: &mut World,
+    intent: open_shen_feature_activity::region_search::CloseRegionSearch,
+) {
+    let Some(owner) = owner_of_intent(world, intent.uid) else {
+        debug!("{intent:?} outside the player's own world, dropped");
+        return;
+    };
+    if !region_search::close_play(world, owner, intent.play_id) {
+        debug!("{intent:?} refused");
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn owner_of_intent(world: &World, uid: Uid) -> Option<Entity> {
+    if uid != world.resource::<WorldOwner>().uid {
+        return None;
+    }
+    world.resource::<PlayerIndex>().get(uid)
 }
 
 /// Official `getGroupGadgetNum` reads the group's script, loaded or not.
