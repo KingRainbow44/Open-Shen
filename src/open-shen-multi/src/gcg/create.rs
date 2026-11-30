@@ -23,7 +23,7 @@ const PRACTICE: CardId = CardId(510_201);
 const PRACTICE_PER_CHARACTER: CardId = CardId(510_202);
 /// Reinforcements' card: switches are fast, an opposing defeat by a Combat Action keeps the turn.
 const REINFORCEMENTS: CardId = CardId(510_301);
-/// Sprinting Stratagems' hidden mode card; the catalog refuses it until its skills are scripted.
+/// Sprinting Stratagems' hidden card: 4 Omni and 4 different dice, fast switches, one card cut.
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 
 /// What a create request turns into before a room is built around it.
