@@ -114,6 +114,25 @@ message OfferingBin
   field 6 is_first_interact bool implicit
 message OfferingsCompBin
   field 1 offerings OfferingBin repeated
+message RegionSearchBin
+  field 1 search_id uint32 implicit
+  field 2 state uint32 implicit
+  field 3 progress uint32 implicit
+  field 4 regions RegionSearchRegionBin repeated
+  field 5 is_entered bool implicit
+message RegionSearchCompBin
+  field 1 plays RegionSearchPlayBin repeated
+message RegionSearchPlayBin
+  field 1 id uint32 implicit
+  field 2 activity_id uint32 implicit
+  field 3 schedule_id uint32 implicit
+  field 4 searches RegionSearchBin repeated
+  field 5 is_entered bool implicit
+message RegionSearchRegionBin
+  field 1 region_id uint32 implicit
+  field 2 oneoff_groups uint32 repeated
+  field 3 recycle_groups uint32 repeated
+  field 4 recycle_progress uint32 implicit
 message RegionalPlayCompBin
   field 1 vars RegionalPlayVarBin repeated
   field 2 last_play_name string implicit

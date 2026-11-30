@@ -237,3 +237,34 @@ message RegionalPlayVarBin {
   uint32 type = 1;
   float value = 2;
 }
+
+// The `feature-exploration/region-search` part, official `PlayerRegionSearchCompBin`.
+message RegionSearchCompBin {
+  repeated RegionSearchPlayBin plays = 1;
+}
+
+// Official `RegionSearchPlayBin`; the source is the activity and its schedule.
+message RegionSearchPlayBin {
+  uint32 id = 1;
+  uint32 activity_id = 2;
+  uint32 schedule_id = 3;
+  repeated RegionSearchBin searches = 4;
+  bool is_entered = 5;
+}
+
+// Official `RegionSearchBin`.
+message RegionSearchBin {
+  uint32 search_id = 1;
+  uint32 state = 2;
+  uint32 progress = 3;
+  repeated RegionSearchRegionBin regions = 4;
+  bool is_entered = 5;
+}
+
+// Official `RegionSearchRegionBin`.
+message RegionSearchRegionBin {
+  uint32 region_id = 1;
+  repeated uint32 oneoff_groups = 2;
+  repeated uint32 recycle_groups = 3;
+  uint32 recycle_progress = 4;
+}
