@@ -27,7 +27,7 @@ use crate::exhibition;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::{MistTrialBestAvatarBin, MistTrialDetailBin};
+use crate::proto::{MistTrialBestAvatarBin, MistTrialDetailBin, MistTrialLevelBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
@@ -129,6 +129,13 @@ impl StatOrdering {
 enum Win {
     First,
     Repeat,
+}
+
+/// Official `is_shortest_duration` and the best hit's test: which bests a win replaces.
+#[derive(Clone, Copy, Debug)]
+struct Beaten {
+    shortest: bool,
+    strongest_blow: bool,
 }
 
 /// The player's avatars a pick reads.
@@ -334,12 +341,12 @@ pub fn gallery_settled(
         } else {
             Win::Repeat
         };
-        settle_exhibitions(world, player, level.dungeon_id, win, settle);
-        if win == Win::First || settle.duration_s < record.shortest_success_s {
+        let beaten = settle_exhibitions(world, player, level.dungeon_id, win, record, settle);
+        if beaten.shortest {
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
         }
-        if record.success_times == 1 || record.strongest_blow < settle.strongest_blow {
+        if beaten.strongest_blow {
             record.strongest_blow = settle.strongest_blow;
             record.best_hit_avatar = settle.best_hit.as_ref().map(to_bin);
         }
@@ -358,14 +365,15 @@ pub fn gallery_settled(
     send_to(world, player, notify);
 }
 
-/// Official `settleExhibitonData`'s writes on the ids the dungeon's server keys name.
+/// Official `settleExhibitonData`'s writes; a key naming no id tests against the record instead.
 fn settle_exhibitions(
     world: &mut World,
     player: Entity,
     dungeon: DungeonId,
     win: Win,
+    record: &MistTrialLevelBin,
     settle: &MistTrialSettle,
-) {
+) -> Beaten {
     use ExhibitionServerTrigger as Trigger;
     let param = dungeon.0;
     let first = win == Win::First;
@@ -373,15 +381,19 @@ fn settle_exhibitions(
         |world: &World, trigger| exhibition::server_replaceable(world, player, param, trigger);
 
     let shortest = Trigger::MistTrialShortestSuccessTime;
-    if first || held(world, shortest) > settle.duration_s {
+    let held_shortest = held(world, shortest).unwrap_or(record.shortest_success_s);
+    let beat_shortest = first || held_shortest > settle.duration_s;
+    if beat_shortest {
         exhibition::set_server_replaceable(world, player, param, shortest, settle.duration_s);
     }
     let damage = Trigger::MistTrialLeastTakeDamage;
-    if first || held(world, damage) > settle.damage_borne {
+    if first || held(world, damage).is_some_and(|held| held > settle.damage_borne) {
         exhibition::set_server_replaceable(world, player, param, damage, settle.damage_borne);
     }
     let blow = Trigger::MistTrialStrongestBlow;
-    if first || held(world, blow) < settle.strongest_blow {
+    let held_blow = held(world, blow).unwrap_or(record.strongest_blow);
+    let beat_blow = first || held_blow < settle.strongest_blow;
+    if beat_blow {
         exhibition::set_server_max_replaceable(world, player, param, blow, settle.strongest_blow);
     }
 
@@ -390,6 +402,11 @@ fn settle_exhibitions(
     exhibition::set_server_max_reactions(world, player, param, &settle.reaction_counts);
     exhibition::set_server_max_replaceable(world, player, param, bursts, settle.burst_count);
     exhibition::add_server_accumulable(world, player, param, success, 1);
+
+    Beaten {
+        shortest: beat_shortest,
+        strongest_blow: beat_blow,
+    }
 }
 
 /// Official `onMistTrialDungeonSettle`: an open level's try, then a win's stats to the watchers.
@@ -520,10 +537,10 @@ mod tests {
     use super::*;
     use crate::exhibition::{ExhibitionValue, set_server_replaceable, value};
     use crate::ids::ExhibitionId;
-    use crate::proto::MistTrialLevelBin;
     use crate::testing::{
         BANNER, BEGIN, DAY_MS, Harness, MIST_TRIAL, MIST_TRIAL_AVATARS, MIST_TRIAL_BLOW,
-        MIST_TRIAL_BURSTS, MIST_TRIAL_DAMAGE, MIST_TRIAL_DUNGEON, MIST_TRIAL_LATE_LEVEL,
+        MIST_TRIAL_BURSTS, MIST_TRIAL_DAMAGE, MIST_TRIAL_DUNGEON, MIST_TRIAL_LATE_DUNGEON,
+        MIST_TRIAL_LATE_LEVEL,
         MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE, MIST_TRIAL_PICKS,
         MIST_TRIAL_REACTIONS, MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS, MIST_TRIAL_TRIALS, NOW, UID,
         entry,
@@ -958,6 +975,35 @@ mod tests {
         assert_eq!(kept_bests(&harness), [0; 5]);
         let success = exhibition(&harness, MIST_TRIAL_SUCCESS);
         assert_eq!(success, ExhibitionValue::default());
+    }
+
+    #[test]
+    fn the_team_follows_the_held_exhibition_and_the_best_hit_the_record_without_rows() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let player = harness.player;
+        let [first, second] = MIST_TRIAL_AVATARS.map(|avatar| best(avatar.0));
+        let win = |duration_s, strongest_blow, avatar: &MistTrialBestAvatar| MistTrialSettle {
+            success: true,
+            duration_s,
+            team: vec![avatar.clone()],
+            strongest_blow,
+            best_hit: Some(avatar.clone()),
+            ..MistTrialSettle::default()
+        };
+
+        let wins = [
+            win(120, 900, &first),
+            win(90, 1200, &second),
+            win(150, 1000, &first),
+        ];
+        for settle in &wins {
+            gallery_settled(&mut harness.world, player, MIST_TRIAL_LATE_DUNGEON, settle);
+        }
+        harness.settle();
+
+        let last = harness.sent_of::<MistTrialSettleNotify>().pop().unwrap();
+        assert_eq!(last.best_avatar_list, [first]);
+        assert_eq!(last.best_hit_avatar, Some(second));
     }
 
     #[test]

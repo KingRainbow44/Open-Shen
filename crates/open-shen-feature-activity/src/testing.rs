@@ -87,6 +87,8 @@ pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
 pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
 /// Day 3, schedule 1, on dungeon 7102.
 pub(crate) const MIST_TRIAL_LATE_LEVEL: u32 = 17;
+/// Its only server key rows are `MIST_TRIAL_TWIN_SHORTEST`.
+pub(crate) const MIST_TRIAL_LATE_DUNGEON: DungeonId = DungeonId(7102);
 /// Schedule 1's mist trial avatar rows, standing for `MIST_TRIAL_AVATARS` by `MIST_TRIAL_TRIALS`.
 pub(crate) const MIST_TRIAL_PICKS: [u32; 2] = [1, 2];
 pub(crate) const MIST_TRIAL_TRIALS: [u32; 2] = [1001, 1002];

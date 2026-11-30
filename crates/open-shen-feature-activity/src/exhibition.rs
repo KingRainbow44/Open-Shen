@@ -195,16 +195,17 @@ pub fn add_by_key(
     Ok(())
 }
 
-/// Official `getReplaceableValueWithParam`: 0 unless the key names exactly one id.
+/// Official `getReplaceableValueWithParam`: 0 for several ids, none for no id (official reads 0).
 pub(crate) fn server_replaceable(
     world: &World,
     player: Entity,
     param: u32,
     trigger: ExhibitionServerTrigger,
-) -> u32 {
+) -> Option<u32> {
     match server_ids(world, param, trigger)[..] {
-        [id] => value(world, player, id).replaceable,
-        _ => 0,
+        [] => None,
+        [id] => Some(value(world, player, id).replaceable),
+        _ => Some(0),
     }
 }
 
@@ -599,14 +600,14 @@ mod tests {
         set_server_max_replaceable(world, player, dungeon, blow, 900);
         set_server_max_replaceable(world, player, dungeon, blow, 500);
 
-        assert_eq!(server_replaceable(world, player, dungeon, shortest), 150);
-        assert_eq!(server_replaceable(world, player, dungeon, blow), 900);
+        assert_eq!(server_replaceable(world, player, dungeon, shortest), Some(150));
+        assert_eq!(server_replaceable(world, player, dungeon, blow), Some(900));
         let shortest = read(&harness, ExhibitionId(MIST_TRIAL_SHORTEST));
         assert_eq!(shortest, both(150, 0));
     }
 
     #[test]
-    fn a_server_read_is_zero_unless_the_key_names_exactly_one_id() {
+    fn a_server_read_is_zero_for_several_ids_and_none_for_no_id() {
         let mut harness = Harness::open(MIST_TRIAL);
         let player = harness.player;
         let shortest = ExhibitionServerTrigger::MistTrialShortestSuccessTime;
@@ -618,11 +619,11 @@ mod tests {
         }
         assert_eq!(
             server_replaceable(&harness.world, player, 7102, shortest),
-            0
+            Some(0)
         );
         assert_eq!(
             server_replaceable(&harness.world, player, 7199, shortest),
-            0
+            None
         );
     }
 
