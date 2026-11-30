@@ -681,6 +681,66 @@ mod tests {
         configs.into_iter().map(|(_, config)| config).collect()
     }
 
+    /// A captured 7.2 Cryo traveler `AbilityControlBlock`; every override hash is `"Default"`'s.
+    const CAPTURED_CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack01",
+            62_913_300,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack02",
+            62_913_301,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack03",
+            62_913_302,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack04",
+            62_913_303,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack05",
+            62_913_304,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_ExtraAttack_1",
+            1_298_206_751,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_ExtraAttack_2",
+            1_298_206_752,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_FallingAnthem",
+            2_144_094_989,
+        ),
+        ("Avatar_PlayerBoy_ExtraAttack_Ice", 3_725_013_646),
+        ("Avatar_Player_ElementalArt_Ice", 566_238_904),
+        ("Avatar_Player_Ice_ElementalBurst_CameraExit", 3_627_337_953),
+        ("Avatar_Player_Ice_ElementalBurst_Initiate", 2_763_782_243),
+        (
+            "Avatar_Player_Ice_ElementalBurst_WeaponDisplay",
+            1_226_944_524,
+        ),
+        ("Avatar_Player_Ice_EmotionControl", 2_050_576_478),
+        (
+            "Avatar_Player_Ice_StarReaction_Damage_Up_By_Attack",
+            3_033_233_204,
+        ),
+    ];
+
+    #[test]
+    fn a_captured_ability_control_block_matches_the_config_hashes() {
+        assert_eq!(key_hash("Default"), AbilityKey(AbilityHash(1_178_079_449)));
+        for (name, captured) in CAPTURED_CRYO_TRAVELER_EMBRYOS {
+            let configs = parse(&format!(
+                r#"[{{ "Default": {{ "abilityName": "{name}" }} }}]"#
+            ));
+            assert_eq!(configs[0].hash, AbilityHash(captured), "{name}");
+        }
+    }
+
     #[test]
     fn config_hashes_match_the_client_embryo_hashes() {
         assert_eq!(key_hash("Default"), AbilityKey(AbilityHash(1_178_079_449)));
