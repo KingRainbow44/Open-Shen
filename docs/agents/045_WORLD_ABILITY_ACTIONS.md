@@ -3302,3 +3302,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   failing on the owner fallback first, and
   `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`, which
   guards the top-owner swap.
+- [11-30-2026] CMB-54 on `feat/client-recovery-gameplay-readers`, build-first sprint, not built.
+  The argument a 7.2 `GenerateElemBall` invoke rides under is chosen in the client's invoke code,
+  which this static pass could not read, and the 7.2 config data does not show it. The human
+  answer (11-21-2026) keeps a raw body unread until a recorded 7.2 session shows one, so no code
+  changed and the prerequisite stays on the feature.
+
