@@ -415,6 +415,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::OpenStateEqual, None);
         }
+        PlayerEventKind::WorldLevelChanged { .. } => {
+            accept_by_cond(world, player, QuestCondType::WorldLevelReach, None);
+        }
         PlayerEventKind::ElementChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::AvatarElementEqual, None);
             accept_by_cond(world, player, QuestCondType::AvatarElementNotEqual, None);

@@ -21,6 +21,14 @@ pub(super) fn player_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool 
     level <= i64::from(props::level(cx.world, cx.player))
 }
 
+/// Recovered: the 7.2 client reads `PLAYER_WORLD_LEVEL_LIMIT` against `params[0]`.
+pub(super) fn world_level_reach(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(&level) = cond.params.first() else {
+        return false;
+    };
+    level <= props::prop(cx.world, cx.player, PlayerProp::WorldLevelLimit)
+}
+
 /// Official `checkCond` has no case for it, so its `default:` holds at any hour.
 pub(super) fn is_daytime(_: &CondCx, _: &QuestCond) -> bool {
     true
@@ -155,6 +163,7 @@ pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_player_core::basic::props::set_prop;
     use open_shen_resources::{QuestCondType, TypeName};
     use open_shen_types::{SceneId, SkillDepotId, Vec3};
 
@@ -290,6 +299,28 @@ mod tests {
             &harness,
             avatar_can_change_element,
             &can_change(&[0])
+        ));
+    }
+
+    #[test]
+    fn world_level_reach_reads_the_world_level_limit() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevelLimit, 3);
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 1);
+        let cx = CondCx {
+            world: &harness.world,
+            player,
+            quest: QUEST,
+            main: MAIN,
+        };
+        let reach = |at| world_level_reach(&cx, &cond(QuestCondType::WorldLevelReach, &[at]));
+
+        assert!(reach(3) && reach(2));
+        assert!(!reach(4));
+        assert!(!world_level_reach(
+            &cx,
+            &cond(QuestCondType::WorldLevelReach, &[])
         ));
     }
 
