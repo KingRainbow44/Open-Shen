@@ -414,10 +414,11 @@ mod tests {
         let mut harness = harness();
         let counted = OUTPUT_COUNTED_LIMIT;
 
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), Some(2));
         assert_eq!(roll(&mut harness, HISTORY_DROP, 3, counted), None);
 
         let counts = harness.world.get::<LimitTypeCounts>(harness.player);
-        assert!(counts.is_none_or(|counts| counts.history.is_empty()));
+        assert_eq!(counts.unwrap().history, [(counted, 1)].into());
         assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), Some(2));
     }
 
