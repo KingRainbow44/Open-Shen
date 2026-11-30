@@ -21,6 +21,10 @@ pub struct TraceEffectId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeaponSkinId(pub u32);
 
+/// A photograph pose, the `fetterId` of its `PhotographPosenameExcelConfigData` row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PhotographPoseId(pub u32);
+
 /// Player entity: the cosmetics the player owns.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wardrobe {
@@ -29,6 +33,7 @@ pub struct Wardrobe {
     pub weapon_skins: BTreeSet<WeaponSkinId>,
     /// Gained ones; the default glider is owned without being listed.
     pub flycloaks: BTreeSet<FlycloakId>,
+    pub photograph_poses: BTreeSet<PhotographPoseId>,
 }
 
 /// Avatar entity: the cosmetics it wears.

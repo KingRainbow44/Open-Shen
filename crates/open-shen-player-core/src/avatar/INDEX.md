@@ -60,8 +60,9 @@ the avatar save part and the avatar login notifies.
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
   `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`), and the entry refresh:
-  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point) and the level,
-  promote and point unlock listener, one notify per avatar whose entries changed.
+  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point, pose) and the
+  level, promote and point unlock listener, one notify per avatar whose entries changed;
+  `unlock_photograph_pose` (`ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`).
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
@@ -156,8 +157,8 @@ the avatar save part and the avatar login notifies.
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
-- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned costumes, trace effects, weapon
-  skins and gained gliders), `AvatarFashion` (the worn ones), `unlock_trace_effect` with
+- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
+  trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn ones), `unlock_trace_effect` with
   `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with the
   `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's),
   `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with

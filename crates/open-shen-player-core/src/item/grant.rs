@@ -723,6 +723,13 @@ fn use_on_gain(
                 }
                 None => warn!("item {item} names no trace effect; nothing unlocked"),
             },
+            ItemUseOp::UnlockPhotographPose => match first_param {
+                Some(pose) => {
+                    let pose = avatar::PhotographPoseId(pose);
+                    avatar::fetter::unlock_photograph_pose(world, player, pose);
+                }
+                None => warn!("item {item} names no photograph pose; nothing unlocked"),
+            },
             ItemUseOp::GainCostume => match first_param {
                 Some(costume) => {
                     avatar::unlock_costume(world, player, avatar::CostumeId(costume));

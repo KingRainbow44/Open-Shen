@@ -33,6 +33,7 @@ message AvatarCompBin
   field 7 choose_avatar_guid fixed64 implicit
   field 8 renames AvatarRenameBin repeated
   field 9 rename_cooldown RenameCooldownBin implicit
+  field 10 photograph_poses uint32 repeated
 message AvatarRenameAuditBin
   field 1 name string implicit
   field 2 submit_time_ms fixed64 implicit

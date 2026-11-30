@@ -54,8 +54,8 @@ pub use skill::{
     check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
 };
 pub use skin::{
-    AvatarFashion, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId, check_trace,
-    check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
+    AvatarFashion, PhotographPoseId, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId,
+    check_trace, check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
 };
 pub use strengthen::strengthen_point_data;
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};

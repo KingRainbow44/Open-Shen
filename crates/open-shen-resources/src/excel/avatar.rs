@@ -460,6 +460,9 @@ pub enum FetterCondType {
     UnlockTransPoint,
     #[serde(rename = "FETTER_COND_NOT_OPEN")]
     NotOpen,
+    /// 7.2 only; the pose's own `fetterId`, owned once its item is gained.
+    #[serde(rename = "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE")]
+    UnlockPhotographPose,
     #[serde(other)]
     Unknown,
 }
@@ -997,6 +1000,15 @@ mod tests {
         let story: FetterRow =
             serde_json::from_str(r#"{"avatarId": 1, "fetterId": 2, "openConds": [{}]}"#).unwrap();
         assert!(story.open_conds.is_empty());
+        let pose: FetterRow = serde_json::from_str(
+            r#"{"avatarId": 10000021, "fetterId": 10304, "openConds":
+                [{"condType": "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE", "paramList": [10304]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pose.open_conds[0].cond_type,
+            FetterCondType::UnlockPhotographPose
+        );
     }
 
     #[test]

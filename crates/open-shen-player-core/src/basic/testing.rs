@@ -274,6 +274,9 @@ pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
 pub(crate) const QUEST_FETTER: u32 = 990_404;
 pub(crate) const POINT_FETTER: u32 = 990_405;
 pub(crate) const PROMOTE_FETTER: u32 = 990_406;
+/// Made up: `OTHER_AVATAR`'s photograph pose entry and the item that unlocks it.
+pub(crate) const POSE_FETTER: u32 = 990_407;
+pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
 pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
@@ -941,6 +944,13 @@ fn material_rows() -> Vec<MaterialRow> {
             }],
             ..material(TRACE_ITEM, 1000, true)
         },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockPhotographPose,
+                use_param: vec![POSE_FETTER.to_string()],
+            }],
+            ..material(POSE_ITEM, 1, true)
+        },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         MaterialRow {
@@ -1127,6 +1137,11 @@ fn fetter_rows() -> Vec<FetterRow> {
         fetter(
             PROMOTE_FETTER,
             vec![cond(FetterCondType::AvatarPromoteLevel, vec![1])],
+            vec![],
+        ),
+        fetter(
+            POSE_FETTER,
+            vec![cond(FetterCondType::UnlockPhotographPose, vec![POSE_FETTER])],
             vec![],
         ),
     ]

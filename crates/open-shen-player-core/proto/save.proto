@@ -77,6 +77,8 @@ message AvatarCompBin {
   // Ascending avatar id.
   repeated AvatarRenameBin renames = 8;
   RenameCooldownBin rename_cooldown = 9;
+  // Owned photograph poses, each its pose's `fetterId`.
+  repeated uint32 photograph_poses = 10;
 }
 
 message AvatarRenameBin {
