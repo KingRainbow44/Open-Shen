@@ -1533,9 +1533,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
-- [11-30-2026] WLD-159: the official 4.0 server scripts call `EnterCurve(context, uid, curve_id,
-  point_id, OceanCurrent)` once, from `V4_0/Undersea_OceanCurrent` (the curve and point ids are the
-  gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a stub.
+- [11-30-2026] WLD-159: `V4_0/Undersea_OceanCurrent` calls `EnterCurve(context, uid, curve_id,
+  point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
+  the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
+  stub.
 
 ### Gear start and stop values
 
@@ -2476,7 +2477,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (values from packets, key from AnimeGamesLua).
 - **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
 - [11-30-2026] WLD-202: the official 3.4 server scripts hold one `crucible_config`, on a gadget of
-  activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 set adds none. The play
+  activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 values add none. The play
   itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
   recordings above stay the only source for 7.2 gadgets.
 
@@ -2504,9 +2505,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.
 - [11-30-2026] WLD-369: official 3.4 `loadGroupInfoScriptConfig` reads the condition from the
   block's group entry, `event_condition = { [3101] = { <chain ids> } }`, and only 3101 is
-  supported there. Neither the official 3.4 nor the 4.0 block scripts carry the key on any group,
-  nor does the pack. The server now reads it and routes by it; a 3101 listener without one keeps
-  hearing every chain (agent fallback), so a recorded set lands as that key on the group entry.
+  supported there. Neither the official 3.4 block scripts nor the 4.0 values carry the key on any
+  group, nor does the pack. The server now reads it and routes by it; a 3101 listener without one
+  keeps hearing every chain (agent fallback), so a recorded set lands as that key on the group
+  entry.
 
 ### Group link bundle server fields
 

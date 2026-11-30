@@ -2195,7 +2195,7 @@ rest -1).
   Official sends it only to the groups whose block entry's `event_condition[3101]` lists the
   chain (`loadGroupInfoScriptConfig`, 079 "Gadget chain event groups"); 019's
   `BlockGroupEntry::chain_condition` reads it and a group with one hears only its chains. No
-  official 3.4 or 4.0 block, and none in the pack, carries the key, so a listener without one
+  official 3.4 block, 4.0 value or pack block carries the key, so a listener without one
   hears every chain (agent fallback): the 7.2 blocks register 89 groups, the
   `V3_1/PermissonOperator` ones, each with an empty source. The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
 - `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
