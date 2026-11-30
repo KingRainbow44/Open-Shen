@@ -6627,8 +6627,10 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - [x] **In-game:** with Skirk on the field and Serpent's Subtlety filled by the `energy` command, use her burst; it fires and the gauge empties when it starts.
   - [x] **In-game:** with Mavuika on the field, use her skill and normal attacks; Fighting Spirit rises, and once at 100 her burst is castable.
   - [x] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy` command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties when it starts.
-- [ ] **CMB-52** Settle whether the 7.2 client draws the special gauge from its own `ReviveSpecialEnergy` deltas or from the server's `CUR_SPECIAL_ENERGY` echo (built: the server applies each delta and sends the value back).
-  - blocked: human decision (045 open question: special energy gauge source)
+- [x] **CMB-52** The special gauge's source, built on the assumed answer of 045's open question: the server applies each of the 7.2 client's `ReviveSpecialEnergy` deltas and sends the new `CUR_SPECIAL_ENERGY` back, as it does for elemental energy (CMB-51).
+  - unit-tested: world-ability `a_special_energy_delta_moves_the_gauge_within_its_size`
+  - [ ] **In-game:** with Skirk on the field and the gate trace on, use her skill and normal attacks; Serpent's Subtlety rises smoothly, never jumping back between the client's own value and each `CUR_SPECIAL_ENERGY` the server sends.
+    - blocked: human decision (045 open question: special energy gauge source; built on the assumed answer: the server applies each delta and echoes the value)
 - [x] **CMB-53** The Anemo Traveler's held-skill explosion applies `DropBall_Base_1` or `_2` (of `Avatar_Player_UziExplode_Strike_01`) for a hit monster, the client sends `GenerateElemBall` for it on the caster avatar and 2 or 3 Anemo particles spawn. Skill particles in general are WLD-255.
   - unit-tested: world-gadget `the_logged_7_2_hold_explosion_drop_balls_make_anemo_particles_on_the_pack`
   - [ ] **In-game:** hold the Anemo Traveler's elemental skill next to a hilichurl until it ends in its explosion; Anemo particles drop from the hit hilichurl and fly to the Traveler.
@@ -6715,10 +6717,10 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
 - [x] **CMB-70** `LimitHpDebtsByTagMixin` reads its 7.2 `maxHpDebtRatio` and `hpDebtTags`, so the cap holds in game.
   - unblocked: both keys are named in the resource pack's `Ability` binout name map (018, `LEKFLPFPKLC` and `GLMIOJMEJMA`), nothing left to build; a pack built from that name map is needed
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
-- [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
-  - partial: no 7.2 invoke argument names the mixin, so no typed payload exists and `HealHP` converts alone (045, 11-28-2026) / an untyped entry is not ruled out
-  - blocked: client recovery (the live trace 045 writes for Arlecchino's burst heal)
-  - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload; live trace 11-28: the client sends no payload for the switch, only two empty `ONLY_SERVER` entries on `Avatar_Arlecchino_HealToHpDebts`, 045)
+- [x] **CMB-71** `SwitchHealToHPDebtsMixin` converts through the server's `HealHP` alone, built on the assumed answer of 045's open question: no 7.2 invoke argument names the mixin, the 11-28 live trace of Arlecchino's burst heal saw the client send no payload for the switch (only two empty `ONLY_SERVER` entries), and a switch holding a heal tag check ignores any invoke routed to it, so no debt is added twice.
+  - unit-tested: world-ability `a_switch_invoke_under_a_heal_tag_check_stays_inert`, `switch_heal_to_hp_debts_turns_a_heal_into_debt`
+  - [ ] **In-game:** with Clorinde's skill up and the gate trace on, heal her from another avatar; her Bond of Life grows once per heal by the converted amount, and no client invoke adds a second debt change.
+    - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload; built on the assumed answer: `HealHP` converts alone, per the 11-28 live trace)
 - [x] **CMB-72** `EntityFightPropChangeReasonNotify` carries `change_hp_debts` on 7.2, at 11, the reason the 7.2 client's HP debt branch reads.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
   - [ ] **In-game:** with an HP-debt avatar in the team, take Bond of Life with its skill, then heal it off; the gate trace shows each debt change's `EntityFightPropChangeReasonNotify` (2257) with field 11 set (51 or 41 while it moves, 2 when paid off), and the bond bar fills and drains with no stale bar left.

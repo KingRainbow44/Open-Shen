@@ -3072,3 +3072,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `the_absorb_heal_is_capped_by_the_caster_and_the_holder_max_hp`,
     `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`; resources
     `the_s1_mixins_read_their_params` extended.
+- [11-30-2026] (11:10:00) Build-first sprint, CMB-52 and CMB-71, no code changed. Both are built
+  on the assumed answer of their open question and closed as features; the human decision rides
+  on one in-game check each. CMB-52: the server applies each `ReviveSpecialEnergy` delta and
+  echoes `CUR_SPECIAL_ENERGY`. CMB-71: `HealHP` converts alone and a switch holding a heal tag
+  check ignores its invoke; the 11-28 18:12 live trace (no payload for the switch) settles the
+  client recovery half, so CMB-71 keeps no client recovery blocker.
