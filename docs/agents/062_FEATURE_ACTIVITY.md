@@ -3836,7 +3836,7 @@ pub struct IrodoriPoetryRow {
     pub unlock_day: u32,
     pub entity_type: IrodoriPoetryEntityType,
     pub scan_config_list: Vec<IrodoriPoetryScanConfig>,
-    pub main_quest_id: u32,
+    pub main_quest_id: MainQuestId,
     pub min_inspiration: u32,
     pub inspiration_limit: u32,
 }
@@ -3893,11 +3893,12 @@ pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
   inspiration").
 - 032 seam: `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` to 059's
   `QuestTrigger::Irodori` with `PoetryMinProgress` and `PoetryFilled`. The request handlers wait
-  on the command ids; they run official's scene checks first: no scene -1, a scene the player
-  does not own 512, MP mode 1202, an entity not in the scene 504.
+  on the command ids. Official's handler answers a closed Irodori 860 first, then the scene
+  checks (no scene -1, a scene the player does not own 512, MP mode 1202, an entity not in the
+  scene 504), so a handler checks for the open Irodori before the scene.
 - Tests: `irodori.rs` (a scan records its index once and raises the minimum once; each scan and
-  fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; the
-  detail's themes), 017's rows and fallback.
+  fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; a
+  fill steps its theme's watcher; the detail's themes), 017's rows and fallback.
 
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
@@ -6404,3 +6405,10 @@ most need an operator calendar entry, set through admin:
   inspiration"). Tests seen failing on `todo!()` first. The flower edit, the chess and master
   galleries and every Irodori request handler stay unbuilt: no command ids. In-game checks under
   FEA-358, not run.
+- [11-30-2026] Review fixes for the activity kinds B batch on `feat/activity-kinds-b` (FEA-345,
+  FEA-358): `EnterChessDungeonReq` hands the map's `entryPointId` as the return point only where
+  the current scene has it, else point 0; a poetry fill steps its
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers; the poetry check list follows official's
+  handler order; FEA-358's detail check runs on the 3.4 fallback. Tests seen failing first, bar
+  the chess settle's closing assertion, which pins built behaviour. In-game checks under FEA-345
+  and FEA-358, not run.
