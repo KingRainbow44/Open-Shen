@@ -87,8 +87,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   069's finished set, `FINISH_REGION_SEARCH` and its `_LOGIC` twin over 069's plays, and the
   post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),
-  `update_conds` with `ActivityCondStateChangeNotify` and each change's execs, and `set_cond_state`
-  for the quest execs; a cond type nobody knows is false and logged once.
+  `update_conds` with `ActivityCondStateChangeNotify` and each change's execs (a guest leaves
+  conds reading its own world's bundles and region searches as they are), `expire_record_conds`
+  for settle, and `set_cond_state` for the quest execs; a cond type nobody knows is false and
+  logged once.
 - `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
   the notify mail once per schedule with the schedule's end; a kind's own execs through its
@@ -264,7 +266,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
-  the calendar and the open conds once the first calendar arrived, watchers added on open and spawn
+  the calendar and the open conds once the first calendar arrived (a settle or the drop of an
+  open record expires its met conds first), watchers added on open and spawn
   (a finished or taken one is not, and its saved progress goes),
   refresh on login, level up, daily refresh, quest and quest global var changes (quest changes
   mark the player with `QuestRecheck`, rechecked once per react pass), each refresh

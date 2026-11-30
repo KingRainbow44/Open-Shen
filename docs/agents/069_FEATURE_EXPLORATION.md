@@ -1091,6 +1091,7 @@ pub fn open_play(world: &mut World, owner: Entity, play_id: u32, activity_id: u3
 pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool;
 pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool;
 pub fn search_finished(world: &World, owner: Entity, play_id: u32, search_id: u32) -> bool;
+pub fn on_activity_cond_changed(world: &mut World, player: Entity);
 // events.rs
 pub struct RegionSearchFinished { pub uid: Uid, pub play_id: u32, pub search_id: u32 }
 pub fn add_search_progress(world: &mut World, owner: Entity, region_id: u32, add: u32) -> i32;
@@ -1139,7 +1140,16 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
 - `add_recycle_progress`, official `addRecycleProgress`: -1 when the region belongs to no play.
   For each held play, each search holding the region must be started (else that play stops); its
   region's recycle progress grows, and at `recycleParam` under
-  `REGION_SEARCH_RECYCLE_PROGRESS` the recycle groups are drawn again. No notify.
+  `REGION_SEARCH_RECYCLE_PROGRESS` the recycle groups are drawn again. No notify. The region's
+  row is read only after the progress is added, so a region without a row keeps the progress and
+  draws nothing (official logs it).
+- `on_activity_cond_changed`, on 062's `ActivityCondChanged` through the seam, in the owner's own
+  world: every held play refreshes, and the world hears it when a search started. Agent pick at
+  the coordinator's call: official refreshes only on an open, a finished search, login and the
+  daily refresh, which its conds always precede; here a world whose calendar lands after the
+  login reaches its conds later, and the hook starts the search then instead of a day later. The
+  play's own open and close on a cond flip stay 062's `OPEN_REGION_SEARCH` and
+  `CLOSE_REGION_SEARCH` execs, run as `change`.
 - `close_play`, official `delRegionSearchPlay`: every search's groups are unregistered at once,
   the play is dropped and the world notified; refused for a play not held.
 - `RegionSearchChangeRegionNotify` (only in the owner's own world): each held play of the region
@@ -3018,3 +3028,8 @@ None.
   opened; a guest's opens and closes wait in `PendingChanges` (player scope) for its own world's
   login; a rewardless take finishes and answers -1 with no notify; login skips the groups of a
   play whose row is gone. Tests seen failing first. In-game checks under FEA-173, not run.
+- [11-30-2026] (10:39:21) Region search cond follow-ups on `fix/activity-cond-expiry` (FEA-173): 062's
+  `ActivityCondChanged` refreshes the owner's plays through the seam (`on_activity_cond_changed`,
+  agent pick at the coordinator's call, under "`region_search`"), and `add_recycle_progress`
+  keeps a region's progress when its row is gone and draws nothing, as official. Tests seen
+  failing first. In-game checks under FEA-173, not run.

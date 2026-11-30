@@ -267,15 +267,17 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
 
 1. For each `open_at(now)` entry whose `open_conds` hold for the player (`eval_item` over the
    player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
-   or a record with another schedule id, means `open_activity`: drop the old record (calling its
-   kind's `on_settle` when it is still open, removing its watchers and releasing its lent avatars,
+   or a record with another schedule id, means `open_activity`: drop the old record (expiring its
+   met conds silently and calling its kind's `on_settle` when it is still open, removing its
+   watchers and releasing its lent avatars,
    below, with no `ActivitySettled`), create a record from the entry
    with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
    add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
    emit `ActivityStarted`.
-2. For each `Open` record whose activity has no open entry: `settle_activity`: call the kind's
-   `on_settle`, remove its watchers, release its lent avatars, set `Settled`, emit
-   `ActivitySettled`.
+2. For each `Open` record whose activity has no open entry: `settle_activity`: expire every met
+   cond (official `internalUpdateAllConds` with the activity finished, under "Cond expiry at
+   settle"), call the kind's `on_settle`, remove its watchers, release its lent avatars, set
+   `Settled`, emit `ActivitySettled`.
 3. At login only, remove each `Settled` record whose schedule id is absent from the calendar.
    A live refresh keeps it, so a player held for reconnect when the entry went still learns at
    the rebind that it finished (official keeps settled records until `checkAndClearActivity`).
@@ -4403,6 +4405,41 @@ message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
   the finish; the replaced play named once, not for the same play; settle closing the held play
   once; a closed play not closed again; another kind replacing and closing nothing.
 
+### Cond expiry at settle and the owner's own world reads (`cond.rs`, `lifecycle.rs`)
+
+Official `BaseActivity::settle` runs `internalUpdateAllConds` before anything else, and
+`checkCondVecIsMeet` answers false for a finished activity, so every met cond of the activity set
+expires there and runs its `expireExec`; the kind's `onSettle`, the watchers and the rest follow.
+Official `processIsOngoingActivity` settles an unsettled record whose schedule changed the same
+way before the new one is created.
+
+```rust
+// cond.rs
+enum Reading { Live, Finished }   // Finished: no cond holds, as official on a finished activity
+fn evaluate(world: &World, player: Entity, activity: ActivityId, reading: Reading)
+    -> Vec<(ActivityCondId, CondState)>;
+pub(crate) fn expire_record_conds(world: &mut World, player: Entity, activity: ActivityId,
+    notify: Notify) -> bool;   // evaluate(Finished), then apply_changes
+/// What `update_record_conds` and `expire_record_conds` share: store, emit, exec, notify.
+fn apply_changes(world: &mut World, player: Entity, activity: ActivityId,
+    changes: &[(ActivityCondId, CondState)], notify: Notify) -> bool;
+```
+
+- `settle_activity` runs `expire_record_conds` first, then the kind's `on_settle`, the release
+  and `Settled`, as official. Its notify follows the refresh: silent at login, sent otherwise.
+  `drop_record` runs it silently before the kind's `on_settle` when the dropped record is still
+  open (the new record's info follows at once). With 7.2's Endora, 5020001 expires at settle and
+  its expire exec closes play 1001 and cancels quest 41421; the water spirit
+  kind's own close then finds no play held.
+- `GROUP_BUNDLE_FINISHED`, `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` read 069's
+  world-owner parts, which load only in the player's own world. Official reads the player's own
+  components wherever the player is. So `evaluate` leaves a cond holding one of these items as it
+  is while the player is a guest: neither met nor expired there, read again at home. A finished
+  record still expires them at settle, as official checks the finish first.
+- Tests: settle expires a met cond, runs its expire execs, emits the change and notifies; an unmet
+  cond stays unmet; a guest's recheck keeps a met region search or bundle cond while the same
+  reads at home expire it; a guest's settle still expires it.
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -6303,3 +6340,10 @@ most need an operator calendar entry, set through admin:
   `WATER_SPIRIT_CHALLENGE` kind keeps its play, has a later open replace it and closes it at
   settle; `OpenRegionSearch` carries the replaced play. Tests seen failing first. In-game checks
   under FEA-173, not run.
+- [11-30-2026] (10:39:21) Cond expiry around FEA-173 on `fix/activity-cond-expiry`, designed under "Cond
+  expiry at settle and the owner's own world reads": a settle, and the drop of a record still
+  open, expires every met cond and runs its expire execs before the kind's `on_settle`, as
+  official `settle`'s `internalUpdateAllConds`; a guest's recheck leaves a cond reading
+  `GROUP_BUNDLE_FINISHED`, `FINISH_REGION_SEARCH` or `FINISH_REGION_SEARCH_LOGIC` as it is.
+  Agent pick: the drop expires them silently. Tests seen failing first. In-game checks under
+  FEA-334 and FEA-173, not run.
