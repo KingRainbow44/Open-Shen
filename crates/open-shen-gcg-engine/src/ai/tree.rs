@@ -14,7 +14,7 @@ use crate::phase::Awaiting;
 use crate::setup::DeckList;
 
 /// Official `MAX_INCLUDE_RECURSIVE_DEPTH`: the parser refuses a node nested this deep.
-const MAX_NODE_LEVEL: usize = 99;
+pub(super) const MAX_NODE_LEVEL: usize = 99;
 /// Far past any real tree; a diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";

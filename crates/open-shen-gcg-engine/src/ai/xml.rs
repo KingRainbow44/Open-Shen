@@ -10,7 +10,7 @@ use super::nodes::{
     HandDiceParams, HandSort, OnstageRevise, RebootParams, SkillPlanParams,
 };
 use super::plans::PlanRevise;
-use super::tree::{AiNode, PhaseKind};
+use super::tree::{AiNode, MAX_NODE_LEVEL, PhaseKind};
 use crate::catalog::SkillTag;
 use crate::error::AiError;
 use crate::script::CardTag;
@@ -63,6 +63,9 @@ fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
             .read_event()
             .map_err(|error| bad_xml(tree, error.to_string()))?;
         let closed = match event {
+            Event::Start(_) if open.len() >= MAX_NODE_LEVEL => {
+                return Err(AiError::TooDeep(tree.to_owned()));
+            }
             Event::Start(start) => {
                 open.push(element(tree, &reader, &start)?);
                 None
@@ -555,5 +558,19 @@ mod tests {
         let parsed = parse("odd", xml.as_bytes());
 
         assert!(matches!(parsed, Err(AiError::BadXml { .. })));
+    }
+
+    #[test]
+    fn a_document_nested_past_the_official_node_depth_fails_the_load() {
+        let depth = 120;
+        let xml = format!(
+            r#"<root entry_id="main"><BehaviorTree ID="main">{}<Action name="DoPassNode"/>{}</BehaviorTree></root>"#,
+            "<Sequence>".repeat(depth),
+            "</Sequence>".repeat(depth),
+        );
+
+        let parsed = parse("deep", xml.as_bytes());
+
+        assert!(matches!(parsed, Err(AiError::TooDeep(tree)) if tree == "deep"));
     }
 }

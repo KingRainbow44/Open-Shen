@@ -35,7 +35,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   unreadable file), `PhaseKind`; the built-in JSON default's include inlining with the official
   depth limit and a node limit, and the node runtime.
 - `src/ai/xml.rs`: The official `Server/Gcg/Ai/*.xml` reader: `Selector`, `Sequence`, the phase
-  `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them.
+  `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them,
+  within the official depth limit.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
   Omnipotent Guide's `Effect_Fix_Paimon_8`, loaded for any skill row naming one the pack lacks; a
