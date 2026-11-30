@@ -279,7 +279,12 @@ pub(crate) fn on_avatar_change_weapon_skin(
     ctx: &HandlerCtx,
     req: AvatarChangeWeaponSkinReq,
 ) -> AvatarChangeWeaponSkinRsp {
-    let guids: Vec<_> = req.avatar_guid_list.iter().copied().map(Guid).collect();
+    let mut guids: Vec<Guid> = Vec::with_capacity(req.avatar_guid_list.len());
+    for guid in req.avatar_guid_list.iter().copied().map(Guid) {
+        if !guids.contains(&guid) {
+            guids.push(guid);
+        }
+    }
     let skin = (req.weapon_skin_id != 0).then_some(WeaponSkinId(req.weapon_skin_id));
     let retcode = match check_wear_skin(world, ctx.player, &guids, skin) {
         Ok(plan) => {
@@ -655,7 +660,7 @@ mod tests {
         unlock_weapon_skins(&mut harness.world, player, &[SWORD_SKIN]);
         let ctx = harness.ctx();
         let req = |skin: WeaponSkinId| AvatarChangeWeaponSkinReq {
-            avatar_guid_list: vec![first.0, second.0],
+            avatar_guid_list: vec![first.0, second.0, first.0],
             weapon_skin_id: skin.0,
             ..Default::default()
         };
