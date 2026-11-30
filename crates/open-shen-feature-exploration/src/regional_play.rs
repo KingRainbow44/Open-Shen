@@ -16,11 +16,11 @@ const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESU
 /// The plays a player holds, each with its dark pressure level, and the var values.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct RegionalPlays {
-    plays: BTreeMap<String, u32>,
-    vars: BTreeMap<RegionalPlayVarType, f32>,
+    pub(crate) plays: BTreeMap<String, u32>,
+    pub(crate) vars: BTreeMap<RegionalPlayVarType, f32>,
     /// Official `mp_var_map_`: a guest's vars while in another player's world.
-    guest_vars: BTreeMap<RegionalPlayVarType, f32>,
-    last_play: Option<String>,
+    pub(crate) guest_vars: BTreeMap<RegionalPlayVarType, f32>,
+    pub(crate) last_play: Option<String>,
 }
 
 /// The team ability groups a scene change takes off and puts on, for the seam to apply.
