@@ -259,7 +259,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
-  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
+  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code and table name,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
   `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
   until 7.2's key is verified), `ReviseLevelGrowRow`,
@@ -410,7 +410,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key),
+  `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key,
+  `playType` as official's `MpPlayType` code), `MpPlayGroupRow` (a scene play entry: activate and
+  open groups, the born, reborn, safe and reward points under their 7.2 keys in 3.4's column
+  order, the area, prepare times, costs and one `MpPlayReward` per world level; `holds_group`,
+  `notify_groups`, `reward_for`), `MpPlayScoreRow` keyed by play type code,
   `MatchPunishRow` keyed by force quit count,
   `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
   aliases), and `DraftRow`
@@ -525,8 +529,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
   tribe and page), `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
-  obfuscated key) and `CityTotalRewardRow` (`ReputationCityTotalReward`, `finish_num` read from
-  the obfuscated key).
+  obfuscated key), `NatlanBountyMonsterRow` (`HuntingV2Monster`), `NatlanBountyBundleRow`
+  (`HuntingV2MonsterBundle`), `DonationRow` (`ReputationDonation`) and `CityTotalRewardRow`
+  (`ReputationCityTotalReward`, `finish_num` read from the obfuscated key); `TribeRow` reads the
+  bounty and donation reward ids from obfuscated keys (agent).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`

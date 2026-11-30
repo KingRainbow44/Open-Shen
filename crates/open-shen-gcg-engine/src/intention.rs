@@ -40,10 +40,10 @@ impl Duel {
             return None;
         }
 
-        let characters = &self.fields[controller.index()].characters;
+        let starting = &self.seats[controller.index()].starting_characters;
         let mut intentions = BTreeMap::new();
         for row in plan.iter().filter(|row| row.round == self.round) {
-            let Some(&card) = characters.get(row.slot) else {
+            let Some(&card) = starting.get(row.slot) else {
                 continue;
             };
             if self.life(card) == Some(Life::Alive) {
@@ -109,9 +109,12 @@ impl Duel {
 
     /// The skills of `card`'s starting slot in this round's row, if one was recorded.
     fn row_skills(&self, who: Controller, card: CardGuid) -> Option<Vec<SkillId>> {
-        let characters = &self.fields[who.index()].characters;
-        let slot = characters.iter().position(|guid| *guid == card)?;
-        let plan = &self.seats[who.index()].intentions;
+        let seat = &self.seats[who.index()];
+        let slot = seat
+            .starting_characters
+            .iter()
+            .position(|guid| *guid == card)?;
+        let plan = &seat.intentions;
 
         plan.iter()
             .find(|row| row.round == self.round && row.slot == slot)
@@ -383,6 +386,56 @@ mod tests {
         assert_eq!(
             duel.field(Controller::B).intentions,
             expected.into_iter().collect()
+        );
+    }
+
+    /// Moves `duel`'s B slot 1 into slot 0 the way an Overloaded swap does.
+    fn swap_first_two(duel: &mut Duel) {
+        let field = &mut duel.fields[Controller::B.index()];
+        field.characters.swap(0, 1);
+        field.active = Some(1);
+    }
+
+    #[test]
+    fn a_swapped_character_keeps_its_starting_slots_row_next_round() {
+        let catalog = CardCatalog::for_tests().build();
+        let setup = planned(&[(2, 0, &[11011]), (2, 1, &[12013])]);
+        let mut duel = started(&catalog, setup, 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+        let (first, second) = (slot(&duel, 0), slot(&duel, 1));
+        swap_first_two(&mut duel);
+
+        pass_round(&catalog, &mut duel);
+
+        let expected = [
+            (first, vec![SkillId(11011)]),
+            (second, vec![SkillId(12013)]),
+        ];
+        assert_eq!(
+            duel.field(Controller::B).intentions,
+            expected.into_iter().collect()
+        );
+    }
+
+    #[test]
+    fn a_swapped_newcomer_takes_its_starting_slots_row() {
+        let catalog = CardCatalog::for_tests().build();
+        let setup = planned(&[(1, 0, &[11011]), (1, 1, &[12011])]);
+        let mut duel = started(&catalog, setup, 1);
+        let revived = slot(&duel, 1);
+        set_hp(&mut duel, revived, 0);
+        to_main(&catalog, &mut duel, [0, 0]);
+        swap_first_two(&mut duel);
+        let character = duel.character_mut(revived).unwrap();
+        character.hp = 5;
+        character.life = Life::Alive;
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(
+            duel.field(Controller::B).intentions[&revived],
+            [SkillId(12011)]
         );
     }
 

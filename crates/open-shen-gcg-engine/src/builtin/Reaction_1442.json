@@ -1,0 +1,16 @@
+{
+  "name": "Reaction_1442",
+  "triggers": [
+    {
+      "point": "EndPhase",
+      "then": [
+        {
+          "type": "ChangeCardVar",
+          "token": 8,
+          "op": "Halve",
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

@@ -145,10 +145,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
   affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
-  carrying its `PveChoice` and its skill affixes' `ai_hp_bonus` (`SKILL_HP`). `on_created` keeps the
+  carrying its `PveChoice`, its skill affixes' `ai_hp_bonus` (`SKILL_HP`) and its challenge affixes'
+  challenge rows, shown in the duel (`DuelPlan.challenges`). `on_created` keeps the
   choice, `on_settle` scores a win (the level's
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
-  keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one;
+  keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one,
+  then reports the best to the score watchers;
   `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
@@ -186,7 +188,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
   settle's `GcgLevelSettle` quest trigger, a settled festival match or invite duel
   (`GCG_PLAY_FESTIVAL_MODE`), a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
-  and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`). Coin watchers
+  and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`), and a PvE win's
+  kept best against its challenge's score watchers (`GCG_PVE_MODE_SCROE_REACH`). Coin watchers
   are not raised, as official.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
   the day each guest unlocks and at which level, the append on a level up, the refresh on a new

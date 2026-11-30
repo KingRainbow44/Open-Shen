@@ -8,7 +8,9 @@ use open_shen_gcg_engine::{
     EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
-use open_shen_proto::game::{GCGAskDuelRsp, GCGDuel, GCGHeartBeatNotify, GCGOperation};
+use open_shen_proto::game::{
+    GCGAskDuelRsp, GCGChallengeUpdateNotify, GCGDuel, GCGHeartBeatNotify, GCGOperation,
+};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
@@ -117,6 +119,8 @@ pub(crate) struct Room {
     next_heartbeat: Instant,
     state: RoomState,
     settled: bool,
+    /// The round the seats' challenges were last updated to; official sends none for round 1.
+    challenge_round: u32,
 }
 
 impl Room {
@@ -126,6 +130,7 @@ impl Room {
         now: Instant,
     ) -> Result<Self, SetupError> {
         let duel = Duel::new(catalog, new.setup.clone(), new.seed)?;
+        let challenge_round = duel.round();
         let deadline = new.times.init.map(|wait| now + wait);
 
         Ok(Self {
@@ -149,6 +154,7 @@ impl Room {
             next_heartbeat: now + new.times.heartbeat,
             state: RoomState::WaitingInit { deadline },
             settled: false,
+            challenge_round,
         })
     }
 
@@ -172,6 +178,7 @@ impl Room {
 
         room.ops = ops;
         room.server_seq = server_seq;
+        room.challenge_round = room.duel.round();
         room.state = RoomState::Running;
         for seat in &mut room.seats {
             if let Seat::Player { link, .. } = seat {
@@ -635,12 +642,20 @@ impl Room {
         }
 
         self.history.extend_from_slice(packs);
+        let round = self.duel.round();
+        let new_round = round != self.challenge_round;
+        self.challenge_round = round;
         let mut deliveries = Vec::new();
         for viewer in Controller::ALL {
             let Seat::Player { uid, game, link } = self.seats[viewer.index()] else {
                 continue;
             };
             self.server_seq[viewer.index()] += 1;
+            let pack_seq = self.server_seq[viewer.index()];
+            let updates = match new_round {
+                true => self.challenge_updates(viewer),
+                false => Vec::new(),
+            };
             if link != Link::Ready {
                 continue;
             }
@@ -648,14 +663,10 @@ impl Room {
                 .iter()
                 .map(|pack| self.duel.render(pack, viewer))
                 .collect();
-            let notify = wire::pack_notify(
-                &rendered,
-                catalog,
-                self.meta.epoch_ms,
-                self.server_seq[viewer.index()],
-            );
+            let notify = wire::pack_notify(&rendered, catalog, self.meta.epoch_ms, pack_seq);
             let mut packets = vec![Packet::from(notify)];
             packets.extend(self.skill_preview(packs, viewer, catalog));
+            packets.extend(updates);
             deliveries.push(Delivery {
                 uid,
                 game,
@@ -665,6 +676,26 @@ impl Room {
         }
 
         deliveries
+    }
+
+    /// Official `setProgressAndNotifyChange` for each round challenge, each on its own sequence.
+    fn challenge_updates(&mut self, viewer: Controller) -> Vec<Packet> {
+        let round = self.challenge_round;
+        let mut packets = Vec::new();
+        for challenge in &self.meta.seats[viewer.index()].challenges {
+            if wire::challenge_progress(challenge, round) == 0 {
+                continue;
+            }
+            self.server_seq[viewer.index()] += 1;
+            let notify = GCGChallengeUpdateNotify {
+                challenge: Some(wire::duel_challenge(challenge, round)),
+                server_seq: self.server_seq[viewer.index()],
+                ..GCGChallengeUpdateNotify::default()
+            };
+            packets.push(Packet::from(notify));
+        }
+
+        packets
     }
 
     /// Official `notifySkillPreview`, after the `NotifyCost` pack that opens a turn.
@@ -753,6 +784,7 @@ fn op_retcode(error: &OpError) -> Retcode {
         OpError::BadDie(_) => Retcode::GCG_DICE_INDEX_INVALID,
         OpError::SkillUnavailable(_) => Retcode::GCG_SKILL_CAN_NOT_ACTIVE_USE,
         OpError::Defeated => Retcode::GCG_CHARACTER_ALREADY_DIE,
+        OpError::NoRefresh => Retcode::GCG_OP_NOT_ALLOW,
     }
 }
 
@@ -811,11 +843,12 @@ pub(crate) mod tests {
         TestCatalog,
     };
     use open_shen_proto::game::{
-        GCGCard, GCGDiceSideType, GCGMessagePack, GCGOperationDiscover, GCGOperationOnStageSelect,
-        GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw,
-        GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
+        GCGCard, GCGDiceSideType, GCGDuelChallenge, GCGMessagePack, GCGOperationDiscover,
+        GCGOperationOnStageSelect, GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot,
+        GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
     };
     use open_shen_resources::{GcgCardType, GcgDeckAiRow, GcgRuleAiRow, Table};
+    use open_shen_transport::proto::GcgDuelChallenge;
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -1186,6 +1219,68 @@ pub(crate) mod tests {
             (vec![3], vec![3])
         );
         assert_eq!(room.server_seq, [3, 3]);
+    }
+
+    pub(crate) fn round_challenge() -> GcgDuelChallenge {
+        GcgDuelChallenge {
+            id: 16,
+            challenge_type: "GCG_CHALLENGE_ROUND_NUM".into(),
+            progress: 7,
+            ..GcgDuelChallenge::default()
+        }
+    }
+
+    /// Each `GCGChallengeUpdateNotify` to `uid`: the challenge's progress and the sequence.
+    fn challenge_updates(deliveries: &[Delivery], uid: u32) -> Vec<(u32, u32)> {
+        deliveries
+            .iter()
+            .filter(|delivery| delivery.uid == Uid(uid))
+            .flat_map(|delivery| &delivery.packets)
+            .filter_map(|packet| match packet {
+                Packet::GCGChallengeUpdateNotify(notify) => {
+                    let challenge = notify.challenge.clone().unwrap_or_default();
+                    Some((challenge.cur_progress, notify.server_seq))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_seats_round_challenge_updates_from_the_first_round_change_on_its_own_sequence() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), player(2)]);
+        new.meta.seats[0].challenges = vec![round_challenge()];
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        let started = room.init_finished(Uid(2), &catalog, now);
+        let first = to_first_turn(&mut room, &catalog, now);
+
+        let mut passed = Vec::new();
+        for controller in [first, first.other()] {
+            let uid = if controller == Controller::A { 1 } else { 2 };
+            passed.extend(room.operate(Uid(uid), 4, &pass(), &catalog, now));
+        }
+        let asked = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel).unwrap();
+
+        assert_eq!(notify_seqs(&started, 1), [1]);
+        assert_eq!(challenge_updates(&started, 1), []);
+        assert_eq!(challenge_updates(&started, 2), []);
+        assert_eq!(room.duel.round(), 2);
+        let [(progress, seq)] = challenge_updates(&passed, 1)[..] else {
+            panic!("one update expected: {:?}", challenge_updates(&passed, 1));
+        };
+        assert_eq!(progress, 2);
+        assert_eq!(seq, room.server_seq[0]);
+        assert_eq!(challenge_updates(&passed, 2), []);
+        let listed = GCGDuelChallenge {
+            challenge_id: 16,
+            cur_progress: 2,
+            total_progress: 7,
+            ..GCGDuelChallenge::default()
+        };
+        assert_eq!(asked.challenge_list, [listed]);
     }
 
     /// Keeps both hands, puts both first characters on stage and keeps both rolls.

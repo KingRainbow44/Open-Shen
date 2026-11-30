@@ -267,6 +267,7 @@ pub enum CommandError {
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
+| `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
@@ -1580,3 +1581,14 @@ None.
   replying `started path <id>`, `recalled path <id>` or `took path <id>'s reward at level <n>`,
   else `the expedition refused: <retcode>`. `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`
   seen failing on a `todo!()` parser first. In-game checks under FEA-259, not run.
+- [11-30-2026] `sceneplay` on `feat/world-play-scene-play-battles` (WLD-352), official GM
+  `SCENEPLAY`: `open <play_id>` runs its `CREATE`, `ACTIVATE` and `OPEN` (the play's
+  `MpPlayMatchExcelConfigData` row and entry required, a live play refused) and resends the scene
+  play list, `close <play_id>` its `CLOSE`, `battle <play_id> 1` a direct battle, `2` a lose, `3`
+  a win and `4 <progress>` an add, through 051's seam (`seam/scene_play.rs`). Replies `opened
+  scene play <id>`, `closed scene play <id>` or `scene play <id> battle: <op>`, else the refusal.
+  `sceneplay_parses_each_action_and_refuses_a_bad_line` seen failing on a `todo!()` parser first.
+  In-game checks under WLD-352, not run.
+- [11-30-2026] `sceneplay` review fix on `feat/world-play-scene-play-battles`: every action is
+  refused outside the GM's own world (official acts on the own world's plays), and `battle
+  <play_id> 1` needs the play open, as `enableBattle`. In-game check under WLD-352, not run.

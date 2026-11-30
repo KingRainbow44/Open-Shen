@@ -190,7 +190,18 @@ fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
         world_host: host.filter(|_| !home),
         world_members,
         in_dungeon,
+        scene_play_battles: scene_play_battles(world),
     }
+}
+
+#[cfg(feature = "world-play")]
+fn scene_play_battles(world: &World) -> Vec<(Uid, u32)> {
+    super::scene_play::enabled_battles(world)
+}
+
+#[cfg(not(feature = "world-play"))]
+fn scene_play_battles(_: &World) -> Vec<(Uid, u32)> {
+    Vec::new()
 }
 
 /// Every player's field avatars in slot order, players by uid.
@@ -403,6 +414,7 @@ pub(crate) mod tests {
             world_host: Some(HOST),
             world_members: vec![HOST, early, GUEST],
             in_dungeon: false,
+            scene_play_battles: Vec::new(),
         };
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
         let in_dungeon = world.get::<MatchFacts>(guest).map(|facts| facts.in_dungeon);
@@ -419,6 +431,7 @@ pub(crate) mod tests {
             world_host: None,
             world_members: vec![HOST],
             in_dungeon: false,
+            scene_play_battles: Vec::new(),
         };
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
     }
