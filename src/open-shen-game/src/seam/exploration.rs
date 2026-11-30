@@ -135,7 +135,6 @@ pub(super) fn register(r: &mut Registrar) {
         });
         r.on_event(activity_settled);
         r.on_event(blossom_activity_cond_changed);
-        r.on_event(region_search_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
         r.on_intent(open_region_search);
@@ -651,17 +650,6 @@ fn blossom_activity_cond_changed(
         return;
     };
     blossom::on_activity_cond_changed(world, player, event.cond_id.0);
-}
-
-#[cfg(feature = "feature-activity")]
-fn region_search_activity_cond_changed(
-    world: &mut World,
-    event: &open_shen_feature_activity::ActivityCondChanged,
-) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
-    region_search::on_activity_cond_changed(world, player);
 }
 
 #[cfg(feature = "feature-activity")]

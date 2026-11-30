@@ -533,19 +533,6 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     broadcast(world, owner);
 }
 
-/// 062's cond flip: the held plays refresh, so a search whose activity cond now holds starts.
-pub fn on_activity_cond_changed(world: &mut World, owner: Entity) {
-    let plays: Vec<u32> = records(world, owner).plays.into_keys().collect();
-    let mut started = false;
-    for play_id in plays {
-        started |= refresh_play(world, owner, play_id);
-    }
-
-    if started {
-        broadcast(world, owner);
-    }
-}
-
 /// Official `isPlayFinish`: every search of the play's group waits for its reward or finished.
 pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool {
     let Some(play) = held_play(world, owner, play_id) else {
@@ -1319,31 +1306,6 @@ mod tests {
 
         assert!(play(&harness).searches.contains_key(&RS_FIRST));
         assert_eq!(harness.sent_of::<RegionSearchNotify>().len(), 1);
-    }
-
-    #[test]
-    fn an_activity_cond_change_starts_the_search_now_holding_and_tells_the_world() {
-        let mut harness = Harness::new();
-        let player = harness.player;
-        open_play(
-            &mut harness.world,
-            player,
-            RS_PLAY,
-            RS_ACTIVITY,
-            RS_SCHEDULE,
-        );
-        harness.settle();
-        harness.sent();
-        harness.meet_activity_cond(RS_ACTIVITY, RS_COND);
-
-        on_activity_cond_changed(&mut harness.world, player);
-        harness.settle();
-        assert!(play(&harness).searches.contains_key(&RS_FIRST));
-        assert_eq!(harness.sent_of::<RegionSearchNotify>().len(), 1);
-
-        on_activity_cond_changed(&mut harness.world, player);
-        harness.settle();
-        assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
     }
 
     #[test]

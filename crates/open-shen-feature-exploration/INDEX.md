@@ -97,9 +97,8 @@ list).
   `search_finished` for 062's conds, `RegionSearchFinished`,
   searches started on their conds with their oneoff groups and a recycle draw,
   `add_search_progress` and `add_recycle_progress` for 053's calls, the region change notify,
-  `TakeRegionSearchRewardReq`, `GetRegionSearchReq`, login, daily refresh, 062's cond changes
-  (`on_activity_cond_changed`) and `RegionSearchNotify`; `plays_of_region`, official
-  `findPlaySetByRegion`.
+  `TakeRegionSearchRewardReq`, `GetRegionSearchReq`, login, daily refresh and
+  `RegionSearchNotify`; `plays_of_region`, official `findPlaySetByRegion`.
 - `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`;
   the own vars and last play saved) over 017's `regional_plays`: `enter_scene` (the scene's
   bound play starts unless held, with its vars, its `PlayGroups` through the seam's `attach`
