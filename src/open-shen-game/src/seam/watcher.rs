@@ -391,6 +391,25 @@ fn gallery_scored(world: &mut World, event: &GallerySettled) {
     };
 
     report_with(world, owner, kind, &reached, reach_score_step);
+    #[cfg(feature = "feature-activity")]
+    keep_fleur_fair_best(world, owner, kind, &reached);
+}
+
+/// Official's fleur fair observes the same owner-only balloon and fall settle events.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+fn keep_fleur_fair_best(
+    world: &mut World,
+    owner: Entity,
+    kind: WatcherTriggerType,
+    reached: &GalleryScore,
+) {
+    use open_shen_feature_activity::fleur_fair::{ScoredMinigame, minigame_settled};
+
+    let minigame = match kind {
+        WatcherTriggerType::GalleryBalloonReachScore => ScoredMinigame::Balloon,
+        _ => ScoredMinigame::Fall,
+    };
+    minigame_settled(world, owner, minigame, reached.gallery_id, reached.score);
 }
 
 /// The owner's report of a single player balloon or fall gallery; `None` for any other.
