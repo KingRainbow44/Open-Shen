@@ -335,11 +335,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 1** Co-op / second client (196 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190
-- [ ] **Batch 2** Fresh account (20 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174
+- [ ] **Batch 2** Fresh account (21 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174, QST-281
 - [ ] **Batch 3** Needs a pack edit (52 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176
 - [ ] **Batch 4** Needs time shift / reset (44 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (76 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340
-- [ ] **Batch 6** Serenitea Pot (own realm) (29 tests): WLD-333, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
+- [ ] **Batch 6** Serenitea Pot (own realm) (31 tests): WLD-333, WLD-174, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97
@@ -371,10 +371,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-156, ACC-158
+- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (5 tests): ACC-151, ACC-156, ACC-158, ACC-285
 - [ ] **ACC 1.27** Friendship (3 tests): ACC-159, ACC-160
 - [ ] **ACC 1.28** Expeditions (6 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-168
-- [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
+- [ ] **ACC 1.29** Trial and mirror characters (3 tests): ACC-169, ACC-171, ACC-172
 - [ ] **ACC 1.30** Renames and recommendations (5 tests): ACC-174, ACC-175, ACC-176
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
@@ -682,10 +682,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or the roguelike dungeon runtime that raises QST-260's `ENTER_ROGUE_DUNGEON`, FEA-283): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
-- [ ] prerequisite (a pack carrying `BinOutput/HomeFurniture/Fishtank/Fishtank.json`): HOM-56 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
+- [ ] prerequisite (a reader for the pack's `Server/InstableSprayGacha.json`, official 3.4's three stages): WLD-343
 - [ ] prerequisite (a third 7.2 client): WLD-404 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
 - [ ] prerequisite (a two-game setup with a node restart race; the local run starts one game server): HOM-14 (test)
@@ -728,8 +728,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
-- [ ] prerequisite (the next pack's `Server/Gcg/CardPreview.json`, official 3.4 and 4.0 flags): GCG-68 (test)
-- [ ] prerequisite (the next pack's `Server/Gcg/SkillAi.json`, official 3.4 and 4.0 rows): GCG-67 (test)
 - [ ] prerequisite (the roguelike dungeon runtime, FEA-283): QST-260 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
@@ -744,7 +742,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Card game card count limits"), server data (079 "GCG skill configs"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 362 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 811 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
 - [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134 (test)
@@ -754,12 +752,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
-- [ ] server data (079 "Dungeon first pass rewards", the `firstPassRewardId` pack seed; 7.2-only dungeons 4061 to 4064 and 7201 to 7203): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 3689, 3694, 4662, 4686 and 4690): DUN-41
+- [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 4061 to 4063 and 7201 to 7203): ACC-204
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 3665, 3689, 3692, 3693, 3694, 4662, 4686 and 4690): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
-- [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026 and 220139): ACC-124
+- [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108903 and 108930): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fleur fair dungeon params and section execs"): WLD-349, FEA-279
@@ -788,7 +786,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Group link bundle server fields", all but the 217 bundle defaults the pack holds): FEA-171, FEA-172, FEA-284
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek reply command ids"): WLD-347
-- [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386 (test), FEA-275, WLD-347
+- [ ] server data (079 "Hide and seek skill gallery indexes", the six v4-only skill ids): WLD-386 (test), FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77 (test)
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
@@ -796,9 +794,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
-- [ ] server data (079 "Instable spray buff gacha"): WLD-343
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
-- [ ] server data (079 "Lua key server messages"): WLD-174 (test)
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs"): FEA-250
@@ -807,7 +803,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352
 - [ ] server data (079 "Natlan donation rules"): FEA-353
 - [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
-- [ ] server data (079 "Platform exclusive gliders", the `Server/ExclusiveRule.json` pack seed): ACC-285
+- [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76 (test), QST-221 (test), QST-77, QST-102, QST-145
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
@@ -832,7 +828,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387, WLD-388, WLD-389, FEA-345
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
-- [ ] server data (079 "Trial avatar loadouts", the server column and trial reliquary pack seed): ACC-172
+- [ ] server data (079 "Trial avatar loadouts", trial ids newer than 3.4): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
 - [ ] server data (079 "Vehicle const slot order"): WLD-294

@@ -308,6 +308,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/home-gaps`).
 - [11-30-2026] (05:34:56) A dated line under the home group follow members entry: the follow map
   is built on the candidate key `follow_entity` (052, `feat/home-gaps`).
+- [11-30-2026] (09:22:15) Dated lines under the Lua key server messages, platform exclusive
+  gliders and weapon affixes, GCG AI trees, GCG card preview, quest accept, hide and seek gallery
+  index, trial loadout, first pass reward, mail by reason, server group Lua, common Lua module,
+  chest drop fields, material delete, strengthen point and instable spray gacha entries: what the
+  live pack now holds (`docs/wave66-unblocks`).
 
 ## Entries
 
@@ -424,6 +429,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   has all its triggers; 6 official groups are absent (scene 1019's 201019001 to 201019004, scene
   20136's 220136003 and 220136008), and none of the 1,374 listed but absent block scripts exists
   in 3.4. What PLT-164 still lacks is post-3.4 only: the recordings above.
+- [11-30-2026] PLT-164: the pack holds the official 3.4 groups 201019001 to 201019004, 220136003
+  and 220136008, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51
+  block files; the 265 carry members and suites only. Scene 1019's four are in no block list (its
+  7.2 block lists only 201019005), so they never load.
 
 ### Common Lua module bodies
 
@@ -455,6 +464,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-122, DUN-92: the two left are misspelt copies no script requires; the 356
   modules the pack's scripts require (`BlackBoxPlay/LightSquare_V2`, `V2_2/SelfLoopSeelie` among
   them) all have their official 3.4 body, so no module body is missing.
+- [11-30-2026] The pack no longer carries the misspelt copies `BlackBoxPlay/LightSquareV2.lua` and
+  `V2_2/SelfLoopSeeli.lua`.
 
 ### Scene environment zones
 
@@ -683,6 +694,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3), each a `dropTag` the `ChestDrop` table holds: 362 give a chest whose script has no drop its
   tag, and 83 name a chest its group script lacks, so they do nothing. No entry overrides a script
   drop. The other chests without a drop still answer `FAIL`.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,538 entries in 1,283 groups
+  (1,173 in scene 3): 811 give a chest whose script has no drop its tag, and 727 name a chest its
+  group script lacks or a group with no script. No entry overrides a script drop. The other chests
+  without a drop still answer `FAIL`.
 
 ### Monster drop tags
 
@@ -1345,6 +1360,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     while a hinted step runs shows which steps are live together.
   - The finish and fail combs B7 leaves open (35 lists) and B8 assumes (q253), and every comb of
     a step with no row.
+- [11-30-2026] The pack holds accept data for 32,984 of the 34,249 sub quests, on every step of
+  3,408 of the 4,507 mains; 7417902 (main 74179) has its row. 1,265 sub quests in 1,099 mains
+  still have none, so those mains stay `NoAcceptData`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1630,6 +1648,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GUEST_CHALLENGING` to 9 `HOMEOWRLD_DUPLICATE_GALLERY`, the same texts as 7.2's rows), so no
   recording is needed. The server reads them from a `luaKeys` column on
   `ServerMessageExcelConfigData`, which the next pack seeds; until then the call answers -1.
+- [11-30-2026] WLD-174: the pack seeds the `luaKeys` column on every message row, so the call
+  sends its message.
 
 ### Post-3.4 ScriptLib and region behaviour
 
@@ -2038,6 +2058,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` `feat/account-items-mail`: the mails by reason (FEA-77) need nothing more from
   the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
   other mail senders are built or have nothing to send here (065 System mails).
+- [11-30-2026] `overLimitMailId` 6 is on every pack battle pass schedule, the 7.2-only ones by the
+  equal fallback.
 
 ### GCG skill configs
 
@@ -2118,6 +2140,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   new optional `Server/Gcg/SkillAi.json`, built on the assumed rows; the pack needs that file and
   `RuleAi.json`'s `monsterThinkMs` 3000 for rules 1 and 2. Still missing: every row for decks,
   cards, skills and rules newer than 4.0; such a deck plays the `default` tree (equal fallback).
+- [11-30-2026] GCG-67: the pack carries `Server/Gcg/SkillAi.json` (the 3.4 and 4.0 rows) and
+  `RuleAi.json`'s `monsterThinkMs` 3000 on rules 1 and 2. Still missing: every row newer than 4.0.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -2211,6 +2235,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   add 3.4's 73 `TrialReliquaryExcelConfigData` rows the pack lacks (1441 to 10005), which the
   seeded lists name; a missing one fails the grant. The 7.2-only trial ids still need the
   recordings above.
+- [11-30-2026] ACC-172: the pack's trial rows carry official 3.4's loadout columns, and its
+  `TrialReliquaryExcelConfigData` holds the 3.4 rows 1441 to 10005 they name. Trial ids newer than
+  3.4 take the template and still need the recordings above.
 
 ### Trial avatar combat force
 
@@ -2334,6 +2361,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   4064 (previews 10317 to 10320) and 7201 to 7203 (preview 31301), newer than 3.4: for those, a
   first clear's `ItemAddHintNotify` with `ACTION_REASON_DUNGEON_FIRST_PASS` gives the reward row,
   as the packets above say.
+- [11-30-2026] ACC-204: the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4
+  dungeon with a first pass reward, and rewards 10100, 10101, 10301, 10302, 10305, 10310, 10315
+  and 10320 exist, the last 4064's preview. Still missing: 4061 to 4063 (previews 10317 to 10319)
+  and 7201 to 7203 (preview 31301).
 
 ### Dungeon previous difficulty gates
 
@@ -2628,6 +2659,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+- [11-30-2026] WLD-343: official 3.4 data holds the table: stage 1 ends at 40 s (weights 80, 20,
+  0, 0), stage 2 at 80 s (40, 60, 0, 0), stage 3 at 120 s (0, 40, 60, 0). The pack carries it as
+  `Server/InstableSprayGacha.json` (`stage`, `stageEndTime`, `buffCountWeightList`), which nothing
+  reads yet. `weight_down_percent` stays as above.
 
 ### Gadget play configs
 
@@ -2949,6 +2984,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-386, q207: the six v4-only skill ids are 20532, 20533, 20534, 20538, 20539 and
   20541; a player who picks one gets the slot default's ability group, not the card's, until q207
   is confirmed and a recording of such a pick gives its index.
+- [11-30-2026] The pack seeds `galleryAbilityGroupIndex` on the 3.4 table's 14 skills. Still
+  missing: the six v4-only skill ids.
 
 ### Tower defense controller scripts
 
@@ -3400,6 +3437,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack's `Server/StrengthenBasePoint.json` also gives Abyss chambers 3689 and 3694
   and daily domains 4662, 4686 and 4690 their base scores (374 dungeons); the other dungeons newer
   than 3.4 still have none.
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 155 and
+  Abyss chambers 3665, 3692 and 3693 their base scores (379 dungeons).
 
 ### Encounter point amounts
 
@@ -3853,6 +3892,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on weapons 11412 and 15415. The server reads it as `Server/ExclusiveRule.json`
   (`{"id", "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType", "objectId"}`). Next pack: write the
   three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a recording shows one refused.
+- [11-30-2026] ACC-285: the pack's `Server/ExclusiveRule.json` holds the three 3.4 rows. Still
+  missing: a rule for any glider newer than 3.4.
 
 ### GCG card preview flags
 
@@ -3881,6 +3922,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/Gcg/CardPreview.json`, which the pack needs: the 3.4 and 4.0 flags, and every talent
   newer than 4.0 by the same rule (equal fallback), 158 talent cards in all. The packets above
   still confirm a post-4.0 talent's flag.
+- [11-30-2026] GCG-68: the pack carries `Server/Gcg/CardPreview.json` with the 3.4 and 4.0 flags
+  and the later talents by the same rule.
 
 ### Platform exclusive weapon affixes
 
@@ -3908,6 +3951,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
+- [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
 
 ### Vehicle const slot order
 
@@ -3984,6 +4028,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The overlay holds the 98 3.4 entries plus 132026 (`CountDown`, 86400 s) and 220139
   (`DateTime`, `2026-12-07 03:59:59`), both `Inferred`; the other materials newer than 3.4 still
   have none.
+- [11-30-2026] ACC-124: the overlay also holds 108903 and 108930 (`CountDown`, 86400 s), both
+  `Inferred`.
 
 ### Access card upgrades
 
