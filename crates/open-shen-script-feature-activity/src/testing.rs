@@ -401,6 +401,7 @@ fn exhibition_tables() -> ExhibitionTables {
         exhibition(11_601_103, 11601, TAGGED_KEY),
         exhibition(11_601_104, 11601, FOREIGN_KEY),
         exhibition(11_401_108, 11401, "Activity_SummerTimeV2_Kazuha_Guide1"),
+        exhibition(10_401_003, 10401, "SLC_Activity_BlitzRush_WeakTrigger"),
     ];
     let series = |series_id, series_type, open_param| ExhibitionSeriesRow {
         series_id,
@@ -411,6 +412,7 @@ fn exhibition_tables() -> ExhibitionTables {
     let series = vec![
         series(11601, ExhibitionSeriesType::Permanent, 0),
         series(11401, ExhibitionSeriesType::Activity, SUMMER),
+        series(10401, ExhibitionSeriesType::Dungeon, OTHER_DUNGEON.0),
     ];
     let storage = |id, key: &str, group_ids, group_tags| ExhibitionLuaStorageRow {
         id,

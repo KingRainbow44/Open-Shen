@@ -8,7 +8,7 @@ use open_shen_feature_activity::{ExhibitionId, ExhibitionSeriesId};
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{DungeonId, GroupId, SceneId, Uid};
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::{DungeonScene, DungeonStarted};
 use open_shen_world_group::challenge::{
     ChallengeFinished, ChallengeIndex, ChallengeResult, ChallengeSlots, ChallengeStarted,
 };
@@ -278,7 +278,16 @@ pub(crate) fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
         .map(|dungeon| dungeon.def.id)
 }
 
-/// Official `onEnterScene` of a dungeon scene; world-scene never raises this on a re-enter.
+/// Official `onEnterScene` of a new instance: a creation or a restart, before the groups load.
+pub(crate) fn on_dungeon_started(world: &mut World, started: &DungeonStarted) {
+    for &uid in &started.players {
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            exhibition::on_dungeon_entered(world, player, started.dungeon_id);
+        }
+    }
+}
+
+/// Also a player joining a running instance; runs after the groups load, official's before.
 pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
@@ -404,21 +413,24 @@ fn bad_play(message: String) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use open_shen_feature_activity::exhibition::ExhibitionValue;
+    use open_shen_proto::game::EnterType;
     use open_shen_types::UnixMillis;
     use open_shen_world_group::api::find_group;
     use open_shen_world_group::challenge::{self, ChallengeId, ChallengeStarted};
     use open_shen_world_play::GalleryStarted;
     use open_shen_world_play::gallery::{GalleryResult, SettleDetail, StopReason};
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::testing::{
-        BEGIN, FOREIGN_KEY, GALLERY, HOUR_MS, Harness, LEVEL_KEY, OWNER, TAGGED_KEY,
+        BEGIN, FOREIGN_KEY, GALLERY, HOUR_MS, Harness, LEVEL_KEY, OTHER_DUNGEON, OWNER, TAGGED_KEY,
     };
 
     const LEVEL: u32 = 11_601_101;
     const TAGGED: u32 = 11_601_103;
     const FOREIGN: u32 = 11_601_104;
     const KAZUHA_GUIDE: u32 = 11_401_108;
+    const BLITZ: u32 = 10_401_003;
 
     fn settled(harness: &Harness, success: bool) -> GallerySettled {
         let reason = if success {
@@ -479,6 +491,51 @@ mod tests {
             left_time_s: 0,
             uids: vec![OWNER],
         }
+    }
+
+    /// The owner standing in `OTHER_DUNGEON`'s instance, holding replaceable 4 and accumulable 6.
+    fn in_blitz_dungeon() -> Harness {
+        let mut harness = Harness::new("");
+        harness.put_dungeon(OTHER_DUNGEON);
+        harness.enter_scene();
+        let owner = harness.owner();
+        let world = &mut harness.world;
+        exhibition::add(world, owner, ExhibitionId(BLITZ), Replaceable, 4);
+        exhibition::add(world, owner, ExhibitionId(BLITZ), Accumulable, 6);
+
+        harness
+    }
+
+    #[test]
+    fn entering_a_dungeon_scene_zeroes_its_series_replaceable_values() {
+        let mut harness = in_blitz_dungeon();
+        assert_eq!(harness.exhibition(BLITZ).replaceable, 4);
+
+        harness.emit(EnteredScene {
+            uid: OWNER,
+            scene_id: SceneId(3),
+            kind: SceneKind::Dungeon,
+            owner_uid: OWNER,
+            enter_type: EnterType::ENTER_DUNGEON,
+        });
+
+        assert_eq!(harness.exhibition(BLITZ).replaceable, 0);
+        assert_eq!(harness.exhibition(BLITZ).accumulable, 6);
+    }
+
+    #[test]
+    fn a_dungeon_restart_zeroes_its_series_replaceable_values_with_no_scene_entry() {
+        let mut harness = in_blitz_dungeon();
+
+        let scene = harness.scene;
+        harness.emit(DungeonStarted {
+            scene,
+            dungeon_id: OTHER_DUNGEON,
+            players: vec![OWNER],
+        });
+
+        assert_eq!(harness.exhibition(BLITZ).replaceable, 0);
+        assert_eq!(harness.exhibition(BLITZ).accumulable, 6);
     }
 
     #[test]

@@ -40,6 +40,7 @@ fn build(r: &mut Registrar) {
     r.on_event(exhibition::on_challenge_finished);
     r.on_event(exhibition::on_gallery_started);
     r.on_event(exhibition::on_gallery_settled);
+    r.on_event(exhibition::on_dungeon_started);
     r.on_event(exhibition::on_entered_scene);
 }
 

@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{ExhibitionSeriesType, ExhibitionTables};
 use open_shen_types::{DungeonId, GroupId, Uid};
+use tracing::debug;
 
 use crate::ids::{ActivityId, ExhibitionId, ExhibitionSeriesId};
 use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
@@ -260,6 +261,10 @@ pub fn on_dungeon_entered(world: &mut World, player: Entity, dungeon: DungeonId)
     };
     let ids = series_ids(world, series);
 
+    debug!(
+        "dungeon {dungeon} zeroed the replaceable values of series {}",
+        series.0
+    );
     let Some(mut held) = world.get_mut::<Exhibitions>(player) else {
         return;
     };
