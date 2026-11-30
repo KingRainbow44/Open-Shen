@@ -282,6 +282,7 @@ mod tests {
             row(first, 50_002, true, true),
             row(second, 50_001, true, false),
         ];
+        assert!(!expected[0].is_can_take_reward);
         assert!(expected[1].is_can_take_reward);
         assert_eq!(rewards(&harness), expected);
     }
