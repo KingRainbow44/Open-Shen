@@ -206,7 +206,7 @@ fn drop_team_groups(world: &mut World, player: Entity) {
     detach_ability_groups(world, player, AbilityTarget::Avatars, names);
 }
 
-/// Official `forceSetUpDungeonTeam` once Lua's checks passed; an all-dead team changes nothing.
+/// Official `forceSetUpDungeonTeam` once Lua's checks passed: the team's live copies fielded.
 fn set_up_team(world: &mut World, intent: SetUpCrystalLinkTeam) {
     let Some(mut run) = run_of(world, intent.scene) else {
         return;
@@ -221,15 +221,10 @@ fn set_up_team(world: &mut World, intent: SetUpCrystalLinkTeam) {
             intent.team_id
         );
     };
-    let team: Vec<Guid> = run.teams[index]
-        .avatars
-        .iter()
-        .map(|member| member.in_dungeon_guid)
-        .collect();
 
     drop_team_groups(world, intent.player);
     send_to(world, intent.player, dungeon_info(&run));
-    set_scene_team_led(world, intent.player, &team, lead);
+    set_scene_team_led(world, intent.player, &guids, lead);
     if let Err(error) = field_team(world, intent.player) {
         debug!(
             "crystal link team {} fights where it stands: {error}",
