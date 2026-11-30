@@ -121,7 +121,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   client types the 7.2 client reports by code are `Recovered` client entries;
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` is a `Recovered` server entry and
   `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
-  installs its refresh) `Recovered` leaves, each on an assumed reading.
+  installs its refresh) `Recovered` leaves, each on an assumed reading, as are the three
+  `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
+  (feature-activity's `play_level`).
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,

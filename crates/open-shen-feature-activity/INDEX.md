@@ -347,6 +347,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
+- `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
+  play level watcher kinds on assumed readings (play, level, then the kind's check or the
+  `FINISH_ACTIVITY_PLAY_LEVEL` cond expression); no play on main calls it yet.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.

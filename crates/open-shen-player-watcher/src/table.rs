@@ -838,6 +838,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::FinishActivityPlayLevel),
+    recovered_leaf(T::ActivityPlayLevelSucc),
+    recovered_leaf(T::ActivityPlayLevelSuccInTime),
+    recovered_leaf(T::ActivityPlayLevelSuccScoreReach),
+    recovered_leaf(T::ActivityPlayLevelSuccWithCollectNum),
+    recovered_leaf(T::ActivityPlayLevelSuccWithHitPoint),
     recovered_leaf(T::LeyLineChallengeFinishDifficulty),
     recovered_leaf(T::LeyLineChallengeConsumeResin),
     recovered_client(T::ClientSubscribeBeyondLevel),
@@ -1175,6 +1181,18 @@ mod tests {
             T::Level1AreaExplorePercent,
             T::MultiSceneLevel1AreaExplorePercent,
             T::MultiAreaExplorePercent,
+        ]);
+    }
+
+    #[test]
+    fn the_activity_play_level_kinds_are_recovered_leaves() {
+        assert_recovered_leaves(&[
+            T::FinishActivityPlayLevel,
+            T::ActivityPlayLevelSucc,
+            T::ActivityPlayLevelSuccInTime,
+            T::ActivityPlayLevelSuccScoreReach,
+            T::ActivityPlayLevelSuccWithCollectNum,
+            T::ActivityPlayLevelSuccWithHitPoint,
         ]);
     }
 
