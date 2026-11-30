@@ -15,6 +15,7 @@ pub mod effigy_v2;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
@@ -155,6 +156,7 @@ fn build(r: &mut Registrar) {
     r.on_request(gear::on_finish_play_picture);
     r.on_request(slab_loop::on_select_condition);
     r.on_request(slab_loop::on_take_first_pass_reward);
+    r.on_request(expedition_path::on_start_req);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);

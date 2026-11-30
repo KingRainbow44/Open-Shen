@@ -67,6 +67,20 @@ message ExpeditionDetailBin
   field 2 cur_challenge_id uint32 implicit
   field 3 cur_challenge_group_id uint32 implicit
   field 4 is_content_closed bool implicit
+  field 5 last_refresh_ms uint64 implicit
+  field 6 candidates uint32 repeated
+  field 7 paths ExpeditionPathBin repeated
+  field 8 expedition_count uint32 implicit
+  field 9 history uint32 repeated
+message ExpeditionPathBin
+  field 1 path_id uint32 implicit
+  field 2 mark_id uint32 implicit
+  field 3 refresh_ms uint64 implicit
+  field 4 state int32 implicit
+  field 5 start_ms uint64 implicit
+  field 6 avatar_ids uint32 repeated
+  field 7 bonus_probability float implicit
+  field 8 challenge_id uint32 implicit
 message FindHilichurlDetailBin
   field 1 finished_day_index uint32 implicit
   field 2 is_content_closed bool implicit

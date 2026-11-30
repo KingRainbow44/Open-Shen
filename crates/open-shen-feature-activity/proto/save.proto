@@ -73,6 +73,27 @@ message ExpeditionDetailBin {
   uint32 cur_challenge_id = 2;
   uint32 cur_challenge_group_id = 3;
   bool is_content_closed = 4;
+  // Official `ExpeditionScheduleBin`'s path half from here on.
+  uint64 last_refresh_ms = 5;
+  // Draw order; official `candidate_path_id_list`.
+  repeated uint32 candidates = 6;
+  // Ascending path id.
+  repeated ExpeditionPathBin paths = 7;
+  uint32 expedition_count = 8;
+  // Ascending; official `history_path_id_list`.
+  repeated uint32 history = 9;
+}
+
+message ExpeditionPathBin {
+  uint32 path_id = 1;
+  uint32 mark_id = 2;
+  uint64 refresh_ms = 3;
+  // The client's `ExpeditionState`.
+  int32 state = 4;
+  uint64 start_ms = 5;
+  repeated uint32 avatar_ids = 6;
+  float bonus_probability = 7;
+  uint32 challenge_id = 8;
 }
 
 message ExpeditionChallengeBin {

@@ -18,12 +18,12 @@ use open_shen_proto::game::{
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
     ElectroherculesBattleSelectDifficultyRsp, EnterChessDungeonReq, EnterChessDungeonRsp,
     EnterIrodoriChessDungeonReq, EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq,
-    EquipRoguelikeRuneRsp, ExpeditionStartReq, ExpeditionStartRsp, FleurFairMusicGameSettleReq,
-    FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp,
-    FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq,
-    GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp,
-    LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq,
-    RogueSwitchAvatarRsp, SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
+    EquipRoguelikeRuneRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
+    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
+    FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
+    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
     SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
@@ -83,7 +83,6 @@ activity_stubs! {
     EnterChessDungeonReq => EnterChessDungeonRsp,
     EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
-    ExpeditionStartReq => ExpeditionStartRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
@@ -130,7 +129,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last eleven are the game seam's: six dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 24] = [
+    const HANDLED: [&str; 25] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -155,6 +154,7 @@ mod tests {
         "ReceivedTrialAvatarActivityRewardReq",
         "LeyLineChallengeConfirmTeamReq",
         "LeyLineChallengeTakeReliquaryRewardReq",
+        "ExpeditionStartReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

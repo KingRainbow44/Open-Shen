@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{self, AddNotify, AvatarCore};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -17,39 +18,42 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables,
-    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
-    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
-    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow,
-    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
-    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
-    ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
-    GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp,
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
-    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
-    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
-    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow,
-    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
-    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
-    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
-    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
+    BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
+    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
+    ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow, ConstValues, DeliveryDayRow,
+    DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
+    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
+    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
+    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
+    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
+    GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp, LeyLineDifficultyRow, LeyLineDungeonRow,
+    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
+    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
+    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow,
+    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MainQuestId, MonsterId, PointId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
+    ItemType, MainQuestId, MonsterId, PointId, QuestId, Retcode, RewardId, SceneId, SkillDepotId,
+    SkillId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -198,6 +202,29 @@ pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
 
 /// Days the expedition's content stays open, as the 7.2 client's const has it.
 pub(crate) const EXPEDITION_DAYS: u64 = 7;
+/// Difficulty 1's two paths, `PYRO` their super element; one is drawn a day, never twice.
+pub(crate) const EASY_PATHS: [u32; 2] = [1, 2];
+/// Difficulty 2's three paths, `ELECTRO` their super element; two are drawn a day.
+pub(crate) const HARD_PATHS: [u32; 3] = [11, 12, 13];
+/// The three map marks, one per path drawn a day.
+pub(crate) const EXPEDITION_MARKS: [u32; 3] = [1, 2, 3];
+/// Starts a day, as `CONST_VALUE_ACTIVITY_EXPEDITION_DAILY_COUNT_LIMIT` has it here.
+pub(crate) const EXPEDITION_DAILY_STARTS: u32 = 2;
+/// Paths' level rewards: `FIVE_GEMS`, `WATCHER_REWARD` (10), `LOOP_FIRST_PASS_REWARD` (10).
+pub(crate) const PATH_LEVEL_REWARDS: [RewardId; 3] =
+    [FIVE_GEMS, WATCHER_REWARD, LOOP_FIRST_PASS_REWARD];
+/// Pyro and electro avatars, alternating, each with its own energy skill.
+pub(crate) const EXPEDITION_AVATARS: [AvatarId; 6] = [
+    AvatarId(10_000_001),
+    AvatarId(10_000_002),
+    AvatarId(10_000_003),
+    AvatarId(10_000_004),
+    AvatarId(10_000_005),
+    AvatarId(10_000_006),
+];
+const PYRO_DEPOT: SkillDepotId = SkillDepotId(101);
+const ELECTRO_DEPOT: SkillDepotId = SkillDepotId(104);
+const AVATAR_WEAPON: ItemId = ItemId(11_301);
 
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
@@ -1342,6 +1369,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         score_limits: Table::from_rows("score limits", vec![score_limit_300()]).unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
+        expedition_paths: Table::from_rows("paths", expedition_paths()).unwrap(),
+        expedition_difficulties: Table::from_rows("difficulties", expedition_difficulties())
+            .unwrap(),
+        expedition_bonuses: Table::from_rows("bonuses", expedition_bonuses()).unwrap(),
+        expedition_marks: Table::from_rows("marks", expedition_marks()).unwrap(),
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         vintage_decos: Table::from_rows("vintage decos", vec![vintage_deco()]).unwrap(),
@@ -1379,6 +1411,86 @@ pub(crate) fn activity_tables() -> ActivityTables {
 }
 
 /// Schedule 1 lists `TRIAL_INDEXES`, schedule 2 `TRIAL_OTHER_INDEX`.
+fn expedition_paths() -> Vec<ExpeditionPathRow> {
+    let path = |id, difficulty_id, element: ElementType| ExpeditionPathRow {
+        id,
+        difficulty_id,
+        super_element: vec![element.code()],
+        level_reward_list: PATH_LEVEL_REWARDS.to_vec(),
+    };
+    let easy = EASY_PATHS.map(|id| path(id, 1, ElementType::Fire));
+    let hard = HARD_PATHS.map(|id| path(id, 2, ElementType::Electric));
+
+    easy.into_iter().chain(hard).collect()
+}
+
+/// Easy: 12 hours, coef 0.3, one a day; hard: 10 hours, coef 0.5, two a day; both 2 to 3 avatars.
+fn expedition_difficulties() -> Vec<ExpeditionDifficultyRow> {
+    let difficulty = |id, need_hours, coef, refresh_count| ExpeditionDifficultyRow {
+        id,
+        need_hours,
+        min_player: 2,
+        max_player: 3,
+        coef,
+        refresh_count,
+    };
+
+    vec![difficulty(1, 12, 0.3, 1), difficulty(2, 10, 0.5, 2)]
+}
+
+fn expedition_bonuses() -> Vec<ExpeditionBonusRow> {
+    let bonus = |id, avatar_level, probability| ExpeditionBonusRow {
+        id,
+        avatar_level,
+        probability,
+    };
+
+    vec![bonus(1, 1, 0.2), bonus(2, 21, 0.4), bonus(3, 41, 0.5)]
+}
+
+fn expedition_marks() -> Vec<ExpeditionMarkRow> {
+    let marks = EXPEDITION_MARKS.into_iter();
+    marks.map(|id| ExpeditionMarkRow { id }).collect()
+}
+
+/// `EXPEDITION_AVATARS`, their two depots and energy skills.
+fn expedition_avatar_rows() -> (
+    Vec<AvatarRow>,
+    Vec<AvatarSkillDepotRow>,
+    Vec<AvatarSkillRow>,
+) {
+    let avatars = EXPEDITION_AVATARS.iter().enumerate().map(|(at, &id)| {
+        let depot = if at % 2 == 0 {
+            PYRO_DEPOT
+        } else {
+            ELECTRO_DEPOT
+        };
+        AvatarRow {
+            id,
+            skill_depot_id: depot,
+            initial_weapon: AVATAR_WEAPON,
+            ..AvatarRow::default()
+        }
+    });
+    let depot = |id: SkillDepotId| AvatarSkillDepotRow {
+        id,
+        energy_skill: SkillId(id.0 * 100),
+        ..AvatarSkillDepotRow::default()
+    };
+    let skill = |depot: SkillDepotId, cost_elem_type| AvatarSkillRow {
+        id: SkillId(depot.0 * 100),
+        cost_elem_type,
+        ..AvatarSkillRow::default()
+    };
+    let depots = vec![depot(PYRO_DEPOT), depot(ELECTRO_DEPOT)];
+    let skills = vec![
+        skill(PYRO_DEPOT, ElementType::Fire),
+        skill(ELECTRO_DEPOT, ElementType::Electric),
+    ];
+
+    (avatars.collect(), depots, skills)
+}
+
 fn trial_avatar_tables() -> TrialAvatarActivityTables {
     let schedule = |schedule_id, avatar_index_id_list, reward_id_list| TrialAvatarActivityRow {
         schedule_id,
@@ -2404,10 +2516,24 @@ pub(crate) fn item_tables() -> ItemTables {
         name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
         value: vec![EXPEDITION_DAYS.to_string()],
     };
+    let expedition_const = |name: &str, value: &[&str]| ConstValueRow {
+        name: name.into(),
+        value: value.iter().map(|part| part.to_string()).collect(),
+    };
+    let daily_starts = EXPEDITION_DAILY_STARTS.to_string();
+    let consts = vec![
+        duration,
+        expedition_const(
+            "CONST_VALUE_ACTIVITY_EXPEDITION_DAILY_COUNT_LIMIT",
+            &[&daily_starts],
+        ),
+        expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_SUPER_ELEM_COEF", &["2"]),
+        expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_2_PARAMS", &["3", "60,80"]),
+    ];
 
     ItemTables {
         materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff]).unwrap(),
-        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
+        const_values: ConstValues::from_rows("const", consts).unwrap(),
         ..ItemTables::default()
     }
 }
@@ -2452,11 +2578,22 @@ pub(crate) fn test_pack() -> ResourcePack {
     ];
 
     let mut pack = ResourcePack::for_tests("7.2.0");
+    let (avatars, skill_depots, skills) = expedition_avatar_rows();
     pack.set_avatar(AvatarTables {
+        avatars: Table::from_rows("avatars", avatars).unwrap(),
+        skill_depots: Table::from_rows("skill depots", skill_depots).unwrap(),
+        skills: Table::from_rows("skills", skills).unwrap(),
         trials: Table::from_rows("trial avatars", trial_avatars()).unwrap(),
         ..AvatarTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: AVATAR_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     pack.set_quest(QuestTables::default());
     pack.set_item(item_tables());
     pack.set_drops(DropTables {
@@ -2837,6 +2974,22 @@ impl Harness {
             },
         );
         self.settle();
+    }
+
+    /// Obtains `avatar_id` at `level`.
+    pub(crate) fn obtain_avatar(&mut self, avatar_id: AvatarId, level: u32) {
+        let reason = ActionReasonType::GM;
+        avatar::obtain(
+            &mut self.world,
+            self.player,
+            avatar_id,
+            reason,
+            AddNotify::Skip,
+        );
+        let obtained = avatar::by_id(&self.world, self.player, avatar_id).unwrap();
+        self.world.get_mut::<AvatarCore>(obtained).unwrap().level = level;
+        self.settle();
+        self.sent();
     }
 
     pub(crate) fn count(&self, item_id: ItemId) -> u32 {

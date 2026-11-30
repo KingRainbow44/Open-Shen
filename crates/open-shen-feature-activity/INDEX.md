@@ -15,7 +15,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
-  passes, last picks in `SlabLoopPicksBin`, last difficulty), the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  passes, last picks in `SlabLoopPicksBin`, last difficulty), the expedition's `ExpeditionDetailBin` (challenges and paths), `ExpeditionChallengeBin` and
+  `ExpeditionPathBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
@@ -133,8 +134,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
   settle, or a new schedule) and unregisters them all, again at each login;
   `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day,
-  refused for an unknown reward) for 053; the detail's challenge list and close time. Paths and
-  assists are not built.
+  refused for an unknown reward) for 053; the detail's challenge list and close time; runs
+  `expedition_path.rs` from its start, login and daily refresh.
+- `src/expedition_path.rs`: The expedition's paths (official `ExpeditionActivity`'s path half):
+  the daily draw onto free map marks (difficulty 1 never twice, locked until the day's challenge
+  is finished), a 3 second timer finishing started paths, `start` (`ExpeditionStartReq` on the
+  base schema), `recall` and `take_reward` (the bonus probability's reward level) for 034's
+  `expedition` command, and the detail's path list. Assists are not built.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
   `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
