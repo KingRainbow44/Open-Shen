@@ -4628,7 +4628,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
   recording sees also say which blocks a draft draws from.
 - `[11-30-2026]` 074 (`feat/gcg-modes-tavern`): the six random action cards per character are
-  built as an agent pick, drawn from the shown groups' cards; a recording's decks (the duel
+  built as an agent pick, drawn from the seat's own groups' cards with no talent of a character
+  outside the deck; a recording's decks (the duel
   snapshot after a draft) would show the real pool.
 - `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
   Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,

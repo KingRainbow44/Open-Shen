@@ -50,6 +50,7 @@ const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.jso
 const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const PVE_AFFIX_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEAffixExcelConfigData.json";
 const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
+const DECK_CARD_EXCEL: &str = "ExcelBinOutput/GCGDeckCardExcelConfigData.json";
 const PICK_STAGE_EXCEL: &str = "ExcelBinOutput/ActivityJourneyGCGPickStageExcelConfigData.json";
 const FESTIVAL_EXCEL: &str = "ExcelBinOutput/ActivityGCGFestivalExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
@@ -1041,6 +1042,22 @@ impl Row for GcgPickGroupRow {
     }
 }
 
+/// `GCGDeckCardExcelConfigData`: a talent card's character, 0 on every other card.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgDeckCardRow {
+    pub id: u32,
+    pub related_character_id: u32,
+}
+
+impl Row for GcgDeckCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `ActivityJourneyGCGPickStageExcelConfigData`: a journey pick stage's levels (7.2 only).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1274,6 +1291,8 @@ pub struct GcgTables {
     pub pve_affixes: Table<GcgPveAffixRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
+    /// The optional `GCGDeckCardExcelConfigData`; only a pick draft's random cards read it.
+    pub deck_cards: Table<GcgDeckCardRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
@@ -1344,6 +1363,7 @@ impl GcgTables {
             pve_affixes: load.optional_table(PVE_AFFIX_EXCEL),
             pick_groups: load.optional_table(PICK_GROUP_EXCEL),
             pick_stages: load.optional_table(PICK_STAGE_EXCEL),
+            deck_cards: load.optional_table(DECK_CARD_EXCEL),
             festivals: load.optional_table(FESTIVAL_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
@@ -1968,6 +1988,15 @@ mod tests {
 
         assert_eq!(row(r#"{"id": 1, "aiGameId": 10}"#).ai_game_id, 10);
         assert_eq!(row(r#"{"id": 101}"#).ai_game_id, 0);
+    }
+
+    #[test]
+    fn a_deck_card_row_reads_its_talent_character() {
+        let card: GcgDeckCardRow =
+            serde_json::from_str(r#"{"id": 211011, "relatedCharacterId": 1101, "itemID": 1}"#)
+                .unwrap();
+
+        assert_eq!(card.related_character_id, 1101);
     }
 
     #[test]

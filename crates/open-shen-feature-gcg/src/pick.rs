@@ -88,12 +88,11 @@ fn draft_rule(
     Ok((rule, business))
 }
 
-/// Each picked group's character card, then its action cards, in pick order, then a festival
-/// draft's random cards from its `shown` groups (the wiki's six per character).
-fn deck_of(tables: &GcgTables, picks: &[u32], shown: Option<&[u32]>, below: Below<'_>) -> GcgDeck {
+/// The picks' characters and cards, plus six random cards per character with a `random` draw.
+fn deck_of(tables: &GcgTables, picks: &[u32], random: Option<Below<'_>>) -> GcgDeck {
     let mut picked = picked_deck(tables, picks);
-    if let Some(shown) = shown {
-        add_random_cards(&mut picked, tables, shown, below);
+    if let Some(below) = random {
+        add_random_cards(&mut picked, tables, picks, below);
     }
 
     GcgDeck {
@@ -524,12 +523,14 @@ fn finish(world: &mut World, room: Entity) {
         ..GCGPickFinishNotify::default()
     };
     let has_ai = state.draft.seats().contains(&AI_SEAT);
-    let candidates = state.draft.candidate_ids();
-    let shown = (state.business == BusinessType::Match).then_some(candidates.as_slice());
+    let random = state.business == BusinessType::Match;
     let humans: Vec<Uid> = state.draft.humans().collect();
     let (opponent, mut decks) = world.resource_scope(|_, mut rng: Mut<WorldRng>| {
         let mut below = |bound| rng.below(bound);
-        let mut deck = |uid| deck_of(data.gcg(), state.draft.picks(uid), shown, &mut below);
+        let mut deck = |uid| {
+            let below: Option<Below<'_>> = random.then_some(&mut below);
+            deck_of(data.gcg(), state.draft.picks(uid), below)
+        };
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
         (opponent, decks.into_iter())

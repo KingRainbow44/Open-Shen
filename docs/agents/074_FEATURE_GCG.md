@@ -1601,10 +1601,12 @@ many cards that select must carry.
   - "Each deck contains an additional 6 random action cards", so a side's deck is three
     characters with their four cards and six random ones each, 30 cards. Built (11-30-2026,
     agent): which cards the six are drawn from is not given, so each is drawn uniformly from the
-    action cards of the draft's shown groups (the wiki: "the details of all the preset decks and
-    cards that will appear in the duel"), never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
-    stopping early once every shown card is at it (`gcg_pick::add_random_cards`); every
-    `MATCH` draft gets them, lone and two-seat, a journey draft none.
+    action cards of the seat's own picked groups, leaving out a talent whose character
+    (`GCGDeckCardExcelConfigData.relatedCharacterId`) is not in the deck, as some groups list
+    another character's talent, never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
+    stopping early once every such card is at it, so a deck can stay short of 30
+    (`gcg_pick::add_random_cards`, review fix 11-30-2026); every `MATCH` draft gets them, lone
+    and two-seat, a journey draft none.
   - The rules text (Sprinting Stratagems: 4 Omni and 4 different random Elemental Dice, the
     first card each round 2 less, switching a Fast Action) is the duel's, GCG-110 and GCG-111.
   - Silent, so left as the overlay shape's default: the round time (no `durationS`, so

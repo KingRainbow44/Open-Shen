@@ -1585,8 +1585,8 @@ each proves:
   player meets the AI seat after `[multi.match] gcg_pick_ai_ms` (default 120 s, official 3.4's
   longest card game rank AI wait, as the festival rows' own are server data; 0 never), and the
   pool seats the AI for a pick unit without an AI deck, as the AI drafts its own; a two-seat
-  draft's decks get the wiki's six random action cards per character from the shown groups
-  (`gcg_pick::add_random_cards`). Tests seen failing first. In-game: GCG-111's AI check.
+  draft's decks get the wiki's six random action cards per character from each seat's own
+  groups (`gcg_pick::add_random_cards`). Tests seen failing first. In-game: GCG-111's AI check.
 - [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-102): `GcgMatchDeck.business_type` names the
   formed team's duel business (0 `MATCH`); the game sends `ARENA` for the arena's match 201.
   Test seen failing first.

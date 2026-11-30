@@ -203,7 +203,7 @@ pub use excel::gcg::{
     GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
     GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow,
     GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
-    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow,
+    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCardRow, GcgDeckCosmeticRow, GcgDeckRow,
     GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
     GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond, GcgLevelLockRow,
     GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow,

@@ -198,11 +198,11 @@ impl DraftRoom {
 
     /// Each seat's picks and their random cards as a fixed deck, the first seat's game the sender.
     pub(crate) fn duel_request(&self, tables: &GcgTables, below: Below<'_>) -> CreateGcgDuelReq {
-        let shown = self.draft.candidate_ids();
         let mut players = Vec::new();
         for player in &self.players {
-            let mut picked = picked_deck(tables, self.draft.picks(Uid(player.uid)));
-            add_random_cards(&mut picked, tables, &shown, below);
+            let picks = self.draft.picks(Uid(player.uid));
+            let mut picked = picked_deck(tables, picks);
+            add_random_cards(&mut picked, tables, picks, below);
             players.push(GcgPlayerData {
                 characters: picked.characters,
                 cards: picked.cards,
@@ -650,7 +650,11 @@ mod tests {
             .iter()
             .map(|player| (player.characters.len(), player.cards.len()))
             .collect();
-        assert_eq!(sizes, [(3, 12), (3, 12)]);
+        assert_eq!(sizes, [(3, 6), (3, 6)]);
+        for player in &duel.players {
+            let own = |card: &u32| player.characters.contains(&(card - 311_101 + 1101));
+            assert!(player.cards.iter().all(own), "{:?}", player.cards);
+        }
     }
 
     #[test]
