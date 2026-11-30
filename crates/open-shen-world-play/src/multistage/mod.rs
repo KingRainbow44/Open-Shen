@@ -104,7 +104,7 @@ pub fn init(
         _ => None,
     };
     let chess = match kind {
-        MultistageKind::Chess => Some(chess::new(world, scene, params)?),
+        MultistageKind::Chess => Some(chess::new(world, scene, &players, params)?),
         _ => None,
     };
 
@@ -411,15 +411,22 @@ pub fn set_value(world: &mut World, play: Entity, key: &str, value: u32) -> Resu
     }
 }
 
-/// Each key in order; the first without a setter stops the rest.
+/// Official `setPlayValues`: every key is looked up first, so one without a setter sets none.
 pub fn set_values(
     world: &mut World,
     play: Entity,
     values: &BTreeMap<String, u32>,
 ) -> Result<(), PlayError> {
+    let kind = held_kind(world, play).ok_or(PlayError::MultistageRefused("no play"))?;
+    let has_setter = |key: &str| kind == MultistageKind::Chess && chess::VALUE_KEYS.contains(&key);
+    if let Some(key) = values.keys().find(|key| !has_setter(key)) {
+        return Err(PlayError::NoPlayValueSetter(key.clone()));
+    }
+
     for (key, value) in values {
         set_value(world, play, key, *value)?;
     }
+
     Ok(())
 }
 

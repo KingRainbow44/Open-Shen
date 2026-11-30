@@ -108,11 +108,12 @@ mechanicus kinds.
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
 - `src/multistage/chess.rs`: Official `ChessMultistagePlay` and its `TowerDefensePlay` points,
   no cards or towers: `ChessReads` (the seam's team chess levels), `ChessPlay` from the dungeon's
-  map row and the team's level rows (the escape limit also into the group's variable), building
+  map row and the team's level rows (a play uid outside the team refused, the escape limit also
+  into the group's variable), building
   points (out-of-scene no-op, 9254 for too few, the co-op factor from `CONST_VALUE_CHESS_PARAMS`),
   the six value setters, the mystery and round pools, kill stage seconds, `chess_info`, the play
   kept on its scene at the end, and the dungeon settle's `MultistagePlaySettleNotify` and
-  `ChessDungeonSettled` per play player.
+  `ChessDungeonSettled` per play player with an opening chess.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,

@@ -1303,7 +1303,8 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   refused; its `homeHP` is `max_escapable_monsters`, written to the play group's variable of that
   name (an undeclared variable logs and is skipped, as `setVariableValue` fails). A team uid
   without an opening chess or a level row is left out (official keeps an empty `ChessPlayer`
-  that only its card refresh reads).
+  that only its card refresh reads). A uid of the play's own list outside the team refuses the
+  init (official's "find chess player failed", -1), before the level row check.
 - 017's `ChessLevelRow` gains `initial_build` (`initialBuild`) and `home_hp` (`homeHP`), and
   `ChessMapRow` gains `entry_point_id` (`entryPointId`), all named in 7.2.
 - Points: a uid not standing in the scene changes nothing and answers 0, as official. A uid in
@@ -1316,8 +1317,8 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `ChessPlayerInfoNotify` official sends after each change has no 7.2 command id.
 - Stage init accepts every type (official logs types other than 7 and 8 but answers 0). A
   `KILL` stage's end records its seconds under the current round.
-- `multistage::set_value` now takes the value; `set_values` sets each key in order, stopping at
-  the first refusal. Chess registers official's six setters: `round` (only a higher value, as
+- `multistage::set_value` now takes the value; `set_values` looks every key up first and sets
+  none when one has no setter (-1), as official `setPlayValues`. Chess registers official's six setters: `round` (only a higher value, as
   `TowerDefensePlay::setCurrentRound`; its card effects are not built), `rounds`,
   `left_monsters`, `escaped_monsters` (a rise also adds to the current round's escapes),
   `max_escapable_monsters` (official only logs it) and `stage_bonus_building_points`. Every other
@@ -1328,7 +1329,8 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
 - `end` feeds the dungeon's `END_MULTISTAGE_PLAY` as mechanicus does, after keeping the play on
   its scene so the settle that follows still reads it.
 - `DungeonSettled` (not a cancel) on a scene with a running or ended chess play: each settled uid
-  in the play gets `MultistagePlaySettleNotify` with `chess_settle_info` (`is_success`,
+  in the play with an opening chess (`ChessReads::level`; official does nothing for one without)
+  gets `MultistagePlaySettleNotify` with `chess_settle_info` (`is_success`,
   `scene_time_ms`) and a `ChessDungeonSettled`, which the seam hands to 062's
   `chess::on_dungeon_settle`. Not built from official's settle: the exhibition writes
   (`CHESS_SETTLE_ROUND`, escapes, card counts, obtained points, last kill stage time), the score

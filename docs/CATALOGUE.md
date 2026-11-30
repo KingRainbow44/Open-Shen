@@ -6310,7 +6310,10 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
     `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
     `the_stage_info_carries_the_rounds_points_and_mystery`,
-    `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`; script-world-play
+    `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
+    `set_values_with_a_key_no_setter_knows_sets_none`,
+    `init_refuses_a_play_uid_outside_the_dungeon_team`,
+    `a_settle_after_the_chess_closed_tells_nobody`; script-world-play
     `chess_points_start_at_the_level_row_and_answer_officials_codes`,
     `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`,
     `the_chess_and_foundation_calls_answer_officials_failure`; resources

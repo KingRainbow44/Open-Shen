@@ -1,6 +1,6 @@
 //! Official `ChessMultistagePlay` and its `TowerDefensePlay` points, without cards or towers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
@@ -28,6 +28,16 @@ pub const KILL: u32 = 8;
 /// Slot 0 is official `chess_mp_building_point_factor_`, the only chess const within (0, 1].
 const PARAMS_CONST: &str = "CONST_VALUE_CHESS_PARAMS";
 const MAX_ESCAPABLE_VAR: &str = "max_escapable_monsters";
+
+/// Official `regValueSetters`' keys.
+pub(super) const VALUE_KEYS: [&str; 6] = [
+    "round",
+    "rounds",
+    "left_monsters",
+    "escaped_monsters",
+    "max_escapable_monsters",
+    "stage_bonus_building_points",
+];
 
 /// Filled by the game seam; until then no player has an opening chess.
 #[derive(Resource, Clone, Copy)]
@@ -86,6 +96,7 @@ struct EndedChess(ChessPlay);
 pub(super) fn new(
     world: &World,
     scene: Entity,
+    uids: &BTreeSet<Uid>,
     params: &BTreeMap<String, u32>,
 ) -> Result<ChessPlay, PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
@@ -121,6 +132,9 @@ pub(super) fn new(
             ..ChessPlayer::default()
         };
         players.insert(*uid, player);
+    }
+    if uids.iter().any(|uid| !dungeon.team.contains(uid)) {
+        return refused("find chess player failed");
     }
     let valid_level = players.values().map(|player| player.level).max();
     let Some(level_row) = valid_level.and_then(|level| tables.levels.get(level)) else {
@@ -352,9 +366,13 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         .get::<PausableClock>(settled.scene)
         .map_or(0, PausableClock::now_ms);
 
+    let reads = world
+        .get_resource::<ChessReads>()
+        .copied()
+        .unwrap_or_default();
     for settle in &settled.players {
         let uid = settle.uid;
-        if !chess.players.contains_key(&uid) {
+        if !chess.players.contains_key(&uid) || (reads.level)(world, uid).is_none() {
             continue;
         }
         let info = InBattleChessSettleInfo {
@@ -689,5 +707,57 @@ mod tests {
         assert!(info.is_success);
         assert!(cancelled.events::<ChessDungeonSettled>().is_empty());
         assert_eq!(find(&won.world, won_scene, CONTROL_GROUP, 1), None);
+    }
+
+    #[test]
+    fn set_values_with_a_key_no_setter_knows_sets_none() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness, &[OWNER]);
+        let values = BTreeMap::from([("left_monsters".to_owned(), 9), ("unknown".to_owned(), 1)]);
+
+        let refused = multistage::set_values(&mut harness.world, play, &values);
+
+        assert!(matches!(refused, Err(PlayError::NoPlayValueSetter(key)) if key == "unknown"));
+        assert_eq!(chess(&harness, play).left_monsters, 0);
+    }
+
+    #[test]
+    fn init_refuses_a_play_uid_outside_the_dungeon_team() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(ChessReads { level: levels });
+        harness.load_control_group();
+        make_dungeon(&mut harness, &[OWNER]);
+        let scene = harness.scene();
+        let players = BTreeSet::from([OWNER, GUEST]);
+
+        let refused = multistage::init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            CHESS,
+            players,
+            &rounds(3),
+        );
+
+        assert!(matches!(refused, Err(PlayError::MultistageRefused(_))));
+        assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
+    }
+
+    #[test]
+    fn a_settle_after_the_chess_closed_tells_nobody() {
+        let mut harness = Harness::new();
+        play(&mut harness, &[OWNER]);
+        harness.drain();
+        harness
+            .world
+            .insert_resource(ChessReads { level: |_, _| None });
+
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        assert!(harness.events::<ChessDungeonSettled>().is_empty());
+        assert!(harness.sent::<MultistagePlaySettleNotify>().is_empty());
     }
 }
