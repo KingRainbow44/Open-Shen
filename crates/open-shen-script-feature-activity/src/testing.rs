@@ -580,7 +580,6 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         skills: ResourceTable::from_rows("skills", skills).unwrap(),
         basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
         v4_skills: ResourceTable::from_rows("v4 skills", vec![v4_skill]).unwrap(),
-        ..HideAndSeekTables::default()
     }
 }
 
