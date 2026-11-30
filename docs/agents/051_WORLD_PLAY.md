@@ -359,12 +359,51 @@ counts time while a player stays inside the radius. Win at `max_progress`, loss 
 or every player leaves the radius or dies; `SealBattleEndNotify { is_win }`, raise
 `SealBattleEnd`, emit `SealBattleEnded`. Milestone 5 (world quest content, agent).
 
-### Scene play battles
+### Scene play battles (agent, WLD-352, build-first sprint)
 
-Listed, not designed: scene play battles (official `PlayerScenePlayComp`, `ScenePlayBattle*`)
-are limited-time activity content, stub-only per 062's stub rule. Their `ScriptLib` calls are
-053 stubs and their requests answer per 062; no play team entity is spawned (041's burst sends an
-empty `SyncScenePlayTeamEntityNotify`).
+Official 3.4 `BaseScenePlayBattle` in `scene_play.rs`, on the owner's main world scene (scene 3,
+official `getMainWorldScene`), one `ScenePlayBattle` per play id in the scene's
+`ScenePlayBattles`; a cleared battle stays at state `None` with its play and owner, as official
+keeps its battle object.
+
+- `enable(scene, play, Direct | Match)`: refused while a battle of the play runs. Init starts the
+  5 s player count: a direct battle with more than one world player is interrupted; in Init the
+  battle prepares once its minimum (direct 1, match the `MpPlayMatchExcelConfigData` row's
+  `minPlayers`) stands inside the entry's centre and radius. A direct battle with its owner inside
+  prepares at once. The prepare lasts `prepareTime`, or a direct battle's non-zero
+  `singlePrepareTime`, then Ready.
+- Lua's `prestart` (Ready only) reads `duration`, `start_cd`, the stage thresholds and `mode`;
+  Prestart, then Start after `start_cd`, then a Lose stop after `duration`.
+- `add_progress` only in Start and not while interrupting; a stage change raises
+  `EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE` (old, new, last stage) and the last threshold wins.
+  `sub_progress` in any state, floored at 0.
+- `stop`: the settle event (`ScenePlayBattleSettled`, every world player with its uid values),
+  the score (a win of a play type whose `MpPlayScoreExcelConfigData` row has `isCalcScore` and
+  type 1 or 3: `param[0]` minus the cost time, floored at 0), the group result event, the result
+  notify to the scene, then the clear. `interrupt` raises its event and notify, then stops as
+  Interrupt from Ready, Prestart or Start, else clears.
+- Group events go to the entry's activate, open, born, reborn and reward groups (each found or
+  loaded, official `Scene::findGroup`, and run at once, `Group::handleEvent`), with the owner as
+  `uid`. Every state change also sends `ScenePlayBattleInfoNotify` to the scene.
+- `ScenePlayBattleToggled` on each enable and clear lets the seam refresh 071's `MatchFacts`.
+- `direct_battle_running` answers 033's listing check 1227.
+
+The game seam (`seam/scene_play.rs`) is official `PlayerScenePlayComp` around it: the skipped
+match's `EnableDirectBattle` (071), `onMatchSucc` from `StartMatchedPlay` (an open play of the
+host with no battle gets a Match battle), the login reload of an activated or open play's groups
+(`loadDynamicGroups` with the entry's `reviseId`), the logout interrupt, and the GM opener
+`sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` (record, both group
+lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the activate groups) and resends
+`ScenePlayInfoListNotify` for the GM (official sends it only at login), `close` interrupts and
+unloads, `battle <play> <1|2|3|4>` mirrors official's operations. The settle reaches 061's
+`MP_PLAY_*` kinds through `seam/watcher.rs`.
+
+Not built: the play team entity and `SyncScenePlayTeamEntityNotify` (only its gadget id is
+kept), moving the players to the born point at the prepare and the safe point on an interrupt,
+joining players to the battle, its combat statistics, the per-player reward at the settle,
+cancelling the owner's match at the clear, the all-avatar-die and mp-mode observers, and the
+`MpPlayWatcherConfigData` watchers whose finished set `REACH_MP_PLAY_RECORD` reads (the set is
+empty). No activity action opens a scene play yet; only `sceneplay open` does.
 
 ### As built against official 3.4 (agent)
 
@@ -1973,6 +2012,10 @@ feature each proves:
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
   match punish is not built.
+- [x] Scene play battles and the seam's `PlayerScenePlayComp`, as designed under "Scene play
+  battles" (WLD-352).
+- [ ] The scene play battle's team entity, born and safe point moves, joins, combat statistics,
+  per-player rewards and the mp play watchers, listed as not built under "Scene play battles".
 
 ## Open questions
 
@@ -2283,3 +2326,10 @@ None.
   `a_registered_control_group_beyond_the_owners_range_still_hears_the_start` and
   `the_control_group_hears_the_stop_before_it_unloads`, seen failing first; new in-game check
   under FEA-280, not run.
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: scene play battles as "Scene play
+  battles" above, official 3.4 `BaseScenePlayBattle` and `PlayerScenePlayComp`, with 017's
+  `MpPlayGroupExcelConfigData` and `MpPlayScoreExcelConfigData` (both optional), 053's thirteen
+  calls answering from the running battle, 071's direct battle and match battle, 061's four
+  `MP_PLAY_*` kinds and 033's 1227. Tests seen failing on `todo!()` first. The control group
+  fixture's dynamic variant lost its unload trigger when the play triggers joined its suite;
+  fixed. In-game checks under WLD-352, not run.

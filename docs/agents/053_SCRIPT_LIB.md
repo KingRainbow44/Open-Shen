@@ -2824,10 +2824,10 @@ Every scene play invite and owner message has a 7.2 command id: `ScenePlayOwnerC
 and `ScenePlayOwnerStartInviteReq` 22320 (009 11-24), their replies 1868 and 3522,
 `ScenePlayOwnerInviteNotify` 9925, `ScenePlayGuestReplyInviteReq` 25808 and its reply 5236,
 `ScenePlayGuestReplyNotify` 5176 and `ScenePlayInviteResultNotify` 4792. A battle still needs a
-play that an activity action opens, and no 7.2 scene play opens outside one (071), so no battle
-can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
-values, the play team entity, settle and rewards) is not built; each call answers official's
-value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
+play that an activity action opens, and no 7.2 scene play opens outside one (071); the GM
+`sceneplay open` (034) opens one. The battle is world-play's (051 "Scene play battles"); each
+call answers from it, and official's value below for a missing battle, in
+`open-shen-script-world-play`'s `scene_play.rs`.
 
 | Name | Lua arguments | Official answer without a battle |
 |---|---|---|
@@ -4431,3 +4431,14 @@ the feature each proves:
   `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
   Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
   `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: batch 18's thirteen calls answer
+  from 051's running battle, official 3.4 `script_lib.cpp`: the group lookup follows the frame
+  (`load_group_or_own`), the scene owner must be in the world and the play is the entry holding
+  the group. `PrestartScenePlayBattle` needs `duration` and `start_cd` and rising stage
+  thresholds led by 0; `AddScenePlayBattleProgress` cuts a float toward 0 and a negative add
+  goes to the sub; `ScenePlayBattleUidOp` reads its lists before the lookup, as before;
+  `CreateScenePlayGeneralRewardGadget` needs the entry's `generalRewardConfigId`, answers 0 for a
+  direct-to-bag entry and otherwise spawns the reward gadget in the reward group with 048's
+  `GeneralReward` of the owner's world level column (official pays each player at its own world
+  level; one drop is all 048 holds). Tests seen failing on `todo!()` first; in-game checks under
+  WLD-352, not run.

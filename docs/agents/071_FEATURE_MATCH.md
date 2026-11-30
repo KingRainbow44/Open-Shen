@@ -347,9 +347,10 @@ host in alone.
   matched guest (one in `Hosting.guests`) joins while it hosts (official repeats
   `onHostUnitMatchSucc` from `onPlayerApplyEnterMpAfterMatchAgreedNotify`, which only matched
   guests send; a friend joining through a plain co-op apply starts nothing; agent: on the join,
-  so the start names the guest). The seam's executor (below) only logs, as official's
-  `PlayerMpPlayComp::onMatchSucc` and `PlayerScenePlayComp::onMatchSucc` do for a play that is
-  not open, and no mp play or scene play opens here, so no mp play starts in-game. When 051
+  so the start names the guest). The seam's executor runs official
+  `PlayerScenePlayComp::onMatchSucc` for an mp play target (051: an open scene play of the host
+  with no battle enabled gets a Match battle; a play not open is only logged); mp plays
+  themselves (`PlayerMpPlayComp`) are not built, and nothing else opens a play here. When 051
   builds mp plays, its start must treat a repeat as official `jumpMpPlay` does: a play already
   started changes nothing.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
@@ -561,16 +562,17 @@ pub fn check_invite(world: &World, player: Entity, play_id: u32, is_skip_match: 
 - `check_invite`, official order: in no world (`FAIL`; a home is a world here, as official
   `getCurWorld`, so it runs the checks below and the match check refuses it); the owner's, then each world player's play
   not open (`MP_PLAY_NOT_ACTIVE` naming the player; the host-first walk is agent, as the mp
-  play's); official's battle check (a battle already enabled, `FAIL`) always passes, no battle
-  runs here; then `check_skip_match` for a skip, its refusal naming nobody (official returns
+  play's); official's battle check (the owner's battle of the play already enabled, `FAIL`
+  naming the owner), from `MatchFacts::scene_play_battles`, which the seam writes from 051's
+  battles and refreshes on each `ScenePlayBattleToggled`; then `check_skip_match` for a skip, its refusal naming nobody (official returns
   `wrong_uid` 0 there), else `check_availability` naming the owner. No feature switch.
 - `ScenePlayOwnerCheckReq`: the answer echoes `play_id` and `is_skip_match`, `check_invite`'s
   refusal and `wrong_uid`, then a reward still owed to the owner (`MP_PLAY_REMAIN_REWARDS`,
   naming the owner); `param_list` stays empty (the checks here carry no params).
 - `ScenePlayOwnerStartInviteReq`: the answer echoes both fields with `check_invite`'s retcode;
   in no world `FAIL`; a lone owner ends the invite flow at once (official `onInviteFlowEnd`): a
-  skip enables a direct scene play battle (051, not built: logged, nothing starts, the answer
-  stays `SUCC` as official's), otherwise `check_availability` and the match starts as an mp play
+  skip pushes `EnableDirectBattle { owner, play_id }`, which the seam runs as 051's direct
+  battle (the answer stays `SUCC` whatever it does, as official's), otherwise `check_availability` and the match starts as an mp play
   match of the play id (official `startMatch(MATCH_TYPE_MP_PLAY, play_id)`), a refusal only
   logged. With guests, official sends each player `ScenePlayOwnerInviteNotify { invite_cd,
   is_remain_reward }` and keeps the invite until `now + cd + 5` s; until the countdown is
@@ -1205,3 +1207,11 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   no-world test reads an empty member list instead of a missing host, so a home runs the checks
   and the match check refuses it (`MATCH_INCORRECT_SCENE`), as official `getCurWorld` finds a
   home. Test seen failing first. No in-game check: no 7.2 scene play opens in a home.
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: the scene play invite now ends in
+  051's battles, official 3.4 `PlayerScenePlayComp`: a skipped match pushes `EnableDirectBattle`,
+  the matched play's `StartMatchedPlay` gives an open scene play its Match battle
+  (`onMatchSucc`), and `check_invite` refuses a play whose battle the owner already runs, from
+  the new `MatchFacts::scene_play_battles`. `notify_scene_plays` is public for the seam's GM
+  opener. Tests `the_owner_check_refuses_a_play_whose_battle_the_owner_already_runs` and
+  `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`, seen failing first;
+  in-game checks under WLD-352, not run.
