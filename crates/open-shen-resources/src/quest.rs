@@ -32,7 +32,7 @@ use crate::server::daily_task_pool::read_pool;
 use crate::server::group_var_writer::{GroupVarWriterRow, group_var_writers};
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::server::quest_coop_point::{
-    QUEST_COOP_POINT_OVERLAY, drop_partial_mains, index_quest_points,
+    QUEST_COOP_POINT_OVERLAY, hangout_mains, index_quest_points, keep_whole_hangouts,
 };
 use crate::server::video_key::attach_video_keys;
 use crate::table::{MultiTable, Row, Table};
@@ -428,7 +428,8 @@ impl QuestTables {
             errors.push(error);
             Table::default()
         });
-        drop_partial_mains(&mut coop.quest_points, &subs);
+        let hangouts = hangout_mains(&mains, &coop.mains);
+        keep_whole_hangouts(&mut coop.quest_points, &subs, &hangouts);
 
         if errors.is_empty() {
             Ok(Self {
