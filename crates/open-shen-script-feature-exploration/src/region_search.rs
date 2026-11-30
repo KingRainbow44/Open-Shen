@@ -1,40 +1,40 @@
-use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::region_search::plays_of_region;
+use open_shen_feature_exploration::region_search;
 use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_proto::game::RegionSearchNotify;
 use open_shen_script::{ScriptCx, ScriptError, bind};
 
 use crate::owner::scene_owner;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
-    bind(lua, lib, "AddRegionRecycleProgress", add_progress)?;
+    bind(lua, lib, "AddRegionRecycleProgress", add_recycle_progress)?;
     bind(lua, lib, "AddRegionSearchProgress", add_search_progress)
 }
 
-/// Official `notifyToAllPlayer` after the walk: no play is open, so the list is empty.
-fn add_search_progress(cx: &mut ScriptCx, args: (u32, u32)) -> Result<i64, ScriptError> {
-    add_progress(cx, args)?;
-
-    let notify = RegionSearchNotify {
-        uid: cx.frame.owner_uid.0,
-        ..RegionSearchNotify::default()
-    };
-    send(cx.world, Recipient::World { except: None }, notify);
-
-    Ok(0)
+/// Official `addSearchProgress` on the scene owner, then `notifyToAllPlayer`.
+fn add_search_progress(
+    cx: &mut ScriptCx,
+    (region_id, add): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let owner = scene_owner(cx)?;
+    let code = region_search::add_search_progress(cx.world, owner, region_id, add);
+    answer(code, region_id)
 }
 
-/// Official walks the region's open plays, and nothing opens one in 7.2 (079), so it adds nothing.
-fn add_progress(cx: &mut ScriptCx, (region_id, _add): (u32, u32)) -> Result<i64, ScriptError> {
-    scene_owner(cx)?;
-    let data = cx.world.resource::<GameData>().0.clone();
-    if plays_of_region(data.exploration(), region_id).is_empty() {
+fn add_recycle_progress(
+    cx: &mut ScriptCx,
+    (region_id, add): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let owner = scene_owner(cx)?;
+    let code = region_search::add_recycle_progress(cx.world, owner, region_id, add);
+    answer(code, region_id)
+}
+
+fn answer(code: i32, region_id: u32) -> Result<i64, ScriptError> {
+    if code < 0 {
         return Err(ScriptError::BadArgument {
             name: "region_id",
             message: format!("no region search play searches region {region_id}"),
         });
     }
-
     Ok(0)
 }
 
