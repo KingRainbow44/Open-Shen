@@ -75,6 +75,7 @@ const MIST_TRIAL_AVATAR_EXCEL: &str =
 const MIST_TRIAL_STAT_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialStatisticsListExcelConfigData.json";
 const SUMMER_TIME_RACE_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeRaceExcelConfigData.json";
+const SUMMER_TIME_PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
@@ -983,6 +984,24 @@ impl Row for SummerTimeRaceRow {
     }
 }
 
+/// `ActivitySummerTimeExcelConfigData`, official's summer time preview data.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummerTimePreviewRow {
+    #[serde(rename = "Id")]
+    pub id: u32,
+    /// The open day the content closes on.
+    pub content_duration: u32,
+}
+
+impl Row for SummerTimePreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `FindHilichurlExcelConfigData`, one row per activity.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1163,6 +1182,7 @@ pub struct ActivityTables {
     pub mist_trial_stats: Table<ActivityMistTrialStatRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub summer_time_races: Table<SummerTimeRaceRow>,
+    pub summer_time_previews: Table<SummerTimePreviewRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub find_hilichurl_assignments: Table<FindHilichurlAssignmentRow>,
@@ -1265,6 +1285,7 @@ impl ActivityTables {
             mist_trial_stats: table(pack, MIST_TRIAL_STAT_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             summer_time_races: table(pack, SUMMER_TIME_RACE_EXCEL, &mut errors),
+            summer_time_previews: table(pack, SUMMER_TIME_PREVIEW_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             find_hilichurl_assignments: table(pack, FIND_HILICHURL_ASSIGNMENT_EXCEL, &mut errors),
@@ -1341,6 +1362,7 @@ impl ActivityTables {
             self.mist_trial_stats.len(),
             self.summer_time_float_signals.len(),
             self.summer_time_races.len(),
+            self.summer_time_previews.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
             self.find_hilichurl_assignments.len(),
@@ -1647,6 +1669,17 @@ mod tests {
             time_factor: 150,
         };
         assert_eq!(row, expected);
+    }
+
+    #[test]
+    fn a_summer_time_preview_reads_its_content_duration() {
+        let json = r#"{"Id": 1, "contentDuration": 21, "personalPreQuest": 1020204,
+            "questIdList": [10200, 10201, 10202], "rewardPreview": 31703,
+            "unlockPlayerLevel": 21, "unlockQuestID": 39604}"#;
+
+        let row: SummerTimePreviewRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.content_duration), (1, 21));
     }
 
     #[test]
