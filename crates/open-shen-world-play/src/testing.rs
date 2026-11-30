@@ -1,5 +1,6 @@
 //! Scene 3 and a second world scene from the real plugins, players entering through the handshake.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,14 +14,15 @@ use open_shen_proto::game::{
     PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
-    ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
-    DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables,
-    MechanicusMapPointRow, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, ActivityAbilityGroupRow, ActivityTables,
+    AvatarTables, CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
+    ChessMapRow, ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues,
+    DropTables, DungeonRow, DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow,
+    GadgetTables, GalleryRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessGearRow,
+    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow, MonsterTables,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -93,6 +95,15 @@ pub(crate) const MECHANICUS_POINT: u32 = 3;
 pub(crate) const IRODORI_POINTS: u32 = 800;
 /// The gadget of Irodori chess gear 1.
 pub(crate) const IRODORI_TOWER: u32 = 70350413;
+/// The fleur fair activity whose section 1 plays `DUNGEON`, energy 100 of 500.
+pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
+/// Section 1's one gallery per room.
+pub(crate) const FLEUR_FAIR_GALLERIES: [u32; 2] = [6006, 6003];
+/// Ability group indexes 13 and 19, section 1's grades 100 and 200; 18 (300) has no name.
+pub(crate) const FLEUR_GROUPS: [&str; 2] = [
+    "ActivityAbility_FleurFair_Test0",
+    "ActivityAbility_FleurFair_Test1",
+];
 /// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
 pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -158,9 +169,10 @@ triggers = {
     { config_id = 12, name = "all_enter", event = EventType.EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 13, name = "back", event = EventType.EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT, source = "", action = "action_back", trigger_count = 0 },
     { config_id = 14, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_record", trigger_count = 0 },
+    { config_id = 15, name = "fleur_all_enter", event = EventType.EVENT_FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "back" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
 end
@@ -510,6 +522,8 @@ fn ability_groups() -> AbilityGroupTable {
         TEAM_PICK,
         COIN_SKILL_GROUPS[0],
         COIN_SKILL_GROUPS[1],
+        FLEUR_GROUPS[0],
+        FLEUR_GROUPS[1],
     ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
@@ -549,6 +563,38 @@ fn chess() -> ChessTables {
 }
 
 /// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gear 1 is `IRODORI_TOWER`.
+fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
+    let section = FleurFairDungeonRow {
+        id: 20031,
+        activity_id: FLEUR_FAIR_ACTIVITY,
+        section_id: 1,
+        dungeon_id: DUNGEON,
+        energy_grade_list: vec![100, 200, 300],
+        initial_energy: 100,
+        energy_limit: 500,
+        gallery_weights: FLEUR_FAIR_GALLERIES
+            .map(|gallery| BTreeMap::from([(gallery, 50)]))
+            .to_vec(),
+        ability_groups: vec![vec![13], vec![19], vec![18]],
+        ..FleurFairDungeonRow::default()
+    };
+    ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", vec![section]).unwrap()
+}
+
+fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
+    let row = |index, ability_group: &str| ActivityAbilityGroupRow {
+        index,
+        activity_id: FLEUR_FAIR_ACTIVITY,
+        ability_group: ability_group.to_owned(),
+    };
+    let rows = vec![
+        row(13, FLEUR_GROUPS[0]),
+        row(19, FLEUR_GROUPS[1]),
+        row(18, ""),
+    ];
+    ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
+}
+
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -589,6 +635,8 @@ fn pack() -> ResourcePack {
         coin_collect_levels: coin_collect_levels(),
         chess: chess(),
         irodori_chess: irodori_chess(),
+        fleur_fair_dungeons: fleur_fair_sections(),
+        ability_groups: activity_ability_groups(),
         coin_collect_skills: coin_collect_skills(),
         mechanicus_map_points: ResourceTable::from_rows(
             "MechanicusMapPointExcelConfigData.json",

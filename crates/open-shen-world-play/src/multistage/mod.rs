@@ -2,6 +2,7 @@
 
 pub mod char_amusement;
 pub mod chess;
+pub mod fleur_fair;
 pub mod hide_and_seek;
 pub mod irodori_chess;
 pub mod mechanicus;
@@ -30,6 +31,7 @@ use crate::error::PlayError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MultistageKind {
     Mechanicus,
+    FleurFair,
     Chess,
     CharAmusement,
     IrodoriChess,
@@ -38,10 +40,11 @@ pub enum MultistageKind {
 }
 
 impl MultistageKind {
-    /// Official `createPlay`'s Lua path also builds types 2 and 4, neither of them here.
+    /// Official `createPlay`'s Lua path also builds type 4, not here.
     pub const fn from_lua_code(code: u32) -> Option<Self> {
         match code {
             1 => Some(Self::Mechanicus),
+            2 => Some(Self::FleurFair),
             5 => Some(Self::Chess),
             6 => Some(Self::IrodoriChess),
             7 => Some(Self::CharAmusement),
@@ -52,6 +55,7 @@ impl MultistageKind {
     pub const fn code(self) -> u32 {
         match self {
             Self::Mechanicus => 1,
+            Self::FleurFair => 2,
             Self::Chess => 5,
             Self::IrodoriChess => 6,
             Self::CharAmusement => 7,
@@ -115,6 +119,10 @@ pub fn init(
         MultistageKind::IrodoriChess => Some(irodori_chess::new(world, scene)?),
         _ => None,
     };
+    let fleur_fair = match kind {
+        MultistageKind::FleurFair => Some(fleur_fair::new(world, scene, &players)?),
+        _ => None,
+    };
 
     let play = spawn(world, scene, group, play_index, kind, players);
     if let Some(held) = mechanicus {
@@ -125,6 +133,9 @@ pub fn init(
         chess::on_init(world, play);
     }
     if let Some(held) = irodori {
+        world.entity_mut(play).insert(held);
+    }
+    if let Some(held) = fleur_fair {
         world.entity_mut(play).insert(held);
     }
     if kind == MultistageKind::CharAmusement {
@@ -258,6 +269,7 @@ pub fn start_stage(
         MultistageKind::Mechanicus => mechanicus::init_stage(stage_type)?,
         MultistageKind::Chess => {}
         MultistageKind::IrodoriChess => irodori_chess::init_stage(stage_type)?,
+        MultistageKind::FleurFair => fleur_fair::init_stage(world, play, stage_type, params)?,
         MultistageKind::CharAmusement => {
             char_amusement::init_stage(world, play, stage_type, params)?;
         }
@@ -284,6 +296,7 @@ pub fn start_stage(
     match kind {
         MultistageKind::Mechanicus => mechanicus::on_stage_start(world, play),
         MultistageKind::Chess | MultistageKind::IrodoriChess => {}
+        MultistageKind::FleurFair => fleur_fair::on_stage_start(world, play),
         MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_start(world, play),
     }
@@ -329,11 +342,13 @@ fn rewrite_stage_time(world: &mut World, play: Entity, secs: u32) {
     }
 }
 
+/// Official `onStageEndByTimer`: a success, but a fleur fair boss stage running out fails.
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let play = Entity::from_bits(fired.payload);
     if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
         held.timer = None;
-        end_stage(world, play, true);
+        let boss = held.kind == MultistageKind::FleurFair && held.stage_type == fleur_fair::BOSS;
+        end_stage(world, play, !boss);
     }
 }
 
@@ -355,6 +370,7 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
         MultistageKind::Mechanicus => mechanicus::on_stage_end(world, play),
         MultistageKind::Chess => chess::on_stage_end(world, play),
         MultistageKind::IrodoriChess => {}
+        MultistageKind::FleurFair => fleur_fair::on_stage_end(world, play),
         MultistageKind::CharAmusement => char_amusement::on_stage_end(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_end(world, play, success),
     }
@@ -392,6 +408,7 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
             chess::on_end(world, play, scene);
             mechanicus::on_end(world, scene, group, play_index, success);
         }
+        MultistageKind::FleurFair => fleur_fair::on_end(world, play),
         MultistageKind::CharAmusement => char_amusement::on_end(world, play, success),
         MultistageKind::HideAndSeek => hide_and_seek::on_end(world, play),
     }
@@ -440,7 +457,9 @@ pub fn set_values(
         MultistageKind::Mechanicus => &mechanicus::VALUE_KEYS,
         MultistageKind::Chess => &chess::VALUE_KEYS,
         MultistageKind::IrodoriChess => &irodori_chess::VALUE_KEYS,
-        MultistageKind::CharAmusement | MultistageKind::HideAndSeek => &[],
+        MultistageKind::FleurFair | MultistageKind::CharAmusement | MultistageKind::HideAndSeek => {
+            &[]
+        }
     };
     let has_setter = |key: &str| keys.contains(&key);
     if let Some(key) = values.keys().find(|key| !has_setter(key)) {
@@ -505,6 +524,7 @@ fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayI
         MultistageKind::Mechanicus => mechanicus::fill(world, play, &mut info),
         MultistageKind::Chess => chess::fill(world, play, &mut info),
         MultistageKind::IrodoriChess => irodori_chess::fill(world, play, &mut info),
+        MultistageKind::FleurFair => fleur_fair::fill(world, play, &mut info),
         MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
         MultistageKind::HideAndSeek => hide_and_seek::fill(world, play, &mut info, shape),
     }
@@ -566,6 +586,7 @@ impl StageEvent {
         let held = world.get::<MultistagePlay>(play)?;
         let stage_type = match held.kind {
             MultistageKind::Mechanicus
+            | MultistageKind::FleurFair
             | MultistageKind::Chess
             | MultistageKind::IrodoriChess
             | MultistageKind::CharAmusement => held.stage_type,
@@ -645,13 +666,13 @@ mod tests {
         let params = BTreeMap::new();
 
         let none = init(world, scene, CONTROL_GROUP, 1, 7, BTreeSet::new(), &params);
-        let fleur_fair = init(world, scene, CONTROL_GROUP, 1, 2, owner(), &params);
+        let unbuilt = init(world, scene, CONTROL_GROUP, 1, 4, owner(), &params);
         let made = init(world, scene, CONTROL_GROUP, 1, 7, owner(), &params).unwrap();
         let again = init(world, scene, CONTROL_GROUP, 1, 7, owner(), &params);
         let other = init(world, scene, CONTROL_GROUP, 2, 7, owner(), &params);
 
         assert!(matches!(none, Err(PlayError::NoMultistagePlayers)));
-        assert!(matches!(fleur_fair, Err(PlayError::MultistageKind(2))));
+        assert!(matches!(unbuilt, Err(PlayError::MultistageKind(4))));
         assert!(matches!(again, Err(PlayError::MultistageExists { .. })));
         assert!(other.is_ok());
         assert_eq!(find(world, scene, CONTROL_GROUP, 1), Some(made));
