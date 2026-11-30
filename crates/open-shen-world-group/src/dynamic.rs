@@ -308,6 +308,7 @@ fn pattern_entry(id: GroupId) -> BlockGroupEntry {
         is_ignore_world_level_revise: false,
         is_load_by_vision_type: false,
         register_events: Vec::new(),
+        chain_condition: None,
         force_clean_sub_entity: false,
         group_tags: Vec::new(),
     }

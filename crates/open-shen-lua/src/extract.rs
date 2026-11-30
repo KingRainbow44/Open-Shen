@@ -154,15 +154,20 @@ impl TableReader {
 
     /// Array part, in order; absent is empty.
     pub fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
-        let Some(array) = self.child(key)? else {
-            return Ok(Vec::new());
-        };
+        match self.child(key)? {
+            Some(array) => array.items(),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// This table's own array part, in order.
+    pub(crate) fn items<T: FromLua>(&self) -> Result<Vec<T>, LuaError> {
         let mut values = Vec::new();
-        for index in 1..=array.table.raw_len() {
-            let value = array
+        for index in 1..=self.table.raw_len() {
+            let value = self
                 .table
                 .raw_get::<T>(index)
-                .map_err(|cause| array.error_at(&array.item_path(index), cause))?;
+                .map_err(|cause| self.error_at(&self.item_path(index), cause))?;
             values.push(value);
         }
         Ok(values)
