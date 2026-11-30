@@ -148,15 +148,18 @@ pub(crate) fn on_ability_change(
 
 /// The 7.2 client drops a re-inited avatar's modifiers, any parent's, and re-adds what applies.
 fn forget_client_modifiers(world: &mut World, entity: Entity) {
-    let keys: Vec<ModifierKey> = world
-        .get::<Modifiers>(entity)
-        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
-        .unwrap_or_default();
-    for key in keys {
+    for key in held_modifiers(world, entity) {
         if key.0 == ModifierScope::Ability {
             remove_modifier(world, entity, key);
         }
     }
+}
+
+fn held_modifiers(world: &World, entity: Entity) -> Vec<ModifierKey> {
+    world
+        .get::<Modifiers>(entity)
+        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
+        .unwrap_or_default()
 }
 
 fn others(mut players: Vec<Uid>, sender: Uid) -> Vec<Uid> {
@@ -214,11 +217,7 @@ fn dispatch_into<'a>(
 
 /// Official `clearAbilityComp`, on leave and before each rebuild; global values survive.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
-    let keys: Vec<ModifierKey> = world
-        .get::<Modifiers>(avatar)
-        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
-        .unwrap_or_default();
-    for key in keys {
+    for key in held_modifiers(world, avatar) {
         remove_modifier(world, avatar, key);
     }
     let held: Vec<InstancedAbilityId> = world
@@ -532,11 +531,6 @@ mod tests {
         on_ability_change(&mut harness.world, &ctx, msg);
     }
 
-    fn modifier_keys(harness: &Harness, avatar: Entity) -> Vec<ModifierKey> {
-        let modifiers = harness.world.get::<Modifiers>(avatar).unwrap();
-        modifiers.iter().map(AppliedModifier::key).collect()
-    }
-
     #[test]
     fn a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs() {
         let mut harness = Harness::new();
@@ -546,7 +540,7 @@ mod tests {
         reinit(&mut harness, avatar);
 
         let buff = (ModifierScope::ServerBuff, InstancedModifierId(8));
-        assert_eq!(modifier_keys(&harness, avatar), [buff]);
+        assert_eq!(held_modifiers(&harness.world, avatar), [buff]);
     }
 
     #[test]
@@ -555,7 +549,7 @@ mod tests {
         let avatar = avatar_with_modifiers(&mut harness);
 
         reinit(&mut harness, avatar);
-        assert_eq!(modifier_keys(&harness, avatar).len(), 2);
+        assert_eq!(held_modifiers(&harness.world, avatar).len(), 2);
         let plain = ClientAbilityChangeNotify {
             entity_id: harness.entity_id(avatar),
             ..ClientAbilityChangeNotify::default()
@@ -563,7 +557,7 @@ mod tests {
         let ctx = harness.ctx(OWNER);
         on_ability_change(&mut harness.world, &ctx, plain);
 
-        assert_eq!(modifier_keys(&harness, avatar).len(), 2);
+        assert_eq!(held_modifiers(&harness.world, avatar).len(), 2);
     }
 
     #[test]
@@ -577,7 +571,7 @@ mod tests {
 
         reinit(&mut harness, team);
 
-        assert_eq!(modifier_keys(&harness, team).len(), 2);
+        assert_eq!(held_modifiers(&harness.world, team).len(), 2);
     }
 
     #[test]
