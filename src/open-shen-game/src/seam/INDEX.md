@@ -749,6 +749,5 @@ and info hooks, and the moderation callout.
   `WidgetLightStone::onQuickUse`): feature-widget's `check_charge`, the energy left set through
   feature-exploration's `set_var`, `apply_use` (the level's group as success), then from the
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
-  standing, every point got, the avatar, the points of the grid cells from the avatar's height
-  up to `nearbyRadius` above and within it, the nearest moved on x and height) settled by
-  `settle_search`.
+  standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
+  any height, the nearest moved on x and height) settled by `settle_search`.
