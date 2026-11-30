@@ -1478,7 +1478,6 @@ fn vintage_deals() -> Vec<VintageDealRow> {
     ]
 }
 
-/// Keyed by `Harness::open`'s schedule 1.
 fn vintage_hunts() -> Vec<VintageHuntingRow> {
     let stage = |id, gallery_id, point_id, quest_trigger_id, open_day| VintageHuntingRow {
         id,
@@ -1500,6 +1499,7 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
     ]
 }
 
+/// Keyed by `Harness::open`'s schedule 1.
 fn vintage_deco() -> VintageDecoRow {
     VintageDecoRow {
         id: 1,
