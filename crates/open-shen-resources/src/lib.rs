@@ -113,7 +113,7 @@ pub use excel::activity::{
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
     TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintagePresentRow, VintageTraderDemand,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};

@@ -168,7 +168,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
-  `VintagePresentRow`, `VintageCampRow`, `VintageBargainRow` (the scrambled bargain id, quest
+  `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
   item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity

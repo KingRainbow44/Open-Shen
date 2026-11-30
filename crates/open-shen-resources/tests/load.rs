@@ -4847,6 +4847,35 @@ fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let hunts = &resources.activity().vintage_hunts;
+    let stages: Vec<_> = hunts
+        .iter()
+        .map(|row| {
+            (
+                row.id,
+                row.gallery_id,
+                row.point_id,
+                row.quest_trigger_id,
+                row.open_day,
+            )
+        })
+        .collect();
+    let expected = [
+        (1, 27_001, PointId(75_028), 101, 1),
+        (2, 27_002, PointId(81_020), 102, 4),
+        (3, 27_003, PointId(68_106), 103, 7),
+    ];
+    assert_eq!(stages, expected);
+}
+
+#[test]
 fn the_real_pack_vintage_market_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
