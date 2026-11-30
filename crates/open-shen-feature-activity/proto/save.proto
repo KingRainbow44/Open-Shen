@@ -318,6 +318,16 @@ message MistTrialBestAvatarBin {
 message IrodoriDetailBin {
   // In finish order.
   repeated uint32 satisfied_themes = 1;
+  // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
+  repeated IrodoriPoetryThemeBin poetry_themes = 2;
+}
+
+// Official `IrodoriPoetryThemeBin`.
+message IrodoriPoetryThemeBin {
+  uint32 theme_id = 1;
+  // Ascending, as official's set.
+  repeated uint32 scanned_indexes = 2;
+  uint32 selected_line = 3;
 }
 
 // `ActivityRecordBin.detail` of a delivery; official `DeliveryScheduleBin` without its reward.

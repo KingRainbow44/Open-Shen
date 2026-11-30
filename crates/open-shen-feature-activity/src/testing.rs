@@ -30,22 +30,23 @@ use open_shen_resources::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
     FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
     GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
-    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType,
+    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
+    ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -55,7 +56,8 @@ use open_shen_types::{
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
+    IrodoriPoetryMinReached,
 };
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
@@ -418,8 +420,10 @@ pub(crate) const ARENA_GROUP: GroupId = GroupId(133_209_011);
 pub(crate) const ARENA_INDEXES: [u32; 2] = [111, 112];
 /// Finishes arena 1's level 3 of schedule 2.
 pub(crate) const ARENA_OTHER_SCHEDULE_INDEX: u32 = 113;
-/// An `IRODORI`, with flower themes 1 to 4.
+/// An `IRODORI`, with flower themes 1 to 4 and `poetry_themes`.
 pub(crate) const IRODORI: u32 = 2012;
+/// Poetry theme 1's parent quest; theme 2's is the next one.
+pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
@@ -1367,6 +1371,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
+        irodori_poetry: poetry_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         trial_avatar: trial_avatar_tables(),
         ..ActivityTables::default()
@@ -1439,6 +1444,39 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     let theme = |theme_id| IrodoriFlowerThemeRow { theme_id };
     (1..=4).map(theme).collect()
+}
+
+/// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);
+/// line 212 has no row.
+fn poetry_tables() -> IrodoriPoetryTables {
+    let scan = |index_id_list: Vec<u32>, line_id| IrodoriPoetryScanConfig {
+        index_id_list,
+        line_id,
+    };
+    let gadgets = IrodoriPoetryRow {
+        id: 1,
+        unlock_day: 1,
+        entity_type: IrodoriPoetryEntityType::Gather,
+        scan_config_list: vec![scan(vec![701, 702], 111), scan(vec![703], 112)],
+        main_quest_id: POETRY_MAIN,
+        min_inspiration: 2,
+        inspiration_limit: 3,
+    };
+    let monsters = IrodoriPoetryRow {
+        id: 2,
+        unlock_day: 2,
+        entity_type: IrodoriPoetryEntityType::Monster,
+        scan_config_list: vec![scan(vec![801], 211), scan(vec![802], 212)],
+        main_quest_id: MainQuestId(POETRY_MAIN.0 + 1),
+        min_inspiration: 1,
+        inspiration_limit: 2,
+    };
+    let line = |id, var| IrodoriPoetryLineRow { id, var };
+    let lines = vec![line(111, 2), line(112, 1), line(211, 4)];
+    IrodoriPoetryTables {
+        themes: Table::from_rows("poetry themes", vec![gadgets, monsters]).unwrap(),
+        lines: Table::from_rows("poetry lines", lines).unwrap(),
+    }
 }
 
 fn sales() -> Vec<ActivitySaleRow> {
@@ -2463,6 +2501,8 @@ pub(crate) struct Caught {
     pub trigger_updates: Vec<ActivityTriggerUpdated>,
     pub trigger_failures: Vec<ActivityTriggerFailed>,
     pub flower_themes: Vec<IrodoriFlowerThemeFinished>,
+    pub poetry_minimums: Vec<IrodoriPoetryMinReached>,
+    pub poetry_fills: Vec<IrodoriPoetryFilled>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
@@ -2517,6 +2557,12 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<IrodoriFlowerThemeFinished>(|world, event| {
             world.resource_mut::<Caught>().flower_themes.push(*event)
+        });
+        r.on_event::<IrodoriPoetryMinReached>(|world, event| {
+            world.resource_mut::<Caught>().poetry_minimums.push(*event)
+        });
+        r.on_event::<IrodoriPoetryFilled>(|world, event| {
+            world.resource_mut::<Caught>().poetry_fills.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

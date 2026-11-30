@@ -28,7 +28,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `EffigyDetailBin` (best score by challenge day), the chess's `ChessDetailBin`
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
-  `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
+  `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
@@ -117,8 +117,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
-  `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed` and
-  `IrodoriFlowerThemeFinished`.
+  `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id over official 3.4's exhibition tables, written only in an active
   series, the Lua write check, series refresh on an activity start and a dungeon entry,
@@ -198,11 +198,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes and poetry):
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
-  once per theme) and the detail's finished flower themes; the flower and poetry requests have
-  no 7.2 command id.
+  once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
+  `onFillPoetryReq` past the scene checks, raising the two poetry events) and the detail's
+  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS`
   (channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
