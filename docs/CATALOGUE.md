@@ -9645,8 +9645,8 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     panel.
   - [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
     one's details; both show their character model, not a blank or placeholder.
-- [x] **FEA-92** `GetFriendShowNameCardInfoReq` lists another player's shown name cards. Retired on the assumed answer to 066 open question 1: the 7.2 client never sends the request and reads a friend's name cards from `SocialDetail` (FEA-87), so nothing answers it.
-  - blocked: human decision (066 open question 1: retire FEA-92; the human confirms)
+- [ ] **FEA-92** `GetFriendShowNameCardInfoReq` lists another player's shown name cards.
+  - blocked: human decision (066 open question 1: retire FEA-92)
   - see also: FEA-87
 - [x] **FEA-93** Private chat between friends (`PrivateChatReq`): checked locally (friendship, official 80 characters with no control character or emoji), sent through multi and echoed with multi's sequence before the response; the friend gets the line pushed.
   - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`
