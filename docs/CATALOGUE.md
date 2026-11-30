@@ -3329,7 +3329,7 @@ Crates: script. Plans: 053. Milestones: M2, M8.
     - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
 - [x] **WLD-365** `SetLimitOptimization` is bound and answers official's -1 for a uid not in the scene, else 0, sending nothing: the 7.2 client has no command for `SetLimitOptimizationNotify` (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `set_limit_optimization_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
-  - [ ] **In-game:** `tp 1882 196 -1551 3`, walk into region 111022 of group 133001111 (`SetPerformanceOptimizationWithRegion_V3.0`) and back out; the server log holds no `SetLimitOptimization` stub line or script error, and the group plays on.
+  - [ ] **In-game:** `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of control group 133001101, which loads group 133001111 (`V2_8ArenaChallenge`) and starts its arena challenge (father 2010034); fail it (let the 180 s timer run out or the team fall), then start and finish it. Each end runs `LF_Stop_Optimization`, the only 7.2 caller of `SetLimitOptimization`; the server log holds no `SetLimitOptimization` stub line or script error, and the arena clears its air wall and reopens the selector.
     - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
 - [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
