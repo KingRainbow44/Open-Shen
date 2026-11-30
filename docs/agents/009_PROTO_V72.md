@@ -6940,3 +6940,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   and `v72_gcg_pick_confirm_rsp_is_24510_with_the_list_at_13_and_the_retcode_at_2`, seen failing
   first. Still unmapped: `GCGPickDetailRsp` and `GCGPickGiveUpRsp`, 25599 and 21488, whose
   handlers both only toast (074 "Pick duels", live trace).
+- [11-29-2026] (19:15:20) L31-2 (protocol 2a89e16): base `RoleCombatData.cur_round` (7) mapped
+  on 312's run at 7; the parser (0x149825840) reads tag 56 into 0x60, the Theater module's apply
+  (0x149D7F5A0) keeps it at 0x200 and the event page's game state (0x14A4835B0) shows it as the
+  act it is battling in. Override, `names.toml`, the base lock and golden
+  `v72_role_combat_data_carries_the_round_at_7`, seen failing first. Found unmapped, both empty:
+  25643 (`IGFHAMIJEDG`, Continue Combat) and 8423 (`CNKLJJGOFJC`, End Challenge), whose replies
+  are not paired (082 open question 35).

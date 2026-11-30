@@ -256,6 +256,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   which the server could not decode, and every button and the close wait on the Theater's request
   lock until its answer. 29957 is answered by 25789 and Supporting Cast's 21938 by 3785 (082 and
   009, 11-29 L30-1 entries). Tests: FUT-11.
+- [ ] **L31-2** (fixed for rerun) After the Imaginarium Theater cast pick the event page read
+  "Currently battling in Act 0" with no opponents: it shows the run's field 7 as the act and
+  builds the opponents from the level at 2, neither of which 312 carried. 312 now carries the
+  round at 7 and the current act's level at 2 (082 and 009, 11-29 L31-2 entries). Continue Combat
+  and End Challenge did send 25643 and 8423, which nothing answers yet (082 open question 35).
+  Tests: FUT-11.
 - [ ] **L30-4** (rerun, no server change) After `time shift +1d` the card game arena sent no 545
   and a relog still named schedule 90. The region zone is `Etc/GMT+5`, so schedule 90 closes at
   2026-12-01 09:00Z and the shifted clock (2026-11-30 20:29Z) had not reached it; a shift past
@@ -533,7 +539,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
 - [ ] client recovery (Imaginarium Theater reaction targets: whether the 7.2 Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets; the 3.4 reactions are counted from the client's reaction meta, 082 open question 33): QST-240
-- [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8, 446 and 555 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
+- [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, what the run fields 1, 8, 446 and 555 mean, and what answers the event page's Continue Combat (25643) and End Challenge (8423), 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's season rule is server data): FUT-12
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, with this season's clears as the agent pick until a recording settles its season rule): FUT-12

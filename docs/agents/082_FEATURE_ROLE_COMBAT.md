@@ -158,13 +158,14 @@ Carried by 312, 7303 and 28867:
 ```text
 1   uint32         compared with the module's copy; the larger one is checked against a client
                    table lookup of the current schedule (difficulty or round, open question 4)
-2   uint32         level_id
+2   uint32         level_id: the current act's level (L31-2)
 3   uint32         the in-run coin (the same token is the coin in the settle info and in 7853)
 4   []  {6 avatar_level, 10 avatar_id, 5 costume_id, 9, 1 avatar_type}          cast (likely)
 5   enum           run state: NONE, READY_SELECT_AVATAR, READY_SELECT_CARD,
                    READY_ENTER_FIGHT, ALL_FINISH, WAIT_ALL_FINISH
 6   {4 []card, 5 []card group, 11 uint32, 10 int32}                            cards
-7   uint32         compared with the module's copy, a larger value raises a "new" flag
+7   uint32         the current round, 1-based: the act the event page is battling in (L31-2);
+                   compared with the module's copy, a larger value raises a "new" flag
 8   uint32
 9   []  Uint32Pair
 10  []  level      {9 level_id, 8, 7, 5, 6 []uint32, 11 bool, 15 is_finish}
@@ -193,7 +194,7 @@ support character): every Theater character is a mirror of a source, like the to
 - **Act list and current act.** The apply rebuilds the module's act list from field 10 and keeps
   a copy of field 14 as the current act, cleared when the field is absent. Its new act flag (a
   larger list than the module held) and every other "new" compare sit behind the run's field 7
-  being non-zero, and Open Shen never sends 7, so none of them fires today. It counts the acts
+  being non-zero; Open Shen sends 7 from L31-2 on, so they fire from a run's second 312. It counts the acts
   whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both
   (0x149D7E4F0, 0x149D7D750) have no native caller, but IL2CPP inlines getters: page code reads
   the act list (instance 0xE0) directly, to find the act whose id matches the run's field 2
@@ -459,6 +460,61 @@ fn on_get_rent_count(world: &mut World, ctx: &HandlerCtx, req: RoleCombatGetRent
   `a_previewed_trial_avatar_is_described_as_lent_but_never_lent`. In-game: FUT-11.
 - Not built: 2740 and its reply (the page does not wait on one, see 2740 above), 7683 (only
   sent while 0x1A4 is set), the support page's own requests, the map at 6.
+
+### The event page after the cast pick (L31-2)
+
+Recovered statically for L31-2: after the cast pick (5537, 312 with the cast and
+`READY_ENTER_FIGHT`, 5533) the book's event page (`RoleCombatEventPage`, sub page
+`SelectEvent`) read "Currently battling in Act 0" with no opponents, and Continue Combat and End
+Challenge seemed to do nothing. Its game state group (view
+`MonoRoleCombatEventSubPage_SelectEvent_GameState`: `textProgress`, `monsterList`, `teamList`,
+`btnContinueBattle`, `btnSurrender`, `btnBackTrack`) is driven by the component
+`FGCDDMHFBCM.FNFJAAHNBDK`.
+
+- **The act number.** Its refresh (`BCANJAPLMHN`, 0x14A4835B0) takes one of two texts. While
+  0x148ED56A0 holds (a picked card's flag, or the run's bool at 555 with the state not
+  `READY_SELECT_CARD`) it shows the index plus one of the act whose level matches the run's field
+  2 (0x148ED5F00 over the act list; no match counts as index 0). Otherwise it formats the module's
+  0x200 as is, which the apply (0x149D7F938) copies from the run's field 7 (parser tag 56,
+  instance 0x60). Open Shen sets neither 555 nor a card, so the page showed field 7, unsent: "Act
+  0". Field 7 is the run's current round, 1-based.
+- **The opponents.** The same refresh builds the act's level detail (0x147612260) from the
+  module's 0x1F4 (the run's field 2), its 0x1D8 (written only by the season detail's apply) and
+  0x200: a client table lookup keyed by field 2, whose row's value at 0x2C fills the monster
+  list. So field 2 is the current act's level id, the one 14 carries (open question 26), and
+  with it 0 no opponents show.
+- **The buttons.** `BindViewCallbacks` (0x14A483C60) binds them through metadata usages that
+  name each target: `btnBackTrack` to `HKLECALJIJK.LBDGKBOCLMO` (0x152162150, the table helper
+  that sends 27539), `btnSurrender` to `HKLECALJIJK.GILMNFOHFOK` (0x1521644D0) and
+  `btnContinueBattle` to `<>c.DHKKBCBEOIF` (0x14D3D1B80). Continue Combat calls the module's
+  `LJAFICLPHAD` (0x149D83CB0), which sends the empty 25643 (`IGFHAMIJEDG`, cmd id getter
+  0x1521EED40) at once; the same sender serves the act end page's `btnResetStage` and two more
+  callers, one of them on the act's in-dungeon page (`BFIFKIIDFKN`). End Performance opens a
+  confirm dialog whose text reads the module's 0x210 (the run's field 1: "You have not completed
+  any performances" while 0) and whose confirm (`HKLECALJIJK.<>c.MKCJGGAKOFB`, 0x152164DD0)
+  calls `GOMKILOMEDP` (0x149D768A0), which sends the empty 8423 (`CNKLJJGOFJC`, cmd id getter
+  0x14EAA4240). Neither sender takes a lock or keeps a continuation, and nothing gates either
+  button on the run's fields.
+- **What L31-2 hit.** The server log of the run has both: 25643 at 22:12:36 and 22:13:30 and
+  8423 at 22:13:54, each logged as an undecodable client packet (neither is mapped), so the
+  buttons did send and the server dropped them. Which reply answers each, and what the server
+  does on them, is not on the client (open question 35).
+
+Built (L31-2): every 312 carries the current act's level at 2 (`cur_level`'s level, 0 without a
+row or once the run is finished) and the round at 7 (`cur_round`: the run's act, and for a
+finished run its last act, agent pick), so the page reads "Act 1" after the cast pick and lists
+the act's opponents on a pack whose `Server/RoleCombatAct.json` has the run's acts.
+
+```rust
+/// The act the event page reads as "battling in Act N"; a finished run stays on its last act.
+pub(crate) fn cur_round(run: &Run) -> u32;
+```
+
+- Protocol: base `RoleCombatData.cur_round` (7), v72 at 7; golden for 312 with 2 and 7.
+- Tests: `cur_round` for a new run, a run on act 3 and a finished one; the cast pick's 312
+  carries round 1 and the rolled act's level at 2; a won act's 312 carries round 2 and act 2's
+  level. In-game: FUT-11.
+- Not built: 25643 and 8423 (open question 35).
 
 ## Client tables
 
@@ -787,7 +843,9 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   `level_id`, absent once the run is finished (its state, whatever the table holds) or without a
   row. The whole list goes
   out from the cast pick on (agent pick, open question 24). The act's other fields (5 to 8, 11)
-  and the current act's 5 and its entries at 13 stay unset (open questions 25 and 26).
+  and the current act's 5 and its entries at 13 stay unset (open question 25). L31-2: the run's
+  `level_id` at 2 carries the current act's level and its round at 7 the act (see "The event
+  page after the cast pick").
 - **Round 4: fielding the act team.** On joining a `DUNGEON_ROLE_COMBAT` scene the seam fields
   the run's act team, as the mist trial lends its team: an own avatar as a mirror of it
   (`FORMAL_MIRROR`, 041's `mirror::snapshot` under an Open Shen snapshot tag, since the 7.2
@@ -1024,8 +1082,9 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatOpenPageRsp.combat_detail`, `RoleCombatScheduleDetail` (L29-3) | 28867 at 11, `JAPEBHGGEMD` | `schedule_id` 1, `end_time` 15 | parser 0x14795C400 (tag 90), parser 0x14C002D00 (tags 8, 120) |
 | `RoleCombatTrialAvatarPreviewReq`, `Rsp` (L30-1) | 29957 `NDALLKBJNAK`, 25789 `LGMCKNIPBMH` | `flag` 15, `retcode` 12, `avatar_info_list` 3 | cmd id getters 0x1495D3730 and 0x14B674E00, parser 0x14B674CB0 (tags 96, 26), a 7.2 client's `78 01` |
 | `RoleCombatGetRentCountReq`, `Rsp` (L30-1) | 21938 `FACJNDGEOLE`, 3785 `EBONLPEGDNB` | empty, `rent_count` 10, `retcode` 14 | cmd id getters 0x15377D7F0 and 0x152A69400, parser 0x152A69420 (tags 80, 112) |
+| `RoleCombatData` (L31-2) | `DEOJOFKEACJ` | `cur_round` 7 | parser 0x149825840 (tag 56), apply 0x149D7F5A0 |
 
-Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
+Left unmapped, since nothing built sends them: the run's fields 1, 6, 8, 9, 11 to 13, 15, 446 and
 555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
 `RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
 at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
@@ -1084,6 +1143,10 @@ target's reaction its count of times and win the act; the act end page shows the
 Losing the act after reaching the count and winning the retry with fewer reactions shows it not
 done, as the retry's rejoin starts the count over.
 
+From L31-2: after the cast pick the event page reads "Currently battling in Act 1", lists act 1's
+opponents on a pack whose `Server/RoleCombatAct.json` has the run's act 1, and after a won act
+reads act 2.
+
 ## Open questions
 
 1. Answered (orchestrator assumption, q263): Open Shen names chosen from the client module's
@@ -1117,6 +1180,12 @@ done, as the retry's rejoin starts the count over.
    module's 0x1FB (0x149D8045A) and switches the act end page's away-stage button from 29278 to
    4666; what sets it on official is not on the client. The apply also skips its "new" compares
    while the module's byte at 0x39 is set, the byte 4666's sender sets (0x149D81910).
+   Answered for 7 and 2 (L31-2, static): the event page shows 7 as the act it is battling in and
+   builds the act's opponents from the level 2 names (see "The event page after the cast pick"),
+   so 7 is the current round and 2 the current act's level; both are filled. The End Performance
+   dialog reads 1 (its text while 1 is 0: "You have not completed any performances", another
+   text formatting 1 otherwise), which fits 1 being the highest difficulty performed; 1, 8 and
+   446 stay unset.
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
@@ -1170,6 +1239,9 @@ done, as the retry's rejoin starts the count over.
     20120 for any other end of a run is not on the client. The trace above stays wanted, now with
     `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end on an
     official server and see whether 20120 follows 20463 and whether the lounge loads next.
+    L31-2 (static, and the client's own send in the server log): the event page's End
+    Performance confirm sends the empty 8423 (`KNHOHKIKNEC.GOMKILOMEDP`, 0x149D768A0), the
+    give-up a run in progress has; its reply and what follows are open question 35.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
     never reads it, so the client holds nothing to recover; it stays unset (round 5).
@@ -1217,8 +1289,8 @@ done, as the retry's rejoin starts the count over.
     scene before a logout's save.
 24. Agent pick (follow-up): 312 lists every act of the run with a row from the cast pick on,
     rather than only the acts reached. Nothing static settles it: the client's new act flag is
-    skipped while the run's field 7 is 0, which Open Shen never sends, so it is no evidence
-    either way. A recording of a run's 312 settles it.
+    skipped while the run's field 7 is 0, which Open Shen did not send before L31-2, so it is no
+    evidence either way. A recording of a run's 312 settles it.
 25. Open (follow-up): the act's bool at 11 is left unset. The apply counts the acts with it set,
     not those with `is_finish`, into the module's cleared count, so with it unset that count
     stays 0 however many acts are won. Setting it on a finished act would make that count follow
@@ -1235,7 +1307,11 @@ done, as the retry's rejoin starts the count over.
     0x1F4; its getter (0x149D838F0) has no native caller, but page code reads the field inlined
     (see 4), and two pages look it up as an id among the act list's entries (0x148ED5F00). That
     fits "the current act's level", but the entry's id (instance 0x24) is not tied to an act
-    field yet, so it is unproven (backlog q308). Stays unset.
+    field yet, so it is unproven (backlog q308). Stays unset. Answered (L31-2, static): the act
+    entry's 0x24 carries `level_id`'s obfuscated name, the event page builds the act's opponents
+    from a table lookup keyed by 2 (0x147612260), and its act number counts the act list up to
+    the act whose level is 2. So 2 is the current act's level; every 312 now carries
+    `cur_level`'s level there.
 27. Round 5 (QST-240): the act targets' params, from the 7.2 text map of each
     `TRIGGER_ELEMENT_REACTION` row's description: param 0 is a set of reaction kinds in braces
     (1 Swirl, 2 Crystallize, 3 Overloaded, 4 Vaporize, 5 Melt, 6 Burning, 7 Electro-Charged,
@@ -1321,14 +1397,26 @@ done, as the retry's rejoin starts the count over.
     row's own coin (`IIMMOBMABBK`) when no entry names it, the value the page shows by default;
     the act's pay withholds the entry coin of a reaction target 677 reports unfinished. A
     finished reaction target with no entry adds nothing to the pay: its row coin is shown only.
+35. Open (L31-2): what the server does on the event page's Continue Combat (25643, also the act
+    end page's reset stage and a button of the act's in-dungeon page) and End Challenge (8423),
+    and which reply answers each. Both requests are empty and their senders wait on nothing
+    (see "The event page after the cast pick"). Readings, unproven: 25643 asks to fight the
+    current act (again), and 8423 gives up the run, likely followed by 20120 and a move into the
+    lounge (question 10). The notify enum's `RoleCombatSurrender` (1795) has no poster in the
+    Theater module. Not built, and both stay unmapped. Live trace wanted: on an official server,
+    press Continue Combat and End Challenge on the event page with a run going and record the
+    server packets after each.
+36. Agent pick (L31-2): the round at 7 of a finished run is its last act (the run's act minus
+    one), since `AllFinish` moves the act past the last one; official's value then is not on the
+    client.
 
 ## Follow-ups
 
 - Round 4 built the three follow-ups of round 3 (moving past act 1 with the act's coin, the act
   team as mirrors, the co-op refusal).
 - The follow-up after round 4 mapped and fills the run's fields 10 (act list) and 14 (current
-  act). Still unset: the run's `level_id` at 2 (open question 26), the act's bool at 11 (open
-  question 25) and the acts' other fields.
+  act). L31-2 fills the run's `level_id` at 2 and its round at 7. Still unset: the act's bool at
+  11 (open question 25) and the acts' other fields.
 - The 7.2 snapshot type of a Theater mirror is server-only (open question 19): Open Shen's tag
   (`u32::MAX`) stays; it is never saved, so no old save keeps it.
 - Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
@@ -1532,3 +1620,12 @@ done, as the retry's rejoin starts the count over.
   trial counts it, `fix/game-mist-trial-reported-reactions`), so QST-240 is unbuilt work, not a
   client recovery: count each act target's reactions from it and set `is_finish`. The map from a
   row's reaction kinds (1 Swirl to 11 Bloom) to the client's reaction types is an agent pick.
+- [11-29-2026] (19:15:20) L31-2 on `fix/feature-role-combat-act-after-pick`: after the cast pick
+  the event page read "Currently battling in Act 0" with no opponents. Static recovery (see "The
+  event page after the cast pick"): the page shows the run's field 7 as the act and builds the
+  opponents from the level at 2, neither of which 312 carried. Protocol: base
+  `RoleCombatData.cur_round` (7), v72 at 7, golden; every 312 now carries the round at 7 and the
+  current act's level at 2 (open questions 4 and 26 answered for 7 and 2, pick 36). Continue
+  Combat and End Challenge are not gated: they sent 25643 and 8423, which the server cannot
+  decode (both in the run's server log); what answers them is open question 35, not built. Tests
+  first, seen failing.
