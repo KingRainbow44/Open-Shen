@@ -266,8 +266,7 @@ pub fn start_stage(
     let (kind, scene, old_timer) = (held.kind, held.scene, held.timer);
     let mut duration_s = duration_s;
     match kind {
-        MultistageKind::Mechanicus => mechanicus::init_stage(stage_type)?,
-        MultistageKind::Chess => {}
+        MultistageKind::Mechanicus | MultistageKind::Chess => {}
         MultistageKind::IrodoriChess => irodori_chess::init_stage(stage_type)?,
         MultistageKind::FleurFair => fleur_fair::init_stage(world, play, stage_type, params)?,
         MultistageKind::CharAmusement => {

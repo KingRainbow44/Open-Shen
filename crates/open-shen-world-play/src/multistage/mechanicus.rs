@@ -21,6 +21,9 @@ pub const BUILD: u32 = 0;
 pub const KILL: u32 = 1;
 pub const FLIP_CARD: u32 = 2;
 
+/// Official's flip wait when the script set none and the GM press mode is off.
+const DEFAULT_CARD_FLIP_WAIT_SECONDS: u32 = 5;
+
 /// Official `regValueSetters`' keys.
 pub(super) const VALUE_KEYS: [&str; 12] = [
     "max_escapable_monsters",
@@ -88,27 +91,22 @@ pub(super) fn new(
     })
 }
 
-/// Official `initStage`: build and kill only log; the card stage waits on picks 7.2 cannot send.
-pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
-    match stage_type {
-        FLIP_CARD => Err(PlayError::MultistageRefused(
-            "mechanicus card picks have no 7.2 command",
-        )),
-        _ => Ok(()),
-    }
-}
-
-/// Official `onStageStart`.
+/// Official `onStageStart`; a card stage deals no cards, so only its timer ends it.
 pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+    let is_flip_card = held.stage_type == FLIP_CARD;
     let now_ms = world
         .get::<PausableClock>(held.scene)
         .map_or(0, PausableClock::now_ms);
 
-    if let Some(mut mechanicus) = world.get_mut::<MechanicusPlay>(play) {
-        mechanicus.stage_begin_ms = now_ms;
+    let Some(mut mechanicus) = world.get_mut::<MechanicusPlay>(play) else {
+        return;
+    };
+    mechanicus.stage_begin_ms = now_ms;
+    if is_flip_card && mechanicus.card_flip_wait_seconds == 0 {
+        mechanicus.card_flip_wait_seconds = DEFAULT_CARD_FLIP_WAIT_SECONDS;
     }
 }
 
@@ -335,6 +333,8 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_world_dungeon::{
         DungeonDef, DungeonOutcome, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker,
     };
@@ -477,19 +477,26 @@ mod tests {
     }
 
     #[test]
-    fn build_and_kill_stages_run_and_the_card_stage_is_refused() {
+    fn the_card_stage_runs_out_on_its_timer_so_the_next_round_builds() {
         let mut harness = Harness::new();
         let play = play(&mut harness);
-        let world = &mut harness.world;
         let none = BTreeMap::new();
 
-        let build = start_stage(world, play, 60, BUILD, "BuildStage_1", &none);
-        let kill = start_stage(world, play, 60, KILL, "KillStage_1", &none);
-        let flip = start_stage(world, play, 60, FLIP_CARD, "FlipStage_1", &none);
-        let idle = start_stage(world, play, 0, 3, "IdleStage_1", &none);
+        start_stage(&mut harness.world, play, 5, BUILD, "build1", &none).unwrap();
+        harness.advance(Duration::from_secs(5));
+        start_stage(&mut harness.world, play, 0, KILL, "battle1", &none).unwrap();
+        multistage::end_stage(&mut harness.world, play, true);
+        let flip = start_stage(&mut harness.world, play, 30, FLIP_CARD, "card2", &none);
+        let wait_seconds = held(&harness, play).card_flip_wait_seconds;
+        harness.settle();
+        harness.sequence();
+        harness.advance(Duration::from_secs(30));
+        let flip_end = harness.sequence();
+        let build = start_stage(&mut harness.world, play, 78, BUILD, "build2", &none);
 
-        assert!(build.is_ok() && kill.is_ok() && idle.is_ok());
-        assert!(flip.is_err());
+        assert!(flip.is_ok() && build.is_ok());
+        assert_eq!(wait_seconds, 5);
+        assert_eq!(flip_end, ["9 stage 63 1 2 1 card2"]);
     }
 
     #[test]
