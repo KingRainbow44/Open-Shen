@@ -83,8 +83,8 @@ pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGro
     world.entity_mut(player).insert(plays);
     groups.attach.extend(team_groups(play));
 
-    if play.play_type == RegionalPlayType::MichiaeMatsuri && own_world {
-        refresh_michiae(world, player);
+    if !own_world {
+        reset_guest_vars(world, player, play);
     }
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
@@ -194,18 +194,29 @@ impl RegionalPlays {
     }
 }
 
-/// Official `refreshVarToDefault`: no dark pressure and a full crystal.
-fn refresh_michiae(world: &mut World, player: Entity) {
-    let crystal = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
-    let data = world.resource::<GameData>().0.clone();
-    let play = data.exploration().regional_plays.of_var(crystal);
-    let full = play.map_or(0.0, |(play, _)| max_value(world, player, play, crystal));
+/// Official guest `onEnabled`: Michiae's `refreshVarToDefault`, the light stone's own energy.
+fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
+    let defaults = match play.play_type {
+        RegionalPlayType::MichiaeMatsuri => {
+            let crystal = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
+            let full = max_value(world, player, play, crystal);
+            vec![
+                (RegionalPlayVarType::MichiaeMatsuriDarkPressure, 0.0),
+                (crystal, full),
+            ]
+        }
+        RegionalPlayType::LightStone => {
+            let energy = RegionalPlayVarType::LightStoneEnergy;
+            let plays = world.get::<RegionalPlays>(player);
+            let own = plays.and_then(|plays| plays.vars.get(&energy).copied());
+            vec![(energy, own.unwrap_or(0.0))]
+        }
+        RegionalPlayType::DeathZone => Vec::new(),
+    };
 
-    let pressure = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
-    let reset = [(pressure, 0.0), (crystal, full)];
-    for (var, value) in reset {
+    for (var, value) in defaults {
         if let Err(refused) = set_var(world, player, var, value) {
-            debug!("michiae var {var:?} not reset: {refused:?}");
+            debug!("guest var {var:?} not reset: {refused:?}");
         }
     }
 }
@@ -291,6 +302,11 @@ mod tests {
         enter_scene(&mut harness.world, harness.player, scene)
     }
 
+    fn var_list(notify: &RegionalPlayInfoNotify) -> Vec<(u32, f32)> {
+        let vars = notify.var_list.iter();
+        vars.map(|var| (var.r#type, var.value)).collect()
+    }
+
     fn groups(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| name.to_string()).collect()
     }
@@ -310,22 +326,35 @@ mod tests {
     }
 
     #[test]
-    fn michiae_starts_with_no_pressure_and_a_full_crystal_at_the_offering_level() {
+    fn the_owner_starts_michiae_at_its_init_values_with_one_notify() {
         let mut harness = Harness::new();
-        harness.set_offering_level(MICHIAE_OFFERING, 1);
+        harness.set_offering_level(harness.player, MICHIAE_OFFERING, 3);
 
         enter(&mut harness, MICHIAE_SCENE);
 
-        let world = &harness.world;
-        assert_eq!(var_value(world, harness.player, DARK_PRESSURE), 0.0);
-        assert_eq!(var_value(world, harness.player, CRYSTAL), 320.0);
         let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
-        let notify = notifies.last().unwrap();
+        let [notify] = &notifies[..] else {
+            panic!("one notify expected, got {notifies:?}");
+        };
         assert_eq!(notify.play_name, "MichiaeMatsuri");
         assert_eq!(notify.play_type, 2500);
-        let vars = notify.var_list.iter().map(|var| (var.r#type, var.value));
-        let vars: Vec<_> = vars.collect();
-        assert_eq!(vars, [(2500, 0.0), (2501, 320.0)]);
+        assert_eq!(var_list(notify), [(2500, 0.0), (2501, 300.0)]);
+    }
+
+    #[test]
+    fn the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_var(world, player, DARK_PRESSURE, 40.0).unwrap();
+        add_var(world, player, CRYSTAL, -100.0).unwrap();
+
+        enter(&mut harness, SceneId(3));
+        enter(&mut harness, MICHIAE_SCENE);
+
+        let (world, player) = (&harness.world, harness.player);
+        assert_eq!(var_value(world, player, DARK_PRESSURE), 40.0);
+        assert_eq!(var_value(world, player, CRYSTAL), 200.0);
     }
 
     #[test]
@@ -363,15 +392,18 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_keeps_its_vars_apart_and_starts_none() {
+    fn a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map() {
         let mut harness = Harness::new();
         let guest = harness.add_guest(Uid(2));
+        harness.set_offering_level(guest, MICHIAE_OFFERING, 3);
 
         enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
-        let before = var_value(&harness.world, guest, CRYSTAL);
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
         add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
 
-        assert_eq!(before, 0.0);
+        assert_eq!(notifies.len(), 3);
+        let last = notifies.last().unwrap();
+        assert_eq!(var_list(last), [(2500, 0.0), (2501, 330.0)]);
         assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
         let plays = harness.world.get::<RegionalPlays>(guest).unwrap();
         assert!(plays.vars.is_empty());

@@ -1000,7 +1000,7 @@ fn var(var_type: RegionalPlayVarType, init_value: f32) -> RegionalPlayVar {
     }
 }
 
-/// Official 3.4's three plays, and the crystal limit rising from 300 to 320 at offering level 1.
+/// Official 3.4's three plays; the crystal limit holds 300 to offering level 2, then 330.
 fn regional_play_tables(tables: &mut ExplorationTables) {
     use RegionalPlayVarType::*;
 
@@ -1043,8 +1043,13 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
         foundation_level,
         crystal_energy_max_limit,
     };
-    tables.michiae_anti_erosions =
-        Table::from_rows("anti erosions", vec![anti(0, 300.0), anti(1, 320.0)]).unwrap();
+    let antis = vec![
+        anti(0, 300.0),
+        anti(1, 300.0),
+        anti(2, 300.0),
+        anti(3, 330.0),
+    ];
+    tables.michiae_anti_erosions = Table::from_rows("anti erosions", antis).unwrap();
     let area = |area_id| MichiaeErosionAreaRow { area_id };
     tables.michiae_erosion_areas = Table::from_rows("areas", vec![area(0), area(1)]).unwrap();
 }
@@ -1687,15 +1692,15 @@ impl Harness {
         self.world.insert_resource(TestGameHour(hour));
     }
 
-    pub fn set_offering_level(&mut self, offering_id: u32, level: u32) {
+    pub fn set_offering_level(&mut self, player: Entity, offering_id: u32, level: u32) {
         let record = OfferingRecord {
             level,
             ..OfferingRecord::default()
         };
-        let offerings = self.world.get::<Offerings>(self.player);
+        let offerings = self.world.get::<Offerings>(player);
         let mut offerings = offerings.cloned().unwrap_or_default();
         offerings.0.insert(offering_id, record);
-        self.world.entity_mut(self.player).insert(offerings);
+        self.world.entity_mut(player).insert(offerings);
     }
 
     /// A guest with an empty save in the owner's world.
