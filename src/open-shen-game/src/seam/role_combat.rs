@@ -24,6 +24,8 @@ use open_shen_world_dungeon::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
+
+use super::role_combat_stage::stage_act;
 use tracing::{debug, warn};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
@@ -46,6 +48,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
+    super::role_combat_stage::register(r);
 }
 
 /// 29804: the act's dungeon from feature-role-combat, entered at its born point from here.
@@ -229,11 +232,13 @@ fn dungeon_of_type(world: &World, scene: Entity, dungeon_type: &str) -> Option<D
 
 /// Registered after player-core's `specified::enter_scene`, which drops the scene team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
-    let act = scene_entity(world, scene_id)
-        .and_then(|scene| dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON));
-    if let Some(dungeon_id) = act {
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return;
+    };
+    if let Some(dungeon_id) = dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
         arrive_in_act(world, player, dungeon_id);
         field_team(world, player);
+        stage_act(world, player, scene);
     }
 }
 

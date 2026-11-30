@@ -539,6 +539,11 @@ and info hooks, and the moderation callout.
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
+- `role_combat_stage.rs`: With feature-role-combat, a Theater act scene fought from its row's
+  `act_waves`: on arrival (from `role_combat.rs`'s joining hook) the scene's group monsters
+  removed (a `GroupLoadHooks::created` hook for groups loading later), each wave spawned from
+  its group's config entry with the row's monster, level and affixes, the next one on the
+  `MonsterDied` of the last, and after the last wave world-dungeon's `settle` as won.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its

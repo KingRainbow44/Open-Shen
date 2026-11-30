@@ -67,6 +67,8 @@ pub(crate) mod rename_audit;
 mod revive;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
+#[cfg(feature = "feature-role-combat")]
+mod role_combat_stage;
 mod routes;
 mod scene;
 #[cfg(feature = "feature-shop")]
