@@ -182,6 +182,8 @@ fn refused(retcode: open_shen_proto::game::Retcode) -> ExecError {
 
 /// Official `checkAndClearInvalidTrialAvatar`; `Skip` is the login's silent variant.
 pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelNotify) {
+    super::mirror::end_loan_of_ended_main(world, player, notify);
+
     let mut ended: Vec<TrialGrant> = trial::trial_avatars(world, player)
         .into_iter()
         .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).copied())
@@ -196,6 +198,7 @@ pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelN
 
 /// `Login`: official `checkAndClearInvalidInformalAvatarOnLogin`, before the quest refresh.
 pub(crate) fn clear_ended_trials_on_login(world: &mut World, player: Entity) {
+    super::mirror::clear_loan_on_login(world, player);
     clear_ended_trials(world, player, DelNotify::Skip);
 }
 

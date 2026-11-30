@@ -3,25 +3,28 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{
     self,
-    trial::{self, DelNotify, GrantMode, TrialId},
+    trial::{self, DelNotify, GrantMode, TrialAvatar, TrialId},
 };
 use open_shen_player_core::team::lock;
-use open_shen_resources::QuestExec;
-use open_shen_types::{AvatarId, Guid, Retcode};
+use open_shen_resources::{QuestExec, QuestExecType};
+use open_shen_types::{AvatarId, Guid, MainQuestId, Retcode};
 
 use super::trial::grant_all_and_lock;
 use super::{ExecCx, ExecError, ExecParams};
-use crate::tables;
+use crate::state::ParentQuestState;
+use crate::{api, tables};
 
-/// The held mirror team; unsaved, as the quest lock it holds.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+/// The held mirror team and the main that lent it; unsaved, as the quest lock it holds.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
 struct MirrorTeamLoan {
+    main: MainQuestId,
     trials: Vec<TrialId>,
 }
 
 /// `"10035,10031;10035,10032"`: the list naming an owned traveler is lent; `0` locks the team.
 pub(super) fn lock_mirror_avatar_team(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let lists = trial_lists(exec)?;
+    release(cx.world, cx.player, DelNotify::Send);
     if lists.as_slice() == [vec![TrialId(0)]] {
         return lock_team_as_it_stands(cx);
     }
@@ -36,28 +39,77 @@ pub(super) fn lock_mirror_avatar_team(cx: &mut ExecCx, exec: &QuestExec) -> Resu
         .unwrap_or_default()
         .to_vec();
 
-    release(cx);
     grant_all_and_lock(cx, lent.iter().copied(), GrantMode::Compare)?;
-    cx.world
-        .entity_mut(cx.player)
-        .insert(MirrorTeamLoan { trials: lent });
+    let loan = MirrorTeamLoan {
+        main: cx.main,
+        trials: lent,
+    };
+    cx.world.entity_mut(cx.player).insert(loan);
     Ok(())
 }
 
-/// Releases the held mirror team, whichever main lent it; a 3.4 lock is left alone.
+/// Releases the mirror team its own main lent; another main's loan or a 3.4 lock stays.
 pub(super) fn unlock_mirror_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
-    release(cx);
+    release_lent_by(cx.world, cx.player, cx.main);
     Ok(())
 }
 
-/// `params[0]` a dungeon, unchecked; releases the held mirror team as the plain unlock.
+/// `params[0]` a mirror dungeon, unchecked; as the plain unlock, so a no-op in its 7.2 mains.
 pub(super) fn unlock_dungeon_mirror_avatar_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
     ExecParams::of(exec).u32(0)?;
-    release(cx);
+    release_lent_by(cx.world, cx.player, cx.main);
     Ok(())
+}
+
+/// Official `ParentQuest::cancel`'s unlock, widened: a loan ends once its main stops running.
+pub(crate) fn end_loan_of_ended_main(world: &mut World, player: Entity, notify: DelNotify) {
+    let Some(main) = world.get::<MirrorTeamLoan>(player).map(|loan| loan.main) else {
+        return;
+    };
+    if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
+        release(world, player, notify);
+    }
+}
+
+/// `Login`: the loan is unsaved, so every trial avatar a mirror lock lent goes with it.
+pub(crate) fn clear_loan_on_login(world: &mut World, player: Entity) {
+    release(world, player, DelNotify::Skip);
+
+    let lent: Vec<TrialId> = trial::trial_avatars(world, player)
+        .into_iter()
+        .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).copied())
+        .filter(|trial| lent_by_mirror(world, *trial))
+        .map(|trial| trial.trial_id)
+        .collect();
+    for trial_id in lent {
+        trial::remove(world, player, trial_id, DelNotify::Skip);
+    }
+}
+
+/// The granting step holds a mirror lock naming the trial.
+fn lent_by_mirror(world: &World, trial: TrialAvatar) -> bool {
+    let Some(quest) = trial.grant.quest() else {
+        return false;
+    };
+    let data = tables(world);
+    let Some(row) = data.quest().subs.get(quest) else {
+        return false;
+    };
+
+    let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
+    let mut execs = begin.chain(&row.finish_exec).chain(&row.fail_exec);
+    execs.any(|exec| lends(exec, trial.trial_id))
+}
+
+fn lends(exec: &QuestExec, trial_id: TrialId) -> bool {
+    if exec.kind.known() != Some(QuestExecType::LockMirrorAvatarTeam) {
+        return false;
+    }
+
+    trial_lists(exec).is_ok_and(|lists| lists.iter().flatten().any(|lent| *lent == trial_id))
 }
 
 fn trial_lists(exec: &QuestExec) -> Result<Vec<Vec<TrialId>>, ExecError> {
@@ -74,6 +126,7 @@ fn trial_lists(exec: &QuestExec) -> Result<Vec<Vec<TrialId>>, ExecError> {
     Ok(lists)
 }
 
+/// Read after the release, so a held loan's avatars are off the team first.
 fn lock_team_as_it_stands(cx: &mut ExecCx) -> Result<(), ExecError> {
     let team = cx.world.get::<ActiveTeam>(cx.player);
     let guids: Vec<Guid> = team
@@ -84,22 +137,33 @@ fn lock_team_as_it_stands(cx: &mut ExecCx) -> Result<(), ExecError> {
         .map(|guid| guid.0)
         .collect();
 
-    release(cx);
     lock::lock_guids(cx.world, cx.player, &guids)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
-    let loan = MirrorTeamLoan::default();
+    let loan = MirrorTeamLoan {
+        main: cx.main,
+        trials: Vec::new(),
+    };
     cx.world.entity_mut(cx.player).insert(loan);
     Ok(())
 }
 
-fn release(cx: &mut ExecCx) {
-    let Some(loan) = cx.world.entity_mut(cx.player).take::<MirrorTeamLoan>() else {
+fn release_lent_by(world: &mut World, player: Entity, main: MainQuestId) {
+    let lent_here = world
+        .get::<MirrorTeamLoan>(player)
+        .is_some_and(|loan| loan.main == main);
+    if lent_here {
+        release(world, player, DelNotify::Send);
+    }
+}
+
+fn release(world: &mut World, player: Entity, notify: DelNotify) {
+    let Some(loan) = world.entity_mut(player).take::<MirrorTeamLoan>() else {
         return;
     };
     for trial_id in loan.trials {
-        trial::remove(cx.world, cx.player, trial_id, DelNotify::Send);
+        trial::remove(world, player, trial_id, notify);
     }
-    lock::unlock(cx.world, cx.player);
+    lock::unlock(world, player);
 }
 
 /// The first list with an avatar it alone names that `owns` holds, else the first list.
@@ -134,7 +198,12 @@ mod tests {
 
     use super::*;
     use crate::exec::trial::grant_trial_avatar;
-    use crate::testing::{Harness, MAIN, QUEST, run_exec};
+    use crate::gate::Gate;
+    use crate::handler::Handlers;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::testing::{
+        Harness, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, QUEST, SINGLE, SINGLE_QUEST, run_exec,
+    };
 
     fn trial_guids(harness: &Harness) -> Vec<Guid> {
         let world = &harness.world;
@@ -197,17 +266,76 @@ mod tests {
     }
 
     #[test]
-    fn the_dungeon_mirror_unlock_reads_its_dungeon_then_releases_the_team() {
+    fn the_mirror_unlocks_release_only_a_loan_their_own_main_lent() {
         let mut harness = Harness::with_live_quest();
         let dungeon = unlock_dungeon_mirror_avatar_team;
         run_exec(&mut harness, QUEST, MAIN, lock_mirror_avatar_team, &["1"]).unwrap();
 
         let missing = run_exec(&mut harness, QUEST, MAIN, dungeon, &[]);
+        run_exec(&mut harness, SINGLE_QUEST, SINGLE, dungeon, &["1345"]).unwrap();
+        let other = unlock_mirror_avatar_team;
+        run_exec(&mut harness, SINGLE_QUEST, SINGLE, other, &[]).unwrap();
         let kept = trial_guids(&harness).len();
         run_exec(&mut harness, QUEST, MAIN, dungeon, &["1345"]).unwrap();
 
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
         assert_eq!(kept, 1);
+        assert!(trial_guids(&harness).is_empty());
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_mirror_loan_ends_with_the_main_that_lent_it() {
+        let mut harness = Harness::with_live_quest();
+        run_exec(&mut harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
+        let run = lock_mirror_avatar_team;
+        run_exec(&mut harness, QUEST, MAIN, run, &["0", "0", "0", "3"]).unwrap();
+        let held = lock::is_locked(&harness.world, harness.player);
+
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.push(QuestOp::Finish { quest: NEXT });
+
+        assert!(held);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_relog_takes_back_what_a_mirror_loan_lent_so_it_can_lend_it_again() {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Handlers>().execs = crate::exec::EXECS;
+        harness.push(QuestOp::Accept {
+            quest: MIRROR_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        harness.push(QuestOp::Finish {
+            quest: MIRROR_QUEST,
+        });
+        let lent = trial_guids(&harness).len();
+        let player = harness.player;
+        harness.world.entity_mut(player).remove::<MirrorTeamLoan>();
+        lock::unlock(&mut harness.world, player);
+
+        harness.login();
+        let after_login = trial_guids(&harness).len();
+        let run = lock_mirror_avatar_team;
+        let again = run_exec(&mut harness, MIRROR_QUEST, MIRROR_MAIN, run, &["1"]);
+
+        assert_eq!(lent, 1);
+        assert_eq!(after_login, 0);
+        assert!(again.is_ok());
+        assert_eq!(trial_guids(&harness).len(), 1);
+    }
+
+    #[test]
+    fn a_zero_mirror_lock_over_a_loan_that_was_the_whole_team_locks_nothing() {
+        let mut harness = Harness::with_live_quest();
+        let run = lock_mirror_avatar_team;
+        run_exec(&mut harness, QUEST, MAIN, run, &["1"]).unwrap();
+
+        let zero = run_exec(&mut harness, QUEST, MAIN, run, &["0"]);
+
+        assert!(matches!(zero, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(trial_guids(&harness).is_empty());
         assert!(!lock::is_locked(&harness.world, harness.player));
     }
