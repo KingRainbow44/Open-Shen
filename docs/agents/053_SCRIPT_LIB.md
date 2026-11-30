@@ -624,9 +624,12 @@ Post-3.4 names called by the 7.1-era scripts have no official source, so their b
 recovered from their call sites and marked `Recovered`: `CreateGroupVariable` (declares a group
 variable, 046), `GetConfigIdByEntityId` and `GetTeamUidByEntityId` read as their names say at
 every call site and are bound (`GetTeamUidByEntityId` as `GetUidByTeamEntityId`, under "M6 uid
-and entity getters"). `EnterCurve` (one call) and `TrySetPlayerEyePoint` are
-`Unrecovered`: they stay stubs, and `tests/catalogue.rs` lists them, until their call sites or the
-7.2 client make their meaning unambiguous; their meaning is never guessed.
+and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: the pack's
+`Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
+eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1, and
+the native call runs that body (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
+stub, and `tests/catalogue.rs` lists it, until its call sites or the 7.2 client make its meaning
+unambiguous; its meaning is never guessed.
 
 ### Executors (`exec.rs`)
 
@@ -4431,3 +4434,11 @@ the feature each proves:
   `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
   Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
   `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.
+- [11-30-2026] `feat/proto-v72-gaps` (WLD-364, build-first sprint): `TrySetPlayerEyePoint` is bound
+  in `vision.rs` as its Lua twin in the pack's `Common/TD_Lib.lua` (Design, post-3.4 names); the
+  catalogue moves it to `Recovered` (455, 6, 4 and 1 by origin). The region shapes come from the
+  group script by the two tables' `config_id`, the position from the frame player's current avatar.
+  Tests `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`,
+  `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types` and
+  `try_set_between_the_regions_keeps_the_point_and_opt_0_leaves_the_vision_types`, seen failing
+  on a `todo!()` stub first. In-game check under WLD-364, not run.

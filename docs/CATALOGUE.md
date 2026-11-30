@@ -3331,8 +3331,10 @@ Crates: script. Plans: 053. Milestones: M2, M8.
     `ExecuteGroupLua` on the other); the second group reacts in the same moment.
 - [ ] **WLD-159** The post-3.4 name `EnterCurve` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
-- [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
-  - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
+- [x] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official: it runs as the pack's `Common/TD_Lib.lua` helper of the same name and arguments: with the frame player's avatar inside the small region it sets that region's eye point (big region as given), outside the big one it clears it, and between the two it does nothing; on `opt_type` 1 the player's group vision types become the list given, or `{1}` on a clear.
+  - unit-tested: script `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`, `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types`, `try_set_between_the_regions_keeps_the_point_and_opt_0_leaves_the_vision_types`
+  - [ ] **In-game:** in scene 3, walk into region 313009 of group 133001313; the gate trace shows `PlayerEyePointStateNotify` (28986) with `is_use_eye_point` and region 313009's entity, and walking out of region 313010 sends it again cleared.
+    - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: the 7.2 client's 4838 handler shows a reminder rather than stopping one (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
   - see also: PRO-45
