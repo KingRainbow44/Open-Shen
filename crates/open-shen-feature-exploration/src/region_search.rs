@@ -310,7 +310,7 @@ pub(crate) fn on_take_reward(
     rsp
 }
 
-/// Official `takeSearchReward`; a waiting search without a reward simply finishes.
+/// Official `takeSearchReward`; a waiting search without a reward finishes but answers -1.
 fn take_reward(
     world: &mut World,
     player: Entity,
@@ -332,7 +332,8 @@ fn take_reward(
         return Err(Retcode::FAIL);
     };
 
-    if row.reward_id.0 != 0 {
+    let rewarded = row.reward_id.0 != 0;
+    if rewarded {
         let reason = ActionReason::limited(
             ActionReasonType::REGION_SEARCH_REWARD,
             reward_limit(&data, play.activity_id),
@@ -340,8 +341,13 @@ fn take_reward(
         reward::check(world, player, row.reward_id, reason)?;
         reward::grant(world, player, row.reward_id, reason);
     }
+
     search.state = RegionSearchState::FINISHED;
     put_play(world, player, play_id, play);
+    if !rewarded {
+        return Err(Retcode::FAIL);
+    }
+
     Ok(())
 }
 
@@ -1162,5 +1168,30 @@ mod tests {
         harness.settle();
 
         assert_eq!(registered(&harness), groups);
+    }
+
+    fn take_waiting(harness: &mut Harness, search_id: u32) -> TakeRegionSearchRewardRsp {
+        let player = harness.player;
+        update(&mut harness.world, player, |held| {
+            let play = held.plays.get_mut(&RS_PLAY).unwrap();
+            play.searches.get_mut(&search_id).unwrap().state = RegionSearchState::WAIT_REWARD;
+        });
+        harness.sent();
+        take(harness, search_id)
+    }
+
+    #[test]
+    fn a_waiting_search_without_a_reward_finishes_but_answers_minus_one() {
+        let mut harness = opened();
+        progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
+        let rewarded_gems = harness.count(GEM);
+
+        let rsp = take_waiting(&mut harness, RS_SECOND);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let state = play(&harness).searches[&RS_SECOND].state;
+        assert_eq!(state, RegionSearchState::FINISHED);
+        assert_eq!(harness.count(GEM), rewarded_gems);
+        assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
     }
 }
