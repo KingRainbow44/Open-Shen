@@ -52,9 +52,10 @@ impl RunState {
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
-            Self::ReadySelectAvatar => RoleCombatState::READY_SELECT_AVATAR,
-            Self::ReadySelectCard => RoleCombatState::READY_SELECT_CARD,
-            Self::ReadyEnterFight => RoleCombatState::READY_ENTER_FIGHT,
+            // Unpaired requests leave the pick states, so the client sees the one it can leave.
+            Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight => {
+                RoleCombatState::READY_ENTER_FIGHT
+            }
             Self::AllFinish => RoleCombatState::ALL_FINISH,
             Self::WaitAllFinish => RoleCombatState::WAIT_ALL_FINISH,
         }
@@ -365,6 +366,21 @@ mod tests {
             (2, RunState::WaitAllFinish, 1)
         );
         assert!(run.is_finished());
+    }
+
+    #[test]
+    fn the_pick_states_go_out_as_ready_enter_fight_until_their_requests_are_paired() {
+        let wire = RunState::ALL.map(RunState::wire);
+
+        let expected = [
+            RoleCombatState::NONE,
+            RoleCombatState::READY_ENTER_FIGHT,
+            RoleCombatState::READY_ENTER_FIGHT,
+            RoleCombatState::READY_ENTER_FIGHT,
+            RoleCombatState::ALL_FINISH,
+            RoleCombatState::WAIT_ALL_FINISH,
+        ];
+        assert_eq!(wire, expected);
     }
 
     #[test]

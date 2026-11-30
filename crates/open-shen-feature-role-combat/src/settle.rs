@@ -186,8 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn a_won_act_sends_its_coin_then_the_run_picking_an_avatar_with_its_round_won_then_the_detail()
-    {
+    fn a_won_act_sends_its_coin_then_the_run_with_its_round_won_then_the_season_detail() {
         let mut harness = in_act();
         let player = harness.player;
 
@@ -206,7 +205,7 @@ mod tests {
             .find_map(|packet| RoleCombatDataNotify::try_from(packet).ok());
         let run = run.and_then(|notify| notify.data).unwrap_or_default();
         let moved = (run.state, run.won_round_count);
-        assert_eq!(moved, (RoleCombatState::READY_SELECT_AVATAR, 1));
+        assert_eq!(moved, (RoleCombatState::READY_ENTER_FIGHT, 1));
     }
 
     #[test]

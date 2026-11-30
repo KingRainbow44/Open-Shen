@@ -590,7 +590,7 @@ mod tests {
         let sent = harness.sent_of::<RoleCombatDataNotify>();
         assert_eq!(sent.len(), 1);
         let data = sent[0].data.clone().unwrap();
-        assert_eq!(data.state, RoleCombatState::READY_SELECT_CARD);
+        assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
         assert_eq!((data.cur_round, data.won_round_count), (1, 0));
         let guest = RoleCombatAvatar {
             avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
@@ -733,7 +733,7 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         let state = rsp.data.as_ref().map(|data| data.state);
-        assert_eq!(state, Some(RoleCombatState::READY_SELECT_CARD));
+        assert_eq!(state, Some(RoleCombatState::READY_ENTER_FIGHT));
         assert_eq!(rsp.data, notified);
         assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
     }
