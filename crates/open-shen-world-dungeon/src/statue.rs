@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(refused, Err(Retcode::FAIL));
     }
 
-    /// Valid only for a talent or weapon domain, as 7.2's privilege row lists them.
+    /// Valid only for a daily domain, as 7.2's privilege row lists it.
     fn daily_privilege(_: &World, _: Entity, claim: PrivilegeClaim<'_>) -> bool {
         claim == PrivilegeClaim::Dungeon("DUNGEON_DAILY_FIGHT")
     }
