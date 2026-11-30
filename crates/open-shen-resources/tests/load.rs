@@ -5343,6 +5343,12 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
     assert_eq!(realm.caps[&realm_currency], 10_000);
     assert!(realm.forbiddable.contains(&realm_currency));
+    let primogem = ItemLimitKey {
+        item_type: ItemType::Virtual,
+        index: 201,
+    };
+    assert_eq!(realm.caps[&primogem], 0);
+    assert!(!realm.forbiddable.contains(&primogem));
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
-    assert_eq!(caps, 367);
+    assert_eq!(caps, 25_299);
 }
