@@ -79,6 +79,7 @@ message HeldExecBin
   field 3 quest_id uint32 implicit
   field 4 main_id uint32 implicit
   field 5 params string repeated
+  field 6 quest_state uint32 implicit
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit

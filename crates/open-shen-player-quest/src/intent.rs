@@ -390,6 +390,16 @@ pub struct SetDungeonExitPoint {
 
 impl Intent for SetDungeonExitPoint {}
 
+/// Assumed for `DEFERRED_DUNGEON_MODIFY_WEATHER_AREA`: an area of the dungeon the player is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetDungeonWeatherArea {
+    pub uid: Uid,
+    pub area_id: u32,
+    pub state: AreaState,
+}
+
+impl Intent for SetDungeonWeatherArea {}
+
 /// Assumed for `CHANGE_CURRENT_AVATAR`: the team member of this avatar becomes current.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChangeCurrentAvatar {

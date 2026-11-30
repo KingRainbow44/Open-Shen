@@ -28,7 +28,7 @@ use crate::intent::ScenePoint;
 use crate::reads::WorldReads;
 use crate::{bargain, coop, daily, giving, tables, time_var};
 
-pub(crate) use deferred::run_held;
+pub(crate) use deferred::{drop_held, run_held};
 pub(crate) use quest::change_global_var;
 pub(crate) use records::unlock_events_item_of;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};

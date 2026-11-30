@@ -187,8 +187,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `CLEAR_ABYSS_WAR_DATA`.
 - `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
   dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
-  `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), run at once in their dungeon, else held in
-  `ExecState` until `run_held` on its next entry.
+  `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
+  `SetDungeonWeatherArea`; run at once in their dungeon in the own world, else held in `ExecState`
+  (once per equal exec, with the quest's state) until `run_held` on its next entry there;
+  `drop_held` forgets a rolled back step's.
 - `exec/holy_soil.rs`: The assumed holy soil execs on `ExecState`: `BEGIN_HOLY_SOIL`,
   `FINISH_HOLY_SOIL` and the map region enable and disable.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
@@ -302,7 +304,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
   `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, the assumed vehicle execs'
   `SpawnVehicle` with `Boarding`, `ExitVehicle` and `ClearVehicle`, the assumed
-  `ResetPersistentDungeon`, `SetDungeonExitPoint` and `ChangeCurrentAvatar`, and the talk execs'
+  `ResetPersistentDungeon`, `SetDungeonExitPoint`, `SetDungeonWeatherArea` and
+  `ChangeCurrentAvatar`, and the talk execs'
   `TransferToScenePoint` with `ScenePoint` and `SetGadgetTalkState`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up

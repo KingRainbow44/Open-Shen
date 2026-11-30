@@ -50,17 +50,17 @@ use crate::intent::{
     RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
     RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup,
     ResetPersistentDungeon, ReviveTeam, SetActivityCondState, SetAranaraCollection, SetClimateArea,
-    SetDungeonExitPoint, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea,
-    SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
-    UnregisterQuestSceneRange,
+    SetDungeonExitPoint, SetDungeonWeatherArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
+    SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
+    UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, ItemLimitKey, ItemLimits,
-    OutputLimit, TalkExec, TalkExecType, TalkRow, TalkTables, TrialAvatarRow,
-    TrialAvatarTemplateRow, WeaponRow,
+    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey,
+    ItemLimits, OutputLimit, SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, TalkId, Vec3};
 
@@ -1607,7 +1607,7 @@ fn score_limit() -> ItemLimits {
     ItemLimits([(ItemLimitType::DAILY_TASK_SCORE, limit)].into())
 }
 
-/// The temple 1001 the dungeon quests name, a daily and a weekly fight dungeon.
+/// The temple 1001 the dungeon quests name, a daily and a weekly fight, and 7.2's 1345 and 1349.
 fn dungeon_tables() -> DungeonTables {
     let dungeon = |id, dungeon_type: &str| DungeonRow {
         id,
@@ -1618,6 +1618,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(DungeonId(1001), "DUNGEON_FIGHT"),
         dungeon(DAILY_DUNGEON, "DUNGEON_DAILY_FIGHT"),
         dungeon(WEEKLY_DUNGEON, "DUNGEON_WEEKLY_FIGHT"),
+        dungeon(DungeonId(1345), "DUNGEON_PLOT"),
+        dungeon(DungeonId(1349), "DUNGEON_PLOT"),
     ];
 
     DungeonTables {
@@ -2274,6 +2276,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<ClearVehicle>);
         registrar.on_intent(log_intent::<ResetPersistentDungeon>);
         registrar.on_intent(log_intent::<SetDungeonExitPoint>);
+        registrar.on_intent(log_intent::<SetDungeonWeatherArea>);
         registrar.on_intent(log_intent::<ChangeCurrentAvatar>);
     },
 };

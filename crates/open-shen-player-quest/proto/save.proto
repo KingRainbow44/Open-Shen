@@ -204,4 +204,6 @@ message HeldExecBin {
   uint32 quest_id = 3;
   uint32 main_id = 4;
   repeated string params = 5;
+  // The quest's `QuestState` when held.
+  uint32 quest_state = 6;
 }

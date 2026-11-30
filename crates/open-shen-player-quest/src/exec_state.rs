@@ -9,6 +9,7 @@ use open_shen_types::{DungeonId, MainQuestId, QuestId, SceneId};
 use tracing::warn;
 
 use crate::proto::{EventsItemBin, ExecStateBin, HeldExecBin, SceneVarBin, SceneryBin};
+use crate::state::QuestState;
 
 pub const EXEC_STATE: PersistEntry = PersistEntry {
     tag: "player-quest/exec-state",
@@ -94,6 +95,8 @@ pub struct HeldExec {
     pub kind: QuestExecType,
     pub quest: QuestId,
     pub main: MainQuestId,
+    /// The quest's state when held, which a held `NOTIFY_GROUP_LUA` tells its groups.
+    pub quest_state: QuestState,
     pub params: Vec<Box<str>>,
 }
 
@@ -159,6 +162,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
             quest_id: exec.quest.0,
             main_id: exec.main.0,
             params: exec.params.iter().map(ToString::to_string).collect(),
+            quest_state: exec.quest_state.code(),
             ..Default::default()
         })
         .collect();
@@ -180,7 +184,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
     }
 }
 
-/// A scenery state or held exec kind this build does not know is dropped with a warning.
+/// A scenery state, or a held exec kind or quest state, this build does not know is dropped.
 pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
     let mut sceneries = BTreeMap::new();
     for (primary, scenery) in bin.sceneries {
@@ -200,10 +204,12 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
 
     let mut held = Vec::new();
     for exec in bin.held {
-        let Some(kind) = QuestExecType::from_code(exec.kind) else {
+        let kind = QuestExecType::from_code(exec.kind);
+        let quest_state = QuestState::from_code(exec.quest_state);
+        let (Some(kind), Some(quest_state)) = (kind, quest_state) else {
             warn!(
-                "held exec of unknown kind {} for quest {}, dropped",
-                exec.kind, exec.quest_id
+                "held exec of kind {} and quest state {} for quest {}, unknown, dropped",
+                exec.kind, exec.quest_state, exec.quest_id
             );
             continue;
         };
@@ -212,6 +218,7 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
             kind,
             quest: QuestId(exec.quest_id),
             main: MainQuestId(exec.main_id),
+            quest_state,
             params: exec.params.into_iter().map(Into::into).collect(),
         });
     }
@@ -262,6 +269,7 @@ mod tests {
             kind: QuestExecType::DeferredDungeonRefreshGroupSuite,
             quest: QuestId(702915),
             main: MainQuestId(7029),
+            quest_state: QuestState::Finished,
             params: vec!["1345".into(), "20374".into(), "220374009,1".into()],
         };
         let state = ExecState {
