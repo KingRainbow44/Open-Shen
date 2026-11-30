@@ -19,6 +19,7 @@ use open_shen_resources::{
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
     ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables,
     BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
     ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
     CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow,
     ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
@@ -370,6 +371,16 @@ pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 /// `AMUSEMENT`'s finish stage watcher on `AMUSEMENT_STAGE`.
 pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
+/// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
+pub(crate) const BOUNCE: u32 = 5032;
+/// Chapter 1's, open from day 1.
+pub(crate) const BOUNCE_GALLERY: u32 = 7006;
+/// Chapter 2's, open from day 3.
+pub(crate) const LATE_BOUNCE_GALLERY: u32 = 7013;
+/// Chapter 1's `BOUNCE_CONJURING_SCORE` of 1600 on `BOUNCE_GALLERY`.
+pub(crate) const BOUNCE_SCORE_WATCHER: u32 = 1_503_203;
+/// Chapter 2's `BOUNCE_CONJURING_SCORE` of 2100 on `LATE_BOUNCE_GALLERY`.
+pub(crate) const LATE_BOUNCE_WATCHER: u32 = 1_503_212;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
@@ -963,6 +974,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
+    let bounce = WatcherTriggerType::BounceConjuringScore;
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
@@ -1006,6 +1018,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..watcher_row(ZERO_AUTO_WATCHER, "", true)
         },
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
+        exhibition_watcher(BOUNCE_SCORE_WATCHER, bounce, [BOUNCE_GALLERY, 1600], 1),
+        exhibition_watcher(LATE_BOUNCE_WATCHER, bounce, [LATE_BOUNCE_GALLERY, 2100], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
         exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
@@ -1153,6 +1167,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![AMUSEMENT_WATCHER],
         ),
         kind(EXPEDITION, NewActivityType::Expedition),
+        kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
         kind(LEY_LINE, NewActivityType::LeyLineChallenge),
@@ -1349,6 +1364,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         summer_time_float_signals: Table::from_rows("float signals", signals).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        bounce_conjuring: bounce_conjuring_tables(),
         char_amusement: char_amusement_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
@@ -1370,6 +1386,29 @@ pub(crate) fn activity_tables() -> ActivityTables {
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         trial_avatar: trial_avatar_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn bounce_conjuring_tables() -> BounceConjuringTables {
+    let chapter = |chapter_id, gallery_id, open_day, watcher| BounceConjuringChapterRow {
+        chapter_id,
+        gallery_id,
+        open_day,
+        watcher_id_list: vec![watcher],
+    };
+    let chapters = vec![
+        chapter(1, BOUNCE_GALLERY, 1, BOUNCE_SCORE_WATCHER),
+        chapter(2, LATE_BOUNCE_GALLERY, 3, LATE_BOUNCE_WATCHER),
+    ];
+    let preview = BounceConjuringPreviewRow {
+        id: 1,
+        activity_id: BOUNCE,
+        activity_stay_time: 10,
+    };
+
+    BounceConjuringTables {
+        chapters: Table::from_rows("bounce chapters", chapters).unwrap(),
+        previews: Table::from_rows("bounce previews", vec![preview]).unwrap(),
     }
 }
 

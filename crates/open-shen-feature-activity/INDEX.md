@@ -32,6 +32,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
+  bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`; pinned by `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
@@ -42,6 +43,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
+  without coins or cards): chapter watchers added by `openDay` and listed while open, each
+  chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
+  `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -189,8 +194,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
-- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
-  ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
+  watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
@@ -203,8 +208,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   once per theme) and the detail's finished flower themes; the flower and poetry requests have
   no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
-  finish, kind exec and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS`
-  (channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
+  finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
+  builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
   and the type code lookup; a type with no 3.4 code runs on the base.

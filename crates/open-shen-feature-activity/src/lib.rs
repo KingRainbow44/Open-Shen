@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod arena_challenge;
+pub mod bounce_conjuring;
 pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
@@ -173,6 +174,7 @@ fn init(world: &mut World, init: &WorldInit) {
     }
 
     watcher::install_refreshes(world);
+    bounce_conjuring::install_refresh(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
