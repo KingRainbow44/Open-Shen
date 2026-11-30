@@ -11965,9 +11965,8 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
   - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
-- [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
-  - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
-  - blocked: prerequisite (the 7.2 client handles no `HomePlantInfoRsp`: 26057 is in none of its dispatchers, so it has no use for the request and reads the plant data from `HomePlantInfoNotify` (5720) alone)
+- [x] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
+  - partial: the plant data reaches the client in `HomePlantInfoNotify` (5720) after init and after a save (HOM-89) / `HomePlantInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomePlantInfoRsp` (26057 is in none of its dispatchers) and reads the plant data from the notify alone
 
 ### 11.9 Fish ponds
 Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -11989,9 +11988,8 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, fill the scene's own fishpond with fish held in a pond as well, more than owned in total; the request is refused and the scene pond keeps its earlier fish.
 - [ ] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
   - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read)
-- [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
-  - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
-  - partial: `HomeUpdateFishFarmingInfoRsp` is 7.2 21303, the reply the fish page itself listens for, and is now sent (009 11-28) / the get request
+- [x] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
+  - partial: `HomeUpdateFishFarmingInfoRsp` is 7.2 21303, the reply the fish page itself listens for, and is sent (009 11-28) / `HomeGetFishFarmingInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (9614 is in none of its dispatchers) and reads the ponds from `HomeFishFarmingInfoNotify`
   - [ ] **In-game:** in the own realm, put a fish in a pond from the fish page and confirm; the gate trace shows `HomeUpdateFishFarmingInfoReq` (7256) answered on `HomeUpdateFishFarmingInfoRsp` (21303) with retcode 0, and the fish page closes or refreshes without an error toast.
 
 ### 11.10 Picture frames and custom furniture

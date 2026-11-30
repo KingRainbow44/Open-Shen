@@ -1787,8 +1787,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   runtime read of the client's tank config.
 - [x] Scene point fish: a loader for the fishpond scene points, then
   `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
-- [ ] `HomeGetFishFarmingInfoReq`: its command id from a capture (the base request has none
-  either); the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (HOM-57).
+- [x] `HomeGetFishFarmingInfoReq`: no command id in base or 7.2, and none needed: the 7.2 client
+  handles no `HomeGetFishFarmingInfoRsp` (HOM-57, Progress 11-30-2026 05:17:21).
   `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and sent (Progress 11-28-2026 00:32:02).
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
@@ -1807,7 +1807,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   tests first.
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
-- [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
+- [x] `HomePlantInfoReq`: no 7.2 command id, and none needed: the 7.2 client handles no
+  `HomePlantInfoRsp` (HOM-51, Progress 11-30-2026 05:17:21).
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, answering no record until
   `galleries.rs`.
 - [x] The safe point transfer: the exterior's scene script born pose, as official.
@@ -2506,3 +2507,8 @@ None.
 - [11-29-2026] (07:54:34) L28-2 on `fix/feature-home-blueprint-refusal-reply`: the create seam's
   `CreateHome` no longer reads the owner's nickname off the home root, since a refused friend
   blueprint copy now answers with a create retcode instead of a named 1537 (075, same entry).
+- [11-30-2026] (05:17:21) On `feat/home-gaps`, HOM-51 and HOM-57 closed as built: neither
+  `HomePlantInfoReq` nor `HomeGetFishFarmingInfoReq` has a 7.2 command id, and neither needs one,
+  since the 7.2 client handles no `HomePlantInfoRsp` (26057) or `HomeGetFishFarmingInfoRsp`
+  (9614) and reads the fields and ponds from `HomePlantInfoNotify` and
+  `HomeFishFarmingInfoNotify`, which are sent. No code change.
