@@ -3050,6 +3050,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
   settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
   displays").
+- `[11-30-2026]` 051's mechanicus build and kill stages, value setters and `mechanicus_info`, and
+  `CreateFoundations` under a chess play, are built on the assumed module (WLD-387,
+  `feat/world-play-multistage-kinds`): a recording also shows which value keys the module sets
+  per stage (rounds, monsters, map points, `can_use_skill`) and the foundations it creates.
 
 ### Fleur fair dungeon params and section execs
 

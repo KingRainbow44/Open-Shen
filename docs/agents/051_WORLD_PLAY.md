@@ -1261,6 +1261,8 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   and the card, gear, aura and kill point effects.
 - Chess (type 5) is built under "Chess kind" below. No source holds the scripts that init type 1
   or 5 (079#tower-defense-controller-scripts).
+- Stages, value setters and foundations: "Mechanicus stages and values" below replaces the stage
+  init, `setChallengeState` and "Not built" points above where they differ.
 - Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
   `building_points_add_and_subtract_with_officials_refusals`,
   `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
@@ -1361,6 +1363,60 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`; 053's
   `chess_points_start_at_the_level_row_and_answer_officials_codes`,
   `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
+
+### Mechanicus stages and values (agent, WLD-387, build-first sprint)
+
+Official 3.4 `MechanicusMultistagePlay` (`initStage`, `startBuildStage`, `startKillStage`,
+`onStageStart`, `onStageEnd`, `regValueSetters` and its twelve setters, `toClient`,
+`convertToInBattleStage`) and `TowerDefensePlayBase::createFoundations`. Built on the assumed
+controller module (079#tower-defense-controller-scripts), as chess.
+
+```rust
+// multistage/mechanicus.rs
+pub(super) const VALUE_KEYS: [&str; 12];   // official regValueSetters
+pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
+    max_escapable_monsters, round_escaped, stage_bonus_building_points, card_flip_wait_seconds,
+    building_stage_seconds, entrances, exits, can_use_skill, stage_begin_ms }
+// 017: ActivityTables::mechanicus_map_points (MechanicusMapPointExcelConfigData, by id)
+```
+
+- Stages: official's build and kill starts only log, so both run on the base timer; each stage
+  start keeps the scene clock's milliseconds. A kill stage's end adds `stage_bonus_building_points`
+  (when not 0) to every play player through `add_building_points`, a refusal logged. The card
+  stage stays refused: it deals stage cards and waits on `InBattleMechanicusPickCardReq` and
+  `InBattleMechanicusConfirmCardReq`, which have no 7.2 command id, and its timer path is the
+  card result.
+- Value setters, all keys official registers: `max_escapable_monsters`, `left_monsters`, `rounds`,
+  `stage_bonus_building_points`, `card_flip_wait_seconds` and `building_stage_seconds` store the
+  value; `round` only rises (a lower value logs); `escaped_monsters` also adds a rise to the
+  current round's escapes; `add_entrance_point` and `add_exit_point` need a
+  `MechanicusMapPointExcelConfigData` row (else only a log); `clear_all_points` empties both;
+  `can_use_skill` stores `value != 0` and, on a change, sends `CanUseSkillNotify` to the scene.
+  The escape and left monster notifies have no command in either numbering, so nothing is sent.
+  `set_values` checks every key against these first, as chess.
+- `mechanicus_info`: the stage (build 1, card 2, kill 3, else 0), the stage start in
+  milliseconds, the duration, round, total round, left, escaped and maximum escapable monsters,
+  each play player's uid and points, then each dungeon team uid outside the play at the initial
+  points, the building stage seconds, the entrances and exits, and in a card stage the wait
+  seconds. The 7.2 schema keeps only the stage, round, player list and monster list. Not filled:
+  the card lists, each player's gears (048's unbuilt `FoundationComp`) and the monster list,
+  which official counts from the main world scene's monster pools.
+- `CreateFoundations` (053): official finds `TowerDefensePlayBase`, which only the chess and
+  Irodori chess plays carry; for each config id to point pair of the frame's group with both a
+  gadget and a point entry, the gadget is spawned (a refused spawn logged), and the call answers
+  0. The foundation part of the gadget (`FoundationComp`, its notify) is not built.
+  `CreateFoundation` stays as batch 19 built it. `SetMechanicusChallengeState` still finds no
+  card.
+- Not built: the card half (stage cards, picks, confirms, curses, effects, auras, kill points),
+  gears, a late player's `onPlayerEnter`, the dungeon settle and the monster list.
+- Tests (`mechanicus.rs`): `build_and_kill_stages_run_and_the_card_stage_is_refused` (replacing
+  `mechanicus_own_stage_types_are_refused`), `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
+  `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
+  `entrance_and_exit_points_need_a_map_point_row_and_clear_together`,
+  `can_use_skill_tells_the_scene_only_on_a_change`,
+  `the_stage_info_carries_the_mechanicus_stage_round_and_players`; 053's
+  `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play` and
+  `create_foundations_skips_a_gadget_without_its_point`. In-game: WLD-387.
 
 ### Fleur fair and Irodori chess kinds (not built, 053 batch 20)
 
@@ -2320,3 +2376,8 @@ None.
 - [11-30-2026] WLD-343 on `feat/world-play-multistage-kinds`: the instable spray buff gacha as
   "Instable spray buff gacha" above, reading the pack's `Server/InstableSprayGacha.json` and the
   level excel. Tests seen failing on `todo!()` first. In-game check under WLD-343, not run.
+- [11-30-2026] WLD-387 on `feat/world-play-multistage-kinds`: the mechanicus build and kill
+  stages, value setters, `mechanicus_info` and `CreateFoundations` as "Mechanicus stages and
+  values" above, built on the assumed controller module. The `CreateFoundations` tests were seen
+  failing first; the mechanicus tests first ran against the implementation (the stubs did not
+  compile alongside a renamed enum constant). In-game check under WLD-387, not run.

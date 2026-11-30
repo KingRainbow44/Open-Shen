@@ -6282,12 +6282,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       table's)
 - [x] **WLD-348** Mechanicus plays init their building points and monster pool and feed the
   dungeon's end (`AddMechanicusBuildingPoints`, `GetMechanicusBuildingPoints`,
-  `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their build, kill and card stages
-  are refused.
+  `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their card stage is refused
+  (the build and kill stages: WLD-387).
   - blocked: prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`)
   - unit-tested: world-play `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
     `building_points_add_and_subtract_with_officials_refusals`,
-    `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
+    `the_monster_pool_is_replaced_and_read_whole`,
+    `build_and_kill_stages_run_and_the_card_stage_is_refused`,
     `ending_the_play_passes_the_dungeons_end_multistage_condition`,
     `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`; script-world-play
     `mechanicus_init_reads_its_table_and_needs_a_dungeon`,
@@ -6299,13 +6300,31 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** blocked until a 7.2 script inits a mechanicus play; then enter a mechanicus
     dungeon; building points show and spend on placing a tower, and the waves come from its monster
     pool.
-- [ ] **WLD-387** The mechanicus stages, value setters and foundations (`SetMechanicusChallengeState`,
+- [x] **WLD-387** The mechanicus stages, value setters and foundations (`SetMechanicusChallengeState`,
   `CreateFoundation`, `CreateFoundations`).
-  - partial: foundations spawn into the frame's group / the stages and value setters are not built
-    (051 task)
-  - unit-tested: script-world-play `create_foundation_spawns_into_the_frames_group_under_the_play`
-  - blocked: server data (079 "Tower defense controller scripts")
+  - partial: the build and kill stages (a kill stage's end grants every player the stage bonus),
+    official's twelve value setters (rounds, monsters, seconds, map points, `can_use_skill` with
+    `CanUseSkillNotify` on a change), `mechanicus_info`, `CreateFoundation` under a mechanicus play
+    and `CreateFoundations` under a chess play (each gadget and point of the frame's group) / the
+    card stage, card picks and effects (`InBattleMechanicusPickCardReq` has no 7.2 command id), so
+    `SetMechanicusChallengeState` finds no card, gears and their foundation part, the info's
+    monster list, a late player's points and the escape and left monster notifies (no 7.2 command
+    id)
+  - unit-tested: world-play `build_and_kill_stages_run_and_the_card_stage_is_refused`,
+    `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
+    `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
+    `entrance_and_exit_points_need_a_map_point_row_and_clear_together`,
+    `can_use_skill_tells_the_scene_only_on_a_change`,
+    `the_stage_info_carries_the_mechanicus_stage_round_and_players`; script-world-play
+    `create_foundation_spawns_into_the_frames_group_under_the_play`,
+    `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play`,
+    `create_foundations_skips_a_gadget_without_its_point`,
+    `set_mechanicus_challenge_state_finds_no_card`
   - see also: FEA-345
+  - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
+    play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
+    the round and each player's uid, and the kill stage's with stage 3.
+    - blocked: server data (079 "Tower defense controller scripts")
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the

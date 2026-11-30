@@ -2696,7 +2696,7 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 | `GetMechanicusMonsterPoolVec` | `(group_id, play_index)` | the pool; `{}` without the play |
 | `SetMechanicusChallengeState` | `(group_id, play_index, card_id, effect_id, state)` | -1: without the play, and with it, since no card is ever picked |
 | `CreateFoundation` | `(param_list, config_id, point_config_id, main_group_id, play_index)` | 0 once the frame's group spawns `config_id`; -1 without the frame's group, the mechanicus play keyed `(main_group_id, play_index)`, or a spawn (already spawned, a dead one-off, no such config) |
-| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | -1: no built kind has a tower defense part |
+| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | 0 once each named gadget with its point in the frame's group is spawned (others logged and skipped); -1 without the frame's group, a whole number map, or a chess play keyed `(main_group_id, play_index)` (051 "Mechanicus stages and values", WLD-387) |
 | `AddChessBuildingPoints` | `(group_id, play_index, uid, delta)` | -1, as above |
 | `GetChessBuildingPoints` | `(group_id, play_index, uid)` | 0, as above |
 | `GetChessMonsterPoolIdVecByRound` | `(group_id, play_index, round)` | `{}`: no chess play exists |
