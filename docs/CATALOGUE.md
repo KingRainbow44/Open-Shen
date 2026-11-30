@@ -9735,20 +9735,22 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [x] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
     (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
     (`UNLOCK_RECIPE`) rises by one.
-- [x] **FEA-105** Escoffier's held skill cook (`AvatarEscoffierSkillCookReq`) is answered `FAIL` (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks) and grants nothing.
-  - unit-tested: feature-craft `an_ability_cook_with_no_recovered_rule_answers_fail`, `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`
+- [x] **FEA-105** Escoffier's held skill cook (`AvatarEscoffierSkillCookReq`) is refused without a dish: `CAN_NOT_FIND_AVATAR` for an avatar the player lacks, `ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) once the week's cooks reach `[game.craft] escoffier_weekly_cook_cap` (0 by default, so every cook), `FAIL` for a drop tree the pack lacks.
+  - unit-tested: feature-craft `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`, `an_ability_cook_is_refused_over_limit_while_the_weekly_cap_is_unset`
   - see also: CMB-111
-  - [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
-    fills, the first hold since the server started; the gate log shows `AvatarEscoffierSkillCookReq`
-    (2787) answered by `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log
-    shows the ability cook refusal for avatar 10000112.
-- [x] **FEA-106** Escoffier's skill cooks her dish: the drop picked from the const row's three trees, its cost and any weekly limit. Built on the assumed answer to 068 Q3 and Q4: `AvatarEscoffierSkillCookReq` alone cooks, one of `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM`'s trees (60, 30, 10) is picked by weight, rolled once at the player's level and granted under `COOK`; a missing tree or refused roll answers `FAIL`; no cost and no weekly limit yet.
-  - unit-tested: feature-craft `escoffier_cook_drops_read_three_weights_then_their_trees`, `the_cook_tree_is_picked_by_its_weight`, `an_ability_cook_grants_the_picked_trees_dish`, `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`
+  - [ ] **In-game:** with Escoffier in the team and no `[game.craft]` cap set, hold her elemental
+    skill until its cook progress fills; the gate log shows `AvatarEscoffierSkillCookReq` (2787)
+    answered by `AvatarEscoffierSkillCookRsp` (2713) with retcode 14241, and no dish arrives.
+- [ ] **FEA-106** Escoffier's skill cooks her dish: the drop picked from the const row's three trees, its cost and any weekly limit.
+  - unit-tested: feature-craft `escoffier_cook_drops_read_three_weights_then_their_trees`, `the_cook_tree_is_picked_by_its_weight`, `an_ability_cook_grants_the_picked_trees_dish`, `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`, `an_ability_cook_is_refused_over_limit_while_the_weekly_cap_is_unset`, `the_weekly_cook_cap_refuses_until_the_next_week`, `cook_and_compound_state_round_trip`; game `the_escoffier_weekly_cook_cap_defaults_to_zero`
+  - partial: on the assumed answer to 068 Q3 and Q4, `AvatarEscoffierSkillCookReq` alone cooks: one of `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM`'s trees (60, 30, 10) picked by weight, rolled once at the player's level and granted under `COOK`, counted against a saved weekly count that refuses with 14241 at `[game.craft] escoffier_weekly_cook_cap` / the real weekly cap (the default 0 refuses every cook), the three drop trees and any cost
+  - blocked: server data (079 "Escoffier cook drops")
+  - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
   - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
     picked tree rolls arrives in `AvatarEscoffierSkillCookRsp` (2713) and the matching light
     effect plays.
-    - blocked: server data (079 "Escoffier cook drops": the pack lacks trees 21600016 to 21600018, so every cook answers `FAIL`)
+    - blocked: server data (079 "Escoffier cook drops": the pack lacks trees 21600016 to 21600018 and the weekly cap)
     - blocked: human decision (068 Q3, Q4)
 - [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
   - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
