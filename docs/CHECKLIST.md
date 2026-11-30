@@ -595,7 +595,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
-- [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
+- [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
