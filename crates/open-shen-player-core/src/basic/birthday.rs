@@ -3,13 +3,13 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{ResourcePack, effective_birthday_mail, reward};
-use open_shen_types::{ItemLimitType, TimeZone, UnixMillis};
+use open_shen_types::{ItemLimitType, TimeZone, Uid, UnixMillis};
 use tracing::warn;
 
 use super::daily::{DailyRules, local_date};
 use super::profile::{Birthday, Profile};
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail};
+use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail};
 
 /// Player entity: official `last_grant_benefit_year_`, the calendar year last mailed, 0 never.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,10 +59,16 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let Some(mail) = birthday_mail(&data, now, rules.timezone, birthday) else {
         return;
     };
-    request(world, SendMail { to: uid, mail });
+    let key = birthday_mail_key(uid, year);
+    request(world, SendKeyedMail { to: uid, mail, key });
     world
         .entity_mut(player)
         .insert(BirthdayBenefit { last_year: year });
+}
+
+/// One per player and year, so a mail replayed before its year is saved lands once.
+fn birthday_mail_key(uid: Uid, year: u32) -> u64 {
+    (u64::from(uid.0) << 32) | u64::from(year)
 }
 
 /// The row in effect at `now`, its reward attached and the birthday as its arguments.
@@ -111,7 +117,7 @@ mod tests {
     const DAY_MS: u64 = 86_400_000;
     const YEAR_MS: u64 = 365 * DAY_MS;
 
-    fn birthday_mail(month: u32, day: u32) -> SendMail {
+    fn birthday_mail(month: u32, day: u32, year: u32) -> SendKeyedMail {
         let content = MailContent::Template {
             config_id: BIRTHDAY_MAIL,
             arguments: vec![month.to_string(), day.to_string()],
@@ -130,7 +136,11 @@ mod tests {
             reason: ActionReasonType::GRANT_BIRTHDAY_BENEFIT,
             item_limit: ItemLimitType::BIRTHDAY_BENEFIT,
         };
-        SendMail { to: UID, mail }
+        SendKeyedMail {
+            to: UID,
+            mail,
+            key: birthday_mail_key(UID, year),
+        }
     }
 
     fn set_birthday(harness: &mut Harness, month: u32, day: u32) {
@@ -158,25 +168,25 @@ mod tests {
 
         set_birthday(&mut harness, 11, 18);
 
-        assert_eq!(harness.posted(), [birthday_mail(11, 18)]);
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 18, 2026)]);
         assert_eq!(last_year(&harness), Some(2026));
         harness.login();
-        assert!(harness.posted().is_empty());
+        assert!(harness.keyed_posted().is_empty());
     }
 
     #[test]
     fn a_login_on_the_birthday_mails_it_and_the_next_year_mails_it_again() {
         let mut harness = Harness::spawned();
         set_birthday(&mut harness, 11, 19);
-        assert!(harness.posted().is_empty());
+        assert!(harness.keyed_posted().is_empty());
 
         harness.set_now(UnixMillis(NOW.0 + DAY_MS));
         harness.login();
-        assert_eq!(harness.posted(), [birthday_mail(11, 19)]);
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
 
         harness.set_now(UnixMillis(NOW.0 + DAY_MS + YEAR_MS));
         harness.login();
-        assert_eq!(harness.posted(), [birthday_mail(11, 19)]);
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2027)]);
         assert_eq!(last_year(&harness), Some(2027));
     }
 
@@ -193,7 +203,30 @@ mod tests {
 
         on_player_event(&mut harness.world, &event);
 
-        assert_eq!(harness.posted(), [birthday_mail(11, 19)]);
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+    }
+
+    #[test]
+    fn a_birthday_mail_replayed_before_its_year_is_saved_carries_the_same_key() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 18);
+        let first = harness.keyed_posted();
+        assert_eq!(first.len(), 1);
+
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(BirthdayBenefit::default());
+        harness.login();
+
+        assert_eq!(harness.keyed_posted(), first);
+    }
+
+    #[test]
+    fn birthday_mail_keys_differ_per_player_and_year() {
+        let key = birthday_mail_key(UID, 2026);
+
+        assert_ne!(key, 0);
+        assert_ne!(key, birthday_mail_key(Uid(UID.0 + 1), 2026));
+        assert_ne!(key, birthday_mail_key(UID, 2027));
     }
 
     #[test]
@@ -212,6 +245,7 @@ mod tests {
 
         try_grant(&mut harness.world, harness.player);
 
+        assert!(harness.keyed_posted().is_empty());
         assert!(harness.posted().is_empty());
         assert_eq!(last_year(&harness), Some(0));
     }
