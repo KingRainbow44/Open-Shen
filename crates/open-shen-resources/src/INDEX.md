@@ -42,7 +42,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
-  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`,
+  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`, the Snezhnaya frigid
+  `ChangeFrigidParams` with `FrigidCostType` and `ResistFrigidParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -461,7 +462,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
-  `is_transient_dungeon`, `WorldAreaRow` and
+  `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
   `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),

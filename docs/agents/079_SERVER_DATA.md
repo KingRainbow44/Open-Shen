@@ -3556,15 +3556,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Snezhnaya frigid
 
-- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; a future
-  `open-shen-world-ability` `exec/mixins/frigid.rs` and the zone attach on 039's or 046's side).
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; `open-shen-world-ability`
+  `exec/mixins/frigid.rs` and the world area attach in `area.rs`).
 - **Missing:** where the frigid team abilities (`SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_*`,
   `_SnezBookAvailable`) are attached and removed, and the rules by which the server moves
   `SGV_SnezhnayaFrigid` (0 to 100) and `SGV_SnezhnayaEnergy` (0 to 500) on each
   `ChangeSnezhnayaFrigidVarMixin` tick: speed per tick or per second, the resist sum, what the
   `Cost`, `Add` and `Set` modes act on, whether energy absorbs a rise, the clamps, the start
   values, and what `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` change.
-  Today none is attached, no tick changes anything, and Snezhnaya is never cold.
+  Today the basic ability comes with the area's groups and the ticks run on the fallbacks the
+  11-30 line below names.
 - **Why server-side:** no client file names the zones or attaches the abilities, and the tick's
   payload is empty (7.0 client), so the arithmetic exists only on the official server.
 - **Packets:**
@@ -3591,6 +3592,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
   above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone
   attach, whose zone shape and owning plan (039 or 046) are undecided.
+- `[11-30-2026]` plan 045, `feat/world-ability-frigid`: CMB-116 built on fallbacks. The basic
+  ability's attach is client data (the 7.2 `WorldAreaConfigData` group lists of areas 55 to 61),
+  now held per level 1 area. Still missing: which zone attaches `_Lv2`, `_Lv3`, the
+  `_HighPriority_*` and `_WarmArea`; whether energy drains under the resists and absorbs a whole
+  tick; whether `Add` and `Set` act on energy only; the start energy (built as 0.5 of the limit);
+  what the disable-resist and mute mixins change (built as nothing); whether the energy is saved
+  over a relog (built as runtime only). The built rules follow the Fandom wiki's zone rates and
+  modifiers (045 "Snezhnaya cold").
 
 ### Card game card count limits
 

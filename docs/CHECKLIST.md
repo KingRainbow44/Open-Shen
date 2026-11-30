@@ -597,6 +597,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
+- [ ] client recovery (the 7.2 pack defines none of the dynamic ability groups the world area rows name): CMB-116 (test)
 
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
@@ -819,7 +820,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
-- [ ] server data (079 "Snezhnaya frigid"): CMB-116
+- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268

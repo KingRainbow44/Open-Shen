@@ -552,24 +552,58 @@ the 7.2 client carries no recovered names, from the 7.0 client (the mixin classe
   Snezhnaya's, and is built: `AddClimateMeter` and `ResistClimateMixin` with it now move and
   resist the meter under code 14, which has no `ConfigClimate` template (no rise, no buffs).
 
-**The server's part, and what stays unknown**
+**The server's part (built 11-30-2026, on fallbacks where the rules are server data)**
 
-The server must attach the frigid team abilities in the frigid zones, hold the two values,
-and change them on each argument 161 tick from the site's config, its resists and its mode. Not
-built, because none of the following is recoverable from a client: which zones attach which
-ability (079); whether a tick adds `speed` or `speed * interval`; how the resist ratios combine
-(3.4's climate sums `1 + ratio`, floored at 0, which -999 fits) and whether they apply to falls
-too; what `Cost`, `Add` and `Set` act on (the `Add` and `Set` sites read like energy:
-`SetElectric_ToServer`, `ClearSnezhnayaEnergy`, the crystal buff gated on low energy); whether
-energy absorbs a rise before frigid does; the clamps; the energy's start value (0.5 of 500?);
-and what the disable-resist and mute mixins do on the server. A recording of official play
-settles them (`079#snezhnaya-frigid`). Until then the client's ticks reach `run_site` as an
-unimplemented mixin and change nothing; a player in Snezhnaya is never cold here.
+Official 3.4 has none of it and the meter rules are server data (079 "Snezhnaya frigid"), so
+the rules below follow the Fandom wiki's "Snezhnaya Temperature Zones" and "Kresnik Energy" pages
+(cold zone 1 per second, frigid zone 3, subzero 200, which are the sites' `speed`s; modifiers
+stack additively, -100% or lower stops a rise and never lowers the bar; Kresnik Energy above 0
+stops the rise and drains at the zone's rate) and, where the wiki is silent, a documented
+fallback.
 
-Once settled: `MixinKind::ChangeSnezhnayaFrigidVar` (`speed`, `priority`, `interval`, `mode`)
-with an on-invoke executor in `exec/mixins/frigid.rs`, `MixinKind::ResistSnezhnayaFrigid`
-(`ratio`) with add and remove hooks into a team-level resist list, both values written through
-044's `set_server_global_value`, and the zone attach on 039's or 046's region side.
+- Zone attach, `area.rs` (world-ability): the 7.2 client's `WorldAreaConfigData` level 1 rows
+  carry `teamAbilityGroupList` and an avatar group list (7.2 `JFJEALIKFLN`, `avatarAbilityList`
+  in AstaPS-Resource's copy of the table): Snezhnaya's areas 55 to 61 name
+  `DynamicAbility_IceCreature_V7_0_Team`, whose `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic`
+  is the frigid itself. A react system follows the player's level 1 `CurrentArea` (world-scene,
+  from `EnterWorldAreaReq` and the login polygon): it detaches the groups only the old area
+  named and attaches those only the new one names, as 044's team and avatar ability groups, so
+  a move between two areas naming the same groups keeps their instances. The 7.2 pack defines
+  none of the 45 groups these rows name (client recovery: the dynamic ability group file is not
+  in the pack), so each is warned about once and skipped until a pack carries them. Which zone
+  adds `_Lv2`, `_Lv3`, the `_HighPriority_*` and `_WarmArea` stays server data.
+- State, `exec/mixins/frigid.rs`: `FrigidMeter { frigid, energy }` on the player, runtime only,
+  mirrored to the player's team entity as `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`
+  (044's `set_server_global_value`) whenever the team entity's copy differs, so a team entity
+  respawned by a scene change takes the values on the next tick. A new meter starts at frigid 0
+  and energy `CONST_VALUE_SNEZHNAYA_INIT_ENERGY` times `CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT`
+  (read as a share of the limit: 250 of 500); both clamp at 0 and their limit.
+- `ChangeSnezhnayaFrigidVarMixin` (`speed`, cost type 7.2 `MEMACNMBBDG`), on invoke, on the meter
+  of the ticking entity's player (a team entity's owner, an avatar's player, else the sender):
+  `Cost` (the default) with a positive `speed` drains `speed` of energy while energy is above 0,
+  else raises frigid by `speed` times the resist factor; a negative `speed` lowers frigid by it,
+  resists aside; `Add` adds `speed` to energy; `Set` sets energy to `speed` (the `Add` and `Set`
+  sites are the crystal buff, `ClearSnezhnayaEnergy` and `SetElectric_ToServer`). A tick moves
+  `speed`, not `speed * interval`: the interval is 1.0 on every 7.2 site. `priority` and the
+  7.2 `DIGOOGMLKFG` flag are not read: the client enables one site at a time.
+- `ResistSnezhnayaFrigidMixin` (`ratio`, evaluated when added): held on an avatar or a team
+  entity, listed on its player until removed or killed. The resist factor is 1 plus the ratios
+  held by the current avatar and the team entity, floored at 0 (3.4's climate rule, which the
+  wiki's -99900% warmth fits). Counting only the current avatar keeps a food buff given to the
+  whole team at one share.
+- `SnezhnayaFrigidMixin`: added (the frigid ability reaching the team), the meter is shown at
+  once; removed (leaving), the bar drops to 0. The wiki drains it at 25% a second after leaving;
+  dropping it at once ends at the same value.
+- Not built, kept in 079: `SnezhnayaFrigidDisableResistMixin` (on the camping stove gadget) and
+  `SnezhnayaFrigidMuteMixin` (its energy floor), whose server effect no reference names; both
+  change nothing. Whether energy is saved across a relog: runtime only, so a relog starts at the
+  initial energy.
+- `LoseHP` at a full bar is the client's `SnezhnayaFrigid_LoseHp` modifier invoking the built S1
+  action; nothing server-side beyond the value.
+
+Tests: the CMB-116 catalogue entry lists them (world-ability `area.rs` and
+`exec/mixins/frigid.rs`, resources `excel/scene.rs` and `binout/ability/action.rs`); in-game,
+CMB-116's checks.
 
 ### Skill cooldowns
 
@@ -1588,9 +1622,9 @@ side) under the feature each proves:
   executor then resolves the area as its catalogue row says.
 - [x] S4 in M3 behind `recompute_damage`: `ModifyDamageMixin`, `ModifyBeHitDamageMixin`,
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
-- [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
-  tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
-  Blocked: server data (079 "Snezhnaya frigid").
+- [x] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
+  tick, `ResistSnezhnayaFrigidMixin` and the world area attach (`area.rs`), built on the wiki's
+  rates and fallbacks; the confirmed rules stay server data (079 "Snezhnaya frigid").
 - [x] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
   shield damage side and `ShieldAbsorbed` (`ElementShieldMixin`'s side built in R7, the elite
   and global main shields in R8, the global sub shield, the heal by absorbed damage and
@@ -3158,3 +3192,12 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing` cover what the build left
     untested and passed on the built code. CMB-32's third check moved to CMB-131 with a named
     weapon.
+- [11-30-2026] Build-first sprint, CMB-116 on `feat/world-ability-frigid`, built on
+  the wiki's rates and documented fallbacks (no assumed answer of an open question was needed).
+  - The zone attach is the 7.2 client's own `WorldAreaConfigData` level 1 group lists, held by a
+    react system on `CurrentArea` (`area.rs`), so 039's and 046's region side needed nothing;
+    the 11-30 11:35 entry's undecided zone shape is settled by the table. It holds every
+    region's area groups, not only Snezhnaya's; with the 7.2 pack lacking all 45 group
+    definitions it attaches nothing yet (client recovery on CMB-116's checks).
+  - The meter (`exec/mixins/frigid.rs`) follows "Snezhnaya cold"'s server part; what stays open
+    is in 079 "Snezhnaya frigid".
