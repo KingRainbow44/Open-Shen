@@ -2821,6 +2821,38 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
   its Lua runs is an in-game check on each file's index entry.
 
+### Summer time sprint boat races (`summer_time.rs`, agent, FEA-342)
+
+Official 3.4 `SummerTimeActivity::onMarkedChallengeEvent`, `notifySprintBoatSettle` and
+`ActivitySummerTimeExcelConfigMgr::rewriteRaceConfig`. The race's group is no excel column:
+official takes it from the race's medal watchers, whose `TRIGGER_GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
+`param[0]` is the group (7.2 client data), and the race's open day from its `activityCondId`
+cond's first `DAYS_GREAT_EQUAL` param. So 079's "Summer time sprint boat race groups" is client
+data after all; what stays server-side is the race groups' own Lua (only 133113008 sets the boat
+marks in the pack).
+
+- 017: `SummerTimeRaceRow` (`Id`, `activityCondId`, `medalWatcher`, `goldFactor`,
+  `timeFactor`) as `summer_time_races`, optional.
+- Save: `SummerTimeDetailBin` on the record's detail, `sprint_boats` by race id:
+  `SprintBoatBin` (`is_touched`, `best_score`, `left_time_s`, `gather_points`, `gather_limit`,
+  `new_score`), official `SprintBoatData`.
+- `sprint_boat_marked(world, player, &SprintBoatMark)`, from the game seam's world-group
+  `ChallengeMarked` of a sprint boat mark, to the world owner with an opening `SUMMER_TIME`:
+  no race for the group, nothing. A gather mark keeps the count and limit. A time mark that
+  failed only settles; one that won marks the race touched, keeps the seconds left, scores
+  `left * timeFactor + gathered * goldFactor` and reports
+  `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (the group in `param[0]`, progress raised to the
+  score, official `tryCorrectProgress`), then settles. The settle keeps the higher of the best
+  and the new score and resends the info; 7.2 has no `SummerTimeSprintBoatSettleNotify`.
+- Detail: `SummerTimeDetailInfo` with `sprint_boat_info` alone: every race with its group, medal
+  watchers, start time (`getBeginTimeByOpenDay` of its open day), touched flag and best score.
+  Stages, signals, coins and the content close are not built.
+- Tests: `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`,
+  `a_won_race_raises_its_reach_points_watchers_to_the_score`,
+  `a_lost_race_or_a_group_of_no_race_scores_nothing`,
+  `the_detail_lists_every_race_with_its_group_watchers_and_start_time`; 017's
+  `a_summer_time_race_reads_its_7_2_shape`. In-game: FEA-342.
+
 ### Treasure seelie region chests (`treasure_seelie.rs`, agent, QST-181)
 
 Official `TreasureSeelieActivity::onChestOpenEvent`, for battle pass mission 76608
@@ -4646,6 +4678,8 @@ most need an operator calendar entry, set through admin:
   described under "Fleur fair and Irodori"; tests first.
 - [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
   `fleur_fair_info` detail, as designed under "Fleur fair kind" (FEA-279); tests first.
+- [x] The sprint boat races of the `SUMMER_TIME` kind: the marks, the score, the watchers and the
+  detail's records, as designed under "Summer time sprint boat races" (FEA-342); tests first.
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
   themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
   contents, the seam and 034's `irodori`; tests first.
@@ -5967,3 +6001,9 @@ most need an operator calendar entry, set through admin:
   hands over from the single owner's settle. The 079 server data the kind was blocked on is in
   the pack as official cond execs; the two dungeon columns stay for 051's play (WLD-349). Tests
   seen failing on `todo!()` stubs, then passing; in-game checks under FEA-279, not run.
+- [11-30-2026] (07:09:26) The summer time sprint boat races on `feat/activity-kinds-d` (FEA-342),
+  as designed under "Summer time sprint boat races", official 3.4 `SummerTimeActivity`: 017's race
+  rows, the race group from the medal watchers and the start from the cond, `SummerTimeDetailBin`,
+  the game seam's sprint boat `ChallengeMarked`, 061's new leaf and the detail's records. 079's
+  race groups are client data; the race groups' Lua is still missing, so the race check is
+  blocked. Tests seen failing on `todo!()` stubs, then passing; in-game checks under FEA-342, not run.

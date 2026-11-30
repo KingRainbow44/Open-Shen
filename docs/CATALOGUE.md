@@ -11389,8 +11389,20 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
     `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal order
     is server-only data`.
-- [ ] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
-  - blocked: server data (079 "Summer time sprint boat race groups")
+- [x] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
+  - unit-tested: feature-activity `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`, `a_won_race_raises_its_reach_points_watchers_to_the_score`, `a_lost_race_or_a_group_of_no_race_scores_nothing`, `the_detail_lists_every_race_with_its_group_watchers_and_start_time`; resources `a_summer_time_race_reads_its_7_2_shape`; player-watcher `the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report`
+  - partial: each race's group from its medal watchers' `param[0]` and its start from its cond's open day (official `rewriteRaceConfig`), the marks scored and the best kept, the watchers raised, the detail's sprint boat records / the stages, signals, coins and the settle notify (7.2 has none); the race groups' own Lua sets no boat mark
+  - plan: 062 ("Summer time sprint boat races")
+  - crates: feature-activity (`summer_time.rs`), resources, player-watcher (`table.rs`), game (seam `activity.rs`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005 <begin> <end>`,
+    with `<begin>` ten days before now and `<end>` a month later, log in with quest 4001111
+    finished and open the event page; the gate trace shows `summer_time_info.sprint_boat_info`
+    with six records, groups 144001108, 144004063, 144001127, 144004065, 144001130 and 144002049,
+    each with its three medal watchers and a start time from day 4 to day 9.
+  - [ ] **In-game:** blocked: server data (079 "Summer time sprint boat race groups", the race
+    groups' Lua): with that schedule, finish the sprint boat race of group 144001108 (scene 4)
+    with time left; its medal watchers 1200501 to 1200503 reach the score and the next
+    `summer_time_info` shows the race touched with its best score.
 - [x] **FEA-269** Treasure seelie (5091): each region's chest group registers from its open day (also at login and each daily refresh); `GetTreasureSeelieDayByGroupId` reads the region's day.
   - unit-tested: feature-activity `region_groups_keep_the_schedules_regions_open_by_the_day`, `the_open_regions_register_their_groups_until_settle`; script-feature-activity `treasure_seelie_day_reads_the_row_of_the_group_and_minus_one_for_another`, `treasure_seelie_collect_orbs_notify_returns_nothing`
   - partial: coins, chests, orbs and the detail are not built; the orbs notify has no command

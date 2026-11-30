@@ -307,6 +307,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   execs come from the pack's official conds) and the activity group loading execs entry (the
   fleur fair galleries' groups are client data, loaded at the gallery's start) (051 and 062,
   `feat/activity-kinds-d`).
+- [11-30-2026] (07:09:26) Dated line under the summer time sprint boat race groups entry: the
+  groups are client data, the race groups' Lua stays missing (062, `feat/activity-kinds-d`).
 
 ## Entries
 
@@ -3656,6 +3658,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full while a summer time schedule is live; otherwise unknown. The race groups'
   own scripts (all but 133113008) are server Lua as well.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-f`.
+- [11-30-2026] The groups are client data: official `rewriteRaceConfig` takes each race's group
+  from its medal watchers' `param[0]` (144001108, 144004063, 144001127, 144004065, 144001130,
+  144002049 in the 7.2 watcher rows), which 062's `SUMMER_TIME` kind now does (FEA-342). Still
+  missing: the race groups' own Lua; the pack's scripts for them set no sprint boat challenge
+  mark, so no race raises one (`feat/activity-kinds-d`).
 
 ### Coop point ends and quest coop points
 

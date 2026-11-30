@@ -1846,3 +1846,7 @@ character's stats at level 1 and after a level and ascension).
   `fleur_fair_previews`; `NewActivityActionType` names `FLEUR_FAIR_OPEN_MINIGAME` and
   `CLOSE_FLEUR_FAIR_CONTENT`; `GalleryRow` reads `groupId` and
   `isDisableGroupDefaultReviseLevel`.
+- [11-30-2026] (07:09:26) For 062's summer time sprint boat races on `feat/activity-kinds-d`: the
+  optional `ActivitySummerTimeRaceExcelConfigData` loads as `summer_time_races`,
+  `SummerTimeRaceRow` reading `Id`, `activityCondId`, `medalWatcher`, `goldFactor` and
+  `timeFactor`.
