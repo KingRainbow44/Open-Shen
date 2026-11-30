@@ -1551,6 +1551,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   or region, which name what moves one to state 3; through 19182, the result packet of a quest
   check and the step 1918220 or its fail that follows; through 70665, the step progress after each
   tutorial level won.
+- [11-30-2026] What moves a primary scenery on from `RUNNING` (2) to `PAUSING` or `FINISH` (a
+  timer, an exec or the end of the mains its `QuestPrimarySceneryExcelConfigData` row lists) is
+  server behaviour no client file carries. Until it is known, a main with a step failing on
+  `RUNNING` stays refused at accept (71139, 059 Progress 11-30 16:35:50). Through 40223, 40224 and
+  71162, the down packets after `ACTIVATE_SCENERY` 10100102 and 10100103 up to the next login, and
+  any step of 71139 accepted or failed then, name when 101001 leaves `RUNNING` and what moves it.
 
 ### Random tasks and encounter quests
 
