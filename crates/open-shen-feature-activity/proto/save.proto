@@ -278,6 +278,11 @@ message CharAmusementDetailBin {
   map<uint32, uint32> finish_times = 1;
 }
 
+// `ActivityRecordBin.detail` of a water spirit; official `WaterSpiritScheduleBin`'s play alone.
+message WaterSpiritDetailBin {
+  uint32 region_search_play_id = 1;
+}
+
 // `ActivityRecordBin.detail` of a bounce conjuring; official `BounceConjuringScheduleBin`.
 message BounceConjuringDetailBin {
   // Chapter id to its best total score.

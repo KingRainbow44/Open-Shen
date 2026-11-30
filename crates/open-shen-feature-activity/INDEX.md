@@ -301,9 +301,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents, activated sales, the notify mail flag and the content closed flag;
   `read_detail` and `write_detail` for a kind's detail message.
-- `src/region_search.rs`: `OpenRegionSearch` (with the activity and its schedule) and
-  `CloseRegionSearch`, asked by the cond execs; the seam runs 069's `open_play` and `close_play`.
-  `RegionSearchFinishReads`, 069's finished plays and searches for the conds.
+- `src/region_search.rs`: `OpenRegionSearch` (with the activity, its schedule and the play it
+  replaces) and `CloseRegionSearch`, asked by the cond execs, which the seam runs as 069's
+  `change`; `RegionSearchFinishReads`, 069's finished plays and searches for the conds.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
@@ -399,6 +399,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   made before it) and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
+- `src/water_spirit.rs`: The `WATER_SPIRIT_CHALLENGE` kind (official `WaterSpiritActivity`) cut
+  to its region search play: the play it holds (`WaterSpiritDetailBin`), replaced by a later open
+  and closed at settle.
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
   close execs; explore, battle and race stages started by priority or day once opened (again at
   login and each daily refresh), each started stage's group link bundle registered with 069 and

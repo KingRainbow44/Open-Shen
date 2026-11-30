@@ -96,6 +96,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::treasure_map::KIND,
     crate::trial_avatar::KIND,
     crate::vintage::KIND,
+    crate::water_spirit::KIND,
     crate::winter_camp::KIND,
 ];
 

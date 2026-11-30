@@ -190,6 +190,8 @@ message VintageDetailBin
   field 10 bargains map<uint32,VintageBargainBin> repeated
   field 11 booth_gadget_id uint32 implicit
   field 12 open_hunting_stages uint32 repeated
+message WaterSpiritDetailBin
+  field 1 region_search_play_id uint32 implicit
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

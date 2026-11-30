@@ -5,6 +5,7 @@ use open_shen_types::Uid;
 
 use crate::ids::ActivityId;
 use crate::record::Activities;
+use crate::water_spirit;
 
 /// Official `addRegionSearchPlay(play, { ACTIVITY, schedule_id })`; the activity names its type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +14,8 @@ pub struct OpenRegionSearch {
     pub play_id: u32,
     pub activity_id: u32,
     pub schedule_id: u32,
+    /// Closed once this play opens, as official `WaterSpiritActivity` does with the one it held.
+    pub replaces: Option<u32>,
 }
 
 impl Intent for OpenRegionSearch {}
@@ -68,11 +71,17 @@ pub(crate) fn open(world: &mut World, player: Entity, activity: ActivityId, play
         play_id,
         activity_id: activity.0,
         schedule_id,
+        replaces: water_spirit::opened(world, player, activity, play_id),
     };
     request(world, open);
 }
 
-pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) {
+pub(crate) fn close(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
+    water_spirit::closed(world, player, activity, play_id);
+    ask_close(world, player, play_id);
+}
+
+pub(crate) fn ask_close(world: &mut World, player: Entity, play_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -94,7 +103,7 @@ mod tests {
         let schedule = harness.record(OTHER).schedule_id.0;
 
         open(&mut harness.world, player, ActivityId(OTHER), 1001);
-        close(&mut harness.world, player, 1001);
+        close(&mut harness.world, player, ActivityId(OTHER), 1001);
         harness.settle();
 
         let opened = OpenRegionSearch {
@@ -102,6 +111,7 @@ mod tests {
             play_id: 1001,
             activity_id: OTHER,
             schedule_id: schedule,
+            replaces: None,
         };
         assert_eq!(harness.caught().region_opens, [opened]);
         let closed = CloseRegionSearch {

@@ -61,6 +61,7 @@ mod vintage_camp;
 pub mod vintage_hunting;
 mod vintage_market;
 mod watcher;
+mod water_spirit;
 pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;

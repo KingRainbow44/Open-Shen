@@ -343,7 +343,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::OpenRegionSearch(play) => region_search::open(world, player, activity, play),
-        CondAction::CloseRegionSearch(play) => region_search::close(world, player, play),
+        CondAction::CloseRegionSearch(play) => region_search::close(world, player, activity, play),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
