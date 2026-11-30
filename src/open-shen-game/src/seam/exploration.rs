@@ -16,6 +16,7 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
+use open_shen_feature_exploration::regional_play::GroupHolder;
 use open_shen_feature_exploration::{
     CityId, aranara, city, death_zone, explore, regional_play, request, routine,
 };
@@ -333,9 +334,11 @@ fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFin
         return;
     };
 
-    let groups = regional_play::enter_scene(world, player, event.scene_id);
-    let attach = groups.attach.iter().map(String::as_str);
-    attach_ability_groups(world, player, AbilityTarget::Team, attach);
+    let Some(groups) = regional_play::enter_scene(world, player, event.scene_id) else {
+        return;
+    };
+    let names = groups.names.iter().map(String::as_str);
+    attach_ability_groups(world, player, ability_target(groups.holder), names);
 }
 
 /// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
@@ -344,9 +347,17 @@ fn regional_plays_on_left_scene(world: &mut World, event: &LeftScene) {
         return;
     };
 
-    let groups = regional_play::leave_scene(world, player);
-    let detach = groups.detach.iter().map(String::as_str);
-    detach_ability_groups(world, player, AbilityTarget::Team, detach);
+    for groups in regional_play::leave_scene(world, player) {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    }
+}
+
+fn ability_target(holder: GroupHolder) -> AbilityTarget {
+    match holder {
+        GroupHolder::Team => AbilityTarget::Team,
+        GroupHolder::Avatars => AbilityTarget::Avatars,
+    }
 }
 
 /// Official `PlayerPolygonComp`'s position check, a `PlayerTimer`, so it waits while paused.

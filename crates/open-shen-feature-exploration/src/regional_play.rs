@@ -23,11 +23,18 @@ pub struct RegionalPlays {
     pub(crate) last_play: Option<String>,
 }
 
-/// The team ability groups a scene change takes off and puts on, for the seam to apply.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TeamGroups {
-    pub detach: Vec<String>,
-    pub attach: Vec<String>,
+/// A play's ability groups a scene change puts on or takes off, for the seam to apply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayGroups {
+    pub holder: GroupHolder,
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupHolder {
+    Team,
+    /// Official `addNoneFilterAbilityGroup`: every avatar of the player.
+    Avatars,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,14 +55,12 @@ pub enum LevelRefused {
 }
 
 /// Official `onEnterScene`: the scene's bound play starts unless a same-scene entry holds it.
-pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGroups {
+pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
     let data = world.resource::<GameData>().0.clone();
-    let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
-        return TeamGroups::default();
-    };
+    let play = data.exploration().regional_plays.of_scene(scene)?;
     let plays = world.get::<RegionalPlays>(player);
     if plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
-        return TeamGroups::default();
+        return None;
     }
 
     let own_world = in_own_world(world, player);
@@ -75,25 +80,22 @@ pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGro
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
 
-    TeamGroups {
-        attach: team_groups(play),
-        ..TeamGroups::default()
-    }
+    play_groups(play)
 }
 
 /// Official `onLeaveScene` (a transfer out, logout or leaving the world): every held play ends.
-pub fn leave_scene(world: &mut World, player: Entity) -> TeamGroups {
+pub fn leave_scene(world: &mut World, player: Entity) -> Vec<PlayGroups> {
     let data = world.resource::<GameData>().0.clone();
     let held = world
         .get_mut::<RegionalPlays>(player)
         .map(|mut plays| std::mem::take(&mut plays.plays));
 
-    let mut groups = TeamGroups::default();
+    let mut groups = Vec::new();
     for name in held.unwrap_or_default().keys() {
         let Some(play) = data.exploration().regional_plays.get(name) else {
             continue;
         };
-        groups.detach.extend(team_groups(play));
+        groups.extend(play_groups(play));
         let notify = info_notify(world, player, play);
         send_to(world, player, notify);
     }
@@ -255,11 +257,20 @@ fn max_value(
     }
 }
 
-fn team_groups(play: &RegionalPlayConfig) -> Vec<String> {
-    match play.is_team {
-        true => play.ability_group_name_list.clone(),
-        false => Vec::new(),
+/// Official `enable` and `disable`: `isTeam` groups go on the team, the rest on every avatar.
+fn play_groups(play: &RegionalPlayConfig) -> Option<PlayGroups> {
+    if play.ability_group_name_list.is_empty() {
+        return None;
     }
+
+    let holder = match play.is_team {
+        true => GroupHolder::Team,
+        false => GroupHolder::Avatars,
+    };
+    Some(PlayGroups {
+        holder,
+        names: play.ability_group_name_list.clone(),
+    })
 }
 
 fn in_own_world(world: &World, player: Entity) -> bool {
@@ -307,7 +318,7 @@ mod tests {
     const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
 
-    fn enter(harness: &mut Harness, scene: SceneId) -> TeamGroups {
+    fn enter(harness: &mut Harness, scene: SceneId) -> Option<PlayGroups> {
         enter_scene(&mut harness.world, harness.player, scene)
     }
 
@@ -328,11 +339,12 @@ mod tests {
         harness.sent();
         let groups_off = leave_scene(&mut harness.world, harness.player);
 
-        let pressure = groups(&["DynamicAbility_MichiaeMatsuri_Pressure"]);
-        assert_eq!(groups_on.attach, pressure);
-        assert!(groups_on.detach.is_empty());
-        assert_eq!(groups_off.detach, pressure);
-        assert!(groups_off.attach.is_empty());
+        let pressure = PlayGroups {
+            holder: GroupHolder::Team,
+            names: groups(&["DynamicAbility_MichiaeMatsuri_Pressure"]),
+        };
+        assert_eq!(groups_on, Some(pressure.clone()));
+        assert_eq!(groups_off, [pressure]);
         let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
         let [ended] = &notifies[..] else {
             panic!("one notify expected, got {notifies:?}");
@@ -352,9 +364,31 @@ mod tests {
 
         let groups = enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
 
-        assert_eq!(groups, TeamGroups::default());
+        assert_eq!(groups, None);
         assert!(harness.sent_of::<RegionalPlayInfoNotify>().is_empty());
         assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
+    }
+
+    #[test]
+    fn a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar() {
+        let play = |is_team| RegionalPlayConfig {
+            name: "LightStone".into(),
+            play_type: RegionalPlayType::LightStone,
+            bind_scene: LIGHT_STONE_SCENE,
+            ability_group_name_list: groups(&["DynamicAbility_LightStone_TriggerLine"]),
+            is_team,
+            var_list: Vec::new(),
+            offering_id: 0,
+        };
+        let holder = |is_team| play_groups(&play(is_team)).map(|groups| groups.holder);
+        let none = RegionalPlayConfig {
+            ability_group_name_list: Vec::new(),
+            ..play(true)
+        };
+
+        assert_eq!(holder(true), Some(GroupHolder::Team));
+        assert_eq!(holder(false), Some(GroupHolder::Avatars));
+        assert_eq!(play_groups(&none), None);
     }
 
     #[test]
