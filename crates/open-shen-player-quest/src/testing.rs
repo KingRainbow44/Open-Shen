@@ -180,6 +180,9 @@ pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
 /// Accepted while standing in climate area 7, whose climate type is 1.
 pub(crate) const CLIMATE_QUEST: QuestId = QuestId(95201);
 const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
+/// Accepted once the world level limit reaches 1.
+pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
+const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
 /// Accepted while exactly one `MATERIAL` is held; only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
@@ -660,6 +663,8 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(VAR_READER_QUEST, VAR_READER_MAIN, 1, parent_var_moved));
     let in_climate = vec![cond(QuestCondType::CurClimate, &[1, 7])];
     subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
+    let limit_reached = vec![cond(QuestCondType::WorldLevelReach, &[1])];
+    subs.push(sub(WORLD_LEVEL_QUEST, WORLD_LEVEL_MAIN, 1, limit_reached));
     let in_region = vec![cond(
         QuestCondType::PlayerEnterRegion,
         &[i64::from(REGION_GROUP.0), i64::from(REGION.0), 0, 0, 0],
@@ -815,6 +820,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
+        main_row(WORLD_LEVEL_MAIN, PlayMode::All),
         main_row(ITEM_COUNT_MAIN, PlayMode::All),
         main_row(GLOBAL_NOT_MAIN, PlayMode::All),
         main_row(INTERVAL_MAIN, PlayMode::All),
