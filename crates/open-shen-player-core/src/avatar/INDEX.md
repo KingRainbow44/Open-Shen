@@ -161,7 +161,8 @@ the avatar save part and the avatar login notifies.
   `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with the
   `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's),
   `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
-  the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
+  the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
+  `WeaponSkinChanged` per avatar on success), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and level,
   weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and

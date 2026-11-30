@@ -7,6 +7,7 @@ use open_shen_player_core::avatar::{AvatarCore, by_guid, upgrade_in_order};
 use open_shen_player_core::equip::{
     EquipSlot, check_takeoff, check_wear, equip_change_notify, takeoff, wear,
 };
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
     AvatarUpgradeReq, AvatarUpgradeRsp, Retcode, TakeoffEquipReq, TakeoffEquipRsp, WearEquipReq,
     WearEquipRsp,
@@ -16,10 +17,13 @@ use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::team::{CurrentAvatar, OnField, renew_weapon_id};
 use tracing::warn;
 
+use crate::runtime::defer;
+
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(wear_equip);
     r.on_request(takeoff_equip);
     r.on_request(avatar_upgrade);
+    r.on_event(weapon_after_skin);
 }
 
 /// Official `PlayerAvatarComp::isCurAvatarOnScene`.
@@ -118,6 +122,23 @@ fn send_equip_change(world: &mut World, avatar: Entity, slot: EquipSlot) {
     send(world, Recipient::World { except: None }, notify);
 }
 
+/// Not official, skins are post-3.4: a weapon change's new weapon entity redraws the skin.
+fn weapon_after_skin(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::WeaponSkinChanged { guid } = event.kind else {
+        return;
+    };
+    let player = event.player;
+    defer(world, move |cx| {
+        let avatar = by_guid(cx.world, player, guid);
+        let Some(avatar) = avatar.filter(|avatar| cx.world.get::<OnField>(*avatar).is_some())
+        else {
+            return;
+        };
+        renew_weapon(cx.world, avatar);
+        send_equip_change(cx.world, avatar, EquipSlot::Weapon);
+    });
+}
+
 /// Official `onAvatarUpgradeReq` per item, maps read around them all; a refusal stops the rest.
 fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) -> AvatarUpgradeRsp {
     let mut rsp = AvatarUpgradeRsp {
@@ -165,18 +186,25 @@ fn fight_props(world: &World, avatar: Entity) -> std::collections::BTreeMap<u32,
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::avatar::{AddNotify, add_exp, by_id, obtain};
-    use open_shen_proto::Packet;
-    use open_shen_proto::game::{ActionReasonType, ItemParam};
+    use open_shen_player_core::avatar::{
+        AddNotify, WeaponSkinId, add_exp, by_id, obtain, unlock_weapon_skins,
+    };
+    use open_shen_proto::game::{ActionReasonType, AvatarChangeWeaponSkinReq, ItemParam};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{AvatarId, FightProp};
     use open_shen_world_scene::kind::SceneKind;
 
     use std::sync::Arc;
+    use std::time::Duration;
 
     use super::*;
-    use crate::coop::testing::{self, HOST};
+    use crate::coop::testing::{self, Coop, HOST};
     use crate::login::born::tests::HERO;
-    use crate::runtime::testing::LEVEL;
+    use crate::runtime::testing::{LEVEL, Sent};
+
+    /// The fixture pack's sword skin; the fixture hero holds a sword.
+    const SWORD_SKIN: WeaponSkinId = WeaponSkinId(990_001);
+    const SESSION: u32 = 7;
 
     /// The fixture hero's max HP at level 2: base 1000 on a curve of 1.5.
     const HERO_LEVEL_2_HP: f32 = 1500.0;
@@ -274,5 +302,48 @@ mod tests {
                 _ => None,
             });
         assert_eq!(max_hp, Some(HERO_LEVEL_2_HP));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_worn_skin_respawns_the_field_weapon_after_the_response() {
+        let mut coop = Coop::start().await;
+        coop.born(SESSION, HOST).await;
+        let (guid, old_weapon) = coop
+            .on(HOST, |world| {
+                let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
+                unlock_weapon_skins(world, player, &[SWORD_SKIN]);
+                let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
+                let weapon = world.get::<OnField>(avatar).unwrap().weapon_id;
+                (world.get::<ObjectGuid>(avatar).unwrap().0, weapon.raw())
+            })
+            .await;
+
+        let req = AvatarChangeWeaponSkinReq {
+            avatar_guid_list: vec![guid.0],
+            weapon_skin_id: SWORD_SKIN.0,
+            ..AvatarChangeWeaponSkinReq::default()
+        };
+        coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
+
+        let mut seen = Vec::new();
+        let mut change = None;
+        let collect = async {
+            while change.is_none() {
+                let Sent::Packet(_, packet, _) = coop.gate(SESSION).next_sent().await else {
+                    continue;
+                };
+                match packet {
+                    Packet::AvatarChangeWeaponSkinRsp(_) => seen.push(packet.kind()),
+                    Packet::AvatarEquipChangeNotify(notify) => change = Some(*notify),
+                    _ => {}
+                }
+            }
+        };
+        let finished = tokio::time::timeout(Duration::from_secs(5), collect).await;
+        assert!(finished.is_ok(), "no equip change after {seen:?}");
+        assert_eq!(seen, [MessageKind::AvatarChangeWeaponSkinRsp]);
+        let weapon = change.unwrap().weapon.unwrap();
+        assert_eq!(weapon.weapon_skin_id, SWORD_SKIN.0);
+        assert_ne!(weapon.entity_id, old_weapon);
     }
 }
