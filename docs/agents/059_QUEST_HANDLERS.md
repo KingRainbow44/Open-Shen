@@ -3081,3 +3081,11 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   loads. The six mains 7017, 7019, 7020, 7023, 7025 and 7031 need one. A main with only a video
   key sends empty AES text. QST-28 reworded to name both strings, PRO-85's 9768 check unticked
   for the new field. Tests seen failing first.
+- [11-30-2026] (02:46:52) on `feat/proto-activity-commands`, PRO-165, test-first: every time var
+  change (`init_time_var`, `clear_time_var`, a clock rewind) now also sends the parent's
+  `FinishedParentQuestUpdateNotify`, since `ParentQuest.time_var_map` is the only 7.2 carrier of
+  the map and the 7.2 client has no `QuestUpdateQuestTimeVarNotify` (058's design: time vars go
+  out in the parent quest notifies). The official notify is still sent; the gate drops it for
+  7.2. Whether the 7.2 client reads the map off a parent update is not recovered, so the in-game
+  check on PRO-165 keeps `client recovery`. Test
+  `a_time_var_change_also_sends_its_parent_carrying_the_map`, seen failing first.
