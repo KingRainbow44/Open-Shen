@@ -26,26 +26,26 @@ use open_shen_resources::{
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
     EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
     ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
-    GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
-    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairChapterRow,
+    FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow, FungusBaseRow, FungusCampRow,
+    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
+    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow,
+    LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
+    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
+    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow,
+    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -212,6 +212,9 @@ const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
 /// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
+pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
+/// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
+pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
 /// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
@@ -1358,6 +1361,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
+        fleur_fair_chapters: fleur_fair_chapters(),
+        fleur_fair_minigames: fleur_fair_minigames(),
+        fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
@@ -1719,16 +1725,59 @@ pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     ]
 }
 
+/// Sections 1 and 2 in `FLEUR_FAIR_DUNGEON` from days 1 and 4, 3 in the late one from day 7.
 pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
-    let section = |id, section_id| FleurFairDungeonRow {
+    let section = |id, section_id, dungeon_id, open_day| FleurFairDungeonRow {
         id,
         activity_id: FLEUR_FAIR,
         section_id,
+        dungeon_id,
+        open_day,
         ..FleurFairDungeonRow::default()
     };
-    let rows = vec![section(20031, 1), section(20032, 2)];
+    let rows = vec![
+        section(20031, 1, FLEUR_FAIR_DUNGEON, 1),
+        section(20032, 2, FLEUR_FAIR_DUNGEON, 4),
+        section(20033, 3, FLEUR_FAIR_LATE_DUNGEON, 7),
+    ];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
+/// 2003's 18 day stay.
+fn fleur_fair_preview() -> FleurFairPreviewRow {
+    FleurFairPreviewRow {
+        activity_id: FLEUR_FAIR,
+        activity_stay_time: 18,
+    }
+}
+
+/// 7.2's first two chapters, from days 1 and 4.
+fn fleur_fair_chapters() -> Table<FleurFairChapterRow> {
+    let chapter = |chapter_id, open_day| FleurFairChapterRow {
+        chapter_id,
+        open_day,
+    };
+
+    Table::from_rows("chapters", vec![chapter(1, 1), chapter(2, 4)]).unwrap()
+}
+
+/// Balloon 1001 (gallery 1001) and 1002 (gallery 1003, day 4), fall 2001 and music 3001.
+fn fleur_fair_minigames() -> Table<FleurFairMiniGameRow> {
+    let minigame = |id, mini_game_type: &str, config_id, open_day| FleurFairMiniGameRow {
+        id,
+        mini_game_type: mini_game_type.to_owned(),
+        config_id,
+        open_day,
+    };
+    let minigames = vec![
+        minigame(1001, "FLEUR_FAIR_MINI_GAME_BALLOON", 1001, 1),
+        minigame(1002, "FLEUR_FAIR_MINI_GAME_BALLOON", 1003, 4),
+        minigame(2001, "FLEUR_FAIR_MINI_GAME_FALL", 2001, 1),
+        minigame(3001, "FLEUR_FAIR_MINI_GAME_MUSIC", 1, 1),
+    ];
+
+    Table::from_rows("minigames", minigames).unwrap()
 }
 
 fn exhibition_tables() -> ExhibitionTables {
@@ -2036,6 +2085,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(CHESS_FIRST_DUNGEON.0, 0, "DUNGEON_CHESS"),
         dungeon(CHESS_LATE_DUNGEON.0, 0, "DUNGEON_CHESS"),
         dungeon(CHESS_UNMAPPED_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        dungeon(FLEUR_FAIR_DUNGEON.0, 0, "DUNGEON_FLEUR_FAIR"),
+        dungeon(FLEUR_FAIR_LATE_DUNGEON.0, 0, "DUNGEON_FLEUR_FAIR"),
         trial_dungeon(TRIAL_DUNGEONS[0]),
         trial_dungeon(TRIAL_DUNGEONS[1]),
         trial_dungeon(TRIAL_OTHER_DUNGEON),

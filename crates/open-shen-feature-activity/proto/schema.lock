@@ -65,6 +65,11 @@ message ExpeditionDetailBin
 message FindHilichurlDetailBin
   field 1 finished_day_index uint32 implicit
   field 2 is_content_closed bool implicit
+message FleurFairDetailBin
+  field 1 dungeon_unlocked bool implicit
+  field 2 open_sections uint32 repeated
+  field 3 open_minigames uint32 repeated
+  field 4 best_scores map<uint32,uint32> repeated
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit

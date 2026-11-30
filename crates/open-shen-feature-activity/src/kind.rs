@@ -77,6 +77,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::effigy_v2::KIND,
     crate::expedition::KIND,
     crate::find_hilichurl::KIND,
+    crate::fleur_fair::KIND,
     crate::fungus_fighter::KIND,
     crate::gear::KIND,
     crate::gcg_festival::KIND,

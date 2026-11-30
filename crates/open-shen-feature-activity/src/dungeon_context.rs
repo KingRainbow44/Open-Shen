@@ -197,6 +197,11 @@ pub fn check_enter_activity_dungeon(
     if activity_type == NewActivityType::Chess {
         return crate::chess::check_enter_dungeon(world, player, activity, schedule, dungeon_id);
     }
+    if activity_type == NewActivityType::FleurFair {
+        return crate::fleur_fair::check_enter_dungeon(
+            world, player, activity, schedule, dungeon_id,
+        );
+    }
     if activity_type != NewActivityType::EffigyChallengeV2 {
         return Ok(());
     }

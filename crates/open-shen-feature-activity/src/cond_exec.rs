@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gear;
 use crate::group_bundle;
@@ -66,8 +67,9 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
-    /// Official `commonCloseContent`.
+    /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
+    FleurFair(FleurFairExec),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -122,8 +124,12 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::SendMail => CondAction::SendMail(nth(params, 0)?),
         Action::SetScoreLimit => CondAction::SetScoreLimit(nth(params, 0)?),
         Action::ForbidGroup | Action::ActiveGroup => CondAction::Nothing,
-        Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
-            return Err(ExecError::Unsupported);
+        Action::UnlockFleurFairDungeon => CondAction::FleurFair(FleurFairExec::UnlockDungeon),
+        Action::FleurFairOpenDungeonSection => {
+            CondAction::FleurFair(FleurFairExec::OpenSection(nth(params, 0)?))
+        }
+        Action::FleurFairOpenMinigame => {
+            CondAction::FleurFair(FleurFairExec::OpenMinigame(nth(params, 0)?))
         }
         Action::OpenWinterCampExplore
         | Action::OpenWinterCampBattle
@@ -137,7 +143,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
-        Action::CommonCloseContent => CondAction::CloseContent,
+        Action::CommonCloseContent | Action::CloseFleurFairContent => CondAction::CloseContent,
     };
 
     Ok(parsed)
@@ -336,6 +342,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             vintage_hunting::open_stages(world, player, activity, &stages)
         }
         CondAction::CloseContent => close_content(world, player, activity),
+        CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -592,6 +599,22 @@ mod tests {
             ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
+                exec(Action::UnlockFleurFairDungeon, &[]),
+                CondAction::FleurFair(FleurFairExec::UnlockDungeon),
+            ),
+            (
+                exec(Action::FleurFairOpenDungeonSection, &["2"]),
+                CondAction::FleurFair(FleurFairExec::OpenSection(2)),
+            ),
+            (
+                exec(Action::FleurFairOpenMinigame, &["1001"]),
+                CondAction::FleurFair(FleurFairExec::OpenMinigame(1001)),
+            ),
+            (
+                exec(Action::CloseFleurFairContent, &[]),
+                CondAction::CloseContent,
+            ),
+            (
                 exec(Action::CloseWinterCampContent, &[]),
                 CondAction::Kind(Action::CloseWinterCampContent),
             ),
@@ -624,8 +647,12 @@ mod tests {
                 ExecError::BadParams,
             ),
             (
-                exec(Action::UnlockFleurFairDungeon, &[]),
-                ExecError::Unsupported,
+                exec(Action::FleurFairOpenDungeonSection, &[]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::FleurFairOpenMinigame, &["minigame"]),
+                ExecError::BadParams,
             ),
             (
                 exec(Action::LoadDynamicGroup, &["group"]),

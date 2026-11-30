@@ -14,7 +14,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
-  `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  `ExhibitionBin`, the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
+  best scores), the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
@@ -139,10 +140,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   has not run, closes the content and cancels every assignment's quest by day and index; the
   info resent each daily refresh; the detail (level day starts, player day, content close time,
   end quest, minimum level); `opening_find_hilichurl` for 053.
-- `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
-  player's opening `FLEUR_FAIR`: the highest section with a dungeon row that a
-  `FLEUR_FAIR_OPEN_DUNGEON_SECTION` day exec opened by the schedule's day, 0 without one. No kind
-  is built, so the unlock exec, the dungeon entry gate and the detail are not.
+- `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins, music
+  and GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
+  (kept in `FleurFairDetailBin`), `latest_dungeon_section` (official `getLastestDungeonSectionId`:
+  the highest section open by a saved exec or a day exec by today), `check_enter_dungeon` (the
+  unlock, then the latest section's dungeon), `minigame_settled` (a balloon or fall minigame's
+  best single owner score, by its `configId` gallery, once its open day is reached) and the
+  detail (chapters, minigames, sections, open times, unlock and content close).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -326,8 +330,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
   trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
-  `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
-  its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs, three sections in two
+  `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.

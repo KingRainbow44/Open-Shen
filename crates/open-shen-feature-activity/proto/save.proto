@@ -314,6 +314,15 @@ message MistTrialBestAvatarBin {
   uint32 costume_id = 3;
 }
 
+// `ActivityRecordBin.detail` of a fleur fair; official `FleurFairActivityBin` without its coins.
+message FleurFairDetailBin {
+  bool dungeon_unlocked = 1;
+  repeated uint32 open_sections = 2;
+  repeated uint32 open_minigames = 3;
+  // By minigame id: a balloon or fall minigame's best single player score.
+  map<uint32, uint32> best_scores = 4;
+}
+
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
 message IrodoriDetailBin {
   // In finish order.
