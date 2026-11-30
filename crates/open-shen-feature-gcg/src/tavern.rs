@@ -57,8 +57,7 @@ pub fn unlock_levels(
     grown
 }
 
-/// Official `tryUnlockAllCharacter`: each row without `isNeedUnlock` joins once with its levels,
-/// once its pre quest, if any, is finished.
+/// Official `tryUnlockAllCharacter`: each free row joins once with its levels, after its pre quest.
 pub fn unlock_free(
     tavern: &mut GcgTavern,
     tables: &GcgTables,
