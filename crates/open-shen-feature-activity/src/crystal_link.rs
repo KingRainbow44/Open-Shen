@@ -110,7 +110,7 @@ impl CrystalLinkRun {
         self.total_score()
     }
 
-    /// Official `forceSetUpDungeonTeam`'s context change for `team_id` from 1; `None` past the teams.
+    /// Official `forceSetUpDungeonTeam`'s context change, `team_id` from 1; `None` past the teams.
     pub fn switch_team(&mut self, team_id: u32, init_gallery_progress: u32) -> Option<usize> {
         let index = team_id.checked_sub(1)?;
         let index = usize::try_from(index).ok()?;
@@ -492,7 +492,7 @@ fn monster_score(map: &str, monster_id: u32) -> Option<u32> {
     score.trim().parse().ok()
 }
 
-/// Official `CrystalLinkGallery::updatePlayerScore`'s kill: the run's new total, `None` if unscored.
+/// Official `CrystalLinkGallery::updatePlayerScore`'s kill: the new total, `None` if unscored.
 pub fn kill(
     world: &mut World,
     scene: Entity,
