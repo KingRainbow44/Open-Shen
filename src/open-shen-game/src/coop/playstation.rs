@@ -1,4 +1,4 @@
-//! The PlayStation co-op requests, refused for every player as official refuses a non-PSN one.
+//! The PlayStation co-op pair. No PSN path is built: everyone is answered as non-PSN.
 
 use open_shen_ecs::prelude::{HandlerCtx, Registrar, World};
 use open_shen_proto::game::{
