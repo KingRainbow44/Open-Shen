@@ -387,9 +387,10 @@ pub(crate) fn level_for<'a>(
     difficulty: u32,
 ) -> Option<&'a LeyLineLevelRow>;
 
-/// Each listed team one to four owned avatars, none twice; no team keeps the current one.
+/// One team per battlefield, each one to four owned avatars; no team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
+    rules: TeamRules, // max_teams: the level's bosses; exclusive_avatars: the row's flag
     owned: impl Fn(AvatarId) -> bool,
 ) -> Result<(), Retcode>;
 
@@ -461,7 +462,12 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   question 9), through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
   the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
   recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
-  kept for the record, not fielded. No team count limit is checked (open question 10).
+  kept for the record, not fielded. Wave 2 (open question 10): more teams than the level's
+  bosses (`DIBOJPCFGLL`, three: one battlefield each) is refused with
+  `DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID` (14258) before the per-team checks, and on a
+  difficulty whose row sets `CFAGJHMBDPP` (4 to 6, `exclusive_avatars`) a character in two teams
+  with `_AVATAR_REPEATED` (14257): the wiki's Menacing-and-up rule, the column that matches it
+  being an agent pick.
 - **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
   value: the hardest difficulty the player cleared in any season (wave 2 rule; the unlock round
   counted this season only, q344 banked; see open question 5). The 7.2 client opens a difficulty
@@ -913,7 +919,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    still names no boss.
 10. The team count limit. 14258 (`DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID`) exists, but no table
     or client value read so far gives the number, so no count is checked. A team is capped at
-    four avatars (14256, orchestrator assumption).
+    four avatars (14256, orchestrator assumption). Answered (wave 2, the Fandom wiki's three
+    time-limited battlefields per challenge): one team per boss of the level, so three; and
+    from Menacing a character fights in one battlefield only (see "Team confirm").
 11. Assumptions taken without a human answer (orchestrator): a loss of any kind sends 26544 with
     `is_succ` false and keeps nothing, and a win after the activity closed is still sent and kept
     (the client's `is_succ` implies a loss notify); an empty slot is `avatar_id` 0 and skipped; a
@@ -1166,3 +1174,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   seasons' clears in the unlock value (open question 5), so `unlock_value` counts every
   season and `UnlockClears` is gone; a past season's clear of 3 opens 4. Tests seen failing on
   `todo!()` first. In-game check under FUT-12 reworded, not run.
+- [11-30-2026] (07:52:10) Wave 2, team rules: a confirm with more teams than the level's bosses
+  is refused with 14258, and from Menacing (the difficulty row's `CFAGJHMBDPP`) a character in
+  two teams with 14257, both from the Fandom wiki's rules (open question 10); ownership is
+  checked after both. `LeyLineLevelRow.level_config_ids` and
+  `LeyLineDifficultyRow.exclusive_avatars` loaded. Tests seen failing on `todo!()` first.
+  In-game check under FUT-12, not run.
