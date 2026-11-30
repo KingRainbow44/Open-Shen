@@ -401,6 +401,7 @@ pub(crate) fn settle_dungeon(
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
+    use open_shen_resources::{SlabLoopDifficultyRow, Table};
     use open_shen_types::ItemCount;
 
     use super::*;
@@ -740,5 +741,30 @@ mod tests {
 
         assert_eq!(harness.count(ROWLESS_BUFF_MATERIAL), 1);
         assert!(saved(&harness).buff_ids.is_empty());
+    }
+
+    #[test]
+    fn a_condition_pick_scoring_nothing_is_refused() {
+        let mut tables = activity_tables();
+        let rows = tables
+            .slab
+            .loop_difficulties
+            .iter()
+            .map(|row| SlabLoopDifficultyRow {
+                base_score: 0,
+                ..row.clone()
+            });
+        tables.slab.loop_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(SLAB, pack);
+
+        let nothing = select(&mut harness, PRIMER, &[]);
+        let picked = select(&mut harness, PRIMER, &[SLAB_CONFIG_A]);
+
+        assert_eq!(nothing.retcode, Retcode::FAIL.0);
+        assert_eq!(picked.retcode, 0);
+        let told = harness.sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>();
+        assert_eq!(told.len(), 1);
     }
 }
