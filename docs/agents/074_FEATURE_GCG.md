@@ -1612,7 +1612,10 @@ many cards that select must carry.
     another character's talent, never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
     stopping early once every such card is at it, so a deck can stay short of 30
     (`gcg_pick::add_random_cards`, review fix 11-30-2026); every `MATCH` draft gets them, lone
-    and two-seat, a journey draft none.
+    and two-seat, a journey draft none. The cap holds for the random cards only: several 7.2
+    groups share a card (311406 is in 171107, 171311 and 171314; 312202 in 172202, 172204 and
+    172205), so the picked groups alone can already hold it past the limit. A fixed deck skips
+    the engine's copy check, so such a deck still plays.
   - The rules text (Sprinting Stratagems: 4 Omni and 4 different random Elemental Dice, the
     first card each round 2 less, switching a Fast Action) is the duel's, GCG-110 and GCG-111.
   - Silent, so left as the overlay shape's default: the round time (no `durationS`, so
@@ -1682,17 +1685,23 @@ many cards that select must carry.
     A duel that cannot start (its create refused) sends both seats the force stop instead,
     starts nothing and is logged at warn (agent). The link drops only for its own draft: on an
     end push whose `duel_id` is the linked draft, a `GCG_PICK_BACK_NO_GAME` reply or a successful
-    give up reply; any other draft's end push is dropped (agent). Other duel starts are refused
-    while linked, as during a local draft.
+    give up reply; any other draft's end push is dropped (agent). Other duel starts while
+    linked are left to multi's refusal (see "Rejoin").
   - Rejoin (q364 assumed, open question 6): the link is the save part `feature-gcg/pick-link`
-    (`GcgPickLinkCompBin`, the draft id), so a relogged seat gets the rejoin prompt
-    (`GCGPickInfoNotify` 2783) at login as a lone draft's player does; its yes sends
-    `GCGPickDetailReq`, forwarded to multi, which re-sends the draft's detail to that seat, and
-    its no gives the draft up for both. Every seat's call names the server it comes from, and
-    multi moves the seat there (`DraftRoom::seat_on`), so a relog on another node hears the
-    draft on its new node. A link whose draft multi no longer holds is dropped on the first
-    call's `GCG_PICK_BACK_NO_GAME`, the prompt's yes or no included (agent pick: no lookup at
-    login, as multi finds a draft only by its id's partition).
+    (`GcgPickLinkCompBin`, the draft id), so a relogged seat can rejoin. At login a linked seat
+    first sends multi a `REJOIN` call (`PickCall::Rejoin`, `GCG_PICK_ACTION_REJOIN`), routed by
+    the saved draft id to its partition: multi moves the seat to this node and delivers nothing.
+    Only its `SUCC` sends the rejoin prompt (`GCGPickInfoNotify` 2783), as a lone draft's player
+    gets at login; a `GCG_PICK_BACK_NO_GAME` (the draft ended, was dropped or multi restarted)
+    drops the saved link with no prompt, and an unanswered call keeps the link unprompted. The
+    prompt's yes sends `GCGPickDetailReq`, forwarded to multi, which re-sends the draft's detail
+    to that seat, and its no gives the draft up for both. Every seat's call carries the server
+    it comes from and the player's login epoch (`GcgPickCallReq.login_epoch`), and multi moves
+    the seat there (`DraftRoom::seat_on`) unless an older login's call arrives after a newer
+    one's; node's offline notice parts a seat only for its current or a newer login (agent, so
+    a late call or logout of the old node cannot pull the seat back). The duel starts here
+    (`check_free`, a level, a PvE level) look at a draft held here only: multi refuses a duel
+    for a seat in its draft with `GCG_ALREADY_IN_DUEL`, so a stale link locks out nothing.
   - Agent picks: the other seat waits while one seat is away (open question 6); multi drops a draft
     once both seats are offline (node's offline notice, `Shard::offline`), freeing both seats and
     the id, while one seat gone keeps it open (as built, open question 6); multi drops its
@@ -1701,7 +1710,10 @@ many cards that select must carry.
     give up, detail, expiry, both seats away) and the region flow in multi (a seat in a draft
     refused another, both seats offline, a refused duel's force stop, expiry on the tick), the
     seat's link, its detail ask and forwarding in feature-gcg, the call codec golden bytes in
-    transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
+    transport; the rejoin (a relogged seat's `REJOIN` call, the prompt only on its `SUCC`, the
+    saved link dropped on `GCG_PICK_BACK_NO_GAME`), a remote link refusing no start here, the
+    seat moves and offline notices of an older login ignored, and a lone `MATCH` finish drawing
+    random cards from groups the player did not pick. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
 - The AI fallback of a pick match (built 11-30-2026; equal fallback, as the festival match rows'
   `match_ai_time_limit` is server data): a lone pick unit meets the AI seat after multi's
   `[multi.match] gcg_pick_ai_ms`, by default 120 s, official 3.4's longest card game rank AI
@@ -1712,7 +1724,7 @@ many cards that select must carry.
 - Not built: a 7.2 request that opens a journey draft (open question 5, q364 assumed "the match
   start request naming the pick match": no journey stage has a match row, no 7.2 journey page
   sending a match start was found statically, and the draft would need multi's playable groups,
-  which only a formed match carries; a recording of a 7.2 journey stage's start settles it); the
+  which only a formed match carries; a live client trace of a 7.2 journey stage's start settles it); the
   detail and give up replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
@@ -2281,8 +2293,7 @@ proves:
   Heated Battle Mode pick team opening the draft (GCG-104, GCG-110, GCG-111).
 - [x] Pick duels, two players: the draft of two matched players in multi, the seat's link and
   its calls on `gcg.pick.call` (GCG-104, GCG-110, GCG-111).
-- [ ] Pick duels, rest: a journey opener on the 7.2 client, a relog's rejoin into a two-player
-  draft, the AI fallback of a pick match, the replies. Blocked: server data
+- [ ] Pick duels, rest: a journey opener on the 7.2 client, the replies. Blocked: server data
   (`079#gcg-pick-draft-rules`, `079#gcg-heated-battle-mode-rules`), client recovery and open
   questions 5 and 6 (GCG-104).
 - [x] Heated Battle Mode: the `GCG_FESTIVAL` open flag, the festival match check and its game
@@ -3345,3 +3356,9 @@ proves:
   comes from (`DraftRoom::seat_on`). Not built: the journey draft's opener (open question 5:
   no journey stage has a match row or a 7.2 start found statically). Tests seen failing on
   `todo!()` first. In-game check under GCG-104, not run.
+- [11-30-2026] Review fixes on `feat/endgame-runs-and-picks`, pick rejoin: a linked seat's login
+  asks multi with a `REJOIN` call before any prompt (seat moved to this node; a gone draft's
+  `GCG_PICK_BACK_NO_GAME` drops the saved link); multi moves a seat and parts it on an offline
+  notice only for its newest login epoch; the duel starts here no longer refuse a remote link.
+  Tests seen failing first, the lone `MATCH` finish's random cards against the picks passed back
+  in. In-game check under GCG-104 reworded, not run.
