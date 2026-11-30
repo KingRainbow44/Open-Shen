@@ -23,9 +23,7 @@ fn spawn(cx: &mut ExecCx, exec: &QuestExec, boarding: Boarding) -> Result<(), Ex
     let params = ExecParams::of(exec);
     let gadget_id = GadgetId(params.u32(0)?);
     let (scene_id, point) = scene_point(cx.world, params, 1, 2)?;
-    if !(WorldReads::of(cx.world).own_world)(cx.world, cx.uid) {
-        return Err(ExecError::Refused(Retcode::FAIL));
-    }
+    own_world(cx)?;
 
     let spawn = SpawnVehicle {
         uid: cx.uid,
@@ -45,6 +43,7 @@ pub(super) fn exit_vehicle(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
     } else {
         ExecParams::of(exec).u32(0)?
     };
+    own_world(cx)?;
     let exit = ExitVehicle {
         uid: cx.uid,
         gadget_id: (gadget_id != 0).then_some(GadgetId(gadget_id)),
@@ -61,8 +60,18 @@ pub(super) fn clear_vehicle(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
         scene_id: SceneId(params.u32(0)?),
         gadget_id: GadgetId(params.u32(1)?),
     };
+    own_world(cx)?;
+
     request(cx.world, clear);
     Ok(())
+}
+
+fn own_world(cx: &ExecCx) -> Result<(), ExecError> {
+    if (WorldReads::of(cx.world).own_world)(cx.world, cx.uid) {
+        Ok(())
+    } else {
+        Err(ExecError::Refused(Retcode::FAIL))
+    }
 }
 
 #[cfg(test)]
@@ -185,6 +194,22 @@ mod tests {
         };
         let wanted = [exit(Some(GadgetId(45004103))), exit(None), exit(None)];
         assert_eq!(harness.intents(), wanted);
+    }
+
+    #[test]
+    fn exit_and_clear_vehicle_outside_the_own_world_ask_for_nothing() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            own_world: |_, _| false,
+            ..WorldReads::default()
+        });
+
+        let exit = run_exec(&mut harness, QUEST, MAIN, exit_vehicle, &["0"]);
+        let clear = run_exec(&mut harness, QUEST, MAIN, clear_vehicle, &["3", "45004103"]);
+
+        assert!(matches!(exit, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(clear, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(harness.intents().is_empty());
     }
 
     #[test]
