@@ -84,8 +84,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   expects them. Tests: WLD-5, WLD-395, WLD-396.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
   client sends no quit for console-entered char master 10001 (client side; the server follows
-  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
-  is blocked on client recovery. Tests: DUN-85.
+  official 3.4), so the 999 s check now runs on `DUNGEON_STAMINA_FIGHT` 4069 and the char
+  master check is blocked on client recovery. Tests: DUN-85.
 
 - [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed; fixed for rerun) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
   answered retcode 0 and the refine slots stayed empty until Auto Add was pressed again. The 7.2

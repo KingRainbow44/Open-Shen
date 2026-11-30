@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
-use open_shen_proto::game::{RoleCombatCurLevel, RoleCombatLevel};
+use open_shen_proto::game::{
+    RoleCombatAvatarType, RoleCombatCurLevel, RoleCombatLevel, RoleCombatTeamAvatar,
+};
 use open_shen_resources::{MultiTable, RoleCombatActRollRow, RoleCombatActRow, Table};
-use open_shen_types::{AvatarId, DungeonId, Retcode};
+use open_shen_types::{AvatarId, DungeonId, Guid, Retcode};
 
 use crate::cast::CastSource;
 use crate::handlers::{current_row, lent_avatar};
@@ -288,6 +290,25 @@ pub(crate) fn cur_round(run: &Run) -> u32 {
     }
 }
 
+/// The act team page's Principal Cast; guests are left out, the page needs a guid the client holds.
+pub(crate) fn team_avatar_list(
+    run: &Run,
+    guid_of: &impl Fn(AvatarId) -> Option<Guid>,
+) -> Vec<RoleCombatTeamAvatar> {
+    run.cast
+        .iter()
+        .filter_map(|source| match *source {
+            CastSource::Own(avatar) => guid_of(avatar),
+            CastSource::Trial(_) => None,
+        })
+        .map(|guid| RoleCombatTeamAvatar {
+            avatar_guid: guid.0,
+            avatar_type: RoleCombatAvatarType::FORMAL_MIRROR,
+            ..RoleCombatTeamAvatar::default()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -296,7 +317,7 @@ mod tests {
     use open_shen_proto::game::RoleCombatSelectAvatarReq;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
     use open_shen_resources::RoleCombatRollLevel;
-    use open_shen_types::SceneId;
+    use open_shen_types::{SceneId, Uid};
 
     use super::*;
     use crate::DifficultyId;
@@ -676,6 +697,35 @@ mod tests {
         assert_eq!(level_list(&acts(rows), &run()), [level(911, false)]);
         assert!(level_list(&acts(Vec::new()), &run()).is_empty());
         assert_eq!(cur_level(&acts(Vec::new()), &run()), None);
+    }
+
+    fn guid_of(avatar: AvatarId) -> Option<Guid> {
+        [FURINA, BENNETT, XIANGLING, SUCROSE]
+            .iter()
+            .position(|own| *own == avatar)
+            .map(|seq| Guid::new(Uid(10_001), seq as u32 + 1))
+    }
+
+    fn team_avatar(seq: u32) -> RoleCombatTeamAvatar {
+        RoleCombatTeamAvatar {
+            avatar_guid: Guid::new(Uid(10_001), seq).0,
+            avatar_type: RoleCombatAvatarType::FORMAL_MIRROR,
+            use_time: 0,
+            ..RoleCombatTeamAvatar::default()
+        }
+    }
+
+    #[test]
+    fn the_team_page_lists_each_own_cast_member_by_its_guid_unused_and_leaves_the_guest_out() {
+        let listed = team_avatar_list(&run(), &guid_of);
+        assert_eq!(listed, (1..=4).map(team_avatar).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn an_own_cast_member_without_a_guid_is_left_off_the_team_page() {
+        let guid_of = |avatar| guid_of(avatar).filter(|_| avatar != BENNETT);
+        let listed = team_avatar_list(&run(), &guid_of);
+        assert_eq!(listed, [team_avatar(1), team_avatar(3), team_avatar(4)]);
     }
 
     #[test]
