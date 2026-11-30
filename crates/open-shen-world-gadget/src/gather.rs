@@ -284,7 +284,7 @@ impl Respawn<'_> {
 
 const SAVE_TYPE_REFRESH: &str = "CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID";
 
-/// Its slot of the const row: 3.4 rows plus the wiki's respawn times (ore 1 to 3 days, OWN 48 h).
+/// Slot in the const row, the one order that fits the 3.4 save types and the wiki's respawn times.
 const fn save_type_slot(save_type: GatherSaveType) -> Option<usize> {
     match save_type {
         GatherSaveType::Own => Some(0),
