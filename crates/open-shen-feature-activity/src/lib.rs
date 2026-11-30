@@ -85,6 +85,7 @@ pub use op::{OpBonus, OpBonusSource, over_double_limit, pick_op_bonus, use_op_bo
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
 pub use save::ACTIVITIES;
+pub use vintage_booth::{BoothDecoration, decorate_booth};
 
 use crate::index::ActivityIndex;
 
