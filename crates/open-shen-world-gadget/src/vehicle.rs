@@ -358,11 +358,15 @@ const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 /// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
-/// Guessed, as are the next three: each check takes the free slot that refuses least.
-const TRANSFER_SLOT: usize = 1;
-const CREATE_CD_SLOT: usize = 2;
+/// Recorded summons put official `getCreateVehicleMaxDistance` in slot 3 (50 m in 7.2).
 const CREATE_SLOT: usize = 3;
+
+/// Guessed, as is the cooldown: the most lenient slots the recorded checks leave.
 const RIDE_SLOT: usize = 4;
+const CREATE_CD_SLOT: usize = 2;
+
+/// Guessed, the slot left over; stricter than official if official's is slot 4.
+const TRANSFER_SLOT: usize = 1;
 
 /// Official `CONST_VALUE_VEHICLE_CONFIG` getters; a missing slot leaves its check off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
