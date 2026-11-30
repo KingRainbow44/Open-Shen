@@ -74,10 +74,11 @@ pub enum TransferReason {
     TsurumiRegionalMistClimate,
     ChallengeInterruptBack,
     GalleryBack,
+    VintageHunting,
 }
 
 impl TransferReason {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 33] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -110,6 +111,7 @@ impl TransferReason {
         Self::TsurumiRegionalMistClimate,
         Self::ChallengeInterruptBack,
         Self::GalleryBack,
+        Self::VintageHunting,
     ];
 
     pub const fn code(self) -> u32 {
@@ -146,6 +148,7 @@ impl TransferReason {
             Self::TsurumiRegionalMistClimate => EnterReason::TSURUMI_REGIONAL_MIST_CLIMATE,
             Self::ChallengeInterruptBack => EnterReason::CHALLENGE_INTERRUPT_BACK,
             Self::GalleryBack => EnterReason::GALLERY_BACK,
+            Self::VintageHunting => EnterReason::VINTAGE_HUNTING_TRANSFER,
         };
         reason.0 as u32
     }
@@ -836,6 +839,7 @@ mod tests {
             (HomeSceneJump, 68),
             (TalkExec, 78),
             (GalleryBack, 83),
+            (VintageHunting, 87),
         ];
         for (reason, code) in codes {
             assert_eq!(reason.code(), code, "{reason:?}");
