@@ -495,7 +495,10 @@ mod tests {
         let tables = pve_tables();
         let at_most_6_rounds = tables.challenges.get(16).unwrap();
 
-        assert_eq!(shown(vec![101, 100_121]), [at_most_6_rounds.clone()]);
+        assert_eq!(
+            shown(vec![101, 100_121]),
+            std::slice::from_ref(at_most_6_rounds)
+        );
         assert_eq!(shown(vec![102, 100_121]), []);
         assert_eq!(shown(vec![0, 0]), []);
     }
