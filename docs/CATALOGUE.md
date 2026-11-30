@@ -11096,7 +11096,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - [ ] **In-game:** with that entry, in chat `give 122 5`; the gate trace shows
     `ActivityInfoNotify` for 2004 whose activity coin map holds 122 at 5.
   - [ ] **In-game:** after a won loop dungeon 5, send `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`
-    for index 5; it answers 0, reward 3015201 is granted and a second request answers 9132.
+    for index 5; it answers 0, reward 3031012 is granted and a second request answers 9132.
     - blocked: client recovery (no 7.2 command id for the request)
 - [x] **FEA-249** Char amusement (activity 5099): the dungeon on its first level's gallery scene (`actdungeon amusement`); each level fields its trial avatars alone (lent as reason 13), switching at each level and recalled on leaving; a won stage open from its day keeps its best finish time and moves `CHAR_AMUSEMENT_FINISH_STAGE_ID`.
   - unit-tested: feature-activity `start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene`, `start_char_amusement_needs_the_opening_activity_and_its_overall_row`, `a_won_stage_keeps_its_best_time_through_a_relog`, `the_detail_lists_every_stage_open_from_its_day_with_its_record`, `a_stage_not_yet_open_or_a_closed_activity_records_nothing`, `a_won_stage_moves_its_finish_stage_watcher`

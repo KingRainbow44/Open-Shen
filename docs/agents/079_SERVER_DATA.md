@@ -4733,8 +4733,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `onChallengeBeginEvent`). The kind keeps the buffs a player gains but cannot wear them (no 7.2
   or base command for the wear requests), so nothing reads the names yet.
 - **Why server-side:** the 7.2 `ChannellerSlabBuffExcelConfigData` carries `id`, `materialID`,
-  `buffQualityType` and text hashes only. The official 3.4 server table holds the names for all
-  59 buffs (`ActivityAbility_EnergyDisk_*`), so a pack seed from it fills them.
+  `buffQualityType`, `descParam` and text hashes only. The official 3.4 server table holds the
+  names (`ActivityAbility_EnergyDisk_*`) for its 22 rows, ids 38 to 59, the same ids as the 7.2
+  table; buffs 1 to 37 have a row in neither. A pack seed from it fills them.
 - **Packets:** none needed while the 3.4 table stands; a 7.2 recording would be
   `AbilityChangeNotify` (down, 3232) on the team entity at a loop challenge's begin with buffs
   worn, which no 7.2 client can do (no slab activity runs).
