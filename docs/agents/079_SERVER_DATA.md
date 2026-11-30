@@ -1533,6 +1533,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     against the run's outcome tell what picks the four-param form's range.
   - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
     scene temp resource is and whether one goes.
+- [11-30-2026] Watcher kinds built on assumed readings (061 Progress 11-30 15:50:33): the three
+  `*_AREA_EXPLORE_PERCENT` kinds (the listed areas pooled for `MULTI_AREA`, any one area alone for
+  the two level 1 kinds) and the six activity play level kinds (play, level, then the kind's
+  threshold or `FINISH_ACTIVITY_PLAY_LEVEL`'s cond expression). What settles them: for the explore
+  kinds, the activity and reunion watcher update notifies (down) around each chest or waypoint that
+  adds explore points in areas 43 to 46 (watcher 15241002) or 33 to 35 (reunion 53002), set against
+  the `GetAreaExplorePointRsp` points before and after; a progress equal to the pooled percent, and
+  a level 1 watcher finishing on one area alone, confirm the readings. For the play level kinds, the
+  watcher updates after a finished level of a play whose rows use them (`FruitPick`, `DigV2`,
+  `TradeShowStg`), with the level's result: a finish below a row's threshold that still moves it
+  would refute the reading.
 
 ### Random tasks and encounter quests
 

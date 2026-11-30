@@ -471,6 +471,11 @@ official `calculateCityExplorePercent`: when the city's first area has a non-zer
 `100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
 world owner's points of the asked areas that have any.
 
+Every points add also re-reads the three post-3.4 `*_AREA_EXPLORE_PERCENT` watcher kinds (061,
+QST-145), built on the assumed answer: `MULTI_AREA_EXPLORE_PERCENT` shows the listed areas' pooled
+percent, the two level 1 kinds finish once any listed area alone reaches their percent. The same
+reads are their refreshes, installed at world init.
+
 The other official adds, built as official 3.4:
 
 - Waypoint (`Area::onTransferPointUnlocked` on player-core's `PointUnlocked`, the world owner's

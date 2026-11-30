@@ -824,7 +824,9 @@ built on that reading and marked as an assumption pending the maintainer. Built 
 `FINISH_CHAPTER` (done once chapter p0 ends, refreshed from chapters already ended),
 `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (p0 the lowest artifact rank, each level gained adds 1)
 and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
-pass schedule runs). Each recovered type gets a catalog note naming
+pass schedule runs). Built so (11-30, build-first sprint, built on the assumed answer):
+the three `*_AREA_EXPLORE_PERCENT` kinds and the six activity play level kinds (Progress 11-30
+15:50). Each recovered type gets a catalog note naming
 its evidence and an in-game check on one goal that uses it.
 
 Recovery order (agent; a work list, not a ruling on meaning): client-mode types first (one static
@@ -1068,7 +1070,8 @@ achievements) under the feature each proves:
     `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*` and the rest): the 7.2 client holds their codes,
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
-    assumed readings (Progress 11-26). Blocked: 079 "Post-3.4 quest, talk and watcher server
+    assumed readings (Progress 11-26), the `*_AREA_EXPLORE_PERCENT` and activity play level kinds
+    too (Progress 11-30 15:50). The rest wait on 079 "Post-3.4 quest, talk and watcher server
     types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
@@ -2814,3 +2817,36 @@ achievements) under the feature each proves:
   finished camp level (official `GravenInnocenceCampFinishLevelWatcher`), so 12015101 to 12015120
   pay their rewards. Test `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`, seen
   failing first. Not run.
+- [11-30-2026] (15:50:33) On `feat/player-watcher-activity-kinds` (QST-145, QST-181, FEA-281),
+  build-first sprint. Built on the assumed answer: the readings below are the orchestrator's,
+  pending the maintainer; 079 "Post-3.4 quest, talk and watcher server types" names what settles
+  them.
+  - `*_AREA_EXPLORE_PERCENT` (QST-145): `Recovered` leaves feature-exploration re-reads on every
+    explore points add (official `Area::addExplorePoint`'s single entry), with the same read as
+    their refresh. `MULTI_AREA_EXPLORE_PERCENT` (30 7.2 activity watcher rows, p0 the areas, the
+    progress a percent): `Step::Max` of the listed areas' points over their totals pooled, as the
+    goal text's "total" reads and as a city with no ratios reads (a subset of a sectional city never
+    adds up to 100). `LEVEL1_AREA_EXPLORE_PERCENT` (13 7.2 reunion watcher rows, p0 the scene,
+    unread as area ids are unique across scenes, p1 the areas, p2 the percent) and
+    `MULTI_SCENE_LEVEL1_AREA_EXPLORE_PERCENT` (57 7.2 reunion watcher rows, p0 the areas, p1 the
+    percent): done once any listed area alone reaches the percent, as the goal texts' "A, B or C".
+  - The activity play level kinds (QST-145): `FINISH_ACTIVITY_PLAY_LEVEL`,
+    `ACTIVITY_PLAY_LEVEL_SUCC`, `_IN_TIME`, `_SCORE_REACH`, `_WITH_COLLECT_NUM` and
+    `_WITH_HIT_POINT` are `Recovered` leaves 062's `play_level_finished` reports: p0 the play key,
+    p1 the level, then success and a least score, collect count or hit points, or a most time in
+    seconds (p2); `FINISH_ACTIVITY_PLAY_LEVEL`'s p2 is a cond expression of `&&`-joined `==` and
+    `>=` terms over `IS_SUCC`, `SCORE`, `COLLECT_NUM`, `HIT_POINT`, `DIFFICULTY` and `SUB_SCORE1` to
+    `3`, a `{paramN}` operand the row's param N counted from 1 (the goal texts count so), empty for
+    any finish; each passing finish adds one. No play on main reports a level finish (the post-3.4
+    activity play runtime is not built), so they wait on it.
+  - `FLEUR_FAIR_DUNGEON_MISSION_FINISH` (QST-181, battle pass 76409): a leaf adding one per fleur
+    fair dungeon watcher finished (`TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` four kinds), as official
+    `FleurFairDungeonMissionFinishWatcher` on the event `FleurFairActivity::onWatcherFinish` raises;
+    062's new kind hook `on_watcher_finished` runs it. The section watchers it counts are FEA-281's;
+    their own kinds wait on WLD-349's play.
+  - QST-181's other battle pass kinds still wait: `ACTIVITY_EXPEDITION_FINISH` and the sprint boat
+    reach points are built (11-30 above); the snowman, vintage hunting boss, fungus training,
+    Irodori master and chess, and chess tower kinds wait on their plays, none on main yet. The
+    `GCG_PVE_*` kinds and the two mp play kinds are other branches'.
+  - Tests seen failing first on `todo!()` stubs and missing entries. In-game checks under QST-145
+    and FEA-281, not run.
