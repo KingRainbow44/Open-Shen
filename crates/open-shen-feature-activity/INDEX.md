@@ -257,8 +257,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
   once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
-  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
-  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
+  `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
+  closed) and the detail's finished flower themes and poetry; the flower and poetry requests
+  have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
