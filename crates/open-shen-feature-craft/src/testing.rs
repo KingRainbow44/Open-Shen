@@ -22,7 +22,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
-use crate::cook::{Cooking, RecipeUnlocked};
+use crate::cook::{COOK_DROP_PARAM, Cooking, RecipeUnlocked};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -231,7 +231,7 @@ fn item_tables() -> ItemTables {
 fn escoffier_cook_drops() -> ConstValueRow {
     let dish = DISH_DROP.0.to_string();
     ConstValueRow {
-        name: "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM".to_owned(),
+        name: COOK_DROP_PARAM.to_owned(),
         value: vec![
             "60".into(),
             "30".into(),

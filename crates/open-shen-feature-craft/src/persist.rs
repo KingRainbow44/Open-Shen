@@ -8,7 +8,7 @@ use open_shen_types::{AvatarId, UnixMillis};
 
 use crate::combine::UnlockedCombines;
 use crate::compound::CompoundQueues;
-use crate::cook::Cooking;
+use crate::cook::{Cooking, EscoffierCooks};
 use crate::forge::{ForgeQueue, ForgeQueues};
 use crate::proto::{CombineCompBin, CompoundQueueBin, CookCompBin, ForgeCompBin, ForgeQueueBin};
 
@@ -17,7 +17,11 @@ pub const COOK: PersistEntry = PersistEntry {
     scope: PersistScope::Player,
     schema: SchemaVersion(1),
     steps: &[],
-    changed: |cx| changed_on_root::<Cooking>(cx) || changed_on_root::<CompoundQueues>(cx),
+    changed: |cx| {
+        changed_on_root::<Cooking>(cx)
+            || changed_on_root::<CompoundQueues>(cx)
+            || changed_on_root::<EscoffierCooks>(cx)
+    },
     save: save_cook,
     load: load_cook,
 };
@@ -46,7 +50,8 @@ fn save_cook(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let cooking = root.get::<Cooking>().cloned().unwrap_or_default();
     let compounds = root.get::<CompoundQueues>().cloned().unwrap_or_default();
-    cook_to_bin(&cooking, &compounds).encode(out);
+    let escoffier = root.get::<EscoffierCooks>().copied().unwrap_or_default();
+    cook_to_bin(&cooking, &compounds, escoffier).encode(out);
     Ok(())
 }
 
@@ -92,7 +97,11 @@ fn load_combine(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
-fn cook_to_bin(cooking: &Cooking, compounds: &CompoundQueues) -> CookCompBin {
+fn cook_to_bin(
+    cooking: &Cooking,
+    compounds: &CompoundQueues,
+    escoffier: EscoffierCooks,
+) -> CookCompBin {
     let compound_queues = compounds
         .queues
         .iter()
@@ -110,11 +119,13 @@ fn cook_to_bin(cooking: &Cooking, compounds: &CompoundQueues) -> CookCompBin {
         recipe_proficiency: cooking.recipes.iter().map(|(&id, &p)| (id, p)).collect(),
         unlocked_compounds: compounds.unlocked.iter().copied().collect(),
         compound_queues,
+        escoffier_last_cook_ms: escoffier.last_cook.0,
+        escoffier_week_cooks: escoffier.cooks,
         ..CookCompBin::default()
     }
 }
 
-fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues) {
+fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues, EscoffierCooks) {
     let cooking = Cooking {
         grade: bin.grade,
         recipes: bin.recipe_proficiency.into_iter().collect(),
@@ -128,7 +139,11 @@ fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues) {
         unlocked: bin.unlocked_compounds.into_iter().collect(),
         queues,
     };
-    (cooking, compounds)
+    let escoffier = EscoffierCooks {
+        last_cook: UnixMillis(bin.escoffier_last_cook_ms),
+        cooks: bin.escoffier_week_cooks,
+    };
+    (cooking, compounds, escoffier)
 }
 
 fn forge_to_bin(forging: &ForgeQueues) -> ForgeCompBin {
@@ -198,12 +213,16 @@ mod tests {
             unlocked: BTreeSet::from([4]),
             queues: BTreeMap::from([(1, VecDeque::from([100, 160]))]),
         };
+        let escoffier = EscoffierCooks {
+            last_cook: UnixMillis(1_795_003_200_000),
+            cooks: 3,
+        };
 
         let mut bytes = Vec::new();
-        cook_to_bin(&cooking, &compounds).encode(&mut bytes);
+        cook_to_bin(&cooking, &compounds, escoffier).encode(&mut bytes);
         let loaded = cook_from_bin(CookCompBin::decode(&bytes[..]).unwrap());
 
-        assert_eq!(loaded, (cooking, compounds));
+        assert_eq!(loaded, (cooking, compounds, escoffier));
     }
 
     #[test]

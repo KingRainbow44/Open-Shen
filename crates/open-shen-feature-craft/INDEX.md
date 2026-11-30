@@ -21,17 +21,20 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   compound, with `CompoundUnlockNotify`).
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`
-  (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks, then one of the Escoffier cook drop
-  const row's trees picked by weight, rolled and granted under `COOK`, `FAIL` on any gap),
-  reached only by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
+  (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks, `ESCOFFIER_SKILL_COOK_OVER_LIMIT` once
+  the week's `EscoffierCooks` reach `CookRules`' cap, then one of the Escoffier cook drop const
+  row's trees picked by weight, rolled and granted under `COOK`, `FAIL` on any gap), reached only
+  by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
   `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`; a
   queue whose next item is over one item time away, left by a clock since set back, keeps its
   finished items and has the next one due one item time from now; `on_clock_rewound` moves every
   queue back by a live rewind and resends them.
-- `src/lib.rs`: `PLUGIN` (`feature-craft`), the burst ranks and the forge point refill events.
+- `src/lib.rs`: `PLUGIN` (`feature-craft`, a default `CookRules` when the game sets none), the
+  burst ranks and the forge point refill events.
 - `src/life.rs`: `LifeEffect`, parsed from proud skill `lifeEffectParams`, and `effects_of`.
-- `src/persist.rs`: The `feature-craft/cook`, `/forge` and `/combine` save parts.
+- `src/persist.rs`: The `feature-craft/cook` (with the week's Escoffier cooks), `/forge` and
+  `/combine` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/roll.rs`: Binomial draws over `WorldRng` and item map helpers.
 - `src/testing.rs`: Test-only `Harness` over a hand-built craft pack.
