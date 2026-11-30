@@ -219,6 +219,10 @@ pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
 pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
 /// Made up: Aether on the chosen traveler's current depot, as 7.2's `trialSkillDepotId` of the id.
 pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
+/// `OTHER_AVATAR` at 5 with the 3.4 server columns: its own weapon, artifact, talents and skills.
+pub(crate) const SEEDED_TRIAL: TrialId = TrialId(906);
+/// `SEEDED_TRIAL`'s columns, every list flagged to take the template instead.
+pub(crate) const TEMPLATED_TRIAL: TrialId = TrialId(907);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -583,11 +587,26 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_avatar_id: id.0,
         trial_avatar_param_list: vec![avatar.0, level],
         is_dynamic_level,
-        trial_skill_depot_id: 0,
+        ..TrialAvatarRow::default()
     };
     let traveler_depot = TrialAvatarRow {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
+    };
+    let seeded = |id| TrialAvatarRow {
+        trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
+        trial_reliquary_list: vec![1],
+        trial_talent_list: vec![1, 2],
+        trial_inherent_proud_skill_list: vec![2],
+        trial_avatar_skill_level: 4,
+        ..trial(id, OTHER_AVATAR, 5, false)
+    };
+    let templated = TrialAvatarRow {
+        is_trial_reliquary_list_use_template: true,
+        is_trial_talent_list_use_template: true,
+        is_trial_inherent_proud_skill_list_use_template: true,
+        is_trial_avatar_skill_level_use_template: true,
+        ..seeded(TEMPLATED_TRIAL)
     };
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
@@ -595,6 +614,8 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
         trial(LUMINE_TRIAL, LUMINE, 5, false),
         traveler_depot,
+        seeded(SEEDED_TRIAL),
+        templated,
     ]
 }
 

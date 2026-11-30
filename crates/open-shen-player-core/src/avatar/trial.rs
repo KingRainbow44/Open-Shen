@@ -8,11 +8,12 @@ use open_shen_proto::game::{
     AvatarAddNotify, AvatarDelNotify, AvatarInfo, AvatarTeamUpdateNotify, Retcode,
     TrialAvatarGrantRecord, TrialAvatarInfo,
 };
-use open_shen_resources::{ResourcePack, TrialAvatarRow};
-use open_shen_types::{AvatarId, Guid, MainQuestId, QuestId, SkillDepotId};
+use open_shen_resources::{ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
+use open_shen_types::{AvatarId, Guid, ItemId, MainQuestId, QuestId, SkillDepotId};
 use tracing::{debug, warn};
 
 use super::force::{FORCE_PARAM, ForceParams, weighted_force};
+use super::skill::first_level;
 use super::{AvatarCore, AvatarDepots, TalentId, avatar_info, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop};
@@ -428,7 +429,60 @@ fn avatar_id_of(world: &World, avatar: Entity) -> Option<AvatarId> {
     world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
 }
 
-/// Official `TrialAvatar::initTrialConfig` from the client's columns and the level template.
+/// What official `initTrialConfig` reads per list: the row's server column or the template's.
+struct TrialSpec<'a> {
+    /// `None`: the avatar row's initial weapon at the trial level, as before the seed.
+    weapon: Option<(ItemId, u32)>,
+    relics: &'a [u32],
+    talents: &'a [u32],
+    inherent_proud: &'a [u32],
+    skill_level: u32,
+}
+
+impl<'a> TrialSpec<'a> {
+    /// A row without the seeded weapon has none of the server columns, so it takes the template.
+    fn of(row: &'a TrialAvatarRow, template: &'a TrialAvatarTemplateRow) -> Self {
+        let Some(weapon) = row.weapon() else {
+            return Self {
+                weapon: None,
+                relics: &template.trial_reliquary_list,
+                talents: &template.trial_talent_list,
+                inherent_proud: &[],
+                skill_level: template.trial_avatar_skill_level,
+            };
+        };
+        let pick = |use_template: bool, template_list: &'a [u32], own: &'a [u32]| {
+            if use_template { template_list } else { own }
+        };
+
+        Self {
+            weapon: Some(weapon),
+            relics: pick(
+                row.is_trial_reliquary_list_use_template,
+                &template.trial_reliquary_list,
+                &row.trial_reliquary_list,
+            ),
+            talents: pick(
+                row.is_trial_talent_list_use_template,
+                &template.trial_talent_list,
+                &row.trial_talent_list,
+            ),
+            // The 7.2 templates carry no inherent proud skill list.
+            inherent_proud: pick(
+                row.is_trial_inherent_proud_skill_list_use_template,
+                &[],
+                &row.trial_inherent_proud_skill_list,
+            ),
+            skill_level: if row.is_trial_avatar_skill_level_use_template {
+                template.trial_avatar_skill_level
+            } else {
+                row.trial_avatar_skill_level
+            },
+        }
+    }
+}
+
+/// Official `TrialAvatar::initTrialConfig` from the row's columns and the level template.
 fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
@@ -443,8 +497,10 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         .iter()
         .map(|promote| (promote.promote_level, promote.unlock_max_level))
         .collect();
-    let (promote_level, level) = promote_at(&promote_caps, trial_level(&data, row, world_level));
+    let trial_level = dynamic_level(&data, row, world_level, row.level());
+    let (promote_level, level) = promote_at(&promote_caps, trial_level);
     let template = tables.trial_template(level)?;
+    let spec = TrialSpec::of(row, template);
 
     let depot = match row.trial_skill_depot_id {
         0 => avatar_row.skill_depot_id,
@@ -458,21 +514,33 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
     };
     depots.open_current(tables, promote_level);
     let state = depots.depots.get_mut(&depot).expect("opened above");
-    if template.trial_avatar_skill_level != 0 {
+    if spec.skill_level != 0 {
         state
             .skill_levels
             .values_mut()
-            .for_each(|skill| *skill = template.trial_avatar_skill_level);
+            .for_each(|skill| *skill = spec.skill_level);
     }
-    let talents = template
-        .trial_talent_list
+    let talents = spec
+        .talents
         .iter()
         .filter_map(|position| depot_row.talents.get(position.checked_sub(1)? as usize))
         .filter(|talent| **talent != 0)
         .map(|talent| TalentId(*talent));
     state.talents.extend(talents);
+    for position in spec.inherent_proud {
+        let open = position
+            .checked_sub(1)
+            .and_then(|index| depot_row.inherent_proud_skill_opens.get(index as usize));
+        if let Some(proud) = open.and_then(|open| first_level(tables, open.proud_skill_group_id)) {
+            state.inherent_proud.insert(proud);
+        }
+    }
 
-    let weapon_row = data.weapon().weapons.get(avatar_row.initial_weapon)?;
+    let (weapon_id, weapon_level) = match spec.weapon {
+        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
+        None => (avatar_row.initial_weapon, level),
+    };
+    let weapon_row = data.weapon().weapons.get(weapon_id)?;
     let weapon_caps: Vec<(u32, u32)> = data
         .weapon()
         .promotes
@@ -480,9 +548,9 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         .iter()
         .map(|promote| (promote.promote_level, promote.unlock_max_level))
         .collect();
-    let (weapon_promote, weapon_level) = promote_at(&weapon_caps, level);
+    let (weapon_promote, weapon_level) = promote_at(&weapon_caps, weapon_level);
     let weapon = Weapon {
-        item_id: avatar_row.initial_weapon,
+        item_id: weapon_id,
         level: weapon_level,
         exp: 0,
         promote_level: weapon_promote,
@@ -490,7 +558,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
     };
 
     let mut relics = Vec::new();
-    for id in &template.trial_reliquary_list {
+    for id in spec.relics {
         relics.push(trial_relic(&data, *id)?);
     }
 
@@ -504,10 +572,10 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
     })
 }
 
-/// World level 0, or a pack without the formula, keeps the row's level.
-fn trial_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32) -> u32 {
+/// Official `getDynamicLevelByWorldLevel`; world level 0, or a pack without the formula, keeps it.
+fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, base: u32) -> u32 {
     if !row.is_dynamic_level || world_level == 0 {
-        return row.level();
+        return base;
     }
     let formula: Option<Vec<i32>> =
         data.item()
@@ -527,9 +595,9 @@ fn trial_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32) -> u
         .map(|row| row.monster_level);
     match (formula.as_deref(), monster_level) {
         (Some(&[min, max, city]), Some(monster_level)) => {
-            adjusted_level(row.level(), monster_level, [min, max, city])
+            adjusted_level(base, monster_level, [min, max, city])
         }
-        _ => row.level(),
+        _ => base,
     }
 }
 
@@ -606,8 +674,9 @@ mod tests {
     };
     use crate::basic::props::set_prop;
     use crate::basic::testing::{
-        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, Harness, LUMINE, LUMINE_TRIAL, NOW,
-        OTHER_AVATAR, RELIC, ROWLESS_TRIAL, TALENTS, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, FAVONIUS_SWORD, Harness, LUMINE,
+        LUMINE_TRIAL, NOW, OTHER_AVATAR, RELIC, ROWLESS_TRIAL, SEEDED_TRIAL, TALENTS,
+        TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
@@ -655,6 +724,63 @@ mod tests {
         assert_eq!(promote_at(&caps, 25), (1, 25));
         assert_eq!(promote_at(&caps, 70), (2, 50));
         assert_eq!(promote_at(&[], 7), (0, 7));
+    }
+
+    fn lent(harness: &mut Harness, trial: TrialId) -> Entity {
+        let player = harness.player;
+        let guid = grant(&mut harness.world, player, trial, LENT, GrantMode::Force)
+            .unwrap()
+            .unwrap();
+        harness.settle();
+        by_guid(&harness.world, player, guid).unwrap()
+    }
+
+    #[test]
+    fn a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+
+        let avatar = lent(&mut harness, SEEDED_TRIAL);
+
+        let world = &harness.world;
+        let equipment = world.get::<Equipment>(avatar).copied().unwrap();
+        let weapon = world.get::<Weapon>(equipment.weapon.unwrap()).unwrap();
+        assert_eq!((weapon.item_id, weapon.level), (FAVONIUS_SWORD, 5));
+        let relic = world.get::<Reliquary>(equipment.relics[0].unwrap());
+        assert_eq!(relic.map(|relic| relic.item_id), Some(RELIC));
+        let state = world
+            .get::<AvatarDepots>(avatar)
+            .unwrap()
+            .current_state()
+            .unwrap();
+        assert!(state.skill_levels.values().all(|level| *level == 4));
+        let talents = [TalentId(TALENTS[0]), TalentId(TALENTS[1])];
+        assert_eq!(state.talents, talents.into());
+        let proud: Vec<u32> = state.inherent_proud.iter().map(|proud| proud.0).collect();
+        assert_eq!(proud, [903_101, 903_201]);
+    }
+
+    #[test]
+    fn a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+
+        let avatar = lent(&mut harness, TEMPLATED_TRIAL);
+
+        let world = &harness.world;
+        let equipment = world.get::<Equipment>(avatar).copied().unwrap();
+        let weapon = world.get::<Weapon>(equipment.weapon.unwrap()).unwrap();
+        assert_eq!((weapon.item_id, weapon.level), (FAVONIUS_SWORD, 5));
+        assert!(equipment.relics.iter().all(Option::is_none));
+        let state = world
+            .get::<AvatarDepots>(avatar)
+            .unwrap()
+            .current_state()
+            .unwrap();
+        assert!(state.skill_levels.values().all(|level| *level == 1));
+        assert!(state.talents.is_empty());
+        let proud: Vec<u32> = state.inherent_proud.iter().map(|proud| proud.0).collect();
+        assert_eq!(proud, [903_101]);
     }
 
     #[test]
