@@ -1264,7 +1264,8 @@ A home scene's reload takes `HomeGroups`' keys as its wanted groups instead of t
 there with an entry in `HomeGroups` loads from `overridden`. A listed member takes both pose
 parts; an unlisted monster, NPC, gadget or region keeps its rotation. Points, garbage gadgets and
 suite disks are left as the script has them, as official. `find_or_load_group` loads nothing in
-a home scene. Official `pos_follow_config_id_map` is not built (052 "Home block groups").
+a home scene. Official `pos_follow_config_id_map` (`GroupScript::pos_follow`) then puts each
+follower on its leader's override position (052 "Home block groups").
 
 ### Ability executor (`ability.rs`)
 

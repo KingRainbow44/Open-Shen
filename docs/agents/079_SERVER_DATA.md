@@ -303,6 +303,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (03:55:00) Dated lines under the traveler Pyro, Hydro and Cryo groups, gallery and
   activity groups and summon flags entries: what the next pack's server group file defines and
   the fallbacks CMB-98, CMB-99, ACC-150 and WLD-265 are built on (`feat/ability-runtime-gaps`).
+- [11-30-2026] (05:31:21) A dated line under the home blueprint cooldown slots entry: the
+  cooldowns are built on the smallest slot until the recordings name each request's (075,
+  `feat/home-gaps`).
+- [11-30-2026] (05:34:56) A dated line under the home group follow members entry: the follow map
+  is built on the candidate key `follow_entity` (052, `feat/home-gaps`).
 
 ## Entries
 
@@ -4310,6 +4315,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (a follower whose leader sits at its own pose in both recordings stays
   a guess).
 - **Recorded:** `[11-27-2026]` plan 052, `feat/world-home-client-recovery`.
+- [11-30-2026] Built on the candidate key (052 Home groups): `follow_entity` on a monster, gadget
+  or region fills the map (racing group 420010001: worktop 1004 follows gadget 1001, region
+  1005 gadget 1002), until a recording confirms the key; a refuted pair or an unkeyed coinciding
+  pair changes the loader's key.
 
 ### Home blueprint cooldown slots
 
@@ -4336,6 +4345,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   request settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-27-2026]` plan 075, `feat/world-home-client-recovery`.
+- [11-30-2026] Built on the equal fallback (075 Handlers): create, slot option, search and
+  preview each wait the smallest filled slot (1 s in 7.2), never longer than the slot official
+  reads; the save to slot waits none, until a recording names each request's slot. A named
+  slot replaces the fallback for its request.
 
 ### GCG PvE affix skills
 

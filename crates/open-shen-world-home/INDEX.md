@@ -49,7 +49,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomePlantGathered` and the visitor events.
 - `src/fish.rs`: `HomeFish` (ponds and scene point fish per module), `Pond`, `sync_ponds`
   (deployed pieces of a raise fish pond type, fish kept while a guid keeps its furniture),
-  `check_update` (official order up to the owner's item counts, which the seam checks),
+  `check_update` (official order up to the owner's item counts, which the seam checks; a tank's
+  capacity from 017's `fishtanks`, every other pond's from `fishponds`),
   `apply_update`, `info_notify` (`HomeFishFarmingInfoNotify`) and `on_arranged` (from
   `arrangement::apply`); the scene point side `check_point_update`, `apply_point_update` and
   `point_info_notify` (`HomeScenePointFishFarmingInfoNotify`); the fish monsters (`FishPond`,
