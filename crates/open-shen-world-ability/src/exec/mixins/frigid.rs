@@ -326,6 +326,7 @@ fn tick(
     Ok(())
 }
 
+/// Drops the entries of despawned holders, whose removal hooks never ran.
 fn add_resist(
     world: &mut World,
     ctx: &ExecCtx,
@@ -345,13 +346,15 @@ fn add_resist(
         slot,
         ratio: hook_eval(world, ctx, mixin, &params.ratio),
     };
-    let mut player = world.entity_mut(player);
-    player
-        .entry::<FrigidResists>()
-        .or_default()
-        .into_mut()
+    let mut resists = world
+        .get::<FrigidResists>(player)
+        .cloned()
+        .unwrap_or_default();
+    resists
         .0
-        .push(resist);
+        .retain(|held| world.get_entity(held.holder).is_ok());
+    resists.0.push(resist);
+    world.entity_mut(player).insert(resists);
 
     Ok(())
 }
@@ -806,5 +809,22 @@ mod tests {
 
         assert_eq!(held(&stage, guest), Some(meter(15.0, 0.0)));
         assert_eq!(held(&stage, owner), Some(meter(20.0, 0.0)));
+    }
+
+    #[test]
+    fn a_resist_of_a_despawned_holder_is_dropped_on_the_next_add() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let scene = stage.harness.big_world();
+        let benched = stage.harness.off_field_avatar(OWNER, scene);
+        stage.ability(benched, vec![(SITE, resist(1.0))], &[]);
+        stage.harness.world.despawn(benched);
+
+        let avatar = stage.avatar;
+        stage.ability(avatar, vec![(SITE, resist(-0.5))], &[]);
+
+        let player = player(&mut stage);
+        let resists = stage.harness.world.get::<FrigidResists>(player).unwrap();
+        let holders: Vec<Entity> = resists.0.iter().map(|resist| resist.holder).collect();
+        assert_eq!(holders, [avatar]);
     }
 }
