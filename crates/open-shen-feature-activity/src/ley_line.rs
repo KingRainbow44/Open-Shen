@@ -464,7 +464,9 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
 
     let mut clears = kept_clears(world, player);
     let is_new_record = record_clear(&mut clears, clear);
-    world.entity_mut(player).insert(LeyLineClears(clears));
+    if is_new_record {
+        world.entity_mut(player).insert(LeyLineClears(clears));
+    }
 
     is_new_record
 }
