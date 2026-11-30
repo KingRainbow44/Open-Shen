@@ -111,11 +111,11 @@ pub use excel::activity::{
     CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
     ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
     FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow,
-    IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow, MistTrialStatType,
-    NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow, ScoreLimitRow,
-    ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow,
-    TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
+    IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
+    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
+    ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
+    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
+    VintageDecoRow, VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};

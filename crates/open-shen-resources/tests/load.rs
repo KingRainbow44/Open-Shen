@@ -4794,6 +4794,7 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         .map(|row| (row.stage, row.stage_end_time))
         .collect();
     assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
+    assert_eq!(tables.mechanicus_map_points.len(), 34);
 }
 
 #[test]
