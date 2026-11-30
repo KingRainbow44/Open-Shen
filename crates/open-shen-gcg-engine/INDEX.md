@@ -57,7 +57,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
   hits name that result as their origin; `Henshin` turns cards in play into their pair's other id
   in place, one `CardHenshin` each; a Nightsoul point change raises `NightsoulSpent` or
-  `NightsoulGained`.
+  `NightsoulGained`; a `Revive` puts the mode's character statuses back on the character.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
   characters' skills after both rolls (`PveIntentionInfo`), a character living since then given

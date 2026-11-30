@@ -635,6 +635,15 @@ mod tests {
         }
     }
 
+    fn attachment_ids(duel: &Duel, character: CardGuid) -> Vec<CardId> {
+        let attachments = &duel.character(character).unwrap().attachments;
+
+        attachments
+            .iter()
+            .map(|guid| duel.card(*guid).unwrap().id)
+            .collect()
+    }
+
     #[test]
     fn practice_takes_two_dice_off_the_first_card_each_round() {
         let catalog = heated_battle_modes();
@@ -740,6 +749,33 @@ mod tests {
 
         assert!(free_talent.is_ok());
         assert!(attack_at_two.is_ok());
+    }
+
+    #[test]
+    fn a_revived_character_gets_practice_s_character_status_back() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let active = duel.active(Controller::A).unwrap();
+        let standby = duel.field(Controller::A).characters[1];
+        let defeat = Effect::Damage {
+            element: DamageElement::Piercing,
+            amount: Value::Const(10),
+            target: Target::Standby,
+        };
+        let revive = Effect::Revive {
+            hp: Value::Const(1),
+            target: Target::AllCharacters,
+        };
+
+        run(&mut duel, &catalog, active, defeat);
+        let defeated = attachment_ids(&duel, standby);
+        run(&mut duel, &catalog, active, revive);
+
+        assert_eq!(defeated, []);
+        assert_eq!(
+            attachment_ids(&duel, standby),
+            [CardId(PRACTICE_PER_CHARACTER)]
+        );
     }
 
     #[test]

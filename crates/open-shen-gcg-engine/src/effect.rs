@@ -1552,6 +1552,13 @@ impl Duel {
         character.hp = hp.min(character.max_hp);
         let after = character.hp;
         self.emit_token(target, TokenKey::HP, 0, after, Reason::EffectRevive);
+
+        let owner = self.owner(target);
+        for id in self.mode_character_statuses.clone() {
+            let card = self.add_card(id, owner, Zone::Modify);
+            self.place_created(owner, Zone::Modify, Some(target), card);
+            self.mode_cards.push(card);
+        }
     }
 
     fn charge(&mut self, target: CardGuid, delta: i32) {

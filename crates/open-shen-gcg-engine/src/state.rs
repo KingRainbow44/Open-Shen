@@ -266,6 +266,8 @@ pub struct Duel {
     pub(crate) skip_reroll: bool,
     /// The game mode's combat and character statuses, both sides'.
     pub(crate) mode_cards: Vec<CardGuid>,
+    /// The game mode's character statuses, placed again on a revived character.
+    pub(crate) mode_character_statuses: Vec<CardId>,
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -333,6 +335,7 @@ impl Duel {
             attaches: None,
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
+            mode_character_statuses: setup.mode.character_statuses.clone(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
