@@ -1607,7 +1607,8 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   21715 with `is_active` at 10.
   Neither message has a 7.2 command at all (009, 11-29 entry), so nothing could carry either to
   a 7.2 client (Open questions).
-  Their catalogue fallback stays -1 (2026-11-21), official's failure, for a bad argument.
+  A bad argument answers -1, official's failure, through the bind failure path
+  (`Ret::failure()`), not the catalogue fallback, which covers only unbound names.
 
 Tests, each seen failing on a `todo!()` stub first:
 
