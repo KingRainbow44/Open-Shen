@@ -4882,6 +4882,37 @@ fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
     let booth = &decos.get(2_016_001).unwrap().furniture_ids;
     assert_eq!(booth.len(), 14);
     assert_eq!((booth[0], booth[13]), (ItemId(374_702), ItemId(374_715)));
+    let edit_groups = &decos.get(2_016_001).unwrap().edit_group_id_list;
+    assert_eq!(edit_groups, &[GroupId(133_002_149)]);
+}
+
+#[test]
+fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let hunts = &resources.activity().vintage_hunts;
+    let stages: Vec<_> = hunts
+        .iter()
+        .map(|row| {
+            (
+                row.id,
+                row.gallery_id,
+                row.point_id,
+                row.quest_trigger_id,
+                row.open_day,
+            )
+        })
+        .collect();
+    let expected = [
+        (1, 27_001, PointId(75_028), 101, 1),
+        (2, 27_002, PointId(81_020), 102, 4),
+        (3, 27_003, PointId(68_106), 103, 7),
+    ];
+    assert_eq!(stages, expected);
 }
 
 #[test]

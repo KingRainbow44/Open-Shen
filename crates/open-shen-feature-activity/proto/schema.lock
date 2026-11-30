@@ -23,6 +23,7 @@ message ActivityRecordBin
   field 19 notify_mail_sent bool implicit
   field 20 score_limit uint32 implicit
   field 21 finished_watchers uint32 repeated
+  field 22 content_closed bool implicit
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
   field 2 loop_scores map<uint32,uint32> repeated
@@ -68,9 +69,27 @@ message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
   field 3 capture_order uint32 implicit
+  field 4 name_id uint32 implicit
+  field 5 min_cultivate_step uint32 implicit
 message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
+  field 3 unlocked_cultivates uint32 repeated
+message GearDetailBin
+  field 1 levels GearLevelBin repeated
+  field 2 finished_level uint32 implicit
+  field 3 picture GearPlayBin implicit
+message GearLevelBin
+  field 1 level_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 is_finished bool implicit
+  field 4 shortest_time uint32 implicit
+  field 5 last_duration uint32 implicit
+message GearPlayBin
+  field 1 is_open bool implicit
+  field 2 is_finished bool implicit
+  field 3 shortest_time uint32 implicit
+  field 4 last_duration uint32 implicit
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin
@@ -167,6 +186,8 @@ message VintageDetailBin
   field 8 booth_open bool implicit
   field 9 coins map<uint32,uint32> repeated
   field 10 bargains map<uint32,VintageBargainBin> repeated
+  field 11 booth_gadget_id uint32 implicit
+  field 12 open_hunting_stages uint32 repeated
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

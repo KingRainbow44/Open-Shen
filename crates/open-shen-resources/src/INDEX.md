@@ -169,7 +169,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
-  `VintagePresentRow`, `VintageCampRow`, `VintageBargainRow` (the scrambled bargain id, quest
+  `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
   item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
@@ -270,7 +270,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity, with
   official's two server columns when a pack carries them (`galleryWeights` per room,
   `abilityGroups` per energy grade); pools that do not match the grades fail the load.
-- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, cultivate
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
   with its min step and quest task, base, training dungeon and plot dungeon rows, every file optional) and
   `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
@@ -320,6 +320,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/Gcg/Ai/*.xml` trees (`ai_trees`) and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).
+- `excel/gear.rs`: 062's `GearTables` (gear levels with their gears and open day, the jigsaw
+  picture's quest state trigger and the gear ids, every file optional; 7.2's scrambled names
+  placed by value), `gear_count` and `quest_state_trigger_id`.
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only

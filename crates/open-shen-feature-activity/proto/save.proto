@@ -39,6 +39,8 @@ message ActivityRecordBin {
   uint32 score_limit = 20;
   // Ascending watcher id; official `finished_watcher_id_set_`.
   repeated uint32 finished_watchers = 21;
+  // Official `is_common_content_closed_`.
+  bool content_closed = 22;
 }
 
 message CondStateBin {
@@ -84,12 +86,16 @@ message FungusFighterDetailBin {
   // Ascending fungus id.
   repeated FungusBin fungus = 1;
   uint32 capture_order = 2;
+  // Ascending; official `unlock_cultivate_id_set_`.
+  repeated uint32 unlocked_cultivates = 3;
 }
 
 message FungusBin {
   uint32 id = 1;
   bool is_cultivate = 2;
   uint32 capture_order = 3;
+  uint32 name_id = 4;
+  uint32 min_cultivate_step = 5;
 }
 
 // `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present and camp halves.
@@ -113,12 +119,41 @@ message VintageDetailBin {
   map<uint32, uint32> coins = 9;
   // Official `bargain_price_map_`, by market bargain id.
   map<uint32, VintageBargainBin> bargains = 10;
+  // Official `booth_data_.gadget_id`: the config id of the last decorated booth gadget.
+  uint32 booth_gadget_id = 11;
+  // Ascending; official `hunting_stage_map_`'s stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
+  repeated uint32 open_hunting_stages = 12;
 }
 
 // A finished market bargain's coin and whether its parent quest paid it.
 message VintageBargainBin {
   uint32 price = 1;
   bool rewarded = 2;
+}
+
+// `ActivityRecordBin.detail` of a gear; official `GearScheduleBin`.
+message GearDetailBin {
+  // Ascending level id; a level never opened is absent.
+  repeated GearLevelBin levels = 1;
+  // Official `player_finish_gear_level_`: the highest finished level.
+  uint32 finished_level = 2;
+  // Official `picture_content_`, the jigsaw picture.
+  GearPlayBin picture = 3;
+}
+
+message GearLevelBin {
+  uint32 level_id = 1;
+  bool is_open = 2;
+  bool is_finished = 3;
+  uint32 shortest_time = 4;
+  uint32 last_duration = 5;
+}
+
+message GearPlayBin {
+  bool is_open = 1;
+  bool is_finished = 2;
+  uint32 shortest_time = 3;
+  uint32 last_duration = 4;
 }
 
 // `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.

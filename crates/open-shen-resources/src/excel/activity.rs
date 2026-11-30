@@ -1,4 +1,6 @@
-use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
+use open_shen_types::{
+    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, PointId, RewardId, Vec3,
+};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -9,6 +11,7 @@ use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
+use crate::excel::gear::GearTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
@@ -46,6 +49,7 @@ const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExce
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
+const VINTAGE_HUNTING_EXCEL: &str = "ExcelBinOutput/ActivityVintageHuntingExcelConfigData.json";
 const VINTAGE_BARGAIN_EXCEL: &str = "ExcelBinOutput/VintageMarketBargainExcelConfigData.json";
 const VINTAGE_DEAL_EXCEL: &str = "ExcelBinOutput/VintageMarketDealExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
@@ -604,9 +608,32 @@ impl Row for VintageCampRow {
 pub struct VintageDecoRow {
     pub id: u32,
     pub furniture_ids: Vec<ItemId>,
+    /// The groups whose booth gadget a decoration may edit.
+    pub edit_group_id_list: Vec<GroupId>,
 }
 
 impl Row for VintageDecoRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityVintageHuntingExcelConfigData`, a hunting stage and the gallery it starts.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageHuntingRow {
+    pub id: u32,
+    pub gallery_id: u32,
+    /// The scene 3 point the start transfers to.
+    pub point_id: PointId,
+    /// The `ACTIVITY_TRIGGER_UPDATE` key each started gallery counts.
+    pub quest_trigger_id: u32,
+    pub open_day: u32,
+}
+
+impl Row for VintageHuntingRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -994,6 +1021,7 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
+    pub vintage_hunts: Table<VintageHuntingRow>,
     pub vintage_bargains: Table<VintageBargainRow>,
     pub vintage_deals: Table<VintageDealRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
@@ -1023,6 +1051,7 @@ pub struct ActivityTables {
     pub char_amusement: CharAmusementTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
+    pub gear: GearTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
@@ -1080,6 +1109,7 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
+            vintage_hunts: table(pack, VINTAGE_HUNTING_EXCEL, &mut errors),
             vintage_bargains: table(pack, VINTAGE_BARGAIN_EXCEL, &mut errors),
             vintage_deals: table(pack, VINTAGE_DEAL_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
@@ -1106,6 +1136,7 @@ impl ActivityTables {
             char_amusement: CharAmusementTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
+            gear: GearTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
@@ -1140,6 +1171,7 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.vintage_camps.len(),
             self.vintage_decos.len(),
+            self.vintage_hunts.len(),
             self.vintage_bargains.len(),
             self.vintage_deals.len(),
             self.luminance_stages.len(),
@@ -1166,6 +1198,7 @@ impl ActivityTables {
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.fungus.row_counts());
+        counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());

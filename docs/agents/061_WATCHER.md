@@ -2793,3 +2793,7 @@ achievements) under the feature each proves:
   `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` with p0 the least level, p1 the avatars, p2 the dungeons),
   so no code changed. The human decision moved to the in-game checks of QST-254 and QST-237, and
   QST-237's unit tests and in-game check, filed under QST-262, moved back under it. Not run.
+- [11-30-2026] `VINTAGE_DECORATION_COMPLETE` (FEA-263), `GEAR_FINISH_LEVEL_ID` and
+  `GEAR_FINISH_JIGSAW_PICTURE` (FEA-286) on `feat/activity-kinds-a`: leaves, reported by 062's
+  booth decoration and gear kind ("Vintage booth decorating, the activity half", "Gear"). None
+  moves from the 7.2 client: the requests behind them have no 7.2 command id.

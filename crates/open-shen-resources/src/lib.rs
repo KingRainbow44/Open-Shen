@@ -113,7 +113,7 @@ pub use excel::activity::{
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
     TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintagePresentRow, VintageTraderDemand,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
@@ -212,6 +212,7 @@ pub use excel::gcg::{
     GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
     GcgWeekRefreshRow, GcgWorldLevelRow,
 };
+pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::hide_and_seek::{

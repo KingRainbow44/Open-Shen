@@ -20,6 +20,7 @@ pub mod fleur_fair;
 pub mod fungus_fighter;
 pub mod gcg_festival;
 pub mod gcg_pve;
+pub mod gear;
 pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;
@@ -55,6 +56,7 @@ pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;
 mod vintage_camp;
+pub mod vintage_hunting;
 mod vintage_market;
 mod watcher;
 pub mod winter_camp;
@@ -84,6 +86,7 @@ pub use op::{OpBonus, OpBonusSource, over_double_limit, pick_op_bonus, use_op_bo
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
 pub use save::ACTIVITIES;
+pub use vintage_booth::{BoothDecoration, decorate_booth};
 
 use crate::index::ActivityIndex;
 
@@ -146,6 +149,10 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);
     r.on_request(ley_line::on_set_reliquary);
+    r.on_request(fungus_fighter::on_cultivate);
+    r.on_request(fungus_fighter::on_rename);
+    r.on_request(gear::on_finish_play_picture);
+    r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
     sign_in::register(r);

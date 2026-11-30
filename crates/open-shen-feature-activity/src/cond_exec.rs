@@ -14,14 +14,18 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::fungus_fighter;
+use crate::gear;
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
+use crate::info::send_info;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::vintage;
 use crate::vintage_booth;
+use crate::vintage_hunting;
 
 /// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
@@ -56,6 +60,14 @@ pub(crate) enum CondAction {
     /// Run by the activity's kind, official's per-kind `execAction` override.
     Kind(NewActivityActionType),
     OpenVintageBooth,
+    /// A `FungusCultivateExcelConfigData` id.
+    OpenFungusCultivate(u32),
+    /// `ActivityGearLevelExcelConfigData` ids.
+    OpenGearStages(Vec<u32>),
+    /// `ActivityVintageHuntingExcelConfigData` ids.
+    OpenVintageHuntingStages(Vec<u32>),
+    /// Official `commonCloseContent`.
+    CloseContent,
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -120,6 +132,12 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
+        Action::OpenFungusFighterFungusCaltivate => {
+            CondAction::OpenFungusCultivate(nth(params, 0)?)
+        }
+        Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
+        Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::CommonCloseContent => CondAction::CloseContent,
     };
 
     Ok(parsed)
@@ -145,6 +163,18 @@ fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     }
 
     Ok(ids)
+}
+
+/// Official's `strToNum` loops skip a param that does not read; no param at all is refused.
+fn readable(params: &[String]) -> Result<Vec<u32>, ExecError> {
+    if params.is_empty() {
+        return Err(ExecError::BadParams);
+    }
+
+    Ok(params
+        .iter()
+        .filter_map(|param| param.trim().parse().ok())
+        .collect())
 }
 
 fn groups(params: &[String]) -> Result<Vec<GroupId>, ExecError> {
@@ -301,8 +331,33 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SetScoreLimit(row) => score::set_score_limit(world, player, activity, row),
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
+        CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
+        CondAction::OpenVintageHuntingStages(stages) => {
+            vintage_hunting::open_stages(world, player, activity, &stages)
+        }
+        CondAction::CloseContent => close_content(world, player, activity),
+        CondAction::OpenFungusCultivate(cultivate_id) => {
+            fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
+        }
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
+}
+
+/// Official `commonCloseContent`: once per schedule, then the info.
+fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return;
+    };
+    if record.content_closed {
+        debug!("activity {activity:?}: content already closed this schedule");
+        return;
+    }
+
+    record.content_closed = true;
+    send_info(world, player, activity);
 }
 
 fn run_kind(
@@ -402,6 +457,7 @@ fn unsupported(exec: &ActivityCondExec) {
 mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
+    use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityCondDefaultState, NewActivityActionType as Action, TypeName,
     };
@@ -518,6 +574,22 @@ mod tests {
                 exec(Action::OpenVintageOpenBooth, &["1"]),
                 CondAction::OpenVintageBooth,
             ),
+            (
+                exec(Action::OpenFungusFighterFungusCaltivate, &["3"]),
+                CondAction::OpenFungusCultivate(3),
+            ),
+            (
+                exec(Action::OpenGearStage, &["1", "one", "2"]),
+                CondAction::OpenGearStages(vec![1, 2]),
+            ),
+            (
+                exec(Action::OpenVintageHuntingStage, &["2", "two", "3"]),
+                CondAction::OpenVintageHuntingStages(vec![2, 3]),
+            ),
+            (
+                exec(Action::CommonCloseContent, &[]),
+                CondAction::CloseContent,
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),
@@ -542,6 +614,15 @@ mod tests {
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
             (exec(Action::SendMail, &["mail"]), ExecError::BadParams),
             (exec(Action::SetScoreLimit, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenFungusFighterFungusCaltivate, &[]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenVintageHuntingStage, &[]),
+                ExecError::BadParams,
+            ),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,
@@ -658,6 +739,28 @@ mod tests {
         assert_eq!(met, [CondAction::LoadGroups(vec![group])]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
         assert_eq!(expired, [unload]);
+    }
+
+    #[test]
+    fn the_close_content_exec_closes_the_record_once_and_resends_the_info() {
+        let mut harness = Harness::open(FUNGUS);
+        let (player, activity) = (harness.player, ActivityId(FUNGUS));
+
+        for _ in 0..2 {
+            run(
+                &mut harness.world,
+                player,
+                activity,
+                CondAction::CloseContent,
+            );
+            harness.settle();
+        }
+
+        assert!(harness.record(FUNGUS).content_closed);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert_eq!(infos.len(), 1);
+        let info = infos[0].activity_info.as_ref().unwrap();
+        assert!(info.is_common_content_closed);
     }
 
     fn mail_configs(harness: &Harness) -> Vec<u32> {

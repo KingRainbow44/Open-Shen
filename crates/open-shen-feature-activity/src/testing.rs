@@ -28,27 +28,28 @@ use open_shen_resources::{
     ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
     FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow,
-    LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
-    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
+    GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MainQuestId, MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    MainQuestId, MonsterId, PointId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -231,6 +232,17 @@ pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
 pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 /// The vintage's collect decoration watcher: three booth pieces.
 pub(crate) const VINTAGE_DECO_WATCHER: u32 = 12_016_016;
+/// The vintage's decoration watcher: a booth of five nodes or more.
+pub(crate) const VINTAGE_DECORATION_WATCHER: u32 = 12_016_015;
+/// The vintage's hunting stages: the first from day 1, the late one from day 4.
+pub(crate) const HUNTING_STAGE: u32 = 1;
+pub(crate) const HUNTING_LATE_STAGE: u32 = 2;
+pub(crate) const HUNTING_GALLERY: u32 = 27_001;
+pub(crate) const HUNTING_POINT: PointId = PointId(75_028);
+/// The first hunting stage's quest trigger.
+pub(crate) const HUNTING_TRIGGER: u32 = 101;
+/// Schedule 1's booth gadget group.
+pub(crate) const BOOTH_GROUP: GroupId = GroupId(133_002_149);
 /// Schedule 1's booth furniture.
 pub(crate) const BOOTH_FURNITURE: [ItemId; 2] = [ItemId(374_702), ItemId(374_703)];
 /// The vintage market's bargain, paid by `MARKET_QUEST`; a loss pays `MARKET_FAIL_COIN`.
@@ -413,6 +425,13 @@ pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
+/// A `GEAR` on 7.2's id 5082: level 1 opens on day 1, level 2 on day 2.
+pub(crate) const GEAR: u32 = 5082;
+/// The gear's `TRIGGER_GEAR_FINISH_LEVEL_ID` watcher on level 1.
+pub(crate) const GEAR_LEVEL_WATCHER: u32 = 15_082_001;
+pub(crate) const GEAR_PICTURE_WATCHER: u32 = 15_082_007;
+/// The jigsaw row's quest state trigger.
+pub(crate) const GEAR_PICTURE_TRIGGER: u32 = 101;
 pub(crate) const TRIAL_INDEXES: [u32; 2] = [1, 2];
 pub(crate) const TRIAL_DUNGEONS: [DungeonId; 2] = [DungeonId(6131), DungeonId(6001)];
 /// An index of schedule 2 only, on `TRIAL_OTHER_DUNGEON`.
@@ -950,6 +969,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let cultivate = WatcherTriggerType::FungusFighterCultivateFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
+    let decoration = WatcherTriggerType::VintageDecorationComplete;
+    let gear_level = WatcherTriggerType::GearFinishLevelId;
+    let gear_picture = WatcherTriggerType::GearFinishJigsawPicture;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
     let finish_delivery = TriggerConfig {
@@ -994,6 +1016,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CULTIVATE_STEP_WATCHER, cultivate, [1, 7], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
+        exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
+        exhibition_watcher(GEAR_LEVEL_WATCHER, gear_level, [1, 0], 1),
+        exhibition_watcher(GEAR_PICTURE_WATCHER, gear_picture, [0, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         ActivityWatcherRow {
@@ -1139,6 +1164,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             watchers: vec![
                 VINTAGE_CAMP_WATCHER,
                 VINTAGE_DECO_WATCHER,
+                VINTAGE_DECORATION_WATCHER,
                 VINTAGE_COIN_WATCHER,
             ],
             ..with_conds(
@@ -1203,6 +1229,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
         },
         kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
+        with_watchers(
+            GEAR,
+            NewActivityType::Gear,
+            vec![GEAR_LEVEL_WATCHER, GEAR_PICTURE_WATCHER],
+        ),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -1309,6 +1340,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         vintage_decos: Table::from_rows("vintage decos", vec![vintage_deco()]).unwrap(),
+        vintage_hunts: Table::from_rows("vintage hunts", vintage_hunts()).unwrap(),
         vintage_bargains: Table::from_rows("vintage bargains", vintage_bargains()).unwrap(),
         vintage_deals: Table::from_rows("vintage deals", vintage_deals()).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
@@ -1320,6 +1352,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         char_amusement: char_amusement_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
+        gear: gear_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
         find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
@@ -1445,11 +1478,33 @@ fn vintage_deals() -> Vec<VintageDealRow> {
     ]
 }
 
+fn vintage_hunts() -> Vec<VintageHuntingRow> {
+    let stage = |id, gallery_id, point_id, quest_trigger_id, open_day| VintageHuntingRow {
+        id,
+        gallery_id,
+        point_id,
+        quest_trigger_id,
+        open_day,
+    };
+
+    vec![
+        stage(
+            HUNTING_STAGE,
+            HUNTING_GALLERY,
+            HUNTING_POINT,
+            HUNTING_TRIGGER,
+            1,
+        ),
+        stage(HUNTING_LATE_STAGE, 27_002, PointId(81_020), 102, 4),
+    ]
+}
+
 /// Keyed by `Harness::open`'s schedule 1.
 fn vintage_deco() -> VintageDecoRow {
     VintageDecoRow {
         id: 1,
         furniture_ids: BOOTH_FURNITURE.to_vec(),
+        edit_group_id_list: vec![BOOTH_GROUP],
     }
 }
 
@@ -2073,12 +2128,37 @@ fn effigy_tables() -> EffigyTables {
     }
 }
 
+fn gear_tables() -> GearTables {
+    let level = |id, gear_ids: &[u32], open_day_index| GearLevelRow {
+        id,
+        gear_ids: gear_ids.to_vec(),
+        open_day_index,
+    };
+    let jigsaw = GearJigsawRow {
+        id: 1,
+        main_quest_id: 70_515,
+        quest_state_trigger_id: GEAR_PICTURE_TRIGGER,
+    };
+    let gears = [1, 2].map(|id| GearGadgetRow { id }).to_vec();
+
+    GearTables {
+        levels: Table::from_rows(
+            "gear levels",
+            vec![level(1, &[1, 1, 2], 1), level(2, &[1, 2, 2], 2)],
+        )
+        .unwrap(),
+        jigsaws: Table::from_rows("gear jigsaws", vec![jigsaw]).unwrap(),
+        gears: Table::from_rows("gears", gears).unwrap(),
+    }
+}
+
 fn fungus_tables() -> FungusTables {
-    let fungus = |id, camp_id, capture_monster_id, config_id| FungusRow {
+    let fungus = |id: u32, camp_id, capture_monster_id, config_id| FungusRow {
         id,
         camp_id,
         capture_monster_id,
         config_id,
+        name_id_list: vec![id * 10 + 1, id * 10 + 2, id * 10 + 3],
     };
     let rows = vec![
         fungus(1, 1, FUNGUS_ONE_MONSTER, 10_001_023),
@@ -2651,6 +2731,17 @@ impl Harness {
         };
 
         M::try_from(rsp).ok().expect("the response of the request")
+    }
+
+    /// Runs the registered `on_notify` handler of a request whose reply has no command id.
+    pub(crate) fn deliver(&mut self, packet: Packet) {
+        let ctx = self.ctx();
+        let Some(Handler::Notify(handler)) = self.registry.handler(packet.kind()) else {
+            panic!("no notify handler for {:?}", packet.kind());
+        };
+
+        handler(&mut self.world, &ctx, packet);
+        self.settle();
     }
 
     /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.

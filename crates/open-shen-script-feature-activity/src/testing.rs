@@ -338,6 +338,7 @@ fn activities() -> ActivityTables {
         camp_id: 5,
         capture_monster_id: MonsterId(FUNGUS_MONSTER),
         config_id: 10_001_026,
+        ..FungusRow::default()
     };
     let hilichurl = FindHilichurlRow {
         activity_id: HILICHURL,

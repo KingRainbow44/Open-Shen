@@ -11241,10 +11241,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     (`<begin>` four 04:00 resets before now, `<end>` a month later), run `give 374702 9`; the gate
     trace shows `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
-  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec) and the camp rewards (each camp's watcher reward) are built / the booth edit, its watcher and the camp notifies are not
-  - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
+  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec), the camp rewards (each camp's watcher reward) and the booth edit's activity half (`decorate_booth`: the edit group, the used items held, the booth open, the gadget kept and shown, `VINTAGE_DECORATION_COMPLETE` by node count) are built / the request's world half (the gadget's custom tree, its conversion and slot check, 048 and 052 design neither) and the camp notifies are not
   - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id: the 7.0 client handles neither, and the group bundle field's 7.0 name sits only in a reminder pair 7.2 dropped, 009 11-28)
-  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_deco_row_matches_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`, `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`, `a_decoration_is_refused_by_officials_checks_in_order`; player-watcher `vintage_decoration_complete_is_a_leaf_the_booth_reports`
+  - plan: 062 ("Vintage booth decorating, the activity half")
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
     `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
@@ -11252,8 +11252,23 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same schedule, clear camp 1 (group 133003050); watcher 12016018
     finishes, and `TakeActivityWatcherRewardReq` for it grants reward 3057201 (20 of item 147,
     20000 Mora, 2 of item 104003).
+  - [ ] **In-game:** with the booth open (the check above), decorate the booth gadget of group
+    133002149 with five or more pieces of booth furniture held; the gate trace shows an
+    `ActivityInfoNotify` for 2016 whose `booth_data.gadget_id` is the gadget's config id, and
+    watcher 12016015 finishes.
+    - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`, and the booth's custom gadget tree is not built)
 - [ ] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
+  - partial: the activity half is built (the `OPEN_VINTAGE_HUNTING_STAGE` exec, the detail's `hunting_stage_map`, `start_hunting`'s checks naming the gallery and transfer point, and `hunting_gallery_started` counting the stage's `questTriggerId`) / the request handler, the transfer with enter reason 87, the three hunting gallery kinds (051 designs none) and their settle (`record_value`, `is_finish`, `SceneGalleryVintageHuntingSettleNotify`) are not
   - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_open_exec_opens_each_listed_stage_and_resends_the_info`, `the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing`, `start_hunting_names_the_gallery_and_point_of_an_open_stage`, `start_hunting_is_refused_closed_or_unopened`, `a_started_hunting_gallery_counts_its_quest_trigger_each_time`, `the_detail_lists_every_hunting_stage`
+  - plan: 062 ("Vintage hunting, the activity half")
+  - [ ] **In-game:** with FEA-263's 2016 entry begun three days ago, log in; the gate trace's
+    `ActivityInfoNotify` for 2016 lists hunting stages 1 to 3 in `hunting_stage_map`, stage 1
+    open (exec 2016015) and stage 2's `open_time` on day 4.
+  - [ ] **In-game:** with the same entry, start hunting stage 1 from the event page; the avatar
+    lands on scene 3's point 75028, gallery 27001 starts and activity trigger key
+    101 counts once.
+    - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).
   - partial: designed in 062 "Vintage market"; the bargain half is built (FEA-356) / the requests answer `RET_ACTIVITY_CLOSE`, and stores, rounds, strategies, events, help skills, dividends and coins B and C are not built
   - blocked: prerequisite (the 7.2 client lacks the Vintage Market store and delivery requests)
@@ -11330,7 +11345,20 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     starts. Startle fungus 512001 until its catch progress fills; the server log has no
     `UpdatePlayerGalleryScore` failure, and after a relog the fungus no longer spawns there.
 - [ ] **FEA-267** Fungus fighter cultivation by request, renaming, the training runtime, round settle and snapshots.
-  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq` and `FungusRenameReq`)
+  - partial: cultivation by request (`FungusCultivateReq`, unlocked by the overlay's cultivate execs, a lower step a new record) and renaming (`FungusRenameReq`, a name from the fungus row's list) are built on the base schema, both refused with 10410 once cond 2017501's `COMMON_CLOSE_CONTENT` exec closes the content / the training runtime, round settle and snapshots are not
+  - blocked: client recovery (the training runtime's three requests have no 7.2 command id)
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `a_fungus_is_found_by_its_capture_monster`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`, `cultivate_needs_an_unlocked_row_its_min_step_and_a_held_fungus`, `every_cultivation_moves_the_watchers_its_row_and_step_match`, `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`, `the_cultivate_and_rename_requests_answer_with_the_outcome`, `cultivate_and_rename_are_refused_once_the_content_closes`, `gm_cultivation_keeps_the_least_step`, `the_close_content_exec_closes_the_record_once_and_resends_the_info`, `every_cmd_activity_request_has_a_handler_or_a_stub`
+  - plan: 062 ("Fungus cultivation and renaming")
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`,
+    `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`),
+    log in, in chat `fungus capture 1`, then cultivate fungus 1 in the event's cultivation
+    screen; the gate trace shows `FungusCultivateRsp` with retcode 0 and `is_new_record`, and the
+    next `ActivityInfoNotify` for 2017 lists fungus 1 as cultivated.
+    - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
+  - [ ] **In-game:** with the same entry and fungus 1 held, rename it to name 12 in the event's
+    fungus screen; the gate trace shows `FungusRenameRsp` with retcode 0 and name 12, and the
+    fungus keeps the name after a relog.
+    - blocked: prerequisite (the 7.2 client lacks `FungusRenameReq`)
 - [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
   - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`
   - partial: signals and stages are not built; races are FEA-342
@@ -11552,13 +11580,28 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - see also: FEA-345, QST-181
   - [x] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
   - [x] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
-- [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
-  - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
+- [x] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
+  - unit-tested: resources `the_gear_rows_read_their_scrambled_keys`, `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_stage_exec_opens_a_reached_level_after_the_finished_one`, `a_finished_level_keeps_its_best_opens_the_next_and_moves_its_watcher`, `finishing_a_level_is_refused_by_officials_checks`, `the_last_level_opens_the_picture_and_its_first_finish_counts_the_quest_content`, `the_picture_is_refused_closed_or_unstarted`, `the_detail_lists_every_level_and_the_picture`, `the_picture_request_answers_with_the_outcome`, `a_picture_finish_without_a_trigger_id_fails_and_keeps_the_play_running`, `the_level_finish_request_finishes_the_started_level`; player-watcher `the_gear_kinds_are_leaves_the_gear_reports`
+  - plan: 062 ("Gear")
+  - see also: PRO-181
+  - [ ] **In-game:** with a calendar entry for activity 5082 begun before yesterday's 04:00 reset,
+    log in; the gate trace's `ActivityInfoNotify` for 5082 carries `gear_info` with level 1 open
+    (exec 5082102) and every level's `open_time`.
+  - [ ] **In-game:** with the same entry, finish gear levels 1 to 6 and then the jigsaw picture;
+    each level's watcher finishes, the picture opens after level 6, and its first finish counts
+    activity trigger key 101, which moves quest 7051502.
+    - blocked: client recovery (the gear plays are unreachable from the 7.2 client: `GearActivityStartPlayGearReq` and `GearActivityStartPlayPictureReq` have no command id in either schema, and the level and picture finishes, 658 and 659, are base-schema only)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
   - blocked: client recovery (`GachaActivityCreateRobotReq` has no 7.2 message)
-- [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
-  - plan: 062 (task "The runtime cultivation's cultivate row `taskId`", needs a runtime value)
-  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
+- [x] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
+  - unit-tested: feature-activity `the_first_cultivation_counts_the_task_once_and_a_lower_step_is_a_new_record`
+  - plan: 062 ("Fungus cultivation and renaming")
+  - see also: FEA-267
+  - [ ] **In-game:** with FEA-267's 2017 entry, play quest 40081 up to step 4008116 (`quest
+    accept 4008116 --force` where a step stalls), then cultivate fungus 1 in the event's
+    cultivation screen; step 4008116 finishes (its finish cond counts activity 2017's key
+    4008120).
+    - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
 - [x] **FEA-357** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher, and the detail lists the satisfied themes.
   - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`, `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
   - see also: QST-58

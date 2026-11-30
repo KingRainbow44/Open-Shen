@@ -91,6 +91,7 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         activated_sales: record.activated_sales.iter().copied().collect(),
         notify_mail_sent: record.notify_mail_sent,
         score_limit: record.score_limit,
+        content_closed: record.content_closed,
         ..ActivityRecordBin::default()
     }
 }
@@ -159,6 +160,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         quest_contents: bin.quest_contents.into_iter().collect(),
         activated_sales: bin.activated_sales.into_iter().collect(),
         notify_mail_sent: bin.notify_mail_sent,
+        content_closed: bin.content_closed,
     }
 }
 
@@ -208,6 +210,7 @@ mod tests {
             quest_contents: BTreeMap::from([(4_008_106, 1)]),
             activated_sales: BTreeSet::from([8]),
             notify_mail_sent: true,
+            content_closed: true,
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);

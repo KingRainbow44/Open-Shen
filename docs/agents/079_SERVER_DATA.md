@@ -295,6 +295,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (03:29:56) Two dated lines under the quest accept data entry: the rows the next
   pack carries for it (080 C2) and the open list of what is still missing (080 C1),
   `feat/quest-accept-audit`.
+- [11-30-2026] (03:00:16) A dated line under the fungus fighter opening execs entry: the
+  cultivation execs run from the overlay (062, `feat/activity-kinds-a`).
+- [11-30-2026] (04:31:44) A dated line under the activity schedules and conditions entry: the
+  gear stage and common content close execs run, and the gear plays are unreachable from the 7.2
+  client (062, `feat/activity-kinds-a`).
 
 ## Entries
 
@@ -1843,6 +1848,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   other activities still need an operator entry, and content close is still missing.
   `Server/NewActivityCondExcelConfigData.json` carries the server columns of 1,141 of the 3,063
   conds, 2052008, 5269002, 5350013, 5350015, 5350017 and 5350018 among them.
+- [11-30-2026] 062 (FEA-286, FEA-267): the overlay's gear stage execs (conds 5082102 to 5082107)
+  and `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (cond 2017501, day 19 of 2017) now run. The gear
+  plays stay unreachable from the 7.2 client, so no recording of 5082 shows a level or picture
+  finish: neither start request has a command id, and 7.2 has neither finish (658 and 659 are
+  base-schema only). Quest 7051502's key 101 needs that client recovery, not server data.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -2783,6 +2793,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   day of a schedule.
 - **Recoverable:** partial (stage and camp bundle days full; cultivation opening guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-fungus-fighter-bindings`.
+- [11-30-2026] plan 062 (FEA-267): the pack's server cond overlay holds the cultivation execs
+  (conds 2017301 to 2017310, `..._FUNGUS_CALTIVATE` params 1 to 10), and they now run, so
+  cultivation opens as official. Camps and stages still open on their rows' `unlockDay`.
 
 ### Roguelike dungeon weights
 
