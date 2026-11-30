@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
 use open_shen_proto::game::{DropHintNotify, GadgetBornType, Retcode};
-use open_shen_resources::{GatherRow, GatherSaveType, RefreshPolicyRow, ResourcePack};
+use open_shen_resources::{GatherRow, GatherSaveType, RefreshPolicyRow, RefreshType, ResourcePack};
 use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, TimeZone, Uid, UnixMillis};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -189,7 +190,9 @@ pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
         groups
             .iter(world)
             .filter(|(_, group, records)| {
-                group.life == GroupLife::Active && !records.gather_refresh.is_empty()
+                let recorded =
+                    !records.gather_refresh.is_empty() || !records.gather_save_refresh.is_empty();
+                group.life == GroupLife::Active && recorded
             })
             .map(|(entity, _, _)| entity)
             .collect()
@@ -207,6 +210,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let rule = Respawn {
         pack: &data,
         script: &script,
+        save_refresh: save_refresh(world, group),
         respawn_after,
         zone: refresh_zone(world),
         now,
@@ -216,6 +220,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
         return;
     };
     let respawn = clear_due(&mut records, |config, picked| rule.is_due(config, picked));
+    rule.restart_due(&mut records);
 
     let Some(state) = world.get::<SuiteState>(group).cloned() else {
         return;
@@ -240,6 +245,7 @@ pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let rule = Respawn {
         pack: &data,
         script: &script,
+        save_refresh: save_refresh(world, group),
         respawn_after: world.resource::<GatherConfig>().respawn_after,
         zone: refresh_zone(world),
         now: world.resource::<WallClock>().now(),
@@ -249,7 +255,36 @@ pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
         return;
     };
     clear_due(&mut records, |config, picked| rule.is_due(config, picked));
+    rule.restart_due(&mut records);
     revive_unrecorded(&mut records, &script, &data);
+}
+
+/// Official `setGroupRefreshTimeMapInfo`: a day-begin save type's time starts at its first point.
+pub(crate) fn start_save_refresh(world: &mut World, group: Entity, gadget: Entity) {
+    let Some(point_type) = world.get::<Gather>(gadget).map(|gather| gather.point_type) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let save_type = data
+        .gadget()
+        .gathers
+        .get(point_type)
+        .map_or(GatherSaveType::None, |row| row.save_type);
+    if !is_day_begin(save_type_policy(&data, save_type)) {
+        return;
+    }
+
+    let now = world.resource::<WallClock>().now();
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.gather_save_refresh.entry(save_type).or_insert(now);
+    }
+}
+
+fn save_refresh(world: &World, group: Entity) -> BTreeMap<GatherSaveType, UnixMillis> {
+    world
+        .get::<GroupRecords>(group)
+        .map(|records| records.gather_save_refresh.clone())
+        .unwrap_or_default()
 }
 
 fn refresh_zone(world: &World) -> TimeZone {
@@ -264,22 +299,48 @@ fn refresh_zone(world: &World) -> TimeZone {
 struct Respawn<'a> {
     pack: &'a ResourcePack,
     script: &'a GroupScript,
+    save_refresh: BTreeMap<GatherSaveType, UnixMillis>,
     respawn_after: Duration,
     zone: TimeZone,
     now: UnixMillis,
 }
 
 impl Respawn<'_> {
+    /// Official `getGatherRefreshTime`: a missing group time reads as 0, so due at once.
     fn is_due(&self, config: ConfigId, picked: UnixMillis) -> bool {
-        let policy = self
+        let save_type = self
             .script
             .gadgets
             .iter()
             .find(|gadget| gadget.config_id == config)
             .and_then(|gadget| gather_row_for(self.pack, gadget.gadget_id, gadget.point_type))
-            .and_then(|row| save_type_policy(self.pack, row.save_type));
-        is_due(policy, picked, self.now, self.respawn_after, self.zone)
+            .map_or(GatherSaveType::None, |row| row.save_type);
+        let policy = save_type_policy(self.pack, save_type);
+        let since = if is_day_begin(policy) {
+            self.save_refresh
+                .get(&save_type)
+                .copied()
+                .unwrap_or_default()
+        } else {
+            picked
+        };
+
+        is_due(policy, since, self.now, self.respawn_after, self.zone)
     }
+
+    /// Official `refreshGroupRefreshTimeMapInfo`, after the due points are freed.
+    fn restart_due(&self, records: &mut GroupRecords) {
+        for (save_type, since) in &mut records.gather_save_refresh {
+            let policy = save_type_policy(self.pack, *save_type);
+            if policy.is_some() && is_due(policy, *since, self.now, self.respawn_after, self.zone) {
+                *since = self.now;
+            }
+        }
+    }
+}
+
+fn is_day_begin(policy: Option<&RefreshPolicyRow>) -> bool {
+    policy.is_some_and(|policy| policy.refresh_type == RefreshType::DayBeginInterval)
 }
 
 const SAVE_TYPE_REFRESH: &str = "CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID";
@@ -302,20 +363,20 @@ fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&R
     pack.scene().refresh_policies.get(id)
 }
 
-/// Official `isTimeToRefresh` from the pick under a policy, else the flat period since it.
+/// Official `isTimeToRefresh` from `since` under a policy, else the flat period since it.
 fn is_due(
     policy: Option<&RefreshPolicyRow>,
-    picked: UnixMillis,
+    since: UnixMillis,
     now: UnixMillis,
     respawn_after: Duration,
     zone: TimeZone,
 ) -> bool {
     let Some(policy) = policy else {
-        return now.saturating_since(picked) >= respawn_after;
+        return now.saturating_since(since) >= respawn_after;
     };
     let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
     policy
-        .next_refresh(secs(picked), zone)
+        .next_refresh(secs(since), zone)
         .is_some_and(|next| secs(now) >= next)
 }
 
@@ -375,11 +436,13 @@ fn clear_due(
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut groups = world.query::<&mut GroupRecords>();
     for mut records in groups.iter_mut(world) {
-        if records.gather_refresh.is_empty() {
+        if records.gather_refresh.is_empty() && records.gather_save_refresh.is_empty() {
             continue;
         }
-        for picked in records.gather_refresh.values_mut() {
-            *picked = picked.saturating_sub(rewound.back);
+        let records = &mut *records;
+        let picks = records.gather_refresh.values_mut();
+        for at in picks.chain(records.gather_save_refresh.values_mut()) {
+            *at = at.saturating_sub(rewound.back);
         }
     }
 }
@@ -423,7 +486,9 @@ mod tests {
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
-    use crate::testing::{FLOWER, FLOWER_ITEM, GUEST, Harness, LOW_POINT, OWNER};
+    use crate::testing::{
+        FLOWER, FLOWER_ITEM, GUEST, HIGH_POINT, Harness, LOW_POINT, OWN_POINT, OWNER,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -447,7 +512,17 @@ mod tests {
 
     fn harness(point_type: u32) -> (Harness, Entity, Entity) {
         let source = source(point_type);
+        load_for_owner(Harness::new(&[(7, AT, source.as_str())]))
+    }
+
+    fn harness_at_noon(point_type: u32) -> (Harness, Entity, Entity) {
+        let source = source(point_type);
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness.world.resource_mut::<WallClock>().set(NOON);
+        load_for_owner(harness)
+    }
+
+    fn load_for_owner(mut harness: Harness) -> (Harness, Entity, Entity) {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -531,27 +606,102 @@ mod tests {
         assert_eq!(id(GatherSaveType::None), None);
     }
 
+    fn hours(count: u64) -> Duration {
+        Duration::from_secs(count * 3600)
+    }
+
+    fn set_clock(harness: &mut Harness, since_noon: Duration) {
+        let now = NOON.saturating_add(since_noon);
+        harness.world.resource_mut::<WallClock>().set(now);
+    }
+
+    fn reload_at(harness: &mut Harness, group: Entity, since_noon: Duration) -> Entity {
+        set_clock(harness, since_noon);
+        reload(harness, group)
+    }
+
+    fn save_refresh(harness: &Harness, group: Entity, save_type: GatherSaveType) -> Option<u64> {
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        records
+            .gather_save_refresh
+            .get(&save_type)
+            .map(|at| at.saturating_since(NOON).as_secs() / 3600)
+    }
+
     #[test]
     fn a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin() {
-        let (mut harness, group, flower) = harness(LOW_POINT);
-        harness.world.resource_mut::<WallClock>().set(NOON);
+        let (mut harness, group, flower) = harness_at_noon(LOW_POINT);
         harness.world.insert_resource(GatherConfig {
             respawn_after: Duration::from_secs(90),
             check_every: Duration::from_secs(3600),
         });
         pick(&mut harness, OWNER, flower).unwrap();
-        let reload_at = |harness: &mut Harness, group: Entity, hours: u64| {
-            let later = NOON.saturating_add(Duration::from_secs(hours * 3600));
-            harness.world.resource_mut::<WallClock>().set(later);
-            reload(harness, group)
-        };
 
-        let group = reload_at(&mut harness, group, 1);
+        let group = reload_at(&mut harness, group, hours(1));
         let early = harness.gadget(group, 1).is_some();
-        let group = reload_at(&mut harness, group, 12);
+        let group = reload_at(&mut harness, group, hours(12));
 
         assert!(!early);
         assert!(harness.gadget(group, 1).is_some());
+    }
+
+    #[test]
+    fn a_day_begin_point_counts_from_its_groups_time_not_its_pick() {
+        let (mut harness, group, flower) = harness_at_noon(HIGH_POINT);
+        set_clock(&mut harness, hours(48));
+        pick(&mut harness, OWNER, flower).unwrap();
+
+        let group = reload_at(&mut harness, group, hours(59));
+        let early = harness.gadget(group, 1).is_some();
+        let group = reload_at(&mut harness, group, hours(61));
+
+        assert!(!early);
+        assert!(harness.gadget(group, 1).is_some());
+    }
+
+    #[test]
+    fn a_save_types_group_time_starts_at_its_first_spawn_and_restarts_at_a_due_load() {
+        let (mut harness, group, _) = harness_at_noon(LOW_POINT);
+        let started = save_refresh(&harness, group, GatherSaveType::Low);
+
+        let group = reload_at(&mut harness, group, hours(11));
+        let kept = save_refresh(&harness, group, GatherSaveType::Low);
+        let group = reload_at(&mut harness, group, hours(13));
+
+        assert_eq!((started, kept), (Some(0), Some(0)));
+        assert_eq!(save_refresh(&harness, group, GatherSaveType::Low), Some(13));
+    }
+
+    #[test]
+    fn a_loaded_group_restarts_its_due_time_so_a_later_pick_stays_gone() {
+        let (mut harness, group, flower) = harness_at_noon(LOW_POINT);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(60),
+        });
+        set_clock(&mut harness, hours(13));
+        harness.advance(Duration::from_secs(60));
+        pick(&mut harness, OWNER, flower).unwrap();
+
+        harness.advance(Duration::from_secs(120));
+
+        assert_eq!(save_refresh(&harness, group, GatherSaveType::Low), Some(13));
+        assert!(harness.gadget(group, 1).is_none());
+    }
+
+    #[test]
+    fn an_own_save_type_point_is_back_48_hours_after_its_pick() {
+        let (mut harness, group, flower) = harness_at_noon(OWN_POINT);
+        set_clock(&mut harness, hours(24));
+        pick(&mut harness, OWNER, flower).unwrap();
+
+        let group = reload_at(&mut harness, group, hours(71));
+        let early = harness.gadget(group, 1).is_some();
+        let group = reload_at(&mut harness, group, hours(72));
+
+        assert!(!early);
+        assert!(harness.gadget(group, 1).is_some());
+        assert_eq!(save_refresh(&harness, group, GatherSaveType::Own), None);
     }
 
     #[test]

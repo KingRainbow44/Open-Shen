@@ -42,7 +42,7 @@ use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::fish_pool::SavedFishPool;
-use crate::gather::{Gather, created_gadget_id, gather_row_for};
+use crate::gather::{Gather, created_gadget_id, gather_row_for, start_save_refresh};
 use crate::gear::Gear;
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
@@ -548,6 +548,7 @@ pub(crate) fn build_member(
     };
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
+    start_save_refresh(world, spec.group, gadget);
     Ok(gadget)
 }
 

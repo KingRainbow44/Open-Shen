@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GroupScript, Replaceable};
+use open_shen_resources::GatherSaveType;
 use open_shen_types::{ConfigId, UnixMillis};
 use open_shen_world_scene::scene::is_retired;
 
@@ -18,6 +19,8 @@ pub struct GroupRecords {
     pub oneoff_dead: BTreeMap<(MemberKind, ConfigId), u32>,
     pub opened_chests: BTreeSet<ConfigId>,
     pub gather_refresh: BTreeMap<ConfigId, UnixMillis>,
+    /// Official `group_refresh_time_map_`: the time a day-begin save type's points count from.
+    pub gather_save_refresh: BTreeMap<GatherSaveType, UnixMillis>,
     /// Saved trigger counts by trigger config id, taken when the trigger is added again.
     pub trigger_counts: BTreeMap<ConfigId, u32>,
     pub last_refresh: UnixMillis,

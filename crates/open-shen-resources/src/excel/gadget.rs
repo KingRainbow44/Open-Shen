@@ -89,20 +89,33 @@ pub struct GatherRow {
     pub save_type: GatherSaveType,
 }
 
-/// Official `GatherSaveType`; most 7.2 rows leave it off.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+/// Official `GatherSaveType`, with its values; most 7.2 rows leave it off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum GatherSaveType {
     #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
-    Low,
+    Low = 1,
     #[serde(rename = "GATHER_SAVE_TYPE_MID")]
-    Mid,
+    Mid = 2,
     #[serde(rename = "GATHER_SAVE_TYPE_HIGH")]
-    High,
+    High = 3,
     #[serde(rename = "GATHER_SAVE_TYPE_OWN")]
-    Own,
+    Own = 4,
     #[default]
     #[serde(rename = "GATHER_SAVE_TYPE_NONE", other)]
-    None,
+    None = 0,
+}
+
+impl GatherSaveType {
+    /// An unknown value reads as `None`.
+    pub const fn from_value(value: u32) -> Self {
+        match value {
+            1 => Self::Low,
+            2 => Self::Mid,
+            3 => Self::High,
+            4 => Self::Own,
+            _ => Self::None,
+        }
+    }
 }
 
 /// `GatherBundleExcelConfigData`: a base gadget and the gather points hanging off it.
@@ -413,6 +426,22 @@ mod tests {
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
         assert_eq!((rows[0].area_id, rows[1].area_id), (998, 0));
+    }
+
+    #[test]
+    fn save_types_round_trip_through_their_official_values() {
+        let all = [
+            GatherSaveType::None,
+            GatherSaveType::Low,
+            GatherSaveType::Mid,
+            GatherSaveType::High,
+            GatherSaveType::Own,
+        ];
+        let values = all.map(|save_type| save_type as u32);
+
+        assert_eq!(values, [0, 1, 2, 3, 4]);
+        assert_eq!(values.map(GatherSaveType::from_value), all);
+        assert_eq!(GatherSaveType::from_value(5), GatherSaveType::None);
     }
 
     #[test]

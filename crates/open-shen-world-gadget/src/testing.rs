@@ -179,9 +179,10 @@ pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107009);
 pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
 
-/// Gather points of save type `LOW` and `OWN`.
+/// Gather points of save type `LOW`, `OWN` and `HIGH`.
 pub(crate) const LOW_POINT: u32 = 1004;
 pub(crate) const OWN_POINT: u32 = 1005;
+pub(crate) const HIGH_POINT: u32 = 1006;
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -409,6 +410,7 @@ fn gadget_tables() -> GadgetTables {
     for (point_type, save_type) in [
         (LOW_POINT, GatherSaveType::Low),
         (OWN_POINT, GatherSaveType::Own),
+        (HIGH_POINT, GatherSaveType::High),
     ] {
         gathers.push(GatherRow {
             point_type,
