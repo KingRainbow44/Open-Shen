@@ -1,4 +1,4 @@
-//! The `GCG_FESTIVAL` kind (Heated Battle Mode): whether its rule set takes matches yet.
+//! The `GCG_FESTIVAL` kind (Heated Battle Mode): whether its match can run yet.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::GCGFestivalDetailInfo;
@@ -15,15 +15,16 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GcgFestival)
 };
 
-/// The opening record's schedule once its festival row reaches `openDay`, if its mode is built.
+/// The opening record's schedule once its festival row reaches `openDay`, if its match can run.
 pub fn open_mode_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId> {
     let (_, schedule) = opening_of_type(world, player, NewActivityType::GcgFestival)?;
-    let data = &world.resource::<GameData>().0;
-    let row = data.gcg().festivals.get(schedule.0)?;
+    let gcg = world.resource::<GameData>().0.gcg();
+    let row = gcg.festivals.get(schedule.0)?;
     let day = schedule_day_index(world, schedule)?;
+    let has_match = gcg.matches.get(row.match_id).is_some();
 
-    // Official opens any mode; one multi cannot run would only answer 12151 to its button.
-    (day >= row.open_day && row.mode_type.is_built()).then_some(schedule)
+    // Official opens any mode; one multi cannot run would only fail its match button.
+    (day >= row.open_day && row.mode_type.is_built() && has_match).then_some(schedule)
 }
 
 fn detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
@@ -37,7 +38,9 @@ fn detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgFestivalMode, GcgFestivalRow, GcgTables, ResourcePack, Table};
+    use open_shen_resources::{
+        GcgFestivalMode, GcgFestivalRow, GcgMatchRow, GcgTables, ResourcePack, Table,
+    };
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -45,6 +48,14 @@ mod tests {
     use crate::testing::*;
 
     fn festival_pack(open_day: u32, mode_type: GcgFestivalMode) -> ResourcePack {
+        festival_pack_with_matches(open_day, mode_type, vec![GcgMatchRow { id: 101 }])
+    }
+
+    fn festival_pack_with_matches(
+        open_day: u32,
+        mode_type: GcgFestivalMode,
+        matches: Vec<GcgMatchRow>,
+    ) -> ResourcePack {
         let mut pack = test_pack();
         let row = GcgFestivalRow {
             id: 1,
@@ -55,6 +66,7 @@ mod tests {
         };
         pack.set_gcg(GcgTables {
             festivals: Table::from_rows("festivals", vec![row]).unwrap(),
+            matches: Table::from_rows("matches", matches).unwrap(),
             ..GcgTables::default()
         });
 
@@ -102,6 +114,17 @@ mod tests {
     #[test]
     fn a_mode_whose_rules_are_not_built_stays_closed() {
         let pack = festival_pack(1, GcgFestivalMode::Pick);
+        let harness = Harness::open_in(GCG_FESTIVAL, pack);
+
+        let schedule = open_mode_schedule(&harness.world, harness.player);
+
+        assert_eq!(schedule, None);
+        assert_eq!(mode_open(&harness), Some(false));
+    }
+
+    #[test]
+    fn a_built_mode_whose_match_has_no_row_stays_closed() {
+        let pack = festival_pack_with_matches(1, GcgFestivalMode::Fast, Vec::new());
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
         let schedule = open_mode_schedule(&harness.world, harness.player);
