@@ -1050,7 +1050,11 @@ pub(crate) mod tests {
         let started = room.start_on_ask(Uid(2), &catalog, now);
 
         let pushed: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
-        assert_eq!(pushed, [Uid(1)], "the asked snapshot already holds the start");
+        assert_eq!(
+            pushed,
+            [Uid(1)],
+            "the asked snapshot already holds the start"
+        );
     }
 
     #[test]
