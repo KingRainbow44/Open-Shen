@@ -41,7 +41,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 
 const DAY: Duration = Duration::from_secs(86_400);
 
-/// Runtime only, rebuilt on spawn: the season and outbreak at the last check, the next edge's timer.
+/// Runtime only, rebuilt on spawn: the last check's season and outbreak, the next edge's timer.
 #[derive(Component, Clone, Copy, Debug)]
 struct SeasonWatch {
     season: Option<u32>,
