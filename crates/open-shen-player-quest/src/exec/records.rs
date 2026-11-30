@@ -8,7 +8,7 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::exec_state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
 
-/// `["4001", "10107"]`: a `QuestEventsConfigData` event, then the entry it unlocks.
+/// `["4004", "10106,10102"]`: a `QuestEventsConfigData` event, then the entries it unlocks.
 pub(super) fn unlock_events_item(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     unlock_events_item_of(cx.world, cx.player, ExecParams::of(exec))
 }
@@ -19,9 +19,14 @@ pub(crate) fn unlock_events_item_of(
     player: Entity,
     params: ExecParams,
 ) -> Result<(), ExecError> {
-    let pair = (params.u32(0)?, params.u32(1)?);
+    let event = params.u32(0)?;
+    let entries = params.list(1, &[','])?;
 
-    exec_state(world, player).events_items.insert(pair);
+    let mut state = exec_state(world, player);
+    for entry in entries {
+        state.events_items.insert((event, entry));
+    }
+
     Ok(())
 }
 
@@ -64,7 +69,7 @@ mod tests {
     }
 
     #[test]
-    fn unlocking_an_events_item_records_the_event_and_entry() {
+    fn unlocking_events_items_records_the_event_and_each_listed_entry() {
         let mut harness = Harness::new();
 
         run_exec(
@@ -91,9 +96,17 @@ mod tests {
             &["4001", "10107"],
         )
         .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unlock_events_item,
+            &["4004", "10106,10102"],
+        )
+        .unwrap();
         let short = run_exec(&mut harness, QUEST, MAIN, unlock_events_item, &["4001"]);
 
-        let wanted = BTreeSet::from([(4001, 10107), (4004, 10107)]);
+        let wanted = BTreeSet::from([(4001, 10107), (4004, 10102), (4004, 10106), (4004, 10107)]);
         assert_eq!(state(&harness).events_items, wanted);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
     }

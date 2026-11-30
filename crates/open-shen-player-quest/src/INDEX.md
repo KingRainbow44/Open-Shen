@@ -227,8 +227,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
-- `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (`unlock_events_item_of`, shared with the
-  talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (nothing
+- `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
+  `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (nothing
   stores quest check data) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/scene.rs`: The assumed `ACTIVATE_SCENERY` (the primary scenery runs the sub scenery),
   `SET_SCENE_VAR`, `ACTIVATE_PERSISTENT_DUNGEON_SCENE` (a check of the scene),
