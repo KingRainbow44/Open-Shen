@@ -661,13 +661,16 @@ mod tests {
     fn a_quality_codes_as_official() {
         let qualities = [
             QualityType::None,
+            QualityType::White,
+            QualityType::Green,
+            QualityType::Blue,
             QualityType::Purple,
             QualityType::Orange,
             QualityType::OrangeSp,
             QualityType::Unknown,
         ];
 
-        assert_eq!(qualities.map(QualityType::code), [0, 4, 5, 105, 0]);
+        assert_eq!(qualities.map(QualityType::code), [0, 1, 2, 3, 4, 5, 105, 0]);
     }
 
     #[test]
