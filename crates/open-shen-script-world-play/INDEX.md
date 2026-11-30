@@ -42,7 +42,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`); `PrestartScenePlayBattle` reads
   its table as official (a 0 put first, rising thresholds), `AddScenePlayBattleProgress` cuts a
   float toward 0 and subtracts a negative, `CreateScenePlayGeneralRewardGadget` spawns the
-  entry's own general reward config at its reward group with the owner's world level column.
+  entry's own general reward config at its reward group, each player paid its own world level's
+  column.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain

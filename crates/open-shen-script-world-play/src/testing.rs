@@ -39,6 +39,7 @@ use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 
 pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const CONTROL_GROUP: GroupId = GroupId(9);
 pub(crate) const SEAL: ConfigId = ConfigId(91);
 /// Scene 3, a general gallery with group 9 as its control group and every ability group list.
@@ -563,6 +564,20 @@ impl Harness {
         };
         handler(&mut self.world, &ctx, req.into());
         self.settle();
+    }
+
+    /// `uid` restored into the owner's world; no avatar, no scene.
+    pub fn add_guest(&mut self, uid: Uid) -> Entity {
+        self.registry
+            .restore_player(
+                &mut self.world,
+                uid,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
 
     pub fn player(&self) -> Entity {

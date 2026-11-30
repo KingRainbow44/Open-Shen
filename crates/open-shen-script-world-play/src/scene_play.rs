@@ -1,11 +1,11 @@
 //! The scene play battle calls on world-play's `scene_play`, as official `findScenePlayBattlePtr`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GadgetId, GroupId, RewardId, Uid};
+use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, RewardId, Uid};
 use open_shen_world_gadget::{GeneralReward, RewardDrop};
 use open_shen_world_group::api::spawn_by_config;
 use open_shen_world_group::group::MemberKind;
@@ -100,32 +100,39 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
 
     let group = cx.load_group_in_scene(row.reward_group_id)?;
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
-    let owner = cx.world.resource::<PlayerIndex>().get(cx.frame.owner_uid);
-    let world_level = owner
-        .and_then(|owner| cx.world.get::<WorldLevel>(owner))
-        .map_or(0, |level| level.0);
-    let column = row.reward_for(world_level);
-    let players: BTreeSet<Uid> = match column {
-        Some(_) => cx
-            .world
-            .resource::<PlayerIndex>()
-            .iter()
-            .map(|(uid, _)| uid)
-            .collect(),
-        None => BTreeSet::new(),
-    };
-    let drop = column.map(|column| RewardDrop {
-        drop_id: column.drop_id.0,
-        drop_num: 1,
-        ..RewardDrop::default()
-    });
+    let column_drop = |level| row.reward_for(level).map(|column| column.drop_id);
+    let player_drops = player_drops(cx.world, column_drop);
+    let players: BTreeSet<Uid> = player_drops.keys().copied().collect();
     let reward = GeneralReward {
-        drop,
+        player_drops,
         resin: row.resin_cost,
         ..GeneralReward::for_players(RewardId(0), players)
     };
     cx.world.entity_mut(gadget).insert(reward);
+
     Ok(0)
+}
+
+/// Each world player's column at its own world level; a player past the columns gets none.
+fn player_drops(
+    world: &World,
+    column_drop: impl Fn(u32) -> Option<DropId>,
+) -> BTreeMap<Uid, RewardDrop> {
+    let mut drops = BTreeMap::new();
+    for (uid, player) in world.resource::<PlayerIndex>().iter() {
+        let level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
+        let Some(drop_id) = column_drop(level) else {
+            continue;
+        };
+        let drop = RewardDrop {
+            drop_id: drop_id.0,
+            drop_num: 1,
+            ..RewardDrop::default()
+        };
+        drops.insert(uid, drop);
+    }
+
+    drops
 }
 
 fn fail(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
@@ -527,25 +534,33 @@ mod tests {
     }
 
     #[test]
-    fn the_general_reward_gadget_pays_the_owners_world_level_column_to_every_world_player() {
+    fn the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level() {
         let body = "Record(context, ScriptLib.CreateScenePlayGeneralRewardGadget(context, \
                 { group_id = 0, config_id = 92 }))\n\
              Record(context, ScriptLib.CreateScenePlayGeneralRewardGadget(context, \
                 { group_id = 0, config_id = 93 }))";
         let mut harness = with_battle(body);
-        let player = harness.player();
-        harness.world.entity_mut(player).insert(WorldLevel(1));
+        let players = [
+            (harness.player(), 1),
+            (harness.add_guest(GUEST), 0),
+            (harness.add_guest(Uid(3)), 5),
+        ];
+        for (player, level) in players {
+            harness.world.entity_mut(player).insert(WorldLevel(level));
+        }
 
         assert_eq!(harness.call(), ["-1", "0"]);
         let gadget = harness.gadget(FOUNDATION);
         let reward = harness.world.get::<GeneralReward>(gadget).unwrap();
-        let drop = RewardDrop {
-            drop_id: SCENE_PLAY_DROPS[1].0,
+        let drop = |column: usize| RewardDrop {
+            drop_id: SCENE_PLAY_DROPS[column].0,
             drop_num: 1,
             ..RewardDrop::default()
         };
-        assert_eq!(reward.drop, Some(drop));
-        assert_eq!(reward.qualified, BTreeSet::from([OWNER]));
+        let drops = BTreeMap::from([(OWNER, drop(1)), (GUEST, drop(0))]);
+        assert_eq!(reward.player_drops, drops);
+        assert_eq!(reward.drop, None);
+        assert_eq!(reward.qualified, BTreeSet::from([OWNER, GUEST]));
         assert_eq!(reward.resin, 40);
     }
 }
