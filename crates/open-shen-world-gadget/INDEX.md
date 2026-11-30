@@ -313,7 +313,8 @@ monster weapons and the monster death pipeline.
   `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
   claims, three rolls where the cost is 20 original resin, else 681).
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd, the
+  `RewardDrop` drop form, a drop per player over it, qualified and remaining uids, resin, dead
+  time, destroy cd, the
   creator's item limit type), inserted on
   a spawned gadget; appear notifies carry it as `general_reward`. The take (official
   `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the

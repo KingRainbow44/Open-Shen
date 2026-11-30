@@ -602,7 +602,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
 | `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
 | `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
-| `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
+| `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route); built | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report_with_cx` from the settle's per-controller stats; built | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
@@ -639,7 +639,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `ObtainWoodEvent` | 3 | `OBTAIN_WOOD_TYPE` 2, `OBTAIN_WOOD_COUNT` 1 | 075 `report` | M8+ |
 | `PlaceMiracleRingEvent` | 3 | `PLACE_MIRACLE_RING` 3 | 072 `report` | M8+ |
 | `PlayerEnterHomeEvent` | 3 | `ENTER_SELF_HOME` 3 | 075 `report` | M8+ |
-| `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
+| `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route, a win only); built | M8+ |
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 048 `VehicleExited` (route; 3.4 type codes only); built | M8+ |
 | `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
@@ -1090,10 +1090,10 @@ achievements) under the feature each proves:
   feeds from 051's `GallerySettled`; tests first.
 - [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
-- [ ] M8 leaf entries with no table entry on main, each waiting on its owner: `MP_PLAY_*` and
-  `REACH_MP_PLAY_*` (051 and feature-match: no mp play battle settles), the custom dungeon and
-  music game kinds (073, stubs only) and the miracle ring kinds (072, stub-only widget). Built:
-  `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
+- [ ] M8 leaf entries with no table entry on main, each waiting on its owner: the custom
+  dungeon and music game kinds (073, stubs only) and the miracle ring kinds (072, stub-only
+  widget). Built: `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
+  `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
@@ -2814,3 +2814,13 @@ achievements) under the feature each proves:
   finished camp level (official `GravenInnocenceCampFinishLevelWatcher`), so 12015101 to 12015120
   pay their rewards. Test `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`, seen
   failing first. Not run.
+- [11-30-2026] QST-181 and QST-146 on `feat/world-play-scene-play-battles`: the four mp play
+  kinds as official 3.4 watchers, server entries in `table/scene.rs`, fed by the game seam from
+  051's `ScenePlayBattleSettled` to every world player: `MP_PLAY_BATTLE_WIN` (a won battle of
+  play type p0), `MP_PLAY_GROUP_STATISTIC` (the player's battle uid value p0 against p1 by the
+  ordering p2: 0 less, 1 equal, 2 greater, 3 at most, 4 at least; won or lost), and on a win
+  only `REACH_MP_PLAY_SCORE` (score at least p1, the player's own world level no higher than the
+  battle world's; p1 as the score is built on the assumed reading of the 7.2 rows, which carry
+  the play type in p0) and `REACH_MP_PLAY_RECORD` (mp play watcher p1 finished at the win; no mp
+  play watcher is owned yet, so its finished set is empty). Tests seen failing on `todo!()`
+  first; in-game checks under WLD-352, not run.

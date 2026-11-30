@@ -38,6 +38,8 @@ pub struct GeneralReward {
     pub reward_id: RewardId,
     /// Official `GeneralRewardBin`'s drop fields, paid instead of a reward id.
     pub drop: Option<RewardDrop>,
+    /// Official `qualify_info_map`'s drop per player, taken over `drop`.
+    pub player_drops: BTreeMap<Uid, RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
     /// Original resin each take costs; 0 is free.
@@ -63,6 +65,7 @@ impl GeneralReward {
         Self {
             reward_id,
             drop: None,
+            player_drops: BTreeMap::new(),
             remaining: players.clone(),
             qualified: players,
             resin: 0,
@@ -141,7 +144,11 @@ pub fn plan(
         uid,
         cost,
         reward_id: reward.reward_id,
-        drop: reward.drop.clone(),
+        drop: reward
+            .player_drops
+            .get(&uid)
+            .or(reward.drop.as_ref())
+            .cloned(),
         auto_pick: auto_pick(world, gadget),
         item_limit: reward.item_limit,
     })
@@ -515,6 +522,30 @@ mod tests {
         let planned = try_plan(&harness, OWNER, gadget).unwrap();
         assert_eq!((planned.reward_id, planned.drop), (REWARD, None));
         assert!(!planned.auto_pick);
+    }
+
+    #[test]
+    fn a_players_own_drop_is_planned_over_the_shared_one() {
+        let (mut harness, gadget) = rewarded(&[OWNER]);
+        let drop = |drop_id| RewardDrop {
+            drop_id,
+            drop_num: 1,
+            ..RewardDrop::default()
+        };
+
+        edit(&mut harness, gadget, |reward| reward.drop = Some(drop(1)));
+        assert_eq!(
+            try_plan(&harness, OWNER, gadget).unwrap().drop,
+            Some(drop(1))
+        );
+        edit(&mut harness, gadget, |reward| {
+            reward.player_drops.insert(OWNER, drop(2));
+        });
+
+        assert_eq!(
+            try_plan(&harness, OWNER, gadget).unwrap().drop,
+            Some(drop(2))
+        );
     }
 
     #[test]

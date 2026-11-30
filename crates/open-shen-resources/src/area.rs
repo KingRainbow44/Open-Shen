@@ -70,7 +70,10 @@ use crate::excel::item::{
     ShareCdRow,
 };
 use crate::excel::mail::{BirthdayMailRow, MailRow};
-use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
+use crate::excel::matching::{
+    DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow, MpPlayMatchRow,
+    MpPlayScoreRow,
+};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
     MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
@@ -345,6 +348,8 @@ const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json"
 const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
+const MP_PLAY_GROUP_EXCEL: &str = "ExcelBinOutput/MpPlayGroupExcelConfigData.json";
+const MP_PLAY_SCORE_EXCEL: &str = "ExcelBinOutput/MpPlayScoreExcelConfigData.json";
 const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
 const MATCH_NEW_RULE_EXCEL: &str = "ExcelBinOutput/MatchNewRuleExcelConfigData.json";
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
@@ -594,6 +599,10 @@ pub struct DungeonTables {
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
+    /// Scene play entries, keyed by entry id; optional, a pack without them opens no scene play.
+    pub mp_play_groups: Table<MpPlayGroupRow>,
+    /// Keyed by play type code; optional, as the entries; an unknown type's row is skipped.
+    pub mp_play_scores: Table<MpPlayScoreRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
     /// One per dungeon sub type; `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
@@ -1797,6 +1806,8 @@ impl DungeonTables {
             load.errors.push(error);
             Table::default()
         });
+        let mut scores: Vec<MpPlayScoreRow> = load.optional_rows(MP_PLAY_SCORE_EXCEL);
+        scores.retain(MpPlayScoreRow::has_known_type);
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
@@ -1807,6 +1818,8 @@ impl DungeonTables {
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
+            mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
+            mp_play_scores: load.table(MP_PLAY_SCORE_EXCEL, scores),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
@@ -1821,6 +1834,20 @@ impl DungeonTables {
     pub fn strengthen_point(&self, point_type: StrengthenPointType, rank: u32, level: u32) -> u32 {
         let row = self.strengthen_points.get((point_type, rank, level));
         row.map_or(0, |row| row.point)
+    }
+
+    /// Official `findMpPlayIdByGroupId`'s entry: the one whose activate or open groups hold it.
+    pub fn mp_play_entry_of_group(&self, group: GroupId) -> Option<&MpPlayGroupRow> {
+        self.mp_play_groups
+            .iter()
+            .find(|row| row.holds_group(group))
+    }
+
+    /// Official `randomOneMpConfigId`; every 7.2 play has one entry, so the first is taken.
+    pub fn mp_play_entry(&self, play_id: u32) -> Option<&MpPlayGroupRow> {
+        self.mp_play_groups
+            .iter()
+            .find(|row| row.play_id == play_id)
     }
 
     /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
@@ -1841,6 +1868,8 @@ impl DungeonTables {
             self.rosters.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
+            self.mp_play_groups.len(),
+            self.mp_play_scores.len(),
             self.match_punishes.len(),
             self.match_new_rules.len(),
             self.drafts.len(),

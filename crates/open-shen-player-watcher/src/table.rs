@@ -554,6 +554,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::ForgeWeapon),
     leaf(T::BuyShopGoodsAnd),
     server(
+        T::MpPlayBattleWin,
+        On::ScenePlayBattleSettled,
+        scene::mp_play_battle_win,
+        None,
+    ),
+    server(
         T::KillGroupMonster,
         On::MonsterKilled,
         scene::kill_group,
@@ -572,9 +578,27 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::MpPlayGroupStatistic,
+        On::ScenePlayBattleSettled,
+        scene::mp_play_group_statistic,
+        None,
+    ),
+    server(
         T::KillGroupSpecificMonster,
         On::MonsterKilled,
         scene::kill_group_specific,
+        None,
+    ),
+    server(
+        T::ReachMpPlayScore,
+        On::ScenePlayBattleSettleResult,
+        scene::reach_mp_play_score,
+        None,
+    ),
+    server(
+        T::ReachMpPlayRecord,
+        On::ScenePlayBattleSettleResult,
+        scene::reach_mp_play_record,
         None,
     ),
     leaf(T::TreasureMapDoneRegion),

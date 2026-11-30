@@ -6559,24 +6559,71 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     the ring and timer go and the seal stays closed.
 
 ### 6.5 Scene play battles
-Crates: script-world-play (`scene_play.rs`). Plans: 053. Milestones: M8.
-- [ ] **WLD-352** Scene play battles run (`PrestartScenePlayBattle`, `FailScenePlayBattle`,
+Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), feature-match, game (seam `scene_play.rs`, `matched_play.rs`, `watcher.rs`, console `sceneplay`). Plans: 051, 053, 071. Milestones: M8.
+- [x] **WLD-352** Scene play battles run (`PrestartScenePlayBattle`, `FailScenePlayBattle`,
   `AddScenePlayBattleProgress`, `GetScenePlayBattleProgress`, `GetScenePlayBattleStage`,
   `GetScenePlayBattleStageBeginProgress`, `GetScenePlayBattleType`, `GetScenePlayBattleHostUid`,
   `GetScenePlayBattleUidValue`, `SetScenePlayBattleUidValue`, `ScenePlayBattleUidOp`,
   `SetScenePlayBattlePlayTeamEntityGadgetId`, `CreateScenePlayGeneralRewardGadget`).
-  - partial: the thirteen calls answer official's failure for a missing battle / no battle can
-    start: a battle needs a scene play an activity action opens, and none opens in 7.2
-  - unit-tested: script-world-play `every_scene_play_battle_name_is_bound_before_its_first_call`,
+  - partial: official `BaseScenePlayBattle` (init count, prepare, ready, prestart, start, stage
+    progress, uid values, uid ops, score, settle, result, interrupt) on the owner's main world
+    scene, the thirteen calls answering from it, the general reward at each player's own world
+    level, the invite's direct battle, the match's battle, the login group reload (own world, no
+    relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built /
+    the play team entity, the born, reborn and safe point moves, joins, combat statistics, the
+    direct-to-bag reward at the settle, cancelling the owner's match at the clear, the
+    all-avatar-die and mp-mode observers, the immediate interrupt of a direct battle when a
+    player joins (the 5 s count finds it), the logout settle reaching the leaver's watchers and
+    the mp play watchers are not (051 "Scene play battles"); no activity action opens a scene
+    play, only `sceneplay open`
+  - unit-tested: world-play `a_stage_is_the_last_threshold_reached_and_none_without_thresholds`,
+    `a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare`,
+    `a_matched_battle_waits_in_init_until_the_count_finds_its_minimum_inside`,
+    `a_direct_battle_is_interrupted_once_a_second_player_is_in_the_world`,
+    `a_second_enable_is_refused_while_a_battle_runs`,
+    `prestart_needs_a_ready_battle_then_starts_after_its_countdown_and_time_up_loses`,
+    `progress_moves_the_stage_and_reaching_the_last_threshold_wins_with_the_time_left_as_score`,
+    `progress_is_refused_outside_the_start_and_a_sub_floors_at_zero_in_any_state`,
+    `uid_values_read_zero_until_set_and_reach_the_settle_then_clear_with_the_battle`,
+    `an_interrupt_after_the_ready_settles_the_battle_as_interrupted`,
+    `the_team_entity_gadget_must_be_in_the_pack_and_a_direct_battle_counts_for_the_listing`,
+    `a_uid_op_reaches_the_viewers_of_the_groups_gadget_and_needs_uids`; script-world-play
+    `every_scene_play_battle_name_is_bound_before_its_first_call`,
     `scene_play_battle_calls_answer_officials_failure_without_a_battle`,
-    `scene_play_battle_calls_answer_the_same_for_wrong_arguments`
-  - blocked: prerequisite (a scene play an activity action opens; every invite and owner message has
-    a 7.2 command id, 053)
-  - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`, Aster
-    2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and submit
-    Aster energy at BigAster 413001 (gadget 70900361); the server log shows
-    `ScriptLib.AddScenePlayBattleProgress` answering "group 133001413 has no scene play battle", and
-    no "is not bound" line for it.
+    `scene_play_battle_calls_answer_the_same_for_wrong_arguments`,
+    `the_calls_find_the_battle_of_the_play_naming_the_group_and_read_it`,
+    `prestart_reads_its_table_as_official_and_progress_moves_once_started`,
+    `a_started_battle_moves_its_progress_both_ways_and_fails_on_request`,
+    `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear`,
+    `an_interrupt_handler_failing_the_battle_settles_it_once`,
+    `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`; world-gadget
+    `a_players_own_drop_is_planned_over_the_shared_one`; resources `an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order`,
+    `an_mp_play_group_row_names_its_play_by_its_activate_and_open_groups_only`,
+    `an_mp_play_group_row_pays_the_reward_column_of_the_world_level`,
+    `an_mp_play_score_row_reads_its_time_budget`; feature-match
+    `the_owner_check_refuses_a_play_whose_battle_the_owner_already_runs`,
+    `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`; game
+    `sceneplay_parses_each_action_and_refuses_a_bad_line`
+  - see also: QST-181, MP-7
+  - [ ] **In-game:** `tp 1883 197 -1553 3`, then `sceneplay open 2`; the client lists Aster's
+    scene play (`ScenePlayInfoListNotify` with play 2 open), and groups 133001413, 133001426,
+    133001427 and 133001498 load around the Aster site.
+  - [ ] **In-game:** with play 2 open and alone in the world, start it from its gadget with the
+    match skipped (or `sceneplay battle 2 1`) while standing at the site; the battle prepares at
+    once, the client shows its countdown, and after the prepare the script's
+    `PrestartScenePlayBattle` starts it; submit Aster energy at BigAster 413001 and the progress
+    bar moves with each submit. Fill the bar: the win shows, the Aster circle and the monster
+    tide clear, and the reward gadget appears.
+  - [ ] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
+    result, and the reward gadget appears in group 133001413 with the drop of the player's own
+    world level. `sceneplay battle 2 1` again starts a new battle.
+  - [ ] **In-game:** with a direct battle running, a second player applies to join; the apply is
+    refused (1227), and once the battle ends the same apply is let in. A second player already in
+    the world when the battle starts interrupts it within 5 s.
+  - [ ] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
+    groups unload.
+  - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
+    2` are refused for not being in the own world, and the host's play and battle are untouched.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
@@ -8882,7 +8929,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the 17 client-mode types the 7.2 client reports by code are recovered (QST-147), and three server-mode ones are built on assumed readings (QST-255) / the other server-mode ones are not
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-146** The seam routes into the watchers for the rest of the catalog's quest, commission and world rows.
-  - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built, `VehicleEntered` also feeds `VEHICLE_FRIENDS` (QST-171), and every other kind on a 7.2 achievement, battle pass, investigation, global or world watcher row whose event exists on main is routed (sweeps 11-26) / `FETTER_LEVEL_AVATAR_NUM` (QST-256) and `VEHICLE_DASH` (QST-171) are built, and `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` on assumed readings (QST-255), `GADGET_INTERACTABLE` (QST-236), `DUNGEON_ENTRY_TO_BE_EXPLORED` (QST-262) and `SIT_DOWN_IN_POINT` (QST-235) with their producers, `COLLECT_SET_OF_READINGS`, `GROUP_VARIABLE_SET_VALUE_TO` and `TAKE_GENERAL_REWARD` (QST-270), the activity leaves `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` (QST-271), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (QST-277) and `ACTIVITY_SCORE_EXCEED_VALUE` from the activity score add (FEA-363, which nothing on main calls yet) / no producer on main yet: `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (no mp play battle settle) and the other battle pass activity kinds of QST-181; the 132 post-3.4 kinds with no entry are recovery, QST-145 (061 Progress 11-27 21:10; rechecked 11-28 15:14 and 11-29 01:07, nothing new to route: no 3.4 kind left has its owner on main)
+  - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built, `VehicleEntered` also feeds `VEHICLE_FRIENDS` (QST-171), and every other kind on a 7.2 achievement, battle pass, investigation, global or world watcher row whose event exists on main is routed (sweeps 11-26) / `FETTER_LEVEL_AVATAR_NUM` (QST-256) and `VEHICLE_DASH` (QST-171) are built, and `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` on assumed readings (QST-255), `GADGET_INTERACTABLE` (QST-236), `DUNGEON_ENTRY_TO_BE_EXPLORED` (QST-262) and `SIT_DOWN_IN_POINT` (QST-235) with their producers, `COLLECT_SET_OF_READINGS`, `GROUP_VARIABLE_SET_VALUE_TO` and `TAKE_GENERAL_REWARD` (QST-270), the activity leaves `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` (QST-271), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (QST-277) and `ACTIVITY_SCORE_EXCEED_VALUE` from the activity score add (FEA-363, which nothing on main calls yet) / `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and `REACH_MP_PLAY_RECORD` from the scene play battle settle (QST-181, WLD-352) / no producer on main yet: the other battle pass activity kinds of QST-181; the 132 post-3.4 kinds with no entry are recovery, QST-145 (061 Progress 11-27 21:10; rechecked 11-28 15:14 and 11-29 01:07, nothing new to route: no 3.4 kind left has its owner on main)
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-234** The 3.4 avatar and equipment kinds that had no entry on main move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows) and `WEAR_RELIQUARY` (1) as QST-250, `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1) and `START_AVATAR_EXPEDITION` (0) as QST-253, and `OBTAIN_AVATAR` (0) as QST-254, built on the assumed answer to 061 open question 1 (p0 the filter type, p1 the value).
   - see also: QST-250, QST-253, QST-254
@@ -9163,9 +9210,10 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
 Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 and each owner's plan. Milestone: M8.
 
 - [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137, FEA-138), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86 and HOM-108, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`), the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`), treasure map regions and Irodori flower themes (QST-271).
-- [ ] **QST-181** Kinds still waiting on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*` (no scene play battle can start), the custom dungeon and music game kinds (073's UGC answers stubs only), the miracle ring kinds (the widget is stub-only), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363 reports every score add, but nothing on main adds activity score: official's only sources are the hide and seek and lan V3 boat settles) and 49 3.4 activity kinds only 7.2 battle pass rows use (`DELIVER_ITEM_TO_SALESMAN`, `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`, `WINTER_CAMP_SNOWMAN_COMPLEIET` and the rest, listed in 061 Progress 11-28 00:02), each waiting on its 062 play.
-  - unit-tested: player-watcher `gacha_num_is_a_leaf_the_wish_reports`, `a_gacha_num_report_adds_its_pulls`, `the_shop_buys_are_leaves_the_shop_reports`, `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`, `the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry`, `the_animal_codex_and_reputation_level_reports_are_leaves`, `home_do_plant_is_a_leaf_the_home_sowing_reports`, `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
-  - partial: every owner on main reports as official 3.4 (061 Progress 11-28 20:17): `CHESS_REACH_LEVEL` (FEA-366), `TREASURE_SEELIE_DONE_REGION` (FEA-365), `HOME_DO_PLANT` (HOM-108), `KILL_MONSTERS_WITHOUT_VEHICLE` (QST-263), `RAND_TASK` (QST-269), `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363), `CAPTURE_ANIMAL` (FEA-195, on an assumed param layout; 061 Progress 11-30 02:50), and of the 58 3.4 activity kinds only 7.2 battle pass missions use also `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (QST-272), `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (QST-273), `FINISH_DAILY_DELIVERY_NUM` (FEA-359), `EFFIGY_CHALLENGE_SCORE` (FEA-367) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (FEA-368); `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` and `GCG_OBTAIN_COIN` need no entry (3.4 never raises them) / the other 49 battle pass kinds wait: 9 on a part of their play main lacks (expedition paths, the sprint boat race groups 7.2 lacks (FEA-342), snowman edits, vintage hunting, fungus training, the Irodori master, chess and poetry plays, the chess play) and 40 on a 062 kind main does not have (`DELIVER_ITEM_TO_SALESMAN` also has no 7.2 request)
+- [ ] **QST-181** Kinds still waiting on their owners: the custom dungeon and music game kinds (073's UGC answers stubs only), the miracle ring kinds (the widget is stub-only), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363 reports every score add, but nothing on main adds activity score: official's only sources are the hide and seek and lan V3 boat settles) and 49 3.4 activity kinds only 7.2 battle pass rows use (`DELIVER_ITEM_TO_SALESMAN`, `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`, `WINTER_CAMP_SNOWMAN_COMPLEIET` and the rest, listed in 061 Progress 11-28 00:02), each waiting on its 062 play.
+  - unit-tested: player-watcher `gacha_num_is_a_leaf_the_wish_reports`, `a_gacha_num_report_adds_its_pulls`, `the_shop_buys_are_leaves_the_shop_reports`, `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`, `the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry`, `the_animal_codex_and_reputation_level_reports_are_leaves`, `home_do_plant_is_a_leaf_the_home_sowing_reports`, `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`, `mp_play_battle_win_counts_only_won_battles_of_its_play_type`, `mp_play_group_statistic_compares_the_players_uid_value_by_its_ordering`, `reach_mp_play_score_needs_the_score_in_a_world_no_lower_than_the_players_own`, `reach_mp_play_record_needs_its_mp_play_watcher_finished_at_the_win`
+  - partial: every owner on main reports as official 3.4 (061 Progress 11-28 20:17): `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` (p1 the score, on the assumed reading of the 7.2 rows) and `REACH_MP_PLAY_RECORD` (no mp play watcher is owned, so none is finished at a win) from WLD-352's settle (061 Progress 11-30), `CHESS_REACH_LEVEL` (FEA-366), `TREASURE_SEELIE_DONE_REGION` (FEA-365), `HOME_DO_PLANT` (HOM-108), `KILL_MONSTERS_WITHOUT_VEHICLE` (QST-263), `RAND_TASK` (QST-269), `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363), `CAPTURE_ANIMAL` (FEA-195, on an assumed param layout; 061 Progress 11-30 02:50), and of the 58 3.4 activity kinds only 7.2 battle pass missions use also `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (QST-272), `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (QST-273), `FINISH_DAILY_DELIVERY_NUM` (FEA-359), `EFFIGY_CHALLENGE_SCORE` (FEA-367) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (FEA-368); `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` and `GCG_OBTAIN_COIN` need no entry (3.4 never raises them) / the other 49 battle pass kinds wait: 9 on a part of their play main lacks (expedition paths, the sprint boat race groups 7.2 lacks (FEA-342), snowman edits, vintage hunting, fungus training, the Irodori master, chess and poetry plays, the chess play) and 40 on a 062 kind main does not have (`DELIVER_ITEM_TO_SALESMAN` also has no 7.2 request)
+  - [ ] **In-game:** with a pack edit giving an open battle pass mission's watcher `MP_PLAY_BATTLE_WIN` with p0 2 (Aster), win Aster's scene play battle (`sceneplay open 2`, `sceneplay battle 2 1`, then `sceneplay battle 2 3`); the mission moves by one, and a `sceneplay battle 2 2` loss leaves it.
   - plan: 061 (tasks "M8 leaf entries with no table entry on main" and "M8 battle pass activity kinds"), 062
 - [x] **QST-269** `RAND_TASK` moves its watcher as official `SceneEncounterRandTask::finishRandTask`: each player a successful random task pays under the daily reward cap gets one count, after the drop; a failed task, or a player at the cap, moves nothing.
   - unit-tested: player-watcher `rand_task_counts_every_paid_random_task`; player-quest `a_reward_is_paid_and_counted_only_under_the_cap`
@@ -10995,13 +11043,11 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** same start, the guest refuses; host and guest both see the invite end unagreed and no match starts.
     - blocked: prerequisite (a 7.2 mp play that opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
-- [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play (a skip's direct battle is 051's, not built); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
-  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
-  - partial: the checks, a lone owner's match start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; a skip's direct scene play battle (051) is not built, so a skip start answers `SUCC` and starts nothing; no 7.2 scene play opens outside an activity action, so the check answers `MP_PLAY_NOT_ACTIVE` in practice
-  - [ ] **In-game:** alone in the own world with a scene play open, start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
-    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
+- [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play, or with the match skipped enables 051's direct battle (WLD-352); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
+  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
+  - partial: the checks, a lone owner's match start, a skip's direct scene play battle (WLD-352) and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; no activity action opens a 7.2 scene play, only the GM `sceneplay open` (WLD-352)
+  - [ ] **In-game:** alone in the own world with a scene play open (`sceneplay open 2`), start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
   - [ ] **In-game:** in co-op with a guest, the host starts an open scene play and invites the world; the guest gets the invite prompt with its countdown, agrees, and both are matched into the play.
-    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
   - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
@@ -13451,8 +13497,10 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
   - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
-  - partial: every other `checkMpSceneEnterable` condition is built / none of these four has a fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks; 1227's scene play battles cannot start on 7.2 (051 Progress 11-22)
-  - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles; rechecked 11-30, 033 Progress)
+  - partial: every other `checkMpSceneEnterable` condition is built, and 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) / the other three have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
+  - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`
+  - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block; rechecked 11-30, 033 Progress)
+  - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.

@@ -16,14 +16,11 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
-    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
-    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow,
-    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, NpcTables, ResourcePack,
-    SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables, InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables, MpPlayGroupRow, MpPlayReward,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
@@ -42,6 +39,7 @@ use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 
 pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const CONTROL_GROUP: GroupId = GroupId(9);
 pub(crate) const SEAL: ConfigId = ConfigId(91);
 /// Scene 3, a general gallery with group 9 as its control group and every ability group list.
@@ -72,6 +70,10 @@ pub(crate) const HIDE_MAP: u32 = 1_001_039;
 pub(crate) const FOUNDATION: ConfigId = ConfigId(93);
 pub(crate) const CHESS_POINTS: u32 = 800;
 pub(crate) const IRODORI_POINTS: u32 = 600;
+/// Scene play 2's entry 2 names group 9 and pays gadget 93, `FOUNDATION`, as its general reward.
+pub(crate) const SCENE_PLAY: u32 = 2;
+/// Entry 2's world level 0 and 1 columns.
+pub(crate) const SCENE_PLAY_DROPS: [DropId; 2] = [DropId(210_020_000), DropId(210_020_010)];
 /// A `DUNGEON_THEATRE_MECHANICUS` row on scene 3, as 7.2's 7001.
 const DUNGEON: DungeonId = DungeonId(7001);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -79,7 +81,7 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`; gallery stops and stages are recorded.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record; a battle interrupt fails it.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
@@ -92,11 +94,20 @@ triggers = {
     { config_id = 2, name = "stop", event = EventType.EVENT_GALLERY_STOP, source = "", action = "action_stop", trigger_count = 0 },
     { config_id = 3, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 4, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 5, name = "result", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_RESULT, source = "", action = "action_result", trigger_count = 0 },
+    { config_id = 6, name = "interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_interrupt", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop", "stage_start", "stage_end" }, rand_weight = 100 } }
+suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop", "stage_start", "stage_end", "result", "interrupt" }, rand_weight = 100 } }
 function action_stop(context, evt)
     Record(context, "stop " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
+function action_result(context, evt)
+    local host = ScriptLib.GetScenePlayBattleHostUid(context, 0)
+    Record(context, "result " .. evt.param3 .. " " .. ScriptLib.GetScenePlayBattleUidValue(context, 0, host, "circle_ptr"))
+end
+function action_interrupt(context, evt)
+    Record(context, "interrupt " .. ScriptLib.FailScenePlayBattle(context, 0))
 end
 function action_stage(context, evt)
     Record(context, "stage " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name)
@@ -406,9 +417,32 @@ fn pack() -> ResourcePack {
         dungeon_type: "DUNGEON_THEATRE_MECHANICUS".to_owned(),
         ..DungeonRow::default()
     };
+    let scene_play = MpPlayGroupRow {
+        entry_id: SCENE_PLAY,
+        play_id: SCENE_PLAY,
+        activate_group_list: vec![CONTROL_GROUP],
+        reward_group_id: CONTROL_GROUP,
+        general_reward_config_id: FOUNDATION,
+        center_pos_list: vec![10.0, 0.0, 10.0],
+        center_radius: 250,
+        prepare_secs: 20,
+        resin_cost: 40,
+        reward_vec: SCENE_PLAY_DROPS
+            .map(|drop_id| MpPlayReward {
+                drop_id,
+                reward_preview: 0,
+            })
+            .to_vec(),
+        ..MpPlayGroupRow::default()
+    };
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
+        mp_play_groups: ResourceTable::from_rows(
+            "MpPlayGroupExcelConfigData.json",
+            vec![scene_play],
+        )
+        .unwrap(),
         ..DungeonTables::default()
     });
     pack.set_activity(activity_tables());
@@ -589,6 +623,20 @@ impl Harness {
         };
         handler(&mut self.world, &ctx, req.into());
         self.settle();
+    }
+
+    /// `uid` restored into the owner's world; no avatar, no scene.
+    pub fn add_guest(&mut self, uid: Uid) -> Entity {
+        self.registry
+            .restore_player(
+                &mut self.world,
+                uid,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
 
     pub fn player(&self) -> Entity {

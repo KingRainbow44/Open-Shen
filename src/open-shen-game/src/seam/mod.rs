@@ -81,6 +81,8 @@ pub(crate) mod role_combat;
 mod role_combat_stage;
 mod routes;
 mod scene;
+#[cfg(feature = "world-play")]
+pub(crate) mod scene_play;
 #[cfg(feature = "feature-shop")]
 mod shop;
 #[cfg(feature = "feature-gcg")]
@@ -224,6 +226,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+        if r.has(open_shen_feature_match::PLUGIN.name) && r.has(open_shen_world_group::PLUGIN.name)
+        {
+            scene_play::register(r);
+        }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_play(r);
         }

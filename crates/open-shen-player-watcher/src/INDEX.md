@@ -40,7 +40,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
   (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`).
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
-  `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
+  `GalleryTimeUp` official `GalleryTimeUpEvent`, `ScenePlayBattleSettled` and
+  `ScenePlayBattleSettleResult` official `ScenePlayBattleSettleEvent` and its result event, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
   official `VehicleDashEvent` from the game seam, `VehicleKilled`
   official `VehicleKilledEvent` (type code, killed by a monster), `GroupActionMarked`
@@ -220,7 +221,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   the fewest seconds of one skiff dash), `VEHICLE_KILLED_BY_MONSTER`
   (the vehicle type), `UNLOCK_SCENE_POINT` (a listed
   domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries),
-  `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3).
+  `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3), `MP_PLAY_BATTLE_WIN` (a won
+  battle of play type p0), `MP_PLAY_GROUP_STATISTIC` (the player's uid value p0 against p1 by the
+  ordering p2, won or lost), `REACH_MP_PLAY_SCORE` (a win scoring p1 in a world no lower than the
+  player's own) and `REACH_MP_PLAY_RECORD` (a win with mp play watcher p1 finished).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
   `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
