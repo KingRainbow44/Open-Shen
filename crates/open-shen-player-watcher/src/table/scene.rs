@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::props::{PlayerProp, prop};
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_resources::{
@@ -271,6 +272,84 @@ pub(super) fn gallery_time_up(
     (config.param(0) == Some(gallery_id)).then_some(Step::Add(1))
 }
 
+/// Official `MpPlayBattleWinWatcher`: p0 the play type code, a won battle of it.
+pub(super) fn mp_play_battle_win(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ScenePlayBattleSettled {
+        play_type, is_win, ..
+    } = *event
+    else {
+        return None;
+    };
+    (is_win && config.param(0) == Some(play_type)).then_some(Step::Add(1))
+}
+
+/// Official `MpPlayGroupStatisticWatcher`: p0 the uid value, p1 the bound, p2 the `OrderingType`.
+pub(super) fn mp_play_group_statistic(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ScenePlayBattleSettled { values, .. } = event else {
+        return None;
+    };
+    let bound: i64 = config.params[1].trim().parse().ok()?;
+    let value = values.get(config.params[0].trim()).copied().unwrap_or(0);
+
+    let holds = match config.param(2)? {
+        0 => value < bound,
+        1 => value == bound,
+        2 => value > bound,
+        3 => value <= bound,
+        4 => value >= bound,
+        _ => return None,
+    };
+    holds.then_some(Step::Add(1))
+}
+
+/// Official `MpPlayReachScoreWatcher`: a win scoring p1 or more in a world at least the player's.
+pub(super) fn reach_mp_play_score(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ScenePlayBattleSettleResult {
+        is_win,
+        score,
+        battle_world_level,
+        ..
+    } = *event
+    else {
+        return None;
+    };
+    let own_level = prop(cx.world, cx.player, PlayerProp::WorldLevel);
+
+    let reached = is_win && score >= config.param(1)? && own_level <= i64::from(battle_world_level);
+    reached.then_some(Step::Add(1))
+}
+
+/// Official `MpPlayReachRecordWatcher`: a win while the mp play watcher p1 is finished.
+pub(super) fn reach_mp_play_record(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ScenePlayBattleSettleResult {
+        is_win,
+        finished_watchers,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let finished = finished_watchers.contains(&config.param(1)?);
+
+    (*is_win && finished).then_some(Step::Add(1))
+}
+
 /// Official `EnterVehicleWatcher`: p0 the vehicle type.
 pub(super) fn enter_vehicle(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::VehicleEntered { vehicle_type } = *event else {
@@ -412,6 +491,9 @@ pub(super) fn teleport_with_certain_portal(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_player_core::basic::props::{PlayerProp, set_prop};
     use open_shen_resources::WatcherTriggerType;
     use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, PointId, SceneId};
 
@@ -708,6 +790,112 @@ mod tests {
 
         harness.feed(WatcherEvent::GalleryTimeUp { gallery_id: 7006 });
         harness.feed(WatcherEvent::GalleryTimeUp { gallery_id: 7007 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn settled(play_type: u32, is_win: bool, kills: i64) -> WatcherEvent {
+        WatcherEvent::ScenePlayBattleSettled {
+            play_id: 3,
+            play_type,
+            is_win,
+            values: BTreeMap::from([("AVATAR_ICESHIELD_KILL_COUNT".to_owned(), kills)]),
+        }
+    }
+
+    fn settle_result(score: u32, battle_world_level: u32, finished: &[u32]) -> WatcherEvent {
+        WatcherEvent::ScenePlayBattleSettleResult {
+            is_win: true,
+            score,
+            battle_world_level,
+            finished_watchers: finished.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn mp_play_battle_win_counts_only_won_battles_of_its_play_type() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::MpPlayBattleWin,
+            ["3", "", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(settled(3, true, 0));
+        harness.feed(settled(3, false, 0));
+        harness.feed(settled(1, true, 0));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn mp_play_group_statistic_compares_the_players_uid_value_by_its_ordering() {
+        let mut harness = Harness::new();
+        let at_least = |bound: &str| {
+            config(
+                WatcherTriggerType::MpPlayGroupStatistic,
+                ["AVATAR_ICESHIELD_KILL_COUNT", bound, "4", "", ""],
+                5,
+            )
+        };
+        let none = config(
+            WatcherTriggerType::MpPlayGroupStatistic,
+            ["AVATAR_ICESHIELD_KILL_COUNT", "0", "1", "", ""],
+            5,
+        );
+        let unknown = config(
+            WatcherTriggerType::MpPlayGroupStatistic,
+            ["AVATAR_ICESHIELD_KILL_COUNT", "0", "9", "", ""],
+            5,
+        );
+        let (none_id, unknown_id) = (
+            WatcherId::new(WatcherKind::MpPlay, 2),
+            WatcherId::new(WatcherKind::MpPlay, 3),
+        );
+        harness.add(ID, &at_least("2"));
+        harness.add(none_id, &none);
+        harness.add(unknown_id, &unknown);
+
+        harness.feed(settled(3, false, 2));
+        harness.feed(settled(3, true, 1));
+        harness.feed(settled(3, true, 0));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(none_id).unwrap().cur, 1);
+        assert_eq!(harness.progress(unknown_id).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn reach_mp_play_score_needs_the_score_in_a_world_no_lower_than_the_players_own() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| set_prop(world, player, PlayerProp::WorldLevel, 3));
+        let watcher = config(
+            WatcherTriggerType::ReachMpPlayScore,
+            ["3", "300", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(settle_result(300, 3, &[]));
+        harness.feed(settle_result(299, 8, &[]));
+        harness.feed(settle_result(500, 2, &[]));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn reach_mp_play_record_needs_its_mp_play_watcher_finished_at_the_win() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::ReachMpPlayRecord,
+            ["3", "3010116", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(settle_result(0, 0, &[3_010_116]));
+        harness.feed(settle_result(0, 0, &[3_010_115]));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

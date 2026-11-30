@@ -1542,6 +1542,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     against the run's outcome tell what picks the four-param form's range.
   - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
     scene temp resource is and whether one goes.
+- [11-30-2026] Watcher kinds built on assumed readings (061 Progress 11-30 15:50:33): the three
+  `*_AREA_EXPLORE_PERCENT` kinds (the listed areas pooled for `MULTI_AREA`, any one area alone for
+  the two level 1 kinds) and the six activity play level kinds (play, level, then the kind's
+  threshold or `FINISH_ACTIVITY_PLAY_LEVEL`'s cond expression). What settles them: for the explore
+  kinds, the activity and reunion watcher update notifies (down) around each chest or waypoint that
+  adds explore points in areas 43 to 46 (watcher 15241002) or 33 to 35 (reunion 53002), set against
+  the `GetAreaExplorePointRsp` points before and after; a progress equal to the pooled percent, and
+  a level 1 watcher finishing on one area alone, confirm the readings. For the play level kinds, the
+  watcher updates after a finished level of a play whose rows use them (`FruitPick`, `DigV2`,
+  `TradeShowStg`), with the level's result: a finish below a row's threshold that still moves it
+  would refute the reading.
 
 ### Random tasks and encounter quests
 
@@ -2143,6 +2154,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   characters, 36 talents, 10 supports, 1 event) still name 215 unwritten skills; official 3.4 to
   4.0 configs exist for only one of them (`Char_Skill_15032_Talent_1`), so the packets above or
   the text maps remain the source for the rest.
+- `[11-30-2026]` 076, `feat/gcg-engine-reactions-pve` (GCG-65): rule 3's reaction skills 121 to
+  137 and the skills of the cards they create (1311, 1331, 1391, 1442, 1501, 1511, 1512) run as
+  built-ins read from the 7.2 rule text; their official configs would settle the agent picks
+  listed under 076 "Rule 3 reactions (7.2)" (which numbers Elemental Mastery scales, when
+  Frostbite leaves, how Catalyzing Field and Dendro Core spend their stacks). The packets above
+  apply, from Automatic Artistry duels.
 
 ### GCG AI trees and timing
 
@@ -2761,6 +2778,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 values add none. The play
   itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
   recordings above stay the only source for 7.2 gadgets.
+- [11-30-2026] WLD-202 built: a group gadget's `crucible_config` now gives it the play, so a
+  recovered config goes into its group script as the key above. Still missing: every 7.2
+  gadget's values.
 
 ### Gadget chain event groups
 
@@ -4264,10 +4284,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The difficulty pick (26913, 8205), the fight notifies (1078, 25214, 5171, 20770) and
   the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so the
   messages decode by name.
+- [11-30-2026] Built on documented guesses (FEA-352, `feat/feature-exploration-natlan-bounty-fights`):
+  the pick, the fight's start, success and fail, the reward per difficulty from the tribe's
+  `CADGKKNAGKF` (client recovery) and a weekly cap from `CONST_VALUE_CITY_REPUTATION_PARAM_V2`
+  slot 1 (agent). Still missing: the regions' group scripts (the board gadget and the spawn
+  point; the monster spawns at the region's center), what fails a fight on leaving the region or
+  an avatar's death, when the ongoing notify is sent, and the weekly cap's source.
 
 ### Natlan donation rules
 
-- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, not built).
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, `natlan_donation.rs`).
 - **Missing:** which `ReputationDonation` rows each tribe offers and when they refresh, what a
   donation pays (the rows carry only their cost and an unnamed `HCGOAMBFGDM` of 10), and the
   donation limit. The donation page is not answered.
@@ -4299,6 +4325,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetCityReputationDonationInfo*` and `CityReputationDonate*` (009, same date); 20272 also
   carries `total_accept_request_num` at 1 and an unnamed uint32 at 11, the one the tribe info's
   member at 213 holds.
+- [11-30-2026] Built on documented guesses (FEA-353, `feat/feature-exploration-natlan-bounty-fights`):
+  each week a city's page lists its first row and draws the rest of
+  `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 from its other rows uniformly (agent), a row
+  donates once, the week's donations stop at the same count (agent), and a donation pays the
+  tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: how the rows past the first are
+  drawn (their weights, and whether a week may repeat the last one's), the limit's source,
+  `total_accept_request_num` and the uint32 at 11.
 
 ### Gallery transfer points and timeout
 

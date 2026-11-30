@@ -1,0 +1,19 @@
+{
+  "name": "Reaction_128",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": {
+        "mastery": 1
+      }
+    },
+    {
+      "type": "Damage",
+      "element": {
+        "Of": "Hydro"
+      },
+      "amount": 1,
+      "target": "EventCharacterOthers"
+    }
+  ]
+}

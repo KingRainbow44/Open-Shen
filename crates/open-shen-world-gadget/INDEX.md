@@ -44,7 +44,8 @@ monster weapons and the monster death pipeline.
   original resin times the row's `resin` once per claim (`claim_times`, up to two) with one roll
   each, none on a free chest, a stand-in (`reward::stand_in_cost`: one Condensed, Fragile or
   Transient Resin, or the day's resin purchase in Primogems) for three (7.2's recipe, official
-  3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege refused, an op
+  3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege claim checked
+  with the chest row's refresh type before the cost (else `FAIL`) for two rolls of one claim; an op
   activity bonus priced as original resin, its rolls from the game seam's op activity pick) and
   `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
@@ -128,7 +129,7 @@ monster weapons and the monster death pipeline.
   the monster is, `AuthorityRule::Follow`) joins with `TriggerCreateGadgetToEquipPartNotify` to
   the viewers.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
-  `SubfieldError`, `BlossomChestError`,
+  `SubfieldError`, `BlossomChestError`, `PlayError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
 - `src/fish_pool/`: `FishPool`, `FishPoolSave` and `Fish` (official `FishPoolComp` and
   `MonsterFishComp`) on a `FishPool` gadget with a script `fishing_id`. `mod.rs`: the types,
@@ -307,13 +308,24 @@ monster weapons and the monster death pipeline.
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
   route index, turned to that point on a `ROT_ROUND` route, else in its script rotation. Every update writes the simulated rotation to the gadget,
   so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
+- `src/play.rs`: `GadgetPlay` (official `GadgetPlayComp` with `GadgetCruciblePlay`, 051
+  "Gadget plays"): `attach` from a script `crucible_config` (`from_config`, official
+  `initCrucible`), `play_info` on the appear, `start` (refused without the scene owner's open
+  mp play through `MpPlayRead`, which nothing installs), the countdown and stop timers,
+  `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
+  `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
+  `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.
   `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
-  claims, three rolls where the cost is 20 original resin, else 681).
+  claims, three rolls where the cost is 20 original resin, else 681). `PRIVILEGE_ROLLS`,
+  `PrivilegeClaim` and `reunion_privilege_valid` over `ReunionPrivilegeRead`, official
+  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid);
+  a claim with an empty type name is never valid.
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd, the
+  `RewardDrop` drop form, a drop per player over it, qualified and remaining uids, resin, dead
+  time, destroy cd, the
   creator's item limit type), inserted on
   a spawned gadget; appear notifies carry it as `general_reward`. The take (official
   `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the

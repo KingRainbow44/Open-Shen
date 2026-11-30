@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GCGPVEActivitySettle, GCGPVELevelDataInfo, GCGPVEStartGameReq};
-use open_shen_resources::{GcgPveChallengeRow, GcgTables};
+use open_shen_resources::{GcgChallengeRow, GcgPveChallengeRow, GcgTables};
 use open_shen_types::PointId;
 use tracing::debug;
 
@@ -10,6 +10,7 @@ use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
 use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel};
+use crate::watchers;
 
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
@@ -97,7 +98,21 @@ pub fn plan_start(
         }),
         opponent: None,
         ai_hp_bonus: ai_hp_bonus(&req.affix_list, tables),
+        challenges: affix_challenges(&req.affix_list, tables),
     })
+}
+
+/// The challenge row each chosen challenge affix names, judged in the duel as a level's are.
+fn affix_challenges(affixes: &[u32], tables: &GcgTables) -> Vec<GcgChallengeRow> {
+    let rows = affixes
+        .iter()
+        .filter_map(|affix| tables.pve_affixes.get(*affix));
+    let challenges = rows.filter(|row| row.affix_type == CHALLENGE_AFFIX);
+
+    challenges
+        .filter_map(|row| tables.challenges.get(row.param))
+        .cloned()
+        .collect()
 }
 
 /// Agent pick: every AI character gains each chosen skill affix's HP, as an equal fallback.
@@ -154,10 +169,12 @@ pub(crate) fn on_settle(
     let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
+    let best = pve.bests.get(&level_id).map_or(0, |best| best.max_score);
     if is_new_record {
         let hooks = world.get_resource::<GcgPveHooks>().copied();
         (hooks.unwrap_or_default().best_kept)(world, player);
     }
+    watchers::report_pve_best(world, player, level_id, best);
 
     Some(GCGPVEActivitySettle {
         level_id,
@@ -244,7 +261,7 @@ pub fn level_data(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<GCGPVE
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgChallengeRow, GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
+    use open_shen_resources::{GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -465,6 +482,25 @@ mod tests {
             game_and_affix,
             Err(StartError::PveGameNotOffered(GameId(60121)))
         );
+    }
+
+    #[test]
+    fn a_start_shows_each_chosen_challenge_affix_s_challenge_in_the_duel() {
+        let sys = valid_deck_owner();
+        let shown = |affixes| {
+            plan(&sys, &req(CHALLENGE, 60111, affixes))
+                .unwrap()
+                .challenges
+        };
+        let tables = pve_tables();
+        let at_most_6_rounds = tables.challenges.get(16).unwrap();
+
+        assert_eq!(
+            shown(vec![101, 100_121]),
+            std::slice::from_ref(at_most_6_rounds)
+        );
+        assert_eq!(shown(vec![102, 100_121]), []);
+        assert_eq!(shown(vec![0, 0]), []);
     }
 
     #[test]

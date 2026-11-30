@@ -1,7 +1,9 @@
-use open_shen_types::{ItemId, MainQuestId, RewardId};
+use open_shen_types::{GroupId, ItemCount, ItemId, MainQuestId, MonsterId, RewardId};
 use serde::Deserialize;
 
 use super::exploration::{EntranceCond, ReputationEntrance, entrance_conds};
+use super::hunting::HuntingDifficulty;
+use super::item_counts;
 use crate::table::Row;
 
 /// `TribalReputationExcelConfigData`: one Natlan tribe; post-3.4, its rules are recovered.
@@ -15,6 +17,12 @@ pub struct TribeRow {
     pub explore_area_vec: Vec<u32>,
     /// The item a reward grants to pay this tribe's exp.
     pub virtual_item_id: ItemId,
+    /// Agent read: a bounty win's reward, by difficulty (easy, medium, hard).
+    #[serde(rename = "CADGKKNAGKF")]
+    pub bounty_reward_ids: Vec<RewardId>,
+    /// Agent read: a donation's reward.
+    #[serde(rename = "OAOIJDKDCHM")]
+    pub donation_reward_id: RewardId,
 }
 
 impl Row for TribeRow {
@@ -120,7 +128,7 @@ impl Row for CityTotalRewardRow {
 }
 
 /// `HuntingV2RegionExcelConfigData`: one Natlan bounty board slot.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NatlanBountyRegionRow {
     pub id: u32,
@@ -128,9 +136,73 @@ pub struct NatlanBountyRegionRow {
     /// `HuntingV2MonsterBundleExcelConfigData` ids; one on every 7.2 row.
     #[serde(rename = "GKBGLPFNIHO")]
     pub bundle_ids: Vec<u32>,
+    /// The board's group, named by the difficulty pick.
+    pub group_id: GroupId,
+    /// x, y, z.
+    pub center_pos_list: Vec<f32>,
 }
 
 impl Row for NatlanBountyRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `HuntingV2MonsterExcelConfigData`: a bundle's bounty at one difficulty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NatlanBountyMonsterRow {
+    pub id: u32,
+    #[serde(rename = "KDCPEOJMFPD")]
+    pub bundle_id: u32,
+    pub difficulty: HuntingDifficulty,
+    pub level: u32,
+    pub limit_time: u32,
+    pub revise_level_id: u32,
+    #[serde(rename = "DBHGLFOFDIE")]
+    pub affixes: Vec<u32>,
+}
+
+impl Row for NatlanBountyMonsterRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `HuntingV2MonsterBundleExcelConfigData`: the monster a board slot hunts.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NatlanBountyBundleRow {
+    pub id: u32,
+    pub monster_id: MonsterId,
+    #[serde(rename = "DBHGLFOFDIE")]
+    pub affixes: Vec<u32>,
+}
+
+impl Row for NatlanBountyBundleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ReputationDonationExcelConfigData`: one row a city's donation page may offer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DonationRow {
+    #[serde(rename = "DNAFEFBFCHH")]
+    pub id: u32,
+    pub city_id: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_item_list: Vec<ItemCount>,
+}
+
+impl Row for DonationRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -210,6 +282,71 @@ mod tests {
         assert!(donation.cond_vec.is_empty());
         assert_eq!((region.key(), region.city_id), (101, 6));
         assert_eq!(region.bundle_ids, [10001]);
+    }
+
+    #[test]
+    fn natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys() {
+        let hard: NatlanBountyMonsterRow = serde_json::from_str(
+            r#"{"DBHGLFOFDIE": [1123], "KDCPEOJMFPD": 10001,
+                "difficulty": "HUNTING_DIFFICULTY_HARD", "id": 1003, "level": 1,
+                "limitTime": 600, "reviseLevelId": 1005}"#,
+        )
+        .unwrap();
+        let easy: NatlanBountyMonsterRow = serde_json::from_str(
+            r#"{"DBHGLFOFDIE": [1121], "KDCPEOJMFPD": 10001, "id": 1001, "level": 1,
+                "limitTime": 600, "reviseLevelId": 1003}"#,
+        )
+        .unwrap();
+        let bundle: NatlanBountyBundleRow = serde_json::from_str(
+            r#"{"DBHGLFOFDIE": [4072, 1139, 4012, 1115], "id": 10001,
+                "monsterId": 21020801, "newsTextTextMapHash": 3055339234}"#,
+        )
+        .unwrap();
+        let region: NatlanBountyRegionRow = serde_json::from_str(
+            r#"{"GKBGLPFNIHO": [10001], "centerPosList": [-2198.2, 250.0, 7735.6],
+                "cityId": 6, "groupId": 133503164, "id": 101}"#,
+        )
+        .unwrap();
+        let tribe: TribeRow = serde_json::from_str(
+            r#"{"CADGKKNAGKF": [2060104, 2060105, 2060106], "OAOIJDKDCHM": 2060107,
+                "cityId": 6, "tribeId": 1, "virtualItemId": 319}"#,
+        )
+        .unwrap();
+
+        assert_eq!(hard.key(), 1003);
+        assert_eq!(
+            (hard.bundle_id, hard.difficulty, hard.level, hard.limit_time),
+            (10001, HuntingDifficulty::Hard, 1, 600)
+        );
+        assert_eq!(
+            (hard.revise_level_id, hard.affixes.as_slice()),
+            (1005, &[1123][..])
+        );
+        assert_eq!(easy.difficulty, HuntingDifficulty::Easy);
+        assert_eq!(bundle.key(), 10001);
+        assert_eq!(bundle.monster_id, MonsterId(21020801));
+        assert_eq!(bundle.affixes, [4072, 1139, 4012, 1115]);
+        assert_eq!(region.group_id, GroupId(133503164));
+        assert_eq!(region.center_pos_list, [-2198.2, 250.0, 7735.6]);
+        let rewards = [2060104, 2060105, 2060106].map(RewardId);
+        assert_eq!(tribe.bounty_reward_ids, rewards);
+        assert_eq!(tribe.donation_reward_id, RewardId(2060107));
+    }
+
+    #[test]
+    fn donation_rows_read_their_obfuscated_7_2_keys() {
+        let row: DonationRow = serde_json::from_str(
+            r#"{"DNAFEFBFCHH": 1006, "HCGOAMBFGDM": 10, "cityId": 6,
+                "costItemList": [{"count": 5, "id": 101250}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.key(), row.city_id), (1006, 6));
+        let cost = ItemCount {
+            item: ItemId(101250),
+            count: 5,
+        };
+        assert_eq!(row.cost_item_list, [cost]);
     }
 
     #[test]

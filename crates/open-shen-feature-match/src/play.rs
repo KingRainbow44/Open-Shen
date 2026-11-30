@@ -82,7 +82,7 @@ pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32
 }
 
 /// Official `PlayerScenePlayComp::notifyAllData`, sent even when it lists nothing.
-pub(crate) fn notify_scene_plays(world: &mut World, player: Entity) {
+pub fn notify_scene_plays(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };

@@ -239,6 +239,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);
         r.on_event(record::<crate::platform::PlatformStarted>);
+        r.on_event(record::<crate::play::GadgetPlayStageChanged>);
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::interact::EnvAnimalCaught>);
@@ -1597,5 +1598,6 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         fishing_id: None,
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
+        crucible_config: None,
     }
 }

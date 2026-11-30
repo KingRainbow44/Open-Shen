@@ -38,6 +38,8 @@ pub struct GeneralReward {
     pub reward_id: RewardId,
     /// Official `GeneralRewardBin`'s drop fields, paid instead of a reward id.
     pub drop: Option<RewardDrop>,
+    /// Official `qualify_info_map`'s drop per player, taken over `drop`.
+    pub player_drops: BTreeMap<Uid, RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
     /// Original resin each take costs; 0 is free.
@@ -63,6 +65,7 @@ impl GeneralReward {
         Self {
             reward_id,
             drop: None,
+            player_drops: BTreeMap::new(),
             remaining: players.clone(),
             qualified: players,
             resin: 0,
@@ -141,7 +144,11 @@ pub fn plan(
         uid,
         cost,
         reward_id: reward.reward_id,
-        drop: reward.drop.clone(),
+        drop: reward
+            .player_drops
+            .get(&uid)
+            .or(reward.drop.as_ref())
+            .cloned(),
         auto_pick: auto_pick(world, gadget),
         item_limit: reward.item_limit,
     })
@@ -169,6 +176,33 @@ pub enum ClaimCost {
     Items(ItemCount),
     /// The 7.2 `HCOIN` claim: today's `BuyResinReq` price, counted as that day's purchase.
     Primogems,
+}
+
+/// Official's Reunion privilege rolls; its double limit never cuts them, a day's uses stay below.
+pub const PRIVILEGE_ROLLS: u32 = 2;
+
+/// What a Reunion privilege claim doubles, by the privilege row's sub type name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivilegeClaim<'a> {
+    /// A domain's reward tree, by its dungeon's type.
+    Dungeon(&'a str),
+    /// A ley line blossom chest, by its chest row's refresh type.
+    Blossom(&'a str),
+}
+
+/// Official `isReunionPrivilegeValid`; the game installs it when Stellar Reunion is built in.
+#[derive(Resource, Clone, Copy)]
+pub struct ReunionPrivilegeRead(pub fn(&World, Entity, PrivilegeClaim<'_>) -> bool);
+
+/// False while nothing is installed, as official answers with no reunion running, or unnamed.
+pub fn reunion_privilege_valid(world: &World, player: Entity, claim: PrivilegeClaim<'_>) -> bool {
+    let (PrivilegeClaim::Dungeon(name) | PrivilegeClaim::Blossom(name)) = claim;
+    if name.is_empty() {
+        return false;
+    }
+    world
+        .get_resource::<ReunionPrivilegeRead>()
+        .is_some_and(|read| (read.0)(world, player, claim))
 }
 
 /// `(item, original resin it replaces)` params of the 7.2 stand-ins for one claim's resin.
@@ -518,6 +552,30 @@ mod tests {
     }
 
     #[test]
+    fn a_players_own_drop_is_planned_over_the_shared_one() {
+        let (mut harness, gadget) = rewarded(&[OWNER]);
+        let drop = |drop_id| RewardDrop {
+            drop_id,
+            drop_num: 1,
+            ..RewardDrop::default()
+        };
+
+        edit(&mut harness, gadget, |reward| reward.drop = Some(drop(1)));
+        assert_eq!(
+            try_plan(&harness, OWNER, gadget).unwrap().drop,
+            Some(drop(1))
+        );
+        edit(&mut harness, gadget, |reward| {
+            reward.player_drops.insert(OWNER, drop(2));
+        });
+
+        assert_eq!(
+            try_plan(&harness, OWNER, gadget).unwrap().drop,
+            Some(drop(2))
+        );
+    }
+
+    #[test]
     fn resin_costs_original_resin_and_a_material_cost_type_is_refused() {
         let (mut harness, gadget) = rewarded(&[OWNER]);
         assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, None);
@@ -677,5 +735,23 @@ mod tests {
         for cost_type in [ResinCostType::NORMAL, ResinCostType::MATERIAL] {
             assert_eq!(stand_in_cost(&harness.world, cost_type, resin(20)), None);
         }
+    }
+
+    fn any_privilege(_: &World, _: Entity, _: PrivilegeClaim<'_>) -> bool {
+        true
+    }
+
+    #[test]
+    fn a_privilege_claim_without_a_type_name_is_refused_before_the_row_is_matched() {
+        let mut world = World::new();
+        world.insert_resource(ReunionPrivilegeRead(any_privilege));
+        let player = world.spawn_empty().id();
+
+        let valid = |claim| reunion_privilege_valid(&world, player, claim);
+
+        assert!(!valid(PrivilegeClaim::Dungeon("")));
+        assert!(!valid(PrivilegeClaim::Blossom("")));
+        assert!(valid(PrivilegeClaim::Dungeon("DUNGEON_DAILY_FIGHT")));
+        assert!(valid(PrivilegeClaim::Blossom("BLOSSOM_REFRESH_SCOIN")));
     }
 }

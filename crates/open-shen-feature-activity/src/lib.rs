@@ -42,6 +42,7 @@ pub mod luminance;
 pub mod mist_trial;
 mod op;
 pub mod play;
+pub mod play_level;
 pub mod proto;
 pub mod push_tips;
 pub mod quest_content;

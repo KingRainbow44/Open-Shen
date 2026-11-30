@@ -21,7 +21,7 @@ use open_shen_proto::game::{
     GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
     GCGStartChallengeRsp, ItemParam,
 };
-use open_shen_resources::{GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
+use open_shen_resources::{GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
 use tracing::debug;
 
@@ -140,6 +140,8 @@ pub struct DuelPlan {
     pub opponent: Option<GcgDeck>,
     /// HP and max HP every AI character starts with on top of its card's.
     pub ai_hp_bonus: u32,
+    /// Official `GCGDuelExtra.challenge_list`: shown in the duel and updated through it.
+    pub challenges: Vec<GcgChallengeRow>,
 }
 
 /// What multi shows of the player on the duel table.
@@ -264,6 +266,7 @@ pub fn plan_start(
         pve: None,
         opponent: None,
         ai_hp_bonus: 0,
+        challenges: Vec::new(),
     })
 }
 
@@ -1906,6 +1909,7 @@ pub(crate) mod tests {
             pve: None,
             opponent: None,
             ai_hp_bonus: 0,
+            challenges: Vec::new(),
         }
     }
 
@@ -2178,6 +2182,7 @@ pub(crate) mod tests {
             pve: None,
             opponent: None,
             ai_hp_bonus: 0,
+            challenges: Vec::new(),
         };
         let refused = Created {
             retcode: Retcode::GCG_CUR_DECK_INVALID,

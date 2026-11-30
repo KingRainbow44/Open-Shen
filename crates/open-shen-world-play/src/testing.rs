@@ -21,8 +21,8 @@ use open_shen_resources::{
     GadgetTables, GalleryRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessGearRow,
     IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow, MonsterTables,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
-    WeaponTables,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -53,6 +53,11 @@ pub(crate) const REVIVE_POS: Vec3 = Vec3::new(30.0, 5.0, 40.0);
 pub(crate) const REVIVE_ROT: Vec3 = Vec3::new(0.0, 180.0, 0.0);
 pub(crate) const SEAL_CONFIG: ConfigId = ConfigId(91);
 pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
+/// Scene play 2 (Aster's id) with entry 2 on control group 9, centred on the born point.
+pub(crate) const SCENE_PLAY: u32 = 2;
+pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
+/// Entry 2's single prepare; one more than the count period, so the two never fire together.
+pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
 /// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
@@ -141,7 +146,7 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
     "ActivityAbility_CoinCollect_Range_Eff",
     "ActivityAbility_CoinCollect_RocketJump",
 ];
-const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
+pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 /// Group 9 records gallery, seal and multistage events with params; holds the seal gadget and the
@@ -172,11 +177,18 @@ triggers = {
     { config_id = 13, name = "back", event = EventType.EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT, source = "", action = "action_back", trigger_count = 0 },
     { config_id = 14, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 15, name = "fleur_all_enter", event = EventType.EVENT_FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 16, name = "play_state", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_STATE, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 17, name = "play_stage", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 18, name = "play_result", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_RESULT, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 19, name = "play_interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_play", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
+end
+function action_play(context, evt)
+    Record(context, "play " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.uid)
 end
 function action_back(context, evt)
     Record(context, "back " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
@@ -224,6 +236,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::HideAndSeekEnded>);
         r.on_event(record::<crate::HideAndSeekEntered>);
+        r.on_event(record::<crate::ScenePlayBattleSettled>);
+        r.on_event(record::<crate::ScenePlayBattleToggled>);
         r.on_event(record::<crate::SealBattleEnded>);
     },
 };
@@ -626,6 +640,39 @@ fn irodori_chess() -> IrodoriChessTables {
     }
 }
 
+fn scene_play() -> MpPlayGroupRow {
+    MpPlayGroupRow {
+        entry_id: SCENE_PLAY_ENTRY,
+        play_id: SCENE_PLAY,
+        activate_group_list: vec![CONTROL_GROUP],
+        born_group_id: CONTROL_GROUP,
+        center_pos_list: vec![10.0, 0.0, 10.0],
+        center_radius: 250,
+        prepare_secs: 20,
+        single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
+        ..MpPlayGroupRow::default()
+    }
+}
+
+fn scene_play_match() -> MpPlayMatchRow {
+    MpPlayMatchRow {
+        id: SCENE_PLAY,
+        min_players: 2,
+        max_players: 4,
+        play_type: 3,
+        ..MpPlayMatchRow::default()
+    }
+}
+
+/// Dragon spine's: 600 seconds of budget.
+fn dragon_spine_score() -> MpPlayScoreRow {
+    MpPlayScoreRow {
+        play_type: 3,
+        is_calc_score: true,
+        param: vec![600, 0, 0],
+    }
+}
+
 fn pack() -> ResourcePack {
     let seal = GadgetRow {
         id: SEAL_GADGET,
@@ -683,6 +730,21 @@ fn pack() -> ResourcePack {
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
+        mp_play_groups: ResourceTable::from_rows(
+            "MpPlayGroupExcelConfigData.json",
+            vec![scene_play()],
+        )
+        .unwrap(),
+        mp_play_matches: ResourceTable::from_rows(
+            "MpPlayMatchExcelConfigData.json",
+            vec![scene_play_match()],
+        )
+        .unwrap(),
+        mp_play_scores: ResourceTable::from_rows(
+            "MpPlayScoreExcelConfigData.json",
+            vec![dragon_spine_score()],
+        )
+        .unwrap(),
         ..DungeonTables::default()
     });
     pack
@@ -701,7 +763,12 @@ fn control_script(entry: ControlGroupEntry) -> String {
     match entry {
         ControlGroupEntry::Static => CONTROL_SCRIPT.to_owned(),
         ControlGroupEntry::Dynamic | ControlGroupEntry::DistantDynamic => {
-            CONTROL_SCRIPT.replace(r#""back" }"#, r#""back", "will_unload" }"#)
+            let suite_end = r#""play_interrupt" }"#;
+            assert!(
+                CONTROL_SCRIPT.contains(suite_end),
+                "the suite's trigger list moved"
+            );
+            CONTROL_SCRIPT.replace(suite_end, r#""play_interrupt", "will_unload" }"#)
         }
     }
 }

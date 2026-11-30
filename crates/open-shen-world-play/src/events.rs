@@ -119,3 +119,34 @@ pub struct HideAndSeekEntered {
 }
 
 impl Event for HideAndSeekEntered {}
+
+/// Official `ScenePlayBattleSettleEvent` to every world player, plus its result event on a win.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleSettled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub play_type: u32,
+    pub is_win: bool,
+    pub cost_time: u32,
+    pub score: u32,
+    pub players: Vec<SettledPlayer>,
+}
+
+impl Event for ScenePlayBattleSettled {}
+
+/// A scene play battle enabled or cleared, so the seam refreshes the match facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleToggled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub enabled: bool,
+}
+
+impl Event for ScenePlayBattleToggled {}
+
+/// A world player at the settle, with its battle uid values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettledPlayer {
+    pub uid: Uid,
+    pub values: BTreeMap<String, i64>,
+}
