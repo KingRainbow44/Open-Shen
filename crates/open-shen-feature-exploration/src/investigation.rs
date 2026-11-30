@@ -35,7 +35,7 @@ pub struct Investigations {
     pub daily_notify_read: bool,
 }
 
-/// Runtime only: set by the first scene entry, so the login's open state changes send no notify.
+/// Runtime only: set by the first scene entry; open state changes before it send no notify.
 #[derive(Component, Clone, Copy, Debug)]
 struct DailyNotifyReady;
 
