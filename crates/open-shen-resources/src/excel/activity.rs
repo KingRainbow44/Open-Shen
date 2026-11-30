@@ -103,6 +103,8 @@ const GRAVEN_PHOTO_STAGE_EXCEL: &str =
 const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
+const IRODORI_FLOWER_GROUP_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerGroupExcelConfigData.json";
+const IRODORI_MASTER_EXCEL: &str = "ExcelBinOutput/IrodoriMasterExcelConfigData.json";
 const ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/ActivityAbilityGroupExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
@@ -1144,6 +1146,77 @@ impl Row for ActivityAbilityGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriFlowerThemeRow {
     pub theme_id: u32,
+    /// The flower shelf gadget the theme is arranged on.
+    pub gadget_id: u32,
+    pub unlock_day: u32,
+    /// 7.2 strips it.
+    pub flower_group_id: u32,
+}
+
+impl IrodoriFlowerThemeRow {
+    /// `flowerGroupId`, else official 3.4's value: each theme's group is its own id.
+    pub fn group_id(&self) -> u32 {
+        if self.flower_group_id == 0 {
+            self.theme_id
+        } else {
+            self.flower_group_id
+        }
+    }
+}
+
+/// One slot of an `IrodoriFlowerGroupExcelConfigData` row's answer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriFlowerSlot {
+    pub slot_identifier: String,
+    pub config_id: u32,
+}
+
+/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme; 7.2 strips it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriFlowerGroupRow {
+    pub group_id: u32,
+    pub flower_list: Vec<IrodoriFlowerSlot>,
+}
+
+impl Row for IrodoriFlowerGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.group_id
+    }
+}
+
+/// `IrodoriMasterExcelConfigData`: one difficulty of a master level.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriMasterRow {
+    pub id: u32,
+    #[serde(rename = "levelID")]
+    pub level_id: u32,
+    /// `IRODORI_MASTER_LEVEL_NORAML` (sic), `_HARD` or `_MASTER`.
+    pub level_type: String,
+}
+
+impl Row for IrodoriMasterRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl IrodoriMasterRow {
+    /// Official 3.4's difficulty column: 1 normal, 2 hard, 3 master; 0 for another type.
+    pub fn difficulty(&self) -> u32 {
+        match self.level_type.as_str() {
+            "IRODORI_MASTER_LEVEL_NORAML" | "IRODORI_MASTER_LEVEL_NORMAL" => 1,
+            "IRODORI_MASTER_LEVEL_HARD" => 2,
+            "IRODORI_MASTER_LEVEL_MASTER" => 3,
+            _ => 0,
+        }
+    }
 }
 
 impl Row for IrodoriFlowerThemeRow {
@@ -1286,6 +1359,8 @@ pub struct ActivityTables {
     pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
+    pub irodori_flower_groups: Table<IrodoriFlowerGroupRow>,
+    pub irodori_masters: Table<IrodoriMasterRow>,
     /// Official `findAbilityGroupRuleConfigByIndex`'s rows.
     pub ability_groups: Table<ActivityAbilityGroupRow>,
     pub irodori_poetry: IrodoriPoetryTables,
@@ -1395,6 +1470,8 @@ impl ActivityTables {
             graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
+            irodori_flower_groups: table(pack, IRODORI_FLOWER_GROUP_EXCEL, &mut errors),
+            irodori_masters: table(pack, IRODORI_MASTER_EXCEL, &mut errors),
             ability_groups: table(pack, ABILITY_GROUP_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             irodori_chess: IrodoriChessTables::load(pack, &mut errors),
@@ -1479,6 +1556,8 @@ impl ActivityTables {
             self.graven_photo_stages.len(),
             self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
+            self.irodori_flower_groups.len(),
+            self.irodori_masters.len(),
             self.ability_groups.len(),
             self.sales.len(),
             self.arena_challenges.len(),
@@ -2011,6 +2090,29 @@ mod tests {
 
         assert!(themes.get(1).is_some());
         assert!(themes.get(72687).is_none());
+        let theme = themes.get(1).unwrap();
+        assert_eq!(
+            (theme.gadget_id, theme.unlock_day, theme.group_id()),
+            (70290313, 5, 1)
+        );
+    }
+
+    #[test]
+    fn the_irodori_flower_group_and_master_rows_read_their_shapes() {
+        let group = r#"{"groupId": 2, "flowerList": [{"slotIdentifier": "FrontScene",
+            "configId": 10002}, {"slotIdentifier": "VitalFlower1", "configId": 10021}]}"#;
+        let stripped = r#"{"groupId": 1}"#;
+        let master = r#"{"condID": 2012108, "id": 2, "levelID": 1,
+            "levelType": "IRODORI_MASTER_LEVEL_HARD", "unlockDay": 5}"#;
+
+        let group: IrodoriFlowerGroupRow = serde_json::from_str(group).unwrap();
+        let stripped: IrodoriFlowerGroupRow = serde_json::from_str(stripped).unwrap();
+        let master: IrodoriMasterRow = serde_json::from_str(master).unwrap();
+
+        assert_eq!(group.flower_list[1].slot_identifier, "VitalFlower1");
+        assert_eq!(group.flower_list[1].config_id, 10021);
+        assert!(stripped.flower_list.is_empty());
+        assert_eq!((master.id, master.level_id, master.difficulty()), (2, 1, 2));
     }
 
     #[test]

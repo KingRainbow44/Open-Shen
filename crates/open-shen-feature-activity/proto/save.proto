@@ -469,6 +469,38 @@ message IrodoriDetailBin {
   repeated uint32 satisfied_themes = 1;
   // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
+  // Official `chess_data_.is_open`.
+  bool chess_open = 3;
+  // One per level and difficulty touched, official `level_data_map`.
+  repeated IrodoriChessMapBin chess_maps = 4;
+  // Official `flower_shelf_data_map`, ascending by shelf gadget.
+  repeated IrodoriFlowerShelfBin flower_shelves = 5;
+  // Official `master_level_map_`, one per open level and difficulty.
+  repeated IrodoriMasterDetailBin master_details = 6;
+}
+
+// Official `ChessMapData` of a level's normal or hard map.
+message IrodoriChessMapBin {
+  uint32 level_id = 1;
+  bool is_hard_map = 2;
+  // Ascending, as official's set.
+  repeated uint32 equipped_cards = 3;
+  uint32 best_score = 4;
+}
+
+// Official `FlowerShelfData`: flower item id to the count the shelf's arrangement uses.
+message IrodoriFlowerShelfBin {
+  uint32 gadget_id = 1;
+  map<uint32, uint32> used_flowers = 2;
+}
+
+// Official `IrodoriMasterLevelDetailData`.
+message IrodoriMasterDetailBin {
+  uint32 level_id = 1;
+  uint32 difficulty = 2;
+  bool is_have_try = 3;
+  bool is_finish = 4;
+  uint32 min_finish_time = 5;
 }
 
 // Official `IrodoriPoetryThemeBin`.

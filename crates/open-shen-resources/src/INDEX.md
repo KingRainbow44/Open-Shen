@@ -186,10 +186,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name),
-  `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
+  `IrodoriFlowerThemeRow` (keyed by `themeId`; its shelf gadget, unlock day and `group_id`, the
+  theme id where 7.2 strips `flowerGroupId`), `IrodoriFlowerGroupRow` (keyed by `groupId`, its
+  `flowerList` of `IrodoriFlowerSlot`s; 7.2 strips the list), `IrodoriMasterRow` (keyed by `id`,
+  its level and `difficulty` 1 to 3 by `levelType`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_masters`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -384,8 +387,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   line rows with the quest var a filled line writes), `lists_index` and `inspiration` (official
   3.4's values where the 7.2 pack lacks the columns).
 - `excel/irodori_chess.rs`: 051's `IrodoriChessTables` (map rows with their dungeon, initial
-  building points and entrance and exit points, level rows with the normal and hard map, gear rows), `map_of_dungeon` and
-  `is_tower_gadget`.
+  building points, entrance and exit points, card pool and card point cap, level rows with the
+  normal and hard map, the hard map's unlock score and `open_day` (the level id where 7.2 strips
+  `openDays`, as official 3.4), gear rows, card rows with their cost), `map_of_dungeon`,
+  `map_of_level` and `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use

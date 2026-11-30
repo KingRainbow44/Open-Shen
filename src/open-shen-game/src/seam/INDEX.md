@@ -36,7 +36,9 @@ and info hooks, and the moderation callout.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
-  else point 0; no 7.2 command id yet), `MistTrialSelectAvatarAndEnterDungeonReq` and
+  else point 0; no 7.2 command id yet), `EnterIrodoriChessDungeonReq` (the level's map entry point
+  as the return the same way, feature-activity's `enter_irodori_chess` cards),
+  `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial

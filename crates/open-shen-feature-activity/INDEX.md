@@ -107,7 +107,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
   score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
-  hunting stage opens, the common content close, the region search opens and closes, and the
+  hunting stage opens, the Irodori master level opens, the common content close, the region search opens and closes, and the
   notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
@@ -250,15 +250,21 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry and
-  chess entry): `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry,
+  chess cards and entry, and master levels): the chess open exec through `on_exec`,
+  `open_master_levels` (the master open exec, a detail per difficulty), `equip_card`,
+  `unequip_card` and `enter_irodori_chess` (official `checkLevelMapOpen`, the card pool and
+  point cap), `edit_flower_combination` (the flower edit past its scene and tree checks: the
+  held flowers of every shelf, the group's slot answer, `FlowerArrangement` and `FlowerEdit`),
+  `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
   normal or hard map and the given cards, no level open or card points check),
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
   once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
-  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
+  flower, poetry, chess and master halves; the flower, poetry and card requests have no 7.2
+  command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
@@ -397,7 +403,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
-  dungeon starts and the trial avatar reward are the game seam's, the crystal link entry stubbed
+  dungeon starts (the Irodori chess one among them) and the trial avatar reward are the game seam's, the crystal link entry stubbed
   too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the

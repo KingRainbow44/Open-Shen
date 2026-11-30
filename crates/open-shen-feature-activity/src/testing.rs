@@ -38,8 +38,9 @@ use open_shen_resources::{
     GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
     GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriChessLevelRow, IrodoriChessMapRow,
-    IrodoriChessTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow, IrodoriChessLevelRow,
+    IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow, IrodoriFlowerSlot,
+    IrodoriFlowerThemeRow, IrodoriMasterRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
     IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
     LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
@@ -551,6 +552,14 @@ pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const IRODORI_DUNGEON: DungeonId = DungeonId(7500);
 pub(crate) const IRODORI_HARD_DUNGEON: DungeonId = DungeonId(7504);
+/// Opens the Irodori's chess on `IRODORI_CHESS_DAY`, official cond 2012104.
+pub(crate) const COND_IRODORI_CHESS: u32 = 2_012_104;
+pub(crate) const IRODORI_CHESS_DAY: u32 = 3;
+/// Opens master level 1 on `IRODORI_MASTER_DAY`, official cond 2012108.
+pub(crate) const COND_IRODORI_MASTER: u32 = 2_012_108;
+pub(crate) const IRODORI_MASTER_DAY: u32 = 5;
+/// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
+pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
@@ -1025,6 +1034,30 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )
         },
         ActivityCondRow {
+            meet_exec: vec![kind_exec(NewActivityActionType::OpenIrodoriChessStage)],
+            ..cond(
+                COND_IRODORI_CHESS,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&IRODORI_CHESS_DAY.to_string()],
+                )],
+            )
+        },
+        ActivityCondRow {
+            meet_exec: vec![cond_exec(
+                NewActivityActionType::OpenIrodoriMasterStage,
+                1,
+                None,
+            )],
+            ..cond(
+                COND_IRODORI_MASTER,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&IRODORI_MASTER_DAY.to_string()],
+                )],
+            )
+        },
+        ActivityCondRow {
             meet_exec: vec![kind_exec(NewActivityActionType::CloseFindHilichurlStage)],
             ..cond(
                 COND_HILICHURL_CLOSE,
@@ -1470,11 +1503,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Delivery,
             vec![DELIVERY_FINISH_WATCHER],
         ),
-        with_watchers(
-            IRODORI,
-            NewActivityType::Irodori,
-            vec![IRODORI_THEME_WATCHER],
-        ),
+        NewActivityRow {
+            watchers: vec![IRODORI_THEME_WATCHER],
+            ..with_conds(
+                IRODORI,
+                NewActivityType::Irodori,
+                vec![COND_IRODORI_CHESS, COND_IRODORI_MASTER],
+            )
+        },
         NewActivityRow {
             watchers: vec![CHESS_LEVEL_WATCHER],
             ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
@@ -1636,6 +1672,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
+        irodori_flower_groups: Table::from_rows("flower groups", flower_groups()).unwrap(),
+        irodori_masters: Table::from_rows("irodori masters", irodori_masters()).unwrap(),
         irodori_poetry: poetry_tables(),
         irodori_chess: irodori_chess_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
@@ -1646,24 +1684,71 @@ pub(crate) fn activity_tables() -> ActivityTables {
     }
 }
 
-/// Level 1 plays map 1 on `IRODORI_DUNGEON` and hard map 5 on `IRODORI_HARD_DUNGEON`.
+/// Level 1 plays map 1 on `IRODORI_DUNGEON` and hard map 5 on `IRODORI_HARD_DUNGEON`, the hard
+/// one from score 100, and level 2 opens a day later. Every map pools cards 7 to 9 (2, 3 and 1
+/// points) up to 5 points; card 10 is in no pool.
 fn irodori_chess_tables() -> IrodoriChessTables {
     let map = |map_id, dungeon_id: DungeonId| IrodoriChessMapRow {
         map_id,
         dungeon_id: dungeon_id.0,
+        card_pool: vec![7, 8, 9],
+        total_card_points: 5,
         ..IrodoriChessMapRow::default()
     };
-    let level = IrodoriChessLevelRow {
-        level_id: 1,
-        normal_map_id: 1,
-        hard_map_id: 5,
+    let level = |level_id, normal_map_id, hard_map_id| IrodoriChessLevelRow {
+        level_id,
+        normal_map_id,
+        hard_map_id,
+        unlock_hard_score: 100,
+        ..IrodoriChessLevelRow::default()
     };
-    let maps = vec![map(1, IRODORI_DUNGEON), map(5, IRODORI_HARD_DUNGEON)];
+    let card = |card_id, cost_points| IrodoriChessCardRow {
+        card_id,
+        cost_points,
+    };
+    let maps = vec![
+        map(1, IRODORI_DUNGEON),
+        map(2, IRODORI_DUNGEON),
+        map(5, IRODORI_HARD_DUNGEON),
+        map(6, IRODORI_HARD_DUNGEON),
+    ];
+    let levels = vec![level(1, 1, 5), level(2, 2, 6)];
+    let cards = vec![card(7, 2), card(8, 3), card(9, 1), card(10, 1)];
     IrodoriChessTables {
         maps: Table::from_rows("irodori chess maps", maps).unwrap(),
-        levels: Table::from_rows("irodori chess levels", vec![level]).unwrap(),
+        levels: Table::from_rows("irodori chess levels", levels).unwrap(),
+        cards: Table::from_rows("irodori chess cards", cards).unwrap(),
         ..IrodoriChessTables::default()
     }
+}
+
+/// Group 1 takes two slots; group 2 is stripped.
+fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
+    let slot = |slot_identifier: &str, config_id| IrodoriFlowerSlot {
+        slot_identifier: slot_identifier.to_owned(),
+        config_id,
+    };
+    let answer = vec![slot("FrontScene", 10_001), slot("VitalFlower1", 10_014)];
+    let group = |group_id, flower_list| IrodoriFlowerGroupRow {
+        group_id,
+        flower_list,
+    };
+    vec![group(1, answer), group(2, Vec::new())]
+}
+
+/// Master level 1's three difficulties.
+fn irodori_masters() -> Vec<IrodoriMasterRow> {
+    let types = [
+        "IRODORI_MASTER_LEVEL_NORAML",
+        "IRODORI_MASTER_LEVEL_HARD",
+        "IRODORI_MASTER_LEVEL_MASTER",
+    ];
+    let master = |(id, level_type): (u32, &str)| IrodoriMasterRow {
+        id,
+        level_id: 1,
+        level_type: level_type.to_owned(),
+    };
+    (1..).zip(types).map(master).collect()
 }
 
 fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {
@@ -1841,8 +1926,14 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
     ]
 }
 
+/// Theme 4 unlocks on day 9, the rest on day 1.
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
-    let theme = |theme_id| IrodoriFlowerThemeRow { theme_id };
+    let theme = |theme_id| IrodoriFlowerThemeRow {
+        theme_id,
+        gadget_id: FLOWER_SHELF + theme_id - 1,
+        unlock_day: if theme_id == 4 { 9 } else { 1 },
+        ..IrodoriFlowerThemeRow::default()
+    };
     (1..=4).map(theme).collect()
 }
 
