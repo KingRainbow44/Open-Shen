@@ -1096,35 +1096,54 @@ pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow)
   them together. Official spawns an act's monsters wave by wave, each once the last one's
   monsters are all dead, which `Server/RoleCombatAct.json`'s
   `waves` list per act: group, config, monster, level and affixes. On arriving in the act with
-  the fight under way, the seam takes the act row's waves (`act_waves`); with any, it marks the
-  act scene as staged, silently removes the monsters its groups' suites spawned (and those of a
-  group loaded later), then spawns the first wave from the group's own config entry with the
-  row's monster id, level and affixes. Each `MonsterDied` of the wave's last monster spawns the
-  next wave, and after the last wave the act settles won through 050's `settle`, as
+  the fight under way, the seam takes the act row's waves (`act_waves`) and spawns the first
+  wave from the group's own config entry with the row's monster id, level and affixes; only when
+  something spawned does it mark the act scene as staged and silently remove the monsters its
+  groups' suites spawned (and those of a group loaded later). If nothing of any wave spawns, it
+  warns and leaves the act unstaged and unsettled. Each `MonsterDied` of the wave's last monster
+  spawns the next wave, and after the last wave the act settles won through 050's `settle`, as
   `rolecombat win` does (agent pick: what ends an act official-side is unknown and no client
-  settle request is paired). A summon (group 0) is never spawned, a monster whose group or
-  config is missing is skipped with a warning and a wave with nothing spawned counts as cleared.
-  A row without waves leaves the scene's suites as they are. A restart's arrival stages the act
-  again from its first wave. Monsters spawn on arrival; official spawns them after the act's
-  opening, and what starts them is not recovered.
+  settle request is paired). Only a death can win the act: a wave monster that leaves the scene
+  without dying (a silent removal, a kill whose HP change is refused) is dropped from its wave
+  and a wave left empty that way brings the next one, but a last wave emptied that way leaves
+  the act unsettled with a warning. A wave monster whose group unloads stays in its wave, and the
+  group's reload spawns the wave's monsters it held again. A summon (group 0) is never spawned, a
+  monster whose group or config is missing is skipped with a warning and a later wave with
+  nothing spawned counts as cleared. A row without waves leaves the scene's suites as they are.
+  The same player joining the same fight again (no reset since) keeps the stage; a restart's
+  reloads leave the groups' suites alone and its arrival stages the act again from its first
+  wave. Any settle drops the
+  stage, so no wave comes after the act end page. Monsters spawn on arrival; official spawns them
+  after the act's opening, and what starts them is not recovered.
 
 ```rust
-/// An act's monster waves in wave order; each wave lets the next in once its monsters all died.
-pub struct ActWaves { waiting: Vec<Vec<RoleCombatActMonster>>, alive: BTreeSet<(GroupId, ConfigId)> }
+/// An act's monster waves in wave order; each wave lets the next in once its monsters are gone.
+pub struct ActWaves {
+    waiting: Vec<Vec<RoleCombatActMonster>>,
+    alive: BTreeMap<(GroupId, ConfigId), RoleCombatActMonster>,
+}
+pub enum NextWave { Fighting, AllCleared }
 impl ActWaves {
     pub fn of(act: &RoleCombatActRow) -> Option<Self>;
-    pub fn next_wave(&mut self) -> Option<Vec<RoleCombatActMonster>>;
-    pub fn fighting(&mut self, spawned: impl IntoIterator<Item = (GroupId, ConfigId)>);
-    /// True when the death was the current wave's last.
-    pub fn died(&mut self, group: GroupId, config: ConfigId) -> bool;
+    /// Spawns the next wave via `spawn`; a wave none of whose monsters spawn counts as cleared.
+    pub fn next_wave(&mut self, spawn: impl FnMut(&RoleCombatActMonster) -> bool) -> NextWave;
+    /// True when it was the current wave's last monster, by death or by leaving.
+    pub fn gone(&mut self, group: GroupId, config: ConfigId) -> bool;
+    /// The current wave's monsters of `group` not gone yet, for a group that loaded again.
+    pub fn alive_in(&self, group: GroupId) -> Vec<RoleCombatActMonster>;
 }
 /// For the game's seam on arriving in an act: its row's waves, while the fight is under way.
 pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves>;
 ```
 
   Tests: `ActWaves` (wave order, summons and empty waves left out, a row with nothing to spawn,
-  only the wave's last death clears it, an unrelated or unspawned monster clears nothing) and
-  `act_waves` through the harness. The spawning, the removal and the settle are wiring: in-game.
+  only the wave's last monster to go clears it, an unrelated or unspawned monster clears
+  nothing, a wave that spawns nothing giving way to the next, waves spawning nothing leaving no
+  fight, a reloaded group's monsters still up) and `act_waves` through the harness; the seam,
+  through the act transfer (its scene has no groups): an act whose waves spawn nothing stays
+  unstaged and unsettled, a rejoin keeps the stage and a restart drops it, a wave monster gone
+  without dying empties the stage without a win, a settle drops the stage. The spawning, the
+  removal, the reload and the death's settle are wiring: in-game.
 - **Round 8: a finished run cleared in the lounge.** After the last act official clears the run
   (312 `NONE`) on the next entry into the lounge, which keeps the
   enter page reachable (the book sends 26752 only in state `NONE`; see "Reaching the enter
