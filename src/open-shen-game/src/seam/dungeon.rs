@@ -360,7 +360,7 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
     if !uids.is_empty() {
         let mut notify = settle_notify(settled);
-        notify.strengthen_point_data_map = strengthen_advice(world, settled);
+        notify.strengthen_point_data_map = settle_strengthen_points(world, settled);
         #[cfg(feature = "feature-tower")]
         {
             notify.detail = super::tower::settle_detail(world, settled);
@@ -424,7 +424,7 @@ fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
 }
 
 /// Official `getDungeonStrengthenPointData` on a lone player's run not won.
-fn strengthen_advice(
+fn settle_strengthen_points(
     world: &World,
     settled: &DungeonSettled,
 ) -> BTreeMap<u32, StrengthenPointData> {
