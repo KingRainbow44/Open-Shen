@@ -847,7 +847,10 @@ mod tests {
     use open_shen_types::{ElementType, EntityCategory, FightProp};
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
-    use open_shen_world_combat::{AcceptedHit, DamageProps, FightProps, Layer, server_damage};
+    use open_shen_world_combat::{
+        AcceptedHit, DamageProps, FightProps, KillHooks, Layer, PileSlot, change_hp_debts,
+        server_damage,
+    };
     use open_shen_world_scene::entity::EntityKind;
 
     use super::*;
@@ -1606,6 +1609,11 @@ mod tests {
         } else {
             stage.avatar
         };
+        hit_from(stage, attacker, defender)
+    }
+
+    /// A hit of 100 on `defender` from `attacker`, through the defender's `onBeingHit` mixins.
+    fn hit_from(stage: &mut Stage, attacker: Entity, defender: Entity) -> HitCalc {
         let mut calc = HitCalc {
             attacker,
             defender,
@@ -1691,7 +1699,7 @@ mod tests {
     }
 
     #[test]
-    fn the_absorb_heal_is_capped_by_the_caster_and_the_holder_max_hp() {
+    fn the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp() {
         let cases = [
             (MixinKind::EliteShield, 0.005, 0.001, 505.0),
             (MixinKind::GlobalMainShield, 0.0, 0.003, 503.0),
@@ -1730,9 +1738,140 @@ mod tests {
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
     }
 
+    #[test]
+    fn a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let team = team(&mut stage);
+        let params = ShieldParams {
+            child_shield_modifier_name: "M0".to_owned(),
+            ..shield_params(360.0, 0.0)
+        };
+        let main = shield_site(MixinKind::GlobalMainShield, params);
+        stage.ability(team, vec![(MIXIN, main)], &[]);
+        let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
+        stage.ability(avatar, vec![(MIXIN, sub)], &[]);
+
+        let calc = hit_on(&mut stage, avatar);
+
+        assert_eq!((calc.damage, calc.unresolved), (100.0, None));
+        assert_eq!(shield_of(&stage, team), Some((60.0, 60.0)));
+
+        let mut stage = self::stage();
+        let monster = stage.monster;
+        let site = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
+        let id = stage.ability_with(monster, vec![(site, sub)], &[], 1);
+        stage.apply(monster, id, 0, 4);
+
+        let calc = hit_on(&mut stage, monster);
+
+        assert_eq!((calc.damage, calc.unresolved), (100.0, None));
+    }
+
+    /// The avatar's sub shield and the team's main shield of `params`, child of `M0`.
+    fn team_shielded(stage: &mut Stage, params: ShieldParams) -> Entity {
+        sub_shielded(stage);
+        let team = team(stage);
+        let params = ShieldParams {
+            child_shield_modifier_name: "M0".to_owned(),
+            ..params
+        };
+        let main = shield_site(MixinKind::GlobalMainShield, params);
+        stage.ability(team, vec![(MIXIN, main)], &[]);
+        stage
+            .harness
+            .world
+            .entity_mut(team)
+            .insert(FightProps::default());
+        team
+    }
+
+    #[test]
+    fn a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp() {
+        for (caster, local, healed) in [(0.004, 0.0, 508.0), (0.0, 0.006, 506.0)] {
+            let mut stage = stage();
+            let params = ShieldParams {
+                heal_limited_by_caster_max_hp_ratio: DynamicFloat::Const(caster),
+                heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Const(local),
+                ..shield_params(360.0, 0.1)
+            };
+            let team = team_shielded(&mut stage, params);
+            stage.props(team, &[(FightProp::BaseHp, 2000.0)]);
+            let avatar = stage.avatar;
+            wound(&mut stage, avatar, 500.0);
+
+            hit_on(&mut stage, avatar);
+
+            close(stage.hp(avatar), healed);
+        }
+    }
+
+    #[test]
+    fn the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus() {
+        let mut stage = stage();
+        let team = team_shielded(&mut stage, shield_params(360.0, 0.1));
+        let avatar = stage.avatar;
+        let caster = [(FightProp::BaseHp, 2000.0), (FightProp::HealAdd, 0.5)];
+        stage.props(team, &caster);
+        let healed = [
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::BaseAttack, 100.0),
+            (FightProp::HealedAdd, 0.2),
+        ];
+        stage.props(avatar, &healed);
+        wound(&mut stage, avatar, 500.0);
+
+        hit_on(&mut stage, avatar);
+
+        close(stage.hp(avatar), 517.0);
+    }
+
+    #[test]
+    fn a_dead_or_heal_locked_defender_takes_no_absorb_heal() {
+        let lock = |world: &mut World, monster: Entity| {
+            let mut guards = world.get_mut::<HpGuards>(monster).unwrap();
+            guards.lock_heal.set(PileSlot::Base, true);
+        };
+        let kill = |world: &mut World, monster: Entity| {
+            world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+        };
+        let guards: [fn(&mut World, Entity); 2] = [lock, kill];
+        for guard in guards {
+            let (mut stage, _) = shielded_by(MixinKind::EliteShield, 360.0, 0.1);
+            let monster = stage.monster;
+            wound(&mut stage, monster, 500.0);
+            guard(&mut stage.harness.world, monster);
+
+            hit_on(&mut stage, monster);
+
+            close(stage.hp(monster), 500.0);
+        }
+    }
+
     fn debt(stage: &Stage) -> f32 {
         let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
         props.get(FightProp::CurHpDebts, Layer::Base)
+    }
+
+    #[test]
+    fn an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        wound(&mut stage, avatar, 500.0);
+        change_hp_debts(&mut stage.harness.world, avatar, 50.0, "");
+
+        hit_on(&mut stage, avatar);
+
+        close(debt(&stage), 40.0);
+        close(stage.hp(avatar), 500.0);
     }
 
     #[test]
@@ -1759,6 +1898,34 @@ mod tests {
 
         close(debt(&stage), 20.0);
         close(stage.hp(avatar), 500.0);
+    }
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    fn test_owner(world: &World, entity: Entity) -> Option<Entity> {
+        world.get::<TestOwner>(entity).map(|owner| owner.0)
+    }
+
+    #[test]
+    fn shield_absorbed_names_the_top_owner_of_a_gadget_attacker() {
+        let mut stage = stage();
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.0));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        let bullet = gadget(&mut stage, Some(BULLET_TYPE));
+        let world = &mut stage.harness.world;
+        world.resource_mut::<KillHooks>().gadget_owner = Some(test_owner);
+        world.entity_mut(bullet).insert(TestOwner(monster));
+
+        hit_from(&mut stage, bullet, avatar);
+
+        let absorbed = ShieldAbsorbed {
+            defender: avatar,
+            attacker: monster,
+            amount: 100.0,
+        };
+        assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
     }
 
     /// The monster's elite shield healing by a tenth of each absorb, its HP at 500.
