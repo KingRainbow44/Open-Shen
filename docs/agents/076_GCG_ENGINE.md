@@ -3686,3 +3686,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [11-30-2026] GCG-68 on `feat/gcg-modes-tavern`: a hand card preview raises the copy's per-duel
   played count after the play resolves, as a real play does (test seen failing first). In-game:
   none new.
+- [11-30-2026] GCG-81 slice 1 on `feat/gcg-engine-card-authoring`: 82 of the 637 deck-buildable
+  cards named unwritten skills. Authored from their 7.2 text with the existing vocabulary (no new
+  effect kind): Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro
+  Cicin Mage, Dvalin and Golden Wolflord, the talents Sternfrost Prism, Surging Undercurrent,
+  Electro Cicin's Gleam, Rending Vortex and Beastly Corrosion, and the 17 cards they create (51
+  scripts, pack content listed for the next pack; one test per kit in `pack_cards.rs`, seen failing
+  first). 71 deck-buildable cards remain. Agent picks: Overwhelming Ice's pierce rides on Icespike
+  Shot (its declared values hold it); Sheer Cold and Blazing Heat each remove the other as they
+  enter; Golden Corrosion takes no usage when it pierces; Electro Cicin's Gleam runs the Cicin's
+  own End Phase hit. Left for a later slice: Treacherous Torrent (healing the lowest HP Monster
+  has no target) and Abyss Lector: Violet Lightning (its Burst reads the target's energy, which no
+  condition does). In-game checks under GCG-81, not run.

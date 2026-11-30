@@ -2134,6 +2134,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   characters, 36 talents, 10 supports, 1 event) still name 215 unwritten skills; official 3.4 to
   4.0 configs exist for only one of them (`Char_Skill_15032_Talent_1`), so the packets above or
   the text maps remain the source for the rest.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring` (GCG-81): slice 1 is authored from the 7.2
+  card text (Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro Cicin
+  Mage, Dvalin, Golden Wolflord and five of their talents; 51 scripts); 71 of the 637
+  deck-buildable cards still name unwritten skills. Two readings a recording of each would settle:
+  `Char_Skill_22037` ("Broken Ward") carries no text and is written empty, and which of Hydro
+  Hypostasis' two "Hydro Crystal Core" passives (`Char_Skill_22084`, `Char_Skill_22086`) attaches
+  the core and which reattaches it is a guess.
 
 ### GCG AI trees and timing
 
