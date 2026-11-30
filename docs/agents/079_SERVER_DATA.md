@@ -4214,10 +4214,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The difficulty pick (26913, 8205), the fight notifies (1078, 25214, 5171, 20770) and
   the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so the
   messages decode by name.
+- [11-30-2026] Built on documented guesses (FEA-352, `feat/feature-exploration-natlan-bounty-fights`):
+  the pick, the fight's start, success and fail, the reward per difficulty from the tribe's
+  `CADGKKNAGKF` (client recovery) and a weekly cap from `CONST_VALUE_CITY_REPUTATION_PARAM_V2`
+  slot 1 (agent). Still missing: the regions' group scripts (the board gadget and the spawn
+  point; the monster spawns at the region's center), what fails a fight on leaving the region or
+  an avatar's death, when the ongoing notify is sent, and the weekly cap's source.
 
 ### Natlan donation rules
 
-- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, not built).
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, `natlan_donation.rs`).
 - **Missing:** which `ReputationDonation` rows each tribe offers and when they refresh, what a
   donation pays (the rows carry only their cost and an unnamed `HCGOAMBFGDM` of 10), and the
   donation limit. The donation page is not answered.
@@ -4249,6 +4255,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetCityReputationDonationInfo*` and `CityReputationDonate*` (009, same date); 20272 also
   carries `total_accept_request_num` at 1 and an unnamed uint32 at 11, the one the tribe info's
   member at 213 holds.
+- [11-30-2026] Built on documented guesses (FEA-353, `feat/feature-exploration-natlan-bounty-fights`):
+  each week a city's page draws `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows
+  uniformly (agent), a row donates once, the week's donations stop at the same count (agent),
+  and a donation pays the tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: the
+  draw's weights, the limit's source, `total_accept_request_num` and the uint32 at 11.
 
 ### Gallery transfer points and timeout
 
