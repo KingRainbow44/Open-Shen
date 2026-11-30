@@ -6999,3 +6999,24 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   enter point, and its sender takes (uint, bool)). Official 3.4 has no such field and the server
   reads it nowhere (070, same date). Golden
   `v72_tower_enter_level_carries_the_restart_floor_flag_at_11`, seen failing first.
+- [11-30-2026] (02:54:01) `feat/proto-activity-commands`, the build-first sprint's pass over the
+  activity command features (PRO-159 to PRO-161, PRO-165, PRO-173 to PRO-184), static, 7.2
+  version dump only:
+  - `ExpeditionActivityDetailInfo.cur_challenge_id` 2 and `expedition_count` 6 (PRO-182), an
+    agent guess, not a recovery: they are the class's only unmapped uint32s, the detail getter
+    has no code caller, and the dump's field order is no guide (its `is_content_closed` sits
+    before `content_close_time`, the reverse of 3.4's declaration order). Both overrides say so;
+    the in-game check keeps `client recovery`. Golden
+    `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`, seen failing
+    first.
+  - `QuestUpdateQuestTimeVarNotify` (PRO-165) stays absent; the time var map now also rides on
+    the parent's `FinishedParentQuestUpdateNotify` (059, same date).
+  - Re-checked absent, nothing to map: every class the dump names for the remaining requests
+    (`CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `TakeEffigyFirstPassRewardReq`,
+    `BartenderGetFormulaReq`, `CoinCollectChooseSkillReq`, `SumoSwitchTeamReq`,
+    `UpdateSalvageBundleMarkReq` and their replies but `BartenderCompleteOrderRsp` 22650) has no
+    `CmdId`, and the rest have no class in the dump at all, as the 11-26 and 11-27 passes found.
+    `StartArenaChallengeLevelReq` is served by DUN-113's two 7.2-only requests. The features stay
+    open on their prerequisite lines.
+  - The generator's output otherwise still differs only by `RoleCombatData`'s field order, left
+    as it is.
