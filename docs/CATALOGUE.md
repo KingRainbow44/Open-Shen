@@ -8414,17 +8414,19 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - [x] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
 - [x] **QST-132** Confirming an ending (`FinishMainCoopReq`) needs an end save point reached from the current point; it finishes the coop, and its reward is taken once (`TakeCoopRewardReq`).
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`, `an_ending_without_an_end_point_finishes_the_coop_alone`, `the_point_and_end_conds_read_the_points`, `a_coop_reward_is_granted_once`
-- [ ] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
-  - partial: the finish is built / it finishes no end point while `endMainCoop` is missing, so ending counts stay at 0
-  - blocked: server data (079 "Coop point ends and quest coop points")
+- [x] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
+  - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data) / the end points newer than 3.4 have none, so their endings finish no end point
+  - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
+  - blocked: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
 - [x] **QST-133** Cancelling a hangout's progress (`CancelCoopTaskReq`) sends the coop `INVALID` and cancels its quest series; `FAIL_MAINCOOP` ends the series coop and tells the client its text (`MainCoopFailNotify`).
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`
   - [x] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
 - [ ] **QST-134** Points finish by their end quests and the current point follows a quest start (`endQuestList`, `endMainCoop`, the quest's `coopPointList`).
-  - partial: the point finish by `endQuestList` is built / the 7.2 data carries none of the three columns, so no point but the start one finishes
-  - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
-  - blocked: server data (079 "Coop point ends and quest coop points")
+  - partial: the point finish by `endQuestList` and `endMainCoop` is built, and the pack's `Server/CoopPointEnd.json` carries both for the 301 points 3.4 has (3.4 data) / the current point does not follow a quest start, since the quests' `coopPointList` is missing, and the 114 points newer than 3.4 have no ends
+  - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `a_column_the_excel_row_carries_wins_over_the_overlay`, `a_point_the_excel_lacks_or_a_repeated_point_fails`, `an_ending_that_is_not_a_coop_and_save_point_pair_is_refused`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
+  - blocked: server data (079 "Coop point ends and quest coop points"): the quests' `coopPointList`, and the ends of the points newer than 3.4
+  - [ ] **In-game:** start the hangout of chapter 101401 from the co-op story page and play until its quest 1900103 finishes; the start point shows as finished on the co-op story page and stays so over a relog.
 - [x] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`) are answered with both ids and retcode 0 and store nothing, as official 3.4; the 7.2 client adds the dialog to its own saved list on success.
   - unit-tested: player-quest `a_dialog_save_echoes_both_ids_with_success_and_stores_nothing`
   - [ ] **In-game:** in a started hangout, pick a dialogue option; the gate trace shows `SaveCoopDialogRsp` on 25449 with the request's main coop and dialog ids and retcode 0, and picking that option again later sends no second `SaveCoopDialogReq` for it.

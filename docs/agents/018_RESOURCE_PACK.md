@@ -643,6 +643,7 @@ Initial tables:
 | `Gcg/CardLimit` (a rule 1 table in the `Gcg/` folder) | `cardId` | none: 3.4's server-only `GCGDeckCardExcelConfig::limit`, `{"cardId", "limit"}` (`079#card-game-card-count-limits`); a server-only overlay table, source label `Extracted` | optional; read (absent: no copy limit) | 074 |
 | `Gcg/PveIntention` (a rule 1 table in the `Gcg/` folder) | `gameId`, `round`, `characterIndex` | none: recorded official PvE intentions, `{"gameId", "round", "characterIndex", "skillIds"}` (`079#gcg-pve-intentions`); a server-only overlay table, source label `Extracted` | optional; read (absent: no intentions) | 076 |
 | `NewActivityCondExcelConfigData` server columns | `condId` | none: 3.4's server-only cond columns, `{"condId", "defaultState", "isOnlyMeetOnce", "meetExec", "expireExec"}` written onto the client table's rows (`079#activity-schedules-and-conditions`); keeps the official name; a server-only overlay table, source label `Extracted` | optional; read (absent: the `LOGIC_OR` stand-in, no execs) | 017, 062 |
+| `CoopPointEnd` | `id` | none: 3.4's server-only `CoopPointExcelConfig` columns, `{"id", "endQuestList", "endMainCoop"}` written onto the client table's point rows (`079#coop-point-ends-and-quest-coop-points`): one row per point 3.4 holds with the same chapter, type, accept quest and post points, a blank column left out; a server-only overlay table, source label `Extracted` | optional; read (`server/coop_point_end.rs`; absent or a point without a row: no ends; a column the excel row carries wins) | 060 |
 | `HomeWorldWood` | `woodId` | none: 3.4's server-only `HomeWorldWoodExcelConfig` columns, `{"woodId", "exchangeLimit", "refreshType", "materialList"}` written onto the client table's wood rows (`079#home-wood-exchange-limit`); a server-only overlay table, source label `Extracted` | optional; read (absent or a wood without a row: limit 50, weekly; the client's `materialList` wins) | 075 |
 | `TeamCounterAvatars` | `counter` | none: 057 builds the lists from the 7.2 client tables (`FeatureTagGroupExcelConfigData` tag 2001, 10 avatars; `HexenzirkelTopicExcelConfigData` `avatarId`, 12) | not an overlay | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
@@ -1529,3 +1530,7 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `LeyLineFight`'s monsters and challenges carry `round` (optional, 0 when absent), so the
   recorded rows load; two all-zero-key `RoleCombatAct` rows are dropped, not refused as a
   repeated level. `costType` stays the wire number (q330 assumed), noted beside rule 2.
+- [11-30-2026] (00:45:35) On `feat/resources-coop-point-end-data`: the `CoopPointEnd` overlay
+  added to the table above with its loader (060's entry of the same time holds the design). The
+  pack's import of 3.4 data writes it, 301 rows for the 7.2.0 pack; the 114 points newer than 3.4
+  have none.

@@ -3430,6 +3430,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (a quest that ends several points, or a branch never played, stays a
   guess).
 - **Recorded:** `[11-24-2026]` plan 060, `feat/quest-coop-graph`.
+- `[11-30-2026]` Filled for 3.4's points: the pack carries `Server/CoopPointEnd.json`, a
+  server-only overlay table (source label `Extracted`) with 3.4's `endQuestList` (225 points) and
+  `endMainCoop` (76 end points) for the 301 points 3.4 holds with the same graph columns as 7.2,
+  written onto `CoopPointRow` (018, 060). The 114 points newer than 3.4 have no row, and the
+  quests' `coopPointList` is still missing; recordings as above fill both, and an excel column a
+  recording fills wins over the overlay's.
 
 ### Avatar rename mails
 
