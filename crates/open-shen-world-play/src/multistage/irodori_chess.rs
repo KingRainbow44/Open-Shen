@@ -18,7 +18,7 @@ use open_shen_world_gadget::gadget::Gadget;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
-use super::{MultistagePlay, SceneMultistagePlays};
+use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
 
 /// Official `data::MultistageStageType` codes of the Irodori chess stages.
@@ -139,14 +139,11 @@ pub(super) fn on_end(world: &mut World, play: Entity, scene: Entity) {
 
 /// Official `onDungeonSettle`, every result: the settle notify to each settled player.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let ended = take_ended::<EndedIrodoriChess>(world, settled.scene);
     let running = irodori_plays(world, settled.scene).into_iter().next();
     let running = running.and_then(|play| world.get::<IrodoriChessPlay>(play));
-    let held = running.or_else(|| {
-        world
-            .get::<EndedIrodoriChess>(settled.scene)
-            .map(|ended| &ended.0)
-    });
-    let Some(held) = held.cloned() else {
+    let held = running.cloned().or(ended.map(|ended| ended.0));
+    let Some(held) = held else {
         return;
     };
     let scene_time_ms = world
@@ -625,5 +622,26 @@ mod tests {
         let info = settle_info(&mut harness);
         assert!(info.is_activity_end && !info.is_new_record && !info.is_perfect);
         assert_eq!(info.kill_monster_num, 1);
+    }
+
+    #[test]
+    fn a_restart_in_place_settles_without_the_last_runs_play() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        multistage::end(&mut harness.world, play, true);
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+        settle_info(&mut harness);
+
+        make_dungeon(&mut harness, &[OWNER]);
+        settle(
+            &mut harness.world,
+            scene,
+            DungeonOutcome::Fail(FailReason::Script),
+        );
+        harness.settle();
+
+        assert!(harness.sent::<MultistagePlaySettleNotify>().is_empty());
     }
 }

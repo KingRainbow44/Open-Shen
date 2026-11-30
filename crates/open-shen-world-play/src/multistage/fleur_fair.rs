@@ -17,7 +17,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
-use super::{MultistagePlay, SceneMultistagePlays};
+use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
 use crate::events::{FleurFairDungeonFinished, FleurFairDungeonWon};
 
@@ -364,15 +364,15 @@ struct EndedFleurFair {
 
 /// Official `onDungeonSettle`'s grant: each settled player on a win; the activity check is 062's.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let ended = take_ended::<EndedFleurFair>(world, settled.scene);
     if settled.result.outcome != DungeonOutcome::Success {
         return;
     }
+
     let running = fleur_fair_plays(world, settled.scene).into_iter().next();
     let running = running.and_then(|play| world.get::<FleurFairPlay>(play));
-    let reward_id = running.map(|held| held.success_reward_id).or_else(|| {
-        let ended = world.get::<EndedFleurFair>(settled.scene);
-        ended.map(|ended| ended.success_reward_id)
-    });
+    let reward_id = running.map(|held| held.success_reward_id);
+    let reward_id = reward_id.or(ended.map(|ended| ended.success_reward_id));
     let Some(reward_id) = reward_id else {
         return;
     };
@@ -973,6 +973,22 @@ mod tests {
         play(&mut harness);
 
         let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        assert_eq!(harness.events::<FleurFairDungeonWon>().len(), 1);
+    }
+
+    #[test]
+    fn a_restart_in_place_pays_nothing_from_the_last_runs_play() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        multistage::end(&mut harness.world, play, true);
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        make_dungeon(&mut harness, &[OWNER]);
         settle(&mut harness.world, scene, DungeonOutcome::Success);
         harness.settle();
 
