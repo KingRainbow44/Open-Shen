@@ -111,9 +111,14 @@ pub fn cultivate_by_gm(
         .iter_mut()
         .find(|held| held.id == row.fungus_id);
     let held = held.ok_or(Retcode::FAIL)?;
-    if !held.is_cultivate {
-        held.is_cultivate = true;
-        write(world, player, activity, &detail);
+    let first = !held.is_cultivate;
+    held.is_cultivate = true;
+    if held.min_cultivate_step == 0 || step < held.min_cultivate_step {
+        held.min_cultivate_step = step;
+    }
+    write(world, player, activity, &detail);
+
+    if first {
         if row.task_id != 0 {
             update_quest_content(world, player, activity, row.task_id);
         }
@@ -735,6 +740,21 @@ mod tests {
         assert_eq!(cultivate(&mut harness, 1, 0), Err(Retcode::FAIL));
 
         assert_eq!(held(&harness), [(1, false, 1)]);
+    }
+
+    #[test]
+    fn gm_cultivation_keeps_the_least_step() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1], false);
+        unlock(&mut harness, 1);
+
+        cultivate(&mut harness, 1, 5).unwrap();
+        cultivate(&mut harness, 1, 7).unwrap();
+        cultivate(&mut harness, 1, 4).unwrap();
+
+        assert_eq!(saved(&harness).fungus[0].min_cultivate_step, 4);
+        assert_eq!(cultivate_by_request(&mut harness, 1, 6), Ok(false));
     }
 
     #[test]
