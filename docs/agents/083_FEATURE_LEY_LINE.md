@@ -370,8 +370,9 @@ The clears are per player (q365): one `LeyLineClearBin` per season and difficult
 clear, its teams and when) in the `feature-activity/ley-line-clears` part (`LeyLineClears`,
 `LeyLineClearsCompBin`), since each season's 5269 calendar entry is a new schedule whose record
 starts with an empty detail and would drop the clears the unlock value counts. A save from before
-the part keeps them in the detail's `best_clears`, read until the player's next kept clear moves
-them over. The last record
+the part keeps them in the detail's `best_clears`; the player's spawn (`migrate_clears`, before the
+login's calendar refresh can drop that record) moves them into the part. Only a new record
+rewrites the part. The last record
 waits for the detail fields that would carry it (open question 4).
 
 ### Behaviour
@@ -1263,3 +1264,8 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   unlock value and the profile ("Types"); a save's older `best_clears` still count until the next
   clear moves them. Tests seen failing first (`todo!()`, then the unlock value 0 after the new
   schedule). In-game check under FUT-12, not run.
+- [11-30-2026] Review fixes on `feat/endgame-runs-and-picks`: an older save's `best_clears` move
+  into the part on the player's spawn, before the login's refresh, so a handover with no clear in
+  between no longer drops them with the record (the fallback read is gone), and only a new record
+  marks the part for the save. Test seen failing first (an old detail, a handover, a relog: the
+  unlock value 0).
