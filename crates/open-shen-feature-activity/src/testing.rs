@@ -210,6 +210,8 @@ pub(crate) const HARD_PATHS: [u32; 3] = [11, 12, 13];
 pub(crate) const EXPEDITION_MARKS: [u32; 3] = [1, 2, 3];
 /// Starts a day, as `CONST_VALUE_ACTIVITY_EXPEDITION_DAILY_COUNT_LIMIT` has it here.
 pub(crate) const EXPEDITION_DAILY_STARTS: u32 = 2;
+/// `EXPEDITION`'s `ACTIVITY_EXPEDITION_FINISH` watcher, far from its target.
+pub(crate) const EXPEDITION_FINISH_WATCHER: u32 = 7_501_701;
 /// Paths' level rewards: `FIVE_GEMS`, `WATCHER_REWARD` (10), `LOOP_FIRST_PASS_REWARD` (10).
 pub(crate) const PATH_LEVEL_REWARDS: [RewardId; 3] =
     [FIVE_GEMS, WATCHER_REWARD, LOOP_FIRST_PASS_REWARD];
@@ -1015,6 +1017,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
     let effigy_score = WatcherTriggerType::EffigyChallengeScore;
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
+    let expedition_finish = WatcherTriggerType::ActivityExpeditionFinish;
     let chess_level = WatcherTriggerType::ChessReachLevel;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
@@ -1073,6 +1076,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             [SLAB, 2],
             100_000,
         ),
+        exhibition_watcher(EXPEDITION_FINISH_WATCHER, expedition_finish, [0, 0], 100),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1186,7 +1190,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::CharAmusement,
             vec![AMUSEMENT_WATCHER],
         ),
-        kind(EXPEDITION, NewActivityType::Expedition),
+        with_watchers(
+            EXPEDITION,
+            NewActivityType::Expedition,
+            vec![EXPEDITION_FINISH_WATCHER],
+        ),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
         kind(LEY_LINE, NewActivityType::LeyLineChallenge),

@@ -82,6 +82,8 @@ message ExpeditionDetailBin {
   uint32 expedition_count = 8;
   // Ascending; official `history_path_id_list`.
   repeated uint32 history = 9;
+  // Official `expedition_finish_count`: paths finished this schedule, read by watcher 324.
+  uint32 finish_count = 10;
 }
 
 message ExpeditionPathBin {

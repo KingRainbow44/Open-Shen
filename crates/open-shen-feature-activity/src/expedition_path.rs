@@ -8,10 +8,12 @@ use open_shen_player_core::avatar::expedition::AvatarExpedition;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::table::Cx;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{
     ActionReasonType, ExpeditionPathInfo, ExpeditionStartReq, ExpeditionStartRsp, ExpeditionState,
 };
-use open_shen_resources::{ExpeditionPathRow, ResourcePack, reward};
+use open_shen_resources::{ExpeditionPathRow, ResourcePack, WatcherTriggerType, reward};
 use open_shen_types::{AvatarId, ElementType, ItemLimitType, Retcode, UnixMillis};
 use tracing::{debug, warn};
 
@@ -109,6 +111,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
         if hours != 0 && now.0 >= path.start_ms + u64::from(hours) * HOUR_MS {
             debug!("expedition {activity:?}: path {} finished", path.path_id);
             path.state = ExpeditionState::FINISHED.0;
+            detail.finish_count = detail.finish_count.saturating_add(1);
             finished = true;
         }
     }
@@ -117,7 +120,21 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     }
 
     write_detail(world, player, activity, &detail);
+
+    let count = detail.finish_count;
+    let kind = WatcherTriggerType::ActivityExpeditionFinish;
+    watcher::report_with(world, player, kind, &count, |_, count| {
+        Some(Step::Set(*count))
+    });
     send_info(world, player, activity);
+}
+
+/// Official `ActivityExpeditionFinishWatcher::refreshProgressImpl`: the opening one's count.
+pub(crate) fn finish_count_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    let activity = opening_expedition(cx.world, cx.player)?;
+    let detail = read_detail::<ExpeditionDetailBin>(cx.world, cx.player, activity)?;
+
+    Some(Step::Set(detail.finish_count))
 }
 
 /// Official `isAvatarInExpedition` on the opening expedition: any path lists the avatar.
@@ -752,6 +769,23 @@ mod tests {
 
         assert_eq!(path(&harness, hard).state, FINISHED);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn each_finished_path_counts_and_moves_the_finish_watcher() {
+        let mut harness = opened();
+        let [first, second] = hard_paths(&harness)[..] else {
+            panic!("two hard paths");
+        };
+        send(&mut harness, first, &[0, 1]).unwrap();
+        send(&mut harness, second, &[2, 3]).unwrap();
+        assert_eq!(harness.watcher_cur(EXPEDITION_FINISH_WATCHER), 0);
+
+        after_hours(&mut harness, NOW.0, 10);
+        harness.relog();
+
+        assert_eq!(state(&harness).finish_count, 2);
+        assert_eq!(harness.watcher_cur(EXPEDITION_FINISH_WATCHER), 2);
     }
 
     #[test]

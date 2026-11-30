@@ -72,6 +72,7 @@ message ExpeditionDetailBin
   field 7 paths ExpeditionPathBin repeated
   field 8 expedition_count uint32 implicit
   field 9 history uint32 repeated
+  field 10 finish_count uint32 implicit
 message ExpeditionPathBin
   field 1 path_id uint32 implicit
   field 2 mark_id uint32 implicit

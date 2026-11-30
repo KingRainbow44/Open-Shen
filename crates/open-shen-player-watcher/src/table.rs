@@ -480,6 +480,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishBlossomGroupVariableGt),
     leaf(T::EffigyChallengeScore),
     leaf(T::FinishRoutine),
+    leaf(T::ActivityExpeditionFinish),
     leaf(T::ActivityChannellerSlabFinishAllCamp),
     leaf(T::ActivityChannellerSlabLoopDungeonTotalScore),
     server(
