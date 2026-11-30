@@ -290,39 +290,27 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// Official `getCharacterNpcSitPoint`, 0 before a seating; a point the pairs lack takes their
-/// first sit point instead, where the 7.2 client looks for the character (074 question 3).
-pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables, values: &ConstValues) -> u32 {
+/// Official `getCharacterNpcSitPoint`: the current seating's invite point, 0 before a seating.
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
     let row = tables.scene_distributions.get(tavern.scene.distribution_id);
-    let Some(invite) = row.map(|row| row.invite_scene_point) else {
-        return 0;
-    };
-    let pairs = point_pairs(values);
-    if pairs.iter().any(|&(sit, _)| sit == invite) {
-        return invite;
-    }
-
-    pairs.first().map_or(invite, |&(sit, _)| sit)
+    row.map_or(0, |row| row.invite_scene_point)
 }
 
 /// Official `findGCGCharacterNpcStandPoint`: the stand point paired with `sit`, else 0.
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
-    let pairs = point_pairs(values);
-    let pair = pairs.iter().find(|&&(from, _)| from == sit);
-    pair.map_or(0, |&(_, stand)| stand)
-}
-
-/// The sit to stand pairs of `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value.
-fn point_pairs(values: &ConstValues) -> Vec<(u32, u32)> {
     let Some(pairs) = values.get(TAVERN_POINTS).and_then(<[String]>::first) else {
-        return Vec::new();
+        return 0;
     };
+    for pair in pairs.split(',') {
+        let Some((from, to)) = pair.split_once(':') else {
+            continue;
+        };
+        if from.trim().parse::<u32>() == Ok(sit) {
+            return to.trim().parse().unwrap_or(0);
+        }
+    }
 
-    pairs
-        .split(',')
-        .filter_map(|pair| pair.split_once(':'))
-        .filter_map(|(sit, stand)| Some((sit.trim().parse().ok()?, stand.trim().parse().ok()?)))
-        .collect()
+    0
 }
 
 /// Official `fillTavernInfo`: the owner's chosen avatar, the invited character and its duel flags.
@@ -368,8 +356,7 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: boo
     };
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(player);
-    let values = &data.item().const_values;
-    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), values));
+    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg()));
 
     invite.last_duel_won = is_win;
     invite.point_id = stand_point(&data.item().const_values, sit);
@@ -489,9 +476,7 @@ fn invite(
     let invite = GcgTavernInvite {
         character_id,
         level_id,
-        point_id: tavern.map_or(0, |tavern| {
-            sit_point(tavern, data.gcg(), &data.item().const_values)
-        }),
+        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg())),
         owner_in_duel: false,
         last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
@@ -727,23 +712,6 @@ mod tests {
 
         assert!(invited(&harness).is_none());
         assert_eq!(harness.captured().give_ups.len(), 1);
-    }
-
-    #[test]
-    fn a_seating_point_the_pairs_lack_gives_way_to_their_first_sit_point() {
-        let tables = gcg_tables();
-        let mut tavern = GcgTavern::default();
-        tavern.scene.distribution_id = 1;
-        let row = ConstValueRow {
-            name: TAVERN_POINTS.into(),
-            value: vec!["8:9".into(), "8:10".into()],
-        };
-        let values = ConstValues::from_rows("const", vec![row]).unwrap();
-
-        let sit = sit_point(&tavern, &tables, &values);
-
-        assert_eq!(sit, 8);
-        assert_eq!(stand_point(&values, sit), 9);
     }
 
     fn character_tables() -> GcgTables {
@@ -996,13 +964,11 @@ mod tests {
         let tables = gcg_tables();
         let mut tavern = GcgTavern::default();
 
-        let values = ConstValues::from_rows("const", Vec::new()).unwrap();
-
-        assert_eq!(sit_point(&tavern, &tables, &values), 0);
+        assert_eq!(sit_point(&tavern, &tables), 0);
         tavern.scene.distribution_id = 1;
-        assert_eq!(sit_point(&tavern, &tables, &values), INVITE_SIT);
+        assert_eq!(sit_point(&tavern, &tables), INVITE_SIT);
         tavern.scene.distribution_id = 2;
-        assert_eq!(sit_point(&tavern, &tables, &values), 106);
+        assert_eq!(sit_point(&tavern, &tables), 106);
     }
 
     fn seat_tavern(harness: &mut Harness, distribution_id: u32) {

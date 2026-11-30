@@ -642,7 +642,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
-- [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41 (test)
+- [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 

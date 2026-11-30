@@ -692,20 +692,18 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   10 sit, 9 stands, all far outside scene 1076's tavern), while every seating's
   `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
   official over the 7.2 rows: the character sits on 1 or 4 and stands on point 0, since neither
-  is paired, which the human confirmed (11-26-2026). Which point the 7.2 client expects is not
-  recovered. Recovered (static, 11-27-2026): the 7.2 tavern manager (the class whose
-  `GCGTCTavernInfoNotify` handler is 0x1505DA040) parses `CONST_VALUE_GCG_TAVERN_POINT_ID` itself
-  (0x1505CC160): the first value into sit:stand pairs, the second into sit:pairs. While the tavern
+  is paired, which the human confirmed (11-26-2026). Recovered (static, 11-27-2026): the 7.2
+  tavern manager (the class whose `GCGTCTavernInfoNotify` handler is 0x1505DA040) parses
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` itself (0x1505CC160): the first value into sit:stand pairs,
+  the second into sit:pairs. While the tavern
   info's `is_owner_in_duel` is set, its refresh (0x1512C5E70) places the owner's avatar at the
   point 0x1512C2DE0 returns for the last `GCGTavernNpcInfoNotify`'s `character_npc.scene_point_id`:
   the first-value pair holding that point as sit or stand, then the second-value pair with the
   same sit, whose other point (10) is a `GCGScenePointExcelConfigData` row giving the position and
   rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
   10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
-  client expects the invited character on 8 (stand 9). Built on the assumed answer of open
-  question 3 (11-30-2026): `sit_point` keeps the seating's `inviteScenePoint` when the const's
-  first value pairs it (3.4's 1 and 4) and otherwise takes that value's first sit point, 8 on
-  7.2, standing on 9; the human's ruling replaces it.
+  client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
+  confirmation of 1 or 4 stands until the human rules on open question 3 (GCG-41).
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -2292,7 +2290,6 @@ proves:
    sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
-   Built on that assumed answer (11-30-2026, "Tavern characters"); the human's ruling replaces it.
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal?
