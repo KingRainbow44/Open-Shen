@@ -10158,16 +10158,22 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the zone and the first `DeathZoneInfoNotify` lists every matched zone closed. Marana's group
     133301038 reopens 330111 on its load through its own script (`LF_InitLevel`, as official), so a
     later notify lists that zone open and its death field groups switch to logic state 1.
-- [x] **FEA-176** Death zone and regional play scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` over the play `Server/ConfigRegionalPlay.json` binds to the scene entered (official 3.4's Michiae Matsuri on scene 7, the light stone on scene 6), which puts its ability group on the team and sends `RegionalPlayInfoNotify`.
-  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_0_and_refuse_writes_without_a_held_play`, `regional_play_vars_of_the_michiae_play_clamp_into_its_range`, `set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area`; feature-exploration `entering_the_bound_scene_starts_its_play_with_its_ability_group`, `michiae_starts_with_no_pressure_and_a_full_crystal_at_the_offering_level`, `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`, `a_guest_keeps_its_vars_apart_and_starts_none`, `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`
+- [x] **FEA-176** Death zone and regional play scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` over the play `Server/ConfigRegionalPlay.json` binds to the scene entered (official 3.4's Michiae Matsuri on scene 7, the light stone on scene 6), which puts its ability group on the team and sends `RegionalPlayInfoNotify`; held plays end on leaving the scene, and the owner's vars are saved.
+  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_0_and_refuse_writes_without_a_held_play`, `regional_play_vars_of_the_michiae_play_clamp_into_its_range`, `set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area`; feature-exploration `entering_the_bound_scene_starts_its_play_with_its_ability_group`, `a_same_scene_reentry_leaves_the_held_play_alone`, `a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar`, `the_owner_starts_michiae_at_its_init_values_with_one_notify`, `the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`, `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`, `a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`, `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`, `regional_plays_save_the_own_vars_and_the_last_play_only`
   - see also: PLT-311
-  - partial: the scene plays, their vars and ranges, team ability groups and notify / the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers, the light stone's energy (FEA-204), saving the vars
+  - partial: the scene plays, their vars, ranges and saving, ability groups and notify / the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers, the light stone's energy (FEA-204)
   - blocked: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the client gets
+  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the client gets one
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at
-    300, and the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; note whether the dark
-    pressure meter shows. Teleport back to Teyvat (scene 3): the notify comes again and the group
-    is taken off the team.
+    300, and the team gets `DynamicAbility_MichiaeMatsuri_Pressure`. Note whether the dark
+    pressure and crystal meters show those values: 7.2's mapping puts `value` on field 2, which
+    3.4 named `base_value`, so a wrong field shows here as a wrong or empty meter. Teleport to
+    another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
+    (scene 3): the notify comes again and the group is taken off the team.
+  - [ ] **In-game:** host in Enkanomiya (scene 7); a second account whose Enkanomiya offering
+    (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
+    scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var 2501 at 330 or more
+    (its own level's limit), and the host gets no new notify.
   - [ ] **In-game:** walk into The Chasm's underground (scene 6); the client gets
     `RegionalPlayInfoNotify` for `LightStone` (type 2600) with var 2600, the team gets
     `DynamicAbility_LightStone_TriggerLine`, and no client error follows.
@@ -10191,8 +10197,9 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     stays closed after a relog.
   - [ ] **In-game:** with group 177007001 (scene 7, `dynamic_load`, registered by an exec of quest
     4004714 under activity 2011) loaded, `tp 373 302 312 7` and walk into region 1008;
-    `AddRegionalPlayVarValue` answers 0, a `RegionalPlayInfoNotify` shows var 2501 raised (to at
-    most 300), and template reminder 155 still shows.
+    `AddRegionalPlayVarValue` answers 0 and a `RegionalPlayInfoNotify` follows with var 2501 at
+    300 (full on entry below offering level 3, so the add of 100 only clamps), and template
+    reminder 155 still shows.
     - blocked: server data (079 "Quest accept data")
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`

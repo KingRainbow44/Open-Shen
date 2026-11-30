@@ -1319,16 +1319,19 @@ rod entity 0; the cast carries the rod entity the pool checks.
 
 Official `PlayerRegionalPlayComp`'s play half, over 017's optional `Server/ConfigRegionalPlay.json`
 (official 3.4's file is in the live pack: `MichiaeMatsuri` bound to scene 7, `LightStone` to
-scene 6, `DeathZone` to the `DeathZone` polygons). Runtime only, on each player: official saves
-the var map, but Michiae Matsuri resets its vars on every start and the light stone's energy is
-not writable yet. 053's four play bindings call it.
+scene 6, `DeathZone` to the `DeathZone` polygons), on each player. As official `toBin`, the
+player's own var map and last play are saved (`feature-exploration/regional-play`,
+`RegionalPlayCompBin`); the held plays and a guest's map are runtime only. 053's four play
+bindings call it.
 
 ```rust
 #[derive(Component)] pub struct RegionalPlays { plays, vars, guest_vars, last_play }
-pub struct TeamGroups { pub detach: Vec<String>, pub attach: Vec<String> }
+pub struct PlayGroups { pub holder: GroupHolder, pub names: Vec<String> }
+pub enum GroupHolder { Team, Avatars }
 pub enum VarRefused { NoPlay, Locked, NoRange, Zero }
 pub enum LevelRefused { NotMichiae, NoErosionArea }
-pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGroups;
+pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups>;
+pub fn leave_scene(world: &mut World, player: Entity) -> Vec<PlayGroups>;
 pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32;
 pub fn set_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32)
     -> Result<(), VarRefused>;
@@ -1338,23 +1341,30 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
     -> Result<(), LevelRefused>;
 ```
 
-- `enter_scene`, official `onLeaveScene` then `onEnterScene`: every held play ends (its team
-  ability groups to detach, a `RegionalPlayInfoNotify`) and the play bound to the scene starts.
-  In the player's own world each var it lacks starts at `initValue` (`tryInitVariables`); its
-  `abilityGroupNameList` goes on the team when `isTeam` (`addTeamAbilityGroup`); it becomes the
-  last play; Michiae Matsuri sets dark pressure to 0 and the crystal to its maximum
-  (`refreshVarToDefault`, own world only); `RegionalPlayInfoNotify` (7103: name, type 2500, 2600
-  or 3000 as official's play constructors pass, each var's type and value) goes to the player.
-  The seam calls it on each `SceneInitFinished` and applies the groups with 064's
-  `attach_ability_groups` and `detach_ability_groups` on the team.
+- `enter_scene`, official `onEnterScene`: the play bound to the scene starts, unless the player
+  still holds it (a same-scene transfer runs no `onLeaveScene`, and official skips an enabled
+  play: no notify, no group change, no reset). In the player's own world each var it lacks starts
+  at `initValue` (`tryInitVariables`), and a var it holds keeps its value; it becomes the last
+  play. A guest in another's world gets official `onEnabled`'s reset into its own map: Michiae
+  Matsuri sets dark pressure to 0 and the crystal to its maximum (`refreshVarToDefault`), the
+  light stone copies the guest's own energy (refused while the widget is not built). Then
+  `RegionalPlayInfoNotify` (7103: name, type 2500, 2600 or 3000 as official's play constructors
+  pass, each var's type and value) goes to the player: one for the owner, and a guest hears one
+  more per var reset first. Its `abilityGroupNameList` goes on the team when `isTeam`
+  (`addTeamAbilityGroup`), else on every avatar (`addNoneFilterAbilityGroup`).
+- `leave_scene`, official `onLeaveScene`: every held play ends, each with its notify and its
+  groups to take off. The seam calls it on `LeftScene` (a transfer to another scene, a logout,
+  leaving the world) and `enter_scene` on each `SceneInitFinished`, and applies the groups with
+  064's `attach_ability_groups` and `detach_ability_groups`.
 - `var_value`, `set_var` and `add_var`, official `getVarValue`, `setVarValue`, `addVarValue` and
   `subVarValue`: the var's play (`findRegionalPlayVarJsonConfig`) must be held; the value is
   clamped into 0 to the play's maximum, which must be above 0, and each set sends the play's
   notify. Maximums: dark pressure `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS`
   slot 0 (`getDarkPressureAccumulateMaxLimit`; both slots hold 100, so the slot is an agent
   pick that changes nothing), the crystal `MichiaeAntiErosionExcelConfigData`'s
-  `crystalEnergyMaxLimit` at the player's level of the play's `offeringID`. A guest in another's
-  world reads and writes its own map (`mp_var_map_`); an add of 0 is refused.
+  `crystalEnergyMaxLimit` at the player's level of the play's `offeringID` (official 3.4 and the
+  7.2 pack: 300 to level 2, then 330, 360 and 390). A guest in another's world reads and writes
+  its own map (`mp_var_map_`); an add of 0 is refused.
 - `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
   `MichiaeErosionAreaExcelConfigData` area.
 
@@ -1373,15 +1383,19 @@ Not built:
   0/-30, 20/0, 40/0, 40/1).
 - The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
   `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
-  `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers,
-  `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none) and saving the var map.
+  `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
+  and `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none).
 - The plays newer than 3.4 (`079#death-zone-and-regional-play-configs`).
 
 Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
-`michiae_starts_with_no_pressure_and_a_full_crystal_at_the_offering_level`,
+`a_same_scene_reentry_leaves_the_held_play_alone`,
+`a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar`,
+`the_owner_starts_michiae_at_its_init_values_with_one_notify`,
+`the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`,
 `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`,
-`a_guest_keeps_its_vars_apart_and_starts_none`,
-`the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`; 017's
+`a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`,
+`the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
+`regional_plays_save_the_own_vars_and_the_last_play_only`; 017's
 `the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`,
 `a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`,
 `an_unknown_var_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`. The seam's
@@ -2832,3 +2846,8 @@ None.
   recovery is closed and FEA-174 no longer rests on the stand-in. `Server/GamePlayDeathZoneConfig.json`
   (centres and radii) gets no reader: official 3.4's server never loads it. Agent pick: the dark
   pressure limit's slot (both hold 100). In-game checks under FEA-176, not run.
+- [11-29-2026] (21:03:02) `feat/feature-exploration-regional-play-config` (FEA-176), review fixes
+  against official 3.4: only a guest in another's world gets the var reset, the owner keeps its
+  vars and saves them with the last play; a same-scene transfer leaves the held play alone and
+  `LeftScene` (a transfer out, a logout, leaving the world) ends the plays; a non-team play's
+  groups go on every avatar. In-game checks under FEA-176, not run.
