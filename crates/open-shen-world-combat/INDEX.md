@@ -77,6 +77,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
   it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
+  `ShieldAbsorbed` (world-ability's shields emit it under recompute, world-group's challenges count it),
   `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
   anim event hit, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the

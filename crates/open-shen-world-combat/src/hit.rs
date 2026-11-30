@@ -122,6 +122,17 @@ pub struct CreatureDamaged {
 
 impl Event for CreatureDamaged {}
 
+/// A recomputed hit a shield absorbed; official `ChallengeComp::onShieldAbsorbDamage` reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShieldAbsorbed {
+    pub defender: Entity,
+    /// Official `findTopOwnerOrSelf` of the hit's attacker.
+    pub attacker: Entity,
+    pub amount: f32,
+}
+
+impl Event for ShieldAbsorbed {}
+
 /// Official `doHurt` on a defender not dead, damage or not; gadget controllers' `OnBeHurt`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureHurt {
