@@ -8,9 +8,9 @@ use open_shen_player_quest::intent::{
     FillCurAvatarEnergy, FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather,
     NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
     RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain,
-    RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetGadgetTalkState, SetGameTime,
-    SetSceneTag, SetWeatherArea, TagOp, TeamRefill, TransferToScenePoint,
-    UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetDungeonWeatherArea,
+    SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
@@ -36,6 +36,7 @@ use open_shen_world_group::suite::{
 };
 use open_shen_world_scene::climate::modify_climate_area;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId, entity_by_id};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
@@ -55,6 +56,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(reload_scene_terrain);
     r.on_intent(change_level_tag);
     r.on_intent(set_weather_area);
+    r.on_intent(set_dungeon_weather_area);
     r.on_intent(set_climate_area);
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
@@ -480,13 +482,49 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     }
 
     let scene = row.scene_id;
-    let area = WeatherAreaId(intent.area_id);
-    let changed = match intent.state {
+    if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
+        debug!("{intent:?} refused: {error}");
+    }
+}
+
+/// Assumed: an area of the dungeon scene the player is in, as `SetWeatherAreaState` reaches one.
+fn set_dungeon_weather_area(world: &mut World, intent: SetDungeonWeatherArea) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let here = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let data = world.resource::<GameData>().0.scene();
+    let Some(row) = data.weathers.get(intent.area_id) else {
+        warn!("{intent:?} names no weather row, ignored");
+        return;
+    };
+    let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
+    if kind != Some(SceneType::Dungeon) || here != Some(row.scene_id) {
+        warn!(
+            "{intent:?} names a weather area of scene {}, not the dungeon the player is in",
+            row.scene_id
+        );
+        return;
+    }
+
+    let scene = row.scene_id;
+    if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
+        debug!("{intent:?} refused: {error}");
+    }
+}
+
+fn change_weather_area(
+    world: &mut World,
+    scene: SceneId,
+    area_id: u32,
+    state: AreaState,
+) -> Result<(), SceneError> {
+    let area = WeatherAreaId(area_id);
+    match state {
         AreaState::Open => open_weather_area(world, scene, area),
         AreaState::Closed => close_weather_area(world, scene, area),
-    };
-    if let Err(error) = changed {
-        debug!("{intent:?} refused: {error}");
     }
 }
 

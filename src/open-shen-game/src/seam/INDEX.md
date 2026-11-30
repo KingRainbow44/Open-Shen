@@ -494,7 +494,8 @@ and info hooks, and the moderation callout.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
-  weather areas opened and closed on their row's world or room scene, a climate area changed on
+  weather areas opened and closed on their row's world or room scene (the assumed
+  `SetDungeonWeatherArea` on the dungeon scene the player is in), a climate area changed on
   the exec's scene (`modify_climate_area`, no meter carried over), the weather and clock locks,
   and the forward-only game time set, and the daily task groups registered and unregistered through
   world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
