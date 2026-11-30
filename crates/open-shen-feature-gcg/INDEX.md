@@ -177,7 +177,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
-  settle's `GcgLevelSettle` quest trigger, a settled festival match
+  settle's `GcgLevelSettle` quest trigger, a settled festival match or invite duel
   (`GCG_PLAY_FESTIVAL_MODE`), a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
   and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`). Coin watchers
   are not raised, as official.

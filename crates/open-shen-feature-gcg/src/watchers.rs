@@ -139,9 +139,10 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
     );
 }
 
-/// The festival mode a settled `MATCH` duel's game plays, if any.
+/// The festival mode a settled match or invite duel's game plays, if any.
 fn festival_mode(settle: &Settle, tables: &GcgTables) -> Option<GcgFestivalMode> {
-    if BusinessType::from_wire(settle.business_type) != Some(BusinessType::Match) {
+    let business = BusinessType::from_wire(settle.business_type);
+    if !matches!(business, Some(BusinessType::Match | BusinessType::Pvp)) {
         return None;
     }
     let mode = tables.games.get(settle.game_id.0)?.mode_type;
@@ -502,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_settled_match_of_a_festival_game_reports_its_mode() {
+    fn only_a_settled_match_or_invite_of_a_festival_game_reports_its_mode() {
         let tables = GcgTables {
             games: Table::from_rows("games", vec![festival_game(21, GcgFestivalMode::Paimon)])
                 .unwrap(),
@@ -515,10 +516,12 @@ mod tests {
         };
 
         let festival = festival_mode(&settle(BusinessType::Match, 21), &tables);
+        let invite = festival_mode(&settle(BusinessType::Pvp, 21), &tables);
         let plain = festival_mode(&settle(BusinessType::Match, 1), &tables);
         let world = festival_mode(&settle(BusinessType::WorldChallenge, 21), &tables);
 
         assert_eq!(festival, Some(GcgFestivalMode::Paimon));
+        assert_eq!(invite, Some(GcgFestivalMode::Paimon));
         assert_eq!((plain, world), (None, None));
     }
 

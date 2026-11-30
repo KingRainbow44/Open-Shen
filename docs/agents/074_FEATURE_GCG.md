@@ -1848,9 +1848,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     11-30-2026).
 - Built (11-30-2026):
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
-    Mode matches", param 0 of `0`): every settled `MATCH` duel whose game plays a festival mode
-    adds one to the watchers whose param 0 is 0 or that mode's `GCGFestivalModeType` number
-    (`watchers::report_settle`; agent: a loss counts, as the text says complete, not win).
+    Mode matches", param 0 of `0`): every settled `MATCH` duel, and every `PVP` duel of an
+    invite, whose game plays a festival mode adds one to the watchers whose param 0 is 0 or that
+    mode's `GCGFestivalModeType` number (`watchers::report_settle`; agent: a loss counts, as the
+    text says complete, not win; an invite counts, as the wiki names invites a way to play).
   - An invite naming a mode (`GCGInviteGuestBattleReq.festival_mode_type`, 7.2 14; agent, as
     official 3.4 has no festival): checked after the self check, the host's open schedule must
     play that mode, built and not a pick mode (a pick invite would need a two-seat draft), else
