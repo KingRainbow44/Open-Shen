@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -14,15 +14,17 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
     GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
-    GcgOperateNotify, GcgPickStart, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify,
-    offline_op,
+    GcgOperateNotify, GcgPickCallReq, GcgPickCallRsp, GcgPickStart, GcgPushNotify, GcgSettle,
+    OfflineOp, OfflineOpNotify, offline_op,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
+use rand::RngExt;
 use tokio::task::JoinSet;
 use tracing::{debug, error, warn};
 
 use super::create::{CreateData, plan, playable_pick_groups, room_times, setup_retcode};
+use super::draft::{DraftRoom, DraftState};
 use super::room::{
     Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_characters,
     seat_faces,
@@ -40,6 +42,7 @@ use crate::service::MultiService;
 const SETTLE_TRIES: u32 = 3;
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(60);
+const MILLIS_PER_SECOND: u64 = 1000;
 
 /// What every shard of a process shares: the pack, the config and who sits where.
 pub(super) struct Shared {
@@ -171,6 +174,8 @@ pub(super) struct Shard {
     store: BlobStore,
     pusher: Pusher,
     rooms: BTreeMap<DuelId, Room>,
+    /// Runtime only: a restart drops them, and their seats' next call answers no game.
+    drafts: BTreeMap<DuelId, DraftRoom>,
     writes: HashMap<DuelId, Writes>,
     pub(super) write_tasks: JoinSet<WriteDone>,
     pub(super) settle_tasks: JoinSet<SettleDone>,
@@ -192,6 +197,7 @@ impl Shard {
             shared,
             partition,
             rooms: BTreeMap::new(),
+            drafts: BTreeMap::new(),
             writes: HashMap::new(),
             write_tasks: JoinSet::new(),
             settle_tasks: JoinSet::new(),
@@ -199,13 +205,16 @@ impl Shard {
         }
     }
 
-    /// Builds the room under `id`, freeing the id again on a refusal or a pick team's draft.
-    pub(super) fn create(
+    /// Builds the room under `id`, freeing the id again on a refusal or a lone player's draft.
+    pub(super) async fn create(
         &mut self,
         id: DuelId,
         request: CreateGcgDuelReq,
         sender: ServerId,
     ) -> CreateGcgDuelRsp {
+        if request.pick_match_id != 0 && request.players.len() == 2 {
+            return self.open_draft(id, &request, sender).await;
+        }
         if request.pick_match_id != 0 {
             self.free(id);
             return self.pick_start(&request);
@@ -219,7 +228,7 @@ impl Shard {
         created
     }
 
-    /// A lone player drafts against the AI seat; two players need a draft room multi lacks.
+    /// A lone player drafts against the AI seat on its own game.
     fn pick_start(&self, request: &CreateGcgDuelReq) -> CreateGcgDuelRsp {
         if request.players.len() != 1 {
             return refused(Retcode::FEATURE_CLOSED);
@@ -236,6 +245,125 @@ impl Shard {
             pick: Some(pick),
             ..CreateGcgDuelRsp::default()
         }
+    }
+
+    /// Two players draft here under `id`, which their duel takes over once both have picked.
+    async fn open_draft(
+        &mut self,
+        id: DuelId,
+        request: &CreateGcgDuelReq,
+        sender: ServerId,
+    ) -> CreateGcgDuelRsp {
+        let tables = self.shared.pack.gcg();
+        let groups = playable_pick_groups(tables, &self.shared.catalog);
+        let playable: BTreeSet<u32> = groups.into_iter().collect();
+        let now_s = self.now_s();
+        let opened = DraftRoom::open(tables, request, &playable, sender, now_s, &mut below);
+        let (room, deliveries) = match opened {
+            Ok(opened) => opened,
+            Err(retcode) => {
+                self.free(id);
+                return refused(retcode);
+            }
+        };
+
+        self.drafts.insert(id, room);
+        self.deliver(id, deliveries).await;
+        let pick = GcgPickStart {
+            match_id: request.pick_match_id,
+            game_id: request.game_id,
+            draft_id: id.0.get(),
+            ..GcgPickStart::default()
+        };
+        CreateGcgDuelRsp {
+            pick: Some(pick),
+            ..CreateGcgDuelRsp::default()
+        }
+    }
+
+    /// A seat's select, confirm, detail or give up; a draft multi no longer holds is no game.
+    pub(super) async fn pick_call(&mut self, request: GcgPickCallReq) -> GcgPickCallRsp {
+        let id = NonZeroU32::new(request.draft_id).map(DuelId);
+        let now_s = self.now_s();
+        let found = id.and_then(|id| self.drafts.get_mut(&id).map(|room| (id, room)));
+        let Some((id, room)) = found else {
+            return GcgPickCallRsp {
+                retcode: Retcode::GCG_PICK_BACK_NO_GAME.0,
+                list: request.list,
+                ..GcgPickCallRsp::default()
+            };
+        };
+
+        let (rsp, deliveries, state) = room.call(&request, now_s, &mut below);
+        self.deliver(id, deliveries).await;
+        self.after_draft(id, state).await;
+        rsp
+    }
+
+    /// Picks for the seats whose round ran out.
+    async fn expire_drafts(&mut self) {
+        let now_s = self.now_s();
+        let ids: Vec<DuelId> = self.drafts.keys().copied().collect();
+        for id in ids {
+            let Some(room) = self.drafts.get_mut(&id) else {
+                continue;
+            };
+            let (deliveries, state) = room.expire(now_s, &mut below);
+            self.deliver(id, deliveries).await;
+            self.after_draft(id, state).await;
+        }
+    }
+
+    /// A finished draft becomes its duel under the same id; either way both seats are told.
+    async fn after_draft(&mut self, id: DuelId, state: DraftState) {
+        if state == DraftState::Running {
+            return;
+        }
+        let Some(room) = self.drafts.remove(&id) else {
+            return;
+        };
+
+        let duel = match state {
+            DraftState::Finished => {
+                let request = room.duel_request(self.shared.pack.gcg());
+                let [(_, first_game), _] = room.seats();
+                let sender = first_game.expect("a draft seats only players with a game");
+                let created = self.build(id, request, sender);
+                if created.retcode != Retcode::SUCC.0 {
+                    self.free(id);
+                }
+                Some(created)
+            }
+            DraftState::Stopped | DraftState::Running => {
+                self.free(id);
+                None
+            }
+        };
+        for (uid, game) in room.seats() {
+            let Some(game) = game else {
+                continue;
+            };
+            let push = GcgPushNotify {
+                uid: uid.0,
+                duel_id: id.0.get(),
+                pick_ended: true,
+                duel: duel.clone(),
+                ..GcgPushNotify::default()
+            };
+            let route = self.broker.topic_to(&game::PUSH_GCG, game);
+            if let Err(error) = self
+                .broker
+                .publish(&route, &push, &Context::for_player(uid))
+                .await
+            {
+                warn!("draft {} end push to {uid} dropped: {error}", id.0);
+            }
+        }
+    }
+
+    fn now_s(&self) -> u32 {
+        let now = self.shared.clock.now().0 / MILLIS_PER_SECOND;
+        u32::try_from(now).unwrap_or(u32::MAX)
     }
 
     /// The reply carries the brief the caller forwards to the client.
@@ -402,6 +530,7 @@ impl Shard {
 
     /// Timeouts, AI moves and heartbeats of every room, then drops the rooms past their linger.
     pub(super) async fn tick(&mut self) {
+        self.expire_drafts().await;
         let now = now();
         let ids: Vec<DuelId> = self.rooms.keys().copied().collect();
         for id in ids {
@@ -790,6 +919,15 @@ fn refused(retcode: Retcode) -> CreateGcgDuelRsp {
     }
 }
 
+/// A uniform draw for the shared draft rules, 0 below a bound of 0.
+fn below(bound: u32) -> u32 {
+    if bound == 0 {
+        return 0;
+    }
+
+    rand::rng().random_range(0..bound)
+}
+
 fn now() -> Instant {
     tokio::time::Instant::now().into_std()
 }
@@ -800,7 +938,9 @@ mod tests {
 
     use open_shen_gcg_engine::EndReason;
     use open_shen_protobuf::Message;
+    use open_shen_transport::Subscription;
     use open_shen_transport::catalogue::multi;
+    use open_shen_transport::proto::GcgPickAction;
 
     use super::*;
     use crate::gcg::testing::*;
@@ -895,8 +1035,90 @@ mod tests {
         assert_eq!(lone.duel_id, 0);
         let pick = lone.pick.unwrap();
         assert_eq!((pick.match_id, pick.game_id), (104, 1101));
-        assert_eq!(pick.groups, [PLAYABLE_GROUP]);
+        assert_eq!(pick.groups, [PLAYABLE_GROUP, SECOND_PLAYABLE_GROUP]);
         assert_eq!(Retcode(pair.retcode), Retcode::FEATURE_CLOSED);
+        let duel = region.create(&[1, 2]).await;
+        assert_eq!(Retcode(duel.retcode), Retcode::SUCC);
+    }
+
+    async fn pick_call(region: &Region, draft_id: u32, uid: u32, list: &[u32]) -> Retcode {
+        let request = GcgPickCallReq {
+            draft_id,
+            uid,
+            action: GcgPickAction::CONFIRM,
+            list: list.to_vec(),
+            ..GcgPickCallReq::default()
+        };
+        let reply = region.call(&multi::GCG_PICK_CALL, &request).await;
+
+        Retcode(reply.retcode)
+    }
+
+    /// The first push for `uid` that ends its draft.
+    /// `next_push` would skip this one: it carries no packets, like a heartbeat.
+    async fn draft_end(pushes: &mut Subscription<GcgPushNotify>, uid: u32) -> GcgPushNotify {
+        loop {
+            let wait = tokio::time::timeout(Duration::from_secs(5), pushes.next());
+            let push = wait.await.expect("a draft end").unwrap().message;
+            if push.uid == uid && push.pick_ended {
+                return push;
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pick_team_of_two_drafts_here_and_its_finish_starts_their_duel() {
+        let region = Region::new().await;
+        let mut pushes = region.pushes().await;
+
+        let formed = region.create_pick(&[1, 2], PICK_MATCH).await;
+        let draft_id = formed.pick.as_ref().map_or(0, |pick| pick.draft_id);
+        let opened = next_push(&mut pushes, 2).await;
+        let early = pick_call(&region, draft_id, 2, &[SECOND_PLAYABLE_GROUP]).await;
+        let first = pick_call(&region, draft_id, 1, &[PLAYABLE_GROUP]).await;
+        let second = pick_call(&region, draft_id, 2, &[SECOND_PLAYABLE_GROUP]).await;
+
+        assert_eq!(
+            (Retcode(formed.retcode), formed.duel_id),
+            (Retcode::SUCC, 0)
+        );
+        assert_ne!(draft_id, 0);
+        let Ok(Packet::GCGPickDetailNotify(detail)) = opened.packets[0].to_packet() else {
+            panic!("the second seat sees the draft open");
+        };
+        assert_eq!(detail.first_hand_uid, 1);
+        assert_eq!(early, Retcode::GCG_PICK_CUR_UID_NOT_MATCH);
+        assert_eq!((first, second), (Retcode::SUCC, Retcode::SUCC));
+        for uid in [1, 2] {
+            let ended = draft_end(&mut pushes, uid).await;
+            let duel = ended.duel.expect("the finish names the duel");
+            assert_eq!(Retcode(duel.retcode), Retcode::SUCC);
+            assert_eq!(duel.duel_id, draft_id);
+        }
+        let ended_call = pick_call(&region, draft_id, 1, &[PLAYABLE_GROUP]).await;
+        assert_eq!(ended_call, Retcode::GCG_PICK_BACK_NO_GAME);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_give_up_ends_a_two_seat_draft_for_both_with_no_duel() {
+        let region = Region::new().await;
+        let mut pushes = region.pushes().await;
+        let formed = region.create_pick(&[1, 2], PICK_MATCH).await;
+        let draft_id = formed.pick.as_ref().map_or(0, |pick| pick.draft_id);
+        let give_up = GcgPickCallReq {
+            draft_id,
+            uid: 2,
+            action: GcgPickAction::GIVE_UP,
+            ..GcgPickCallReq::default()
+        };
+
+        let reply = region.call(&multi::GCG_PICK_CALL, &give_up).await;
+
+        assert_eq!(Retcode(reply.retcode), Retcode::SUCC);
+        for uid in [1, 2] {
+            let ended = draft_end(&mut pushes, uid).await;
+            assert!(ended.duel.is_none());
+        }
         let duel = region.create(&[1, 2]).await;
         assert_eq!(Retcode(duel.retcode), Retcode::SUCC);
     }

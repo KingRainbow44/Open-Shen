@@ -12,8 +12,10 @@ use open_shen_proto::game::{
     GCGOperation, GCGOperationPass, GCGOperationRedraw, GCGOperationReq, gcg_operation,
 };
 use open_shen_protobuf::Message;
+use open_shen_resources::gcg_pick::BUSINESS_MATCH;
 use open_shen_resources::{
-    GcgDeckRow, GcgGameRow, GcgPickGroupRow, GcgTables, ResourcePack, Table,
+    GcgDeckRow, GcgGameRow, GcgPickCandidates, GcgPickDraftRow, GcgPickGroupRow, GcgPickRoundRow,
+    GcgPickSource, GcgPicker, GcgTables, ResourcePack, Table,
 };
 use open_shen_transport::catalogue::{dbgate, game, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
@@ -41,8 +43,12 @@ use crate::proto::RoomBin;
 const GAME: u32 = 1101;
 const ENEMY: u32 = 7;
 const GAME_SERVER: u32 = 4;
-/// The one test pick group whose cards the engine runs; the next holds an unwritten card.
+/// A test pick group whose cards the engine runs; the next holds an unwritten card.
 pub(super) const PLAYABLE_GROUP: u32 = 171_101;
+/// The other playable group, of another character.
+pub(super) const SECOND_PLAYABLE_GROUP: u32 = 171_103;
+/// A pick match whose overlay row has each seat pick one of the two playable groups.
+pub(super) const PICK_MATCH: u32 = 108;
 
 /// What the fake dbgate holds; saves wait on `gate` once `hold_saves` is set.
 #[derive(Default)]
@@ -239,20 +245,40 @@ fn tables() -> GcgTables {
         enemy_card_group_id: ENEMY,
         ..GcgGameRow::default()
     };
-    let group = |id, cards: Vec<u32>| GcgPickGroupRow {
+    let group = |id, character: usize, cards: Vec<u32>| GcgPickGroupRow {
         id,
-        character_id: deck.characters[0].0,
+        character_id: deck.characters[character].0,
         cards,
         weight: 100,
     };
     let groups = vec![
-        group(PLAYABLE_GROUP, vec![deck.cards[0].0]),
-        group(PLAYABLE_GROUP + 1, vec![TestCatalog::UNWRITTEN.0]),
+        group(PLAYABLE_GROUP, 0, vec![deck.cards[0].0]),
+        group(PLAYABLE_GROUP + 1, 0, vec![TestCatalog::UNWRITTEN.0]),
+        group(SECOND_PLAYABLE_GROUP, 1, vec![deck.cards[1].0]),
     ];
+    let round = |round, picker| GcgPickRoundRow {
+        round,
+        picker,
+        pick_num: 1,
+        duration_s: None,
+    };
+    let draft = GcgPickDraftRow {
+        business_type: BUSINESS_MATCH,
+        game_id: GAME,
+        match_id: PICK_MATCH,
+        rounds: vec![round(1, GcgPicker::First), round(2, GcgPicker::Second)],
+        candidates: GcgPickCandidates {
+            source: GcgPickSource::PickGroup,
+            count: 2,
+            seen: Vec::new(),
+        },
+        drafts: 1,
+    };
     let mut tables = CardCatalog::for_tests().tables();
     tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
     tables.games = Table::from_rows("games", vec![game]).unwrap();
     tables.pick_groups = Table::from_rows("groups", groups).unwrap();
+    tables.pick_drafts = Table::from_rows("drafts", vec![draft]).unwrap();
     tables
 }
 
