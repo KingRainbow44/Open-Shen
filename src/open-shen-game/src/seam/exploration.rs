@@ -16,7 +16,9 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
-use open_shen_feature_exploration::{CityId, aranara, city, death_zone, explore, request, routine};
+use open_shen_feature_exploration::{
+    CityId, aranara, city, death_zone, explore, regional_play, request, routine,
+};
 use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
     WeeklyBossRules, boss_chest_takes, discount_info, is_weekly_boss_chest,
@@ -37,6 +39,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_ability::{
+    GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
+};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
@@ -97,6 +102,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(owner_scene_init_finished);
     r.on_player(PlayerPhase::Login, forget_owner_data);
     r.on_event(death_zones_on_scene_init_finished);
+    r.on_event(regional_plays_on_scene_init_finished);
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -316,6 +322,19 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
 
     let notify = death_zone::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
+}
+
+/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts, others end.
+fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let groups = regional_play::enter_scene(world, player, event.scene_id);
+    let detach = groups.detach.iter().map(String::as_str);
+    detach_ability_groups(world, player, AbilityTarget::Team, detach);
+    let attach = groups.attach.iter().map(String::as_str);
+    attach_ability_groups(world, player, AbilityTarget::Team, attach);
 }
 
 /// Official `PlayerPolygonComp`'s position check, a `PlayerTimer`, so it waits while paused.
