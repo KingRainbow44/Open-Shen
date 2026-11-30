@@ -128,16 +128,14 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     Ok(())
 }
 
-/// Official `Gadget::getPropOwner`, or for Burgeon the applier of the running modifier.
+/// The prop owner, as official `Gadget::getPropOwner`; for Burgeon the modifier's applier.
 fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Option<Entity> {
     if trigger == OvergrowTrigger::Fire && ctx.modifier.is_some() {
         return modifier_applier(world, ctx);
     }
-    let prop_owner = world
+    world
         .get::<ClientGadget>(ctx.entity)
-        .and_then(|client| client.prop_owner);
-
-    prop_owner.or_else(|| world.get::<Gadget>(ctx.entity)?.owner)
+        .and_then(|client| client.prop_owner)
 }
 
 /// An avatar, or `findTopOwnerOrSelf` when that is one, reads the player column.
@@ -255,9 +253,79 @@ fn system_value_level(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::GadgetBornType;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_types::{AvatarId, GadgetId, Uid};
+    use open_shen_world_ability::InstancedAbilityId;
+
     use super::*;
+    use crate::client::{ClientGadgetEcho, ClientGadgetLife};
+    use crate::consts::GadgetType;
 
     const DUNGEON: Place = Place::Dungeon { revise_level: 25 };
+
+    fn gadget(owner: Option<Entity>) -> Gadget {
+        Gadget {
+            gadget_id: GadgetId(70_290_001),
+            kind: GadgetType::Gadget,
+            born: GadgetBornType::NONE,
+            owner,
+            mark_flag: 0,
+            interact_id: None,
+        }
+    }
+
+    fn client(prop_owner: Option<Entity>) -> ClientGadget {
+        ClientGadget {
+            creator: Uid(1),
+            prop_owner,
+            life: ClientGadgetLife::UntilDestroyed,
+            echo: ClientGadgetEcho::default(),
+        }
+    }
+
+    #[test]
+    fn a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it() {
+        let mut world = World::new();
+        let monster = world.spawn_empty().id();
+        let propped = world
+            .spawn((gadget(Some(monster)), client(Some(monster))))
+            .id();
+        let unpropped = world.spawn((gadget(Some(monster)), client(None))).id();
+        let payload = AbilityData::default();
+
+        let caster = |core| {
+            let ctx = ExecCtx {
+                entity: core,
+                caster: core,
+                target: core,
+                ability: InstancedAbilityId(1),
+                modifier: None,
+                payload: &payload,
+                sender: Some(Uid(1)),
+            };
+            overgrow_caster(&world, &ctx, OvergrowTrigger::None)
+        };
+
+        assert_eq!(caster(propped), Some(monster));
+        assert_eq!(caster(unpropped), None);
+    }
+
+    #[test]
+    fn an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself() {
+        let mut world = World::new();
+        let avatar_id = AvatarId(10_000_046);
+        let avatar = world.spawn(Avatar { avatar_id }).id();
+        let summon = world.spawn(gadget(Some(avatar))).id();
+        let summons_summon = world.spawn(gadget(Some(summon))).id();
+        let monster = world.spawn_empty().id();
+        let monster_summon = world.spawn(gadget(Some(monster))).id();
+
+        assert_eq!(avatar_side(&world, avatar), (avatar, true));
+        assert_eq!(avatar_side(&world, summons_summon), (avatar, true));
+        assert_eq!(avatar_side(&world, monster_summon), (monster_summon, false));
+        assert_eq!(avatar_side(&world, monster), (monster, false));
+    }
 
     #[test]
     fn a_level_at_or_above_zero_is_used_as_given() {
