@@ -10778,20 +10778,21 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
 - [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create and shop buy `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
   - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-    empty and closes normally, with no endless loading indicator. Runnable once 073's base-command
-    task answers the brief, state and update requests and the 7.2 numbering maps every request and
-    response it uses.
+    empty and closes normally, with no endless loading indicator. Runnable once the 7.2 numbering
+    maps the brief, state and update requests FEA-223 answers on base commands.
   - [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
     message, never hangs; note in plan 073 which requests the client sent (server log at `debug!`).
     A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
     check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
     responses.
-- [ ] **FEA-223** The other UGC requests (music game brief, state and update; the custom dungeon `custom.rs`; read requests answered success with empty contents) and each 7.2-only request the in-game checks find.
+- [x] **FEA-223** The other UGC requests (music game brief, state and update; the custom dungeon `custom.rs`; read requests answered success with empty contents) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
+  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_lookup_by_guid_or_code_finds_nothing`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
+  - partial: every request of 073's answer table but the UGC dungeon writes past the four FEA-222 answers (they have no base `command`) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
   - blocked: server data (079 "Custom dungeon tables and stages")
   - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-    it; it opens empty, and creating or entering a stage shows a refusal message. Runnable once
-    073's base-command task adds `custom.rs` and the 7.2 numbering maps its requests and responses.
+    it; it opens empty, and creating or entering a stage shows a refusal message.
+    - blocked: client recovery (the 7.2 cmd ids of the custom dungeon requests; 073 Progress 11-28 11:10)
 ### 10.19 The activity calendar and the events menu
 Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs`, `record.rs`, `kind.rs`, `stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 
