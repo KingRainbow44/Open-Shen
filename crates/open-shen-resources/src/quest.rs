@@ -18,6 +18,7 @@ use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
+use crate::excel::quest_place::QuestPlaceRow;
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
 use crate::excel::random_quest::{
@@ -69,6 +70,7 @@ const RANDOM_TEMPLATE_EXCEL: &str = "ExcelBinOutput/RandomQuestTemplateExcelConf
 const RANDOM_ELEM_EXCEL: &str = "ExcelBinOutput/RandomQuestElemPoolExcelConfigData.json";
 const SUB_SCENERY_EXCEL: &str = "ExcelBinOutput/QuestSubSceneryExcelConfigData.json";
 const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfigData.json";
+const PLACE_EXCEL: &str = "ExcelBinOutput/QuestPlaceConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -101,6 +103,7 @@ pub struct QuestTables {
     pub group_var_writers: MultiTable<GroupVarWriterRow>,
     pub sub_sceneries: Table<SubSceneryRow>,
     pub holy_soil_regions: Table<HolySoilRegionRow>,
+    pub places: Table<QuestPlaceRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -412,6 +415,7 @@ impl QuestTables {
         let random_elems = read_table(pack, RANDOM_ELEM_EXCEL, &mut errors);
         let sub_sceneries = read_table(pack, SUB_SCENERY_EXCEL, &mut errors);
         let holy_soil_regions = read_table(pack, HOLY_SOIL_REGION_EXCEL, &mut errors);
+        let places = read_table(pack, PLACE_EXCEL, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -458,6 +462,7 @@ impl QuestTables {
                 group_var_writers,
                 sub_sceneries,
                 holy_soil_regions,
+                places,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -499,6 +504,7 @@ impl QuestTables {
             self.group_var_writers.len(),
             self.sub_sceneries.len(),
             self.holy_soil_regions.len(),
+            self.places.len(),
         ]
     }
 }

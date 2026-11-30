@@ -216,10 +216,10 @@ pub use excel::gcg::{
     GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
     GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCardRow, GcgDeckCosmeticRow,
     GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
-    GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond, GcgLevelLockRow,
-    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow,
-    GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow,
-    GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond,
+    GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
+    GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
     GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
     GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
     GcgWeekRefreshRow, GcgWorldLevelRow,
@@ -291,6 +291,7 @@ pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
     QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
+pub use excel::quest_place::QuestPlaceRow;
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::random_quest::{
