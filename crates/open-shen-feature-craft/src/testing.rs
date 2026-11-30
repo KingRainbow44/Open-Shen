@@ -212,6 +212,7 @@ fn item_tables() -> ItemTables {
         constant("CONST_VALUE_COMPOUND_BOOST_ITEM_ID", BOOST_KEY.0),
         constant("CONST_VALUE_COMPOUND_BOOST_TIME_TOLERANCE", 1),
         constant("CONST_VALUE_FORGE_POINT_DAY_LIMIT", FORGE_DAY_LIMIT),
+        escoffier_cook_drops(),
     ];
     let mut materials: Vec<MaterialRow> = materials.map(material).into();
     materials.extend([
@@ -223,6 +224,22 @@ fn item_tables() -> ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
+    }
+}
+
+/// Every share on `DISH_DROP`, so the cook's pick always lands on `DROPPED_DISH`.
+fn escoffier_cook_drops() -> ConstValueRow {
+    let dish = DISH_DROP.0.to_string();
+    ConstValueRow {
+        name: "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM".to_owned(),
+        value: vec![
+            "60".into(),
+            "30".into(),
+            "10".into(),
+            dish.clone(),
+            dish.clone(),
+            dish,
+        ],
     }
 }
 

@@ -12,8 +12,8 @@ use open_shen_proto::game::{
     CookRecipeData, ItemParam, PlayerCookArgsReq, PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp,
     Retcode,
 };
-use open_shen_resources::{CookBonusRow, CookBonusType, CookRecipeRow, Table};
-use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
+use open_shen_resources::{ConstValues, CookBonusRow, CookBonusType, CookRecipeRow, Table};
+use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, Uid};
 use tracing::{error, warn};
 
 use crate::life::{EffectTarget, LifeEffect};
@@ -30,6 +30,8 @@ const AUTO_COOK_LIMIT: u32 = 1000;
 const EXTRA_EPSILON: f32 = 1.192_092_9e-7;
 /// The 7.2 cook request names no avatar: Escoffier's held skill is its only sender.
 const ESCOFFIER: AvatarId = AvatarId(10000112);
+/// `60, 30, 10, 21600016, 21600017, 21600018` in 7.2: three weights, then their drop trees.
+const COOK_DROP_PARAM: &str = "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM";
 
 /// Recipes unlocked or cooked, with proficiency; a default recipe is unlocked without an entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -545,7 +547,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// An owned avatar only, then `FAIL` logged once: no 7.2 rule for the dish is recovered.
+/// An owned avatar, then one const row tree picked by weight and rolled; any gap is `FAIL`.
 pub fn ability_cook(
     world: &mut World,
     player: Entity,
@@ -555,15 +557,63 @@ pub fn ability_cook(
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     }
 
-    static LOGGED: AtomicU32 = AtomicU32::new(0);
-    if LOGGED.fetch_add(1, Ordering::Relaxed) == 0 {
+    let data = world.resource::<GameData>().0.clone();
+    let drops = cook_drops(&data.item().const_values);
+    let drop = drops.and_then(|drops| {
+        let mut rng = world.resource_mut::<WorldRng>();
+        pick_drop(&drops, &mut |bound| rng.below(bound))
+    });
+    let Some(drop) = drop else {
+        return Err(cook_refused(avatar, "its const row has no drop to pick"));
+    };
+
+    let level = basic::level(world, player);
+    let reason = ActionReason::new(ActionReasonType::COOK);
+    let items = item::roll_drop(world, player, drop, 1, level, reason.item_limit)
+        .map_err(|error| cook_refused(avatar, &error.to_string()))?;
+    item::check_grant(world, player, &items, reason)?;
+    item::grant(world, player, &items, reason);
+
+    Ok(items)
+}
+
+fn cook_refused(avatar: AvatarId, why: &str) -> Retcode {
+    static FAILURES: AtomicU32 = AtomicU32::new(0);
+    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
         warn!(
-            "ability cook for avatar {} refused: its 7.2 rule is not recovered",
+            "ability cook for avatar {} refused ({count} so far): {why}",
             avatar.0
         );
     }
 
-    Err(Retcode::FAIL)
+    Retcode::FAIL
+}
+
+/// The const row's (weight, tree) pairs; `None` unless all six slots parse.
+fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]> {
+    let slot = |at| constants.u32_at(COOK_DROP_PARAM, at);
+    let pair = |at| Some((slot(at)?, DropId(slot(at + 3)?)));
+
+    Some([pair(0)?, pair(1)?, pair(2)?])
+}
+
+/// `below(total)` lands in one pair's share; `None` for a zero total.
+fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Option<DropId> {
+    let total = drops.iter().map(|(weight, _)| weight).sum::<u32>();
+    if total == 0 {
+        return None;
+    }
+
+    let mut drawn = below(total);
+    for &(weight, drop) in drops {
+        if drawn < weight {
+            return Some(drop);
+        }
+        drawn -= weight;
+    }
+
+    None
 }
 
 /// AstaPS's 7.x handling: the dish in `item_list`, or only a retcode when none is granted.
@@ -587,7 +637,7 @@ pub(crate) fn on_escoffier_cook(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::open_state;
-    use open_shen_resources::WatcherTriggerType;
+    use open_shen_resources::{ConstValueRow, WatcherTriggerType};
 
     use super::*;
     use crate::testing::*;
@@ -895,12 +945,49 @@ mod tests {
     }
 
     #[test]
-    fn an_ability_cook_with_no_recovered_rule_answers_fail() {
+    fn escoffier_cook_drops_read_three_weights_then_their_trees() {
+        let row = |value: &[&str]| ConstValueRow {
+            name: COOK_DROP_PARAM.to_owned(),
+            value: value.iter().map(|slot| slot.to_string()).collect(),
+        };
+        let read = |value: &[&str]| {
+            let constants = ConstValues::from_rows("constants", vec![row(value)]).unwrap();
+            cook_drops(&constants)
+        };
+
+        let drops = read(&["60", "30", "10", "21600016", "21600017", "21600018"]);
+        let short = read(&["60", "30", "10", "21600016", "21600017"]);
+
+        let expected = [
+            (60, DropId(21600016)),
+            (30, DropId(21600017)),
+            (10, DropId(21600018)),
+        ];
+        assert_eq!(drops, Some(expected));
+        assert_eq!(short, None);
+    }
+
+    #[test]
+    fn the_cook_tree_is_picked_by_its_weight() {
+        let drops = [(60, DropId(1)), (30, DropId(2)), (10, DropId(3))];
+        let pick = |drawn: u32| pick_drop(&drops, &mut |bound| drawn.min(bound - 1));
+
+        let picked = [0, 59, 60, 89, 90, 99].map(pick);
+        let nothing = pick_drop(&[(0, DropId(1))], &mut |_| 0);
+
+        let trees = [1, 1, 2, 2, 3, 3].map(|tree| Some(DropId(tree)));
+        assert_eq!(picked, trees);
+        assert_eq!(nothing, None);
+    }
+
+    #[test]
+    fn an_ability_cook_grants_the_picked_trees_dish() {
         let mut harness = Harness::new();
 
         let result = ability_cook(&mut harness.world, harness.player, COOK);
 
-        assert_eq!(result, Err(Retcode::FAIL));
+        assert_eq!(result, Ok(vec![line(DROPPED_DISH, 1)]));
+        assert_eq!(harness.count(DROPPED_DISH), 1);
     }
 
     #[test]
