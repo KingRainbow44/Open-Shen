@@ -2877,7 +2877,7 @@ None.
   disabled notify; groups change before the notifies, as official `enable` and `disable`; the
   save part keeps unknown var ids and fails on a duplicate, as official `fromBin`, and a leave
   with nothing held no longer marks it changed. In-game checks under FEA-176, not run.
-- [11-30-2026] On `feat/features-misc-gaps` (FEA-204): the light stone energy's lock and range
-  come from the seam's `LightStoneLimit` read (Design, regional plays), built with 072's light
+- [11-30-2026] (05:13:31) On `feat/features-misc-gaps` (FEA-204): the light stone energy's lock and
+  range come from the seam's `LightStoneLimit` read (Design, regional plays), built with 072's light
   stone. Tests written first: `the_light_stone_energy_is_locked_until_the_widget_is_slotted`,
   `the_light_stone_energy_is_clamped_to_the_slotted_limit`. In-game checks under FEA-204, not run.
