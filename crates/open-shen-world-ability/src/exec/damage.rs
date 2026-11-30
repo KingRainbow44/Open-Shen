@@ -1,23 +1,26 @@
 //! S4: the hit's attack site and the damage mixins world-combat's recompute runs.
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::{AbilityIdentifier, AttackResult};
 use open_shen_resources::{
     ActionParams, AttackInfo, ConfigEntity, ConfigMixin, ConfigPredicate, DynamicFloat,
     EliteShieldTable, MixinKind, MixinParams, ModifyDamageParams, PredicateParams, ResourcePack,
     ShieldParams, Site, is_unnamed, key_hash,
 };
-use open_shen_types::{AbilityHash, ElementType, EntityId, FightProp};
+use open_shen_types::{AbilityHash, ElementType, EntityId, FightProp, LifeState};
 use open_shen_world_combat::{
-    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, MixinHook,
+    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, HpChange, HpGuards,
+    HpReason, Life, MixinHook, ShieldAbsorbed, change_hp,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
+use crate::exec::actions::{HpDebtHooks, top_owner};
 use crate::exec::lua::LuaCallHooks;
 use crate::exec::mixins::{
-    MixinSlot, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots, set_state, slot_config,
-    slot_ctx,
+    MixinSlot, MixinSource, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots,
+    modifier_config, set_state, slot_config, slot_ctx,
 };
 use crate::exec::predicates::{GadgetEntityType, PredicateCtx, run_predicates, team_of};
 use crate::exec::{ExecCtx, prop};
@@ -25,7 +28,7 @@ use crate::grant::MonsterConfigId;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
 use crate::invoke::resolve;
-use crate::modifier::{ModifierScope, Modifiers};
+use crate::modifier::{ModifierKey, ModifierScope, Modifiers};
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`).
 const UNREAD_PREDICATES: [&str; 1] = ["ByHitBoxType"];
@@ -391,23 +394,20 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinHook::BeingHit,
                 MixinParams::Shield(params),
             ) => {
-                if calc.force_angle > hook_eval(world, &ctx, mixin, &params.shield_angle) {
-                    continue;
-                }
-                if hook_eval(world, &ctx, mixin, &params.amount_by_get_damage) != 0.0 {
-                    calc.unresolved = Some("a shield's heal by absorbed damage is not built");
-                    continue;
-                }
-                let absorbed = absorb(world, actor, slot, mixin.kind, params, ori_damage, calc);
-                if let Some(ratio) = absorbed {
-                    set_cost_ratio(world, &ctx, params, ratio);
-                }
+                let shield = HeldShield {
+                    holder: actor,
+                    slot,
+                    mixin,
+                    params,
+                    ctx: &ctx,
+                };
+                shield_hit(world, &shield, ori_damage, calc);
+            }
+            (MixinKind::GlobalSubShield, MixinHook::BeingHit, _) => {
+                sub_shield_hit(world, actor, slot, ori_damage, calc);
             }
             (
-                MixinKind::ElementShield
-                | MixinKind::EliteShield
-                | MixinKind::GlobalMainShield
-                | MixinKind::GlobalSubShield,
+                MixinKind::ElementShield | MixinKind::EliteShield | MixinKind::GlobalMainShield,
                 MixinHook::BeingHit,
                 _,
             ) => calc.unresolved = Some("the shield damage side is not built"),
@@ -591,17 +591,158 @@ fn shield_cost(
     (shield, shield / ratio)
 }
 
-/// Applies official `tryCostEliteShield` to the hit and the shield, giving its new cost ratio.
-fn absorb(
+/// An elite or global main shield as its holder keeps it.
+struct HeldShield<'a> {
+    holder: Entity,
+    slot: MixinSlot,
+    mixin: &'a ConfigMixin,
+    params: &'a ShieldParams,
+    ctx: &'a ExecCtx<'a>,
+}
+
+/// What one absorb took: the hit damage it absorbed and the shield's new cost ratio.
+struct Absorbed {
+    damage: f32,
+    cost_ratio: Option<f32>,
+}
+
+/// Official `onBeingHit` of an elite or global main shield, the hit's defender healed.
+fn shield_hit(world: &mut World, shield: &HeldShield, ori_damage: f32, calc: &mut HitCalc) {
+    let HeldShield {
+        mixin, params, ctx, ..
+    } = shield;
+    if calc.force_angle > hook_eval(world, ctx, mixin, &params.shield_angle) {
+        return;
+    }
+    let Some(absorbed) = absorb(world, shield, ori_damage, calc) else {
+        return;
+    };
+
+    let attacker = top_owner(world, calc.attacker).unwrap_or(calc.attacker);
+    let event = ShieldAbsorbed {
+        defender: calc.defender,
+        attacker,
+        amount: absorbed.damage,
+    };
+    emit(world, event);
+
+    if let Some(ratio) = absorbed.cost_ratio {
+        set_cost_ratio(world, ctx, params, ratio);
+    }
+    heal_by_absorb(world, shield, calc.defender, absorbed.damage);
+}
+
+/// Official `AbilityGlobalSubShieldMixin::onBeingHit`: the team's main shield of its modifier.
+fn sub_shield_hit(
     world: &mut World,
     actor: Entity,
     slot: MixinSlot,
-    kind: MixinKind,
-    params: &ShieldParams,
     ori_damage: f32,
     calc: &mut HitCalc,
-) -> Option<f32> {
-    let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(actor)?.get(slot) else {
+) {
+    if world.get::<Avatar>(actor).is_none() {
+        return;
+    }
+    let MixinSource::Modifier(key) = slot.source else {
+        return;
+    };
+    let Some(name) = modifier_name(world, actor, key) else {
+        return;
+    };
+    let Some(team) = team_of(world, actor) else {
+        return;
+    };
+
+    for team_slot in mixin_slots(world, team) {
+        let Some(config) = slot_config(world, team, team_slot) else {
+            continue;
+        };
+        let Some(Site::Mixin(mixin)) = config.sites.get(team_slot.local_id) else {
+            continue;
+        };
+        let MixinParams::Shield(params) = &mixin.params else {
+            continue;
+        };
+        if mixin.kind != MixinKind::GlobalMainShield || params.child_shield_modifier_name != name {
+            continue;
+        }
+        let Some(ctx) = slot_ctx(world, team, team_slot) else {
+            return;
+        };
+        let shield = HeldShield {
+            holder: team,
+            slot: team_slot,
+            mixin,
+            params,
+            ctx: &ctx,
+        };
+        shield_hit(world, &shield, ori_damage, calc);
+        return;
+    }
+}
+
+fn modifier_name(world: &World, holder: Entity, key: ModifierKey) -> Option<String> {
+    let modifier = world.get::<Modifiers>(holder)?.get(key)?;
+    let config = modifier_config(world, modifier)?;
+    Some(config.modifier(modifier.config_index)?.name.clone())
+}
+
+/// Official `onBeingHit`'s heal by `amountByGetDamage` of the damage the shield absorbed.
+fn heal_by_absorb(world: &mut World, shield: &HeldShield, defender: Entity, absorbed: f32) {
+    let HeldShield {
+        mixin, params, ctx, ..
+    } = shield;
+    let caster = ctx.caster;
+    let ratio = |value: &DynamicFloat| hook_eval(world, ctx, mixin, value);
+    let mut heal = absorbed * ratio(&params.amount_by_get_damage);
+    let caster_limit = ratio(&params.heal_limited_by_caster_max_hp_ratio);
+    if caster_limit != 0.0 {
+        heal = heal.min(prop(world, caster, FightProp::MaxHp) * caster_limit);
+    }
+    let local_limit = ratio(&params.heal_limited_by_local_creature_max_hp_ratio);
+    if mixin.kind == MixinKind::GlobalMainShield && local_limit != 0.0 {
+        heal = heal.min(prop(world, defender, FightProp::MaxHp) * local_limit);
+    }
+    let bonus =
+        1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, defender, FightProp::HealedAdd);
+    let heal = (heal * bonus).max(0.0);
+
+    let alive = world
+        .get::<Life>(defender)
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let locked = world
+        .get::<HpGuards>(defender)
+        .is_some_and(|guards| guards.lock_heal.is_set());
+    if heal <= 0.0 || !alive || locked {
+        return;
+    }
+    let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
+    if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(defender).is_some()) {
+        heal_paying(world, defender, heal, false);
+        return;
+    }
+    let change = HpChange {
+        source: Some(caster),
+        ..HpChange::new(heal, HpReason::AddAbility)
+    };
+    change_hp(world, defender, change);
+}
+
+/// Applies official `tryCostEliteShield` to the hit and the shield.
+fn absorb(
+    world: &mut World,
+    shield: &HeldShield,
+    ori_damage: f32,
+    calc: &mut HitCalc,
+) -> Option<Absorbed> {
+    let HeldShield {
+        holder,
+        slot,
+        mixin,
+        params,
+        ..
+    } = *shield;
+    let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(holder)?.get(slot) else {
         return None;
     };
     let data = world.resource::<GameData>().0.clone();
@@ -618,9 +759,18 @@ fn absorb(
 
     calc.damage = (ori_damage - delta_damage).min(calc.damage);
     let cur = (cur - delta_shield).min(max).max(0.0);
-    set_state(world, actor, slot, kind, MixinState::Shield { cur, max });
+    set_state(
+        world,
+        holder,
+        slot,
+        mixin.kind,
+        MixinState::Shield { cur, max },
+    );
 
-    (max != 0.0).then(|| (max - cur) / max)
+    Some(Absorbed {
+        damage: delta_damage,
+        cost_ratio: (max != 0.0).then(|| (max - cur) / max),
+    })
 }
 
 /// Official `setServerFloatParam(costShieldRatioName)` on the shield's ability.
@@ -1331,7 +1481,6 @@ mod tests {
     fn a_shielded_defender_keeps_the_client_damage() {
         let shields = [
             (MixinKind::ElementShield, MixinParams::Invalid),
-            (MixinKind::GlobalSubShield, MixinParams::None),
             (MixinKind::EliteShield, MixinParams::Invalid),
         ];
         for (kind, params) in shields {
@@ -1362,7 +1511,11 @@ mod tests {
     }
 
     fn shield_left(stage: &Stage) -> Option<(f32, f32)> {
-        let states = stage.harness.world.get::<MixinStates>(stage.monster)?;
+        shield_of(stage, stage.monster)
+    }
+
+    fn shield_of(stage: &Stage, holder: Entity) -> Option<(f32, f32)> {
+        let states = stage.harness.world.get::<MixinStates>(holder)?;
         states.iter().find_map(|(_, _, state)| match state {
             MixinState::Shield { cur, max } => Some((cur, max)),
             _ => None,
@@ -1412,11 +1565,135 @@ mod tests {
         assert_eq!(shield_left(&stage), Some((60.0, 60.0)));
     }
 
-    #[test]
-    fn a_shield_that_heals_by_absorbed_damage_keeps_the_client_damage() {
-        let (mut stage, ability) = shielded_by(MixinKind::GlobalMainShield, 360.0, 0.1);
+    /// A hit of 100 on `defender` from the other stage creature, through its `onBeingHit` mixins.
+    fn hit_on(stage: &mut Stage, defender: Entity) -> HitCalc {
+        let attacker = if defender == stage.avatar {
+            stage.monster
+        } else {
+            stage.avatar
+        };
+        let mut calc = HitCalc {
+            attacker,
+            defender,
+            element: ElementType::None,
+            anim_event_id: String::new(),
+            attack: AttackConfig::default(),
+            clamp: None,
+            client_damage: 100.0,
+            damage: 100.0,
+            force_angle: 0.0,
+            entity_angle: 0.0,
+            unresolved: None,
+        };
 
-        assert_eq!(recompute(&mut stage, ability), None);
+        run_mixins(
+            &mut stage.harness.world,
+            defender,
+            MixinHook::BeingHit,
+            &mut calc,
+        );
+        stage.harness.settle();
+        calc
+    }
+
+    fn shield_site(kind: MixinKind, params: ShieldParams) -> Site {
+        mixin(kind, MixinParams::Shield(Box::new(params)))
+    }
+
+    fn wound(stage: &mut Stage, entity: Entity, to: f32) {
+        let hp = stage.hp(entity);
+        let change = HpChange::new(to - hp, HpReason::SubGm);
+        change_hp(&mut stage.harness.world, entity, change);
+    }
+
+    /// The avatar's sub shield, in modifier `M0` of its ability.
+    fn sub_shielded(stage: &mut Stage) {
+        let avatar = stage.avatar;
+        let site = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
+        let id = stage.ability_with(avatar, vec![(site, sub)], &[], 1);
+        stage.apply(avatar, id, 0, 4);
+    }
+
+    #[test]
+    fn a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier() {
+        for (child, damage, left) in [("M0", 0.0, 10.0), ("M1", 100.0, 60.0)] {
+            let mut stage = stage();
+            sub_shielded(&mut stage);
+            let team = team(&mut stage);
+            let params = ShieldParams {
+                child_shield_modifier_name: child.to_owned(),
+                ..shield_params(360.0, 0.0)
+            };
+            let main = shield_site(MixinKind::GlobalMainShield, params);
+            stage.ability(team, vec![(MIXIN, main)], &[]);
+            let avatar = stage.avatar;
+
+            let calc = hit_on(&mut stage, avatar);
+
+            assert_eq!(calc.damage, damage, "{child}");
+            assert_eq!(calc.unresolved, None, "{child}");
+            assert_eq!(shield_of(&stage, team), Some((left, 60.0)), "{child}");
+        }
+    }
+
+    #[test]
+    fn a_shield_heals_its_holder_by_the_absorbed_damage() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        wound(&mut stage, avatar, 500.0);
+
+        let calc = hit_on(&mut stage, avatar);
+
+        assert_eq!(calc.damage, 0.0);
+        close(stage.hp(avatar), 510.0);
+    }
+
+    #[test]
+    fn the_absorb_heal_is_capped_by_the_caster_and_the_holder_max_hp() {
+        let cases = [
+            (MixinKind::EliteShield, 0.005, 0.001, 505.0),
+            (MixinKind::GlobalMainShield, 0.0, 0.003, 503.0),
+        ];
+        for (kind, caster, local, healed) in cases {
+            let mut stage = stage();
+            let monster = stage.monster;
+            let params = ShieldParams {
+                heal_limited_by_caster_max_hp_ratio: DynamicFloat::Const(caster),
+                heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Const(local),
+                ..shield_params(360.0, 0.1)
+            };
+            stage.ability(monster, vec![(MIXIN, shield_site(kind, params))], &[]);
+            wound(&mut stage, monster, 500.0);
+
+            hit_on(&mut stage, monster);
+
+            close(stage.hp(monster), healed);
+        }
+    }
+
+    #[test]
+    fn an_absorbing_shield_emits_shield_absorbed_naming_the_attacker() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.0));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+
+        hit_on(&mut stage, avatar);
+
+        let absorbed = ShieldAbsorbed {
+            defender: avatar,
+            attacker: stage.monster,
+            amount: 100.0,
+        };
+        assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
     }
 
     #[test]
@@ -1545,15 +1822,20 @@ mod tests {
         }
     }
 
-    /// `OWNER`'s team entity in the stage's scene, holding a mixin named `name`.
-    fn team_holding(stage: &mut Stage, name: &str) {
+    /// `OWNER`'s team entity in the stage's scene.
+    fn team(stage: &mut Stage) -> Entity {
         let scene = stage
             .harness
             .world
             .get::<InScene>(stage.avatar)
             .unwrap()
             .scene;
-        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+        stage.harness.team_entity(crate::testing::OWNER, scene)
+    }
+
+    /// `OWNER`'s team entity, holding a mixin named `name`.
+    fn team_holding(stage: &mut Stage, name: &str) {
+        let team = team(stage);
         stage.ability(team, vec![(MIXIN, named(name))], &[]);
     }
 
