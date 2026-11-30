@@ -3952,8 +3952,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 - Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
   finished maps ascending (official's `std::set`); the exp and daily obtained exp are under
-  "Chess exp and level" below. Official's coin and punish end stay out: only the play's settle,
-  its coin reward (virtual item 130) and leaving a running play write them.
+  "Chess exp and level" below; the coin and punish end under "Chess coins and punish window".
 - `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
   close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
@@ -3974,8 +3973,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   a teach map passes; any other map before the teach map is finished
   `CHESS_TEACH_MAP_UNFINISHED`, then its `prevMapID` not finished `CHESS_PREV_MAP_UNFINISHED`.
   `check_enter_activity_dungeon` runs it for `DUNGEON_CHESS` after finding the opening record, so
-  050's candidate team refuses as official `checkEnterActivityDungeon` does. Official
-  `checkMatchDungeon`'s punish window is not built (nothing sets it).
+  050's candidate team refuses as official `checkEnterActivityDungeon` does. A dungeon match asks
+  `check_match_dungeon` instead (below).
 - `start_chess`: no opening `CHESS` record `ACTIVITY_CLOSE`; no map row `FAIL`; then
   `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
   `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
@@ -4003,9 +4002,9 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
   joins its map to the finished set and a teach map sets the flag; any settle resends the info.
   `opening_level` answers the opening chess's level for 051's `ChessReads`.
-- Not built: the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish`, and the
-  settle's exp, which official sums from the exhibition settle scores
-  (079#exhibition-keys-series-and-displays). `addExp` is built (below).
+- Not built: the settle's exp, which official sums from the exhibition settle scores
+  (079#exhibition-keys-series-and-displays). `addExp`, the coin and `dealPunish` are built
+  (below).
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `the_close_exec_closes_the_content_and_every_map`,
@@ -4018,6 +4017,50 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
+
+### Chess coins and punish window (`chess.rs`, agent, FEA-345, build-first sprint)
+
+Official `ChessActivity::addCoin`, `fillActivityCoinInfo`, `dealPunish` and `checkMatchDungeon`,
+with `ChessMultistagePlay::onLeaveScene` and `PlayerMatchComp`'s `DUNGEON_CHESS` case.
+
+```rust
+// player-core: AppliedVirtual gains ChessCoin (item 130), obtained like the chess exp
+// resources: ChessTables gains previews (`ActivityChessPreviewExcelConfigData`, `punishTime`)
+// world-play events.rs
+pub struct ChessPlayLeft { pub uid: Uid }
+// feature-match request.rs: the game sets it, as `CardGameCheck`
+pub struct ChessMatchCheck { pub check: Option<fn(&World, Entity, DungeonId) -> Result<(), Retcode>> }
+// chess.rs
+pub fn deal_punish(world: &mut World, player: Entity);
+pub fn check_match_dungeon(world: &World, player: Entity, dungeon_id: DungeonId)
+    -> Result<(), Retcode>;
+```
+
+- Save: `ChessDetailBin` gains `uint32 coin = 7; uint32 punish_over_time = 8;` (unix seconds).
+- Coin: item 130 obtained with an opening chess adds to `coin` and sends
+  `ActivityCoinInfoNotify`; no opening chess loses it, and an overflow (official
+  `CHESS_COIN_EXCEED_LIMIT`) is dropped with a warning. The kind's `coins` fills
+  `activity_coin_map` with `{130: coin}`. Only the play's rewards grant item 130 in official,
+  and the reward rows are 051's play settle, so a grant is its only source on main.
+- `dealPunish`: world-play's chess play emits `ChessPlayLeft` when a player leaves the scene of a
+  running chess play whose dungeon has not settled (phase `Created` or `Running`, official
+  `DUNGEON_RESULT_NONE`); the game seam runs `deal_punish`, which sets `punish_over_time` to now
+  plus the activity's preview `punishTime` (600 s on 7.2) and resends the info. No opening chess
+  or no preview row does nothing. Official's `tryUpdateStandbyPool` (the cards) is not built.
+- `check_match_dungeon` (official `PlayerMatchComp`'s chess case, then `checkMatchDungeon`): no
+  opening chess `ACTIVITY_CLOSE`; before `punish_over_time` `CHESS_IN_PUNISH_TIME` (9187, types
+  gains it); else `check_enter_dungeon`. 071's `check_dungeon` asks `ChessMatchCheck` for a
+  `DUNGEON_CHESS` dungeon (none set stays `ACTIVITY_CLOSE`); the game seam's `chess.rs` sets it.
+- The detail's `punish_over_time` carries the end; 7.2's detail has no such field.
+- Tests (each against a `todo!()` first): `chess.rs`
+  `chess_coins_obtained_while_open_show_as_item_130`,
+  `chess_coins_without_an_opening_chess_are_lost`,
+  `leaving_a_running_play_refuses_a_chess_match_for_the_punish_time`,
+  `a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody`; world-play
+  `leaving_a_running_chess_play_before_the_settle_punishes_the_leaver`,
+  `leaving_after_the_settle_or_without_a_chess_play_punishes_nobody`; feature-match
+  `a_chess_dungeon_start_asks_the_chess_check`; resources `the_chess_rows_read_their_7_2_shapes`
+  reads the preview; player-core's classify test. In-game: FEA-345.
 
 ### Chess exp and level (`chess.rs`, agent, QST-181)
 
