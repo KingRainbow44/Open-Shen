@@ -112,11 +112,43 @@ pub fn snapshot_live(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `PlayerSceneComp::resetPlayerPersistentDungeonByMuip` without its quit: the owner's
+/// stored state of the scene goes, and a live instance of it is no longer stored.
+pub fn reset_scene(world: &mut World, owner: Entity, scene_id: SceneId) {
+    let data = world.resource::<GameData>().0.clone();
+    let of_scene = |dungeon: &DungeonId| {
+        data.dungeon()
+            .dungeons
+            .get(*dungeon)
+            .is_some_and(|row| row.scene_id == scene_id)
+    };
+    if let Some(mut held) = world.get_mut::<PersistentDungeons>(owner) {
+        held.0.retain(|dungeon, _| !of_scene(dungeon));
+    }
+
+    let mut instances = world.query::<(Entity, &DungeonScene)>();
+    let live: Vec<Entity> = instances
+        .iter(world)
+        .filter(|(_, instance)| instance.def.scene_id == scene_id)
+        .map(|(scene, _)| scene)
+        .collect();
+    for scene in live {
+        world.entity_mut(scene).insert(MarkedReset);
+    }
+}
+
+/// Official `PersistentDungeonScene::setIsMarkReset`: the instance is not stored again.
+#[derive(Component)]
+struct MarkedReset;
+
 /// Written only on a change, so a save does not leave the owner dirty for the next one.
 fn store(world: &mut World, scene: Entity, owner: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+    if world.get::<MarkedReset>(scene).is_some() {
+        return;
+    }
     let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
     let points = (instance.way_points.clone(), instance.slip_points.clone());
     let groups = match snapshot_groups(world, scene) {
@@ -256,7 +288,7 @@ mod tests {
 
     use super::*;
     use crate::enter::{QuitReason, quit};
-    use crate::testing::{FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT};
+    use crate::testing::{DUNGEON_SCENE, FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT};
 
     fn state() -> PersistentState {
         let blob = StoredBlob {
@@ -443,6 +475,39 @@ mod tests {
         snapshot_live(&mut harness.world, owner);
 
         assert_eq!(harness.needs_save(OWNER), SaveNeed::Clean);
+    }
+
+    #[test]
+    fn a_reset_scene_starts_its_persistent_dungeon_over() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+        quit(&mut harness.world, owner, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        reset_scene(&mut harness.world, owner, DUNGEON_SCENE);
+        harness.enter(OWNER, FIGHT);
+        let group = harness.load_settle_group();
+
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+        assert!(harness.instance().way_points.is_empty());
+    }
+
+    #[test]
+    fn a_live_instance_reset_is_not_stored_when_it_closes() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+
+        reset_scene(&mut harness.world, owner, DUNGEON_SCENE);
+        snapshot_live(&mut harness.world, owner);
+        quit(&mut harness.world, owner, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let held = harness.world.get::<PersistentDungeons>(owner);
+        assert!(held.is_none_or(|held| held.0.is_empty()));
     }
 
     #[test]
