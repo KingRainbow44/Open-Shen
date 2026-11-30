@@ -49,7 +49,7 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
 - world-combat (042): `LifeStateChanged` (avatar deaths, gadget deaths) and `HpRatioChanged`
   (gadget HP), the stand-ins until 043 lands. The damage type reads 043's `CreatureDamaged`;
   the reaction, freeze-enemy, crystal and swirl types read 043's `ElementReactionTriggered`; the
-  shield type waits for `ShieldAbsorbed` and stays refused until then.
+  shield type reads 043's `ShieldAbsorbed`.
 - `044_WORLD_ABILITY_RUNTIME`: `AbilityStateChanged { entity, state, change }`; `ElementFrozen`
   added on an avatar is the `FrozenLess` input.
 - world-gadget's `kill_monster` (049's death pipeline) calls `challenge::on_monster_died(world,
@@ -1174,3 +1174,20 @@ each proves:
   The hook is a resource the game seam sets; when it fills no viewer's detail, the one notify
   goes to all as before. Tests `a_settle_hook_fills_each_viewers_own_finish_notify` and
   `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all` were seen failing on `todo!()` first.
+- [11-30-2026] (10:40:00) DUN-79 on `feat/combat-damage-shields-zones`, official 3.4
+  `ChallengeCondSheildAbsorbDamageCount` and `ChallengeComp::onShieldAbsorbDamage`.
+  `CHALLENGE_SHEILD_ABSORB_DAMAGE_COUNT` composes as official case 18: condition
+  `SheildAbsorbDamageCount` (22) at slot 1 on param 0, display param 0. The condition starts
+  `NONE`, adds `(int)` of each absorb above 0, sends the total and meets at its target.
+  `on_shield_absorbed` routes 043's `ShieldAbsorbed` (045 emits it only under
+  `recompute_damage`, CMB-32) to the group of the attacker's top owner when that is a group
+  monster, and counts it only when the defender is an avatar. Tests
+  `shield_absorb_damage_count_reads_and_shows_its_target`,
+  `shield_absorb_damage_count_adds_whole_absorbs_and_meets_at_its_target` and
+  `a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge`, seen failing
+  on `todo!()` first. In-game check on DUN-79, unticked.
+- [11-30-2026] (14:00:00) Review fix for DUN-79: with `recompute_damage` off nothing emits
+  `ShieldAbsorbed`, so a `SHEILD_ABSORB_DAMAGE_COUNT` start (or child) is refused as before the
+  build instead of showing a counter that never moves. Test
+  `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`, seen failing first; the
+  absorb test now also feeds an absorb on a non-avatar defender, which counts nothing.

@@ -3451,6 +3451,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
   (bounded by the crossing points).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
+- `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
+  above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone
+  attach, whose zone shape and owning plan (039 or 046) are undecided.
 
 ### Card game card count limits
 

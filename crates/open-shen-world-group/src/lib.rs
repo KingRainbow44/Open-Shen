@@ -96,6 +96,7 @@ fn build(r: &mut Registrar) {
     r.on_event(challenge::on_element_reaction);
     r.on_event(challenge::on_hp_ratio_changed);
     r.on_event(challenge::on_life_state_changed);
+    r.on_event(challenge::on_shield_absorbed);
     r.on_event(event::on_dispatch);
     r.on_event(load::on_finish_unload);
     r.on_event(load::on_load_chunk);
