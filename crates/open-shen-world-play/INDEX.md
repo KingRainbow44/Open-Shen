@@ -156,7 +156,8 @@ mechanicus kinds.
   `set_team_entity_gadget`, `uid_op`, `interrupt`, `stop` (the score, `ScenePlayBattleSettled`,
   the result event and notify, then the clear), `ScenePlayBattleToggled` on each enable and
   clear, the state, stage, result and interrupt events to the entry's notify groups (found or
-  loaded, run at once), `ScenePlayBattleInfoNotify` to the scene and
+  loaded, run at once outside Lua; under a Lua call they queue and the clear queues behind them,
+  `ClearQueued`), `ScenePlayBattleInfoNotify` to the scene and
   `direct_battle_running` (co-op listing 1227); team entities, born transfers, joins, combat
   statistics and rewards are not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with

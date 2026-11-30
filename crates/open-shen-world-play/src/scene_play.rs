@@ -16,6 +16,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::vm::lua_running;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
@@ -229,7 +230,7 @@ pub fn direct_battle_running(world: &World, scene: Entity) -> bool {
     })
 }
 
-/// Official `BaseScenePlay::enableBattle` and `onBattleInit`, on the owner's main world scene.
+/// Official `BaseScenePlay::enableBattle` and `onBattleInit`: a new battle once the last clears.
 pub fn enable(
     world: &mut World,
     scene: Entity,
@@ -240,7 +241,8 @@ pub fn enable(
         .get::<SceneRoot>(scene)
         .map(|root| root.owner)
         .ok_or(PlayError::NoScenePlayBattle(play.play_id))?;
-    let busy = battle(world, scene, play.play_id).is_some_and(|held| held.state.is_running());
+    let busy =
+        battle(world, scene, play.play_id).is_some_and(|held| held.state != BattleState::None);
     if busy {
         return Err(PlayError::ScenePlayBattleState(play.play_id));
     }
@@ -576,9 +578,42 @@ fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
     budget.saturating_sub(cost_time)
 }
 
-/// Official `onBattleClear`'s reset; the kind, owner and team gadget stay for later reads.
+/// Queued behind the result handlers a Lua call queued, which official runs before the clear.
+#[derive(Debug)]
+pub(crate) struct ClearQueued {
+    scene: Entity,
+    play_id: u32,
+}
+
+impl Event for ClearQueued {
+    fn subject(&self) -> Option<Entity> {
+        Some(self.scene)
+    }
+}
+
+/// Skips a battle enabled again since, which is neither stopping nor interrupting.
+pub(crate) fn on_clear_queued(world: &mut World, queued: &ClearQueued) {
+    let ending = battle(world, queued.scene, queued.play_id)
+        .is_some_and(|held| held.state == BattleState::Stop || held.interrupting);
+    if ending {
+        clear_now(world, queued.scene, queued.play_id);
+    }
+}
+
 fn clear(world: &mut World, scene: Entity, play_id: u32) {
+    if lua_running(world) {
+        emit(world, ClearQueued { scene, play_id });
+    } else {
+        clear_now(world, scene, play_id);
+    }
+}
+
+/// Official `onBattleClear`'s reset; the kind, owner and team gadget stay until the next enable.
+fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     let cleared = with_battle(world, scene, play_id, |held| {
+        if held.state == BattleState::None {
+            return None;
+        }
         held.state = BattleState::None;
         held.prepare_end_s = 0;
         held.start_s = 0;
@@ -586,10 +621,10 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
         held.param = BattleParam::default();
         held.uid_values.clear();
         held.interrupting = false;
-        (held.owner, std::mem::take(&mut held.timers))
+        Some((held.owner, std::mem::take(&mut held.timers)))
     });
 
-    let Some((owner, timers)) = cleared else {
+    let Some((owner, timers)) = cleared.flatten() else {
         return;
     };
     for timer in [timers.count, timers.ready, timers.start, timers.stop]
