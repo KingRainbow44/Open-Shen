@@ -63,6 +63,7 @@ use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
 use crate::lifecycle::on_group_bundle_finished;
 use crate::record::{Activities, ActivityRecord};
+use crate::region_search::{CloseRegionSearch, OpenRegionSearch};
 use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
@@ -2506,6 +2507,8 @@ pub(crate) struct Caught {
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub mails: Vec<SendMail>,
+    pub region_opens: Vec<OpenRegionSearch>,
+    pub region_closes: Vec<CloseRegionSearch>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -2565,6 +2568,12 @@ const CATCHER: Plugin = Plugin {
             world.resource_mut::<Caught>().scene_tags.push(intent)
         });
         r.on_intent(|world, intent: SendMail| world.resource_mut::<Caught>().mails.push(intent));
+        r.on_intent(|world, intent: OpenRegionSearch| {
+            world.resource_mut::<Caught>().region_opens.push(intent)
+        });
+        r.on_intent(|world, intent: CloseRegionSearch| {
+            world.resource_mut::<Caught>().region_closes.push(intent)
+        });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.insert(intent.bundle_id);

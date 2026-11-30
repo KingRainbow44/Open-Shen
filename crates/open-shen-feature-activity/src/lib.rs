@@ -41,6 +41,7 @@ pub mod proto;
 pub mod push_tips;
 pub mod quest_content;
 pub mod record;
+pub mod region_search;
 mod retired_page;
 mod sale;
 mod save;

@@ -89,8 +89,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
   score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
-  hunting stage opens, the common content close, and the notify mail once per schedule with the
-  schedule's end); the
+  hunting stage opens, the common content close, the region search opens and closes, and the
+  notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
@@ -299,6 +299,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents, activated sales, the notify mail flag and the content closed flag;
   `read_detail` and `write_detail` for a kind's detail message.
+- `src/region_search.rs`: `OpenRegionSearch` (with the activity and its schedule) and
+  `CloseRegionSearch`, asked by the cond execs; the seam runs 069's `open_play` and `close_play`.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
