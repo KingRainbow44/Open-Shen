@@ -322,8 +322,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
-- [ ] **WLD 3.1** Group loading and unloading (M2, M5): WLD-122 (the live pack carries every common module body but two; an in-game check of a group that requires a filled one is still to write)
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (M7): DUN-92 (as WLD-122, for a dungeon that passes through a filled module)
 
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
@@ -407,7 +405,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-100, WLD-101
 - [ ] **WLD 2.15** Climate meter rerun, its rates now read from the pack's
   `Server/ConfigClimate.json` (5 tests): WLD-83, WLD-362, WLD-363, WLD-85, QST-175
-- [ ] **WLD 3.1** Group loading and unloading (11 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121
+- [ ] **WLD 3.1** Group loading and unloading (12 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122
 - [ ] **WLD 3.2** Suites and flow groups (8 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
 - [ ] **WLD 3.4** Regions (8 tests): WLD-136, WLD-137, WLD-140
@@ -435,7 +433,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (10 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
-- [ ] **WLD 6.1** Galleries (timed minigames) (1 test): WLD-328
+- [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **CMB 7.1** Fight properties and the attributes page (4 tests): CMB-1, CMB-3, CMB-7, CMB-9
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14
@@ -461,7 +459,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-19, DUN-20, DUN-109, DUN-110
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (5 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-92
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (6 tests): DUN-34, DUN-35, DUN-36, DUN-37, DUN-38
 - [ ] **DUN 8.10** Settle and the result screen (5 tests): DUN-40, DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
@@ -819,7 +817,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260
 - [ ] server data (079 "Scene climate areas"): WLD-86

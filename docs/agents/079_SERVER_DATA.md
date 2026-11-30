@@ -432,6 +432,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] Sweep: the live pack fills 187 of the 189 stubs with official 3.4 bodies, so only
   `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` stay absent. The Stage A galleries' modules are in; their groups
   (133003788, 133001591) still wait on [Activity group loading execs](#activity-group-loading-execs).
+- [11-30-2026] WLD-122, DUN-92: the two left are misspelt copies no script requires; the 356
+  modules the pack's scripts require (`BlackBoxPlay/LightSquare_V2`, `V2_2/SelfLoopSeelie` among
+  them) all have their official 3.4 body, so no module body is missing.
 
 ### Scene environment zones
 
@@ -1259,6 +1262,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   none now have it, all `Inferred` or `Curated` (843 sub quests, every step of 77681 among them),
   and main 75024's first step 7502401 has a `Curated` entry. 1,847 sub quests in 1,529 mains still
   have none, so those mains stay `NoAcceptData`.
+- [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
+  suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
 
 ### Post-3.4 quest, talk and watcher server types
 

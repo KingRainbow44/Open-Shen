@@ -2884,10 +2884,13 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_panic_inside_a_non_trigger_call_leaves_lua_not_running`
   - [ ] **In-game:** play through Mondstadt for ten minutes with server logging at `warn`; no Lua
     memory or instruction budget error appears and every camp and puzzle near the path reacts.
-- [ ] **WLD-122** Groups that require a stubbed common Lua module load with every trigger the client
+- [x] **WLD-122** Groups that require a stubbed common Lua module load with every trigger the client
   expects.
-  - partial: the live pack carries every `Scripts/Common/` module body but `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` (079 "Common Lua module bodies", 11-29) / no in-game check of a group that requires one of the filled modules yet
   - see also: DUN-92
+  - [ ] **In-game:** `tp -5870 160 -2675 3` (group 133223003, which requires
+    `V2_2/SelfLoopSeelie`); the seelie (config 3001) loops its route from the group load, and once
+    the avatar enters region 3003 it leaves the loop and leads the avatar along its chase route,
+    with no Lua error for the group in the server log.
 - [x] **WLD-123** `EVENT_GROUP_LOAD` triggers and the official sandbox constant tables (`EventType`,
   `GadgetState`, `QuestState` and others) are installed for every group script.
   - unit-tested: world-group `event_type_codes_match_the_official_table`,
@@ -5831,13 +5834,12 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - [ ] **In-game:** in the own realm, place
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
-- [ ] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
+- [x] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
   for a gallery started as WLD-325).
-  - blocked: server data (079 "Quest accept data")
-  - [ ] **In-game:** `tp -4739 240 -3708 3`, then with group 133217160 on suite 2 run
-    `quest accept 7221003 --force`; the gallery 9001 target marker appears on gadget 160001 (x
-    -4739, y 233, z -3708) and the distance to it counts down as the avatar walks there. Waits on
-    the group reaching suite 2: no 7.2 quest data refreshes it there (079 quest accept data).
+  - [ ] **In-game:** `tp -4739 240 -3708 3`, run `quest accept 7221001 --force` (its begin exec
+    refreshes group 133217160 to suite 2), then `quest accept 7221003 --force`; the gallery 9001
+    target marker appears on gadget 160001 (x -4739, y 233, z -3708) and the distance to it counts
+    down as the avatar walks there.
 
 ### 6.2 Gallery kinds
 Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051, 053, 062. Milestones: M7, M8.
@@ -7191,8 +7193,10 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
-- [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
-  - partial: the live pack carries every `Scripts/Common/` module body but two (WLD-122) / no in-game check of such a dungeon yet
+- [x] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
+  - [ ] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
+    the domain's challenge starts, and defeating its monsters finishes it and settles the run as
+    passed, with no Lua error for the scene's groups in the server log.
 
 ### 8.9 Death, revive and way points in dungeons
 Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
