@@ -20,6 +20,9 @@ use open_shen_world_play::scene_play::{
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
+use super::quest_exec::own_world;
+use crate::login::{LoginInfo, LoginKind};
+
 /// Official `getMainWorldScene`: every scene play loads and battles there.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
@@ -59,6 +62,10 @@ pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return;
     };
+    if !own_world(world, host) {
+        warn!("scene play {play_id}: {host} is not in its own world, no match battle");
+        return;
+    }
     let Some(play) = open_play(world, player, play_id) else {
         warn!("scene play {play_id} of {host} is not open, no match battle");
         return;
@@ -70,13 +77,17 @@ pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     enable(world, play, BattleKind::Match);
 }
 
-/// Official `onInviteFlowEnd` of a skipped match.
+/// Official `onInviteFlowEnd` of a skipped match; `enableBattle` needs the play open.
 fn enable_direct(world: &mut World, intent: EnableDirectBattle) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.owner) else {
         return;
     };
-    let Some(play) = live_play(world, player, intent.play_id) else {
-        warn!("{intent:?}: the owner holds no such scene play");
+    if !own_world(world, intent.owner) {
+        warn!("{intent:?}: the owner is not in its own world");
+        return;
+    }
+    let Some(play) = open_play(world, player, intent.play_id) else {
+        warn!("{intent:?}: the owner holds no such open scene play");
         return;
     };
 
@@ -103,21 +114,27 @@ fn battle_toggled(world: &mut World, _: &ScenePlayBattleToggled) {
     super::refresh_facts(world);
 }
 
-/// Official `BaseScenePlay::onLogin`: an activated or open play loads its groups again.
+/// Official `BaseScenePlay::onLogin`, which skips a relogin and a disabled play.
 fn reload_groups(world: &mut World, player: Entity) {
+    let relogin = world
+        .get::<LoginInfo>(player)
+        .is_some_and(|info| info.kind == LoginKind::Relogin);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+    if relogin || !own_world(world, uid) {
+        return;
+    }
+
     let live: Vec<(u32, u32)> = world
         .get::<PlayRecords>(player)
         .into_iter()
-        .flat_map(|records| &records.scene_plays)
-        .filter(|(_, record)| !record.closed)
-        .map(|(&play_id, record)| (play_id, record.phase))
+        .flat_map(|records| records.scene_plays.values())
+        .filter(|record| !record.closed)
+        .map(|record| (record.entry_id, record.phase))
         .collect();
-
-    for (play_id, phase) in live {
-        let Some(entry) = entry_of(world, play_id) else {
+    for (entry_id, phase) in live {
+        let Some(entry) = entry(world, entry_id).filter(|entry| !entry.is_disabled) else {
             continue;
         };
         if phase == PlayPhase::Activated.code() || phase == PlayPhase::Open.code() {
@@ -129,7 +146,7 @@ fn reload_groups(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `BaseScenePlay::onLogout` interrupts the leaving owner's battles.
+/// Official `BaseScenePlay::onLogout`; the settle drains after the extract, missing the leaver.
 fn interrupt_owned(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -150,7 +167,7 @@ fn interrupt_owned(world: &mut World, player: Entity) {
 
 /// Official GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one; the list is resent for the GM.
 pub(crate) fn open_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = own_player(world, player)?;
     let play_type = world
         .resource::<GameData>()
         .0
@@ -198,11 +215,12 @@ pub(crate) fn open_by_gm(world: &mut World, player: Entity, play_id: u32) -> Res
 
 /// Official GM `SCENEPLAY CLOSE`: the battle interrupted, then its groups unloaded.
 pub(crate) fn close_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let uid = own_player(world, player)?;
     let Some(play) = live_play(world, player, play_id) else {
         return Err(format!("scene play {play_id} is not activated"));
     };
-    let entry = entry_of(world, play_id).ok_or_else(|| format!("no entry for {play_id}"))?;
+    let entry_id = play.entry_id;
+    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
     let open = open_play(world, player, play_id).is_some();
 
     if let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) {
@@ -218,15 +236,19 @@ pub(crate) fn close_by_gm(world: &mut World, player: Entity, play_id: u32) -> Re
     Ok(())
 }
 
-/// Official GM `SCENEPLAY BATTLE`, with no check past the play being live.
+/// Official GM `SCENEPLAY BATTLE`: past the play being live, only the direct enable needs it open.
 pub(crate) fn battle_by_gm(
     world: &mut World,
     player: Entity,
     play_id: u32,
     op: GmBattle,
 ) -> Result<(), String> {
+    own_player(world, player)?;
     let play = live_play(world, player, play_id)
         .ok_or_else(|| format!("scene play {play_id} is not activated"))?;
+    if op == GmBattle::Direct && open_play(world, player, play_id).is_none() {
+        return Err(format!("scene play {play_id} is not open"));
+    }
     let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
 
     let done = match op {
@@ -269,6 +291,23 @@ fn play_ref(play_id: u32, record: &PlayRecord) -> ScenePlayRef {
 
 fn is_enabled(world: &World, owner: Uid, play_id: u32) -> bool {
     enabled_battles(world).contains(&(owner, play_id))
+}
+
+/// The GM's uid, refused outside its own world: every play and battle lives on the own world.
+fn own_player(world: &World, player: Entity) -> Result<Uid, String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    if !own_world(world, uid) {
+        return Err("only in your own world".to_owned());
+    }
+
+    Ok(uid)
+}
+
+/// Official `findMpPlayGroupExcelConfig` on the record's `entry_id`.
+fn entry(world: &World, entry_id: u32) -> Option<MpPlayGroupRow> {
+    let data = &world.resource::<GameData>().0;
+
+    data.dungeon().mp_play_groups.get(entry_id).cloned()
 }
 
 /// Official `randomOneMpConfigId`: each 7.2 play has a single entry, so the first.

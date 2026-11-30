@@ -613,10 +613,12 @@ and info hooks, and the moderation callout.
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
 - `scene_play.rs`: With world-play, feature-match and world-group, official `PlayerScenePlayComp`
-  around 051's battles on the main world scene: feature-match's `EnableDirectBattle` executor,
+  around 051's battles on the main world scene, only for a player in its own world:
+  feature-match's `EnableDirectBattle` executor (an open play only),
   `on_match_succ` (an open play of the host without a battle gets a Match battle),
   `enabled_battles` for `MatchFacts`, refreshed on each `ScenePlayBattleToggled`, the login reload
-  of an activated or open play's groups (`loadDynamicGroups`, the entry's `reviseId`), the logout
+  of an activated or open play's groups (`loadDynamicGroups`, the record's entry's `reviseId`; a
+  relogin and a disabled entry skip it), the logout
   interrupt, and the GM `open_by_gm`, `close_by_gm` and `battle_by_gm` (`GmBattle`).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
