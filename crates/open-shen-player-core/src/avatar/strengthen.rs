@@ -106,7 +106,6 @@ fn gear(world: &World, data: &ResourcePack, item: Entity, kind: Gear) -> Option<
         Gear::Weapon => data.weapon().weapons.get(summary.item_id)?.rank_level,
         Gear::Reliquary => data.item().reliquaries.get(summary.item_id)?.rank_level,
     };
-
     Some((rank, summary.level))
 }
 
@@ -210,6 +209,7 @@ mod tests {
 
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
+
         world
     }
 
@@ -244,6 +244,7 @@ mod tests {
             current: DEPOT,
             depots: [(DEPOT, state)].into(),
         };
+
         world
             .spawn((Avatar { avatar_id }, core, depots, Equipment::default()))
             .id()
