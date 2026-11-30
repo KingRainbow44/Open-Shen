@@ -64,7 +64,7 @@ fn city_of(data: &ResourcePack, donation_id: u32) -> Option<CityId> {
     Some(CityId(row.city_id))
 }
 
-/// Draws the city's rows the first time its page opens in a week, distinct, listed by id.
+/// The city's first row every week, the rest drawn from its other rows, listed by id.
 fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
     let data = world.resource::<GameData>().0.clone();
     if record
@@ -82,8 +82,13 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
         .filter(|row| row.city_id == city.0)
         .map(|row| row.id)
         .collect();
+    pool.sort_unstable();
+    let count = per_week(&data.item().const_values);
     let mut drawn = Vec::new();
-    while drawn.len() < per_week(&data.item().const_values) && !pool.is_empty() {
+    if count > 0 && !pool.is_empty() {
+        drawn.push(pool.remove(0));
+    }
+    while drawn.len() < count && !pool.is_empty() {
         let len = u32::try_from(pool.len()).unwrap_or(u32::MAX);
         let at = world.resource_mut::<WorldRng>().below(len) as usize;
         drawn.push(pool.swap_remove(at));
@@ -219,6 +224,8 @@ pub(crate) fn on_donate(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_resources::{ConstValueRow, ConstValues};
 
     use super::*;
@@ -279,6 +286,7 @@ mod tests {
             .map(|row| row.donation_id)
             .collect();
         assert_eq!(ids.len(), DONATIONS_PER_WEEK as usize);
+        assert_eq!(ids[0], DONATIONS[0]);
         assert!(ids.is_sorted() && ids.windows(2).all(|pair| pair[0] != pair[1]));
         assert!(ids.iter().all(|id| DONATIONS.contains(id)));
         assert_eq!(again, ids);
@@ -291,6 +299,25 @@ mod tests {
         assert!(first.next_refresh_time > 0);
         assert_eq!(elsewhere.donation_list.len(), 1);
         assert_eq!(unknown.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn the_city_s_first_row_is_listed_every_week_and_the_rest_drawn() {
+        let mut harness = Harness::new();
+        let start = harness.world.resource::<WallClock>().now().0;
+        let mut drawn_rest = BTreeSet::new();
+
+        for week in 0..8 {
+            harness.advance_to(start + week * 7 * 86_400_000);
+            let ids = drawn(&mut harness);
+
+            assert_eq!(ids.len(), DONATIONS_PER_WEEK as usize);
+            assert_eq!(ids[0], DONATIONS[0]);
+            drawn_rest.extend(ids[1..].iter().copied());
+        }
+
+        let rest: BTreeSet<u32> = DONATIONS[1..].iter().copied().collect();
+        assert_eq!(drawn_rest, rest);
     }
 
     #[test]
