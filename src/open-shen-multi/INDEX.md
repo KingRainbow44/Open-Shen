@@ -108,7 +108,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   official `GCGSkillPreviewInfo::toClient` fills it, hand card previews in `play_card_list`;
   PvE intentions as `GCGMsgPVEIntentionInfo`, `GCGMsgPVEIntentionChange` (`RM`) and the snapshot's
   `intention_list`; a seat's challenges as the snapshot's `challenge_list`, a round challenge
-  at the round (`challenge_progress`), any other at 0.
+  at the round (`challenge_progress`), any other at 0; a discover refresh, its count and a
+  character order as the 7.2 `GCGMessage` cases the base schema names.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item,
   dungeon, gacha and activity areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match

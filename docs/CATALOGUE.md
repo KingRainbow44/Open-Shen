@@ -12731,13 +12731,14 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: gcg-engine `an_effect_switch_names_the_skill_running_it`; multi `a_switch_by_effect_carries_its_skill_its_side_and_the_card`
   - [x] **In-game:** in a duel, trigger Overloaded on the opposing active character; their next character switches in on the table and the duel goes on, with no relog and back to duel.
   - [x] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
-- [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
-  - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
-  - partial: `GCGMessage`'s 7.2 cases `change_character_index` (248), `discover_refresh_count` (1137) and `discover_refresh` (1539) are mapped (009, 11-30) / nothing sends them
-  - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26: discover refresh and change-character-index are its own, recovered in 037 "Discover refresh and character order (7.2)")
-  - blocked: prerequisite (the `GCGMessage` cases 248 `change_character_index`, 1137 `discover_refresh_count` and 1539 `discover_refresh`, recovered in 037 but in neither the base nor the 7.2 protocol)
+- [x] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
+  - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice; a discover refresh (op 13) redraws the offer while its side has a refresh and sends `discover_refresh` then `discover_refresh_count` (037 "Discover refresh and character order (7.2)"); a place swap sends `change_character_index` / nothing grants a refresh count, op 3 is refused in every phase, and the snapshot carries no refresh count, as Automatic Artistry is not built (GCG-65)
+  - partial: `GCGMessage`'s 7.2 cases `change_character_index` (248), `discover_refresh_count` (1137) and `discover_refresh` (1539) are mapped (009, 11-30)
   - see also: GCG-65 (Automatic Artistry)
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
+  - unit-tested: gcg-engine `a_discover_refresh_spends_one_and_waits_on_a_new_offer_of_the_same_size`, `a_discover_refresh_with_none_left_or_outside_a_discover_is_refused`, `a_discover_offer_can_be_refreshed_only_while_its_picker_has_a_refresh`, `no_phase_the_engine_runs_takes_a_character_order_change`, `a_refreshed_offer_shows_its_cards_to_the_picker_and_only_the_count_to_the_opponent`; multi `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_discover_refresh_and_its_count_map_to_their_7_2_message_cases`, `a_character_order_maps_to_the_change_character_index_message`
+  - [ ] **In-game:** in an Automatic Artistry duel with a discover offer up, press refresh; a new offer of the same size shows and the refresh count drops by one, while the opponent sees only the count. blocked: prerequisite (Automatic Artistry); client recovery (which overall column is the refresh count)
+  - [ ] **In-game:** in an Automatic Artistry duel, move a character left with the lineup controls; the order changes on both sides. blocked: prerequisite (Automatic Artistry); client recovery (which phase takes op 3)
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 
 ### 12.6 Duel hosting in multi
@@ -12996,10 +12997,10 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - see also: GCG-106 (Heated Battle Mode, whose `ABC` schedules 5230001 to 5230009 open Automatic Artistry), GCG-30
   - unit-tested: gcg-engine `rule_3_melt_and_vaporize_double_the_hit_and_add_it_again_per_8_mastery`, `rule_3_overloaded_adds_one_swaps_the_target_with_its_previous_character_and_pierces_both`, `rule_3_overloaded_on_a_standby_target_only_adds_its_bonus`, `rule_3_superconduct_frostbites_the_targets_side_and_frozen_the_target_four_times`, `rule_3_frostbite_adds_its_stacks_to_the_next_physical_hit_then_leaves`, `rule_3_frostbite_leaves_once_its_holder_uses_a_skill`, `rule_3_electro_charged_and_swirl_hit_the_whole_side_and_grow_with_mastery`, `rule_3_crystallize_shields_the_attackers_side_three_points_a_mastery_without_a_limit`, `rule_3_burning_stacks_a_perpetual_burn_that_burns_after_each_skill_and_halves_at_the_end`, `rule_3_bloom_stacks_a_dendro_core_and_pierces_a_random_foe_for_a_third_of_it`, `rule_3_a_dendro_core_burgeons_on_pyro_and_hyperblooms_on_electro_then_leaves`, `rule_3_quicken_makes_two_catalyzing_stacks_each_adding_one_to_an_electro_or_dendro_hit`, `every_reaction_of_rule_3_runs_and_its_duel_starts`; multi `an_automatic_artistry_game_is_refused_whatever_its_mode`, `a_character_order_maps_to_the_change_character_index_message`
   - [ ] **In-game:** challenge a rule 3 level; the start answers 12114 and no table loads.
-
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Overloaded on the opposing active character; the two characters swap places on the table and each takes 1 Piercing. blocked: prerequisite (Automatic Artistry)
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Superconduct, then Frozen; every opposing character shows a Frostbite status, the frozen one with 5 stacks, and its next Physical hit takes 5 more. blocked: prerequisite (Automatic Artistry); client recovery (Frostbite's shown token)
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Bloom three times; the Dendro Core status counts 3 and one random opposing character takes 1 Piercing. blocked: prerequisite (Automatic Artistry)
+
 ### 12.12 NPC opponents and the AI
 Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M8.
 
