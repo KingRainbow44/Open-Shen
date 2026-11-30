@@ -1902,12 +1902,14 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         id,
         difficulty,
         revise_level,
+        level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
     };
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
     let difficulty = |id, dungeon_id, unlock_threshold| LeyLineDifficultyRow {
         id,
         dungeon_id,
         unlock_threshold,
+        exclusive_avatars: id >= 4,
     };
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
     LeyLineTables {

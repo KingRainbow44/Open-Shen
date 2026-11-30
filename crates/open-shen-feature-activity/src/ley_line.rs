@@ -104,11 +104,25 @@ pub(crate) fn level_for<'a>(
 
 const MAX_TEAM_SIZE: usize = 4;
 
-/// Each listed team one to four owned avatars, none twice; no team keeps the current one.
+/// What a difficulty's level allows of the confirmed teams.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TeamRules {
+    /// One team per battlefield, so the level's boss count.
+    pub(crate) max_teams: usize,
+    pub(crate) exclusive_avatars: bool,
+}
+
+/// One team per battlefield, each one to four owned avatars; no team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
+    rules: TeamRules,
     owned: impl Fn(AvatarId) -> bool,
 ) -> Result<(), Retcode> {
+    if teams.len() > rules.max_teams {
+        return Err(Retcode::DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID);
+    }
+
+    let mut fielded = BTreeSet::new();
     for team in teams {
         if team.is_empty() {
             return Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH);
@@ -118,13 +132,17 @@ pub(crate) fn validate_teams(
         }
         let mut seen = BTreeSet::new();
         for avatar_id in team {
-            if !seen.insert(*avatar_id) {
+            let repeated = !seen.insert(*avatar_id);
+            let shared = rules.exclusive_avatars && fielded.contains(avatar_id);
+            if repeated || shared {
                 return Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED);
             }
-            if !owned(*avatar_id) {
-                return Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM);
-            }
         }
+        fielded.extend(seen);
+    }
+
+    if fielded.into_iter().any(|avatar_id| !owned(avatar_id)) {
+        return Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM);
     }
 
     Ok(())
@@ -260,8 +278,15 @@ pub fn start_ley_line(
     }
 
     let teams = teams_of(req);
+    let rules = TeamRules {
+        max_teams: level.level_config_ids.len(),
+        exclusive_avatars: tables
+            .difficulties
+            .get(req.difficulty)
+            .is_some_and(|row| row.exclusive_avatars),
+    };
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
-    validate_teams(&teams, |avatar_id| owned.contains(&avatar_id))?;
+    validate_teams(&teams, rules, |avatar_id| owned.contains(&avatar_id))?;
     let dungeon_id =
         dungeon_for(tables, schedule, req.difficulty).ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
@@ -707,6 +732,7 @@ mod tests {
             id,
             difficulty,
             revise_level: 39,
+            ..LeyLineLevelRow::default()
         };
         let levels = Table::from_rows(
             "levels",
@@ -732,33 +758,68 @@ mod tests {
     #[test]
     fn owned_unrepeated_teams_pass_and_no_team_keeps_the_current_one() {
         let owned = |id: AvatarId| id.0 < 20;
+        let validate_teams = |teams: &[Vec<AvatarId>]| validate_teams(teams, SHARED, owned);
+
+        assert_eq!(validate_teams(&[team(&[1, 2]), team(&[1, 3])]), Ok(()));
+        assert_eq!(validate_teams(&[]), Ok(()));
+    }
+
+    const SHARED: TeamRules = TeamRules {
+        max_teams: 3,
+        exclusive_avatars: false,
+    };
+
+    #[test]
+    fn more_teams_than_battlefields_are_refused() {
+        let owned = |id: AvatarId| id.0 < 20;
+        let teams = [team(&[1]), team(&[2]), team(&[3]), team(&[4])];
+
+        let refused = validate_teams(&teams, SHARED, owned);
+        let three = validate_teams(&teams[..3], SHARED, owned);
 
         assert_eq!(
-            validate_teams(&[team(&[1, 2]), team(&[1, 3])], owned),
-            Ok(())
+            refused,
+            Err(Retcode::DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID)
         );
-        assert_eq!(validate_teams(&[], owned), Ok(()));
+        assert_eq!(three, Ok(()));
+    }
+
+    #[test]
+    fn an_exclusive_difficulty_refuses_a_character_in_two_teams() {
+        let owned = |id: AvatarId| id.0 < 20;
+        let exclusive = TeamRules {
+            exclusive_avatars: true,
+            ..SHARED
+        };
+        let teams = [team(&[1, 2]), team(&[3, 1])];
+
+        let refused = validate_teams(&teams, exclusive, owned);
+        let apart = validate_teams(&[team(&[1, 2]), team(&[3, 4])], exclusive, owned);
+
+        assert_eq!(refused, Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED));
+        assert_eq!(apart, Ok(()));
     }
 
     #[test]
     fn a_repeated_unowned_empty_or_oversized_team_is_refused() {
         let owned = |id: AvatarId| id.0 < 20;
+        let validate_teams = |teams: &[Vec<AvatarId>]| validate_teams(teams, SHARED, owned);
 
-        let repeated = validate_teams(&[team(&[1, 2, 1])], owned);
+        let repeated = validate_teams(&[team(&[1, 2, 1])]);
         assert_eq!(repeated, Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED));
-        let unowned = validate_teams(&[team(&[1, 21])], owned);
+        let unowned = validate_teams(&[team(&[1, 21])]);
         assert_eq!(unowned, Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM));
-        let short = validate_teams(&[team(&[1]), team(&[])], owned);
+        let short = validate_teams(&[team(&[1]), team(&[])]);
         assert_eq!(
             short,
             Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH)
         );
-        let oversized = validate_teams(&[team(&[1, 2, 3, 4, 5])], owned);
+        let oversized = validate_teams(&[team(&[1, 2, 3, 4, 5])]);
         assert_eq!(
             oversized,
             Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED)
         );
-        assert_eq!(validate_teams(&[team(&[1, 2, 3, 4])], owned), Ok(()));
+        assert_eq!(validate_teams(&[team(&[1, 2, 3, 4])]), Ok(()));
     }
 
     fn clear(schedule_id: u32, difficulty: u32, cost_time_s: u32) -> LeyLineClearBin {
@@ -1094,6 +1155,25 @@ mod tests {
         won(&mut harness, 3, 90);
 
         assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
+    }
+
+    #[test]
+    fn a_confirm_from_menacing_up_refuses_a_character_in_two_teams_or_a_fourth_team() {
+        let mut harness = Harness::open(LEY_LINE);
+        won(&mut harness, 3, 90);
+        let refused = |difficulty, teams: &[&[u32]]| {
+            start(&harness, &confirm(difficulty, teams, &[])).map(|start| start.dungeon_id)
+        };
+        // The harness player owns no character, so a team that passes the rest reads unowned.
+        let shared: &[&[u32]] = &[&[10_000_002], &[10_000_002, 10_000_003]];
+        let four: &[&[u32]] = &[&[10_000_002], &[10_000_003], &[10_000_002], &[10_000_003]];
+
+        let repeated = Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED);
+        assert_eq!(refused(4, shared), repeated);
+        let unowned = Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM);
+        assert_eq!(refused(1, shared), unowned);
+        let too_many = Err(Retcode::DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID);
+        assert_eq!(refused(1, four), too_many);
     }
 
     #[test]

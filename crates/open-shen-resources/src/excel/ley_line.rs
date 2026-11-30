@@ -50,6 +50,9 @@ pub struct LeyLineLevelRow {
     #[serde(rename = "AOGHKCFKBBC")]
     pub difficulty: u32,
     pub revise_level: u32,
+    /// The level's bosses, one battlefield and one team each.
+    #[serde(rename = "DIBOJPCFGLL")]
+    pub level_config_ids: Vec<u32>,
 }
 
 impl Row for LeyLineLevelRow {
@@ -86,6 +89,9 @@ pub struct LeyLineDifficultyRow {
     /// The unlock value the 7.2 client needs before it opens this difficulty; absent on 1 to 3.
     #[serde(rename = "BIHODGKAKBP")]
     pub unlock_threshold: u32,
+    /// Menacing (4) up: no character fights in two battlefields (wiki); set from 4 in the pack.
+    #[serde(rename = "CFAGJHMBDPP")]
+    pub exclusive_avatars: bool,
 }
 
 impl Row for LeyLineDifficultyRow {
@@ -194,6 +200,7 @@ mod tests {
             (row.id, row.difficulty, row.revise_level),
             (101_306, 6, 109)
         );
+        assert_eq!(row.level_config_ids, [1_013_061, 1_006_063, 1_008_061]);
     }
 
     #[test]
@@ -208,7 +215,7 @@ mod tests {
     #[test]
     fn a_difficulty_row_reads_its_obfuscated_dungeon_or_none() {
         let first = r#"{"DMHDLDLNKBI": 1001, "JNNKOLOIOMP": 20003, "OFCDLGCAOMF": true, "id": 1}"#;
-        let fourth = r#"{"BIHODGKAKBP": 3, "DMHDLDLNKBI": 1004, "id": 4}"#;
+        let fourth = r#"{"BIHODGKAKBP": 3, "CFAGJHMBDPP": true, "DMHDLDLNKBI": 1004, "id": 4}"#;
 
         let first: LeyLineDifficultyRow = serde_json::from_str(first).unwrap();
         let fourth: LeyLineDifficultyRow = serde_json::from_str(fourth).unwrap();
@@ -216,6 +223,10 @@ mod tests {
         assert_eq!((first.id, first.dungeon_id), (1, Some(DungeonId(20003))));
         assert_eq!((fourth.id, fourth.dungeon_id), (4, None));
         assert_eq!((first.unlock_threshold, fourth.unlock_threshold), (0, 3));
+        assert_eq!(
+            (first.exclusive_avatars, fourth.exclusive_avatars),
+            (false, true)
+        );
     }
 
     #[test]
