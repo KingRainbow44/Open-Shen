@@ -161,6 +161,11 @@ pub enum Msg {
         /// The offer's picker has a refresh left (7.2 `is_can_refresh`).
         can_refresh: bool,
     },
+    /// A side's characters in their new zone order (base `GCGMsgChangeCharacterIndex`).
+    CharacterOrder {
+        controller: Controller,
+        characters: Vec<CardGuid>,
+    },
     /// A side's Discover refreshes left (7.2 `discover_refresh_count`).
     DiscoverRefreshCount {
         controller: Controller,

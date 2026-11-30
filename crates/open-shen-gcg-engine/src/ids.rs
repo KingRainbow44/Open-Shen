@@ -102,6 +102,9 @@ impl TokenKey {
     /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.
     pub const SPECIAL_ENERGY: Self = Self(28);
     pub const MAX_SPECIAL_ENERGY: Self = Self(29);
+    /// Automatic Artistry's Elemental Mastery, raised and lowered, as the 7.1 client numbers them.
+    pub const ABC_ELEMENT_MASTERY_ADD: Self = Self(1001);
+    pub const ABC_ELEMENT_MASTERY_DOWN: Self = Self(1002);
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.
