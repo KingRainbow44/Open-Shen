@@ -668,9 +668,10 @@ enum ControlGroupEntry {
 fn control_script(entry: ControlGroupEntry) -> String {
     match entry {
         ControlGroupEntry::Static => CONTROL_SCRIPT.to_owned(),
-        ControlGroupEntry::Dynamic | ControlGroupEntry::DistantDynamic => {
-            CONTROL_SCRIPT.replace(r#""play_interrupt" }"#, r#""play_interrupt", "will_unload" }"#)
-        }
+        ControlGroupEntry::Dynamic | ControlGroupEntry::DistantDynamic => CONTROL_SCRIPT.replace(
+            r#""play_interrupt" }"#,
+            r#""play_interrupt", "will_unload" }"#,
+        ),
     }
 }
 
