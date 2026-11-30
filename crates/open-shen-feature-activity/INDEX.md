@@ -236,12 +236,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);
-  `reliquary_claim` and `roll_reliquary_items` (the claim's row of
-  `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
+  `reliquary_claim` (during the season's outbreak, at the const level, once per won fight from
+  Hard up, `ReliquaryBlossom`, ended by `end_reliquary_claim`) and `roll_reliquary_items` (the
+  claim's row of `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain
+  statue's drop); the
   detail at 90 with its resident info, always sent (the picked domain), and `season_records`
   (the current season's best clear per difficulty at 12, the hardest at 2; resent at the daily
   refresh);
-  `unlock_value` (resident info 14, this season's clears under `UNLOCK_CLEARS`) and the confirm's
+  the activity's watchers: a won fight moves `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (its
+  difficulty or a harder one, within the time limit), `claim_paid` the resin one;
+  `unlock_value` (resident info 14, the hardest clear of a past season) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
   season edge, re-checked on `WallClockShifted`, cancelled on leaving, resending 8055 and the
   detail);

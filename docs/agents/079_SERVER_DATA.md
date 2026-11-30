@@ -4629,6 +4629,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   clears are in a past season (14 is 0 under this season's rule, their hardest under every
   season's) and right after a first clear of 3 this season (3 either way); a 20391 at a locked
   difficulty sent by hand and its 28510 retcode give the official refusal.
+- `[11-30-2026]` 083 (`feat/stygian-onslaught`): official counts past seasons' hardest clear at
+  14, so the unlock value counts past seasons, this season's clears from the next season. Whether
+  this season's clears count at once is open. Packets: the same `GetActivityInfoRsp` and
+  `ActivityInfoNotify` (field 90, 13, 14) plus the resident info notify (down, 28464, the resident
+  info at 5), right after a first clear of 3 this season and again on the next login: 3 at once,
+  after the login, or only next season gives the timing.
+- `[11-30-2026]` 083 (`feat/stygian-onslaught`): the artifact claim now follows the Fandom
+  wiki: open only through the season's outbreak (the client's `DIJKAKEPGPK`, 10 days), once per
+  stage cleared on Hard or harder, from the const table's level (45). Still server-side: the
+  extra artifact every 120 resin spent (its pool), what 22026's uint32 at 4 holds, the trial
+  character refusal (14287) and which domains count as visited for 5027. Packets: 22026 and 9785
+  with `ItemAddHintNotify` under 1202 and 1203 across a claim that crosses 120, and 5027 from a
+  player who never entered some domains.
 
 ### Hide and seek reply command ids
 

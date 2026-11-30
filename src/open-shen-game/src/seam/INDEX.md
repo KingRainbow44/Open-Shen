@@ -384,7 +384,8 @@ and info hooks, and the moderation callout.
   (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, or without a drop row
   the domain statue's drop through `interact.rs`'s `reward_items` (`roll_statue_drop`), priced as
   the domain's statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`),
-  answered by 9785.
+  answered by 9785; the claim's resin (`claim_rolls` times the statue's) to `claim_paid`; the
+  claim ended on every scene leave and on a confirmed fight (`end_reliquary_claim`).
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).

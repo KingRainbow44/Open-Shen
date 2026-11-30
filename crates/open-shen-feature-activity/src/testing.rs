@@ -33,22 +33,22 @@ use open_shen_resources::{
     FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
     GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp, LeyLineDifficultyRow, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow,
-    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow,
-    WinterCampRaceRow, WinterCampTables,
+    IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -416,6 +416,14 @@ pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
 /// Difficulty 1's own dungeon; difficulty 6 names none.
 pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
+/// The artifact claim's player level.
+pub(crate) const LEY_LINE_CLAIM_LEVEL: u32 = 45;
+/// Hard (3) or harder cleared.
+pub(crate) const LEY_LINE_HARD_WATCHER: u32 = 1_526_903;
+/// Dire (6) cleared within 180 s.
+pub(crate) const LEY_LINE_TIMED_WATCHER: u32 = 1_526_907;
+/// 1200 resin spent on artifact claims.
+pub(crate) const LEY_LINE_RESIN_WATCHER: u32 = 1_526_911;
 /// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -1021,6 +1029,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let expedition_finish = WatcherTriggerType::ActivityExpeditionFinish;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
         params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
@@ -1082,6 +1091,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
+        exhibition_watcher(LEY_LINE_HARD_WATCHER, finish_difficulty, [3, 0], 1),
+        exhibition_watcher(LEY_LINE_TIMED_WATCHER, finish_difficulty, [6, 180], 1),
+        ActivityWatcherRow {
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::LeyLineChallengeConsumeResin),
+                params: Default::default(),
+            },
+            progress: 1200,
+            ..watcher_row(LEY_LINE_RESIN_WATCHER, "", false)
+        },
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -1199,7 +1218,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         ),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
-        kind(LEY_LINE, NewActivityType::LeyLineChallenge),
+        with_watchers(
+            LEY_LINE,
+            NewActivityType::LeyLineChallenge,
+            vec![
+                LEY_LINE_HARD_WATCHER,
+                LEY_LINE_TIMED_WATCHER,
+                LEY_LINE_RESIN_WATCHER,
+            ],
+        ),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),
@@ -2024,17 +2051,25 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
         level_id_list: vec![101_301, 101_304, 101_306],
         dungeon_list: vec![1, 2],
+        outbreak_days: 10,
     };
     let level = |id, difficulty, revise_level| LeyLineLevelRow {
         id,
         difficulty,
         revise_level,
+        level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
     };
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
     let difficulty = |id, dungeon_id, unlock_threshold| LeyLineDifficultyRow {
         id,
         dungeon_id,
         unlock_threshold,
+        exclusive_avatars: id >= 4,
+        pays_reliquary: id >= 3,
+    };
+    let consts = LeyLineConstRow {
+        activity_id: LEY_LINE,
+        reliquary_player_level: LEY_LINE_CLAIM_LEVEL,
     };
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
     LeyLineTables {
@@ -2067,6 +2102,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
             vec![reliquary(1, DungeonId(5006)), reliquary(3, DungeonId(5123))],
         )
         .unwrap(),
+        consts: Table::from_rows("ley line consts", vec![consts]).unwrap(),
         ..LeyLineTables::default()
     }
 }

@@ -246,7 +246,7 @@ pub use excel::item::{
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::ley_line::{
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables,
 };
 pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
