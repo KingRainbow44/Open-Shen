@@ -916,8 +916,31 @@ pub(crate) fn test_tables() -> QuestTables {
         chapter_id: TRIBAL_CHAPTER,
     };
     tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
+    tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
+    tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
     add_random(&mut tables);
     tables
+}
+
+/// 7.2's primaries 101001 and 101002, and 10200101, a sub whose id does not name its primary.
+fn test_sub_sceneries() -> Vec<SubSceneryRow> {
+    let sub = |id, primary| SubSceneryRow { id, primary };
+    vec![
+        sub(10100101, 101001),
+        sub(10100102, 101001),
+        sub(10100103, 101001),
+        sub(10100202, 101002),
+        sub(10200101, 101002),
+    ]
+}
+
+/// 1001 and 1002 start enabled, 1003 does not.
+fn test_holy_soil() -> Vec<HolySoilRegionRow> {
+    let region = |region_id, enabled_by_default| HolySoilRegionRow {
+        region_id,
+        enabled_by_default,
+    };
+    vec![region(1001, true), region(1002, true), region(1003, false)]
 }
 
 pub(crate) const RANDOM_ENTRANCE: u32 = 1;

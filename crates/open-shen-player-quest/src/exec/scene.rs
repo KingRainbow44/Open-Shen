@@ -10,21 +10,24 @@ use crate::intent::ResetPersistentDungeon;
 use crate::reads::WorldReads;
 use crate::tables;
 
-/// `QuestSubSceneryExcelConfigData` ids are their primary's id times 100 plus an index.
-const SUB_SCENERIES_PER_PRIMARY: u32 = 100;
-
-/// `["10100102"]`: the primary scenery 101001 runs that sub scenery.
+/// `["10100102"]`: its row's primary scenery runs it; the row's group suites are not applied.
 pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let sub_scenery = ExecParams::of(exec).u32(0)?;
+    let params = ExecParams::of(exec);
+    let sub_scenery = params.u32(0)?;
+    let data = tables(cx.world);
+    let Some(row) = data.quest().sub_sceneries.get(sub_scenery) else {
+        return Err(params.bad(0, "a sub scenery"));
+    };
     let scenery = Scenery {
         sub_scenery,
         state: SceneryState::Running,
     };
 
-    let primary = sub_scenery / SUB_SCENERIES_PER_PRIMARY;
+    let primary = row.primary;
     exec_state(cx.world, cx.player)
         .sceneries
         .insert(primary, scenery);
+
     Ok(())
 }
 
@@ -126,21 +129,24 @@ mod tests {
     }
 
     #[test]
-    fn activating_a_sub_scenery_runs_it_on_its_primary() {
+    fn activating_a_known_sub_scenery_runs_it_on_its_rows_primary() {
         let mut harness = Harness::new();
 
         run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100102"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100103"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100202"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10200101"]).unwrap();
         let bad = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["scenery"]);
+        let unknown = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100199"]);
 
         let running = |sub_scenery| Scenery {
             sub_scenery,
             state: SceneryState::Running,
         };
-        let wanted = BTreeMap::from([(101001, running(10100103)), (101002, running(10100202))]);
+        let wanted = BTreeMap::from([(101001, running(10100103)), (101002, running(10200101))]);
         assert_eq!(state(&harness).sceneries, wanted);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(unknown, Err(ExecError::BadParam { index: 0, .. })));
     }
 
     #[test]
