@@ -119,10 +119,10 @@ pub(crate) async fn start(
         error!("card catalog refused the pack, no duel can start: {errors:?}");
         CardCatalog::default()
     });
-    let ai = AiTrees::load(pack.gcg(), &catalog).unwrap_or_else(|error| {
-        error!("AI trees refused the pack, every NPC plays the default tree: {error}");
-        AiTrees::default()
-    });
+    let (ai, refused) = AiTrees::load(pack.gcg(), &catalog);
+    for error in refused {
+        error!("AI tree refused, the decks naming it play the default tree: {error}");
+    }
     let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
     let shared = Arc::new(Shared {
         catalog,

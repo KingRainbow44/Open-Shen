@@ -49,7 +49,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules),
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
   disconnect timeouts and its `Server/Gcg/RuleAi.json` think times, `setup_retcode`.
-- `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees, restores each
+- `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees (each refused
+  tree file logged, its decks on the default), restores each
   partition's rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
   init, operate (packs, then the operator's answer), ask (the first ask from a seated player

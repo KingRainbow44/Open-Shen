@@ -130,31 +130,38 @@ impl Default for AiTrees {
 }
 
 impl AiTrees {
-    /// Each `DeckAi` row's tree file; a row naming a file the pack lacks fails the load.
-    pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> Result<Self, AiError> {
-        let mut roots: BTreeMap<&str, AiNode> = BTreeMap::new();
+    /// Each `DeckAi` row's tree file; a file missing or unreadable leaves its decks on `default`.
+    pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> (Self, Vec<AiError>) {
+        let mut roots: BTreeMap<&str, Option<AiNode>> = BTreeMap::new();
+        let mut errors = Vec::new();
         let mut decks = BTreeMap::new();
         for row in tables.deck_ais.iter() {
             let name = row.behavior_tree.as_str();
-            if !roots.contains_key(name) {
-                let bytes = tables
-                    .ai_trees
-                    .get(name)
-                    .ok_or_else(|| AiError::MissingTree(name.to_owned()))?;
-                roots.insert(name, xml::parse(name, bytes)?);
-            }
+            let root = roots.entry(name).or_insert_with(|| {
+                let parsed = match tables.ai_trees.get(name) {
+                    Some(bytes) => xml::parse(name, bytes),
+                    None => Err(AiError::MissingTree(name.to_owned())),
+                };
+                parsed.map_err(|error| errors.push(error)).ok()
+            });
+            let Some(root) = root else {
+                continue;
+            };
+
             let deck = DeckId(row.deck_id);
             let tree = AiTree {
-                root: roots[name].clone(),
+                root: root.clone(),
                 protected: protected_priorities(catalog.deck(deck), &row.protect_priority),
             };
             decks.insert(deck, tree);
         }
 
-        Ok(Self {
+        let trees = Self {
             decks,
             ..Self::default()
-        })
+        };
+
+        (trees, errors)
     }
 
     /// The deck's tree, or `default` for a deck with no `DeckAi` row.
@@ -421,8 +428,9 @@ mod tests {
         let tables = tables(&[(7, "ai_hard", &[])]);
         let catalog = CardCatalog::load(&tables).unwrap();
 
-        let trees = AiTrees::load(&tables, &catalog).unwrap();
+        let (trees, errors) = AiTrees::load(&tables, &catalog);
 
+        assert!(errors.is_empty(), "{errors:?}");
         let sort = AiNode::Action(AiAction::SortAndExecPlan);
         assert_eq!(trees.for_deck(DeckId(7)).root, AiNode::Selector(vec![sort]));
         assert_eq!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
@@ -433,7 +441,7 @@ mod tests {
         let tables = tables(&[(7, "ai_hard", &[2, 0, 1])]);
         let catalog = CardCatalog::load(&tables).unwrap();
 
-        let trees = AiTrees::load(&tables, &catalog).unwrap();
+        let (trees, _) = AiTrees::load(&tables, &catalog);
 
         let protected = &trees.for_deck(DeckId(7)).protected;
         let expected = [(CardId(1101), 2), (CardId(1201), 0), (CardId(1301), 1)];
@@ -453,12 +461,37 @@ mod tests {
     }
 
     #[test]
-    fn a_row_naming_a_tree_the_pack_lacks_fails_the_load() {
-        let tables = tables(&[(7, "ai_missing", &[])]);
+    fn a_row_naming_a_tree_the_pack_lacks_leaves_only_its_deck_on_the_default() {
+        let tables = tables(&[(7, "ai_missing", &[]), (8, "ai_hard", &[])]);
         let catalog = CardCatalog::load(&tables).unwrap();
 
-        let loaded = AiTrees::load(&tables, &catalog);
+        let (trees, errors) = AiTrees::load(&tables, &catalog);
 
-        assert!(matches!(loaded, Err(AiError::MissingTree(tree)) if tree == "ai_missing"));
+        assert!(
+            matches!(errors.as_slice(), [AiError::MissingTree(tree)] if tree == "ai_missing"),
+            "{errors:?}"
+        );
+        assert_eq!(trees.for_deck(DeckId(7)), AiTree::reconstructed());
+        assert_ne!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
+    }
+
+    #[test]
+    fn an_unreadable_tree_is_reported_once_and_leaves_only_its_decks_on_the_default() {
+        let mut tables = tables(&[(7, "ai_odd", &[]), (8, "ai_hard", &[]), (9, "ai_odd", &[])]);
+        tables.ai_trees.insert(
+            "ai_odd".to_owned(),
+            b"<root entry_id=\"main\"/>".as_slice().into(),
+        );
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let (trees, errors) = AiTrees::load(&tables, &catalog);
+
+        assert!(
+            matches!(errors.as_slice(), [AiError::BadXml { tree, .. }] if tree == "ai_odd"),
+            "{errors:?}"
+        );
+        assert_eq!(trees.for_deck(DeckId(7)), AiTree::reconstructed());
+        assert_eq!(trees.for_deck(DeckId(9)), AiTree::reconstructed());
+        assert_ne!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
     }
 }

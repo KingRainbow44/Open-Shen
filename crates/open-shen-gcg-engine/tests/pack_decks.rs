@@ -398,7 +398,8 @@ fn every_deck_ai_row_loads_and_its_official_tree_plays_the_scripted_decks() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
-    let trees = AiTrees::load(&tables, &catalog).unwrap();
+    let (trees, errors) = AiTrees::load(&tables, &catalog);
+    assert!(errors.is_empty(), "{errors:?}");
 
     for game in scripted_games() {
         let deck = DeckId(tables.games.get(game).unwrap().enemy_card_group_id);

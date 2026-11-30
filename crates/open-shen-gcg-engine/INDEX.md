@@ -31,8 +31,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
   `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list).
 - `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
-  (`DeckAi` rows over the official XML trees, `default` fallback), `PhaseKind`; include inlining
-  with the official depth limit and a node limit, and the node runtime.
+  (`DeckAi` rows over the official XML trees, `default` fallback, one error per missing or
+  unreadable file), `PhaseKind`; the built-in JSON default's include inlining with the official
+  depth limit and a node limit, and the node runtime.
 - `src/ai/xml.rs`: The official `Server/Gcg/Ai/*.xml` reader: `Selector`, `Sequence`, the phase
   `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
