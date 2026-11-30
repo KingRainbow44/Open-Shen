@@ -658,13 +658,15 @@ pub(crate) fn check_ride_distance(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return keep;
     };
-    let Some(pos) = info
-        .motion_info
-        .as_ref()
-        .and_then(|motion| motion.pos.as_ref())
-    else {
+    let Some(motion) = info.motion_info.as_ref() else {
         return keep;
     };
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return keep;
+    };
+    if !checks_ride(motion.state, pos) {
+        return keep;
+    }
     let moved = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id));
     if moved.is_none() || moved != current_avatar(world, ctx.player) {
         return keep;
@@ -685,7 +687,7 @@ pub(crate) fn check_ride_distance(
         return keep;
     };
 
-    let distance = from_vector(pos).xz().distance(at.xz());
+    let distance = pos.xz().distance(at.xz());
     if distance > max {
         debug!(
             "{} rode {distance:.1} m from {vehicle}, so gets off",
@@ -697,6 +699,16 @@ pub(crate) fn check_ride_distance(
     }
 
     keep
+}
+
+/// Official `setMotionInfo` skips `checkMoveSpeed`, and so the ride check, on these moves.
+fn checks_ride(state: MotionState, pos: Vec3) -> bool {
+    match state {
+        MotionState::NONE | MotionState::FIGHT | MotionState::LAND_SPEED => false,
+        // Official checks the avatar's previous spot instead, which world-scene overwrote.
+        MotionState::FALL_ON_GROUND => !(pos.x < f32::EPSILON && pos.z < f32::EPSILON),
+        _ => true,
+    }
 }
 
 /// 039's `InfoHooks::avatar_hidden`: official `onDisappearInCurScene` on a same-scene teleport.
@@ -1643,6 +1655,45 @@ mod tests {
         let off = harness.sent::<VehicleInteractRsp>();
         assert_eq!(off.len(), 1);
         assert_eq!(off[0].1.interact_type, VehicleInteractType::OUT);
+    }
+
+    fn in_state(mut entry: CombatInvokeEntry, state: MotionState) -> CombatInvokeEntry {
+        if let CombatData::EntityMove(info) = &mut entry.combat_data
+            && let Some(motion) = info.motion_info.as_mut()
+        {
+            motion.state = state;
+        }
+        entry
+    }
+
+    #[test]
+    fn a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+        let away = Vec3::new(AT.x + 20.0, 0.0, AT.z);
+
+        let moves = [
+            in_state(rider_move(&harness, avatar, away), MotionState::FIGHT),
+            in_state(rider_move(&harness, avatar, away), MotionState::NONE),
+            in_state(
+                rider_move(&harness, avatar, Vec3::ZERO),
+                MotionState::FALL_ON_GROUND,
+            ),
+        ];
+        for mut entry in moves {
+            check_ride_distance(&mut harness.world, &ctx, &mut entry);
+        }
+
+        assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
     }
 
     #[test]
