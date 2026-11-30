@@ -747,8 +747,10 @@ None.
   - STALE, removed: "Once 039 and 041 can spawn entities, run the entity in-game checks". Both
     have spawned entities since M1, and running a check is the catalogue's business (PLT-196),
     not a plan task.
-- [11-30-2026] From 072's `feat/features-misc-gaps`: the light stone retcodes join `retcodes!` in
-  `retcode.rs`: `WIDGET_SKY_CRYSTAL_ALL_COLLECTED` (1593), `WIDGET_SKY_CRYSTAL_HINT_ALREADY_EXIST`
-  (1594), `WIDGET_SKY_CRYSTAL_NOT_FOUND` (1595), `WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH` (1597)
-  and `WIDGET_LIGHT_STONE_LEVEL_NOT_ENOUGH` (1599); the design listing above is the owner's to
-  update.
+- [11-30-2026] (05:13:31) From 072's `feat/features-misc-gaps`: the light stone retcodes join
+  `retcodes!` in `retcode.rs`: `WIDGET_SKY_CRYSTAL_ALL_COLLECTED` (1593),
+  `WIDGET_SKY_CRYSTAL_HINT_ALREADY_EXIST` (1594), `WIDGET_SKY_CRYSTAL_NOT_FOUND` (1595),
+  `WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH` (1597) and `WIDGET_LIGHT_STONE_LEVEL_NOT_ENOUGH` (1599);
+  the design listing above is the owner's to update.
+- [11-30-2026] (05:54:52) From 068's `feat/features-misc-gaps`: `ESCOFFIER_SKILL_COOK_OVER_LIMIT`
+  (14241) joins `retcodes!` for the Escoffier cook's weekly cap (FEA-106).
