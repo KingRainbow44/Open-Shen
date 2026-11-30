@@ -165,7 +165,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
-  the requested opening records' sales),
+  the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
@@ -221,7 +221,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   detail);
   the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in the login burst
   (`notify_page_lists`), on opening, on a calendar landing after the login and at the daily
-  refresh, and every domain as open (5027) the same but for the daily refresh.
+  refresh, and every domain as open (5027) the same but for the daily refresh; past the burst
+  it follows an info carrying the detail, which the client's auto-pick needs: a
+  `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
+  `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
@@ -235,7 +238,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
-  each opening record's cond dynamic groups first;
+  each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
+  its `ActivityInfoNotify`;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
@@ -310,7 +314,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
-  `finish`, and `relog_with` puts back what no plugin here saves.
+  `finish`, `relog_with` puts back what no plugin here saves, and `request` takes the reply an
+  `on_notify` handler placed itself.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
   region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
   fragment shares; the active region's groups registered at its revise level, tokens (item 114
