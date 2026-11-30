@@ -8,6 +8,7 @@ use open_shen_world_combat::{MasteryCurve, creature_level, mastery_bonus};
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
+use crate::monster::Monster;
 use crate::monster::level::dungeon_revise_level;
 
 /// Where an `ElementLevelCo` target stands, which official reads its level from.
@@ -15,7 +16,8 @@ use crate::monster::level::dungeon_revise_level;
 enum Place {
     OffScene,
     Dungeon { revise_level: u32 },
-    Open,
+    OpenWorldMonster,
+    OpenWorld,
 }
 
 /// Official `setSystemValueToOverrideMapHandler`, with 7.2's configured `level`.
@@ -78,7 +80,8 @@ fn place(world: &World, target: Entity) -> Place {
 
     match dungeon_revise_level(world, at.scene) {
         Some(revise_level) => Place::Dungeon { revise_level },
-        None => Place::Open,
+        None if world.get::<Monster>(target).is_some() => Place::OpenWorldMonster,
+        None => Place::OpenWorld,
     }
 }
 
@@ -99,8 +102,10 @@ fn system_value_level(
     match place {
         Place::OffScene => None,
         Place::Dungeon { revise_level } => Some(revise_level),
-        // The pack has no level layout areas; an open-world target's level is its area's, lifted.
-        Place::Open => own,
+        // The pack lacks official's area level; a monster's own level is the fallback.
+        Place::OpenWorldMonster => own,
+        // A gadget's or avatar's own level is far off its area's; writing none keeps the client's.
+        Place::OpenWorld => None,
     }
 }
 
@@ -124,7 +129,7 @@ mod tests {
         );
         let shield = SystemValueType::PlayerShieldLevelCo;
         assert_eq!(
-            system_value_level(shield, 12.0, Place::Open, Some(90)),
+            system_value_level(shield, 12.0, Place::OpenWorld, Some(90)),
             Some(12)
         );
     }
@@ -140,14 +145,25 @@ mod tests {
     }
 
     #[test]
-    fn an_element_level_co_elsewhere_takes_the_targets_level() {
+    fn an_open_world_element_level_co_falls_back_to_a_monsters_own_level() {
+        let element = SystemValueType::ElementLevelCo;
+        let monster = Place::OpenWorldMonster;
+
+        assert_eq!(
+            system_value_level(element, -1.0, monster, Some(72)),
+            Some(72)
+        );
+        assert_eq!(system_value_level(element, -1.0, monster, None), None);
+    }
+
+    #[test]
+    fn an_open_world_element_level_co_on_another_target_writes_nothing() {
         let element = SystemValueType::ElementLevelCo;
 
         assert_eq!(
-            system_value_level(element, -1.0, Place::Open, Some(72)),
-            Some(72)
+            system_value_level(element, -1.0, Place::OpenWorld, Some(1)),
+            None
         );
-        assert_eq!(system_value_level(element, -1.0, Place::Open, None), None);
     }
 
     #[test]
@@ -170,6 +186,10 @@ mod tests {
         ] {
             assert_eq!(
                 system_value_level(value_type, -1.0, DUNGEON, Some(80)),
+                Some(80)
+            );
+            assert_eq!(
+                system_value_level(value_type, -1.0, Place::OpenWorld, Some(80)),
                 Some(80)
             );
             assert_eq!(
