@@ -151,7 +151,10 @@ seek, Irodori chess and mechanicus kinds.
   (a one-player team and the context required), the build and kill stages only, `left_monsters`
   keeping the most held, building points (out-of-scene no-op, 9254 for too few, -1 past the
   maximum), the selected cards, `destroy_tower` (a gear gadget only), tower values kept per
-  gadget id (0 for every gear's gadget), and `irodori_chess_info`.
+  gadget id (0 for every gear's gadget), `irodori_chess_info`, every scene kill counted with its
+  `kill_score`, the play kept on its scene at the end, and the dungeon settle's
+  `MultistagePlaySettleNotify` (`irodori_chess_settle_info`) to each settled player with the
+  seam's `IrodoriChessRecord` level record.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's

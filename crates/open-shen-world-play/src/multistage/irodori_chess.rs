@@ -4,18 +4,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
+use open_shen_proto::game::multistage_play_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
-    InBattleIrodoriChessInfo, IrodoriChessMysteryInfo, MultistagePlayInfo,
+    InBattleIrodoriChessInfo, InBattleIrodoriChessSettleInfo, IrodoriChessMysteryInfo,
+    MultistagePlayInfo, MultistagePlaySettleNotify,
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_ability::key_hash;
 use open_shen_world_combat::{HpReason, kill};
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::{DungeonScene, DungeonSettled};
+use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::gadget::Gadget;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
-use super::MultistagePlay;
+use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
 
 /// Official `data::MultistageStageType` codes of the Irodori chess stages.
@@ -47,7 +50,28 @@ pub struct IrodoriChessPlay {
     pub max_monsters: u32,
     /// By tower gadget id, the values `AddIrodoriChessTowerServerGlobalValue` added.
     pub tower_values: BTreeMap<u32, BTreeMap<String, f32>>,
+    pub kill_monsters: u32,
+    /// The killed monsters' `kill_score`s.
+    pub settle_score: u32,
 }
+
+/// The seam's level record: `Some(is_new_record)`, `None` when the player's Irodori is closed.
+#[derive(Resource, Clone, Copy)]
+pub struct IrodoriChessRecord {
+    pub settle: fn(&mut World, Uid, &IrodoriChessContext, u32) -> Option<bool>,
+}
+
+impl Default for IrodoriChessRecord {
+    fn default() -> Self {
+        Self {
+            settle: |_, _, _, _| None,
+        }
+    }
+}
+
+/// The ended play on its scene, for the dungeon settle its end leads to.
+#[derive(Component, Clone, Debug)]
+struct EndedIrodoriChess(IrodoriChessPlay);
 
 /// Official `IrodoriTowerDefensePlay::init`.
 pub(super) fn new(world: &World, scene: Entity) -> Result<IrodoriChessPlay, PlayError> {
@@ -80,6 +104,76 @@ pub(super) fn new(world: &World, scene: Entity) -> Result<IrodoriChessPlay, Play
         context: context.clone(),
         ..IrodoriChessPlay::default()
     })
+}
+
+/// Official `onMonsterDie`: every kill of the scene counts, its `kill_score` into the settle.
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    for play in irodori_plays(world, died.scene) {
+        let Some(mut held) = world.get_mut::<IrodoriChessPlay>(play) else {
+            continue;
+        };
+        held.kill_monsters = held.kill_monsters.saturating_add(1);
+        held.settle_score = held.settle_score.saturating_add(died.kill_score);
+    }
+}
+
+fn irodori_plays(world: &World, scene: Entity) -> Vec<Entity> {
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
+        return Vec::new();
+    };
+
+    plays
+        .0
+        .values()
+        .copied()
+        .filter(|play| world.get::<IrodoriChessPlay>(*play).is_some())
+        .collect()
+}
+
+/// Kept on the scene so the settle the end leads to still finds the play.
+pub(super) fn on_end(world: &mut World, play: Entity, scene: Entity) {
+    if let Some(held) = world.get::<IrodoriChessPlay>(play).cloned() {
+        world.entity_mut(scene).insert(EndedIrodoriChess(held));
+    }
+}
+
+/// Official `onDungeonSettle`, every result: the settle notify to each settled player.
+pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let running = irodori_plays(world, settled.scene).into_iter().next();
+    let running = running.and_then(|play| world.get::<IrodoriChessPlay>(play));
+    let held = running.or_else(|| {
+        world
+            .get::<EndedIrodoriChess>(settled.scene)
+            .map(|ended| &ended.0)
+    });
+    let Some(held) = held.cloned() else {
+        return;
+    };
+    let scene_time_ms = world
+        .get::<PausableClock>(settled.scene)
+        .map_or(0, PausableClock::now_ms);
+    let record = world
+        .get_resource::<IrodoriChessRecord>()
+        .copied()
+        .unwrap_or_default();
+
+    for settle in &settled.players {
+        let new_record = (record.settle)(world, settle.uid, &held.context, held.settle_score);
+        let info = InBattleIrodoriChessSettleInfo {
+            settle_score: held.settle_score,
+            is_activity_end: new_record.is_none(),
+            is_new_record: new_record.unwrap_or(false),
+            is_perfect: held.kill_monsters == held.max_monsters,
+            scene_time_ms,
+            kill_monster_num: held.kill_monsters,
+            ..InBattleIrodoriChessSettleInfo::default()
+        };
+        let notify = MultistagePlaySettleNotify {
+            detail: Some(SettleDetail::IrodoriChessSettleInfo(info)),
+            ..MultistagePlaySettleNotify::default()
+        };
+        send(world, Recipient::Player(settle.uid), notify);
+    }
 }
 
 /// Official `initStage`: only the build and kill stages.
@@ -230,7 +324,9 @@ pub fn add_tower_values(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::MultistagePlayInfoNotify;
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_types::{ConfigId, EntityId, ItemLimitType, MonsterId, Vec3};
+    use open_shen_world_dungeon::{DungeonDef, DungeonOutcome, FailReason, settle};
+    use open_shen_world_gadget::MonsterKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::member;
 
@@ -435,5 +531,99 @@ mod tests {
 
         assert!(refused.is_err() && not_a_gadget.is_err());
         assert!(harness.world.get::<Gadget>(seal).is_some());
+    }
+
+    fn kill(harness: &mut Harness, kill_score: u32) {
+        let died = MonsterDied {
+            scene: harness.scene(),
+            entity_id: EntityId::from_raw(1),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            room: 0,
+            killer: Some(OWNER),
+            monster_id: MonsterId(1),
+            group_id: CONTROL_GROUP,
+            config_id: ConfigId(1),
+            owners: vec![OWNER],
+            script_drop_owners: vec![OWNER],
+            kill_drop_owners: vec![OWNER],
+            kind: MonsterKind::Unknown,
+            drop: None,
+            drop_tag: None,
+            drop_limit: ItemLimitType::NONE,
+            level: 1,
+            kill_drop: None,
+            kill_score,
+        };
+        emit(&mut harness.world, died);
+        harness.settle();
+    }
+
+    fn settle_info(harness: &mut Harness) -> InBattleIrodoriChessSettleInfo {
+        let sent = harness.sent::<MultistagePlaySettleNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
+        let Some(SettleDetail::IrodoriChessSettleInfo(info)) = sent[0].1.detail.clone() else {
+            panic!("no irodori_chess_settle_info");
+        };
+        info
+    }
+
+    #[test]
+    fn each_kill_counts_and_adds_its_kill_score() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+
+        kill(&mut harness, 20);
+        kill(&mut harness, 0);
+
+        let held = held(&harness, play);
+        assert_eq!((held.kill_monsters, held.settle_score), (2, 20));
+    }
+
+    #[test]
+    fn a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let record = |_: &mut World, uid, context: &IrodoriChessContext, score| {
+            (uid == OWNER && context.level_id == 1 && score == 30).then_some(true)
+        };
+        harness
+            .world
+            .insert_resource(IrodoriChessRecord { settle: record });
+        multistage::set_value(&mut harness.world, play, "left_monsters", 2).unwrap();
+        kill(&mut harness, 10);
+        kill(&mut harness, 20);
+        harness.drain();
+
+        multistage::end(&mut harness.world, play, true);
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        let info = settle_info(&mut harness);
+        assert_eq!((info.kill_monster_num, info.settle_score), (2, 30));
+        assert!(info.is_new_record && info.is_perfect && !info.is_activity_end);
+    }
+
+    #[test]
+    fn a_failed_settle_with_the_irodori_closed_says_the_activity_ended() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        multistage::set_value(&mut harness.world, play, "left_monsters", 3).unwrap();
+        kill(&mut harness, 10);
+        harness.drain();
+
+        let scene = harness.scene();
+        settle(
+            &mut harness.world,
+            scene,
+            DungeonOutcome::Fail(FailReason::Script),
+        );
+        harness.settle();
+
+        let info = settle_info(&mut harness);
+        assert!(info.is_activity_end && !info.is_new_record && !info.is_perfect);
+        assert_eq!(info.kill_monster_num, 1);
     }
 }
