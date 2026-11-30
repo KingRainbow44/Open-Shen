@@ -386,7 +386,8 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
   cannot be reached for the rest of the season: the run survives login within its season in
   state `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`,
   and only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from
-  the client.
+  the client. Round 8: entering the lounge clears a finished run, as official does, so the page
+  opens again.
 - The Events entry needs the 163 notify and a value at 963; it waits on open question 30. 163 is
   not mapped: a minimal 163 would set the client's entry flag with an empty detail, whose 963 of
   0 lists the entry only before parent quest 70676, and nothing the entry opens reaches 26752.
@@ -719,7 +720,9 @@ The Theater's rewards are the 7.2 client's own tables, not server-only: `RoleCom
 `RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows, keyed
 by the season's reward group plus the round or medal count, not by difficulty. Nothing grants
 them yet: the request that takes a reward is not paired (open question 2), so no reward table
-is loaded.
+is loaded. Official grants them together in the lounge after a run ended, after the enter page
+opened (117 per round reached, then 131 and 118); the request that takes them is not paired, so
+nothing is built.
 
 Round 4 reads the 7.2 dungeon excel's scrambled `NLDNHHFINMF` column as
 `DungeonRow::forbid_mp_type` (`DUNGEON_FORBID_MP_PLOT`, `DUNGEON_FORBID_MP_ACTIVITY` or absent),
@@ -1088,6 +1091,55 @@ pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind);
 pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow) -> i64;
 ```
 
+- **Round 8: the act's waves.** The act scenes' groups (248001001 to 248003001) now load from the
+  pack, but each holds all its acts' monsters in its one suite, so the scene alone would spawn
+  them together. Official spawns an act's monsters wave by wave, each once the last one's
+  monsters are all dead, which `Server/RoleCombatAct.json`'s
+  `waves` list per act: group, config, monster, level and affixes. On arriving in the act with
+  the fight under way, the seam takes the act row's waves (`act_waves`); with any, it marks the
+  act scene as staged, silently removes the monsters its groups' suites spawned (and those of a
+  group loaded later), then spawns the first wave from the group's own config entry with the
+  row's monster id, level and affixes. Each `MonsterDied` of the wave's last monster spawns the
+  next wave, and after the last wave the act settles won through 050's `settle`, as
+  `rolecombat win` does (agent pick: what ends an act official-side is unknown and no client
+  settle request is paired). A summon (group 0) is never spawned, a monster whose group or
+  config is missing is skipped with a warning and a wave with nothing spawned counts as cleared.
+  A row without waves leaves the scene's suites as they are. A restart's arrival stages the act
+  again from its first wave. Monsters spawn on arrival; official spawns them after the act's
+  opening, and what starts them is not recovered.
+
+```rust
+/// An act's monster waves in wave order; each wave lets the next in once its monsters all died.
+pub struct ActWaves { waiting: Vec<Vec<RoleCombatActMonster>>, alive: BTreeSet<(GroupId, ConfigId)> }
+impl ActWaves {
+    pub fn of(act: &RoleCombatActRow) -> Option<Self>;
+    pub fn next_wave(&mut self) -> Option<Vec<RoleCombatActMonster>>;
+    pub fn fighting(&mut self, spawned: impl IntoIterator<Item = (GroupId, ConfigId)>);
+    /// True when the death was the current wave's last.
+    pub fn died(&mut self, group: GroupId, config: ConfigId) -> bool;
+}
+/// For the game's seam on arriving in an act: its row's waves, while the fight is under way.
+pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves>;
+```
+
+  Tests: `ActWaves` (wave order, summons and empty waves left out, a row with nothing to spawn,
+  only the wave's last death clears it, an unrelated or unspawned monster clears nothing) and
+  `act_waves` through the harness. The spawning, the removal and the settle are wiring: in-game.
+- **Round 8: a finished run cleared in the lounge.** After the last act official clears the run
+  (312 `NONE`) on the next entry into the lounge, which keeps the
+  enter page reachable (the book sends 26752 only in state `NONE`; see "Reaching the enter
+  page", Risks). On joining a `DUNGEON_ROLE_COMBAT_REST` scene the seam calls
+  `clear_finished_run`: a run in `ALL_FINISH` is dropped as `rolecombat reset` drops it (312
+  with the empty run, the coin prop 0); a run still going is kept and nothing is sent.
+
+```rust
+/// For the game's seam on entering the lounge, where official drops a finished run.
+pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
+```
+
+  Tests: a finished run cleared with one empty 312, a run still going kept with nothing sent;
+  the seam, through a real lounge and act transfer, back to rest after the last act's win
+  clears the run on arriving in the lounge.
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
@@ -1327,7 +1379,8 @@ reads act 2.
    so 7 is the current round and 2 the current act's level; both are filled. The End Challenge
    dialog reads 1 (its text while 1 is 0: "You have not completed any performances", another
    text formatting 1 otherwise), which fits 1 being the highest difficulty performed; 1, 8 and
-   446 stay unset.
+   446 stay unset. 1 counts the rounds won in the run (one per won act, a tarot act not
+   counted, 0 before the first win); unmapped, so still unsent.
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
@@ -1345,6 +1398,11 @@ reads act 2.
    wanted: with a run going, hook `KNHOHKIKNEC.BGJDLDDMKOK` (the apply, 0x149D7F5A0) with `stack` 2 and log its argument's
    field 5 (`DEOJOFKEACJ` instance offset 0x6C) on an official server's 312 after a cast pick,
    after a won act, after a lost act and after the last act; the four values settle 6 and 9.
+   Official answers the cast pick with a 7853 `INIT` coin (its amount differs between runs of
+   one difficulty; the rule is server data), then 312 in `READY_SELECT_CARD` with the cast. Not
+   built: from that
+   state the client's card and cast requests (unmapped) move the run on, and the L31-2 flow
+   works on `READY_ENTER_FIGHT`, so the agent pick stays until those requests are paired.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -1360,7 +1418,18 @@ reads act 2.
    after an ordinary won act is still open. Round 6: 25787's notify is `RoleCombatAllFinish`
    (1817), so official tells the client a run is over with 25787; nothing in the module listens
    to 1817, and whether a lost act sends it is not on the client. Which of the act end page's
-   buttons show after a loss is decided in page code not read here.
+   buttons show after a loss is decided in page code not read here. Official: entering an
+   act's scene sends 312 in `READY_ENTER_FIGHT` with that act's level at 2
+   (the level is picked at the entry, not at the cast pick); a won act sends 7853
+   `LEVEL_REWARD` (or `TAROT_LEVEL_REWARD` for a tarot act), 312 in `READY_SELECT_AVATAR` with
+   field 1 one higher (a tarot act leaves it), then the settle; then a 312 in
+   `READY_SELECT_CARD` with one cast entry fewer. A lost act settles failed with 677 and changes
+   no run field; the same act is entered again. After the last round (field 1 reaching the
+   difficulty's round count, `RoleCombatDifficulty`'s `MOOOLJHAFPJ`: 10 at 129) the win's 312
+   is `WAIT_ALL_FINISH`, then `ALL_FINISH`; on the next lounge entry the run is
+   cleared (312 `NONE`). Leaving the lounge settles it failed with 677 and its bool at 14 set.
+   Built: the lost act (already so). Not built: the rest needs the cast and card requests and
+   the unmapped field 1.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
     round 3 the server takes the player out on it. Round 5: matched by the pool handle each
@@ -1435,7 +1504,9 @@ reads act 2.
 24. Agent pick (follow-up): 312 lists every act of the run with a row from the cast pick on,
     rather than only the acts reached. Nothing static settles it: the client's new act flag is
     skipped while the run's field 7 is 0, which Open Shen did not send before L31-2, so it is no
-    evidence either way. A recording of a run's 312 settles it.
+    evidence either way. A recording of a run's 312 settles it. Official lists only the tarot
+    acts at 10, each added when the run reaches it; the regular acts show only as the level at
+    2. Not rebuilt yet.
 25. Open (follow-up): the act's bool at 11 is left unset. The apply counts the acts with it set,
     not those with `is_finish`, into the module's cleared count, so with it unset that count
     stays 0 however many acts are won. Setting it on a finished act would make that count follow
@@ -1502,7 +1573,9 @@ reads act 2.
     unix seconds, which the enter page counts down to ("The enter page's time remaining"); 28867
     now carries 1 and 15. Neither 163 nor any detail field is built until a
     recording of an official 163 settles them. Without 163 no player sees the entry, and with an
-    empty detail a player past parent quest 70676 would not either.
+    empty detail a player past parent quest 70676 would not either. Official sends 163 at
+    login, after the cast pick, after each won act and the last one, and on the
+    lounge entry after a run; unmapped, so not built.
 31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
     delegates whose targets are filled at run time. Live trace wanted: hook `OCNPGOPEEKC`'s
     `HFFPFDFELOJ`, `DPOMGAONAPG`, `PEHIGEANNNJ`, `NMGFAGGJGAE`, `GKAFGGMLNJB` and `IEEBOHKKCDJ`
@@ -1823,3 +1896,13 @@ reads act 2.
   Use counts are not tracked; trial guests are left out until open question 37 is answered
   (banked for the human). Tests first, seen failing. In-game: FUT-11's enter act 1 check fixed
   for rerun, its field the act team check blocked on open question 37; not run.
+- [11-30-2026] (12:30:00) Round 8 on `feat/role-combat-theater`: the act scenes' groups
+  (248001001 to 248003001) and the lounge's 248000001 are in the live pack, so the lounge's book
+  opens the enter page without a GM spawn. Each act group holds all its acts' monsters in one
+  suite, so an act's monsters now come from its row's `waves` (see "Round 8: the act's waves"):
+  the suites' monsters removed, wave 1 spawned on arrival, each cleared wave bringing the next,
+  the act won after the last (agent pick). A finished run is cleared on entering the lounge,
+  as official does. Tests first, seen failing. Open questions 4, 6, 9, 24 and 30 are partly
+  answered (entries there); the state machine,
+  field 1, 163 and the rewards they show stay unbuilt, as each needs an unmapped field or
+  request. In-game: FUT-11's waves check, not run.
