@@ -373,10 +373,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
-- `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
-  dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
-  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3 and the unlock
-  threshold), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), and the three
+- `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window,
+  dungeon list and outbreak days), `LeyLineLevelRow` (the obfuscated difficulty and bosses,
+  `reviseLevel`), `LeyLineDungeonRow`, `LeyLineDifficultyRow` (the obfuscated dungeon of
+  difficulties 1 to 3, the unlock threshold and the exclusive-character and artifact-claim
+  flags), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), `LeyLineConstRow` (the
+  artifact claim's level), and the three
   `Server/LeyLine*` overlays of `server/ley_line.rs`.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),
   `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.

@@ -225,7 +225,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);
-  `reliquary_claim` and `roll_reliquary_items` (the claim's row of
+  `reliquary_claim` (during the season's outbreak, at the const level, once per won fight from
+  Hard up, `ReliquaryBlossom`) and `roll_reliquary_items` (the claim's row of
   `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
   detail at 90 with its resident info, always sent (the picked domain), and `season_records`
   (the current season's best clear per difficulty at 12, the hardest at 2; resent at the daily

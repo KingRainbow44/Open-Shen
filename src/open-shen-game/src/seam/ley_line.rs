@@ -310,9 +310,9 @@ mod tests {
     };
     use open_shen_resources::{
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
-        DungeonRow, DungeonTables, ItemTables, LeyLineDropItem, LeyLineReliquaryDropRow,
-        LeyLineReliquaryRow, LeyLineTables, MaterialRow, NewActivityRow, NewActivityType,
-        ResourcePack, Table, TypeName,
+        DungeonRow, DungeonTables, ItemTables, LeyLineDifficultyRow, LeyLineDropItem,
+        LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
+        MaterialRow, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_dungeon::{
@@ -426,8 +426,20 @@ mod tests {
         }
     }
 
-    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore.
+    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore; `NOW` in the outbreak.
     fn ley_line_tables() -> LeyLineTables {
+        let schedule = LeyLineScheduleRow {
+            schedule_id: SEASON,
+            begin_time: LocalTime::parse("2026-11-11 10:00:00").unwrap(),
+            end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
+            outbreak_days: 10,
+            ..LeyLineScheduleRow::default()
+        };
+        let hard = LeyLineDifficultyRow {
+            id: 3,
+            pays_reliquary: true,
+            ..LeyLineDifficultyRow::default()
+        };
         let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
         let reliquaries = vec![
             reliquary(RELIQUARY, DOMAIN),
@@ -447,6 +459,8 @@ mod tests {
             items: vec![ore],
         };
         LeyLineTables {
+            schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
+            difficulties: Table::from_rows("difficulties", vec![hard]).unwrap(),
             reliquaries: Table::from_rows("reliquaries", reliquaries).unwrap(),
             reliquary_drops: Table::from_rows("reliquary drops", vec![drops]).unwrap(),
             ..LeyLineTables::default()
@@ -600,12 +614,18 @@ mod tests {
         item::count(&fixture.world, fixture.owner, item)
     }
 
+    /// `count` original resin and a won Hard fight, whose blossom pays artifacts.
     fn with_resin(count: u32) -> Fixture {
         let mut fixture = fixture();
         let reason = ActionReason::new(ActionReasonType::GM);
         let resin = ItemCount { item: RESIN, count };
         grant(&mut fixture.world, fixture.owner, &[resin], reason);
 
+        let hard = LeyLineFight {
+            difficulty: 3,
+            ..fight()
+        };
+        fight_won(&mut fixture.world, fixture.owner, &hard, 90);
         fixture
     }
 
@@ -681,13 +701,27 @@ mod tests {
 
         let short = take(&mut poor, ResinCostType::NORMAL);
 
-        let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+        let no_pick = Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR;
         assert_eq!(unpicked.retcode, no_pick.0);
         assert_eq!(material.retcode, Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR.0);
         assert_ne!(short.retcode, 0);
         assert!(short.item_list.is_empty());
         assert_eq!(held(&fixture, RESIN), 30);
         assert_eq!(held(&poor, RESIN), 19);
+    }
+
+    #[test]
+    fn a_second_claim_of_one_clear_is_refused_and_charges_nothing() {
+        let mut fixture = with_resin(50);
+        pick(&mut fixture, RELIQUARY);
+
+        let first = take(&mut fixture, ResinCostType::NORMAL);
+        let second = take(&mut fixture, ResinCostType::NORMAL);
+
+        assert_eq!(first.retcode, 0);
+        let taken = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN;
+        assert_eq!(second.retcode, taken.0);
+        assert_eq!(held(&fixture, RESIN), 30);
     }
 
     #[test]

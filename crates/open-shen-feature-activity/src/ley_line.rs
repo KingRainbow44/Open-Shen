@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::{avatar, basic};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
@@ -39,11 +39,21 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
 
-/// Runtime only, rebuilt on spawn: the season at the last check and the timer at its next edge.
+const DAY: Duration = Duration::from_secs(86_400);
+
+/// Runtime only, rebuilt on spawn: the season and outbreak at the last check, the next edge's timer.
 #[derive(Component, Clone, Copy, Debug)]
 struct SeasonWatch {
     season: Option<u32>,
+    outbreak: bool,
     timer: Option<TimerId>,
+}
+
+/// Runtime only: the last won fight's artifact claim, one per clear, lost with a lost fight.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct ReliquaryBlossom {
+    difficulty: u32,
+    taken: bool,
 }
 
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
@@ -66,7 +76,7 @@ pub(crate) fn current_schedule<'a>(
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
 }
 
-/// The first begin, or second after a listed end, past `now`, so a handover fires once.
+/// The first begin, outbreak end or second after a listed end past `now`; a handover fires once.
 pub(crate) fn next_season_edge<'a>(
     rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
     zone: TimeZone,
@@ -77,9 +87,34 @@ pub(crate) fn next_season_edge<'a>(
             .end_time
             .in_zone(zone)
             .saturating_add(Duration::from_secs(1));
-        [row.begin_time.in_zone(zone), after_end]
+        [
+            row.begin_time.in_zone(zone),
+            outbreak_end(row, zone),
+            after_end,
+        ]
     });
     edges.filter(|&at| at > now).min()
+}
+
+/// The wiki's "Disturbance Outbreak": the season's first `outbreak_days`, the artifact claim's.
+pub(crate) fn outbreak_holds(
+    schedule: &LeyLineScheduleRow,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> bool {
+    schedule.begin_time.in_zone(zone) <= now && now < outbreak_end(schedule, zone)
+}
+
+fn outbreak_end(schedule: &LeyLineScheduleRow, zone: TimeZone) -> UnixMillis {
+    let begin = schedule.begin_time.in_zone(zone);
+    begin.saturating_add(DAY * schedule.outbreak_days)
+}
+
+/// The current season's outbreak holds the wall clock.
+fn outbreak_now(world: &World) -> bool {
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    current_season(world).is_some_and(|schedule| outbreak_holds(schedule, zone, now))
 }
 
 /// The pack's season whose window holds the wall clock, in the daily reset's zone.
@@ -366,6 +401,12 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
     let clear = (fight.difficulty, cost_time_s);
     watcher::report_with(world, player, kind, &clear, cleared);
 
+    let blossom = ReliquaryBlossom {
+        difficulty: fight.difficulty,
+        taken: false,
+    };
+    world.entity_mut(player).insert(blossom);
+
     let team_record = LeyLineChallengeTeamRecord {
         is_finished: true,
         cost_time: cost_time_s,
@@ -416,14 +457,20 @@ fn cleared(config: &WatcherConfig, &(difficulty, cost_time_s): &(u32, u32)) -> O
     (difficulty >= at_least && in_time).then_some(Step::Add(1))
 }
 
-/// Resin a claim spent, original resin's worth, toward the activity's resin watcher.
+/// A paid claim takes its clear's blossom; its resin, original resin's worth, moves the watcher.
 pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
+    if let Some(mut blossom) = world.get_mut::<ReliquaryBlossom>(player) {
+        blossom.taken = true;
+    }
+
     let kind = WatcherTriggerType::LeyLineChallengeConsumeResin;
     watcher::report(world, player, kind, 0, resin);
 }
 
 /// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
 pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
+    world.entity_mut(player).remove::<ReliquaryBlossom>();
+
     let notify = LeyLineChallengeSettleNotify {
         difficulty: fight.difficulty,
         team_record: Some(LeyLineChallengeTeamRecord::default()),
@@ -475,7 +522,7 @@ pub struct ReliquaryClaim {
     pub drops: Option<LeyLineReliquaryDropRow>,
 }
 
-/// The claim's checks before its resin (the activity, then the pick) and the pack's row, if any.
+/// The claim's checks before its resin (the outbreak, the clear, then the pick) and its row.
 pub fn reliquary_claim(
     world: &World,
     player: Entity,
@@ -484,11 +531,12 @@ pub fn reliquary_claim(
     let not_active = Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE;
     let (activity, _) =
         opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_active)?;
+    claimable(world, player, activity)?;
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let tables = &world.resource::<GameData>().0.activity().ley_line;
 
     // 0 has no row, so no pick and a pick the pack has since dropped refuse alike.
-    let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+    let no_pick = Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR;
     let reliquary = tables.reliquaries.get(saved.reliquary_id).ok_or(no_pick)?;
     let cost_key =
         u32::try_from(cost_type.0).map_err(|_| Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR)?;
@@ -498,6 +546,32 @@ pub fn reliquary_claim(
         dungeon_id: reliquary.dungeon_id,
         drops: drops.cloned(),
     })
+}
+
+/// The wiki's rules: during the outbreak, at the claim's level, once per clear from Hard up.
+fn claimable(world: &World, player: Entity, activity: ActivityId) -> Result<(), Retcode> {
+    if !outbreak_now(world) {
+        return Err(Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE);
+    }
+
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let level = tables.consts.get(activity.0);
+    let level = level.map_or(0, |row| row.reliquary_player_level);
+    if basic::level(world, player) < level {
+        return Err(Retcode::LEY_LINE_CHALLENGE_PLAYER_LEVEL_NOT_ENOUGH);
+    }
+
+    let blossom = world.get::<ReliquaryBlossom>(player);
+    let blossom = blossom.ok_or(Retcode::NOT_IN_LEY_LINE_CHALLENGE)?;
+    if blossom.taken {
+        return Err(Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN);
+    }
+    let row = tables.difficulties.get(blossom.difficulty);
+    if !row.is_some_and(|row| row.pays_reliquary) {
+        return Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY);
+    }
+
+    Ok(())
 }
 
 /// Each item lands with `weight` in `claims` odds; `below(n)` is uniform in `0..n`.
@@ -603,13 +677,14 @@ fn season_edge(world: &mut World, fired: Fired) {
     check_season(world, fired.owner);
 }
 
-/// A season handed over since the watch: 8055 and the detail again, so the page drops its records.
+/// A season handed over or an outbreak ended: 8055 and the detail again, so the page follows.
 fn check_season(world: &mut World, player: Entity) {
     let Some(watch) = world.get::<SeasonWatch>(player).copied() else {
         return;
     };
     let season = current_season(world).map(|schedule| schedule.schedule_id);
-    if season != watch.season
+    let changed = season != watch.season || outbreak_now(world) != watch.outbreak;
+    if changed
         && let Some((activity, _)) =
             opening_of_type(world, player, NewActivityType::LeyLineChallenge)
     {
@@ -632,7 +707,9 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
     let schedules = &data.activity().ley_line.schedules;
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
-    let season = current_schedule(schedules.iter(), zone, now).map(|row| row.schedule_id);
+    let current = current_schedule(schedules.iter(), zone, now);
+    let season = current.map(|row| row.schedule_id);
+    let outbreak = current.is_some_and(|row| outbreak_holds(row, zone, now));
 
     let timer = next_season_edge(schedules.iter(), zone, now).and_then(|at| {
         let spec = TimerSpec {
@@ -647,7 +724,11 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
             .inspect_err(|error| warn!("Stygian Onslaught season timer not set: {error}"))
             .ok()
     });
-    let watch = SeasonWatch { season, timer };
+    let watch = SeasonWatch {
+        season,
+        outbreak,
+        timer,
+    };
     world.entity_mut(player).insert(watch);
 }
 
@@ -670,7 +751,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
         resident_info: Some(resident_info),
-        is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity),
+        is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity)
+            && outbreak_now(world),
         best_record: records.best,
         difficulty_record_list: records.by_difficulty,
         ..LeyLineChallengeDetailInfo::default()
@@ -745,6 +827,27 @@ mod tests {
         assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
         assert_eq!(edge("2026-12-23 10:00:00"), None);
+        let outbreak = LeyLineScheduleRow {
+            outbreak_days: 10,
+            ..rows[1].clone()
+        };
+        let edge = |now| next_season_edge([&outbreak], TimeZone::default(), at(now));
+        assert_eq!(edge("2026-11-12 00:00:00"), Some(at("2026-11-21 10:00:00")));
+        assert_eq!(edge("2026-11-21 10:00:00"), Some(at("2026-12-23 10:00:00")));
+    }
+
+    #[test]
+    fn the_outbreak_holds_for_the_season_first_days() {
+        let schedule = LeyLineScheduleRow {
+            outbreak_days: 10,
+            ..season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59")
+        };
+        let holds = |now| outbreak_holds(&schedule, TimeZone::default(), at(now));
+
+        assert!(!holds("2026-11-11 09:59:59"));
+        assert!(holds("2026-11-11 10:00:00"));
+        assert!(holds("2026-11-21 09:59:59"));
+        assert!(!holds("2026-11-21 10:00:00"));
     }
 
     #[test]
@@ -1705,10 +1808,14 @@ mod tests {
         }
     }
 
+    /// At the claim's level with a won Menacing fight, whose blossom pays artifacts.
     fn with_drops(rows: Vec<LeyLineReliquaryDropRow>) -> Harness {
         let mut tables = ley_line_tables();
         tables.reliquary_drops = Table::from_rows("ley line drops", rows).unwrap();
-        opened_with(tables)
+        let mut harness = opened_with(tables);
+        harness.set_level(LEY_LINE_CLAIM_LEVEL);
+        won(&mut harness, 4, 90);
+        harness
     }
 
     fn claim(harness: &Harness, cost_type: ResinCostType) -> Result<ReliquaryClaim, Retcode> {
@@ -1746,12 +1853,63 @@ mod tests {
 
         let not_active = claim(&closed, ResinCostType::NORMAL);
 
-        let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
-        assert_eq!(unpicked, Err(no_pick));
+        assert_eq!(unpicked, Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR));
         assert_eq!(
             not_active,
             Err(Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE)
         );
+    }
+
+    #[test]
+    fn a_claim_takes_a_won_fight_from_hard_up_once() {
+        let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
+        pick(&mut harness, 3);
+        let player = harness.player;
+        let refused = |harness: &Harness| claim(harness, ResinCostType::NORMAL).err();
+
+        assert_eq!(refused(&harness), None);
+        claim_paid(&mut harness.world, player, 20);
+        let taken = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN;
+        assert_eq!(refused(&harness), Some(taken));
+        won(&mut harness, 1, 90);
+        let easy = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+        assert_eq!(refused(&harness), Some(easy));
+        won(&mut harness, 6, 90);
+        assert_eq!(refused(&harness), None);
+        lost(&mut harness, 6);
+        let no_clear = Retcode::NOT_IN_LEY_LINE_CHALLENGE;
+        assert_eq!(refused(&harness), Some(no_clear));
+    }
+
+    #[test]
+    fn a_claim_is_refused_below_its_level_or_after_the_outbreak() {
+        let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
+        pick(&mut harness, 3);
+        let refused = |harness: &Harness| claim(harness, ResinCostType::NORMAL).err();
+
+        harness.set_level(LEY_LINE_CLAIM_LEVEL - 1);
+        let low = refused(&harness);
+        harness.set_level(LEY_LINE_CLAIM_LEVEL);
+        harness.advance_to(at("2026-11-21 10:00:00"));
+
+        let low_level = Retcode::LEY_LINE_CHALLENGE_PLAYER_LEVEL_NOT_ENOUGH;
+        assert_eq!(low, Some(low_level));
+        let over = Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE;
+        assert_eq!(refused(&harness), Some(over));
+    }
+
+    #[test]
+    fn the_outbreak_end_resends_the_detail_with_the_artifact_claim_shut() {
+        let mut harness = Harness::open(LEY_LINE);
+        harness.advance_to(at("2026-11-21 09:59:59"));
+        assert!(detail_info(&harness).is_reliquary_reward_open);
+        harness.sent();
+
+        harness.advance_to(at("2026-11-21 10:00:00"));
+
+        let sent = harness.sent();
+        assert_eq!(page_refreshes(&sent), [POPULAR, RESEND]);
+        assert!(!detail_info(&harness).is_reliquary_reward_open);
     }
 
     #[test]

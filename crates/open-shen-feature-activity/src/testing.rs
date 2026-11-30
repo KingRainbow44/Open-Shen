@@ -31,7 +31,7 @@ use open_shen_resources::{
     FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow,
     GearLevelRow, GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp,
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables,
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
     LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
     NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
@@ -380,6 +380,8 @@ pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
 /// Difficulty 1's own dungeon; difficulty 6 names none.
 pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
+/// The artifact claim's player level.
+pub(crate) const LEY_LINE_CLAIM_LEVEL: u32 = 45;
 /// Hard (3) or harder cleared.
 pub(crate) const LEY_LINE_HARD_WATCHER: u32 = 1_526_903;
 /// Dire (6) cleared within 180 s.
@@ -1922,6 +1924,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
         level_id_list: vec![101_301, 101_304, 101_306],
         dungeon_list: vec![1, 2],
+        outbreak_days: 10,
     };
     let level = |id, difficulty, revise_level| LeyLineLevelRow {
         id,
@@ -1935,6 +1938,11 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         dungeon_id,
         unlock_threshold,
         exclusive_avatars: id >= 4,
+        pays_reliquary: id >= 3,
+    };
+    let consts = LeyLineConstRow {
+        activity_id: LEY_LINE,
+        reliquary_player_level: LEY_LINE_CLAIM_LEVEL,
     };
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
     LeyLineTables {
@@ -1967,6 +1975,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
             vec![reliquary(1, DungeonId(5006)), reliquary(3, DungeonId(5123))],
         )
         .unwrap(),
+        consts: Table::from_rows("ley line consts", vec![consts]).unwrap(),
         ..LeyLineTables::default()
     }
 }
