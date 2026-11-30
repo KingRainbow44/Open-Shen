@@ -1,5 +1,6 @@
-//! UGC stubs: music game beatmaps and the UGC dungeon editor answer at once and keep nothing.
+//! UGC stubs: beatmaps, custom dungeons and the UGC dungeon editor answer at once, keep nothing.
 
+mod custom;
 mod dungeon;
 mod music;
 
@@ -18,6 +19,29 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.on_request(music::get_ugc);
     r.on_request(music::save_ugc);
+    r.on_request(music::check_state);
+    r.on_request(music::check_update);
+    r.on_request(music::get_brief);
+    r.on_request(music::publish_ugc);
+    r.on_request(music::del_ugc);
+    r.on_request(custom::get_custom_dungeon);
+    r.on_request(custom::get_recommend);
+    r.on_request(custom::get_store);
+    r.on_request(custom::search);
+    r.on_request(custom::enter);
+    r.on_request(custom::try_room);
+    r.on_request(custom::save_room);
+    r.on_request(custom::change_room);
+    r.on_request(custom::publish);
+    r.on_request(custom::remove);
+    r.on_request(custom::store);
+    r.on_request(custom::like);
+    r.on_request(custom::replay);
+    r.on_request(custom::back_play_official);
+    r.on_request(custom::exit_try);
+    r.on_request(custom::out_stuck);
+    r.on_request(dungeon::check_feature_switch);
+    r.on_request(dungeon::get_brief_list);
     r.on_request(dungeon::op_starred_dungeon);
     r.on_request(dungeon::op_starred_room);
     r.on_request(dungeon::create_candidate_team);
