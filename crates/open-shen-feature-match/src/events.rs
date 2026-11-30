@@ -950,6 +950,8 @@ mod tests {
         let mut harness = Harness::alone();
         harness.set_state(queued_for(gcg()));
         on_match_event(&mut harness.world, HOST, team_confirm());
+        let host = harness.host;
+        match_state::set_enter_setting(&mut harness.world, host, MpSettingType::ENTER_FREELY);
         harness.settle();
         harness.sent();
 
@@ -960,10 +962,18 @@ mod tests {
         harness.settle();
 
         let sent = harness.sent();
-        assert_eq!(sent.len(), 1, "{sent:?}");
-        let stop = PlayerMatchStopNotify::try_from(sent[0].clone()).unwrap();
-        assert_eq!(stop.reason, MatchReason::PLAYER_CONFIRM);
+        let stops: Vec<MatchReason> = sent
+            .iter()
+            .filter_map(|packet| PlayerMatchStopNotify::try_from(packet.clone()).ok())
+            .map(|stop| stop.reason)
+            .collect();
+        assert_eq!(stops, [MatchReason::PLAYER_CONFIRM]);
+        let agreed = sent
+            .into_iter()
+            .filter_map(|packet| PlayerMatchAgreedResultNotify::try_from(packet).ok());
+        assert_eq!(agreed.count(), 0);
         assert_eq!(harness.state(), MatchState::Idle);
+        assert_eq!(harness.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
         assert!(harness.captured().plays.is_empty());
     }
 
