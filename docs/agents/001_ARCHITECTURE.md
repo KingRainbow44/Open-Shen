@@ -260,7 +260,8 @@ reverse holds too. That rule is the point of the design: breaking it to save an 
 
 Each depends on `player-core`, plus `player-quest` or `player-watcher` where its plan says so, and on
 no other feature: `open-shen-feature-activity`, `-gacha`, `-shop`, `-mail`, `-social`,
-`-achievement`, `-craft`, `-exploration`, `-tower`, `-match`, `-widget`, `-ugc`, `-gcg`, `-home`.
+`-achievement`, `-craft`, `-exploration`, `-tower`, `-match`, `-widget`, `-ugc`, `-gcg`, `-home`,
+`-reunion`.
 
 ### Join layer
 

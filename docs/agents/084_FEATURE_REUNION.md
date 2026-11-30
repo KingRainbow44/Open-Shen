@@ -33,7 +33,8 @@ mapping, the Fandom wiki "Stellar Reunion" page (what 7.2 players see).
 The 7.2 client ships two table sets:
 
 - The 3.4 set, all columns named except the privilege's daily count: `ReunionSchedule` (one row,
-  1005: level 10, sign-in group 5, mission 3, privilege 1, first gift 3006300), `ReunionSignIn`
+  1005: level 10, sign-in group 5, mission 3, privilege 1, first gift 3006300; official 3.4's
+  row 1005 has sign-in group 3 and mission 5, see "Pack row fix"), `ReunionSignIn`
   (five groups of seven days), `ReunionMission` (six, score breakpoints 100, 200, 400),
   `ReunionWatcher` (groups 1001 to 1005, level ranges, score, unlock day),
   `ReunionPrivilege` (one row: dungeon `DUNGEON_DAILY_FIGHT`, blossom
@@ -70,7 +71,7 @@ The v72 mapping already carries every 3.4 message the dump names (009). From the
 | 5806 / 23256, 22721 / 28810 | sign-in info and claim | mapped |
 | 3254 / 2839, 9145 / 23953, 3142 / 26498 | mission info, watcher claim, mission claim | mapped |
 | 4989 | `UpdateReunionWatcherNotify` | mapped |
-| 8481 / 29513 | `GetReunionPrivilegeInfoReq` / `Rsp` | rsp mapped; AstaPS names 8481 the req |
+| ? / 29513 | `GetReunionPrivilegeInfoReq` / `Rsp` | rsp mapped; the dump has no req id (AstaPS names 8481), so no handler |
 | ? / 26008 | `TakeReunionFirstGiftRewardReq` / `Rsp` | rsp mapped, req id unrecovered |
 | ? / 23774 | `TakeReunionVideoRewardRsp` (`LAHGBMAKKOG`) | new: video info at 1, retcode 13 |
 | ? / 6777 | `PKEFEAJJNDO`: two uint32 lists, the gifts info at 6, retcode 10 | new, unnamed |
@@ -90,8 +91,9 @@ lacks.
 
 ## Design
 
-`crates/open-shen-feature-reunion`, plugin `feature-reunion`, no burst rank (official sends
-nothing at login unless it activates, or `ReunionActivateNotify` on a relogin).
+`crates/open-shen-feature-reunion`, plugin `feature-reunion`, burst rank 4500 (official
+`PlayerReunionComp`'s index). Off by default: `all-logic` leaves it out until FUT-13's in-game
+checks pass, so it is built with the `feature-reunion` cargo feature only.
 
 - `config.rs`: `Rules { cd_days, lost_days, last_days }` from `CONST_VALUE_REUNION_PARAM`;
   `current_schedule` (official `findCurVersionReunionScheduleConfig`: the only row, none when
@@ -101,38 +103,68 @@ nothing at login unless it activates, or `ReunionActivateNotify` on a relogin).
 - `record.rs`: the `Reunion` component, `last_activate` plus `Option<Active>`, and the pure
   official steps: `eligible`, `Active::start`, `is_finished`, `auto_sign_in`,
   `refresh_privilege`, `remaining_privilege`, `privilege_matches`, `use_privilege`,
-  `open_day_start` (official `getBeginTimeByOpenDay`), `claim_sign_in`, `claim_watcher`,
-  `claim_mission`, `has_sign_in_reward`, `has_mission_reward`, `watcher_finished`.
-- `handlers.rs`: login (deactivate a finished one with `ReunionSettleNotify`, try to activate
-  with `ReunionActivateNotify`, re-add the mission watchers, sign in, refresh the privilege,
-  start the settle timer; a relogin resends the activate notify), the daily refresh
-  (`ReunionDailyRefreshNotify`), the settle timer, `WatcherProgressed` for `Reunion` watchers
-  (`UpdateReunionWatcherNotify`), and the seven request handlers.
-- `persist.rs`: the `feature-reunion/reunion` save part, official `ReunionRecordBin` fields.
-- `lib.rs`: `privilege_valid` and `use_privilege` for DUN-96's statue and blossom claims.
+  `open_day_start` (official `getBeginTimeByOpenDay`), `sign_in_rewards`, `watcher_claim` and
+  `take_watcher`, `mission_reward` and `take_mission_reward`, `has_sign_in_reward`,
+  `has_mission_reward`, `watcher_finished`.
+- `handlers.rs`: the login hook. A fresh or transfer login deactivates a finished reunion, tries
+  to activate one, re-adds the mission watchers, signs in, refreshes the privilege and starts the
+  settle timer. A relogin (official `isRelogin`, read through `ReunionReads`) does none of that
+  and only owes the activate notify. The login path drops what its hooks send, so the hook
+  records the owed `ReunionSettleNotify` and `ReunionActivateNotify` and the burst sends them
+  (official `sendReunionActivateNotify`: empty unless one is activated). Also the daily refresh
+  (`ReunionDailyRefreshNotify`), the settle timer (armed again when a clock set back makes it
+  fire early), `WatcherProgressed` for `Reunion` watchers (`UpdateReunionWatcherNotify`), and
+  six request handlers. A step that changes nothing is not written back, so the save stays clean.
+- `persist.rs`: the `feature-reunion/reunion` save part, official `PlayerReunionCompBin` fields.
+- `lib.rs`: `ReunionReads`, and `privilege_valid` and `use_privilege` for a game seam crossing
+  that is not built yet. World crates may not call a feature crate, so DUN-96's statue and
+  blossom claims need the seam to read the privilege (a follow-up); until then they refuse it.
+- `src/open-shen-game/src/seam/reunion.rs`: installs `ReunionReads` (`LoginInfo`'s `Relogin`).
 
 Unit tests cover `record.rs` and `config.rs` (eligibility, sign-in, claims, privilege counts,
-open days, level ranges) and the save part. Handlers and notifies are in-game checks.
+open days, level ranges), the save part and the burst rank. Handlers and notifies are in-game
+checks.
 
 Deviations, each documented where it lives:
 
 - Official counts the absence from the last logout; Open Shen keeps no logout time, so the
   previous login's start stands in (`LoginTimes::last`). An absence that began with a long
-  session counts a day or so long.
+  session counts a day or so long. No persisted logout time exists to tighten it.
 - Official's feature switch "closed with mark" is not built (no feature switches).
 - `version` is `"7.2"` (official sends its own version string; the 7.2 value is unrecovered).
+- The watcher claim reply fills `mission_info` (field 2 in 7.2); official's reply has none.
+- The settle timer is armed again when it fires before the finish; official deactivates.
+- An empty level range matches any level. Official fails the config load on one; no 7.2 row
+  has one.
+- `GetReunionPrivilegeInfoReq` is not handled: its 7.2 cmd id is not in the dump.
+- The activation login also sends `ReunionDailyRefreshNotify` after the activate notify, as the
+  daily refresh event runs after the login hook; official's order is not checked.
+
+What 7.2 does not receive: v72's `ReunionPrivilegeInfo` is empty (open question 2), so the
+privilege's id and counts never reach the client, in the brief or in
+`ReunionPrivilegeChangeNotify` (504). The brief's `privilege_id`, `sign_in_has_reward`,
+`mission_has_reward`, `first_gift_*` and `first_day_start_time` are not mapped in v72 either.
+
+### Pack row fix
+
+The 7.2 client's schedule row 1005 has its sign-in and mission ids swapped against official
+3.4 (official: `dailySignInId` 3, `reunionMissionId` 5). Mission 3's watcher group cannot reach
+the 200 and 400 breakpoints at any level. The pack fixes the row to official 3.4's values; the
+code reads the row as it is, with no overlay. `the_real_packs_schedule_mission_can_reach_its_last_breakpoint`
+(run with `OPEN_SHEN_TEST_PACK`) fails until the pack carries the fix.
 
 ## In-game checks
 
 Recorded under FUT-13 in `docs/CATALOGUE.md`; every one carries `client recovery` (open
-question 1) until a run shows the 7.2 page reads the 3.4 set.
+question 1) until a run shows the 7.2 page reads the 3.4 set. Run them with the server built
+with the `feature-reunion` cargo feature; it returns to `all-logic` once they pass.
 
 ## Open questions
 
 1. Which table set the 7.2 Reunion page reads (3.4 or V2), and the V2 schedule's columns.
    Assumed: the 3.4 set, the one official 3.4's server reads. Needs the client's table readers.
-2. The 7.2 request ids of `TakeReunionFirstGiftRewardReq`, the video and gifts claims and the
-   29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields.
+2. The 7.2 request ids of `TakeReunionFirstGiftRewardReq`, `GetReunionPrivilegeInfoReq`, the
+   video and gifts claims and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields.
    Assumed: none sent; the first gift, video, gifts and banner are not built.
 3. The order of `CONST_VALUE_REUNION_PARAM`'s two 14s. Assumed: lost time, then duration.
 
@@ -141,3 +173,11 @@ question 1) until a run shows the 7.2 page reads the 3.4 set.
 - [11-30-2026] (14:00:00) Recovery from the dump, the live pack and official 3.4 (above); design
   written; the 3.4 tables loaded in `open-shen-resources` (`ReunionTables` under
   `ActivityTables::reunion`).
+- [11-30-2026] (11:20:00) Built: `open-shen-feature-reunion` (plugin, handlers, save part),
+  wired into the game's stock plugins; FUT-13 and its in-game checks recorded in the catalogue
+  and the checklist.
+- [11-30-2026] (11:21:10) Review fixes: the login's activate and settle notifies move to the
+  burst (rank 4500), a relogin only resends the activate notify (`ReunionReads` from the seam),
+  `GetReunionPrivilegeInfoReq` is dropped (no 7.2 req id), the settle timer re-arms, the watcher
+  claim reply carries the mission info, unchanged steps are not written back, the reward ids are
+  `RewardId`, the crate is out of `all-logic`, and schedule 1005's swapped ids go to the pack.
