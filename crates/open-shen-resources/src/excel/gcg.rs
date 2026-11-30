@@ -1288,7 +1288,7 @@ impl GcgTables {
             pack,
             errors: Vec::new(),
         };
-        let tables = Self {
+        let mut tables = Self {
             characters: load.table(CHAR_EXCEL),
             cards: load.table(CARD_EXCEL),
             chooses: load.optional_table(CHOOSE_EXCEL),
@@ -1336,6 +1336,8 @@ impl GcgTables {
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
+        let matches = std::mem::take(&mut tables.matches);
+        tables.matches = with_festival_matches(matches, &tables.festivals);
 
         if load.errors.is_empty() {
             Ok(tables)
@@ -1441,6 +1443,25 @@ impl GcgLoad<'_> {
 }
 
 /// A draft whose rounds cannot finish fails the load, as the player would be left on its page.
+/// Agent pick: a festival match the 7.2 table lacks reads as an id-only row, as 101 and 102 are.
+fn with_festival_matches(
+    matches: Table<GcgMatchRow>,
+    festivals: &Table<GcgFestivalRow>,
+) -> Table<GcgMatchRow> {
+    let mut rows: Vec<GcgMatchRow> = matches.iter().cloned().collect();
+    for festival in festivals.iter() {
+        let listed = rows.iter().any(|row| row.id == festival.match_id);
+        if festival.match_id != 0 && !listed {
+            rows.push(GcgMatchRow {
+                id: festival.match_id,
+                ..GcgMatchRow::default()
+            });
+        }
+    }
+
+    Table::from_rows(MATCH_EXCEL, rows).expect("each festival match is added once")
+}
+
 fn pick_drafts(load: &mut GcgLoad<'_>) -> Table<GcgPickDraftRow> {
     let drafts: Table<GcgPickDraftRow> = load.optional_table(PICK_DRAFT_OVERLAY);
     for (row, draft) in drafts.iter().enumerate() {
@@ -1615,6 +1636,36 @@ mod tests {
         assert_eq!((row.id, row.match_id), (5_119_001, 101));
         assert_eq!(row.mode_type, GcgFestivalMode::Paimon);
         assert_eq!((row.open_day, row.close_day), (1, 10));
+    }
+
+    #[test]
+    fn a_festival_match_id_the_match_table_lacks_reads_as_an_id_only_row() {
+        let match_row = |id, ai_game_id| GcgMatchRow { id, ai_game_id };
+        let festival = |id, match_id| GcgFestivalRow {
+            id,
+            match_id,
+            ..GcgFestivalRow::default()
+        };
+        let matches = vec![match_row(1, 0), match_row(101, 7)];
+        let matches = Table::from_rows("matches", matches).unwrap();
+        let festivals = vec![
+            festival(5_119_001, 101),
+            festival(5_119_003, 103),
+            festival(5_119_009, 109),
+            festival(5_119_011, 109),
+        ];
+        let festivals = Table::from_rows("festivals", festivals).unwrap();
+
+        let matches = with_festival_matches(matches, &festivals);
+
+        let rows: Vec<GcgMatchRow> = matches.iter().cloned().collect();
+        let expected = [
+            match_row(1, 0),
+            match_row(101, 7),
+            match_row(103, 0),
+            match_row(109, 0),
+        ];
+        assert_eq!(rows, expected);
     }
 
     #[test]
