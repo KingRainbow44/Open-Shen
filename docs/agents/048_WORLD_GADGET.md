@@ -1670,17 +1670,25 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   current avatar, so a move of the rider's current avatar whose plane distance from its vehicle
   passes `VehicleLimits.ride_m` gets the rider off. The vehicle's own moves carry the avatar onto
   the vehicle, so only the avatar's own moves can trip it. Official checks a move the speed check
-  refused too; here 039 drops such a move first (speed checks are off by default).
+  refused too; here 039 drops such a move first (speed checks are off by default). Official
+  `setMotionInfo` runs no check on a `NONE`, `FIGHT` or `LAND_SPEED` move, and checks the
+  avatar's current position for a `FALL_ON_GROUND` move whose x and z are 0; here those moves are
+  skipped, as 039 has already applied the zero position. A vehicle whose config lists no `seats`
+  (the 7.2 client's remote-control vehicles; 3.4 had none) is never checked, so it cannot be
+  stricter than official. The exit's `VehicleInteractRsp` carries `interact_reason`
+  `SPEED_CHECK`, as 7.2 official tags its forced exits.
 - The transfer exit (`exit_on_far_transfer`, 039's `InfoHooks::avatar_hidden`): official
   `disappearInCurScene` runs `onDisappearInCurScene` when a same-scene entry hides the avatar at
   `EnterSceneReadyReq`, so a rider whose `Entering` destination lies farther than
-  `VehicleLimits.transfer_m` from its vehicle in 3D gets off. A team switch hides the avatar
-  with no entry running, so it gets nobody off.
-- The four slots behind `create_m`, `create_cd_s`, `ride_m` and `transfer_m` are guessed, built
-  on the least strict reading: of the slots slot 0 leaves (`[5, 1, 50, 10]`), each check takes the
-  one that refuses least, so the distances take 50 m (slot 3, the create distance), 10 m (slot 4,
-  the ride distance) and 5 m (slot 1, the transfer distance), the cooldown 1 s (slot 2)
-  (`079#vehicle-const-slot-order`).
+  `VehicleLimits.transfer_m` from its vehicle in 3D gets off, its reply carrying
+  `interact_reason` `ENTER_SCENE`. A team switch hides the avatar with no entry running, so it
+  gets nobody off. Official skips the check on a client relogin; a login's entry is never
+  same-scene here, so the same holds.
+- The slots: `enter_m` (slot 0, 30 m) and `create_m` (slot 3, 50 m) are recorded. Of the three
+  left (`[5, 1, 10]`), `ride_m` takes 10 m (slot 4) and `create_cd_s` 1 s (slot 2), the most
+  lenient values the recorded checks leave, so neither refuses more than official;
+  `transfer_m` takes the slot left over (slot 1, 5 m), which refuses more than official if
+  official's transfer distance is slot 4 (`079#vehicle-const-slot-order`).
 - Not built: `VehicleDashEvent` and `VehicleFriendsEvent`; and
   `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
 
@@ -4047,9 +4055,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - [11-30-2026] (16:40:00) WLD-294 ticked as built on `feat/player-core-limits-and-vehicles`,
   build-first sprint: the create distance and cooldown (`check_create`,
   `start_create_cooldown`), the ride distance exit (`check_ride_distance`) and the transfer exit
-  (`exit_on_far_transfer`), as "Player vehicles" says. The four slots stay unrecovered; built on a
-  documented guess, each check taking the free slot that refuses least
-  (`079#vehicle-const-slot-order`), so the in-game checks carry the server data blocker. Tests
+  (`exit_on_far_transfer`), as "Player vehicles" says. The create distance's slot is recorded,
+  the other three guessed as "Player vehicles" says (`079#vehicle-const-slot-order`), so the
+  in-game checks carry the server data blocker. Tests
   `a_summon_past_the_create_distance_on_the_ground_is_a_bad_position`,
   `a_summon_inside_the_cooldown_is_refused_and_one_after_it_passes`,
   `a_rider_whose_avatar_moves_past_the_ride_distance_gets_off`,
@@ -4058,3 +4066,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`, seen failing on
   `todo!()` stubs first; `vehicle_limits_read_only_the_recorded_enter_slot` is now
   `vehicle_limits_read_each_getter_from_its_slot`.
+- [11-30-2026] Review fixes on `feat/player-core-limits-and-vehicles` (WLD-294).
+  - The ride check skips the moves official `setMotionInfo` never checks (`NONE`, `FIGHT`,
+    `LAND_SPEED`, a `FALL_ON_GROUND` at x and z 0) and any vehicle with no `seats`
+    (`VehicleConfig.has_seats`); forced exits carry `interact_reason` `SPEED_CHECK` (ride) and
+    `ENTER_SCENE` (transfer). The slot comments and docs state the recorded and guessed slots.
+  - Tests `a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance` and
+    `a_seatless_vehicle_s_rider_never_trips_the_ride_distance` seen failing on the code before
+    the fix, as were the reason asserts added to the ride and transfer tests.

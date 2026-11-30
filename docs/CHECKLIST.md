@@ -321,7 +321,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the forbid-all switch, the alerts and `OutputControlLimitData`'s count columns; the drop roll's `sourceType` check is built, but the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's `OutputControlLimit` rows lack the official 3.4 count columns; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -794,7 +794,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
-- [ ] server data (079 "Item output limits"): ACC-101 (test)
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253 (the rows of mist trials after 3.4)
@@ -822,6 +821,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
+- [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summon drop and elite flags"): WLD-265 (test)

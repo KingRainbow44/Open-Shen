@@ -877,11 +877,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
   To record: in the same farming session, the roll at which a newer source stops dropping
   anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
-- `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s
-  `everydayLimit`, `historyLimit` and `activityLimit`) and the caps' `isForbidAlert` are read
-  (ACC-101); the official 3.4 rows carry both, the pack's `Server/OutputControlLimit` and
-  `Server/ItemLimit` lack the columns, so no limit type counts its own output until they are added
-  from 3.4. `ItemLimitWhiteListData` stays unread: it only mutes alerts and log levels.
+- `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s count
+  columns) and the caps' `isForbidAlert` are read (ACC-101). Not server data: the official 3.4
+  `OutputControlLimit` rows carry the counts and the daily no-alert flag, which the pack overlay
+  omits; add them from 3.4. The server reads `everydayLimit`, `historyLimit`, `activityLimit` and
+  `isForbidAlertOnDailyLimit` on `Server/OutputControlLimit` and `isForbidAlert` on
+  `Server/ItemLimit` (no 3.4 row sets it); any other spelling fails the item limit load. Before
+  adding the counts, check the drop rolls per monster kill against official: each `roll_drop`
+  call counts once under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
+  alerts and log levels.
 
 ### Gather respawn and gather point lists
 
@@ -4111,11 +4115,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   position to the scene point, not from the avatar; the recorded rides and teleports hold no
   current rider position. To settle them, record the refusals the entry lists, with the scene
   point position for the summons.
-- `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the four other checks are built on
-  a guess, each taking the free slot that refuses least: the create distance slot 3, the create
-  cooldown slot 2, the vehicle distance slot 4 and the transfer distance slot 1
-  (`VehicleLimits`). Still missing: which slot each of the four reads; a recording of each
-  refusal the entry lists settles it.
+- `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the create distance is slot 3
+  (50 m): recorded summons and the summon points' born points need more than the three smaller
+  slots allow. The other three are built on a guess (`VehicleLimits`): the vehicle distance
+  takes slot 4 and the create cooldown slot 2, the most lenient values left, and the transfer
+  distance the slot left over, slot 1, which refuses more than official if official's is slot 4.
+  Still missing: which slot each of those three reads; a recording of each refusal the entry
+  lists settles it.
 
 ### Expiring material delete rows
 

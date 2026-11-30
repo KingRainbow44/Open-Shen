@@ -682,13 +682,21 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   and `activityLimit` (0 or absent caps nothing) count outputs under the limit type itself in
   `LimitTypeCounts` (official `OUTPUT_CONTROL_NONE` record), refused as the drop row counts are.
   A drop roll checks it first, then the source type and the row's counts, and records it only
-  when all pass. Gathering and both env animal comps check and record it once a pick, before the
-  pay, the interaction failing with `FAIL` when refused. Saved beside the drop counts.
+  when all pass. Gathering and both env animal comps (the interaction's kind, not the limit
+  type) check and record it once a pick, before the pay, the interaction failing with `FAIL`
+  (official's -1) when refused. Saved beside the drop counts. Not official: a limit type with no
+  `OutputControlLimit` row passes uncounted, where official `internalCheckItemLimitOutputCount`
+  refuses it, as the sources ported without a type would lose every drop.
+- Each `roll_drop` call counts once under its limit type, as official `checkAndRecordBeforeDrop`
+  counts each call; before the 3.4 counts land in the pack (type 32 refuses past 2000 calls a
+  day, 33 past 400), check that a monster kill rolls as many drops as official `dropItems` does.
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
   pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
-  reward under its limit type and its reward row; the rebate mail count (limit type 41), as no
-  rebate mail exists here. The 7.2.0 pack's rows lack the count and alert columns the official
-  3.4 rows carry (079 "Item output limits").
+  reward under its limit type and its reward row; the mail claim's count (official
+  `takeMailAttachment` calls `checkAndRecordItemLimitOutputCount`); the rebate mail count (limit
+  type 41), as no rebate mail exists here. The 7.2.0 pack's `OutputControlLimit` rows lack the
+  count columns the official 3.4 rows carry (the overlay omits them; 079 "Item output limits"
+  names the columns), and no official 3.4 `ItemLimit` row sets `isForbidAlert`.
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
   `DropRow.source_type` carries the row's `sourceType`, and a roll under another limit type is
   refused before the count caps, counting nothing, for every row with a type, capped or not.
@@ -2282,3 +2290,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   the limit type output counts from `OutputControlLimit`'s count columns, checked on drop rolls,
   gathering and env animals and saved (`limit_type_counts`). Tests were seen failing on `todo!()`
   stubs first. In-game checks under ACC-101, not run.
+- [11-30-2026] Review fixes on `feat/player-core-limits-and-vehicles` (ACC-101): the gather and
+  env animal count keys on the interaction's kind; the real-pack load test asserts the zero caps
+  (primogems under `HOME_RESOURCE`) and their total; the refused-roll test first records a
+  passing roll, seen failing on a stub that never records. ACC-101 is unticked again: the reward
+  side and the mail claim's count are not built, and its pack-edit check is no longer marked
+  blocked, as the missing counts are 3.4 data the pack overlay omits.

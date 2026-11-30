@@ -3275,7 +3275,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `calcElemMasteryReactionAddHurt`; the two overgrow variation delta properties pile as damage
     props; `reaction_add_hurt_prop` is public.
   - World-gadget `system_value.rs`: only on a gadget and from a player's invoke, as official. The
-    caster is the core's prop owner (else its owner), or for Burgeon the running modifier's
+    caster is the core's prop owner, or for Burgeon the running modifier's
     applier; an avatar, or a caster whose top owner is one, is the avatar side and reads its own
     level and `playerElementLevelCo`, any other caster the place's level as `ElementLevelCo` (the
     dungeon revise level, an open-world monster's own level, else none) and `elementLevelCo`.
@@ -3295,3 +3295,10 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas`,
     `the_damage_is_one_plus_the_bonus_times_the_side_s_level_co`. The value is read only under
     the code switch `use_server_dynamic_value`, so no in-game check.
+- [11-30-2026] Review fixes to CMB-109 on `feat/player-core-limits-and-vehicles`: the overgrow
+  caster is the core's prop owner only, never its owner, and the action needs the sender's
+  current avatar, as official `getPropOwner` and `setOvergrowDamgeToGlobalValueHandler`. Tests
+  world-gadget `a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it`, seen
+  failing on the owner fallback first, and
+  `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`, which
+  guards the top-owner swap.
