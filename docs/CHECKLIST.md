@@ -735,8 +735,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
-- [ ] prerequisite (the next pack's `Server/Gcg/CardPreview.json`, official 3.4 flags): GCG-68 (test)
-- [ ] prerequisite (the next pack's `Server/Gcg/SkillAi.json`, official 3.4 rows): GCG-67 (test)
+- [ ] prerequisite (the next pack's `Server/Gcg/CardPreview.json`, official 3.4 and 4.0 flags): GCG-68 (test)
+- [ ] prerequisite (the next pack's `Server/Gcg/SkillAi.json`, official 3.4 and 4.0 rows): GCG-67 (test)
 - [ ] prerequisite (the roguelike dungeon runtime, FEA-283): QST-260 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)

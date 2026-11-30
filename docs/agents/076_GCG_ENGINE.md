@@ -2495,9 +2495,13 @@ impl Duel {
   as configs, the config's card type when set, any one of its tags, its camp, every condition;
   `ai::choose_accepts`). The option runs on a clone as official `GCGActionPlayCard` with no dice
   and no energy: the engine's own play checks (`placement`, `may_play`), the card into play, its
-  entry skills and `EnterPlay` and `AfterPlayCard` triggers, no turn end. A play the engine
-  refuses lists nothing (agent pick). `SkillPreview::cards` holds `CardPreview { card, target,
-  result }`, which multi sends as `play_card_list`.
+  entry skills and `EnterPlay` triggers, no turn end. No `AfterPlayCard`: official raises
+  `GCG_TRIGGER_ACTION_PAY_CARD_POST` only from `GCGPhaseMain::handleOperation`. A play the engine
+  refuses lists nothing (agent pick; official `GCGActionPlayCard::exec` checks none of these and
+  always lists). The per-duel played count is not raised either (agent pick; official
+  `recordPlayCard` runs inside `exec`), so an entry skill reading it sees one play fewer.
+  `SkillPreview::cards` holds `CardPreview { card, target, result }`, which multi sends as
+  `play_card_list`.
 - The pack needs `Server/Gcg/CardPreview.json`: official 3.4 flags exactly its talent cards
   (`GCG_TAG_TALENT`, the event 114031 included), and 4.0 its new ones. A card newer than 4.0 has
   no official row, so the file flags every talent card by the same rule (equal fallback, 079).
@@ -2505,8 +2509,9 @@ impl Duel {
   empty: the engine sends no message for either.
 - Unit tests: a skill's preview on a fixed board predicts the HP change, reaction and status the
   real attack then produces, and a switch's predicts the damage its trigger deals; previewing
-  leaves the live duel's view, log, generator and next packs as they were. What the client shows is an
-  in-game check (GCG-68).
+  leaves the live duel's view, log, generator and next packs as they were; a card's preview fires
+  no `AfterPlayCard` its real play does, and a card the engine refuses is not listed. What the
+  client shows is an in-game check (GCG-68).
 
 The 7.2 numbering of `GCGSkillPreviewNotify` and every message it nests is recovered from the
 7.2 parsers of command 20893 (client recovery), so the 7.2 codec carries all five lists. The 7.2
@@ -3674,3 +3679,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   and that mode has no design (rule 3 stays refused at setup). GCG-81 is pack content: 82
   deck-buildable cards (35 characters, 36 talents, 10 supports, 1 event) still name 215
   unwritten skills, and the pack repository is outside this branch (079 "GCG skill configs").
+- [11-30-2026] GCG-68 review on `feat/gcg-engine-gaps`: a hand card preview no longer fires
+  `AfterPlayCard` (`put_into_play` returns its actions and only `play_card` adds the trigger);
+  the refused play and the skipped per-duel played count are recorded as agent picks. Tests seen
+  failing first except the refused-play pin, which holds existing behaviour. In-game: none new.

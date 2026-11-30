@@ -3737,8 +3737,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7.2 client keys hand card previews only by the notify's play card list (13), so it holds no flag
   of its own. The skill previews it draws come from the per-target list at 11 (PRO-298).
 - `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-68): official 3.4's card table holds the column
-  (281 rows, 36 set), 4.0's the same plus its new cards; the set ones are exactly the talent cards
-  (`GCG_TAG_TALENT`, the event 114031 included). Hand card previews read the new optional
+  (293 rows, 31 set), 4.0's the same plus its new cards (36 set); the set ones are exactly the
+  talent cards (`GCG_TAG_TALENT`, the event 114031 included). Hand card previews read the new optional
   `Server/Gcg/CardPreview.json`, which the pack needs: the 3.4 and 4.0 flags, and every talent
   newer than 4.0 by the same rule (equal fallback), 158 talent cards in all. The packets above
   still confirm a post-4.0 talent's flag.
