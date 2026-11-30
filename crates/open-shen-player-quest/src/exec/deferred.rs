@@ -6,7 +6,7 @@ use open_shen_types::{DungeonId, PointId, SceneId};
 use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams, world};
-use crate::exec_state::{HeldExec, exec_state};
+use crate::exec_state::{ExecState, HeldExec, exec_state};
 use crate::intent::SetDungeonExitPoint;
 use crate::reads::WorldReads;
 use crate::tables;
@@ -61,6 +61,13 @@ pub(crate) fn run_held(world: &mut World, player: Entity, dungeon_id: DungeonId)
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+    let any_due = world
+        .get::<ExecState>(player)
+        .is_some_and(|state| state.held.iter().any(|exec| exec.dungeon_id == dungeon_id));
+    if !any_due {
+        return;
+    }
+
     let held = {
         let mut state = exec_state(world, player);
         let (due, kept) = state
@@ -181,7 +188,6 @@ mod tests {
     use open_shen_types::{GroupId, QuestId};
 
     use super::*;
-    use crate::exec_state::ExecState;
     use crate::intent::{RefreshGroupSuite, SetSceneTag, TagOp};
     use crate::testing::{Harness, MAIN, QUEST, SCENE_POINT, UID, run_exec};
     use crate::trigger::{QuestTrigger, trigger};
@@ -296,6 +302,21 @@ mod tests {
         );
         let left: Vec<DungeonId> = held(&harness).iter().map(|exec| exec.dungeon_id).collect();
         assert_eq!(left, [DungeonId(1349)]);
+    }
+
+    #[test]
+    fn a_dungeon_entry_with_nothing_held_leaves_the_exec_state_alone() {
+        let mut harness = Harness::new();
+        let changed = |harness: &Harness| {
+            let state = harness.world.entity(harness.player).get_ref::<ExecState>();
+            state.map(|state| state.last_changed())
+        };
+        let before = changed(&harness);
+        harness.world.increment_change_tick();
+
+        run_held(&mut harness.world, harness.player, DUNGEON);
+
+        assert_eq!(changed(&harness), before);
     }
 
     #[test]
