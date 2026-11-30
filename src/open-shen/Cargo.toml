@@ -15,11 +15,12 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
+# Leaves out feature-reunion: it stays off until a client is seen to take its notifies.
 all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
              "feature-exploration", "feature-gacha", "feature-gcg", "feature-home",
-             "feature-mail", "feature-match", "feature-reunion", "feature-role-combat",
-             "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
-             "world-home", "world-play"]
+             "feature-mail", "feature-match", "feature-role-combat", "feature-shop",
+             "feature-social", "feature-tower", "feature-ugc", "feature-widget", "world-home",
+             "world-play"]
 all-scripts = ["script-feature-activity", "script-feature-exploration", "script-feature-ugc",
                "script-feature-widget", "script-player-quest", "script-world-ability",
                "script-world-dungeon", "script-world-gadget", "script-world-home",
