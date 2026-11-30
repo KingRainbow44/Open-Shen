@@ -835,6 +835,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the slots of save types revisited; point lists only for groups
   visited.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-203: official 3.4 group scripts carry no point list key; a tree's fruit gather
+  (point type 3011) names the tree as `owner`, which the pack's scripts keep (8,219 `owner`
+  entries). `GetGatherConfigIdList` now reads the list as those `owner` gathers (agent); a
+  recording of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit confirms it.
 
 ### Artifact stat weights
 

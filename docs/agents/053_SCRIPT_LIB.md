@@ -1058,11 +1058,14 @@ for no controller, no chunk or no `OnClientExecuteReq`) except the timer:
 - 048's `GearTicked`: `OnTimer(context, now)` with unix seconds, only when the controller has
   it, with no group in the context.
 
-`GetGatherConfigIdList` stays a stub: official reads `GroupScriptConfig::gather_point_list_map`,
-whose loader is not recovered and whose source no 7.1-era group script carries. Its callers are
-`tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3), and `GinsengTree.lua` and `ElementFlora02.lua`
-`OnClientExecuteReq`, which this plan runs but no 7.2 group places. `OnBeHurt` and `OnDie` wait
-for 043's gadget hurt and 042's gadget death (M3).
+`GetGatherConfigIdList` is official `findGatherPointVec` on the calling gadget's config id, then
+each listed gather still spawned in the group, in `Default` state and holding a gather (agent,
+WLD-203). Official's `gather_point_list_map` loader is not recovered; the list is read as the
+group script's gadgets whose `owner` names the caller, in script order, since official 3.4 group
+scripts give a tree's fruit (point type 3011) `owner = <tree>` and carry no other link
+(079#gather-respawn-and-gather-point-lists). Its callers are `tree.lua` and `GinsengTree.lua`
+`OnBeHurt`, and `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq`, which no 7.2
+group places. `OnBeHurt` and `OnDie` wait for 043's gadget hurt and 042's gadget death (M3).
 
 Tests: one per row with logic of its own, each through a real controller chunk called by
 `call_gadget`; the frame popped after a failing call; the nested call's fresh context.
@@ -1918,8 +1921,8 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   offset lowers the wave. 0.
 - Left as stubs: `TrySetPlayerEyePoint` and `EnterCurve` (post-3.4, `Unrecovered`: no official
   body, and the 7.2 call sites leave the int and list arguments of the first and the curve
-  arguments of the second open) and `GetGatherConfigIdList` (the gather point map's loader is
-  still unrecovered; with no map official answers the same empty table the stub does).
+  arguments of the second open). `GetGatherConfigIdList` is built since (WLD-203, under the
+  gadget controller bindings).
 ### M8 activity bindings (`open-shen-script-feature-activity`, `activity.rs`)
 
 The binding crate for feature-activity (062), created by this batch; later activity batches add
@@ -3003,7 +3006,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 `UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`. `LockForce` and `UnlockForce`. `CreateGadgetWave` and
-`DelAllSubEntityByOriginOwnerConfigId`.
+`DelAllSubEntityByOriginOwnerConfigId`. `GetGatherConfigIdList`.
 
 | Name | Needs | Milestone |
 |---|---|---|
@@ -3014,7 +3017,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
-| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map` (the 3.4 decompile only reads it, in `findGatherPointVec`, and copies it), whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
@@ -4407,3 +4409,8 @@ the feature each proves:
   key source. Tests `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene` and
   `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`, seen failing
   first.
+- [11-30-2026] (13:00:00) `feat/world-script-groups-and-calls` (WLD-203, build-first sprint):
+  `GetGatherConfigIdList` is bound in `open-shen-script-world-gadget`, as designed under the
+  gadget controller bindings; the point list is the caller's `owner` gathers (agent, the loader
+  unrecovered). Test `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`,
+  seen failing on a `todo!()` first.

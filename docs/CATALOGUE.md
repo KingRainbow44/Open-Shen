@@ -3909,10 +3909,14 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
     `ScriptLib.GadgetPlayUidOp` answering "the calling gadget has no gadget play", and no "is not
     bound" line for `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
-- [ ] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
+- [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
-  - partial: unbound, answers `{}`
-  - blocked: server data (079 "Gather respawn and gather point lists")
+  - unit-tested: script-world-gadget
+    `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`
+  - [ ] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
+    gadget 70290002) once; its fruit gather (config 25019, `owner = 25018`) drops to the ground
+    (`GadgetStateNotify` with state 201 for it), and the server log shows no "is not bound" line
+    for `GetGatherConfigIdList`.
 
 ### 3.16 ScriptLib: monsters and tides
 Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
