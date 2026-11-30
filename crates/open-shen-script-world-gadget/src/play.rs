@@ -65,12 +65,21 @@ fn get_stage_begin(
     read_play(cx, group_id, config_id, GadgetPlay::stage_begin)
 }
 
+/// Official refuses a zero amount before it looks for the gadget.
 fn add_gadget_play_progress(
     cx: &mut ScriptCx,
     (group_id, config_id, amount): (u32, u32, i32),
 ) -> Result<i64, ScriptError> {
+    if amount == 0 {
+        return Err(ScriptError::BadArgument {
+            name: "add_progress",
+            message: "zero".to_owned(),
+        });
+    }
+
     let gadget = play_gadget(cx, group_id, config_id)?;
     play::add_progress(cx.world, gadget, amount).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -309,5 +318,21 @@ end
         ];
         assert_eq!(log[..calls.len()], calls);
         assert_eq!(log[calls.len()..], ["stage 0 1 2 7", "stage 1 0 2 7"]);
+    }
+
+    #[test]
+    fn adding_zero_progress_answers_minus_one_even_on_a_started_play() {
+        let body = "\
+            Record(context, ScriptLib.StartGadgetPlay(context, 7, 2))\n\
+            Record(context, ScriptLib.AddGadgetPlayProgress(context, 7, 2, 0))\n\
+            Record(context, ScriptLib.AddGadgetPlayProgress(context, 7, 2, 400))\n\
+            Record(context, ScriptLib.GetGadgetPlayProgress(context, 7, 2))";
+        let mut harness = harness(body, true);
+        harness.world.insert_resource(MpPlayRead(mp_play_33_open));
+
+        let loaded = harness.load(7);
+        harness.notify(loaded);
+
+        assert_eq!(harness.log()[..4], ["0", "-1", "0", "400"]);
     }
 }
