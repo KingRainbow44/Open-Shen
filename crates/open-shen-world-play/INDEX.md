@@ -154,8 +154,9 @@ mechanicus kinds.
   entry's area), the prepare (single prepare for a direct battle), ready, `prestart`, start and
   time-up timers on the wall clock, `add_progress`, `sub_progress`, `fail`, uid values,
   `set_team_entity_gadget`, `uid_op`, `interrupt`, `stop` (the score, `ScenePlayBattleSettled`,
-  the result event and notify, then the clear), the state, stage, result and interrupt events
-  to the entry's notify groups, `ScenePlayBattleInfoNotify` to the scene and
+  the result event and notify, then the clear), `ScenePlayBattleToggled` on each enable and
+  clear, the state, stage, result and interrupt events to the entry's notify groups (found or
+  loaded, run at once), `ScenePlayBattleInfoNotify` to the scene and
   `direct_battle_running` (co-op listing 1227); team entities, born transfers, joins, combat
   statistics and rewards are not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with

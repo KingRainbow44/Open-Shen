@@ -13,8 +13,8 @@ use open_shen_resources::MpPlayGroupRow;
 use open_shen_types::{ConfigId, GadgetId, Uid};
 use open_shen_world_group::api::member;
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::find_group;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::find_or_load_group;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
@@ -827,8 +827,8 @@ fn raise_event(
     let evt = ScriptEvent { uid: owner, ..evt };
 
     for group_id in row.notify_groups() {
-        if let Some(group) = find_group(world, scene, group_id) {
-            raise(
+        if let Some(group) = find_or_load_group(world, scene, group_id) {
+            raise_now(
                 world,
                 GroupEvent::new(kind, GroupTarget::Group(group), evt.clone()),
             );
