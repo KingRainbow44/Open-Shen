@@ -806,7 +806,9 @@ Rules (official 3.4, agent reading):
   online player within a minute.
 - `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
   `OP_ACTIVITY_NOT_OPEN`.
-- Not built: bonus activities, `GetOpActivityInfoReq` (no 7.2 command id), login reward mails,
+- `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
+  without a refresh first, as official `getCurOpActivityInfo`.
+- Not built: bonus activities, login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
@@ -4052,9 +4054,12 @@ are 053 stubs; their requests get the stub answer above. Mist trial fight statis
 All `on_request`, so notifies precede the response (020).
 
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
-  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the 7.2 client's
-  `GetActivityScheduleRsp` (3417) handler does nothing, and no 7.2 sender of the request was
-  found (009, 11-28 entry).
+  schedule_id, begin_time, end_time, is_open }` (times in seconds), the login notify's list.
+  Built on base command 1926 only: the 7.2 client's `GetActivityScheduleRsp` (3417) handler does
+  nothing, and no 7.2 sender of the request was found (009, 11-28 entry). Official drops from
+  both the notify and the reply an entry beginning past `getActivityDisplayDays` from now; that
+  const is not recovered (the 7.2 `CONST_VALUE_ACTIVITY` holds 7 and 1000, unconfirmed), so
+  neither list drops it here.
 - `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id whose record is opening
   (official `isOpening`, as `onGetActivityInfoReq` checks), built by `info::activity_info`: ids,
   `activity_type` code (from the client code table under Data), times, `first_day_start_time`
@@ -4223,8 +4228,8 @@ dropped, and its `payload` stays empty.
 Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
 `ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
 `ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
-`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`. Never sent by the 7.2 client as
-far as found, so unanswered: `GetActivityScheduleReq`, `GetOpActivityInfoReq`. Stubbed
+`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`, and on base commands no 7.2
+client is known to send, `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Stubbed
 (`stubs.rs`, `ACTIVITY_CLOSE`): every other `*Req` of `cmd_activity.proto` with no designed
 handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`,
 `FlightActivityRestartReq`.
@@ -4565,9 +4570,9 @@ most need an operator calendar entry, set through admin:
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
   - [x] `ActivityTakeAllScoreRewardReq` on 7388 (Progress, 11-28 take-all entry).
-  - [ ] `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Blocked (client recovery): the
-    7.2 client's 3417 handler is empty and its op activity module sends no request, so no 7.2
-    sender of either is known; only the replies 3417 and 8609 have ids.
+  - [x] `GetActivityScheduleReq` and `GetOpActivityInfoReq`, on base commands 1926 and 1927
+    (11-30 entry). Their 7.2 senders stay client recovery: the 7.2 client's 3417 handler is
+    empty and its op activity module sends no request; only the replies 3417 and 8609 have ids.
   - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
     schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
@@ -5972,3 +5977,10 @@ most need an operator calendar entry, set through admin:
   Watchers 1503203 and 1503204 now count on 5032. Tests seen failing on `todo!()` stubs, then
   passing. Coins, exhibition cards and the match punish are not built. In-game check under
   FEA-281, not run.
+- [11-30-2026] (16:40:00) `GetActivityScheduleReq` and `GetOpActivityInfoReq` answered on
+  `feat/activity-requests-rest` (FEA-228), on base commands 1926 and 1927 (the protocol
+  repository's base gained both): the login notify's schedule list and the op data notify's
+  list. No 7.2 cmd id is known for either request, so a 7.2 client never reaches them; the
+  display days filter official applies is not built (const not recovered). Tests
+  `the_schedule_request_answers_the_notifys_list` and
+  `the_op_activity_request_answers_the_data_notifys_list`, seen failing on `todo!()` stubs.
