@@ -100,7 +100,7 @@ enforce = false
 kick = false
 
 [game.world.drop]
-max_split_count = 10
+max_split_count = 30
 
 [game.world.gather]
 respawn_after_ms = 172800000
