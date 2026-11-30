@@ -810,6 +810,23 @@ mod tests {
     }
 
     #[test]
+    fn the_login_recalls_only_the_crystal_link_copies() {
+        let mut harness = Harness::open(CRYSTAL_LINK);
+        harness.obtain_avatar(EXPEDITION_AVATARS[0], 1);
+        let world = &mut harness.world;
+        let avatar = avatar::by_id(world, harness.player, EXPEDITION_AVATARS[0]).unwrap();
+        let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+        let copy = mirror::snapshot(world, harness.player, guid, SnapshotKind::CRYSTAL_LINK);
+        let other = mirror::snapshot(world, harness.player, guid, SnapshotKind::ROGUE_ACTIVITY);
+
+        harness.login();
+
+        let held = |guid| mirror::by_guid(&harness.world, harness.player, guid).is_some();
+        assert!(!held(copy.unwrap()));
+        assert!(held(other.unwrap()));
+    }
+
+    #[test]
     fn a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio() {
         let param = ["21010701:3,21010601:2".to_owned(), "21020201:11".to_owned()];
 
@@ -980,6 +997,7 @@ mod tests {
         run.scores = [100, 0];
         let lower = settle(&mut harness, &run);
         assert_eq!((lower.final_score, lower.is_new_record), (100, false));
+        assert_eq!(harness.watcher_cur(CRYSTAL_LEVEL_WATCHER), 1);
         assert_eq!(harness.watcher_cur(CRYSTAL_TOTAL_WATCHER), 600);
         let detail = read_detail::<CrystalLinkDetailBin>(
             &harness.world,
