@@ -1932,6 +1932,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   banners and the weapon banner, 318 displaying four-star 15427) and their pools in `GachaPool`.
   A banner window is not a pack resource, so an operator calendar entry opens each. The pity, wish
   and radiance values and the other banners' official rows are still missing.
+- [11-30-2026] Chronicled wish fallback for the next pack (FEA-31), from the Fandom wiki's
+  "Chronicled Wish" page, not official: the character event rates (0.6% five-star, 5.1%
+  four-star, the five-star at 90 and a four-star every 10, so the character event's
+  `GachaProbRuleConfig` row serves) and a Chronicled Path of one Fate Point, a `GachaWishConfig`
+  row `{"gachaType": "GACHA_TYPE_ACTIVITY_CITY", "wishMaxProgress": 1, "wishParentType":
+  "GACHA_ITEM_PARENT_S5"}`. No banner row can follow it yet: the 7.2 client's chronicled panel
+  prefab is not identified, and the pool needs the banner's item list.
 
 ### Battle pass seasons
 
@@ -3134,6 +3141,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack's `Server/BattlePassRewardPlan.json` holds schedule 7200: plan 2, options 1
   to 5 each on plan 2 with `optionFlag` false. Other schedules have none, and the reply's bools
   (FEA-53) are still unknown.
+- [11-30-2026] The 3808 reply holds 0 at 3 (no plan echoed), an empty tier list for a plan
+  already held and the changed tiers (1 to 5) for a switch. The bools at 12 and 15 are unknown:
+  they need reading beside the request (FEA-53), and Open Shen maps neither yet.
 
 ### Parent quest video keys
 
@@ -3202,6 +3212,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
   weights inside a tree are estimates.
 - **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.
+- [11-30-2026] The data holds no 2713 reply with a dish, only `AvatarEscoffierSkillCookDataNotify`
+  with 0 at 5 and a time at 8. 068 picks a tree by the const row's weights and rolls it (FEA-106,
+  on the assumed answer to 068 Q3), so the three trees are missing, and so is the weekly cap:
+  Open Shen refuses a cook with `ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) once the week's count
+  reaches `[game.craft] escoffier_weekly_cook_cap`, whose default 0 refuses every cook. The cap is
+  the count a 14241 reply stands at, with the notify's count beside it; the reset is the week
+  start at which that count returns to 0.
 
 ### Fish catch drops
 
@@ -3904,6 +3921,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (the success rule and a fight's script logic stay a guess beyond what
   the notifies show).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
+- [11-30-2026] For regions 102, 106 and 201 at difficulty 2 (groups 133501234, 133504308 and
+  133509326): the start notify's monster config ids 2003, 6003 and 7003, a fail time 600 s after
+  the start, the bounty monsters 25510401, 25510101 and 25510801 at level 96 with five or four
+  affixes each, and a win's reward 240 of item 319 (virtual) and 3 of 105002. The board's finished
+  count runs from 0 to 3 and its refresh lies under a week ahead, as the 3.4 bounty week. Still
+  missing: difficulties 1 and 3, every other region, the fail
+  reasons and the weekly cap. Not built (FEA-352): the difficulty pick (26913, 8205) and the fight
+  notifies (1078, 5171, 20770, 25214, 23694) have no protocol mapping yet.
 
 ### Natlan donation rules
 
@@ -3927,6 +3952,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   refresh, over two refreshes.
 - **Recoverable:** partial (a row never offered to the recorded account stays a guess).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
+- [11-30-2026] For city 6: the info answer lists three rows (donation id at 7), 1001 first and
+  the other two drawn each week from 1002 to 1013, and the time to the next weekly refresh at 14
+  (under a week). A donated row comes back with 2 set to 1 and the tribe at 13, the answer's 11
+  counting the week's donations. A donation's answer echoes donation id (6), tribe (9) and city
+  (12); donations 1001 and 1008 each pay 160 of item 320 (virtual) and 2 of 105002. Still missing:
+  the draw of the two drawn rows, the limit (the data holds no 7206 reply) and what 1 at the
+  info's field 1 means. Not built (FEA-353): 5202, 20272, 9391 and 21715 have no
+  protocol mapping yet.
 
 ### Gallery transfer points and timeout
 
@@ -3988,6 +4021,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-29-2026]` Until that recording, Open Shen answers a claim not reached with 7208, an
   already taken one with 7207, an unknown row or one of another city with -1 and a claim away
   from the player's own world with 512 (plan 069, `feat/feature-exploration-city-total-reward`).
+- [11-30-2026] The three info fields, across all six tribes: the sub-message at 213 holds 1 at
+  its field 12 on every tribe at level 1 or more and never at level 0, and 2 at its field 10 only
+  on tribe 1 at levels 3 and 4; the info's 15 holds 3 or 0 at levels 0 and 1, and 0 above; the hunt
+  info (1336) holds 3 or 0 at its 4 at levels 1 and 4, and 0 at the others. The data holds no 7210
+  or 7203 refusal. The level rule for 213's 12 fits an open flag; 15 and 1336's 4 look like
+  counts that need the week's bounties beside them. Not built (FEA-315): the fields have no
+  protocol mapping yet.
 
 ### Distance check const slot order
 
