@@ -215,6 +215,17 @@ pub(crate) fn update_record_conds(
     notify: Notify,
 ) -> bool {
     let changes = evaluate(world, player, activity);
+    apply_changes(world, player, activity, &changes, notify)
+}
+
+/// Stores each change, emits it, runs its execs, then notifies; false when there is none.
+fn apply_changes(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    changes: &[(ActivityCondId, CondState)],
+    notify: Notify,
+) -> bool {
     if changes.is_empty() {
         return false;
     }
@@ -228,7 +239,7 @@ pub(crate) fn update_record_conds(
     let Some(record) = activities.records.get_mut(&activity) else {
         return false;
     };
-    for &(cond, state) in &changes {
+    for &(cond, state) in changes {
         record.conds.insert(cond, state);
     }
     let mut notify_proto = ActivityCondStateChangeNotify {
@@ -238,7 +249,7 @@ pub(crate) fn update_record_conds(
         expire_cond_list: record.conds_in(CondState::Expired),
         ..ActivityCondStateChangeNotify::default()
     };
-    for &(cond_id, state) in &changes {
+    for &(cond_id, state) in changes {
         let changed = ActivityCondChanged {
             uid,
             activity_id: activity,
@@ -247,7 +258,7 @@ pub(crate) fn update_record_conds(
         };
         emit(world, changed);
     }
-    cond_exec::run_changed(world, player, activity, &changes);
+    cond_exec::run_changed(world, player, activity, changes);
     if notify == Notify::Send {
         // Official lists the sales after the execs, so the meet that activated one carries it.
         notify_proto.activated_sale_id_list = sale::activated_in(world, player, &[activity])
