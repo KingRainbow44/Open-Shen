@@ -21,6 +21,7 @@ use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
 const CARD_EXCEL: &str = "ExcelBinOutput/GCGCardExcelConfigData.json";
+const CHOOSE_EXCEL: &str = "ExcelBinOutput/GCGChooseExcelConfigData.json";
 const SKILL_EXCEL: &str = "ExcelBinOutput/GCGSkillExcelConfigData.json";
 const DECK_EXCEL: &str = "ExcelBinOutput/GCGDeckExcelConfigData.json";
 const RULE_EXCEL: &str = "ExcelBinOutput/GCGRuleExcelConfigData.json";
@@ -283,6 +284,109 @@ impl Row for GcgCardRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// `GCGChooseExcelConfigData` `targetCamp`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgChooseCamp {
+    #[serde(rename = "FRIENDLY")]
+    Friendly,
+    #[serde(rename = "ENEMY")]
+    Enemy,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+/// `GCGChooseExcelConfigData` `condList[].type`, as official `isTargetCardCondValid` reads them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GcgChooseCondType {
+    Card,
+    Onstage,
+    HasModifyState,
+    NotHasModifyState,
+    HasModifyStateWithTag,
+    NotHasModifyStateWithTag,
+    SameWeaponTypeWith,
+    SameWeaponTypeCharCount,
+    AliveCharCount,
+    IsAliveCharacter,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GcgChooseCond {
+    #[serde(rename = "type")]
+    pub kind: Option<GcgChooseCondType>,
+    pub value: u32,
+}
+
+/// `GCGChooseExcelConfigData` `sortList[].type`; 7.2 names 3.4's `HP_0` `HP`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GcgChooseSortType {
+    CharacterOrder,
+    Hp,
+    HasTag,
+    CreateOrder,
+    TokenToShow,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GcgChooseSort {
+    #[serde(rename = "type")]
+    pub kind: Option<GcgChooseSortType>,
+    pub larger: bool,
+    pub tag: String,
+}
+
+/// What one `chooseTargetList` entry of a card may pick; empty `{}` padding is dropped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgChooseRow {
+    pub id: u32,
+    pub target_camp: GcgChooseCamp,
+    pub card_type: GcgCardType,
+    #[serde(deserialize_with = "tags")]
+    pub tag_list: Vec<String>,
+    #[serde(deserialize_with = "choose_conds")]
+    pub cond_list: Vec<GcgChooseCond>,
+    #[serde(deserialize_with = "choose_sorts")]
+    pub sort_list: Vec<GcgChooseSort>,
+}
+
+impl Row for GcgChooseRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+fn choose_conds<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgChooseCond>, D::Error> {
+    let conds = Vec::<GcgChooseCond>::deserialize(deserializer)?;
+    Ok(conds
+        .into_iter()
+        .filter(|cond| cond.kind.is_some())
+        .collect())
+}
+
+fn choose_sorts<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<GcgChooseSort>, D::Error> {
+    let sorts = Vec::<GcgChooseSort>::deserialize(deserializer)?;
+    Ok(sorts
+        .into_iter()
+        .filter(|sort| sort.kind.is_some())
+        .collect())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -1103,6 +1207,8 @@ impl GcgLimits {
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
     pub cards: Table<GcgCardRow>,
+    /// The optional `GCGChooseExcelConfigData`; only the NPC's card targets read it.
+    pub chooses: Table<GcgChooseRow>,
     pub skills: Table<GcgSkillRow>,
     pub decks: Table<GcgDeckRow>,
     pub rules: Table<GcgRuleRow>,
@@ -1171,6 +1277,7 @@ impl GcgTables {
         let tables = Self {
             characters: load.table(CHAR_EXCEL),
             cards: load.table(CARD_EXCEL),
+            chooses: load.optional_table(CHOOSE_EXCEL),
             skills: load.table(SKILL_EXCEL),
             decks: load.table(DECK_EXCEL),
             rules: load.table(RULE_EXCEL),
@@ -1638,6 +1745,42 @@ mod tests {
 
         assert_eq!(row.cost_list[1].cost_type, GcgCostType::SpecialEnergy);
         assert_eq!(row.cost_list[1].count, 3);
+    }
+
+    #[test]
+    fn choose_rows_drop_their_padding_and_read_a_missing_value_as_zero() {
+        let json = r#"{"aiCondList": [{}], "cardType": "GCG_CARD_CHARACTER",
+            "condList": [{"type": "IS_ALIVE_CHARACTER"}, {"type": "CARD", "value": 1101},
+            {"type": "SOMETHING_NEWER", "value": 2}, {}], "id": 11101,
+            "sortList": [{"larger": true, "type": "CHARACTER_ORDER"}, {"type": "HP"},
+            {"type": "HAS_TAG", "tag": "GCG_TAG_ELEMENT_CRYO"}, {}],
+            "tagList": ["GCG_TAG_WEAPON_CATALYST", "GCG_TAG_NONE"], "targetCamp": "FRIENDLY",
+            "EDHHGFAGEEC": 1}"#;
+
+        let row: GcgChooseRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.target_camp, GcgChooseCamp::Friendly);
+        assert_eq!(row.card_type, GcgCardType::Character);
+        assert_eq!(row.tag_list, ["GCG_TAG_WEAPON_CATALYST"]);
+        let conds: Vec<_> = row.cond_list.iter().map(|c| (c.kind, c.value)).collect();
+        assert_eq!(
+            conds,
+            [
+                (Some(GcgChooseCondType::IsAliveCharacter), 0),
+                (Some(GcgChooseCondType::Card), 1101),
+                (Some(GcgChooseCondType::Unknown), 2),
+            ]
+        );
+        let sorts: Vec<_> = row.sort_list.iter().map(|s| (s.kind, s.larger)).collect();
+        assert_eq!(
+            sorts,
+            [
+                (Some(GcgChooseSortType::CharacterOrder), true),
+                (Some(GcgChooseSortType::Hp), false),
+                (Some(GcgChooseSortType::HasTag), false),
+            ]
+        );
+        assert_eq!(row.sort_list[2].tag, "GCG_TAG_ELEMENT_CRYO");
     }
 
     #[test]

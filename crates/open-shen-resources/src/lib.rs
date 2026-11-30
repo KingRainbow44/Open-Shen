@@ -200,15 +200,16 @@ pub use excel::gadget::{
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
     GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
-    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgCost,
-    GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
-    GcgElement, GcgFestivalMode, GcgFestivalRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel,
-    GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow,
-    GcgPickGroupRow, GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward,
-    GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow,
-    GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow,
-    GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh,
-    GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow,
+    GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
+    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow,
+    GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
+    GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow, GcgLevelRow,
+    GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow, GcgPointMotionType,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel,
+    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
+    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
+    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};

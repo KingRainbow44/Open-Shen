@@ -289,7 +289,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   lists); named fields only, as 7.2's
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
-  card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
+  card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
+  target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
   rows (074), the optional arena schedule and value rows (`GcgArenaScheduleRow` with its wall
   clock times, `GcgArenaValueRow` with the run limits through their scrambled 7.2 keys, a row
@@ -577,8 +578,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
 - `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, the optional
-  `Server/Gcg/DeckAi.json`, `CardAi.json` and `RuleAi.json` (official 3.4's AI columns); an
-  unknown field fails the load.
+  `Server/Gcg/DeckAi.json`, `CardAi.json` and `RuleAi.json` (official 3.4's AI columns, the
+  rule's optional `monsterThinkMs`); an unknown field fails the load.
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.

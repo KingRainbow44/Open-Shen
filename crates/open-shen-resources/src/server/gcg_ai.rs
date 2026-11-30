@@ -55,6 +55,9 @@ pub struct GcgRuleAiRow {
     pub swap_think_secs: [u32; 2],
     pub first_action_think_secs: [u32; 2],
     pub later_action_think_secs: [u32; 2],
+    /// Official `monster_think_time_ms`, the PvE intention seat's flat delay; 0 is unset.
+    #[serde(default)]
+    pub monster_think_ms: u32,
 }
 
 impl Row for GcgRuleAiRow {
@@ -106,6 +109,19 @@ mod tests {
 
         assert_eq!(row.swap_think_secs, [5, 7]);
         assert_eq!(row.later_action_think_secs, [2, 4]);
+        assert_eq!(row.monster_think_ms, 0);
+    }
+
+    #[test]
+    fn a_rule_ai_row_reads_the_monster_think_time() {
+        let row: GcgRuleAiRow = serde_json::from_str(
+            r#"{"ruleId": 2, "rerollThinkSecs": [0, 1], "onstageThinkSecs": [2, 4],
+                "swapThinkSecs": [5, 7], "firstActionThinkSecs": [3, 5],
+                "laterActionThinkSecs": [2, 4], "monsterThinkMs": 3000}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.monster_think_ms, 3000);
     }
 
     #[test]
