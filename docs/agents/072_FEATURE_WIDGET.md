@@ -444,8 +444,7 @@ drop and its trifle their item limit type, and a tag without one yields nothing,
 count observer is not built (067's open question 4). 061's `CAPTURE_ANIMAL` watchers then step
 on player-watcher's `AnimalCaptured`, carrying the material, the monster, the monster row's
 `describeId` (none without a row) and `match_tags` (the widget's tags the monster also has),
-read on the assumed layout under Open questions. 7.2's capture nets have no kind until the `$type`
-recovery task names them, so until then every capture answers `FAIL`.
+read on the assumed layout under Open questions.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
 
