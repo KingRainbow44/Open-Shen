@@ -136,18 +136,13 @@ fn on_join_player_scene(
     ctx: &HandlerCtx,
     req: JoinPlayerSceneReq,
 ) -> JoinPlayerSceneRsp {
-    // Official `joinPlayerScene` refuses a self target, which would leave a duel here.
-    if Uid(req.target_uid) == ctx.uid {
-        return JoinPlayerSceneRsp {
-            retcode: Retcode::FAIL.0,
-            ..JoinPlayerSceneRsp::default()
-        };
-    }
-
+    let target = Uid(req.target_uid);
     let retcode = match current_avatar_alive(world, ctx.player) {
+        // Official `joinPlayerScene` refuses a self target, which would leave a duel here.
+        Ok(()) if target == ctx.uid => WireRetcode::FAIL,
         Ok(()) => {
             let guest = ctx.uid;
-            let join = LeaveReason::Transfer(Target::Player(Uid(req.target_uid)));
+            let join = LeaveReason::Transfer(Target::Player(target));
             // Deferred, so this response reaches the guest before its session moves.
             defer(world, move |cx| leave_world(cx, guest, join));
             WireRetcode::JOIN_OTHER_WAIT
@@ -953,6 +948,26 @@ mod tests {
             world.resource::<PlayerIndex>().get(GUEST).is_some()
         });
         assert!(stayed.await);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dead_avatar_joining_itself_is_refused_as_dead_first() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        let killed = coop.on(GUEST, |world| {
+            let player = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            let avatar = current_avatar(world, player).unwrap();
+            let dead = Life {
+                state: LifeState::Dead,
+                ..Life::ALIVE
+            };
+            world.entity_mut(avatar).insert(dead);
+        });
+        killed.await;
+
+        let retcode = coop.join_scene(8, GUEST).await;
+
+        assert_eq!(retcode, WireRetcode::AVATAR_NOT_ALIVE.0);
         coop.shutdown().await;
     }
 
