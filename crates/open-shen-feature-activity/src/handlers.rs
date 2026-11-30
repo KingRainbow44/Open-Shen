@@ -18,6 +18,7 @@ use tracing::debug;
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
+use crate::ley_line;
 use crate::lifecycle::FinishedAtLogin;
 use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
 use crate::sale;
@@ -46,11 +47,7 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
 }
 
 /// Official `onGetActivityInfoReq`: opening records only; the client drops the ids left out.
-pub(crate) fn on_get_activity_info(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: GetActivityInfoReq,
-) -> GetActivityInfoRsp {
+pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq) {
     let now = world.resource::<WallClock>().now();
     let opening = |activity: &ActivityId| {
         let record = world
@@ -66,11 +63,14 @@ pub(crate) fn on_get_activity_info(
         .collect();
     let sales = sale::activated_in(world, ctx.player, &opened);
 
-    GetActivityInfoRsp {
+    let rsp = GetActivityInfoRsp {
         activity_info_list,
         activated_sale_id_list: sales.into_iter().collect(),
         ..GetActivityInfoRsp::default()
-    }
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+
+    ley_line::notify_reliquaries_after_info(world, ctx.player, &opened);
 }
 
 /// Official `onActivityTakeWatcherRewardReq`: a closed activity's reply carries no ids.
@@ -293,8 +293,7 @@ mod tests {
             ..GetActivityInfoReq::default()
         };
 
-        let ctx = harness.ctx();
-        let rsp = on_get_activity_info(&mut harness.world, &ctx, req);
+        let rsp: GetActivityInfoRsp = harness.request(req.into());
 
         let info = &rsp.activity_info_list[..];
         assert_eq!(info.len(), 1);

@@ -2483,12 +2483,36 @@ impl Harness {
     /// Runs the registered handler of `packet`'s kind, fallbacks included.
     pub(crate) fn request<M: TryFrom<Packet>>(&mut self, packet: Packet) -> M {
         let ctx = self.ctx();
-        let Some(Handler::Request(handler)) = self.registry.handler(packet.kind()) else {
-            panic!("no request handler for {:?}", packet.kind());
+        let rsp = match self.registry.handler(packet.kind()) {
+            Some(Handler::Request(handler)) => {
+                let rsp = handler(&mut self.world, &ctx, packet);
+                self.settle();
+                rsp
+            }
+            Some(Handler::Notify(handler)) => {
+                handler(&mut self.world, &ctx, packet);
+                self.settle();
+                self.take_response()
+            }
+            None => panic!("no request handler for {:?}", packet.kind()),
         };
-        let rsp = handler(&mut self.world, &ctx, packet);
-        self.settle();
+
         M::try_from(rsp).ok().expect("the response of the request")
+    }
+
+    /// The reply an `on_notify` handler placed itself; the rest stays in the outbox, in order.
+    fn take_response(&mut self) -> Packet {
+        let mut outbox = self.world.resource_mut::<Outbox>();
+        let mut response = None;
+        for outbound in outbox.take() {
+            if response.is_none() && outbound.client_seq.is_some() {
+                response = Some(outbound.packet);
+            } else {
+                outbox.send_packet(outbound.to, outbound.packet);
+            }
+        }
+
+        response.expect("the handler placed its response")
     }
 
     pub(crate) fn claim_watcher(&mut self, activity: u32, watcher: u32) -> Result<(), Retcode> {
