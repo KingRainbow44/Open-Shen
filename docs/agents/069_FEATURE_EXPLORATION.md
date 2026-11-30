@@ -337,8 +337,11 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   resin (106) times the chest row's `resin` for one roll, none when it is 0; condensed resin
   (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for three rolls (official 3.4 rolls two;
   the 7.2 recipe takes 60 original resin, three 20-resin claims) only where `resin` equals
-  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681). `REUNION_PRIVILEGE` is `FAIL`
-  before the cost, as official `isReunionPrivilegeValid` with no Stellar Reunion (FUT-13).
+  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681). `REUNION_PRIVILEGE` asks
+  world-gadget's `reunion_privilege_valid` with the chest row's refresh type before the cost
+  (official `isReunionPrivilegeValid`, kind 2; `FAIL` when it says no or nothing is installed),
+  then prices one claim of original resin for two rolls; the seam spends the use with FUT-13's
+  `use_privilege` after the grant.
   `OP_ACTIVITY` prices the row's original resin; once the seam's cost check passes, 062's
   `pick_op_bonus` (official `tryGetMaxDropCountInBlossom`) gives the rolls and the seam spends the
   bonus with `use_op_bonus` after the grant (062 "Operation activities").

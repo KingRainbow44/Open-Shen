@@ -171,6 +171,29 @@ pub enum ClaimCost {
     Primogems,
 }
 
+/// Official's Reunion privilege rolls; its double limit never cuts them, a day's uses stay below.
+pub const PRIVILEGE_ROLLS: u32 = 2;
+
+/// What a Reunion privilege claim doubles, by the privilege row's sub type name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivilegeClaim<'a> {
+    /// A domain's reward tree, by its dungeon's type.
+    Dungeon(&'a str),
+    /// A ley line blossom chest, by its chest row's refresh type.
+    Blossom(&'a str),
+}
+
+/// Official `isReunionPrivilegeValid`; the game installs it when Stellar Reunion is built in.
+#[derive(Resource, Clone, Copy)]
+pub struct ReunionPrivilegeRead(pub fn(&World, Entity, PrivilegeClaim<'_>) -> bool);
+
+/// False while nothing is installed, as official answers with no reunion running.
+pub fn reunion_privilege_valid(world: &World, player: Entity, claim: PrivilegeClaim<'_>) -> bool {
+    world
+        .get_resource::<ReunionPrivilegeRead>()
+        .is_some_and(|read| (read.0)(world, player, claim))
+}
+
 /// `(item, original resin it replaces)` params of the 7.2 stand-ins for one claim's resin.
 const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 const FRAGILE_PARAM: &str = "CONST_VALUE_FRAGILE_RESIN_PARAM";

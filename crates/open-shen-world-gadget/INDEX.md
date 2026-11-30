@@ -44,7 +44,8 @@ monster weapons and the monster death pipeline.
   original resin times the row's `resin` once per claim (`claim_times`, up to two) with one roll
   each, none on a free chest, a stand-in (`reward::stand_in_cost`: one Condensed, Fragile or
   Transient Resin, or the day's resin purchase in Primogems) for three (7.2's recipe, official
-  3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege refused, an op
+  3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege claim checked
+  with the chest row's refresh type before the cost (else `FAIL`) for two rolls of one claim; an op
   activity bonus priced as original resin, its rolls from the game seam's op activity pick) and
   `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
@@ -311,7 +312,9 @@ monster weapons and the monster death pipeline.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.
   `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
-  claims, three rolls where the cost is 20 original resin, else 681).
+  claims, three rolls where the cost is 20 original resin, else 681). `PRIVILEGE_ROLLS`,
+  `PrivilegeClaim` and `reunion_privilege_valid` over `ReunionPrivilegeRead`, official
+  `isReunionPrivilegeValid`, which the game installs with feature-reunion (else never valid).
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
   `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd, the
   creator's item limit type), inserted on
