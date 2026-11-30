@@ -15,7 +15,9 @@ mechanicus kinds.
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
   `CharAmusementEnded` (one per scene player at the play's end, for 062's activity; nothing
   receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
-  index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it).
+  index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it),
+  `ScenePlayBattleSettled` with its `SettledPlayer`s (every world player and its battle uid
+  values; the game seam routes it to the watchers).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -144,6 +146,17 @@ mechanicus kinds.
   `onGroupRemove` (`PlayGroup` on the group entity: its despawn drops the group's plays at once,
   raising and sending nothing); custom: a dropped hide and seek one sends `HideAndSeekEnded`,
   where official only clears it.
+- `src/scene_play.rs`: Official `BaseScenePlayBattle`, reduced: `ScenePlayBattles` on the owner's
+  main world scene by play id (a cleared battle stays at `None`), `BattleKind`, `BattleState`,
+  `BattleEnd`, `BattleParam` (stages and their begins), `enable` (the 5 s player count: a direct
+  battle interrupted by a second world player, an init one prepared once enough stand in the
+  entry's area), the prepare (single prepare for a direct battle), ready, `prestart`, start and
+  time-up timers on the wall clock, `add_progress`, `sub_progress`, `fail`, uid values,
+  `set_team_entity_gadget`, `uid_op`, `interrupt`, `stop` (the score, `ScenePlayBattleSettled`,
+  the result event and notify, then the clear), the state, stage, result and interrupt events
+  to the entry's notify groups, `ScenePlayBattleInfoNotify` to the scene and
+  `direct_battle_running` (co-op listing 1227); team entities, born transfers, joins, combat
+  statistics and rewards are not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),
   the one second tick, `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
@@ -154,9 +167,11 @@ mechanicus kinds.
   moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
-  back to revive point and will unload event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+  back to revive point, scene play battle and will unload event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
-  Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
+  Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), scene
+  play 2's entry on group 9 around the born point with its match and dragon spine score rows,
+  five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
   map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's

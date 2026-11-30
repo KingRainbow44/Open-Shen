@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid};
@@ -91,3 +93,25 @@ pub struct HideAndSeekEntered {
 }
 
 impl Event for HideAndSeekEntered {}
+
+/// Official `ScenePlayBattleSettleEvent` to every world player, `ScenePlayBattleSettleResultEvent`
+/// on a win; the seam routes both to the watchers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleSettled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub play_type: u32,
+    pub is_win: bool,
+    pub cost_time: u32,
+    pub score: u32,
+    pub players: Vec<SettledPlayer>,
+}
+
+impl Event for ScenePlayBattleSettled {}
+
+/// A world player at the settle, with its battle uid values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettledPlayer {
+    pub uid: Uid,
+    pub values: BTreeMap<String, i64>,
+}

@@ -5,6 +5,7 @@ pub mod events;
 pub mod gallery;
 mod handlers;
 pub mod multistage;
+pub mod scene_play;
 pub mod seal;
 mod team;
 
@@ -18,7 +19,8 @@ use open_shen_world_scene::info::InfoHooks;
 pub use error::PlayError;
 pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, GallerySettled,
-    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, SealBattleEnded,
+    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled, SealBattleEnded,
+    SettledPlayer,
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
