@@ -224,9 +224,9 @@ pub(crate) fn expire_record_conds(
     player: Entity,
     activity: ActivityId,
     notify: Notify,
-) -> bool {
+) {
     let changes = evaluate(world, player, activity, Reading::Finished);
-    apply_changes(world, player, activity, &changes, notify)
+    apply_changes(world, player, activity, &changes, notify);
 }
 
 /// Stores each change, emits it, runs its execs, then notifies; false when there is none.
