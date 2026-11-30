@@ -3230,9 +3230,10 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
   `is_common_content_closed` carries it (7.2 maps no such field). Official's kind hook
   `onContentClosed` (the fungus fighter's training observers and runtime) has nothing built to
   clear. The training and plot entries' content close checks are not built.
-- Not built: the training runtime (fungus select, backups, monster rounds, round settle, final
-  score and the per-dungeon snapshot): its three requests have no 7.2 command id, and its
-  monster spawning needs 050's dungeon play hooks no plan has designed for it.
+- Not built: the training runtime (fungus select, backups, monster rounds, round settle and the
+  per-dungeon snapshot): its three requests have no 7.2 command id, and its monster spawning
+  needs 050's dungeon play hooks no plan has designed for it. The final score and best score
+  are built (below).
 - Tests (each against a `todo!()` first): resources `the_cond_exec_names_read_as_their_actions`
   gains the cultivate name; `cond_exec.rs` `each_run_exec_reads_its_params` gains the exec;
   `fungus_fighter.rs` `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`,
@@ -3246,6 +3247,41 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
   `the_close_content_exec_closes_the_record_once_and_resends_the_info`.
 - In-game, unticked under FEA-267 and FEA-347 with `blocked: prerequisite`: the 7.2 client
   lacks both requests (PRO-176).
+
+### Fungus training final score (`fungus_fighter.rs`, agent, FEA-267, build-first sprint)
+
+Official `FungusFighterRuntimeMgr::calAndRecordFinalScore` and
+`FungusFighterActivity::recordFinalScore`, for the runtime's training gallery settle.
+
+```rust
+// 017: FungusTrainingDungeonRow gains base_score, base_time_score, time_param, defend_param,
+// die_param (f32, as official's columns)
+pub struct TrainingRun { pub used_time: u32, pub gadget_life_percentage: u32,
+    pub dead_fungus_num: u32 }
+pub fn settle_training(world: &mut World, player: Entity, dungeon_id: DungeonId,
+    run: TrainingRun) -> Option<(u32, bool)>;
+```
+
+- Score (official's floats): `baseScore`, plus `baseTimeScore - used_time * timeParam` when
+  positive, plus `gadget_life_percentage * defendParam`, less `dead_fungus_num * dieParam`,
+  floored at 0 and truncated. No training row answers `None`.
+- Record: an opening fungus fighter whose content is not closed, the dungeon open by its
+  `unlockDay`, and a score above the dungeon's best: the best is kept
+  (`FungusFighterDetailBin.training_best_scores`, `map<uint32, uint32> = 4`), the
+  `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` watchers step once where `param[0]` is the
+  dungeon and the score reaches `param[1]` (official `FungusFighterTrainingNewRecordScoreEvent`;
+  061 gains the leaf for 7.2's activity watchers from 1201731 and battle pass mission 76803),
+  and the info goes out. Answers the score and whether it was a new best.
+- Detail: each training dungeon's `best_score`.
+- Not built: the caller. The training gallery and its settle
+  (`onFungusFighterTrainingGallerySettleEvent`) wait on the runtime above, so nothing settles a
+  run on main yet.
+- Tests (each against a `todo!()` first): `fungus_fighter.rs`
+  `the_training_score_is_officials_base_time_defence_and_death_terms`,
+  `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`,
+  `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources
+  `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher
+  `fungus_training_reach_score_is_a_leaf_the_training_settle_reports`. In-game: FEA-267.
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
