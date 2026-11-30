@@ -99,7 +99,7 @@ impl MpPlayGroupRow {
         self.activate_group_list.contains(&group) || self.group_list.contains(&group)
     }
 
-    /// Official `notify_group_vec`: activate, open, born, reborn and reward groups, sorted once each.
+    /// Official `notify_group_vec`: activate, open, born, reborn and reward groups, deduped.
     pub fn notify_groups(&self) -> Vec<GroupId> {
         let points = [
             self.born_group_id,
