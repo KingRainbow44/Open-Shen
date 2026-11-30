@@ -11545,12 +11545,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
     3`) and land with at least 1000; watcher 1200323 shows finished.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
-  - partial: the leaves are written / no 7.2 activity lists their watchers
+  - partial: the bounce conjuring kind (062 "Bounce conjuring chapters") lists its chapters' watchers itself, as official `isContainsWatcher` does, so 1503202 (`BOUNCE_CONJURING_FINISH_COUNT`) and 1503203, 1503204 (`BOUNCE_CONJURING_SCORE` on gallery 7006 at 1600 and 2100, from 051's bounce conjuring gallery total and the chapter's best) count on activity 5032 / the other activities' unlisted watchers are not looked at
+  - unit-tested: feature-activity `a_chapter_lists_its_watchers_from_its_open_day`, `a_total_at_the_watchers_score_finishes_it_and_a_lower_one_does_not`, `a_higher_total_becomes_the_chapters_best_and_says_it_is_new`, `a_watcher_added_after_the_best_takes_it_at_once`, `the_detail_opens_each_chapter_by_its_day_and_closes_after_the_stay`, `a_settle_without_an_opening_activity_keeps_no_best`; world-play `each_score_adds_to_its_player_and_the_info_shows_the_totals`, `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`, `a_fractional_score_counts_its_whole_part`, `a_player_outside_the_gallery_or_its_scene_is_refused`, `the_settle_carries_the_total_and_every_players_record`; game `each_players_record_becomes_its_settle_info_by_uid`; player-watcher `bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports`; resources `a_gallery_finds_its_chapter_and_an_activity_its_stay`
   - see also: QST-174
-  - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
-    (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
-    scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the watcher
-    counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5032001 5032
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the bounce conjuring event page lists
+    chapter 1's watchers. Start gallery 7006 (scene 4, group 144003005) and let its 180 s run
+    out; watcher 1503202 counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** with 5032 scheduled as above, score at least 1600 in gallery 7006 before its
+    time runs out; watcher 1503203 shows finished on the event page and the chapter shows the
+    total as its best; 1503204 finishes only at 2100 or more.
 - [x] **FEA-282** Coin collect's level watchers count a finished level by its coins.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.

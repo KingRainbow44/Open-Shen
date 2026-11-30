@@ -4085,6 +4085,51 @@ All `on_request`, so notifies precede the response (020).
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
+### Bounce conjuring chapters (`bounce_conjuring.rs`, build-first sprint)
+
+Official `BounceConjuringActivity` without its coins, exhibition cards and match punish (FEA-281).
+Its chapters come from 017's `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`,
+`watcherIdList`) and its content stay from `BounceConjuringPreviewExcelConfigData`
+(`activityStayTime`); the 7.2 activity row lists only its quest watcher, so the chapter watchers
+are the kind's own (official `isContainsWatcher` and `fillWatcherProtoList`).
+
+```rust
+// feature-activity bounce_conjuring.rs
+pub struct ChapterSettle { gallery_id: u32, total_score: u32,
+    players: BTreeMap<u32, BounceConjuringGallerySettleInfo> }
+pub fn gallery_settled(world, player, &ChapterSettle)  // official onGallerySettleEvent
+pub fn report_score(world, player, gallery_id, total_score)  // BOUNCE_CONJURING_SCORE leaf
+message BounceConjuringDetailBin { map<uint32, uint32> best_scores = 1; }  // chapter -> best
+// kind.rs: ActivityKind::listed_watchers, official fillWatcherProtoList's override
+```
+
+- `ActivityIndex` maps every chapter watcher to each `BOUNCE_CONJURING` activity row.
+- Start, login and daily refresh add the watchers of each chapter whose `openDay` is reached,
+  skipping finished or taken ones; settle removes them all. Official adds them through the
+  server-only `OPEN_BOUNCE_CONJURING_STAGE` exec on the same days (the pack's
+  `Server/NewActivityExec.json` lists 1, 3 and 5 for chapters 1 to 3); the chapter `openDay`
+  stands in, as `channeller_slab.rs` does. The daily refresh resends the info.
+- The info lists an open chapter's watchers before the row's: opening, content not closed, the
+  chapter's day reached. The content closes the day after `activityStayTime` (official's
+  `CLOSE_BOUNCE_CONJURING_CONTENT` exec, day 11 on 5032) or at settle.
+- Detail (official `toClient`): every chapter row with its open time (official
+  `getBeginTimeByOpenDay` of its `openDay`) and best total, `content_close_time` the begin of day
+  `activityStayTime + 1`, `is_content_closed`.
+- `gallery_settled`: the opening bounce conjuring's chapter of the gallery, else nothing;
+  `BounceConjuringSettleNotify` (chapter, total, every gallery player's settle info, whether it
+  beat the best) to the player; a higher total becomes the best and resends the info. 7.2 has no
+  command for the notify, so it is dropped there.
+- `BOUNCE_CONJURING_SCORE` is a leaf: `report_score` steps a watcher whose p0 is the gallery and
+  whose p1 the total reaches; its refresh (official `RefreshableServerWatcher`) counts an unmoved
+  watcher from the opening activity's best of its gallery.
+- The game seam (`seam/bounce_conjuring.rs`) takes 051's bounce conjuring `GallerySettled` for
+  each gallery player still in the gallery's scene (official `onStop`'s `foreachPlayer`), reports
+  the watcher, then calls `gallery_settled`. The settle info's player card and exhibition cards
+  are not filled.
+- Tests: the chapter watcher listing by day, the score watcher's gallery and least total, the
+  best and the notify's new record flag, the refresh of a watcher added after the best, the
+  detail's times and the close, no best without an opening activity.
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -4664,6 +4709,8 @@ most need an operator calendar entry, set through admin:
   - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
     `finishChallengeId` from official 3.4 rows.
   - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
+- [x] `bounce_conjuring.rs`, as designed under "Bounce conjuring chapters" (FEA-281); coins and
+  exhibition cards are not built.
 
 ## Open questions
 
@@ -5918,3 +5965,10 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] (16:10:00) The bounce conjuring kind on `feat/activity-requests-rest` (FEA-281),
+  as designed under "Bounce conjuring chapters": chapter watchers added by their `openDay` and
+  listed while open, each chapter's best total, `BounceConjuringSettleNotify`, the
+  `BOUNCE_CONJURING_SCORE` leaf with its refresh, and the detail with the content close.
+  Watchers 1503203 and 1503204 now count on 5032. Tests seen failing on `todo!()` stubs, then
+  passing. Coins, exhibition cards and the match punish are not built. In-game check under
+  FEA-281, not run.
