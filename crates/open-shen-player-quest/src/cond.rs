@@ -444,8 +444,14 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 4] = [
+    const RECOVERED_EXECS: [QuestExecType; 10] = [
+        QuestExecType::LockAvatarTeamV2,
+        QuestExecType::UnlockAvatarTeamV2,
+        QuestExecType::GrantTrialAvatarBatchAndLockTeamV2,
+        QuestExecType::GrantTrialAvatarAndLockTeamV2,
+        QuestExecType::SetIsGameTimeLockedV2,
         QuestExecType::SetMapLayerUnlockState,
+        QuestExecType::SetIsDiveable,
         QuestExecType::BatchSetQuestVar,
         QuestExecType::SetOpenStateV2,
         QuestExecType::BatchSetOpenState,

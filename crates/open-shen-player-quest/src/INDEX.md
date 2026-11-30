@@ -186,8 +186,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
   notify per changed state), the recovered `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
   1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), `SET_IS_FLYABLE`,
-  `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
-  `SET_IS_GAME_TIME_LOCKED` (player-core's `set_game_time_locked` and the world lock intent),
+  `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED`, the assumed `SET_IS_DIVEABLE` (the
+  `SET_IS_FLYABLE` way on `IS_DIVEABLE`) and `SET_IS_GAME_TIME_LOCKED` (player-core's
+  `set_game_time_locked` and the world lock intent; the table runs it for `_V2` too),
   `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`),
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
   element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's
@@ -208,7 +209,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `lock_avatar_ids`), `UNLOCK_AVATAR_TEAM` (player-core's `unlock`),
   `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` and `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` (the granted
   avatars, or the formal ones a grant kept, are the whole lock team; a refused batch grant takes
-  the others back), and `clear_ended_trials` (official
+  the others back), the assumed V2 lock and grants (`params[0]` unread, the rest read as the 3.4
+  sibling's; the table runs `UNLOCK_AVATAR_TEAM` for `UNLOCK_AVATAR_TEAM_V2`), and
+  `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.

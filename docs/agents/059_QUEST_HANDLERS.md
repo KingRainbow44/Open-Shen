@@ -1115,9 +1115,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
     11-23 on `feat/world-gadget-vehicle-feeds`).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
-  - [ ] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: ambiguous, neither
-    recovered (Progress 11-28 07:50:38; `079#post-34-quest-talk-and-watcher-server-types` records
-    what decides them).
+  - [x] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: built on reading (a)
+    each, the assumed answer (Progress 11-28 07:50:38 and 11-30 02:36:46; the 079 recordings
+    still check it).
   - [x] Exec `SET_MAP_LAYER_UNLOCK_STATE` and the 7.2 `GetGameTimeLockedQuestListReq` (Progress
     11-28 09:05:32).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
@@ -3070,3 +3070,20 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     is renamed `parent_quest_state_equal_reads_an_absent_main_as_state_0`, its absent case now
     `Some(1)`. The event on a made record has no test: an absent main already reads 0, so it moves
     nothing a test can see. In-game: QST-286's new state 0 check (60214).
+- [11-30-2026] (02:36:46) Build-first sprint, QST-77 part 1 on `feat/quest-post34-execs-triggers`,
+  built on assumed readings (each new test seen failing on a `todo!()` stub first):
+  - `SET_IS_GAME_TIME_LOCKED_V2` runs the 3.4 `SET_IS_GAME_TIME_LOCKED` (reading (a) of 11-28
+    07:50:38: prop 10008 and the world clock, nothing per main, the locked list left empty).
+    `UNLOCK_AVATAR_TEAM_V2` runs the 3.4 `UNLOCK_AVATAR_TEAM` (reading (a), any quest lock).
+  - `LOCK_AVATAR_TEAM_V2`, `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2` and
+    `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2` skip `params[0]` (1 or 2 in the 7.2 data, its role
+    unread) and read the rest as their 3.4 siblings (`["1", "10000025", "10000080"]`,
+    `["1", "64", "1"]`, `["1", "69,70", "0"]`); an error names the param's real index.
+  - `SET_IS_DIVEABLE` (7466801, `["1"]`) sets `IS_DIVEABLE` (10048) the `SET_IS_FLYABLE` way.
+  - All seven are `Recovered`, `Needs::Core`. Tests: `the_v2_game_time_lock_is_the_3_4_lock`,
+    `set_is_diveable_sets_the_dive_prop` (`exec/player.rs`),
+    `unlock_avatar_team_v2_releases_a_3_4_lock`,
+    `lock_avatar_team_v2_locks_the_avatars_after_its_first_param`,
+    `grant_trial_avatar_and_lock_team_v2_reads_the_trial_after_its_first_param`,
+    `the_v2_batch_grant_reads_its_list_after_its_first_param` (`exec/trial.rs`). In-game under
+    QST-77, not run.

@@ -353,10 +353,25 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::OptionalRevivalTeam,
         world::optional_revival_team,
     ),
+    recovered(QuestExecType::LockAvatarTeamV2, trial::lock_avatar_team_v2),
+    recovered(QuestExecType::UnlockAvatarTeamV2, trial::unlock_avatar_team),
+    recovered(
+        QuestExecType::GrantTrialAvatarBatchAndLockTeamV2,
+        trial::grant_trial_avatar_batch_and_lock_team_v2,
+    ),
+    recovered(
+        QuestExecType::GrantTrialAvatarAndLockTeamV2,
+        trial::grant_trial_avatar_and_lock_team_v2,
+    ),
+    recovered(
+        QuestExecType::SetIsGameTimeLockedV2,
+        player::set_is_game_time_locked,
+    ),
     recovered(
         QuestExecType::SetMapLayerUnlockState,
         player::set_map_layer_unlock_state,
     ),
+    recovered(QuestExecType::SetIsDiveable, player::set_is_diveable),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(

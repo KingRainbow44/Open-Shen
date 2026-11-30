@@ -1340,6 +1340,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   next `PlayerWorldSceneInfoListNotify`, for the retcode and whether the group is listed there.
   And through main 7013 (its "2401 0" on a layer only ever relocked, so one the client unlocks by
   default), record the same three notifies: the packet, if any, that hides a default layer.
+- [11-30-2026] Built on assumed readings (059 Progress 11-30 02:36:46, build-first sprint):
+  `SET_IS_GAME_TIME_LOCKED_V2` as the 3.4 lock (reading (a)), `UNLOCK_AVATAR_TEAM_V2` releasing
+  any quest lock (reading (a)), and the V2 lock and grants with `params[0]` unread. The
+  recordings above now check them; add for the V2 lock and grants, through 4012407 and 1303202,
+  the `AvatarTeamUpdateNotify`, `SceneTeamUpdateNotify` and `AvatarAddNotify` at the step, to
+  tell what `params[0]` (1 or 2) changes.
 
 ### Random tasks and encounter quests
 

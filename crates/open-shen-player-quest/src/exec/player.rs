@@ -218,6 +218,12 @@ pub(super) fn set_is_flyable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
     Ok(())
 }
 
+/// Assumed: `SET_IS_FLYABLE` on `IS_DIVEABLE`.
+pub(super) fn set_is_diveable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    set_flag(cx, exec, PlayerProp::IsDiveable)?;
+    Ok(())
+}
+
 pub(super) fn set_is_transferable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     set_flag(cx, exec, PlayerProp::IsTransferable)?;
     Ok(())
@@ -320,6 +326,7 @@ mod tests {
     use open_shen_player_core::avatar::AvatarDepots;
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::props::prop;
+    use open_shen_resources::QuestExecType;
 
     use super::*;
     use open_shen_proto::game::{OpenStateChangeNotify, ScenePointUnlockNotify};
@@ -636,6 +643,34 @@ mod tests {
         };
         assert_eq!(harness.intents(), [format!("{lock:?}")]);
         assert!(matches!(empty, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn set_is_diveable_sets_the_dive_prop() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, set_is_diveable, &["0"]).unwrap();
+        let bad = run_exec(&mut harness, QUEST, MAIN, set_is_diveable, &["2"]);
+
+        let diveable = prop(&harness.world, harness.player, PlayerProp::IsDiveable);
+        assert_eq!(diveable, 0);
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn the_v2_game_time_lock_is_the_3_4_lock() {
+        let mut harness = Harness::new();
+        let v2 = super::super::exec_handler(QuestExecType::SetIsGameTimeLockedV2).unwrap();
+
+        run_exec(&mut harness, QUEST, MAIN, v2.run, &["1"]).unwrap();
+
+        let locked = prop(&harness.world, harness.player, PlayerProp::IsGameTimeLocked);
+        assert_eq!(locked, 1);
+        let lock = LockGameTime {
+            uid: UID,
+            lock: QuestLock::Locked,
+        };
+        assert_eq!(harness.intents(), [format!("{lock:?}")]);
     }
 
     fn open_state(harness: &Harness, id: u32) -> u32 {
