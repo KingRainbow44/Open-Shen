@@ -352,6 +352,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
   `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and
   `v4_default_skill`.
+- `excel/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and its
+  scrambled starts-enabled flag.
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
@@ -480,6 +482,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+- `excel/scenery.rs`: `SubSceneryRow` (`QuestSubSceneryExcelConfigData`): the scrambled id and
+  primary scenery columns; the group and suite column is not read.
 - `excel/server_message.rs`: `ServerMessageRow` with the seeded 3.4 `luaKeys`, `ServerMessages`
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.
@@ -573,7 +577,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  and `group_var_writers`.
+  `group_var_writers`, and the sub scenery and holy soil region tables.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and
