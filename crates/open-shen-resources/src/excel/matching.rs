@@ -39,6 +39,8 @@ pub struct MpPlayMatchRow {
 pub struct MpPlayGroupRow {
     pub entry_id: u32,
     pub play_id: u32,
+    /// The groups' suite revision, as official `loadDynamicGroups` takes it.
+    pub revise_id: u32,
     /// Loaded once the play activates; 7.2 scrambles the name, 3.4's column order places it.
     #[serde(alias = "OJHAKMMPOBJ")]
     pub activate_group_list: Vec<GroupId>,
@@ -348,7 +350,7 @@ mod tests {
     fn an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order() {
         let row: MpPlayGroupRow = serde_json::from_str(ASTER_GROUP).unwrap();
 
-        assert_eq!((row.entry_id, row.play_id), (2, 2));
+        assert_eq!((row.entry_id, row.play_id, row.revise_id), (2, 2, 2));
         assert_eq!(row.activate_group_list, [GroupId(133_001_413)]);
         assert_eq!(row.group_list.len(), 3);
         assert_eq!(
