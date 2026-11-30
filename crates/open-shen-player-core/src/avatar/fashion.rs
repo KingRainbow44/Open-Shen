@@ -302,7 +302,7 @@ fn flycloak_usable(world: &World, player: Entity, flycloak: FlycloakId) -> bool 
     tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, flycloak.0, platform.0)
 }
 
-/// Official `FashionComp::onLogin`: a glider this login's platform may not wear gives way, silently.
+/// Official `FashionComp::onLogin`: a glider this platform may not wear gives way, silently.
 pub(super) fn take_off_exclusive_flycloaks(world: &mut World, player: Entity) {
     for avatar in super::avatars(world, player) {
         let worn = FlycloakId(worn_flycloak(world, avatar));
