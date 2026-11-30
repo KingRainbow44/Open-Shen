@@ -6436,7 +6436,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
     `set_values_with_a_key_no_setter_knows_sets_none`,
     `init_refuses_a_play_uid_outside_the_dungeon_team`,
-    `a_settle_after_the_chess_closed_tells_nobody`; script-world-play
+    `a_settle_after_the_chess_closed_tells_nobody`,
+    `a_restart_in_place_settles_without_the_last_runs_chess`; script-world-play
     `chess_points_start_at_the_level_row_and_answer_officials_codes`,
     `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`,
     `the_chess_and_foundation_calls_answer_officials_failure`; resources
@@ -6472,7 +6473,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `destroying_a_gadget_outside_the_tower_gears_is_refused`,
     `each_kill_counts_and_adds_its_kill_score`,
     `a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run`,
-    `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`; script-world-play
+    `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`,
+    `a_restart_in_place_settles_without_the_last_runs_play`; script-world-play
     `the_irodori_chess_calls_answer_officials_failure_without_the_play`,
     `irodori_chess_points_cards_and_tower_values_read_the_play`; resources
     `the_irodori_chess_rows_read_their_7_2_shapes`,
@@ -6501,7 +6503,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     despawns), buff energy with `FleurFairBuffEnergyNotify` (no 7.2 command id), the gallery
     stage finish, the temp values, `fleur_fair_info`, the co-op preview's all-enter event, the
     end's `FleurFairDungeonFinishEvent` feeding FEA-279's four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*`
-    section watcher kinds and the won dungeon settle's `successRewardId` grant / the gallery and
+    section watcher kinds and the won dungeon settle's `successRewardId` grant (the fleur fair
+    tokens, FEA-279) / the gallery and
     boss settle notifies and stats, the finish notify (no command id) and the GM overrides
   - unit-tested: world-play
     `init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene`,
@@ -6517,12 +6520,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_end_tells_each_scene_player_its_costs_energy_galleries_values_and_buffs`,
     `a_player_who_missed_the_boss_stage_finishes_with_no_buffs`,
     `a_won_dungeon_grants_each_settled_player_the_sections_reward_and_a_loss_none`,
-    `a_win_while_the_play_runs_grants_the_reward_too`; script-world-play
+    `a_win_while_the_play_runs_grants_the_reward_too`,
+    `a_restart_in_place_pays_nothing_from_the_last_runs_play`; script-world-play
     `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
     `the_fleur_fair_calls_read_and_change_the_play`; feature-activity
     `a_won_finish_moves_each_section_watcher_whose_params_it_meets`,
     `a_lost_finish_moves_no_section_watcher`,
-    `a_won_dungeon_pays_the_success_reward_only_with_the_fleur_fair_open`; player-watcher
+    `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit`; player-watcher
     `the_fleur_fair_dungeon_finish_kinds_are_leaves_the_play_end_reports`; resources
     `an_activity_ability_group_reads_its_index_and_server_name`,
     `a_section_reads_its_gallery_weights_per_room_and_pools_per_grade`
@@ -6535,12 +6539,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     grades its buff energy reached, and they come off when the play ends.
     - blocked: server data (079 "Fleur fair dungeon params and section execs": the ability group
       names)
-  - [ ] **In-game:** with section 1 open, win dungeon 5310 by killing the boss; the bag gains
-    reward 3011401's items, and with section 1's watchers listed on the event page, 1200351 (all
-    stages within 480 s) and 1200352 (energy never below 50) finish when their conditions held.
-    - blocked: prerequisite (the section watchers added at section open, `feat/player-watcher-activity-kinds`)
-  - [ ] **In-game:** in the same dungeon, let the boss stage run out; no reward 3011401 items
-    arrive and no section watcher moves.
+  - [ ] **In-game:** with section 1 open, win dungeon 5310 by killing the boss; the event page's
+    fleur fair tokens (item 119, reward 3011401) rise by 200, and with section 1's watchers listed
+    on the event page, 1200351 (all stages within 480 s) and 1200352 (energy never below 50)
+    finish when their conditions held.
+  - [ ] **In-game:** in the same dungeon, let the boss stage run out; the tokens stay and no
+    section watcher moves.
 
 ### 6.4 Seal battles
 Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. Milestones: M5.
@@ -9280,7 +9284,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - partial: every owner on main reports as official 3.4 (061 Progress 11-28 20:17): `CHESS_REACH_LEVEL` (FEA-366), `TREASURE_SEELIE_DONE_REGION` (FEA-365), `HOME_DO_PLANT` (HOM-108), `KILL_MONSTERS_WITHOUT_VEHICLE` (QST-263), `RAND_TASK` (QST-269), `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363), `CAPTURE_ANIMAL` (FEA-195, on an assumed param layout; 061 Progress 11-30 02:50), and of the 58 3.4 activity kinds only 7.2 battle pass missions use also `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (QST-272), `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (QST-273), `FINISH_DAILY_DELIVERY_NUM` (FEA-359), `EFFIGY_CHALLENGE_SCORE` (FEA-367) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (FEA-368); `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` and `GCG_OBTAIN_COIN` need no entry (3.4 never raises them), and `FLEUR_FAIR_DUNGEON_MISSION_FINISH` (one count per finished fleur fair section watcher, official `FleurFairActivity::onWatcherFinish`; FEA-281) / the other battle pass kinds wait: 6 on a part of their play main lacks (11-30: the snowman edits of `WINTER_CAMP_SNOWMAN_COMPLEIET`, vintage hunting's gallery settle for `VINTAGE_HUNTING_FINISH_BOSS` (FEA-340), the fungus training runtime for `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (FEA-267), the Irodori master and chess galleries for `IRODORI_FINISH_MASTER_STAGE` and `IRODORI_CHESS_STAGE_REACH_SCORE` (FEA-358), the chess play's towers for `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (WLD-388, FEA-345)) and the rest on a 062 kind main does not have (`DELIVER_ITEM_TO_SALESMAN` also has no 7.2 request)
   - plan: 061 (tasks "M8 leaf entries with no table entry on main" and "M8 battle pass activity kinds"), 062
   - [ ] **In-game:** with a battle pass season on schedule 1400 running and FEA-279's 2003 entry, finish any of section 1's dungeon watchers (1200351 to 1200355) in dungeon 5310; mission 76409 (`FLEUR_FAIR_DUNGEON_MISSION_FINISH`, 20) rises by one.
-    - blocked: prerequisite (WLD-349's play reporting the section watchers' kinds, and a battle pass season on schedule 1400)
+    - blocked: prerequisite (a battle pass season on schedule 1400)
 - [x] **QST-269** `RAND_TASK` moves its watcher as official `SceneEncounterRandTask::finishRandTask`: each player a successful random task pays under the daily reward cap gets one count, after the drop; a failed task, or a player at the cap, moves nothing.
   - unit-tested: player-watcher `rand_task_counts_every_paid_random_task`; player-quest `a_reward_is_paid_and_counted_only_under_the_cap`
   - plan: 061 (task "M8 leaf entries with no table entry on main"), 060
@@ -12063,8 +12067,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-278** Fleur fair: `GetFleurFairDungeonSectionId` reads the dungeon player's latest section opened by a day exec; no 7.2 group script calls it, so there is no in-game check.
   - unit-tested: feature-activity `the_latest_section_is_the_highest_an_exec_opened_by_the_day`, `a_section_without_a_dungeon_row_or_a_bad_param_opens_nothing`, `the_players_section_follows_the_opening_schedules_day`; script-feature-activity `the_section_is_the_dungeon_players_latest_opened_one`, `the_section_is_0_outside_a_dungeon_without_a_player_or_without_the_activity`
 - [x] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
-  - unit-tested: feature-activity `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`, `a_section_or_minigame_without_a_row_opens_nothing`, `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`, `the_packs_day_rows_open_nothing_the_cond_execs_have_not`, `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`, `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`, `a_settle_notify_marks_only_the_single_owners_new_best`, `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`, `a_co_op_settle_still_resends_the_owners_info`, `a_won_finish_moves_each_section_watcher_whose_params_it_meets`, `a_lost_finish_moves_no_section_watcher`, `a_won_dungeon_pays_the_success_reward_only_with_the_fleur_fair_open`, `cond_exec` parse tests; world-dungeon `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; resources `the_fleur_fair_rows_read_their_7_2_shapes`
-  - partial: the unlock, section and minigame open execs (cond execs only, as official), the entry gate for a lone entry and a candidate team, the detail, the balloon and fall best scores and their settle notifies to every settled player in the world / the settle infos' combo, shoot and catch counts, the notifies' 7.2 command ids (not known, so a 7.2 client gets only the info), credit and tokens, the music game, the content close's terrain reload and the GM overrides
+  - unit-tested: feature-activity `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`, `a_section_or_minigame_without_a_row_opens_nothing`, `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`, `the_packs_day_rows_open_nothing_the_cond_execs_have_not`, `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`, `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`, `a_settle_notify_marks_only_the_single_owners_new_best`, `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`, `a_co_op_settle_still_resends_the_owners_info`, `a_won_finish_moves_each_section_watcher_whose_params_it_meets`, `a_lost_finish_moves_no_section_watcher`, `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit`, `cond_exec` parse tests; world-dungeon `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; resources `the_fleur_fair_rows_read_their_7_2_shapes`
+  - partial: the unlock, section and minigame open execs (cond execs only, as official), the entry gate for a lone entry and a candidate team, the detail, the balloon and fall best scores and their settle notifies to every settled player in the world, the fleur fair tokens (item 119) a won dungeon pays, up to the latest section's `obtainCoinLimit`, shown as the activity coin / the settle infos' combo, shoot and catch counts, the notifies' 7.2 command ids (not known, so a 7.2 client gets only the info), credit, the music game, the content close's terrain reload and the GM overrides
   - plan: 062 ("Fleur fair kind")
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2003001 2003 <begin> <end>`,
     with `<begin>` before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in
@@ -12096,7 +12100,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the draft gadget of group 133001601 (scene 3) and land with at least 1000; groups 133001591 to
     133001598 load for the run, watcher 1200323 shows finished, and the groups unload after it.
 - [x] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
-  - partial: every kind on main whose official `isContainsWatcher` adds watchers its 7.2 row lacks owns them: bounce conjuring (062 "Bounce conjuring chapters") lists its chapters' watchers, so 1503202 (`BOUNCE_CONJURING_FINISH_COUNT`) and 1503203, 1503204 (`BOUNCE_CONJURING_SCORE` on gallery 7006 at 1600 and 2100, from 051's bounce conjuring gallery total and the chapter's best) count on activity 5032, and fleur fair (062 "Fleur fair kind") adds and lists each open section's dungeon watchers (1200351 to 1200372 on activity 2003), whose finish counts toward `FLEUR_FAIR_DUNGEON_MISSION_FINISH` (QST-181); the mist trial, summer time and sumo rows list their kinds' watchers already / aster's phase watchers (activity 2001) wait on an `ASTER` kind, which main lacks, and the fleur fair section watchers' kinds move only once WLD-349's dungeon play reports them
+  - partial: every kind on main whose official `isContainsWatcher` adds watchers its 7.2 row lacks owns them: bounce conjuring (062 "Bounce conjuring chapters") lists its chapters' watchers, so 1503202 (`BOUNCE_CONJURING_FINISH_COUNT`) and 1503203, 1503204 (`BOUNCE_CONJURING_SCORE` on gallery 7006 at 1600 and 2100, from 051's bounce conjuring gallery total and the chapter's best) count on activity 5032, and fleur fair (062 "Fleur fair kind") adds and lists each open section's dungeon watchers (1200351 to 1200372 on activity 2003), whose finish counts toward `FLEUR_FAIR_DUNGEON_MISSION_FINISH` (QST-181); the mist trial, summer time and sumo rows list their kinds' watchers already / aster's phase watchers (activity 2001) wait on an `ASTER` kind, which main lacks
   - unit-tested: feature-activity `a_chapter_lists_its_watchers_from_its_open_day`, `a_total_at_the_watchers_score_finishes_it_and_a_lower_one_does_not`, `a_higher_total_becomes_the_chapters_best_and_says_it_is_new`, `a_watcher_added_after_the_best_takes_it_at_once`, `the_detail_opens_each_chapter_by_its_day_and_closes_after_the_stay`, `a_settle_without_an_opening_activity_keeps_no_best`; world-play `each_score_adds_to_its_player_and_the_info_shows_the_totals`, `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`, `a_fractional_score_counts_its_whole_part`, `a_player_outside_the_gallery_or_its_scene_is_refused`, `the_settle_carries_the_total_and_every_players_record`; game `each_players_record_becomes_its_settle_info_by_uid`; player-watcher `bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports`; resources `a_gallery_finds_its_chapter_and_an_activity_its_stay`; feature-activity `an_opened_section_adds_and_lists_its_own_watchers`, `every_section_watcher_belongs_to_its_fleur_fair`, `a_relog_adds_the_open_sections_unfinished_watchers_again`
   - see also: QST-174, FEA-279, WLD-349
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5032001 5032
