@@ -56,9 +56,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   partition's rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
   init, operate (packs, then the operator's answer), ask (the first ask from a seated player
-  starts the duel, as the 7.2 client leaves `START` while loading only through an asked
-  snapshot; before any start, `START` allows each player seat still loading, as official), back
-  (a seat back before the start stays loading),
+  starts the duel, pushed to every ready seat but the asker's, as the 7.2 client leaves `START`
+  while loading only through an asked snapshot; before any start, `START` allows each player
+  seat still loading, as official), back (a seat back before the start stays loading),
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (its deck's AI tree
   after the think time drawn for the wait), heartbeats, settles and the operation log; the side
   whose turn opens gets the engine's skill preview as `GCGSkillPreviewNotify` after its packs

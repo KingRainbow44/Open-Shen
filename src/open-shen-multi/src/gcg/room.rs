@@ -240,7 +240,10 @@ impl Room {
             return Vec::new();
         }
 
-        self.start(catalog, now)
+        // The asker's snapshot holds the start; a second copy stops its client on the VS page.
+        let mut deliveries = self.start(catalog, now);
+        deliveries.retain(|delivery| delivery.uid != uid);
+        deliveries
     }
 
     fn start(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
@@ -1032,6 +1035,22 @@ pub(crate) mod tests {
             "the asked snapshot already holds the start"
         );
         assert_eq!(room.duel.phase(), Phase::Redraw);
+    }
+
+    #[test]
+    fn an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        for uid in [Uid(1), Uid(2)] {
+            room.disconnected(uid, now);
+            room.rejoin(uid, None);
+        }
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        let pushed: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
+        assert_eq!(pushed, [Uid(1)], "the asked snapshot already holds the start");
     }
 
     #[test]
