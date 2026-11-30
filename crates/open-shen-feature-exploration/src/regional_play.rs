@@ -20,6 +20,8 @@ pub struct RegionalPlays {
     pub(crate) vars: BTreeMap<RegionalPlayVarType, f32>,
     /// Official `mp_var_map_`: a guest's vars while in another player's world.
     pub(crate) guest_vars: BTreeMap<RegionalPlayVarType, f32>,
+    /// Saved var ids this build has no type for, written back as read, as official keeps any id.
+    pub(crate) unknown_vars: BTreeMap<u32, f32>,
     pub(crate) last_play: Option<String>,
 }
 

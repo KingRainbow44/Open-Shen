@@ -1321,11 +1321,12 @@ Official `PlayerRegionalPlayComp`'s play half, over 017's optional `Server/Confi
 (official 3.4's file is in the live pack: `MichiaeMatsuri` bound to scene 7, `LightStone` to
 scene 6, `DeathZone` to the `DeathZone` polygons), on each player. As official `toBin`, the
 player's own var map and last play are saved (`feature-exploration/regional-play`,
-`RegionalPlayCompBin`); the held plays and a guest's map are runtime only. 053's four play
-bindings call it.
+`RegionalPlayCompBin`); the held plays and a guest's map are runtime only. As official `fromBin`,
+a saved var id this build has no type for is kept and written back, and an id saved twice fails
+the part. 053's four play bindings call it.
 
 ```rust
-#[derive(Component)] pub struct RegionalPlays { plays, vars, guest_vars, last_play }
+#[derive(Component)] pub struct RegionalPlays { plays, vars, guest_vars, unknown_vars, last_play }
 pub struct PlayGroups { pub holder: GroupHolder, pub names: Vec<String> }
 pub enum GroupHolder { Team, Avatars }
 pub enum VarRefused { NoPlay, Locked, NoRange, Zero }

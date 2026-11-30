@@ -6,7 +6,6 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{HuntingDifficulty, RegionalPlayVarType};
 use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, PointId, QuestId};
-use tracing::debug;
 
 use crate::CityId;
 use crate::aranara::AranaraCollections;
@@ -352,39 +351,45 @@ pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
     },
     load: |cx, bytes| {
         let root = cx.root();
-        let loaded = regional_plays_from_bin(RegionalPlayCompBin::decode(bytes)?);
+        let loaded = regional_plays_from_bin(RegionalPlayCompBin::decode(bytes)?)?;
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
 };
 
 fn regional_plays_to_bin(plays: &RegionalPlays) -> RegionalPlayCompBin {
-    let var = |(var, &value): (&RegionalPlayVarType, &f32)| RegionalPlayVarBin {
-        r#type: var.id(),
+    let known = plays.vars.iter().map(|(var, &value)| (var.id(), value));
+    let unknown = plays.unknown_vars.iter().map(|(&id, &value)| (id, value));
+    let var = |(r#type, value)| RegionalPlayVarBin {
+        r#type,
         value,
         ..RegionalPlayVarBin::default()
     };
 
     RegionalPlayCompBin {
-        vars: plays.vars.iter().map(var).collect(),
+        vars: known.chain(unknown).map(var).collect(),
         last_play_name: plays.last_play.clone().unwrap_or_default(),
         ..RegionalPlayCompBin::default()
     }
 }
 
-fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> RegionalPlays {
+/// Official `fromBin`: an unknown var id is kept, a duplicated one fails the part.
+fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, PartError> {
     let mut plays = RegionalPlays::default();
+    let mut seen = BTreeSet::new();
     for saved in bin.vars {
         let id = saved.r#type;
-        let Some(var) = RegionalPlayVarType::from_id(id) else {
-            debug!("saved regional play var {id} is unknown, dropped");
-            continue;
+        if !seen.insert(id) {
+            return Err(PartError::Invalid("a regional play var is saved twice"));
+        }
+        match RegionalPlayVarType::from_id(id) {
+            Some(var) => plays.vars.insert(var, saved.value),
+            None => plays.unknown_vars.insert(id, saved.value),
         };
-        plays.vars.insert(var, saved.value);
     }
     plays.last_play = Some(bin.last_play_name).filter(|name| !name.is_empty());
 
-    plays
+    Ok(plays)
 }
 
 fn group_links_to_bin(links: &GroupLinks) -> GroupLinkCompBin {
@@ -1223,10 +1228,11 @@ mod tests {
             plays: BTreeMap::from([("MichiaeMatsuri".to_owned(), 1)]),
             vars: BTreeMap::from([(pressure, 40.0), (crystal, 200.0)]),
             guest_vars: BTreeMap::from([(crystal, 330.0)]),
+            unknown_vars: BTreeMap::new(),
             last_play: Some("MichiaeMatsuri".to_owned()),
         };
 
-        let loaded = regional_plays_from_bin(decode(regional_plays_to_bin(&plays)));
+        let loaded = regional_plays_from_bin(decode(regional_plays_to_bin(&plays))).unwrap();
 
         let saved = RegionalPlays {
             vars: plays.vars.clone(),
@@ -1234,6 +1240,34 @@ mod tests {
             ..RegionalPlays::default()
         };
         assert_eq!(loaded, saved);
+    }
+
+    fn saved_vars(vars: &[(u32, f32)]) -> RegionalPlayCompBin {
+        let var = |&(r#type, value): &(u32, f32)| RegionalPlayVarBin {
+            r#type,
+            value,
+            ..RegionalPlayVarBin::default()
+        };
+        RegionalPlayCompBin {
+            vars: vars.iter().map(var).collect(),
+            ..RegionalPlayCompBin::default()
+        }
+    }
+
+    #[test]
+    fn a_saved_var_this_build_does_not_know_is_written_back() {
+        let saved = saved_vars(&[(2500, 40.0), (9999, 7.0)]);
+
+        let loaded = regional_plays_from_bin(saved.clone()).unwrap();
+
+        assert_eq!(regional_plays_to_bin(&loaded), saved);
+    }
+
+    #[test]
+    fn a_var_saved_twice_fails_the_load() {
+        let loaded = regional_plays_from_bin(saved_vars(&[(9999, 1.0), (9999, 2.0)]));
+
+        assert!(matches!(loaded, Err(PartError::Invalid(_))));
     }
 
     #[test]
