@@ -91,7 +91,9 @@ pub struct HideAndSeekSkillRow {
     pub skill_category: HideAndSeekCamp,
     pub skill_sub_category: HideAndSeekSlot,
     pub is_default: bool,
-    /// Server-only: no 7.2 row carries it (079).
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    /// Server-only: the pack seeds the 3.4 table's from official's rows (079).
     pub gallery_ability_group_index: Option<u32>,
 }
 
@@ -196,6 +198,7 @@ mod tests {
             skill_category: camp,
             skill_sub_category: slot,
             is_default,
+            skill_id: 0,
             gallery_ability_group_index: None,
         }
     }

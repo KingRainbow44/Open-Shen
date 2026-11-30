@@ -413,6 +413,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         skill_category,
         skill_sub_category,
         is_default: true,
+        skill_id: 0,
         gallery_ability_group_index: None,
     };
     let skills = vec![
@@ -432,6 +433,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         skill_category,
         skill_sub_category,
         is_default,
+        skill_id: 0,
         gallery_ability_group_index: None,
     };
     let v4_skills = vec![

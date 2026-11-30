@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot, NewActivityType, ResourcePack};
+use open_shen_resources::{
+    HideAndSeekCamp, HideAndSeekSlot, HideAndSeekTables, NewActivityType, ResourcePack,
+};
 use open_shen_types::{Retcode, Uid};
 
 use crate::dungeon_context::opening_of_type;
@@ -87,21 +89,42 @@ pub fn end_play(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec`; none for a slot without an index.
+/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec` over the camp's v4 `picked` slots.
 pub fn skill_gallery_indexes(
     data: &ResourcePack,
     activity: ActivityId,
     camp: HideAndSeekCamp,
+    picked: &[Option<u32>; 3],
 ) -> Option<Vec<u32>> {
     if !matches!(camp, HideAndSeekCamp::Hunter | HideAndSeekCamp::Prey) {
         return None;
     }
+
     let tables = &data.activity().hide_and_seek;
-    let index = |slot| {
-        let skill = tables.default_skill(activity.0, camp, slot)?;
-        tables.skills.get(skill)?.gallery_ability_group_index
+    let index = |(slot, picked): (HideAndSeekSlot, &Option<u32>)| {
+        let picked = picked.and_then(|v4_id| picked_index(tables, camp, v4_id));
+        let default = || {
+            let skill = tables.default_skill(activity.0, camp, slot)?;
+            tables.skills.get(skill)?.gallery_ability_group_index
+        };
+        picked.or_else(default)
     };
-    HideAndSeekSlot::PERSONAL.into_iter().map(index).collect()
+
+    HideAndSeekSlot::PERSONAL
+        .into_iter()
+        .zip(picked)
+        .map(index)
+        .collect()
+}
+
+/// A v4 pick's index is the 3.4 row's of the same camp and `skillID`; v4 rows carry none.
+fn picked_index(tables: &HideAndSeekTables, camp: HideAndSeekCamp, v4_id: u32) -> Option<u32> {
+    let skill_id = tables.v4_skills.get(v4_id)?.skill_id;
+    let named = tables
+        .skills
+        .iter()
+        .find(|skill| skill.skill_category == camp && skill.skill_id == skill_id)?;
+    named.gallery_ability_group_index
 }
 
 /// Official `getPlayerHiderCount`: the player's opening activity's count, 0 without one.
@@ -246,7 +269,8 @@ mod tests {
             ..ActivityTables::default()
         });
 
-        let indexes = |activity, camp| skill_gallery_indexes(&pack, ActivityId(activity), camp);
+        let indexes =
+            |activity, camp| skill_gallery_indexes(&pack, ActivityId(activity), camp, &[None; 3]);
         assert_eq!(
             indexes(HIDE_AND_SEEK, HideAndSeekCamp::Hunter),
             Some(vec![111, 103, 105])
@@ -254,5 +278,25 @@ mod tests {
         assert_eq!(indexes(HIDE_AND_SEEK, HideAndSeekCamp::Prey), None);
         assert_eq!(indexes(HIDE_AND_SEEK, HideAndSeekCamp::Ghost), None);
         assert_eq!(indexes(BANNER, HideAndSeekCamp::Hunter), None);
+    }
+
+    #[test]
+    fn a_picked_v4_skill_takes_the_index_of_the_3_4_skill_it_names() {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_activity(ActivityTables {
+            hide_and_seek: hide_and_seek_tables(),
+            ..ActivityTables::default()
+        });
+        let indexes = |picked| {
+            skill_gallery_indexes(
+                &pack,
+                ActivityId(HIDE_AND_SEEK),
+                HideAndSeekCamp::Hunter,
+                &picked,
+            )
+        };
+
+        assert_eq!(indexes([Some(31), None, None]), Some(vec![102, 103, 105]));
+        assert_eq!(indexes([None, None, Some(32)]), Some(vec![111, 103, 105]));
     }
 }

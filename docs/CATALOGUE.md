@@ -6182,9 +6182,18 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `hideandseek start 1001039` in chat; during the settle countdown the owner runs
     `hideandseek end`; it replies `hide and seek play is settling` and the play still ends when the
     countdown runs out.
-- [ ] **WLD-386** Hide and seek skill cards, as in the full official play.
-  - partial: a reduced official play / skill cards need the skill gallery indexes
-  - blocked: server data (079 "Hide and seek skill gallery indexes")
+- [x] **WLD-386** Hide and seek skill cards, as in the full official play.
+  - unit-tested: feature-activity `a_picked_v4_skill_takes_the_index_of_the_3_4_skill_it_names`;
+    script-feature-activity `a_held_v4_pick_takes_its_slots_index_from_the_3_4_skill_it_names`;
+    resources `the_real_pack_hide_and_seek_rows_match_the_7_2_data` (the seeded indexes)
+  - [ ] **In-game:** with the setup of WLD-385, pick a hunter skill on the skill page during the
+    prepare stage; when the hide stage starts, the gate trace shows an `AbilityChangeNotify` for
+    each player's avatar adding the ability group of its camp's three skills (the picked one in
+    its slot), and the skill buttons work.
+    - blocked: server data (079 "Hide and seek skill gallery indexes": the live pack lacks the
+      seeded `galleryAbilityGroupIndex`)
+    - blocked: human decision (orchestrator assumption q207, the pick page's ids are the v4
+      table's)
 - [x] **WLD-348** Mechanicus plays init their building points and monster pool and feed the
   dungeon's end (`AddMechanicusBuildingPoints`, `GetMechanicusBuildingPoints`,
   `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their build, kill and card stages
