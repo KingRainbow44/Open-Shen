@@ -329,7 +329,7 @@ pub(crate) fn check_free(world: &World, player: Entity) -> Result<(), StartError
         return Err(StartError::InDuel);
     }
     let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
-    if uid.is_some_and(|uid| pick::in_draft(world, uid)) {
+    if uid.is_some_and(|uid| pick::drafting_here(world, uid)) {
         return Err(StartError::InDraft);
     }
 
@@ -497,7 +497,7 @@ fn create_level(
     level: GcgPreLevel,
     start: Option<StartRequest>,
 ) -> Result<(), StartError> {
-    if pick::in_draft(world, ctx.uid) {
+    if pick::drafting_here(world, ctx.uid) {
         return Err(StartError::InDraft);
     }
 
@@ -554,7 +554,7 @@ pub fn start_pve(
     req: GCGPVEStartGameReq,
     schedule: Option<u32>,
 ) {
-    if pick::in_draft(world, ctx.uid) {
+    if pick::drafting_here(world, ctx.uid) {
         return debug!("{} cannot start a PvE level during a pick draft", ctx.uid);
     }
 

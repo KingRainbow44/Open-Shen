@@ -69,9 +69,11 @@ pub enum PickCall {
     Confirm(Vec<u32>),
     Detail,
     GiveUp,
+    /// At login: moves the seat to this server and delivers nothing; a gone draft is no game.
+    Rejoin,
 }
 
-/// Runtime only: the player's seat in multi's two-player draft of this id.
+/// The player's seat in multi's two-player draft of this id; saved, so a relog rejoins it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPickLink(pub u32);
 
@@ -88,11 +90,11 @@ fn draft_rule(
     Ok((rule, business))
 }
 
-/// The picks' characters and cards, plus six random cards per character with a `random` draw.
-fn deck_of(tables: &GcgTables, picks: &[u32], random: Option<Below<'_>>) -> GcgDeck {
+/// The picks' characters and cards, plus six per character from the `shown` groups' cards.
+fn deck_of(tables: &GcgTables, picks: &[u32], random: Option<(&[u32], Below<'_>)>) -> GcgDeck {
     let mut picked = picked_deck(tables, picks);
-    if let Some(below) = random {
-        add_random_cards(&mut picked, tables, picks, below);
+    if let Some((shown, below)) = random {
+        add_random_cards(&mut picked, tables, shown, below);
     }
 
     GcgDeck {
@@ -210,18 +212,27 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
 /// Asks multi for the detail only once linked, so the client hears it after the match result.
 fn link(world: &mut World, uid: Uid, player: Entity, draft_id: u32) {
     world.entity_mut(player).insert(GcgPickLink(draft_id));
-    let ctx = HandlerCtx {
+    forward(world, &unasked(uid, player), draft_id, PickCall::Detail);
+}
+
+/// A call the server makes for the player, which answers no request.
+fn unasked(uid: Uid, player: Entity) -> HandlerCtx {
+    HandlerCtx {
         uid,
         player,
         client_seq: ClientSeq::NONE,
         sent_ms: None,
-    };
-    forward(world, &ctx, draft_id, PickCall::Detail);
+    }
 }
 
-/// Any other duel start waits for the draft: its finish would give that duel up.
+/// A new draft waits for the running one, here or in multi.
 pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some() || linked_draft(world, uid).is_some()
+}
+
+/// A duel start here waits for a draft here; multi refuses a seat of its own drafts itself.
+pub(crate) fn drafting_here(world: &World, uid: Uid) -> bool {
+    room_of(world, uid).is_some()
 }
 
 /// The draft multi hosts for `uid`, unless a draft here holds the player.
@@ -263,15 +274,22 @@ pub fn on_call_reply(
     if gave_up || retcode == Retcode::GCG_PICK_BACK_NO_GAME {
         on_remote_ended(world, ctx.uid, draft_id);
     }
+    if matches!(call, PickCall::Rejoin) && retcode.is_success() {
+        return send(
+            world,
+            Recipient::Player(ctx.uid),
+            GCGPickInfoNotify::default(),
+        );
+    }
 
     let mut outbox = world.resource_mut::<Outbox>();
     match call {
         PickCall::Select(_) => outbox.respond(ctx, select_rsp(retcode, list)),
         PickCall::Confirm(_) => outbox.respond(ctx, confirm_rsp(retcode, list)),
-        PickCall::Detail | PickCall::GiveUp if !retcode.is_success() => {
+        PickCall::Detail | PickCall::GiveUp | PickCall::Rejoin if !retcode.is_success() => {
             debug!("{} pick call refused: {retcode:?}", ctx.uid);
         }
-        PickCall::Detail | PickCall::GiveUp => {}
+        PickCall::Detail | PickCall::GiveUp | PickCall::Rejoin => {}
     }
 }
 
@@ -415,13 +433,17 @@ pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpRe
     }
 }
 
-/// The rejoin prompt: the fieldless `GCGPickInfoNotify` while the player's draft runs.
+/// The rejoin prompt, the fieldless `GCGPickInfoNotify`; a seat in multi's draft asks it first.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    if in_draft(world, uid) {
-        send(world, Recipient::Player(uid), GCGPickInfoNotify::default());
+    if drafting_here(world, uid) {
+        return send(world, Recipient::Player(uid), GCGPickInfoNotify::default());
+    }
+
+    if let Some(draft_id) = linked_draft(world, uid) {
+        forward(world, &unasked(uid, player), draft_id, PickCall::Rejoin);
     }
 }
 
@@ -525,11 +547,13 @@ fn finish(world: &mut World, room: Entity) {
     let has_ai = state.draft.seats().contains(&AI_SEAT);
     let random = state.business == BusinessType::Match;
     let humans: Vec<Uid> = state.draft.humans().collect();
+    let shown = state.draft.candidate_ids();
     let (opponent, mut decks) = world.resource_scope(|_, mut rng: Mut<WorldRng>| {
         let mut below = |bound| rng.below(bound);
         let mut deck = |uid| {
-            let below: Option<Below<'_>> = random.then_some(&mut below);
-            deck_of(data.gcg(), state.draft.picks(uid), below)
+            let below: Below<'_> = &mut below;
+            let draw = random.then_some((shown.as_slice(), below));
+            deck_of(data.gcg(), state.draft.picks(uid), draw)
         };
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
@@ -804,6 +828,85 @@ mod tests {
         assert!(in_draft(&harness.world, UID));
     }
 
+    /// `linked`, saved and restored, then the login burst's hook; the calls it forwarded.
+    fn relogged() -> (Harness, Vec<ForwardPickCall>) {
+        let mut harness = linked();
+        let envelope = harness
+            .registry
+            .extract_player(&mut harness.world, UID)
+            .unwrap();
+        harness.player = harness
+            .registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        harness.settle();
+        harness.sent();
+        harness.captured().pick_calls.clear();
+
+        let player = harness.player;
+        on_login(&mut harness.world, player);
+        harness.settle();
+        let calls = harness.captured().pick_calls.clone();
+
+        (harness, calls)
+    }
+
+    #[test]
+    fn a_relogged_seat_asks_multi_to_rejoin_and_prompts_once_its_draft_answers() {
+        let (mut harness, calls) = relogged();
+        let prompted_at_login = harness.sent_of::<GCGPickInfoNotify>().len();
+        let asked: Vec<(u32, PickCall)> = calls
+            .iter()
+            .map(|forward| (forward.draft_id, forward.call.clone()))
+            .collect();
+
+        let ctx = calls[0].ctx;
+        on_call_reply(
+            &mut harness.world,
+            &ctx,
+            9,
+            &PickCall::Rejoin,
+            Ok((Retcode::SUCC, Vec::new())),
+        );
+        harness.settle();
+
+        assert_eq!(prompted_at_login, 0);
+        assert_eq!(asked, [(9, PickCall::Rejoin)]);
+        assert_eq!(harness.sent_of::<GCGPickInfoNotify>().len(), 1);
+        assert!(in_draft(&harness.world, UID));
+    }
+
+    #[test]
+    fn a_relogged_seat_whose_draft_is_gone_drops_its_saved_link_and_hears_no_prompt() {
+        let (mut harness, calls) = relogged();
+        let ctx = calls[0].ctx;
+        let no_game = Ok((Retcode::GCG_PICK_BACK_NO_GAME, Vec::new()));
+
+        on_call_reply(&mut harness.world, &ctx, 9, &PickCall::Rejoin, no_game);
+        harness.settle();
+
+        assert!(harness.sent_of::<GCGPickInfoNotify>().is_empty());
+        assert!(!in_draft(&harness.world, UID));
+        let envelope = harness
+            .registry
+            .extract_player(&mut harness.world, UID)
+            .unwrap();
+        let restored = harness
+            .registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        assert!(harness.world.get::<GcgPickLink>(restored).is_none());
+    }
+
+    #[test]
+    fn a_link_to_multi_s_draft_refuses_no_duel_start_here() {
+        let harness = linked();
+
+        let free = crate::duel::check_free(&harness.world, harness.player);
+
+        assert!(free.is_ok());
+    }
+
     #[test]
     fn the_shared_business_types_match_the_protocol() {
         assert_eq!(
@@ -940,6 +1043,31 @@ mod tests {
                 .iter()
                 .all(|card| !plan.deck.characters.contains(card))
         );
+    }
+
+    #[test]
+    fn a_lone_match_draft_s_deck_draws_its_random_cards_from_groups_it_did_not_pick() {
+        let mut harness = harness_with(vec![rule(BUSINESS_MATCH, 1, 109, 6)]);
+        let player = harness.player;
+        let key = DraftKey::Match {
+            match_id: 109,
+            game_id: 1,
+        };
+        open(&mut harness.world, player, UID, key, &every(6)).unwrap();
+        harness.settle();
+
+        confirm_free(&mut harness);
+        confirm_free(&mut harness);
+
+        let creates = harness.captured().creates.clone();
+        let deck = &creates[0].plan.deck;
+        let picked: Vec<u32> = deck.characters.iter().map(|card| card.0).collect();
+        let from_unpicked = deck
+            .cards
+            .iter()
+            .any(|card| !picked.contains(&(card.0 % 100)));
+        assert_eq!(creates[0].plan.business, BusinessType::Match);
+        assert!(from_unpicked, "{deck:?}");
     }
 
     #[test]

@@ -499,10 +499,15 @@ message TrialAvatarDetailBin {
 
 // `ActivityRecordBin.detail` of a Stygian Onslaught; no official counterpart (post-3.4).
 message LeyLineDetailBin {
-  // The fastest clear of each season and difficulty.
+  // Read only: saves from before `LeyLineClearsCompBin` kept the clears here.
   repeated LeyLineClearBin best_clears = 1;
   // The artifact domain picked for the claim, a `LeyLineReliquary` id; 0 before any pick.
   uint32 reliquary_id = 2;
+}
+
+// The `feature-activity/ley-line-clears` part: the fastest clear of each season and difficulty.
+message LeyLineClearsCompBin {
+  repeated LeyLineClearBin clears = 1;
 }
 
 message LeyLineClearBin {

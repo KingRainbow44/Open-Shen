@@ -4641,6 +4641,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   its acts' monsters in its one suite, so the server spawns an act's monsters from its row's
   `waves` and removes the suite's. Still missing: each act's place in the run (`actIndex`) and
   its level (`levelId`). A wave's entry with group 0 is a summon and is not spawned.
+- `[11-30-2026]` 082 q362 (`feat/endgame-runs-and-picks`): the cast pick now sends 7853 `INIT`
+  as official does, carrying the run's opening coin, still 0: the amount per difficulty is server
+  data (the `INIT` sequence above gives it), so the run's coin starts at 0 until it lands.
 
 ### Stygian Onslaught bosses and rewards
 

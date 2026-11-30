@@ -535,8 +535,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
   Heated Battle Mode draft, a journey its stage's list, only the playable groups),
   `draw_candidates` (one group per character, by weight), `picked_deck`, `add_random_cards`
-  (the wiki's six per character from the seat's own groups, a talent only for a character in
-  the deck), and `PickDraft` (two
+  (the wiki's six per character from every shown group's cards, a talent only for a character
+  in the deck), and `PickDraft` (two
   seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
   round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and

@@ -318,7 +318,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring chapters are built; the other activities' unlisted watchers), FEA-285
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers), FEA-173 (the play's ability group and timer, pari search)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (what raises the light stone's energy: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use; the widget's ability group and the team's energy SGV)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the challenge affix in the duel, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the challenge affix in the duel, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the detail and give up replies)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -565,7 +565,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (the 7.2 artifact main stat, artifact set and weapon recommendation fields, unknown in base): ACC-177
 - [ ] client recovery (Imaginarium Theater reaction targets: whether the 7.2 Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets; the 3.4 reactions are counted from the client's reaction meta, 082 open question 33): QST-240
-- [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, and the requests that move a run from `READY_SELECT_AVATAR` to `READY_SELECT_CARD` after a won act (official's state machine, unbuilt), 082 open questions 4, 6, 9, 10 and 35): FUT-11
+- [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data): FUT-12
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
@@ -641,7 +641,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (072 Q1): FEA-195 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
-- [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
+- [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a lone draft with no round time whose player never returns; the two-player rejoin built on q364): GCG-104
+- [ ] human decision (082 open question 9, q362 assumed: the Theater run's state machine as official): FUT-11
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 
 - [ ] human decision (q077 follow-up): QST-123 (test)

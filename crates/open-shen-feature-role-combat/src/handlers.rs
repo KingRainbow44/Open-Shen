@@ -9,9 +9,10 @@ use open_shen_proto::game::{
     RoleCombatCoinChangeReason, RoleCombatData, RoleCombatDataNotify, RoleCombatGetRentCountReq,
     RoleCombatGetRentCountRsp, RoleCombatOpenPageReq, RoleCombatOpenPageRsp,
     RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatScheduleDetail,
-    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
-    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
-    RoleCombatSurrenderRsp, RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
+    RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+    RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatStartFightReq,
+    RoleCombatStartFightRsp, RoleCombatSurrenderRsp, RoleCombatTrialAvatarPreviewReq,
+    RoleCombatTrialAvatarPreviewRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode, TimeZone};
@@ -19,7 +20,7 @@ use tracing::{debug, warn};
 
 use crate::cast::{CastSource, validate_cast};
 use crate::fight::{
-    check_fight_team, cur_level, cur_round, level_list, roll_levels, team_avatar_list,
+    check_fight_team, cur_level, cur_round, level_list, roll_levels, team_avatar_list, won_rounds,
 };
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
@@ -34,6 +35,43 @@ pub(crate) fn notify_data(world: &mut World, player: Entity) {
     let notify = RoleCombatDataNotify {
         data: Some(data(world, player)),
         ..RoleCombatDataNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// The login burst's run, then the current season's detail (163).
+pub(crate) fn notify_login(world: &mut World, player: Entity) {
+    notify_data(world, player);
+    notify_detail(world, player);
+}
+
+/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender; gated as 28867.
+pub(crate) fn notify_detail(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let Ok(row) = page_season(world, player) else {
+        return;
+    };
+
+    let zone = world.resource::<DailyRules>().timezone;
+    let notify = RoleCombatScheduleDetailNotify {
+        combat_detail: Some(schedule_detail(&row, zone)),
+        ..RoleCombatScheduleDetailNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official opens a run with an `INIT` coin whose amount is server data; a run starts at 0.
+fn notify_init_coin(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let notify = RoleCombatCoinChangeNotify {
+        reason: RoleCombatCoinChangeReason::INIT,
+        coin: run(world, player).map_or(0, |run| run.coin),
+        ..RoleCombatCoinChangeNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
 }
@@ -170,7 +208,7 @@ pub(crate) fn on_get_rent_count(
     }
 }
 
-/// 5537: 5533 releases the client's team confirm page, after the 312 carrying the new run.
+/// 5537: 5533 releases the client's team confirm page, after the `INIT` coin, the run and 163.
 pub(crate) fn on_select_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -178,7 +216,11 @@ pub(crate) fn on_select_avatar(
 ) -> RoleCombatSelectAvatarRsp {
     let started = start_run(world, ctx.player, &req);
     match started {
-        Ok(()) => notify_data(world, ctx.player),
+        Ok(()) => {
+            notify_init_coin(world, ctx.player);
+            notify_data(world, ctx.player);
+            notify_detail(world, ctx.player);
+        }
         Err(retcode) => debug!(
             "cast pick for difficulty {} refused: {retcode:?}",
             req.difficulty_id
@@ -251,16 +293,18 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// For the game's seam on entering the lounge, where official drops a finished run.
+/// For the game's seam on entering the lounge, where official drops a finished run, then sends 163.
 pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
     if !run(world, player).is_some_and(Run::is_finished) {
         return false;
     }
 
-    reset_run(world, player)
+    reset_run(world, player);
+    notify_detail(world, player);
+    true
 }
 
-/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, then the run dropped.
+/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, the run dropped, then 163.
 pub fn surrender(world: &mut World, player: Entity) -> bool {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;
@@ -278,6 +322,7 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
 
     if ended {
         reset_run(world, player);
+        notify_detail(world, player);
     } else {
         debug!("{uid} has no Theater run to end");
     }
@@ -431,6 +476,7 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
         level_list: level_list(acts, run),
         cur_level,
         cur_round: cur_round(run),
+        won_round_count: won_rounds(run),
         team_avatar_list: team_avatar_list(run, &guid_of),
         ..RoleCombatData::default()
     }
@@ -534,7 +580,7 @@ mod tests {
         let started = run(&harness).unwrap();
         assert_eq!(started.schedule, ScheduleId(SCHEDULE));
         assert_eq!(started.difficulty, DifficultyId(DIFFICULTY));
-        assert_eq!(started.state, RunState::ReadyEnterFight);
+        assert_eq!(started.state, RunState::ReadySelectCard);
         assert_eq!(
             started.cast,
             [
@@ -546,7 +592,7 @@ mod tests {
         assert_eq!(sent.len(), 1);
         let data = sent[0].data.clone().unwrap();
         assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
-        assert_eq!(data.cur_round, 1);
+        assert_eq!((data.cur_round, data.won_round_count), (1, 0));
         let guest = RoleCombatAvatar {
             avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
             avatar_level: GUEST_LEVEL,
@@ -561,6 +607,75 @@ mod tests {
         );
         let coin = prop(&harness.world, harness.player, PlayerProp::RoleCombatCoin);
         assert_eq!(coin, 0);
+    }
+
+    #[test]
+    fn a_valid_cast_pick_sends_the_init_coin_then_the_run_then_the_season_detail() {
+        let mut harness = Harness::new();
+
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(Packet::kind).collect();
+        let expected = [
+            RoleCombatCoinChangeNotify::KIND,
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
+        assert_eq!(kinds, expected);
+        let init = RoleCombatCoinChangeNotify::try_from(sent[0].clone()).ok();
+        let init = init.map(|notify| (notify.reason, notify.coin));
+        assert_eq!(init, Some((RoleCombatCoinChangeReason::INIT, 0)));
+        let detail = RoleCombatScheduleDetailNotify::try_from(sent[2].clone()).ok();
+        assert_eq!(
+            detail.and_then(|notify| notify.combat_detail),
+            Some(season_detail())
+        );
+    }
+
+    fn season_detail() -> RoleCombatScheduleDetail {
+        let end = at("2026-12-01 03:59:59").as_secs();
+        RoleCombatScheduleDetail {
+            schedule_id: SCHEDULE,
+            end_time: u32::try_from(end).unwrap(),
+            ..RoleCombatScheduleDetail::default()
+        }
+    }
+
+    #[test]
+    fn login_sends_the_run_then_the_current_season_s_detail_and_no_detail_off_season() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let mut off_season = Harness::new();
+        off_season.set_now(at("2027-01-15 12:00:00"));
+
+        harness.registry.run_login_burst(&mut harness.world, player);
+        let player = off_season.player;
+        off_season
+            .registry
+            .run_login_burst(&mut off_season.world, player);
+
+        let expected = [
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
+        assert_eq!(theater_kinds(&harness.sent()), expected);
+        assert_eq!(
+            theater_kinds(&off_season.sent()),
+            [RoleCombatDataNotify::KIND]
+        );
+    }
+
+    #[test]
+    fn login_with_the_theater_closed_sends_the_run_and_no_season_detail() {
+        let mut harness = Harness::new();
+        harness.close_theater();
+        let player = harness.player;
+
+        harness.registry.run_login_burst(&mut harness.world, player);
+
+        let sent = theater_kinds(&harness.sent());
+        assert_eq!(sent, [RoleCombatDataNotify::KIND]);
     }
 
     #[test]
@@ -828,7 +943,7 @@ mod tests {
 
         let fresh = run(&harness).unwrap();
         assert_eq!(fresh.cast, [CastSource::Own(BENNETT)]);
-        assert_eq!((fresh.act, fresh.state), (1, RunState::ReadyEnterFight));
+        assert_eq!((fresh.act, fresh.state), (1, RunState::ReadySelectCard));
         assert_eq!(harness.sent_of::<RoleCombatDataNotify>().len(), 1);
     }
 
@@ -893,9 +1008,19 @@ mod tests {
 
         assert!(cleared);
         assert_eq!(run(&harness), None);
-        let sent = harness.sent_of::<RoleCombatDataNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].data, Some(RoleCombatData::default()));
+        let sent = harness.sent();
+        let expected = [
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
+        assert_eq!(theater_kinds(&sent), expected);
+        let cleared = sent
+            .into_iter()
+            .find_map(|packet| RoleCombatDataNotify::try_from(packet).ok());
+        assert_eq!(
+            cleared.and_then(|notify| notify.data),
+            Some(RoleCombatData::default())
+        );
     }
 
     #[test]
@@ -1058,7 +1183,7 @@ mod tests {
     }
 
     #[test]
-    fn surrendering_a_run_sends_its_summary_then_drops_it_with_a_312() {
+    fn surrendering_a_run_sends_its_summary_then_drops_it_with_a_312_and_the_season_detail() {
         let mut harness = started();
         let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
         role_combat.run.as_mut().unwrap().act = 2;
@@ -1073,7 +1198,11 @@ mod tests {
             .map(Packet::kind)
             .filter(|kind| *kind != PlayerPropNotify::KIND)
             .collect();
-        let expected = [RoleCombatSurrenderRsp::KIND, RoleCombatDataNotify::KIND];
+        let expected = [
+            RoleCombatSurrenderRsp::KIND,
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
         assert_eq!(kinds, expected);
     }
 

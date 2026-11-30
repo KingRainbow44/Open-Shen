@@ -130,8 +130,10 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
     r.persist(ACTIVITIES);
     r.persist(exhibition::EXHIBITIONS);
+    r.persist(ley_line::LEY_LINE_CLEARS);
     r.init_world(init);
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
+    r.on_player(PlayerPhase::Spawned, ley_line::migrate_clears);
     r.on_player(PlayerPhase::Spawned, ley_line::watch_season);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_player(PlayerPhase::Leaving, ley_line::on_leaving);

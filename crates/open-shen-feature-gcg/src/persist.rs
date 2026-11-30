@@ -1,4 +1,4 @@
-//! The seven `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
+//! The eight `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
 
 use std::collections::BTreeSet;
 
@@ -12,12 +12,13 @@ use crate::model::{
     GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
     WeekState,
 };
+use crate::pick::GcgPickLink;
 use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
-    GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin, GcgPveCompBin, GcgPveLevelBin,
-    GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin,
-    GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgLevelBin, GcgMatchRecordBin, GcgPickLinkCompBin, GcgProgressCompBin, GcgPveCompBin,
+    GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin,
+    GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -98,6 +99,14 @@ part!(
 );
 
 part!(PVE, "feature-gcg/pve", GcgPve, GcgPveCompBin, pve_bin, pve);
+part!(
+    PICK_LINK,
+    "feature-gcg/pick-link",
+    GcgPickLink,
+    GcgPickLinkCompBin,
+    pick_link_bin,
+    pick_link
+);
 
 fn deck_system_bin(sys: &GcgDeckSystem) -> GcgDeckSystemCompBin {
     let cards = sys.cards.iter().map(|(id, owned)| GcgCardBin {
@@ -403,6 +412,17 @@ fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
     }
 }
 
+fn pick_link_bin(link: &GcgPickLink) -> GcgPickLinkCompBin {
+    GcgPickLinkCompBin {
+        draft_id: link.0,
+        ..GcgPickLinkCompBin::default()
+    }
+}
+
+fn pick_link(bin: GcgPickLinkCompBin) -> GcgPickLink {
+    GcgPickLink(bin.draft_id)
+}
+
 fn arena_bin(arena: &GcgArena) -> GcgArenaCompBin {
     GcgArenaCompBin {
         schedule_id: arena.schedule_id,
@@ -658,6 +678,11 @@ mod tests {
             0x08, 0x03, 0x10, 0x04, 0x18, 0x06, 0x20, 0xFA, 0x55, 0x2A, 0x01, 0x01,
         ];
         round_trip(&duel, active_duel_bin, active_duel, &golden);
+    }
+
+    #[test]
+    fn the_pick_link_part_encoding_matches_the_golden_bytes() {
+        round_trip(&GcgPickLink(9), pick_link_bin, pick_link, &[0x08, 0x09]);
     }
 
     #[test]

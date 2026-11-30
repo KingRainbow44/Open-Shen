@@ -386,6 +386,7 @@ message GcgPickCallReq
   field 2 uid uint32 implicit
   field 3 action GcgPickAction implicit
   field 4 list uint32 repeated
+  field 5 login_epoch fixed64 implicit
 message GcgPickCallRsp
   field 1 retcode int32 implicit
   field 2 list uint32 repeated
@@ -1283,6 +1284,7 @@ enum GcgPickAction
   value 2 GCG_PICK_ACTION_CONFIRM
   value 3 GCG_PICK_ACTION_DETAIL
   value 4 GCG_PICK_ACTION_GIVE_UP
+  value 5 GCG_PICK_ACTION_REJOIN
 enum HeartbeatResult
   value 0 HEARTBEAT_RESULT_NONE
   value 1 HEARTBEAT_RESULT_KNOWN

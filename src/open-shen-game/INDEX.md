@@ -98,7 +98,8 @@ The game server: world tasks, login and save, offline operations.
   `push.gcg` subscription queued to one forwarding task that runs each push in its world before
   the next, the `GcgSettle` offline op, the `LeaveDungeon` quit, the random match seat (a pick
   game's flagged) and formed duel or pick draft, a drafted opponent as the create's `ai_seat`, a
-  two-player draft seat's calls on `gcg.pick.call` and the end and duel pushes of its linked
+  two-player draft seat's calls on `gcg.pick.call` (each with the session's login epoch,
+  `mp::login_epoch`) and the end and duel pushes of its linked
   draft only, the invite duel's two-seat `PVP` create (each seat hears the reply), and 071's
   `CardGameCheck` so a refused card game start is answered with its punishment end, and 074's
   `QueuedMatch`, naming the card game match a player's 071 state targets).
