@@ -28,6 +28,7 @@ use crate::server::activity_cond_server::{
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
 use crate::server::activity_item_limit::{ActivityItemLimits, activity_item_limits};
 use crate::server::activity_schedule::ActivityScheduleRow;
+use crate::server::exhibition::ExhibitionTables;
 use crate::table::{MultiTable, Row, Table};
 
 const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
@@ -1025,6 +1026,8 @@ pub struct ActivityTables {
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
+    /// Official 3.4's exhibition rows; empty when the pack has none.
+    pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
@@ -1106,6 +1109,7 @@ impl ActivityTables {
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
+            exhibition: ExhibitionTables::load(pack, &mut errors),
             ley_line: LeyLineTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
@@ -1165,6 +1169,7 @@ impl ActivityTables {
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());
+        counts.extend(self.exhibition.row_counts());
         counts.extend(self.ley_line.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());

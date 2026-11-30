@@ -177,7 +177,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp` and `ley_line`, the
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
@@ -576,6 +576,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
   item the material excel lacks, or one listed twice, fails the load.
+- `server/exhibition.rs`: `ExhibitionTables` (`PlayerExhibitionRow`, `ExhibitionSeriesRow`,
+  `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
+  `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,
+  `Server/ExhibitionLuaStorage.json` and `Server/ExhibitionDisplay.json` (official 3.4
+  `ExhibitionExcelConfig`), with the Lua key, series and storage key lookups and the
+  `checkLuaWriteExhibition` writer check; read as `ActivityTables::exhibition`.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
