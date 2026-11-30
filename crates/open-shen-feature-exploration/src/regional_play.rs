@@ -54,13 +54,20 @@ pub enum LevelRefused {
     NoErosionArea,
 }
 
-/// Official `onEnterScene`: the scene's bound play starts unless a same-scene entry holds it.
-pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
+/// Official `onEnterScene`: the bound play starts unless held, through `attach` before any notify.
+pub fn enter_scene(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    attach: impl FnOnce(&mut World, PlayGroups),
+) {
     let data = world.resource::<GameData>().0.clone();
-    let play = data.exploration().regional_plays.of_scene(scene)?;
+    let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
+        return;
+    };
     let plays = world.get::<RegionalPlays>(player);
     if plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
-        return None;
+        return;
     }
 
     let own_world = in_own_world(world, player);
@@ -74,33 +81,37 @@ pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> Option<
     plays.last_play = Some(play.name.clone());
     world.entity_mut(player).insert(plays);
 
+    if let Some(groups) = play_groups(play) {
+        attach(world, groups);
+    }
     if !own_world {
         reset_guest_vars(world, player, play);
     }
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
-
-    play_groups(play)
 }
 
-/// Official `onLeaveScene` (a transfer out, logout or leaving the world): every held play ends.
-pub fn leave_scene(world: &mut World, player: Entity) -> Vec<PlayGroups> {
+/// Official `onLeaveScene`: every held play ends, each through `detach` before its notify.
+pub fn leave_scene(
+    world: &mut World,
+    player: Entity,
+    mut detach: impl FnMut(&mut World, PlayGroups),
+) {
     let data = world.resource::<GameData>().0.clone();
     let held = world
         .get_mut::<RegionalPlays>(player)
         .map(|mut plays| std::mem::take(&mut plays.plays));
 
-    let mut groups = Vec::new();
     for name in held.unwrap_or_default().keys() {
         let Some(play) = data.exploration().regional_plays.get(name) else {
             continue;
         };
-        groups.extend(play_groups(play));
+        if let Some(groups) = play_groups(play) {
+            detach(world, groups);
+        }
         let notify = info_notify(world, player, play);
         send_to(world, player, notify);
     }
-
-    groups
 }
 
 /// Official `getVarValue`: 0 for a var never set.
@@ -319,8 +330,20 @@ mod tests {
     const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
 
+    fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
+        let mut attached = None;
+        enter_scene(world, player, scene, |_, groups| attached = Some(groups));
+        attached
+    }
+
     fn enter(harness: &mut Harness, scene: SceneId) -> Option<PlayGroups> {
-        enter_scene(&mut harness.world, harness.player, scene)
+        enter_as(&mut harness.world, harness.player, scene)
+    }
+
+    fn leave(world: &mut World, player: Entity) -> Vec<PlayGroups> {
+        let mut detached = Vec::new();
+        leave_scene(world, player, |_, groups| detached.push(groups));
+        detached
     }
 
     fn var_list(notify: &RegionalPlayInfoNotify) -> Vec<(u32, f32)> {
@@ -338,7 +361,7 @@ mod tests {
 
         let groups_on = enter(&mut harness, MICHIAE_SCENE);
         harness.sent();
-        let groups_off = leave_scene(&mut harness.world, harness.player);
+        let groups_off = leave(&mut harness.world, harness.player);
 
         let pressure = PlayGroups {
             holder: GroupHolder::Team,
@@ -359,15 +382,34 @@ mod tests {
     fn a_same_scene_reentry_leaves_the_held_play_alone() {
         let mut harness = Harness::new();
         let guest = harness.add_guest(Uid(2));
-        enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
+        enter_as(&mut harness.world, guest, MICHIAE_SCENE);
         add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
         harness.sent();
 
-        let groups = enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
+        let groups = enter_as(&mut harness.world, guest, MICHIAE_SCENE);
 
         assert_eq!(groups, None);
         assert!(harness.sent_of::<RegionalPlayInfoNotify>().is_empty());
         assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
+    }
+
+    #[test]
+    fn a_plays_groups_go_on_and_come_off_before_its_notifies() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        harness.sent();
+        let unsent = |world: &mut World| world.resource_mut::<Outbox>().take().len();
+        let mut sent_before = Vec::new();
+
+        let attach = |world: &mut World, _: PlayGroups| sent_before.push(unsent(world));
+        enter_scene(&mut harness.world, guest, MICHIAE_SCENE, attach);
+        let entered = harness.sent_of::<RegionalPlayInfoNotify>().len();
+        let detach = |world: &mut World, _: PlayGroups| sent_before.push(unsent(world));
+        leave_scene(&mut harness.world, guest, detach);
+        let left = harness.sent_of::<RegionalPlayInfoNotify>().len();
+
+        assert_eq!(sent_before, [0, 0]);
+        assert_eq!((entered, left), (3, 1));
     }
 
     #[test]
@@ -416,7 +458,7 @@ mod tests {
         set_var(world, player, DARK_PRESSURE, 40.0).unwrap();
         add_var(world, player, CRYSTAL, -100.0).unwrap();
 
-        leave_scene(&mut harness.world, harness.player);
+        leave(&mut harness.world, harness.player);
         enter(&mut harness, MICHIAE_SCENE);
 
         let (world, player) = (&harness.world, harness.player);
@@ -447,7 +489,7 @@ mod tests {
         let (world, player) = (&mut harness.world, harness.player);
 
         let unheld = set_var(world, player, DARK_PRESSURE, 1.0);
-        enter_scene(world, player, LIGHT_STONE_SCENE);
+        enter_as(world, player, LIGHT_STONE_SCENE);
         let locked = set_var(world, player, ENERGY, 1.0);
         let death_zone = RegionalPlayVarType::DeathZoneExtraErosion;
         let unbuilt = add_var(world, player, death_zone, 1.0);
@@ -464,7 +506,7 @@ mod tests {
         let guest = harness.add_guest(Uid(2));
         harness.set_offering_level(guest, MICHIAE_OFFERING, 3);
 
-        enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
+        enter_as(&mut harness.world, guest, MICHIAE_SCENE);
         let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
         add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
 
@@ -482,10 +524,10 @@ mod tests {
         let (world, player) = (&mut harness.world, harness.player);
 
         let none = set_dark_pressure_level(world, player, 1);
-        enter_scene(world, player, MICHIAE_SCENE);
+        enter_as(world, player, MICHIAE_SCENE);
         let set = set_dark_pressure_level(world, player, 1);
         let unknown = set_dark_pressure_level(world, player, 9);
-        enter_scene(world, player, LIGHT_STONE_SCENE);
+        enter_as(world, player, LIGHT_STONE_SCENE);
         let light_stone = set_dark_pressure_level(world, player, 1);
 
         assert_eq!(none, Err(LevelRefused::NotMichiae));

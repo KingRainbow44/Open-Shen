@@ -743,7 +743,7 @@ impl Harness {
     /// The owner holds the Michiae Matsuri play, as on entering scene 7.
     pub fn put_michiae(&mut self) {
         let owner = self.owner();
-        regional_play::enter_scene(&mut self.world, owner, MICHIAE_SCENE);
+        regional_play::enter_scene(&mut self.world, owner, MICHIAE_SCENE, |_, _| {});
     }
 
     /// The owner's map as the login seeds it: `OPEN_ZONE` open, `CLOSED_ZONE` closed.

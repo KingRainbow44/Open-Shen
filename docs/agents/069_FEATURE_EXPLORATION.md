@@ -1330,8 +1330,9 @@ pub struct PlayGroups { pub holder: GroupHolder, pub names: Vec<String> }
 pub enum GroupHolder { Team, Avatars }
 pub enum VarRefused { NoPlay, Locked, NoRange, Zero }
 pub enum LevelRefused { NotMichiae, NoErosionArea }
-pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups>;
-pub fn leave_scene(world: &mut World, player: Entity) -> Vec<PlayGroups>;
+pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId,
+    attach: impl FnOnce(&mut World, PlayGroups));
+pub fn leave_scene(world: &mut World, player: Entity, detach: impl FnMut(&mut World, PlayGroups));
 pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32;
 pub fn set_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32)
     -> Result<(), VarRefused>;
@@ -1345,17 +1346,19 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   still holds it (a same-scene transfer runs no `onLeaveScene`, and official skips an enabled
   play: no notify, no group change, no reset). In the player's own world each var it lacks starts
   at `initValue` (`tryInitVariables`), and a var it holds keeps its value; it becomes the last
-  play. A guest in another's world gets official `onEnabled`'s reset into its own map: Michiae
+  play. As official `enable`, its `abilityGroupNameList` goes through `attach` first, on the team
+  when `isTeam` (`addTeamAbilityGroup`), else on every avatar (`addNoneFilterAbilityGroup`). A
+  guest in another's world then gets official `onEnabled`'s reset into its own map: Michiae
   Matsuri sets dark pressure to 0 and the crystal to its maximum (`refreshVarToDefault`), the
   light stone copies the guest's own energy (refused while the widget is not built). Then
   `RegionalPlayInfoNotify` (7103: name, type 2500, 2600 or 3000 as official's play constructors
   pass, each var's type and value) goes to the player: one for the owner, and a guest hears one
-  more per var reset first. Its `abilityGroupNameList` goes on the team when `isTeam`
-  (`addTeamAbilityGroup`), else on every avatar (`addNoneFilterAbilityGroup`).
-- `leave_scene`, official `onLeaveScene`: every held play ends, each with its notify and its
-  groups to take off. The seam calls it on `LeftScene` (a transfer to another scene, a logout,
-  leaving the world) and `enter_scene` on each `SceneInitFinished`, and applies the groups with
-  064's `attach_ability_groups` and `detach_ability_groups`.
+  more per var reset first.
+- `leave_scene`, official `onLeaveScene`: every held play ends, each with its groups through
+  `detach` and then its notify, as official `disable`. The seam calls it on `LeftScene` (a
+  transfer to another scene, a logout, leaving the world) and `enter_scene` on each
+  `SceneInitFinished`, and applies the groups with 064's `attach_ability_groups` and
+  `detach_ability_groups`.
 - `var_value`, `set_var` and `add_var`, official `getVarValue`, `setVarValue`, `addVarValue` and
   `subVarValue`: the var's play (`findRegionalPlayVarJsonConfig`) must be held; the value is
   clamped into 0 to the play's maximum, which must be above 0, and each set sends the play's

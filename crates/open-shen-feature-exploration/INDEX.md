@@ -95,9 +95,10 @@ list).
   search plays through their search groups. The plays are not built; none is ever open (079).
 - `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`;
   the own vars and last play saved) over 017's `regional_plays`: `enter_scene` (the scene's
-  bound play starts unless held, with its vars, a guest's reset, `RegionalPlayInfoNotify` and its
-  `PlayGroups` for the seam), `leave_scene` (held plays end), `var_value`, `set_var` and
-  `add_var` (clamped into the play's range; a guest's own map), `set_dark_pressure_level`.
+  bound play starts unless held, with its vars, its `PlayGroups` through the seam's `attach`
+  before a guest's reset and `RegionalPlayInfoNotify`), `leave_scene` (held plays end, their
+  groups through `detach` before the notify), `var_value`, `set_var` and `add_var` (clamped into
+  the play's range; a guest's own map), `set_dark_pressure_level`.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
   official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
   the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).

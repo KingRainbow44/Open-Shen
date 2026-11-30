@@ -16,7 +16,7 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
-use open_shen_feature_exploration::regional_play::GroupHolder;
+use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
 use open_shen_feature_exploration::{
     CityId, aranara, city, death_zone, explore, regional_play, request, routine,
 };
@@ -334,11 +334,11 @@ fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFin
         return;
     };
 
-    let Some(groups) = regional_play::enter_scene(world, player, event.scene_id) else {
-        return;
+    let attach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        attach_ability_groups(world, player, ability_target(groups.holder), names);
     };
-    let names = groups.names.iter().map(String::as_str);
-    attach_ability_groups(world, player, ability_target(groups.holder), names);
+    regional_play::enter_scene(world, player, event.scene_id, attach);
 }
 
 /// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
@@ -347,10 +347,11 @@ fn regional_plays_on_left_scene(world: &mut World, event: &LeftScene) {
         return;
     };
 
-    for groups in regional_play::leave_scene(world, player) {
+    let detach = |world: &mut World, groups: PlayGroups| {
         let names = groups.names.iter().map(String::as_str);
         detach_ability_groups(world, player, ability_target(groups.holder), names);
-    }
+    };
+    regional_play::leave_scene(world, player, detach);
 }
 
 fn ability_target(holder: GroupHolder) -> AbilityTarget {
