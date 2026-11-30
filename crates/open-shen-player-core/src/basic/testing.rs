@@ -120,6 +120,9 @@ pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
 pub(crate) const EVERYDAY_DROP: DropId = DropId(9_100_001);
 pub(crate) const HISTORY_DROP: DropId = DropId(9_100_002);
 pub(crate) const ACTIVITY_DROP: DropId = DropId(9_100_003);
+/// Made up: rolls one `ORE` under no count cap, only for `SOURCED_DROP_LIMIT` rolls.
+pub(crate) const SOURCED_DROP: DropId = DropId(9_100_004);
+pub(crate) const SOURCED_DROP_LIMIT: ItemLimitType = ItemLimitType::RANDOM_CHEST;
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -450,6 +453,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             weight: 10_000,
         }],
         count_limits: DropCountLimits::default(),
+        source_type: ItemLimitType::NONE,
     };
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
@@ -462,6 +466,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             weight: 10_000,
         }],
         count_limits: DropCountLimits::default(),
+        source_type: ItemLimitType::NONE,
     };
     let mut drops = vec![loot, strongbox];
     drops.extend(counted_drop_rows());
@@ -521,6 +526,10 @@ fn counted_drop_rows() -> Vec<DropRow> {
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
         row(ACTIVITY_DROP, limits(None, None, Some(1))),
+        DropRow {
+            source_type: SOURCED_DROP_LIMIT,
+            ..row(SOURCED_DROP, limits(None, None, None))
+        },
     ]
 }
 

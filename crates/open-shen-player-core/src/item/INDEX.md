@@ -26,7 +26,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
 - `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
   drop row's rolls today, ever and per activity type since one of its schedules began) against
-  the row's `DropCountLimits`, and `ActivityBeginTimes`, each activity type's calendar begins.
+  the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
+  pass), and `ActivityBeginTimes`, each activity type's calendar begins.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook

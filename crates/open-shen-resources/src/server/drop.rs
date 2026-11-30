@@ -1,4 +1,4 @@
-use open_shen_types::DropId;
+use open_shen_types::{DropId, ItemLimitType};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -15,6 +15,8 @@ pub struct DropRow {
     pub max_level: u32,
     pub entries: Vec<DropEntry>,
     pub count_limits: DropCountLimits,
+    /// Official `item_limit_type`, the limit type a roll must pass; `NONE` takes any.
+    pub source_type: ItemLimitType,
 }
 
 /// Official `checkAndRecordBeforeDrop`'s caps on how often the row rolls; `None` caps nothing.
@@ -87,8 +89,7 @@ pub(crate) struct DropFileRow {
     _node_type: u32,
     #[serde(rename = "fallToGround")]
     _fall_to_ground: bool,
-    #[serde(rename = "sourceType")]
-    _source_type: u32,
+    source_type: ItemLimitType,
     everyday_limit: u32,
     history_limit: u32,
     activity_limit: u32,
@@ -156,6 +157,7 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
             history: limit(file_row.history_limit),
             activity: limit(file_row.activity_limit),
         },
+        source_type: file_row.source_type,
     })
 }
 
@@ -194,9 +196,11 @@ mod tests {
                 weight: 10000
             }]
         );
+        assert_eq!(row.source_type, ItemLimitType(22));
         let sub = drops.get(DropId(500000)).unwrap();
         assert_eq!((sub.random_type, sub.min_level, sub.max_level), (0, 0, 0));
         assert!(sub.entries.is_empty());
+        assert_eq!(sub.source_type, ItemLimitType::NONE);
     }
 
     #[test]
