@@ -67,7 +67,9 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged, TransferFinished};
+use open_shen_world_scene::events::{
+    LeftScene, SceneInitFinished, SceneTagChanged, TransferFinished,
+};
 use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -103,6 +105,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, forget_owner_data);
     r.on_event(death_zones_on_scene_init_finished);
     r.on_event(regional_plays_on_scene_init_finished);
+    r.on_event(regional_plays_on_left_scene);
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -324,17 +327,26 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts, others end.
+/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts.
 fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
 
     let groups = regional_play::enter_scene(world, player, event.scene_id);
-    let detach = groups.detach.iter().map(String::as_str);
-    detach_ability_groups(world, player, AbilityTarget::Team, detach);
     let attach = groups.attach.iter().map(String::as_str);
     attach_ability_groups(world, player, AbilityTarget::Team, attach);
+}
+
+/// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
+fn regional_plays_on_left_scene(world: &mut World, event: &LeftScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let groups = regional_play::leave_scene(world, player);
+    let detach = groups.detach.iter().map(String::as_str);
+    detach_ability_groups(world, player, AbilityTarget::Team, detach);
 }
 
 /// Official `PlayerPolygonComp`'s position check, a `PlayerTimer`, so it waits while paused.

@@ -47,32 +47,19 @@ pub enum LevelRefused {
     NoErosionArea,
 }
 
-/// Official `onLeaveScene` then `onEnterScene`: held plays end and the scene's bound one starts.
+/// Official `onEnterScene`: the scene's bound play starts unless a same-scene entry holds it.
 pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGroups {
     let data = world.resource::<GameData>().0.clone();
-    let configs = &data.exploration().regional_plays;
-    let mut groups = TeamGroups::default();
-
-    let held = world
-        .get_mut::<RegionalPlays>(player)
-        .map(|mut plays| std::mem::take(&mut plays.plays));
-    for name in held.unwrap_or_default().keys() {
-        let Some(play) = configs.get(name) else {
-            continue;
-        };
-        groups.detach.extend(team_groups(play));
-        let notify = info_notify(world, player, play);
-        send_to(world, player, notify);
+    let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
+        return TeamGroups::default();
+    };
+    let plays = world.get::<RegionalPlays>(player);
+    if plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
+        return TeamGroups::default();
     }
 
-    let Some(play) = configs.of_scene(scene) else {
-        return groups;
-    };
     let own_world = in_own_world(world, player);
-    let mut plays = world
-        .get::<RegionalPlays>(player)
-        .cloned()
-        .unwrap_or_default();
+    let mut plays = plays.cloned().unwrap_or_default();
     if own_world {
         for row in &play.var_list {
             plays.vars.entry(row.var_type).or_insert(row.init_value);
@@ -81,13 +68,35 @@ pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId) -> TeamGro
     plays.plays.insert(play.name.clone(), 0);
     plays.last_play = Some(play.name.clone());
     world.entity_mut(player).insert(plays);
-    groups.attach.extend(team_groups(play));
 
     if !own_world {
         reset_guest_vars(world, player, play);
     }
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
+
+    TeamGroups {
+        attach: team_groups(play),
+        ..TeamGroups::default()
+    }
+}
+
+/// Official `onLeaveScene` (a transfer out, logout or leaving the world): every held play ends.
+pub fn leave_scene(world: &mut World, player: Entity) -> TeamGroups {
+    let data = world.resource::<GameData>().0.clone();
+    let held = world
+        .get_mut::<RegionalPlays>(player)
+        .map(|mut plays| std::mem::take(&mut plays.plays));
+
+    let mut groups = TeamGroups::default();
+    for name in held.unwrap_or_default().keys() {
+        let Some(play) = data.exploration().regional_plays.get(name) else {
+            continue;
+        };
+        groups.detach.extend(team_groups(play));
+        let notify = info_notify(world, player, play);
+        send_to(world, player, notify);
+    }
 
     groups
 }
@@ -316,13 +325,36 @@ mod tests {
         let mut harness = Harness::new();
 
         let groups_on = enter(&mut harness, MICHIAE_SCENE);
-        let groups_off = enter(&mut harness, SceneId(3));
+        harness.sent();
+        let groups_off = leave_scene(&mut harness.world, harness.player);
 
         let pressure = groups(&["DynamicAbility_MichiaeMatsuri_Pressure"]);
         assert_eq!(groups_on.attach, pressure);
         assert!(groups_on.detach.is_empty());
         assert_eq!(groups_off.detach, pressure);
         assert!(groups_off.attach.is_empty());
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let [ended] = &notifies[..] else {
+            panic!("one notify expected, got {notifies:?}");
+        };
+        assert!(!ended.is_enabled);
+        let held = harness.world.get::<RegionalPlays>(harness.player).unwrap();
+        assert!(held.plays.is_empty());
+    }
+
+    #[test]
+    fn a_same_scene_reentry_leaves_the_held_play_alone() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
+        add_var(&mut harness.world, guest, DARK_PRESSURE, 5.0).unwrap();
+        harness.sent();
+
+        let groups = enter_scene(&mut harness.world, guest, MICHIAE_SCENE);
+
+        assert_eq!(groups, TeamGroups::default());
+        assert!(harness.sent_of::<RegionalPlayInfoNotify>().is_empty());
+        assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
     }
 
     #[test]
@@ -349,7 +381,7 @@ mod tests {
         set_var(world, player, DARK_PRESSURE, 40.0).unwrap();
         add_var(world, player, CRYSTAL, -100.0).unwrap();
 
-        enter(&mut harness, SceneId(3));
+        leave_scene(&mut harness.world, harness.player);
         enter(&mut harness, MICHIAE_SCENE);
 
         let (world, player) = (&harness.world, harness.player);
