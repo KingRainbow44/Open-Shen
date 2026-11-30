@@ -56,6 +56,8 @@ pub enum QuitReason {
     /// The all-dead prompt's give up.
     DieOption,
     CountdownElapsed,
+    /// Official `DUNGEON_QUIT_REASON_MUIP`: the persistent scene was reset under the player.
+    Reset,
 }
 
 /// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
@@ -501,7 +503,9 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
 
     let outcome = match reason {
         QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
-        QuitReason::Client | QuitReason::CountdownElapsed => DungeonOutcome::Cancel,
+        QuitReason::Client | QuitReason::CountdownElapsed | QuitReason::Reset => {
+            DungeonOutcome::Cancel
+        }
     };
     settle(world, scene, outcome);
     true

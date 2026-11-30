@@ -102,8 +102,10 @@ settle and its countdown.
   snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
   world-group's; `snapshot_live` (official `PlayerSceneComp::toBin`) does the same for a live
   instance before each save of the owner, written only on a change; `reset_scene` (official
-  `resetPlayerPersistentDungeonByMuip` without its quit) drops the owner's stored scene and marks
-  a live instance of it not to be stored.
+  `resetPlayerPersistentDungeonByMuip`) drops the owner's stored scene and its world-scene state
+  (tags, weather areas, location), marks a live instance of it not to be stored
+  (`DungeonScene::mark_reset`, fresh on a restart) and quits the owner inside it
+  (`QuitReason::Reset`).
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
