@@ -194,7 +194,7 @@ pub fn add_by_key(
 }
 
 /// Official `getReplaceableValueWithParam`: 0 unless the key names exactly one id.
-pub fn server_replaceable(
+pub(crate) fn server_replaceable(
     world: &World,
     player: Entity,
     param: u32,
@@ -207,7 +207,7 @@ pub fn server_replaceable(
 }
 
 /// Official `setReplaceableDataWithParam`: the value replaces what each id held.
-pub fn set_server_replaceable(
+pub(crate) fn set_server_replaceable(
     world: &mut World,
     player: Entity,
     param: u32,
@@ -222,7 +222,7 @@ pub fn set_server_replaceable(
 }
 
 /// Official `setMaxReplaceableDataWithParam`.
-pub fn set_server_max_replaceable(
+pub(crate) fn set_server_max_replaceable(
     world: &mut World,
     player: Entity,
     param: u32,
@@ -237,7 +237,7 @@ pub fn set_server_max_replaceable(
 }
 
 /// Official `addSuccessTimesWithParam`: an accumulable `add` on each id.
-pub fn add_server_accumulable(
+pub(crate) fn add_server_accumulable(
     world: &mut World,
     player: Entity,
     param: u32,
@@ -251,7 +251,7 @@ pub fn add_server_accumulable(
 }
 
 /// Official `setMaxReplaceableDataByMapWithParam`: each id's reactions summed; no watcher hears it.
-pub fn set_server_max_reactions(
+pub(crate) fn set_server_max_reactions(
     world: &mut World,
     player: Entity,
     param: u32,
