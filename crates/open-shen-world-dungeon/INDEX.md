@@ -135,7 +135,7 @@ settle and its countdown.
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel` and the instance the
   monthly and floor level config ids; a retry retires the scene the player stands in for a fresh
-  instance, reinstated on a refusal; a refusal, or an
+  instance, reinstated with its tags and dead groups on a refusal; a refusal, or an
   entry during a transfer, emits `TowerEnterFailed` with the level still live), `StarCond` and
   the pure `star_met`, `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced

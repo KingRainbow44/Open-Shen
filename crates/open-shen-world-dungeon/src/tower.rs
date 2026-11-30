@@ -23,6 +23,7 @@ use open_shen_world_group::challenge::{
 };
 use open_shen_world_group::find_group;
 use open_shen_world_group::group::{GroupMembers, MemberKind};
+use open_shen_world_group::persist::DeadGroups;
 use open_shen_world_scene::enter::{Entering, ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{SceneTeamChanged, TransferFinished};
@@ -344,6 +345,8 @@ fn try_enter(
     if let Some(scene) = retired {
         retire_scene(world, scene);
     }
+    // `create` forgets the id's dead groups, which the old level keeps if the retry is refused.
+    let dead = retired.and_then(|_| owner_dead_groups(world));
 
     let entry = EnterPlan {
         dungeon_id: plan.dungeon_id,
@@ -356,6 +359,9 @@ fn try_enter(
         Err(error) => {
             if let Some(scene) = retired {
                 reinstate_scene(world, scene);
+            }
+            if let Some((owner, dead)) = dead {
+                world.entity_mut(owner).insert(dead);
             }
             if let Some(left) = left {
                 put_back(world, left);
@@ -411,6 +417,14 @@ fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
         kind,
         back,
     })
+}
+
+fn owner_dead_groups(world: &World) -> Option<(Entity, DeadGroups)> {
+    let owner = world.resource::<WorldOwner>().uid;
+    let player = world.resource::<PlayerIndex>().get(owner)?;
+    let dead = world.get::<DeadGroups>(player)?.clone();
+
+    Some((player, dead))
 }
 
 fn scene_of(world: &World, dungeon_id: DungeonId) -> Option<SceneId> {
@@ -940,9 +954,13 @@ mod tests {
     use open_shen_world_group::challenge::cond::InitCx;
     use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeResult};
+    use open_shen_world_group::{is_group_dead, set_group_dead};
     use open_shen_world_scene::enter::{TransferReason, leave_world};
+    use open_shen_world_scene::ids::SceneTagId;
     use open_shen_world_scene::scene::SceneStamp;
+    use open_shen_world_scene::tags::{SceneTagOp, TagOp};
     use open_shen_world_scene::team::on_field;
+    use open_shen_world_scene::world::{owned_world, owned_world_mut};
 
     use super::*;
     use crate::enter::{Departure, QuitReason, quit_request};
@@ -1659,6 +1677,14 @@ mod tests {
             ..plan(TOWER, vec![LEFT_TIME])
         };
 
+        let added = SceneTagOp {
+            tag: SceneTagId(301),
+            op: TagOp::Add,
+        };
+        let mut owned = owned_world_mut(&mut harness.world).unwrap();
+        owned.scenes.entry(DUNGEON_SCENE).or_default().tag_ops = vec![added];
+        assert!(set_group_dead(&mut harness.world, scene, SETTLE_GROUP_ID));
+
         let refused = enter_level(&mut harness.world, player, lost);
         harness.settle();
 
@@ -1669,6 +1695,9 @@ mod tests {
         assert_eq!(dungeon_of(&harness.world, player), Some(scene));
         let tower_scene = scene_of(&harness.world, TOWER).unwrap();
         assert_eq!(scene_entity(&harness.world, tower_scene), Some(scene));
+        let owned = owned_world(&harness.world).unwrap();
+        assert_eq!(owned.scenes[&DUNGEON_SCENE].tag_ops, [added]);
+        assert!(is_group_dead(&harness.world, scene, SETTLE_GROUP_ID));
     }
 
     #[test]
