@@ -114,7 +114,7 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestR
     }
 }
 
-/// 8423, no reply: 20120's summary opens only on the level load into the lounge that follows.
+/// 8423: 20120 from `surrender`, its summary shown on the level load into the lounge that follows.
 fn surrender_run(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatSurrenderReq) {
     if surrender(world, ctx.player) {
         enter_lounge(world, ctx);
