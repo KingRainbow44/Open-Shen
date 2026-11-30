@@ -319,48 +319,78 @@ fn creator(world: &World, scene: Entity) -> Option<Entity> {
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
     let (gallery_id, scene) = (held.id, held.scene);
-    let number = |key: &str| {
-        update
-            .numbers
-            .get(key)
-            .and_then(|&value| u32::try_from(value).ok())
-    };
-    let uid = update
-        .uid
-        .or_else(|| number("uid").map(Uid))
-        .ok_or(Retcode::FAIL)?;
+    let (uid, scored) = read_update(update)?;
     world
         .resource::<PlayerIndex>()
         .get(uid)
         .ok_or(Retcode::FAIL)?;
-    let monster_id = number("monster_id").unwrap_or(0);
-    let buff_id = number("buff_id").unwrap_or(0);
 
-    if monster_id != 0 {
-        let data = world.resource::<GameData>().0.clone();
-        let param = data.dungeon().galleries.get(gallery_id.0);
-        let param = param.map(|row| row.param.clone()).unwrap_or_default();
-        if let Some(score) = activity::kill(world, scene, &param, monster_id)? {
-            let notify = GalleryCrystalLinkKillMonsterNotify {
+    match scored {
+        Scored::Kill(monster_id) => {
+            let data = world.resource::<GameData>().0.clone();
+            let param = data.dungeon().galleries.get(gallery_id.0);
+            let param = param.map(|row| row.param.clone()).unwrap_or_default();
+            if let Some(score) = activity::kill(world, scene, &param, monster_id)? {
+                let notify = GalleryCrystalLinkKillMonsterNotify {
+                    gallery_id: gallery_id.0,
+                    score,
+                    ..GalleryCrystalLinkKillMonsterNotify::default()
+                };
+                send(world, Recipient::Player(uid), notify);
+            }
+        }
+        Scored::Buff {
+            buff_id,
+            is_buff_valid,
+        } => {
+            let notify = GalleryCrystalLinkBuffInfoNotify {
                 gallery_id: gallery_id.0,
-                score,
-                ..GalleryCrystalLinkKillMonsterNotify::default()
+                buff_id,
+                is_buff_valid,
+                ..GalleryCrystalLinkBuffInfoNotify::default()
             };
             send(world, Recipient::Player(uid), notify);
         }
-    } else if buff_id != 0 {
-        let flag = update.flags.get("is_buff_valid").copied();
-        let flag = flag.or_else(|| number("is_buff_valid").map(|value| value != 0));
-        let is_buff_valid = flag.ok_or(Retcode::FAIL)?;
-        let notify = GalleryCrystalLinkBuffInfoNotify {
-            gallery_id: gallery_id.0,
+        Scored::Nothing => {}
+    }
+
+    Ok(())
+}
+
+/// What a crystal link score update names; a monster wins over a buff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scored {
+    Kill(u32),
+    Buff { buff_id: u32, is_buff_valid: bool },
+    Nothing,
+}
+
+/// The event's player, else the table's `uid`; `FAIL` without one or a buff without its flag.
+fn read_update(update: &ScoreUpdate) -> Result<(Uid, Scored), Retcode> {
+    let number = |key: &str| {
+        let value = update.numbers.get(key)?;
+        u32::try_from(*value).ok()
+    };
+    let uid = update.uid.or_else(|| number("uid").map(Uid));
+    let uid = uid.ok_or(Retcode::FAIL)?;
+    if let Some(monster_id) = number("monster_id").filter(|&id| id != 0) {
+        return Ok((uid, Scored::Kill(monster_id)));
+    }
+    let Some(buff_id) = number("buff_id").filter(|&id| id != 0) else {
+        return Ok((uid, Scored::Nothing));
+    };
+
+    let flag = update.flags.get("is_buff_valid").copied();
+    let flag = flag.or_else(|| number("is_buff_valid").map(|value| value != 0));
+    let is_buff_valid = flag.ok_or(Retcode::FAIL)?;
+
+    Ok((
+        uid,
+        Scored::Buff {
             buff_id,
             is_buff_valid,
-            ..GalleryCrystalLinkBuffInfoNotify::default()
-        };
-        send(world, Recipient::Player(uid), notify);
-    }
-    Ok(())
+        },
+    ))
 }
 
 /// Official `toClient`: both teams' score.
@@ -377,4 +407,62 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         ..SceneGalleryCrystalLinkInfo::default()
     };
     info.info = Some(scene_gallery_info::Info::CrystalLinkInfo(crystal_link));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn update(numbers: &[(&str, i64)], flags: &[(&str, bool)]) -> ScoreUpdate {
+        let owned = |key: &&str| key.to_string();
+        ScoreUpdate {
+            numbers: numbers
+                .iter()
+                .map(|(key, value)| (owned(key), *value))
+                .collect(),
+            flags: flags
+                .iter()
+                .map(|(key, value)| (owned(key), *value))
+                .collect(),
+            ..ScoreUpdate::default()
+        }
+    }
+
+    #[test]
+    fn an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events() {
+        let kill = update(&[("uid", 7), ("monster_id", 21010101), ("buff_id", 3)], &[]);
+        let from_event = ScoreUpdate {
+            uid: Some(Uid(9)),
+            ..kill.clone()
+        };
+
+        assert_eq!(read_update(&kill), Ok((Uid(7), Scored::Kill(21010101))));
+        assert_eq!(
+            read_update(&from_event),
+            Ok((Uid(9), Scored::Kill(21010101)))
+        );
+        assert_eq!(read_update(&update(&[], &[])), Err(Retcode::FAIL));
+        assert_eq!(
+            read_update(&update(&[("uid", 7)], &[])),
+            Ok((Uid(7), Scored::Nothing))
+        );
+    }
+
+    #[test]
+    fn a_buff_update_needs_its_flag_as_a_boolean_or_a_number() {
+        let flagged = update(&[("uid", 7), ("buff_id", 3)], &[("is_buff_valid", true)]);
+        let numbered = update(&[("uid", 7), ("buff_id", 3), ("is_buff_valid", 0)], &[]);
+        let bare = update(&[("uid", 7), ("buff_id", 3)], &[]);
+        let buff = |is_buff_valid| {
+            let scored = Scored::Buff {
+                buff_id: 3,
+                is_buff_valid,
+            };
+            Ok((Uid(7), scored))
+        };
+
+        assert_eq!(read_update(&flagged), buff(true));
+        assert_eq!(read_update(&numbered), buff(false));
+        assert_eq!(read_update(&bare), Err(Retcode::FAIL));
+    }
 }
