@@ -12,8 +12,8 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Scene entity: the 7.2 client's level manager override list, in the order they were added.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+/// The 7.2 client's level manager override list, in the order added; read by holder's scene.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AreaLevelOverrides(Vec<AreaLevelOverride>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,9 +23,9 @@ struct AreaLevelOverride {
     level: u32,
 }
 
-/// The 7.2 client's area level: the last override still held in `scene`, else None.
+/// The 7.2 client's area level: the last override whose holder stands in `scene`, else None.
 pub fn area_level_override(world: &World, scene: Entity) -> Option<u32> {
-    let overrides = world.get::<AreaLevelOverrides>(scene)?;
+    let overrides = world.get_resource::<AreaLevelOverrides>()?;
     let held = |listed: &&AreaLevelOverride| {
         world
             .get::<InScene>(listed.holder)
@@ -52,22 +52,21 @@ fn list_override(
     if !params.listed {
         return Ok(());
     }
-    let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
-        return Ok(());
-    };
 
     let listed = AreaLevelOverride {
         holder: ctx.entity,
         slot,
         level: params.level,
     };
-    let mut scene = world.entity_mut(scene);
-    scene
-        .entry::<AreaLevelOverrides>()
-        .or_default()
-        .into_mut()
+    let mut overrides = world
+        .remove_resource::<AreaLevelOverrides>()
+        .unwrap_or_default();
+    overrides
         .0
-        .push(listed);
+        .retain(|kept| world.get_entity(kept.holder).is_ok());
+    overrides.0.push(listed);
+
+    world.insert_resource(overrides);
     Ok(())
 }
 
@@ -78,8 +77,7 @@ fn drop_override(
     slot: MixinSlot,
 ) -> Result<(), ExecError> {
     let holder = ctx.entity;
-    let mut lists = world.query::<&mut AreaLevelOverrides>();
-    for mut overrides in lists.iter_mut(world) {
+    if let Some(mut overrides) = world.get_resource_mut::<AreaLevelOverrides>() {
         overrides
             .0
             .retain(|listed| listed.holder != holder || listed.slot != slot);
@@ -168,5 +166,37 @@ mod tests {
         stage.harness.world.entity_mut(monster).remove::<InScene>();
 
         assert_eq!(scene_level(&stage), None);
+    }
+
+    #[test]
+    fn a_holder_despawned_without_its_remove_hook_is_dropped_on_the_next_add() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage.ability(monster, vec![override_site(35, true)], &[]);
+
+        stage.harness.world.despawn(monster);
+        stage.ability(avatar, vec![override_site(20, true)], &[]);
+
+        let overrides = stage.harness.world.resource::<AreaLevelOverrides>();
+        assert_eq!(overrides.0.len(), 1);
+        assert_eq!(scene_level(&stage), Some(20));
+    }
+
+    #[test]
+    fn an_override_follows_its_holder_into_another_scene() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        stage.ability(avatar, vec![override_site(20, true)], &[]);
+
+        let world = &mut stage.harness.world;
+        let left = *world.get::<InScene>(avatar).unwrap();
+        let entered = world.spawn_empty().id();
+        world.entity_mut(avatar).insert(InScene {
+            scene: entered,
+            ..left
+        });
+
+        assert_eq!(area_level_override(world, left.scene), None);
+        assert_eq!(area_level_override(world, entered), Some(20));
     }
 }

@@ -75,8 +75,8 @@ authorities read.
   (`attach_ability`, `attach_modifier`), `owner_killed` (official `onKill` on every mixin of a
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
   and `recover_infos` (official
-  `fillRecoverInfo`), 7.2's `AreaLevelOverrideMixin` listing its level on its scene, whose last
-  held entry is `area_level_override` (`area_level.rs`), `AvatarCombatMixin` writing
+  `fillRecoverInfo`), 7.2's `AreaLevelOverrideMixin` listing its level for its holder's scene, whose
+  last held entry is `area_level_override` (`area_level.rs`), `AvatarCombatMixin` writing
   world-combat's `InCombat` (`combat.rs`),
   `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
   `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
