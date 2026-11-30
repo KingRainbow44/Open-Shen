@@ -272,11 +272,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
-- [ ] **L31-3** (fixed for rerun) After a team wipe and the revive, the cold meter held until a
-  relog. The 7.2 client re-inits the revived avatar, drops every modifier on it and re-adds the
-  warmth under a new id, never removing the old one, whose -999 resist kept the rise at 0; that
-  re-init now drops the avatar's client modifiers first (044, 11-29 L31-3 entry). Tests: WLD-83,
-  CMB-95.
 - [ ] **L32-3** In co-op a monster kill moves the `BATTLE_FOR_MONSTER_DIE` achievements (82056,
   82057) only for the killer, or for the world owner on a console kill, never for every player in
   the world (11-30 L32-3). Tests: QST-166.
@@ -284,6 +279,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
   arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
   manual pick (11-30 L32-1). Tests: FUT-12.
+- [ ] **L33-1** A random card game match never reaches the duel table: on accepting, both 7.2
+  clients answer `PlayerMatchAgreedResultNotify` (both naming one player as target) with
+  `JoinPlayerSceneReq`, which the server refuses with 509 while cancelling the duel scene, so both
+  land back in the Cat's Tail with the unfinished duel prompt (11-30 L33-1). Tests: GCG-45.
+- [ ] **L33-2** In a rule 2 NPC duel the opponent's first action of a round waits 6.2 to 9.1 s
+  whenever it is an attack, against official 3 to 5 s, and a few later actions take 4.2 to 8 s
+  against 2 to 4 s (11-30 L33-2). Tests: GCG-67.
 
 ## 2. Unbuilt work
 
