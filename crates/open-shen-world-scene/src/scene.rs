@@ -4,6 +4,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::ENTITY_MAX_INDEX;
 use open_shen_types::{PeerId, SceneId, Uid, UnixMillis, Vec2, Vec3};
+use tracing::warn;
 
 use crate::aoi::{SceneSight, Visibility, VisionTable};
 use crate::authority::Authority;
@@ -11,7 +12,7 @@ use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, InScene};
 use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
-use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneRoom};
+use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneLifetime, SceneRoom};
 use crate::peer::Peer;
 use crate::tags::{SceneTagOp, take_instance_tags};
 use crate::time;
@@ -174,6 +175,10 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+    if root.kind.lifetime() != SceneLifetime::WhileOccupied {
+        warn!("scene {} never despawns, so it is not retired", root.id);
+        return;
+    }
     if is_retired(world, scene) {
         return;
     }
@@ -474,5 +479,16 @@ mod tests {
             Some(dungeon)
         );
         assert_eq!(tag_ops(&harness.world, testing::DUNGEON), [added]);
+    }
+
+    #[test]
+    fn a_scene_that_lives_with_the_world_is_never_retired() {
+        let mut harness = testing::harness();
+        let big_world = harness.scene(SceneId(3), SceneKind::BigWorld);
+
+        retire_scene(&mut harness.world, big_world);
+
+        assert!(!is_retired(&harness.world, big_world));
+        assert_eq!(scene_entity(&harness.world, SceneId(3)), Some(big_world));
     }
 }
