@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
-use open_shen_gcg_engine::ai::{AiTree, decide};
+use open_shen_gcg_engine::ai::{AiTrees, PhaseKind, decide};
 use open_shen_gcg_engine::{
     ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup, DuelTime,
     EndReason, OpError, Operation, Outcome, Pack, SetupError,
@@ -14,6 +14,7 @@ use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
 use tracing::debug;
 
+use super::think::{ThinkTimes, Wait};
 use super::wire::{self, RoomMeta};
 
 /// `GCGGameBriefData.game_uid`; a partition hands out only ids congruent to its own number.
@@ -31,7 +32,7 @@ pub(crate) enum Seat {
         game: ServerId,
         link: Link,
     },
-    /// 076's NPC deck, played by the reconstructed `default` AI tree.
+    /// 076's NPC deck, played by its `DeckAi` tree, else the reconstructed `default`.
     Ai { deck: DeckId },
 }
 
@@ -48,7 +49,7 @@ pub(crate) struct RoomTimes {
     pub(crate) init: Option<Duration>,
     /// The rule's `disconnectTimeOut`, else `gcg.reconnect_window_ms`.
     pub(crate) disconnect: Duration,
-    pub(crate) ai_think: Duration,
+    pub(crate) ai_think: ThinkTimes,
     pub(crate) heartbeat: Duration,
     pub(crate) linger: Duration,
 }
@@ -111,6 +112,8 @@ pub(crate) struct Room {
     created: Instant,
     times: RoomTimes,
     ai_due: Option<Instant>,
+    /// Official `last_main_phase_round_num_`: the round of the AI's last Action wait.
+    ai_action_round: Option<u32>,
     next_heartbeat: Instant,
     state: RoomState,
     settled: bool,
@@ -142,6 +145,7 @@ impl Room {
             created: now,
             times: new.times,
             ai_due: None,
+            ai_action_round: None,
             next_heartbeat: now + new.times.heartbeat,
             state: RoomState::WaitingInit { deadline },
             settled: false,
@@ -433,7 +437,12 @@ impl Room {
     }
 
     /// Init and disconnect timeouts, timer defaults, the AI seat's move and heartbeats.
-    pub(crate) fn tick(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
+    pub(crate) fn tick(
+        &mut self,
+        catalog: &CardCatalog,
+        trees: &AiTrees,
+        now: Instant,
+    ) -> Vec<Delivery> {
         match self.state {
             RoomState::WaitingInit {
                 deadline: Some(deadline),
@@ -454,7 +463,7 @@ impl Room {
             self.ops.push((who, op));
             deliveries.extend(self.broadcast(&packs, catalog));
         }
-        deliveries.extend(self.ai_move(catalog, now));
+        deliveries.extend(self.ai_move(catalog, trees, now));
         self.finish_if_over(now);
         if self.next_heartbeat <= now {
             self.next_heartbeat = now + self.times.heartbeat;
@@ -519,23 +528,41 @@ impl Room {
         deliveries
     }
 
-    /// The AI seat plays what the `default` tree picks, once its think time passed.
-    fn ai_move(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
-        let ai = Controller::ALL.into_iter().find(|controller| {
-            matches!(self.seats[controller.index()], Seat::Ai { .. })
-                && self.duel.awaiting().waits_for(*controller)
+    /// The AI seat plays what its deck's tree picks, once its think time passed.
+    fn ai_move(&mut self, catalog: &CardCatalog, trees: &AiTrees, now: Instant) -> Vec<Delivery> {
+        let ai = Controller::ALL.into_iter().find_map(|controller| {
+            match self.seats[controller.index()] {
+                Seat::Ai { deck } if self.duel.awaiting().waits_for(controller) => {
+                    Some((controller, deck))
+                }
+                _ => None,
+            }
         });
-        let Some(ai) = ai else {
+        let Some((ai, deck)) = ai else {
             self.ai_due = None;
             return Vec::new();
         };
-        let due = *self.ai_due.get_or_insert(now + self.times.ai_think);
+        let due = match self.ai_due {
+            Some(due) => due,
+            None => {
+                let phase = PhaseKind::of(self.duel.awaiting());
+                let first_action =
+                    first_action_of_round(&mut self.ai_action_round, self.duel.round(), phase);
+                let wait = Wait {
+                    phase,
+                    first_action,
+                    monster: self.duel.is_monster(ai),
+                };
+
+                *self.ai_due.insert(now + self.times.ai_think.draw(wait))
+            }
+        };
         if due > now {
             return Vec::new();
         }
 
         self.ai_due = None;
-        let op = decide(&self.duel, catalog, AiTree::reconstructed(), ai);
+        let op = decide(&self.duel, catalog, trees.for_deck(deck), ai);
         match self
             .duel
             .apply(catalog, ai, op.clone(), self.duel_time(now))
@@ -743,6 +770,18 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
         .map(|seat| seat.deck.characters.iter().map(|card| card.0).collect())
 }
 
+/// Official `last_main_phase_round_num_`: true for the AI's first Action wait of `round`.
+fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<PhaseKind>) -> bool {
+    if phase != Some(PhaseKind::Action) {
+        return false;
+    }
+
+    let first = *last != Some(round);
+    *last = Some(round);
+
+    first
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_gcg_engine::{
@@ -754,7 +793,7 @@ pub(crate) mod tests {
         GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw,
         GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
     };
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{GcgCardType, GcgDeckAiRow, GcgRuleAiRow, Table};
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -773,7 +812,7 @@ pub(crate) mod tests {
         RoomTimes {
             init: Some(Duration::from_secs(100)),
             disconnect: Duration::from_secs(120),
-            ai_think: Duration::from_secs(1),
+            ai_think: ThinkTimes::Fixed(Duration::from_secs(1)),
             heartbeat: Duration::from_secs(10),
             linger: Duration::from_secs(60),
         }
@@ -991,9 +1030,13 @@ pub(crate) mod tests {
         let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
         room.init_finished(Uid(1), &catalog, now);
 
-        room.tick(&catalog, now + Duration::from_secs(99));
+        room.tick(&catalog, &AiTrees::default(), now + Duration::from_secs(99));
         assert!(room.outcome().is_none());
-        let ended = room.tick(&catalog, now + Duration::from_secs(100));
+        let ended = room.tick(
+            &catalog,
+            &AiTrees::default(),
+            now + Duration::from_secs(100),
+        );
 
         assert_eq!(room.outcome().unwrap().reason, EndReason::InitTimeout);
         assert_eq!(ended.len(), 1, "only the loaded seat sees the end");
@@ -1258,7 +1301,7 @@ pub(crate) mod tests {
         let mut previews = 0;
         for step in 1..60 {
             let now = start + Duration::from_secs(step);
-            sent.extend(room.tick(&catalog, now));
+            sent.extend(room.tick(&catalog, &AiTrees::default(), now));
             sent.extend(room.operate(Uid(1), 2, &select, &catalog, now));
             sent.extend(room.operate(Uid(1), 3, &reroll, &catalog, now));
             let turns = sent
@@ -1289,16 +1332,98 @@ pub(crate) mod tests {
         room.init_finished(Uid(1), &catalog, now);
         room.operate(Uid(1), 1, &redraw(), &catalog, now);
 
-        room.tick(&catalog, now);
-        room.tick(&catalog, now + Duration::from_millis(999));
+        room.tick(&catalog, &AiTrees::default(), now);
+        room.tick(
+            &catalog,
+            &AiTrees::default(),
+            now + Duration::from_millis(999),
+        );
         assert_eq!(room.ops.len(), 1);
-        let moved = room.tick(&catalog, now + Duration::from_secs(1));
+        let moved = room.tick(&catalog, &AiTrees::default(), now + Duration::from_secs(1));
 
         assert!(matches!(
             room.ops[1],
             (Controller::B, Operation::Redraw { .. })
         ));
         assert_eq!(notify_seqs(&moved, 1), [3]);
+    }
+
+    #[test]
+    fn an_ai_seat_waits_its_rules_think_time_for_the_wait() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        new.times.ai_think = ThinkTimes::Rule(GcgRuleAiRow {
+            rule_id: TestCatalog::RULE.0,
+            swap_think_secs: [3, 3],
+            ..GcgRuleAiRow::default()
+        });
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+        let trees = AiTrees::default();
+
+        room.tick(&catalog, &trees, now);
+        room.tick(&catalog, &trees, now + Duration::from_millis(2999));
+        assert_eq!(room.ops.len(), 1);
+        room.tick(&catalog, &trees, now + Duration::from_secs(3));
+
+        assert!(matches!(
+            room.ops[1],
+            (Controller::B, Operation::Redraw { .. })
+        ));
+    }
+
+    #[test]
+    fn only_the_first_action_wait_of_each_round_counts_as_first() {
+        let mut last = None;
+        let mut first = |round, phase| first_action_of_round(&mut last, round, Some(phase));
+
+        let waits = [
+            first(1, PhaseKind::Reroll),
+            first(1, PhaseKind::Action),
+            first(1, PhaseKind::Action),
+            first(2, PhaseKind::Reroll),
+            first(2, PhaseKind::Action),
+            first(2, PhaseKind::Action),
+        ];
+
+        assert_eq!(waits, [false, true, false, false, true, false]);
+    }
+
+    /// Redraws the whole hand, where the reconstructed default keeps it.
+    const REDRAW_ALL: &str = r#"<root entry_id="main"><BehaviorTree ID="main"><Selector>
+        <Sequence><Condition name="ConditionCheckIsDrawPhase"/><Action name="ActionRedraw"/>
+        </Sequence></Selector></BehaviorTree></root>"#;
+
+    #[test]
+    fn an_ai_seat_plays_its_decks_tree() {
+        let mut tables = CardCatalog::for_tests().tables();
+        let row = GcgDeckAiRow {
+            deck_id: 7,
+            behavior_tree: "redraw_all".to_owned(),
+            protect_priority: Vec::new(),
+        };
+        tables.deck_ais = Table::from_rows("deck ai", vec![row]).unwrap();
+        tables.ai_trees = BTreeMap::from([("redraw_all".to_owned(), REDRAW_ALL.as_bytes().into())]);
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let (trees, errors) = AiTrees::load(&tables, &catalog);
+        assert!(errors.is_empty(), "{errors:?}");
+        let now = Instant::now();
+        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
+        let mut room = Room::create(new_room(seats), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+
+        room.tick(&catalog, &trees, now);
+        room.tick(&catalog, &trees, now + Duration::from_secs(1));
+
+        let hand = room.duel.field(Controller::B).hand.len();
+        let (who, Operation::Redraw { cards }) = &room.ops[1] else {
+            panic!("{:?} is not a redraw", room.ops[1]);
+        };
+        assert_eq!(*who, Controller::B);
+        assert_eq!(cards.len(), hand);
     }
 
     #[test]
@@ -1313,8 +1438,8 @@ pub(crate) mod tests {
         let mut room = Room::create(new, &catalog, now).unwrap();
         room.init_finished(Uid(1), &catalog, now);
 
-        room.tick(&catalog, now);
-        room.tick(&catalog, now + Duration::from_secs(1));
+        room.tick(&catalog, &AiTrees::default(), now);
+        room.tick(&catalog, &AiTrees::default(), now + Duration::from_secs(1));
 
         let redraw = Operation::Redraw { cards: Vec::new() };
         assert_eq!(
@@ -1335,9 +1460,17 @@ pub(crate) mod tests {
         let mut room = pvp(&catalog, now);
 
         room.disconnected(Uid(2), now);
-        room.tick(&catalog, now + Duration::from_secs(119));
+        room.tick(
+            &catalog,
+            &AiTrees::default(),
+            now + Duration::from_secs(119),
+        );
         assert!(room.outcome().is_none());
-        room.tick(&catalog, now + Duration::from_secs(120));
+        room.tick(
+            &catalog,
+            &AiTrees::default(),
+            now + Duration::from_secs(120),
+        );
 
         let outcome = room.outcome().unwrap();
         assert_eq!(
@@ -1542,7 +1675,11 @@ pub(crate) mod tests {
 
         let to_two = back.iter().find(|delivery| delivery.uid == Uid(2)).unwrap();
         assert_eq!(to_two.game, moved);
-        room.tick(&catalog, now + Duration::from_secs(120));
+        room.tick(
+            &catalog,
+            &AiTrees::default(),
+            now + Duration::from_secs(120),
+        );
         assert!(room.outcome().is_none());
     }
 
@@ -1576,8 +1713,8 @@ pub(crate) mod tests {
         let now = Instant::now();
         let mut room = pvp(&catalog, now);
 
-        let early = room.tick(&catalog, now + Duration::from_secs(9));
-        let beat = room.tick(&catalog, now + Duration::from_secs(10));
+        let early = room.tick(&catalog, &AiTrees::default(), now + Duration::from_secs(9));
+        let beat = room.tick(&catalog, &AiTrees::default(), now + Duration::from_secs(10));
 
         assert!(early.is_empty());
         let seqs: Vec<u32> = beat

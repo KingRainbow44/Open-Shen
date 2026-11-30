@@ -16,7 +16,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
 - `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait (a PvE monster's from its
   intentions, else the tree's), with the default operation whenever the choice would be refused
-  (logged); the property tests that the tree's own choice is never refused, with and without free
+  (logged), and `tree_choice`, the tree's own choice before that; the property tests that the tree's own choice is never refused, with and without free
   switches.
 - `src/ai/monster.rs`: The PvE monster's choice, as official `GCGMonsterController::onTick`: the
   first intended skill it has energy for, else a switch to a backstage character with one (also
@@ -25,10 +25,18 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (`CandidateParams`, `SkillPlanParams`, `CardPlanParams`, `ChangeParams`, `RebootParams`,
   `HandDiceParams`, `HandCardParams`).
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
-  `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators.
-- `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
-  `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
-  runtime.
+  `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
+  card plans checked against the `CardAi` row and the per-tag round limit, switches priced for
+  their target.
+- `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
+  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list).
+- `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
+  (`DeckAi` rows over the official XML trees, `default` fallback, one error per missing or
+  unreadable file), `PhaseKind`; the built-in JSON default's include inlining with the official
+  depth limit and a node limit, and the node runtime.
+- `src/ai/xml.rs`: The official `Server/Gcg/Ai/*.xml` reader: `Selector`, `Sequence`, the phase
+  `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them,
+  within the official depth limit.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
   the Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's and Reinforcements'
@@ -37,7 +45,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
-  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks; `script`, `declared`,
+  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` rows, each card's
+  resolved `chooseTargetList` (`ChooseConfig`); `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
@@ -124,8 +133,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.
-- `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts and card tags
-  (tests and the `test-catalog` feature).
+- `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts, card and
+  character tags, AI and choose rows (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
@@ -137,4 +146,5 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   Durin, Ineffa, Aino, Flins, Lauma, Nefer, Jahoda, Iansan, Varesa, Gaming, Mika and Varka) set
   up with no unplayable
   card, and the starter deck plays four rounds against each, and against itself, over three
-  seeds.
+  seeds; each deck's official AI tree plays alone with no refused choice, and each `ai_easy_1`
+  deck holding equipment plays some.

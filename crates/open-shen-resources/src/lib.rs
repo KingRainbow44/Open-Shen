@@ -200,15 +200,17 @@ pub use excel::gadget::{
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
     GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
-    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgCost,
-    GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
-    GcgElement, GcgFestivalMode, GcgFestivalRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel,
-    GcgInitHand, GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow,
-    GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward,
-    GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow,
-    GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow,
-    GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh,
-    GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow,
+    GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
+    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow,
+    GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
+    GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond, GcgLevelLockRow,
+    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow,
+    GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow,
+    GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
+    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
+    GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -350,6 +352,7 @@ pub use server::daily_task_pool::{
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
+pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,

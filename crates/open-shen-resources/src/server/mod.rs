@@ -12,6 +12,7 @@ pub(crate) mod death_zone;
 pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
+pub(crate) mod gcg_ai;
 pub(crate) mod gcg_card_limit;
 pub(crate) mod gcg_pick_draft;
 pub(crate) mod gcg_pve_intention;
