@@ -2672,6 +2672,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   0, 0), stage 2 at 80 s (40, 60, 0, 0), stage 3 at 120 s (0, 40, 60, 0). The pack carries it as
   `Server/InstableSprayGacha.json` (`stage`, `stageEndTime`, `buffCountWeightList`), which nothing
   reads yet. `weight_down_percent` stays as above.
+- [11-30-2026] WLD-343 reads `Server/InstableSprayGacha.json` and rolls with official 3.4's
+  `weight_down_percent` of 50, kept in code since no pack file carries the overall row's server
+  column. A later run's own value would replace it.
 
 ### Gadget play configs
 

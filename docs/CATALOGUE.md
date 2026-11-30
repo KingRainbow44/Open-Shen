@@ -6033,13 +6033,24 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `open-shen-cli activity calendar set activity 5099001 5099 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     then in chat `actdungeon amusement 1`; after the 40 second wait in dungeon 5311 the football
     room's HUD reads "Goals Scored: 0/35", and each goal raises the first number.
-- [ ] **WLD-343** Instable spray rolls its random buffs.
-  - partial: `InstableSprayRandomBuffs` always `{}`, `InstableSprayGetSGVByBuffId` reads the buff
-    row
-  - unit-tested: script-world-play `instable_spray_random_buffs_is_empty_without_the_gacha_table`,
-    `instable_spray_get_sgv_by_buff_id_reads_the_buff_row`
-  - blocked: prerequisite (a reader for the pack's `Server/InstableSprayGacha.json`, official
-    3.4's three stages)
+- [x] **WLD-343** Instable spray rolls its random buffs.
+  - partial: `InstableSprayRandomBuffs` rolls official `doBuffGacha` (the gacha stage by the
+    gallery's time, the buff count, then distinct level buffs, the last roll's at half weight),
+    `InstableSprayGetSGVByBuffId` reads the buff row / the level is the row naming the gallery,
+    not the dungeon context's stage and round
+  - unit-tested: world-play
+    `the_stage_is_the_first_whose_end_is_not_past_and_none_after_the_last`,
+    `a_roll_draws_the_weighed_count_of_distinct_level_buffs`,
+    `a_roll_fails_without_a_count_weight_or_with_more_buffs_than_weights`,
+    `the_last_rolls_buffs_weigh_half_as_much_next_time`,
+    `a_previous_buff_outside_the_level_is_ignored`; script-world-play
+    `instable_spray_random_buffs_rolls_distinct_level_buffs_of_a_running_gallery`,
+    `instable_spray_get_sgv_by_buff_id_reads_the_buff_row`; resources
+    `an_instable_spray_level_and_gacha_stage_read_their_weights`
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5129001 5129 <begin> <end>`
+    with `<begin>` before now, log in, `dungeon 9100` and start its first level (gallery 46001);
+    each buff roll in the first 40 seconds lights one or two of the level's buffs on the HUD, and
+    rolls between 80 and 120 seconds light two or three.
 - [ ] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor) reach the
   7.2 client.
   - blocked: prerequisite (the 7.2 client lacks all seven score notifies)

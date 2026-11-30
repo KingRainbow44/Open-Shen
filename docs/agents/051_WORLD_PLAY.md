@@ -527,8 +527,9 @@ state a bound name reads. Each is checked against official 3.4.
   is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
   is still found; the stop also takes the groups off a player with no scene yet (a leave whose
   `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
-- `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
-  table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
+- `INSTABLE_SPRAY` runs on the base; `InstableSprayRandomBuffs` rolls through
+  `gallery/instable_spray.rs` ("Instable spray buff gacha" below) and
+  `InstableSprayGetSGVByBuffId` reads only its excel.
 
 ### Ability groups (agent, 053 batch 8)
 
@@ -1737,6 +1738,39 @@ normal, perfect and fever hits, caught gadget counts).
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
 - Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
 
+### Instable spray buff gacha (build-first sprint, WLD-343)
+
+Official 3.4 `InstableSprayGallery::doBuffGacha`, `doBuffGachaInternal` and
+`ActivityInstableSprayExcelConfigMgr::getGachaStageByGalleryTime`.
+
+```rust
+// gallery/instable_spray.rs
+#[derive(Component)] pub struct InstableSprayBuffs(pub Vec<u32>);   // official buff_id_vec_
+pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>>;
+// 017: ActivityTables::instable_spray_levels (InstableSprayLevelRow, the 7.2 excel) and
+// instable_spray_gacha (InstableSprayGachaRow, the pack's Server/InstableSprayGacha.json)
+```
+
+- The gacha stage is the first stage from 1 whose `stage_end_time` the gallery's seconds since
+  its start have not passed; past the last, or with a gap in the numbering, it is 0 and the roll
+  fails. Before the start the start time reads 0, as official's `start_time_`.
+- The roll: the stage's `buff_count_weight_list` picks slot `n` for `n + 1` buffs; each buff of
+  the last roll that the level lists weighs `(100 - weight_down_percent)` percent, truncated;
+  then that many buffs are drawn without repeats (a drawn buff's weight drops to 0). Any failed
+  pick (every weight 0, a slot past the buff list) answers `None` and keeps the last roll, as
+  official's -1. A success replaces `InstableSprayBuffs`.
+- The level is the `InstableSprayLevelExcelConfigData` row whose `galleryId` is the gallery's
+  (each 7.2 level has its own gallery). Official reads it from the dungeon context's stage and
+  round (`updateCacheParams`), which 062 does not keep; the context's score ratio and the
+  gallery's score, ability groups and level notifies are not built here.
+- `weight_down_percent` is official 3.4's overall row (50); the 7.2 overall excel has no such
+  column (079#instable-spray-buff-gacha).
+- Tests (`instable_spray.rs`): `the_stage_is_the_first_whose_end_is_not_past_and_none_after_the_last`,
+  `a_roll_draws_the_weighed_count_of_distinct_level_buffs`,
+  `a_roll_fails_without_a_count_weight_or_with_more_buffs_than_weights`,
+  `the_last_rolls_buffs_weigh_half_as_much_next_time`,
+  `a_previous_buff_outside_the_level_is_ignored`. In-game: WLD-343.
+
 ### Errors
 
 ```rust
@@ -2283,3 +2317,6 @@ None.
   `a_registered_control_group_beyond_the_owners_range_still_hears_the_start` and
   `the_control_group_hears_the_stop_before_it_unloads`, seen failing first; new in-game check
   under FEA-280, not run.
+- [11-30-2026] WLD-343 on `feat/world-play-multistage-kinds`: the instable spray buff gacha as
+  "Instable spray buff gacha" above, reading the pack's `Server/InstableSprayGacha.json` and the
+  level excel. Tests seen failing on `todo!()` first. In-game check under WLD-343, not run.
