@@ -232,7 +232,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
-  level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
+  level's revise level, `LeyLineFight` on the scene), `record_clear`, `kept_clears` (per player
+  in the `feature-activity/ley-line-clears` save part, so a new season's schedule keeps them; a
+  save's older detail clears until the next one), `fight_won` (the best
   clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);

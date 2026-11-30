@@ -14,6 +14,7 @@ use open_shen_proto::game::{
     LeyLineChallengeResidentInfo, LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp,
     LeyLineChallengeSettleNotify, LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
 };
+use open_shen_protobuf::Message;
 use open_shen_resources::{
     LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
     NewActivityType, Table, TypeName, WatcherTriggerType,
@@ -25,7 +26,7 @@ use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::{LeyLineClearBin, LeyLineDetailBin, LeyLineTeamBin};
+use crate::proto::{LeyLineClearBin, LeyLineClearsCompBin, LeyLineDetailBin, LeyLineTeamBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
@@ -59,7 +60,7 @@ struct ReliquaryBlossom {
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeyLineFight {
-    /// Kept so a fight that settles after the activity closed still finds its record.
+    /// The record a new best resends, even once the activity closed.
     pub activity: ActivityId,
     pub schedule_id: u32,
     pub difficulty: u32,
@@ -185,18 +186,18 @@ pub(crate) fn validate_teams(
 }
 
 /// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
-pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin) -> bool {
+pub(crate) fn record_clear(clears: &mut Vec<LeyLineClearBin>, clear: LeyLineClearBin) -> bool {
     let same = |kept: &&mut LeyLineClearBin| {
         kept.schedule_id == clear.schedule_id && kept.difficulty == clear.difficulty
     };
-    match detail.best_clears.iter_mut().find(same) {
+    match clears.iter_mut().find(same) {
         Some(kept) if kept.cost_time_s <= clear.cost_time_s => false,
         Some(kept) => {
             *kept = clear;
             true
         }
         None => {
-            detail.best_clears.push(clear);
+            clears.push(clear);
             true
         }
     }
@@ -246,6 +247,34 @@ pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u
     past.map(|clear| clear.difficulty).max().unwrap_or(0)
 }
 
+/// Per player, not per record: a new season's schedule opens a fresh record and drops its detail.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+struct LeyLineClears(Vec<LeyLineClearBin>);
+
+/// A save from before `LeyLineClears` keeps them on its records' details until the next clear.
+pub(crate) fn kept_clears(world: &World, player: Entity) -> Vec<LeyLineClearBin> {
+    if let Some(kept) = world.get::<LeyLineClears>(player) {
+        return kept.0.clone();
+    }
+    let Some(activities) = world.get::<Activities>(player) else {
+        return Vec::new();
+    };
+    let rows = &world.resource::<GameData>().0.activity().activities;
+    let ley_line = TypeName::Known(NewActivityType::LeyLineChallenge);
+
+    let mut clears = Vec::new();
+    for (activity, _) in activities.iter() {
+        let of_type = rows
+            .get(activity.0)
+            .is_some_and(|row| row.activity_type == ley_line);
+        if of_type && let Some(detail) = read_detail::<LeyLineDetailBin>(world, player, *activity) {
+            clears.extend(detail.best_clears);
+        }
+    }
+
+    clears
+}
+
 /// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeyLineProfile {
@@ -268,26 +297,8 @@ pub(crate) fn profile_record<'a>(
     })
 }
 
-/// Every Stygian Onslaught record counts, open or closed, as a clear outlives its activity.
 pub fn ley_line_profile(world: &World, player: Entity) -> Option<LeyLineProfile> {
-    let activities = world.get::<Activities>(player)?;
-    let rows = &world.resource::<GameData>().0.activity().activities;
-    let ley_line = TypeName::Known(NewActivityType::LeyLineChallenge);
-
-    let mut clears = Vec::new();
-    for (activity, _) in activities.iter() {
-        let of_type = rows
-            .get(activity.0)
-            .is_some_and(|row| row.activity_type == ley_line);
-        if !of_type {
-            continue;
-        }
-        if let Some(detail) = read_detail::<LeyLineDetailBin>(world, player, *activity) {
-            clears.extend(detail.best_clears);
-        }
-    }
-
-    profile_record(&clears)
+    profile_record(&kept_clears(world, player))
 }
 
 /// The team confirm's checks, then the difficulty's dungeon at the level's revise level.
@@ -308,9 +319,7 @@ pub fn start_ley_line(
     let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
     let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
 
-    let clears = read_detail::<LeyLineDetailBin>(world, player, activity)
-        .unwrap_or_default()
-        .best_clears;
+    let clears = kept_clears(world, player);
     if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
         return Err(locked);
     }
@@ -429,12 +438,8 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
     send_to(world, player, notify);
 }
 
-/// Under the fight's own activity, which may have closed since the confirm; true on a new record.
+/// Kept even once the fight's activity closed; true on a new record.
 fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) -> bool {
-    let Some(mut detail) = read_detail::<LeyLineDetailBin>(world, player, fight.activity) else {
-        return false;
-    };
-
     let team_bin = |team: &Vec<AvatarId>| LeyLineTeamBin {
         avatar_ids: team.iter().map(|avatar_id| avatar_id.0).collect(),
         ..LeyLineTeamBin::default()
@@ -448,8 +453,9 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
         ..LeyLineClearBin::default()
     };
 
-    let is_new_record = record_clear(&mut detail, clear);
-    write_detail(world, player, fight.activity, &detail);
+    let mut clears = kept_clears(world, player);
+    let is_new_record = record_clear(&mut clears, clear);
+    world.entity_mut(player).insert(LeyLineClears(clears));
 
     is_new_record
 }
@@ -747,17 +753,18 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
 /// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    let clears = kept_clears(world, player);
     let season = current_season(world).map(|schedule| schedule.schedule_id);
     // Always sent: without one the 7.2 client locks every difficulty, Normal included.
     let resident_info = LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
-        unlock_value: unlock_value(&saved.best_clears, season),
+        unlock_value: unlock_value(&clears, season),
         ..LeyLineChallengeResidentInfo::default()
     };
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
     let records = season
-        .map(|season| season_records(&saved.best_clears, season))
+        .map(|season| season_records(&clears, season))
         .unwrap_or_default();
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
@@ -771,6 +778,38 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     };
 
     Some(Detail::LeyLineChallengeDetailInfo(detail))
+}
+
+pub(crate) const LEY_LINE_CLEARS: PersistEntry = PersistEntry {
+    tag: "feature-activity/ley-line-clears",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<LeyLineClears>(cx),
+    save,
+    load,
+};
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let clears = cx.root().get::<LeyLineClears>();
+    let bin = LeyLineClearsCompBin {
+        clears: clears.map(|kept| kept.0.clone()).unwrap_or_default(),
+        ..LeyLineClearsCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+/// No clear kept here leaves the store out, so a save's older details still count.
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let bin = LeyLineClearsCompBin::decode(bytes)?;
+    if !bin.clears.is_empty() {
+        cx.world()
+            .entity_mut(root)
+            .insert(LeyLineClears(bin.clears));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -967,33 +1006,33 @@ mod tests {
         }
     }
 
-    fn best(detail: &LeyLineDetailBin) -> Vec<(u32, u32, u32)> {
+    fn best(clears: &[LeyLineClearBin]) -> Vec<(u32, u32, u32)> {
         let row =
             |clear: &LeyLineClearBin| (clear.schedule_id, clear.difficulty, clear.cost_time_s);
-        detail.best_clears.iter().map(row).collect()
+        clears.iter().map(row).collect()
     }
 
     #[test]
     fn the_first_and_any_faster_clear_are_new_records_and_a_slower_one_is_not() {
-        let mut detail = LeyLineDetailBin::default();
+        let mut clears = Vec::new();
 
-        assert!(record_clear(&mut detail, clear(13, 1, 90)));
-        assert!(!record_clear(&mut detail, clear(13, 1, 120)));
-        assert!(!record_clear(&mut detail, clear(13, 1, 90)));
-        assert!(record_clear(&mut detail, clear(13, 1, 60)));
+        assert!(record_clear(&mut clears, clear(13, 1, 90)));
+        assert!(!record_clear(&mut clears, clear(13, 1, 120)));
+        assert!(!record_clear(&mut clears, clear(13, 1, 90)));
+        assert!(record_clear(&mut clears, clear(13, 1, 60)));
 
-        assert_eq!(best(&detail), [(13, 1, 60)]);
+        assert_eq!(best(&clears), [(13, 1, 60)]);
     }
 
     #[test]
     fn another_difficulty_or_season_keeps_its_own_record() {
-        let mut detail = LeyLineDetailBin::default();
+        let mut clears = Vec::new();
 
-        record_clear(&mut detail, clear(13, 1, 60));
-        assert!(record_clear(&mut detail, clear(13, 2, 120)));
-        assert!(record_clear(&mut detail, clear(12, 1, 150)));
+        record_clear(&mut clears, clear(13, 1, 60));
+        assert!(record_clear(&mut clears, clear(13, 2, 120)));
+        assert!(record_clear(&mut clears, clear(12, 1, 150)));
 
-        assert_eq!(best(&detail), [(13, 1, 60), (13, 2, 120), (12, 1, 150)]);
+        assert_eq!(best(&clears), [(13, 1, 60), (13, 2, 120), (12, 1, 150)]);
     }
 
     fn record(difficulty: u32, cost_time: u32) -> LeyLineChallengeRecord {
@@ -2162,6 +2201,46 @@ mod tests {
         harness.advance_to(at("2026-11-19 10:00:00"));
 
         assert_eq!((before, unlock(&harness)), (0, 3));
+    }
+
+    #[test]
+    fn past_clears_survive_the_next_season_s_schedule_and_a_relog() {
+        let mut harness = handing_over();
+        won(&mut harness, 3, 90);
+        let handover = at("2026-11-19 10:00:00");
+        let next = entry(2, LEY_LINE, handover, UnixMillis(handover.0 + 30 * DAY_MS));
+        harness.apply_next(vec![next]);
+
+        harness.advance_to(handover);
+        assert_eq!(harness.record(LEY_LINE).schedule_id.0, 2);
+        harness.relog();
+
+        let resident = detail_info(&harness).resident_info.unwrap_or_default();
+        assert_eq!(resident.unlock_value, 3);
+        let profile = ley_line_profile(&harness.world, harness.player);
+        assert_eq!(profile.map(|profile| profile.difficulty), Some(3));
+    }
+
+    #[test]
+    fn clears_kept_on_an_older_detail_still_count_and_move_on_the_next_clear() {
+        let mut harness = Harness::open(LEY_LINE);
+        let player = harness.player;
+        let legacy = LeyLineDetailBin {
+            best_clears: vec![clear(LEY_LINE_SEASON - 1, 3, 60)],
+            ..LeyLineDetailBin::default()
+        };
+        write_detail(&mut harness.world, player, ActivityId(LEY_LINE), &legacy);
+        let fourth =
+            |harness: &Harness| start(harness, &confirm(4, &[], &[])).map(|start| start.dungeon_id);
+
+        assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
+        won(&mut harness, 1, 90);
+
+        let kept = kept_clears(&harness.world, player);
+        assert_eq!(
+            best(&kept),
+            [(LEY_LINE_SEASON - 1, 3, 60), (LEY_LINE_SEASON, 1, 90)]
+        );
     }
 
     #[test]
