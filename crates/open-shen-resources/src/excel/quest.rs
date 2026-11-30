@@ -110,6 +110,9 @@ pub struct MainQuestRow {
     /// Server-only, from `Server/QuestVideoKey.json`; 0 is official's default too.
     #[serde(skip)]
     pub video_key: u64,
+    /// Server-only, beside `video_key`; empty unless the main's cutscenes are AES encrypted.
+    #[serde(skip)]
+    pub aes_key: Box<str>,
 }
 
 /// `ChapterExcelConfigData`; a chapter without a begin or end quest never changes state there.

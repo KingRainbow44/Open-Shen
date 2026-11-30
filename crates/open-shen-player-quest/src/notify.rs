@@ -45,9 +45,11 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
             ..Default::default()
         })
         .collect();
-    let video_key = match quest.mains.get(parent.id) {
-        Some(main) if parent.state == ParentQuestState::None => main.video_key,
-        _ => 0,
+    let (video_key, aes_key_text) = match quest.mains.get(parent.id) {
+        Some(main) if parent.state == ParentQuestState::None => {
+            (main.video_key, main.aes_key.to_string())
+        }
+        _ => (0, String::new()),
     };
 
     wire::ParentQuest {
@@ -62,6 +64,7 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
         inference_page_list: inference::pages_proto(&quest.inference, parent),
         video_key,
         video_key_text: video_key_text(video_key),
+        aes_key_text,
         ..Default::default()
     }
 }
@@ -287,10 +290,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_running_parent_carries_its_video_key() {
+    fn only_a_running_parent_carries_its_video_and_aes_keys() {
         let main = MainQuestRow {
             id: MainQuestId(351),
             video_key: 1_099_511_627_781,
+            aes_key: "00112233445566778899aabbccddeeff".into(),
             ..MainQuestRow::default()
         };
         let mains = Table::from_rows("mains", vec![main]).unwrap();
@@ -307,6 +311,24 @@ mod tests {
         );
         assert_eq!(running.video_key_text, "1099511627781");
         assert_eq!(finished.video_key_text, "");
+        assert_eq!(running.aes_key_text, "00112233445566778899aabbccddeeff");
+        assert_eq!(finished.aes_key_text, "");
+    }
+
+    #[test]
+    fn a_running_parent_whose_main_has_only_a_video_key_sends_no_aes_key_text() {
+        let main = MainQuestRow {
+            id: MainQuestId(351),
+            video_key: 1_099_511_627_781,
+            ..MainQuestRow::default()
+        };
+        let mains = Table::from_rows("mains", vec![main]).unwrap();
+        let quest = QuestTables::new(mains, Table::default(), Table::default(), Table::default());
+
+        let running = parent_proto(&ParentQuest::new(MainQuestId(351)), &quest);
+
+        assert_eq!(running.video_key_text, "1099511627781");
+        assert_eq!(running.aes_key_text, "");
     }
 
     #[test]

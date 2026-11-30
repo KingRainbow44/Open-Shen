@@ -76,6 +76,8 @@ pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
 pub(crate) const MAIN_PICTURE: u32 = 990_901;
 /// Made up: `MAIN`'s cutscene key.
 pub(crate) const VIDEO_KEY: u64 = 9_007_199_254_740_993;
+/// Made up: `MAIN`'s AES video key text.
+pub(crate) const AES_KEY: &str = "00112233445566778899aabbccddeeff";
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
@@ -773,6 +775,7 @@ pub(crate) fn test_tables() -> QuestTables {
     let mains = vec![
         MainQuestRow {
             video_key: VIDEO_KEY,
+            aes_key: AES_KEY.into(),
             ..main_row(MAIN, PlayMode::All)
         },
         main_row(SINGLE, PlayMode::Single),

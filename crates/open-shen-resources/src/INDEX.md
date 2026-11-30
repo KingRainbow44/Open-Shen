@@ -398,7 +398,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits, and the server-only `video_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
+  `activeMode` the 7.2 binout omits, and the server-only `video_key` and `aes_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
@@ -685,8 +685,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the
-  `videoKey` u64 as a decimal string), written onto `MainQuestRow::video_key`; a main the excel
-  lacks, or one keyed twice, fails the load.
+  `videoKey` u64 as a decimal string, an optional `aesKey` string), written onto
+  `MainQuestRow::video_key` and `aes_key`; a main the excel lacks, or one keyed twice, fails
+  the load.
 - `server/viewpoint_oneoff.rs`: `ViewpointOneoffRow` and `ViewpointOneoffs`, the optional
   `Server/ViewpointOneoff.json` overlay (048: viewpoints one-off against their script) by group
   and config id, read into `SceneTables::viewpoint_oneoffs`; one listed twice fails the load.

@@ -901,7 +901,7 @@ Folder `crates/open-shen-player-quest`. Quests, talks, givings, bargains, person
 | `GetBargainDataReq` | C->S | 27398 | bargain_id | mapped | id and fields: dump name | `src/bargain.rs` `on_get_data` |
 | `GetBargainDataRsp` | S->C | 25632 | retcode, snapshot, bargain_id | mapped | id and fields: dump name | `src/bargain.rs` `on_get_data` |
 | `GetParentQuestVideoKeyReq` | C->S | 2974 | parent_quest_id | mapped | id: cmd id getter; fields: writer tags, field shape (parent_quest_id) | `src/handlers.rs` `on_get_video_key` |
-| `GetParentQuestVideoKeyRsp` | S->C | 9768 | retcode, parent_quest_id, video_key*, video_key_text | partial | id: cmd id getter, AstaPS; fields: writer tags (retcode); writer tags, field shape (parent_quest_id); field shape (video_key_text); not mapped: video_key; 7.2 carries the key as text in `video_key_text`; 079 "Parent quest video keys" | `src/handlers.rs` `on_get_video_key` |
+| `GetParentQuestVideoKeyRsp` | S->C | 9768 | retcode, parent_quest_id, video_key*, video_key_text, aes_key_text | partial | id: cmd id getter, AstaPS; fields: writer tags (retcode); writer tags, field shape (parent_quest_id); field shape (video_key_text, aes_key_text); not mapped: video_key; 7.2 carries the key as text in `video_key_text`; 079 "Parent quest video keys" | `src/handlers.rs` `on_get_video_key` |
 | `GivingRecordChangeNotify` | S->C | 22665 | giving_record, is_deactive | mapped | id and fields: dump name | `src/giving.rs` `tell` |
 | `GivingRecordNotify` | S->C | 27680 | giving_record_list | mapped | id and fields: dump name | `src/giving.rs` `notify_all` |
 | `InterpretInferenceWordReq` | C->S | 22523 | page_id, word_id | mapped | id: cmd id getter; fields: writer tags, dump name (page_id, word_id) | `src/inference.rs` `on_interpret` |

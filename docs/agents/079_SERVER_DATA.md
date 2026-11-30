@@ -289,6 +289,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity schedules, gacha, first pass reward, group link bundle, battle pass reward plan, parent
   quest video key, strengthen point and material delete entries: what the live pack now holds
   (`docs/pack-wave63-blocker-rewords`).
+- [11-30-2026] (02:27:27) A dated line under the parent quest video keys entry: the overlay's
+  optional `aesKey` carries the AES key string, sent at 3 and 773 (059,
+  `fix/quest-video-aes-key-clean`).
 
 ## Entries
 
@@ -3064,6 +3067,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   with an encrypted cutscene the 7.2 client can play; six limited-event mains from 2.8 have no
   video in 7.2 and need none. Mains 7017, 7019, 7020, 7023, 7025 and 7031 also need the second key
   string (string 3, `ParentQuest` 773), which is not yet sent.
+- [11-30-2026] `Server/QuestVideoKey.json` rows take an optional `aesKey`, the AES key string
+  as is (`{"parentQuestId": 35, "videoKey": "1099511627781", "aesKey": "<32 hex digits>"}`),
+  omitted for a main with none. Open Shen sends it at 3 of the 9768 reply and 773 of a running
+  `ParentQuest`, beside the decimal key; the pack's file has no `aesKey` yet, so the six mains
+  above still lack it (`fix/quest-video-aes-key-clean`).
 
 ### Escoffier cook drops
 
