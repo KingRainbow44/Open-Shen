@@ -761,7 +761,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252, WLD-254
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
-- [ ] server data (079 "Dungeon first pass rewards", the 34 dungeons other than 4011 and 4015): ACC-204
+- [ ] server data (079 "Dungeon first pass rewards", the `firstPassRewardId` pack seed; 7.2-only dungeons 4061 to 4064 and 7201 to 7203): ACC-204
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 3689, 3694, 4662, 4686 and 4690): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269

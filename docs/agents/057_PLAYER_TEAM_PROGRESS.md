@@ -1498,3 +1498,10 @@ None.
     layer set comes back with it from add, modify, the save and `AllMarkPointNotify`, and a
     delete naming the mark without its layer misses (`MARK_NOT_EXISTS`); proto-v72 golden test
     `v72_map_mark_point_carries_the_map_layer_at_8`. In-game check under ACC-197.
+- [11-30-2026] (03:48:41) ACC-204 on `feat/account-items-mail-gaps`: the first pass grant reads
+  official's server column `first_pass_reward_id` as the dungeon row's `firstPassRewardId`
+  (`DungeonRow::first_pass_reward`) and falls back on the client's `firstPassRewardPreviewID`
+  only on a row without it. The 7.2.0 pack lacks the column, so the next pack seeds it from 3.4
+  (079#dungeon-first-pass-rewards). Tests seen failing first: player-core
+  `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources
+  `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`.

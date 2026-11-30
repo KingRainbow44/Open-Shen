@@ -1100,11 +1100,12 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
 - [x] **ACC-203** A domain success counts for the day (cleared at the daily reset) and the domain list shows which domains the player passed.
   - unit-tested: player-core `a_failed_run_records_nothing`, `a_co_op_success_counts_but_gives_no_first_pass`, `the_daily_count_resets_on_daily_refresh`, `each_entry_names_its_dungeon_and_whether_the_player_passed_it`, `dungeon_records_round_trip`
   - [x] **In-game:** clear a domain, leave and reopen its entrance; the domain list marks it passed, also after a relog.
-- [ ] **ACC-204** A first solo clear grants the domain's first pass reward once (through mail when the bag is full).
-  - partial: the first pass is recorded and granted through `grant_or_mail`, and reward 10102 (dungeons 4011 and 4015) is in the pack / the other 32 of the 33 reward ids the 36 7.2 dungeon rows name have no reward row, so those 34 dungeons grant nothing
-  - unit-tested: player-core `the_first_pass_reward_is_granted_once`, `a_first_pass_reward_without_a_row_passes_with_nothing`
-  - blocked: server data (079 "Dungeon first pass rewards")
+- [x] **ACC-204** A first solo clear grants the domain's first pass reward once (through mail when the bag is full).
+  - partial: the first pass is recorded and granted through `grant_or_mail`, from the dungeon row's server column `firstPassRewardId` (official `first_pass_reward_id`) or, on a row without it, the client's `firstPassRewardPreviewID` / the 7.2.0 pack carries no `firstPassRewardId` yet, so only dungeons 4011 and 4015 (preview 10102) grant; the 3.4 column covers 31 of the 36 preview dungeons and every 3.4 dungeon with a first pass reward, and 4061 to 4064 and 7201 to 7203 have neither (079 "Dungeon first pass rewards")
+  - unit-tested: player-core `the_first_pass_reward_is_granted_once`, `a_first_pass_reward_without_a_row_passes_with_nothing`, `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`
   - [ ] **In-game:** `dungeon 4011 @<uid>` (scene 40014, first pass reward 10102) and clear it for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
+  - [ ] **In-game:** on a pack whose dungeon rows carry `firstPassRewardId`, `dungeon 4007 @<uid>` (3.4 first pass reward 230001) and clear it for the first time alone; the first clear reward shows 40 Primogems, 300 Adventure EXP, 15000 Mora and the 3.4 reward's other items, and a second clear grants none.
+    - blocked: server data (079 "Dungeon first pass rewards")
 - [x] **ACC-205** Weekly bosses cost half resin (rounded up) for the week's first three claims; the entry panel shows the discount left and the next week's start (Monday at the daily reset).
   - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds`, `a_weekly_boss_entry_carries_the_week_discount`
   - see also: WLD-240, DUN-44

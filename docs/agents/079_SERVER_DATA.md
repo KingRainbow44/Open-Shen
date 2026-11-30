@@ -2131,6 +2131,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
 - [11-30-2026] The pack's `RewardExcelConfigData` holds reward 10102, the first pass reward of
   dungeons 4011 and 4015. The other 32 of the 33 ids (34 dungeons) still have no reward row.
+- [11-30-2026] The client's `firstPassRewardPreviewID` is only a preview id; official grants the
+  server column `first_pass_reward_id`, which 3.4's dungeon table holds for every 3.4 dungeon with
+  a first pass reward (4011 and 4015 name 230002, 4007 names 230001, 1008 names 230013, ...), and
+  the 7.2.0 pack already holds those 3.4 reward rows. The server now reads it as the dungeon row's
+  `firstPassRewardId` before the preview. Next pack: seed `firstPassRewardId` into
+  `DungeonExcelConfigData` from the 3.4 column for every dungeon id 3.4 knows. That leaves 4061 to
+  4064 (previews 10317 to 10320) and 7201 to 7203 (preview 31301), newer than 3.4: for those, a
+  first clear's `ItemAddHintNotify` with `ACTION_REASON_DUNGEON_FIRST_PASS` gives the reward row,
+  as the packets above say.
 
 ### Dungeon previous difficulty gates
 
