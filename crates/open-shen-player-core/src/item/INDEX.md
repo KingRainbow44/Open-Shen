@@ -107,9 +107,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
   (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
   filters start with, counted on a grant, not on a drop.
-- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
-  materials (a short material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry
-  batches), `check_equipment_cost` for weapons and
+- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
+  materials and slab tokens (item 122, through feature-activity's `SlabTokenSpend`; a short
+  material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches), `check_equipment_cost` for weapons and
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
 - `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the

@@ -6,7 +6,7 @@ use tracing::error;
 use super::grant::merge;
 use super::notify::{queue_stack_change, queue_stack_deleted};
 use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
-use super::{Currency, EquipLock, ItemClass, Reliquary, Weapon, classify};
+use super::{AppliedVirtual, Currency, EquipLock, ItemClass, Reliquary, Weapon, classify};
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin;
 use crate::event::{PlayerEventKind, emit_player};
@@ -34,6 +34,13 @@ impl CostToken {
         self.equipment.extend(other.equipment);
         self
     }
+}
+
+/// Official `checkSubToken` and `subToken` for item 122; feature-activity installs them.
+#[derive(Resource, Clone, Copy)]
+pub struct SlabTokenSpend {
+    pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
+    pub pay: fn(&mut World, Entity, u32),
 }
 
 /// Weapons or artifacts fed or consumed: each owned, unlocked, not worn and named once.
@@ -79,7 +86,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids are summed first; currencies and materials are payable, nothing else.
+/// Equal ids are summed first; currencies, materials and slab tokens are payable, nothing else.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -98,6 +105,12 @@ pub fn check_cost(
     for line in &lines {
         let held = count(world, player, line.item);
         match classify(&data, line.item) {
+            Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
+                let spend = world
+                    .get_resource::<SlabTokenSpend>()
+                    .ok_or(Retcode::FAIL)?;
+                (spend.check)(world, player, line.count)?;
+            }
             Some(ItemClass::Currency(currency)) => {
                 // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
                 let debt = world
@@ -133,6 +146,15 @@ pub fn pay(world: &mut World, token: CostToken) {
     let data = world.resource::<GameData>().0.clone();
     let mut taken = Vec::new();
     for line in &lines {
+        if classify(&data, line.item) == Some(ItemClass::Applied(AppliedVirtual::SlabToken)) {
+            let spend = world.get_resource::<SlabTokenSpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, line.count),
+                None => error!("paid {} slab tokens with no spend installed", line.count),
+            }
+            taken.push(*line);
+            continue;
+        }
         let Some(stack) = world
             .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(line.item))
@@ -245,6 +267,34 @@ mod tests {
     fn check(harness: &Harness, list: &[(ItemId, u32)]) -> Result<CostToken, Retcode> {
         let reason = ActionReasonType::NONE;
         check_cost(&harness.world, harness.player, &cost(list), reason)
+    }
+
+    #[derive(Resource)]
+    struct HeldTokens(u32);
+
+    #[test]
+    fn slab_tokens_are_checked_and_paid_through_the_installed_spend() {
+        let mut harness = Harness::spawned();
+        let token = AppliedVirtual::SlabToken.item_id();
+        let uninstalled = check(&harness, &[(token, 1)]).map(|_| ());
+        harness.world.insert_resource(HeldTokens(5));
+        harness.world.insert_resource(SlabTokenSpend {
+            check: |world, _, count| {
+                let held = world.resource::<HeldTokens>().0;
+                (held >= count)
+                    .then_some(())
+                    .ok_or(Retcode::CHANNELLER_SLAB_TOKEN_NOT_ENOUGH)
+            },
+            pay: |world, _, count| world.resource_mut::<HeldTokens>().0 -= count,
+        });
+
+        let short = check(&harness, &[(token, 6)]).map(|_| ());
+        let paid = check(&harness, &[(token, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+
+        assert_eq!(uninstalled, Err(Retcode::FAIL));
+        assert_eq!(short, Err(Retcode::CHANNELLER_SLAB_TOKEN_NOT_ENOUGH));
+        assert_eq!(harness.world.resource::<HeldTokens>().0, 3);
     }
 
     #[test]
