@@ -14,6 +14,10 @@ use open_shen_ecs::prelude::{
     With, World,
 };
 #[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::assist::{
+    FetchFriendBriefs, FriendBrief, ShownAvatar, on_friend_briefs,
+};
+#[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::ley_line::ley_line_profile;
 #[cfg(feature = "feature-home")]
 use open_shen_feature_home::FriendEnterHomeOptionChanged;
@@ -51,6 +55,10 @@ struct BriefChanged;
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
+    #[cfg(feature = "feature-activity")]
+    if r.has(open_shen_feature_activity::PLUGIN.name) {
+        r.on_intent(fetch_friend_briefs);
+    }
     r.on_event::<ShowcaseChanged>(on_showcase_changed);
     r.on_event::<PlayerEvent>(on_player_event);
     #[cfg(feature = "feature-home")]
@@ -80,6 +88,48 @@ fn social_call(world: &mut World, call: SocialCall) {
             social::on_social_reply(cx.world, player, ctx, request, reply);
         },
     );
+}
+
+/// An activity assist's briefs; anyone not a friend is left out, as official reads friends only.
+#[cfg(feature = "feature-activity")]
+fn fetch_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
+    let (uid, player) = (fetch.ctx.uid, fetch.ctx.player);
+    let calls = calls(world);
+    let sender = calls.clone();
+    let uids = fetch.uids.clone();
+    calls.spawn_then(
+        async move { briefs(&sender, uid, &uids).await },
+        move |cx, reply| {
+            if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
+                return debug!("friend briefs for {uid}, who left, dropped");
+            }
+            let found = reply.map(|reply| match reply {
+                SocialReply::Briefs(entries) => {
+                    entries.into_iter().filter_map(friend_brief).collect()
+                }
+                _ => Vec::new(),
+            });
+            on_friend_briefs(cx.world, fetch, found);
+        },
+    );
+}
+
+#[cfg(feature = "feature-activity")]
+fn friend_brief(entry: BriefEntry) -> Option<FriendBrief> {
+    if !entry.friend {
+        return None;
+    }
+
+    let shown = entry.brief.show_avatars.iter().map(|avatar| ShownAvatar {
+        avatar_id: avatar.avatar_id,
+        level: avatar.level,
+        costume_id: avatar.costume_id,
+    });
+    Some(FriendBrief {
+        uid: Uid(entry.brief.uid),
+        nickname: entry.brief.nickname,
+        avatars: shown.collect(),
+    })
 }
 
 /// The uid whose partition serves `request`: a pair's lower uid, a shown player, else the caller.
@@ -712,6 +762,40 @@ mod tests {
         assert_eq!(decode_show_avatars(&blobs), Ok(vec![amber, kaeya]));
         assert_eq!(decode_show_avatars(&broken), Err(Retcode::FAIL));
         assert_eq!(decode_show_avatars(&[]), Ok(vec![]));
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_assist_reads_only_a_friends_showcase() {
+        let shown = open_shen_common::proto::ShowAvatar {
+            avatar_id: 10_000_002,
+            level: 90,
+            costume_id: 7,
+            ..open_shen_common::proto::ShowAvatar::default()
+        };
+        let entry = |friend| BriefEntry {
+            brief: PlayerBrief {
+                uid: HIGH.0,
+                nickname: "Aether".to_owned(),
+                show_avatars: vec![shown.clone()],
+                ..PlayerBrief::default()
+            },
+            online: false,
+            friend,
+            blocked: false,
+            remark: String::new(),
+        };
+
+        let friend = friend_brief(entry(true)).unwrap();
+
+        assert!(friend_brief(entry(false)).is_none());
+        assert_eq!((friend.uid, friend.nickname.as_str()), (HIGH, "Aether"));
+        let expected = ShownAvatar {
+            avatar_id: 10_000_002,
+            level: 90,
+            costume_id: 7,
+        };
+        assert_eq!(friend.avatars, [expected]);
     }
 
     #[test]

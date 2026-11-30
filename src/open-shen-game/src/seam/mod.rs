@@ -3,7 +3,7 @@
 #[cfg(feature = "feature-achievement")]
 mod achievement;
 #[cfg(feature = "feature-activity")]
-mod activity;
+pub(crate) mod activity;
 #[cfg(feature = "feature-activity")]
 mod activity_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -21,6 +21,8 @@ mod climate;
 mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod crystal_link;
 mod draft;
 mod dungeon;
 mod dungeon_entry;
@@ -68,6 +70,8 @@ mod quest_transmit;
 mod quest_vehicle;
 mod rand_task;
 pub(crate) mod rename_audit;
+#[cfg(feature = "feature-reunion")]
+mod reunion;
 mod revive;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
@@ -207,6 +211,7 @@ fn build(r: &mut Registrar) {
         char_amusement::register_activity(r);
         chess::register(r);
         coin_collect::register(r);
+        crystal_link::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
@@ -264,6 +269,10 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
         home::register(r);
+    }
+    #[cfg(feature = "feature-reunion")]
+    if r.has(open_shen_feature_reunion::PLUGIN.name) {
+        reunion::register(r);
     }
     #[cfg(feature = "feature-role-combat")]
     if r.has(open_shen_feature_role_combat::PLUGIN.name)
@@ -416,6 +425,8 @@ mod tests {
             "feature-mail",
             #[cfg(feature = "feature-match")]
             "feature-match",
+            #[cfg(feature = "feature-reunion")]
+            "feature-reunion",
             #[cfg(feature = "feature-role-combat")]
             "feature-role-combat",
             #[cfg(feature = "feature-shop")]

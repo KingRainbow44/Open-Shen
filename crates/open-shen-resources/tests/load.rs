@@ -301,6 +301,10 @@ fn assert_fixture_gadget_rows(resources: &ResourcePack) {
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
     let quest = resources.quest();
+    assert_eq!(quest.sub_sceneries.get(10100101).unwrap().primary, 101001);
+    let regions = &quest.holy_soil_regions;
+    assert!(regions.get(1001).unwrap().enabled_by_default);
+    assert!(!regions.get(1003).unwrap().enabled_by_default);
     let main = quest.mains.get(MainQuestId(901)).unwrap();
     assert_eq!(main.active_mode, PlayMode::Single);
     assert_eq!(quest.inference.pages_of(MainQuestId(901)), [9011]);
@@ -2036,6 +2040,26 @@ fn the_real_pack_marks_the_bartender_room_single_player() {
 }
 
 #[test]
+fn the_real_pack_lists_the_snezhnaya_area_ability_groups() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let row = resources
+        .scene()
+        .world_areas
+        .iter()
+        .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == 55)
+        .unwrap();
+    assert_eq!(row.scene_id, SceneId(3));
+    assert!(!row.team_ability_group_list.is_empty());
+    // The column is obfuscated in 7.2, so a renamed alias reads empty with no load error.
+    assert!(!row.avatar_ability_group_list.is_empty());
+}
+
+#[test]
 fn the_real_pack_carries_official_3_4_strengthen_points() {
     let Some(config) = real_pack() else {
         return;
@@ -2318,6 +2342,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AvatarSteerByCameraMixin", (75, 0)),
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
+        ("ChangeSnezhnayaFrigidVarMixin", (19, 0)),
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
@@ -2356,6 +2381,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("RemoveServerBuff", (40, 0)),
         ("RequestEscoffierFood", (1, 0)),
         ("ResistClimateMixin", (48, 0)),
+        ("ResistSnezhnayaFrigidMixin", (16, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -2378,6 +2404,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetSystemValueToOverrideMap", (933, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
         ("ShieldBarMixin", (236, 0)),
+        ("SnezhnayaFrigidMixin", (1, 0)),
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
         ("TriggerAttackEvent", (6_913, 0)),
@@ -4055,7 +4082,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 }
 
 #[test]
-fn the_real_pack_vision_rows_match_the_seed() {
+fn the_real_pack_vision_rows_match_the_pack() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -4063,15 +4090,15 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 
     let vision = &resources.scene().vision;
-    let seed = [
+    let rows = [
         ("VISION_LEVEL_NORMAL", 20, 80),
         ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
-        ("VISION_LEVEL_SUPER", 1000, 4000),
+        ("VISION_LEVEL_SUPER", 400, 4400),
         ("VISION_LEVEL_NEARBY", 20, 40),
         ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
     ];
-    for (level, grid_width_m, range_m) in seed {
+    for (level, grid_width_m, range_m) in rows {
         let row = vision.get(level).unwrap();
         assert_eq!(
             (row.grid_width_m, row.range_m),
@@ -4524,8 +4551,11 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             slab.previews.len(),
             slab.loop_previews.len(),
             slab.buffs.len(),
+            slab.buff_energies.len(),
+            slab.buff_costs.len(),
+            slab.loop_rewards.len(),
         ],
-        [7, 12, 85, 9, 3, 4, 2, 2, 22]
+        [7, 12, 85, 9, 3, 4, 2, 2, 22, 7, 4, 12]
     );
     assert_eq!(
         effigy.challenges.get(1).unwrap().dungeon_id,
@@ -4572,6 +4602,56 @@ fn the_real_pack_char_amusement_rows_match_the_7_2_data() {
     assert_eq!(tables.stages.get(1).unwrap().level_list, [9, 11, 13]);
     assert!(tables.stages.get(5).unwrap().level_list.is_empty());
     assert!(tables.overall.get(5099001).is_some());
+}
+
+#[test]
+fn the_real_pack_crystal_link_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().crystal_link;
+    let counts = [
+        tables.levels.len(),
+        tables.difficulties.len(),
+        tables.cond_buffs.len(),
+        tables.effect_buffs.len(),
+    ];
+    assert_eq!(counts, [18, 9, 54, 54]);
+    let level = tables.levels.get(13).unwrap();
+    assert_eq!((level.schedule_id, level.dungeon_id), (5189001, 8606));
+    assert_eq!(level.trial_avatar_list, [6058, 6000, 6050, 6059]);
+    assert_eq!(tables.schedule_levels(5067001).count(), 6);
+    let hard = tables.difficulty(5189001, 3).unwrap();
+    assert_eq!((hard.dungeon_level, hard.score_ratio), (89, 10.0));
+    let first = tables.difficulty(5067001, 1).unwrap();
+    assert_eq!((first.dungeon_level, first.score_ratio), (39, 1.0));
+    let effect = tables.effect_buffs.get(1).unwrap();
+    assert_eq!(
+        effect.ability_group_name,
+        "ActivityAbility_CrystalLink_Action_UltimateSkillDamageUp"
+    );
+    // 5189001's V3 buffs name an ability config but no group of the pack.
+    let resources = ResourcePack::load(&config, &[Area::Activity, Area::Avatar]).unwrap();
+    let v3 = resources
+        .activity()
+        .crystal_link
+        .effect_buffs
+        .get(54)
+        .unwrap();
+    assert_eq!(
+        v3.ability_name,
+        "ActivityAbility_CrystalLink_V3_Buff_Stage_06_03"
+    );
+    assert!(
+        resources
+            .avatar()
+            .ability_groups
+            .get(&v3.ability_name)
+            .is_none()
+    );
 }
 
 #[test]

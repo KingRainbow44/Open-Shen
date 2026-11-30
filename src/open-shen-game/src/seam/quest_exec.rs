@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
-    FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock,
-    QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup, ReviveTeam,
-    ScenePoint, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea,
-    TagOp, TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    AreaState, ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, CreatePatternGroup,
+    FillCurAvatarEnergy, FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather,
+    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
+    RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain,
+    RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetDungeonWeatherArea,
+    SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
@@ -35,6 +36,7 @@ use open_shen_world_group::suite::{
 };
 use open_shen_world_scene::climate::modify_climate_area;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId, entity_by_id};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
@@ -46,6 +48,7 @@ use open_shen_world_scene::weather::{
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use super::team::change_on_field_avatar;
 use crate::login::{LoginInfo, LoginKind};
 
 pub(super) fn register(r: &mut Registrar) {
@@ -53,6 +56,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(reload_scene_terrain);
     r.on_intent(change_level_tag);
     r.on_intent(set_weather_area);
+    r.on_intent(set_dungeon_weather_area);
     r.on_intent(set_climate_area);
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
@@ -61,6 +65,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(change_avatar_element);
     r.on_intent(revive_team);
     r.on_intent(transfer_to_scene_point);
+    r.on_intent(change_current_avatar);
 }
 
 pub(super) fn register_groups(r: &mut Registrar) {
@@ -477,13 +482,49 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     }
 
     let scene = row.scene_id;
-    let area = WeatherAreaId(intent.area_id);
-    let changed = match intent.state {
+    if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
+        debug!("{intent:?} refused: {error}");
+    }
+}
+
+/// Assumed: an area of the dungeon scene the player is in, as `SetWeatherAreaState` reaches one.
+fn set_dungeon_weather_area(world: &mut World, intent: SetDungeonWeatherArea) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let here = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let data = world.resource::<GameData>().0.scene();
+    let Some(row) = data.weathers.get(intent.area_id) else {
+        warn!("{intent:?} names no weather row, ignored");
+        return;
+    };
+    let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
+    if kind != Some(SceneType::Dungeon) || here != Some(row.scene_id) {
+        warn!(
+            "{intent:?} names a weather area of scene {}, not the dungeon the player is in",
+            row.scene_id
+        );
+        return;
+    }
+
+    let scene = row.scene_id;
+    if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
+        debug!("{intent:?} refused: {error}");
+    }
+}
+
+fn change_weather_area(
+    world: &mut World,
+    scene: SceneId,
+    area_id: u32,
+    state: AreaState,
+) -> Result<(), SceneError> {
+    let area = WeatherAreaId(area_id);
+    match state {
         AreaState::Open => open_weather_area(world, scene, area),
         AreaState::Closed => close_weather_area(world, scene, area),
-    };
-    if let Err(error) = changed {
-        debug!("{intent:?} refused: {error}");
     }
 }
 
@@ -631,6 +672,29 @@ fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
 fn change_avatar_element(world: &mut World, intent: ChangeAvatarElement) {
     zero_energy(world, intent.plan.avatar());
     change_element(world, intent.plan);
+}
+
+/// Assumed `CHANGE_CURRENT_AVATAR`: that avatar's team member, under `ChangeAvatarReq`'s checks.
+fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let member = world.get::<ActiveTeam>(player).and_then(|team| {
+        team.avatars.iter().copied().find(|avatar| {
+            world
+                .get::<Avatar>(*avatar)
+                .is_some_and(|row| row.avatar_id == intent.avatar_id)
+        })
+    });
+    let Some(guid) = member.and_then(|avatar| world.get::<ObjectGuid>(avatar)) else {
+        debug!("{intent:?} names no avatar of the team, ignored");
+        return;
+    };
+
+    let guid = guid.0;
+    if let Err(retcode) = change_on_field_avatar(world, player, guid) {
+        warn!("{intent:?} refused: {retcode:?}");
+    }
 }
 
 #[cfg(test)]

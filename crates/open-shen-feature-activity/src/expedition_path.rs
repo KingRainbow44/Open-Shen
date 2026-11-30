@@ -7,20 +7,25 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::expedition::AvatarExpedition;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
+use open_shen_player_core::basic::summary;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_watcher::table::Cx;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{
-    ActionReasonType, ExpeditionPathInfo, ExpeditionStartReq, ExpeditionStartRsp, ExpeditionState,
+    ActionReasonType, ExpeditionAssistInfo, ExpeditionPathInfo, ExpeditionRecallReq,
+    ExpeditionRecallRsp, ExpeditionStartReq, ExpeditionStartRsp, ExpeditionState,
+    ExpeditionTakeRewardReq, ExpeditionTakeRewardRsp, GetExpeditionAssistInfoListReq,
+    GetExpeditionAssistInfoListRsp,
 };
 use open_shen_resources::{ExpeditionPathRow, ResourcePack, WatcherTriggerType, reward};
-use open_shen_types::{AvatarId, ElementType, ItemLimitType, Retcode, UnixMillis};
+use open_shen_types::{AvatarId, ElementType, ItemLimitType, Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
+use crate::assist::{AssistAsk, FetchFriendBriefs, FriendBrief};
 use crate::expedition::opening_expedition;
 use crate::ids::ActivityId;
 use crate::info::{secs, send_info};
-use crate::proto::{ExpeditionDetailBin, ExpeditionPathBin};
+use crate::proto::{ExpeditionAssistRecordBin, ExpeditionDetailBin, ExpeditionPathBin};
 use crate::record::{read_detail, write_detail};
 use crate::treasure_map::draw_distinct;
 
@@ -32,6 +37,7 @@ const REWARD_LEVELS: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_2_PARAMS";
 const FIRST_DIFFICULTY: u32 = 1;
 const CHECK_EVERY: Duration = Duration::from_secs(3);
 const HOUR_MS: u64 = 3_600_000;
+const ASSIST_RECORD_LIMIT: usize = 100;
 
 /// Runtime only: the player's running path timer.
 #[derive(Component)]
@@ -44,7 +50,18 @@ pub struct PathStart {
     pub avatar_ids: Vec<AvatarId>,
     pub assist_uid: u32,
     pub assist_avatar_id: u32,
+    /// The assisting friend's brief; `None` refuses any assist.
+    pub assist_brief: Option<FriendBrief>,
 }
+
+/// A finished path's assist, for the friend whose avatar went along: official's offline op.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SendExpeditionAssist {
+    pub to: Uid,
+    pub record: ExpeditionAssistRecordBin,
+}
+
+impl Intent for SendExpeditionAssist {}
 
 /// Official `tryRefresh`'s path half: a new reset day clears the waiting paths and draws again.
 pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId) {
@@ -114,6 +131,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     let now = world.resource::<WallClock>().now();
 
     let mut finished = false;
+    let mut assists = Vec::new();
     let started = detail.paths.iter_mut();
     for path in started.filter(|path| path.state == ExpeditionState::STARTED.0) {
         let hours = need_hours(&data, path.path_id);
@@ -122,6 +140,9 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
             path.state = ExpeditionState::FINISHED.0;
             detail.finish_count = detail.finish_count.saturating_add(1);
             finished = true;
+            if path.assist_uid != 0 {
+                assists.push((Uid(path.assist_uid), path.assist_avatar_id, path.start_ms));
+            }
         }
     }
     if !finished {
@@ -129,6 +150,9 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     }
 
     write_detail(world, player, activity, &detail);
+    for (to, avatar_id, start_ms) in assists {
+        send_assist(world, player, to, avatar_id, start_ms);
+    }
 
     let count = detail.finish_count;
     let kind = WatcherTriggerType::ActivityExpeditionFinish;
@@ -136,6 +160,70 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
         Some(Step::Set(*count))
     });
     send_info(world, player, activity);
+}
+
+/// Official `checkAndDealWithFinishedPath`'s offline op; the online id is a console's, so empty.
+fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start_ms: u64) {
+    let Some(target_uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let record = ExpeditionAssistRecordBin {
+        avatar_id,
+        assist_time: secs(UnixMillis(start_ms)),
+        target_uid: target_uid.0,
+        target_nick_name: summary(world, player).nickname,
+        ..ExpeditionAssistRecordBin::default()
+    };
+    request(world, SendExpeditionAssist { to, record });
+}
+
+/// Official `onExpeditionAssist` on the opening expedition; the oldest past 100 drops.
+pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAssistRecordBin) {
+    let Some(activity) = opening_expedition(world, player) else {
+        debug!(
+            "expedition assist by {} lost: no expedition is open",
+            record.target_uid
+        );
+        return;
+    };
+    let mut detail =
+        read_detail::<ExpeditionDetailBin>(world, player, activity).unwrap_or_default();
+    detail.assist_records.push(record);
+    if detail.assist_records.len() > ASSIST_RECORD_LIMIT {
+        detail.assist_records.remove(0);
+    }
+    write_detail(world, player, activity, &detail);
+}
+
+/// Official `getExpeditionAssistInfoList` behind its handler's opening check.
+pub(crate) fn on_assist_list_req(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetExpeditionAssistInfoListReq,
+) -> GetExpeditionAssistInfoListRsp {
+    let Some(activity) = opening_expedition(world, ctx.player) else {
+        return GetExpeditionAssistInfoListRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..GetExpeditionAssistInfoListRsp::default()
+        };
+    };
+    let detail = read_detail::<ExpeditionDetailBin>(world, ctx.player, activity);
+    let records = detail
+        .map(|detail| detail.assist_records)
+        .unwrap_or_default();
+
+    let infos = records.into_iter().map(|record| ExpeditionAssistInfo {
+        avatar_id: record.avatar_id,
+        assist_time: record.assist_time,
+        target_nick_name: record.target_nick_name,
+        online_id: record.online_id,
+        ..ExpeditionAssistInfo::default()
+    });
+    GetExpeditionAssistInfoListRsp {
+        assist_info_list: infos.collect(),
+        ..GetExpeditionAssistInfoListRsp::default()
+    }
 }
 
 /// Official `ActivityExpeditionFinishWatcher::refreshProgressImpl`: the opening one's count.
@@ -152,6 +240,12 @@ pub(crate) fn holds_avatar(world: &World, player: Entity, avatar_id: AvatarId) -
     let detail = activity.and_then(|activity| read_detail(world, player, activity));
 
     detail.is_some_and(|detail| on_path(&detail, avatar_id))
+}
+
+/// Official `isAssistAvatarInExpedition`: that friend's avatar is on any path.
+fn assist_on_path(detail: &ExpeditionDetailBin, uid: u32, avatar_id: u32) -> bool {
+    let mut paths = detail.paths.iter();
+    paths.any(|path| path.assist_uid == uid && path.assist_avatar_id == avatar_id)
 }
 
 fn on_path(detail: &ExpeditionDetailBin, avatar_id: AvatarId) -> bool {
@@ -177,23 +271,43 @@ pub(crate) fn path_infos(detail: &ExpeditionDetailBin) -> Vec<ExpeditionPathInfo
         avatar_id_list: path.avatar_ids.clone(),
         bonus_probability: path.bonus_probability,
         challenge_id: path.challenge_id,
+        assist_uid: path.assist_uid,
+        assist_avatar_id: path.assist_avatar_id,
+        assist_costume_id: path.assist_costume_id,
         ..ExpeditionPathInfo::default()
     });
 
     infos.collect()
 }
 
-pub(crate) fn on_start_req(
+/// An assist waits on the friend's brief from multi; any other start answers at once.
+pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionStartReq) {
+    if req.assist_uid != 0 && req.assist_avatar_id != 0 {
+        let fetch = FetchFriendBriefs {
+            ctx: *ctx,
+            uids: vec![Uid(req.assist_uid)],
+            ask: AssistAsk::ExpeditionStart(req),
+        };
+        return request(world, fetch);
+    }
+
+    start_briefed(world, ctx, req, None);
+}
+
+/// The start once any assist's brief is in.
+pub(crate) fn start_briefed(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ExpeditionStartReq,
-) -> ExpeditionStartRsp {
+    assist_brief: Option<FriendBrief>,
+) {
     let avatars: BTreeSet<u32> = req.avatar_id_list.iter().copied().collect();
     let request = PathStart {
         path_id: req.path_id,
         avatar_ids: req.avatar_id_list.iter().copied().map(AvatarId).collect(),
         assist_uid: req.assist_uid,
         assist_avatar_id: req.assist_avatar_id,
+        assist_brief,
     };
     let started = start(world, ctx.player, &request);
     if let Err(retcode) = started {
@@ -203,14 +317,15 @@ pub(crate) fn on_start_req(
         );
     }
 
-    ExpeditionStartRsp {
+    let rsp = ExpeditionStartRsp {
         retcode: started.err().unwrap_or(Retcode::SUCC).0,
         path_id: req.path_id,
         avatar_id_list: avatars.into_iter().collect(),
         assist_uid: req.assist_uid,
         assist_avatar_id: req.assist_avatar_id,
         ..ExpeditionStartRsp::default()
-    }
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
 /// Official `startExpedition`; every refusal past the opening check is `FAIL`.
@@ -244,24 +359,78 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
     if !(difficulty.min_player..=difficulty.max_player).contains(&size) {
         return Err(Retcode::FAIL);
     }
-    let levels = team_levels(world, player, &detail, &avatars)?;
+    let mut levels = team_levels(world, player, &detail, &avatars)?;
+    // Official keeps any uid sent and so tells strangers; here only a checked friend's stays.
+    let mut assist = (0, 0, 0);
     if start.assist_uid != 0 && start.assist_avatar_id != 0 {
-        debug!("expedition {activity:?}: assists need the friend's brief, which is not here");
-        return Err(Retcode::FAIL);
+        let brief = start.assist_brief.as_ref();
+        let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
+        let shown = brief.and_then(|brief| brief.shown(start.assist_avatar_id));
+        let shown = shown.ok_or(Retcode::FAIL)?;
+        if assist_on_path(&detail, start.assist_uid, start.assist_avatar_id) {
+            return Err(Retcode::FAIL);
+        }
+        levels.push((AvatarId(start.assist_avatar_id), shown.level));
+        assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
     }
 
     let bonus = difficulty.coef * bonus_sum(&data, row, &levels);
     let now = world.resource::<WallClock>().now();
+    let (assist_uid, assist_avatar_id, assist_costume_id) = assist;
     let path = &mut detail.paths[at];
     path.state = ExpeditionState::STARTED.0;
     path.start_ms = now.0;
     path.avatar_ids = avatars.iter().map(|avatar_id| avatar_id.0).collect();
+    path.assist_uid = assist_uid;
+    path.assist_avatar_id = assist_avatar_id;
+    path.assist_costume_id = assist_costume_id;
     path.bonus_probability = bonus;
     detail.expedition_count += 1;
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 
     Ok(())
+}
+
+pub(crate) fn on_recall_req(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ExpeditionRecallReq,
+) -> ExpeditionRecallRsp {
+    let recalled = recall(world, ctx.player, req.path_id);
+    if let Err(retcode) = recalled {
+        debug!(
+            "{} cannot recall expedition path {}: {retcode:?}",
+            ctx.uid, req.path_id
+        );
+    }
+
+    ExpeditionRecallRsp {
+        retcode: recalled.err().unwrap_or(Retcode::SUCC).0,
+        path_id: req.path_id,
+        ..ExpeditionRecallRsp::default()
+    }
+}
+
+pub(crate) fn on_take_reward_req(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ExpeditionTakeRewardReq,
+) -> ExpeditionTakeRewardRsp {
+    let taken = take_reward(world, ctx.player, req.path_id);
+    if let Err(retcode) = taken {
+        debug!(
+            "{} cannot take expedition path {}'s reward: {retcode:?}",
+            ctx.uid, req.path_id
+        );
+    }
+
+    ExpeditionTakeRewardRsp {
+        path_id: req.path_id,
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        reward_level: taken.unwrap_or(0),
+        ..ExpeditionTakeRewardRsp::default()
+    }
 }
 
 /// Official `recallExpedition`: a start on today's reset day gives its count back.
@@ -528,11 +697,13 @@ fn same_day(left: UnixMillis, right: UnixMillis, rules: DailyRules) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
     use open_shen_resources::{ExpeditionDifficultyRow, Table};
 
     use super::*;
+    use crate::assist::{ShownAvatar, on_friend_briefs};
     use crate::expedition::finish_challenge;
     use crate::info::activity_info;
     use crate::testing::*;
@@ -718,6 +889,7 @@ mod tests {
             avatar_ids: team(&[0, 1]),
             assist_uid: UID.0,
             assist_avatar_id: 0,
+            assist_brief: None,
         };
         assert_eq!(start(&mut harness.world, player, &own_assist), refused);
         let assisted = PathStart {
@@ -976,5 +1148,200 @@ mod tests {
         );
         assert_eq!(started.avatar_id_list, saved.avatar_ids);
         assert_eq!(started.bonus_probability, saved.bonus_probability);
+    }
+
+    const FRIEND: u32 = 20_002;
+    /// In no avatar table, so its element weighs nothing extra.
+    const LENT: u32 = 10_000_099;
+
+    fn friend(level: u32) -> FriendBrief {
+        let lent = ShownAvatar {
+            avatar_id: LENT,
+            level,
+            costume_id: 7,
+        };
+        FriendBrief {
+            uid: Uid(FRIEND),
+            nickname: "friend".to_owned(),
+            avatars: vec![lent],
+        }
+    }
+
+    /// Starts `path_id` with avatars 0 and 2 and the friend's `LENT`; the start's retcode.
+    fn send_assisted(harness: &mut Harness, path_id: u32, briefs: Vec<FriendBrief>) -> i32 {
+        let req = ExpeditionStartReq {
+            path_id,
+            avatar_id_list: team(&[0, 2]).into_iter().map(|id| id.0).collect(),
+            assist_uid: FRIEND,
+            assist_avatar_id: LENT,
+            ..ExpeditionStartReq::default()
+        };
+        harness.deliver(req.into());
+        let fetch = harness.world.resource_mut::<Caught>().friend_briefs.pop();
+        on_friend_briefs(
+            &mut harness.world,
+            fetch.expect("a brief fetch"),
+            Ok(briefs),
+        );
+        harness.settle();
+        let rsp = harness.sent_of::<ExpeditionStartRsp>();
+        rsp.last().expect("the start's reply").retcode
+    }
+
+    #[test]
+    fn an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+
+        let retcode = send_assisted(&mut harness, hard, vec![friend(41)]);
+
+        assert_eq!(retcode, 0);
+        let started = path(&harness, hard);
+        let assist = (
+            started.assist_uid,
+            started.assist_avatar_id,
+            started.assist_costume_id,
+        );
+        assert_eq!(assist, (FRIEND, LENT, 7));
+        let expected = 0.5 * (0.2 + 0.2 + 0.5);
+        let bonus = started.bonus_probability;
+        assert!((bonus - expected).abs() < 1e-6, "{bonus} != {expected}");
+        let infos = path_infos(&state(&harness));
+        let info = infos.iter().find(|info| info.path_id == hard).unwrap();
+        assert_eq!((info.assist_uid, info.assist_avatar_id), (FRIEND, LENT));
+    }
+
+    #[test]
+    fn an_assist_needs_a_friends_shown_avatar_not_already_out() {
+        let mut harness = opened();
+        let [first, second] = hard_paths(&harness)[..] else {
+            panic!("two hard paths");
+        };
+        let fail = Retcode::FAIL.0;
+
+        let no_friend = send_assisted(&mut harness, first, Vec::new());
+        let not_shown = send_assisted(&mut harness, first, vec![friend(0)]);
+        let lent = send_assisted(&mut harness, first, vec![friend(41)]);
+        let player = harness.player;
+        let again = PathStart {
+            path_id: second,
+            avatar_ids: team(&[3, 4]),
+            assist_uid: FRIEND,
+            assist_avatar_id: LENT,
+            assist_brief: Some(friend(41)),
+        };
+        let lent_twice = start(&mut harness.world, player, &again);
+
+        assert_eq!([no_friend, not_shown, lent], [fail, fail, 0]);
+        assert_eq!(lent_twice, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_finished_assisted_path_tells_the_friend() {
+        let mut harness = opened();
+        let player = harness.player;
+        let mut profile = harness.world.entity_mut(player);
+        profile.entry::<Profile>().or_default().into_mut().nickname = "Paimon".to_owned();
+        let hard = hard_paths(&harness)[0];
+        send_assisted(&mut harness, hard, vec![friend(41)]);
+
+        after_hours(&mut harness, NOW.0, 10);
+
+        let told = harness.caught().expedition_assists.clone();
+        let record = ExpeditionAssistRecordBin {
+            avatar_id: LENT,
+            assist_time: secs(NOW),
+            target_uid: UID.0,
+            target_nick_name: "Paimon".to_owned(),
+            ..ExpeditionAssistRecordBin::default()
+        };
+        let expected = SendExpeditionAssist {
+            to: Uid(FRIEND),
+            record,
+        };
+        assert_eq!(told, [expected]);
+    }
+
+    #[test]
+    fn an_assist_uid_without_its_avatar_is_neither_kept_nor_told() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+        let stranger = PathStart {
+            path_id: hard,
+            avatar_ids: team(&[0, 1]),
+            assist_uid: FRIEND,
+            ..PathStart::default()
+        };
+
+        let player = harness.player;
+        assert_eq!(start(&mut harness.world, player, &stranger), Ok(()));
+        assert_eq!(path(&harness, hard).assist_uid, 0);
+        after_hours(&mut harness, NOW.0, 10);
+        assert!(harness.caught().expedition_assists.is_empty());
+    }
+
+    #[test]
+    fn the_assist_list_keeps_the_newest_hundred() {
+        let mut harness = opened();
+        let player = harness.player;
+        for avatar_id in 0..101 {
+            let record = ExpeditionAssistRecordBin {
+                avatar_id,
+                ..ExpeditionAssistRecordBin::default()
+            };
+            add_assist_record(&mut harness.world, player, record);
+        }
+
+        let rsp: GetExpeditionAssistInfoListRsp =
+            harness.request(GetExpeditionAssistInfoListReq::default().into());
+        let mut closed = Harness::open(BANNER);
+        let none: GetExpeditionAssistInfoListRsp =
+            closed.request(GetExpeditionAssistInfoListReq::default().into());
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.assist_info_list.len(), 100);
+        assert_eq!(rsp.assist_info_list[0].avatar_id, 1);
+        assert_eq!(none.retcode, Retcode::ACTIVITY_CLOSE.0);
+    }
+
+    #[test]
+    fn the_recall_and_reward_requests_answer_their_path() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+        send(&mut harness, hard, &[0, 1]).unwrap();
+
+        let recall = ExpeditionRecallReq {
+            path_id: hard,
+            ..ExpeditionRecallReq::default()
+        };
+        let recalled: ExpeditionRecallRsp = harness.request(recall.into());
+        let reward = ExpeditionTakeRewardReq {
+            path_id: hard,
+            ..ExpeditionTakeRewardReq::default()
+        };
+        let unfinished: ExpeditionTakeRewardRsp = harness.request(reward.into());
+
+        assert_eq!((recalled.retcode, recalled.path_id), (0, hard));
+        assert_eq!(
+            (unfinished.retcode, unfinished.path_id),
+            (Retcode::FAIL.0, hard)
+        );
+    }
+
+    #[test]
+    fn a_taken_reward_answers_the_level_paid() {
+        let mut harness = opened_at([41, 21, 20, 1, 1, 1]);
+        let hard = hard_paths(&harness)[0];
+        send(&mut harness, hard, &[0, 1, 2]).unwrap();
+        after_hours(&mut harness, NOW.0, 10);
+
+        let reward = ExpeditionTakeRewardReq {
+            path_id: hard,
+            ..ExpeditionTakeRewardReq::default()
+        };
+        let taken: ExpeditionTakeRewardRsp = harness.request(reward.into());
+
+        assert_eq!((taken.retcode, taken.path_id), (0, hard));
+        assert_eq!(taken.reward_level, 1);
     }
 }

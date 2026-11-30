@@ -1,0 +1,30 @@
+# open_shen.feature_reunion; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ActiveBin
+  field 1 schedule_id uint32 implicit
+  field 2 finish_ms uint64 implicit
+  field 3 version string implicit
+  field 4 first_gift_reward_id uint32 implicit
+  field 5 first_gift_taken bool implicit
+  field 6 sign_in SignInBin implicit
+  field 7 mission MissionBin implicit
+  field 8 privilege PrivilegeBin implicit
+message MissionBin
+  field 1 mission_id uint32 implicit
+  field 2 watchers uint32 repeated
+  field 3 finished uint32 repeated
+  field 4 taken uint32 repeated
+  field 5 score uint32 implicit
+  field 6 taken_rewards bool repeated
+message PrivilegeBin
+  field 1 privilege_id uint32 implicit
+  field 2 cur_day_count uint32 implicit
+  field 3 total_count uint32 implicit
+  field 4 last_refresh_ms uint64 implicit
+message ReunionCompBin
+  field 1 last_activate_ms uint64 implicit
+  field 2 active ActiveBin implicit
+message SignInBin
+  field 1 config_id uint32 implicit
+  field 2 count uint32 implicit
+  field 3 last_ms uint64 implicit
+  field 4 reward_days uint32 repeated

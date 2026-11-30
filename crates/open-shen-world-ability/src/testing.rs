@@ -10,11 +10,12 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
-    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities,
-    DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
-    ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
-    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
-    ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin, key_hash,
+    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, ConstValueRow, ConstValues,
+    CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
+    GadgetRow, GadgetTables, ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow,
+    MonsterTables, OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow,
+    SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin,
+    WorldAreaRow, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -88,6 +89,12 @@ pub(crate) const AVATAR_GROUP_ABILITY: AbilityHash = AbilityHash::of("Group_Test
 pub(crate) const TEAM_GROUP_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team");
 pub(crate) const AVATAR_GROUP: &str = "AbilityGroup_Test_Avatar";
 pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
+/// Gives the team entity `TEAM_GROUP_B_ABILITY`.
+pub(crate) const TEAM_GROUP_B: &str = "AbilityGroup_Test_Team_B";
+pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team_B");
+/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
+pub(crate) const GROUP_AREA: u32 = 1;
+pub(crate) const WIDER_GROUP_AREA: u32 = 2;
 /// Element, default, item and server buff lists, one each, in that order.
 pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
     AbilityHash::of("Level_Element"),
@@ -115,7 +122,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 26] = [
+const NAMES: [&str; 27] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -142,6 +149,7 @@ const NAMES: [&str; 26] = [
     "Level_Test_Team",
     "Group_Test_Avatar",
     "Group_Test_Team",
+    "Group_Test_Team_B",
 ];
 
 fn entity(names: &[(&str, bool)]) -> ConfigEntity {
@@ -434,6 +442,7 @@ pub(crate) fn pack() -> ResourcePack {
     };
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
+        world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
         climate: ClimateConfig {
             length: 100.0,
             ..ClimateConfig::default()
@@ -460,6 +469,7 @@ pub(crate) fn pack() -> ResourcePack {
         is_use_real_time: false,
     };
     pack.set_item(ItemTables {
+        const_values: frigid_consts(),
         buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
         share_cds: Table::from_rows("ShareCDExcelConfigData.json", vec![share_cd]).unwrap(),
         ..ItemTables::default()
@@ -491,6 +501,44 @@ pub(crate) fn pack() -> ResourcePack {
     pack
 }
 
+/// 7.2's rows.
+fn frigid_consts() -> ConstValues {
+    let row = |name: &str, value: &str| ConstValueRow {
+        name: name.to_owned(),
+        value: vec![value.to_owned()],
+    };
+    let rows = vec![
+        row("CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT", "100"),
+        row("CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT", "500"),
+        row("CONST_VALUE_SNEZHNAYA_INIT_ENERGY", "0.5"),
+        row("CONST_VALUE_SNEZHNAYA_FRIGID_GV", "SGV_SnezhnayaFrigid"),
+        row("CONST_VALUE_SNEZHNAYA_ENERGY_GV", "SGV_SnezhnayaEnergy"),
+    ];
+    ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
+}
+
+fn world_areas() -> Vec<WorldAreaRow> {
+    let groups = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let area = |id, area_id1, team: &[&str], avatars: &[&str]| WorldAreaRow {
+        id,
+        scene_id: BIG_WORLD,
+        area_type: WorldAreaType::Level1,
+        area_id1,
+        team_ability_group_list: groups(team),
+        avatar_ability_group_list: groups(avatars),
+        ..WorldAreaRow::default()
+    };
+    vec![
+        area(100, GROUP_AREA, &[TEAM_GROUP], &[AVATAR_GROUP]),
+        area(
+            200,
+            WIDER_GROUP_AREA,
+            &[TEAM_GROUP, TEAM_GROUP_B],
+            &[AVATAR_GROUP, TEAM_GROUP],
+        ),
+    ]
+}
+
 pub(crate) fn ability_groups() -> AbilityGroupTable {
     let group = |target_type: &str, ability: &str| AbilityGroup {
         target_type: target_type.to_owned(),
@@ -507,6 +555,10 @@ pub(crate) fn ability_groups() -> AbilityGroupTable {
         (
             TEAM_GROUP.to_owned(),
             group("ABILITY_GROUP_TARGET_TEAM", "Group_Test_Team"),
+        ),
+        (
+            TEAM_GROUP_B.to_owned(),
+            group("ABILITY_GROUP_TARGET_TEAM", "Group_Test_Team_B"),
         ),
     ];
     AbilityGroupTable::from_files(vec![file.into_iter().collect()])

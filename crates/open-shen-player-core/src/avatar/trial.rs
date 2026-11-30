@@ -42,6 +42,8 @@ pub enum TrialGrant {
     TrialAvatarActivity,
     /// An Imaginarium Theater act's guest; never saved, recalled on leaving the act.
     RoleCombat,
+    /// The crystal link dungeon's lending; never saved, recalled on leaving the dungeon.
+    CrystalLink,
 }
 
 impl TrialGrant {
@@ -55,6 +57,8 @@ impl TrialGrant {
     const BY_TRIAL_AVATAR_ACTIVITY: u32 = 2;
     /// Not recovered from the 7.2 client, so the Theater's guests claim no reason.
     const BY_ROLE_COMBAT: u32 = 0;
+    /// The reason official `CrystalLinkActivity` writes.
+    const BY_CRYSTAL_LINK: u32 = 7;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
@@ -64,6 +68,7 @@ impl TrialGrant {
             Self::MistTrial => (Self::BY_MIST_TRIAL, 0),
             Self::TrialAvatarActivity => (Self::BY_TRIAL_AVATAR_ACTIVITY, 0),
             Self::RoleCombat => (Self::BY_ROLE_COMBAT, 0),
+            Self::CrystalLink => (Self::BY_CRYSTAL_LINK, 0),
         }
     }
 
@@ -80,7 +85,11 @@ impl TrialGrant {
     pub const fn quest(self) -> Option<QuestId> {
         match self {
             Self::Quest { quest, .. } => Some(quest),
-            Self::Activity | Self::MistTrial | Self::TrialAvatarActivity | Self::RoleCombat => None,
+            Self::Activity
+            | Self::MistTrial
+            | Self::TrialAvatarActivity
+            | Self::RoleCombat
+            | Self::CrystalLink => None,
         }
     }
 }

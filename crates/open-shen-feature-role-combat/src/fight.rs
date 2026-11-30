@@ -7,7 +7,7 @@ use open_shen_resources::{MultiTable, RoleCombatActRollRow, RoleCombatActRow, Ta
 use open_shen_types::{AvatarId, DungeonId, Guid, Retcode};
 
 use crate::cast::CastSource;
-use crate::handlers::{current_row, lent_avatar};
+use crate::handlers::{current_row, lent_avatar, notify_data};
 use crate::run::{Fight, RoleCombat, Run, RunState};
 use crate::target::act_targets;
 use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -62,7 +62,7 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     if current != Some(run.schedule) {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     }
-    if run.state != RunState::ReadyEnterFight {
+    if !run.state.is_ready() {
         return Err(Retcode::FAIL);
     }
 
@@ -92,22 +92,41 @@ pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.role_combat();
 
+    let mut started = false;
     with_fight(world, player, |run| {
-        run.arrive(dungeon);
+        started = run.arrive(dungeon);
         if run.fight == Fight::UnderWay {
             run.targets = act_row(&tables.acts, run, run.act)
                 .map(|act| act_targets(tables, act))
                 .unwrap_or_default();
         }
     });
+    if started {
+        mark_run(world, player);
+        notify_data(world, player);
+    }
 }
 
 /// For the game's seam on leaving a scene: a fight a loss kept for its retry ends.
 pub fn leave_act(world: &mut World, player: Entity) {
-    with_fight(world, player, Run::leave);
+    let mut finished = false;
+    with_fight(world, player, |run| {
+        run.leave();
+        finished = run.finish_waiting();
+    });
+    if finished {
+        mark_run(world, player);
+        notify_data(world, player);
+    }
 }
 
-/// The fight is unsaved, so the save part is not marked for it.
+fn mark_run(world: &mut World, player: Entity) {
+    if let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) {
+        role_combat.set_changed();
+    }
+}
+
+/// The fight is unsaved, so the save part is not marked for it; `mark_run` marks a state change.
 fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return;
@@ -285,9 +304,14 @@ pub(crate) fn cur_level(
 pub(crate) fn cur_round(run: &Run) -> u32 {
     match run.state {
         RunState::None => 0,
-        RunState::AllFinish => run.act.saturating_sub(1),
+        RunState::WaitAllFinish | RunState::AllFinish => run.act.saturating_sub(1),
         _ => run.act,
     }
+}
+
+/// 312's field 1: each won act moved the run on once, so the act alone keeps the count.
+pub(crate) fn won_rounds(run: &Run) -> u32 {
+    run.act.saturating_sub(1)
 }
 
 /// The act team page's Principal Cast; guests are left out, the page needs a guid the client holds.
@@ -313,9 +337,9 @@ pub(crate) fn team_avatar_list(
 mod tests {
     use std::collections::BTreeSet;
 
-    use open_shen_proto::game::RoleCombatAvatarPick;
     use open_shen_proto::game::RoleCombatSelectAvatarReq;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
+    use open_shen_proto::game::{RoleCombatAvatarPick, RoleCombatDataNotify, RoleCombatState};
     use open_shen_resources::RoleCombatRollLevel;
     use open_shen_types::{SceneId, Uid};
 
@@ -763,8 +787,67 @@ mod tests {
         crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
 
         let run = harness.world.get::<RoleCombat>(player).unwrap().run.clone();
-        assert_eq!(run.map(|run| run.state), Some(RunState::AllFinish));
+        assert_eq!(run.map(|run| run.state), Some(RunState::WaitAllFinish));
         assert_eq!(act_dungeon(&harness.world, player), Err(Retcode::FAIL));
+    }
+
+    fn sent_states(harness: &mut Harness) -> Vec<RoleCombatState> {
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        let state = |notify: RoleCombatDataNotify| notify.data.unwrap_or_default().state;
+        sent.into_iter().map(state).collect()
+    }
+
+    #[test]
+    fn leaving_the_last_won_act_finishes_the_run_and_tells_the_client() {
+        let mut harness = started();
+        let player = harness.player;
+        for dungeon in [ACT_DUNGEON, testing::SECOND_ACT_DUNGEON] {
+            harness.fight_in(dungeon);
+            crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+        }
+        harness.settle();
+        harness.sent();
+
+        leave_act(&mut harness.world, player);
+        harness.settle();
+        let left = sent_states(&mut harness);
+        leave_act(&mut harness.world, player);
+        harness.settle();
+
+        assert_eq!(left, [RoleCombatState::ALL_FINISH]);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn arriving_in_the_entered_act_sends_the_run_ready_to_fight_and_a_rejoin_sends_nothing() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.settle();
+        harness.sent();
+
+        harness.fight_in(ACT_DUNGEON);
+        harness.settle();
+        let arrived = sent_states(&mut harness);
+        arrive_in_act(&mut harness.world, player, ACT_DUNGEON);
+        harness.settle();
+
+        assert_eq!(arrived, [RoleCombatState::READY_ENTER_FIGHT]);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_won_act_s_run_picking_an_avatar_or_cards_still_enters_its_next_act() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.fight_in(ACT_DUNGEON);
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+        let picking_avatar = act_dungeon(&harness.world, player);
+        set_state(&mut harness, RunState::ReadySelectCard);
+
+        let picking_cards = act_dungeon(&harness.world, player);
+
+        let next = Ok(testing::SECOND_ACT_DUNGEON);
+        assert_eq!((picking_avatar, picking_cards), (next, next));
     }
 
     #[test]

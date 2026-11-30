@@ -8,7 +8,7 @@ use open_shen_world_combat::Life;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
-    begin_transfer_replacing, can_transfer, can_transfer_replacing,
+    begin_transfer_replacing, can_transfer, can_transfer_replacing, set_return_location,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -56,6 +56,8 @@ pub enum QuitReason {
     /// The all-dead prompt's give up.
     DieOption,
     CountdownElapsed,
+    /// Official `DUNGEON_QUIT_REASON_MUIP`: the persistent scene was reset under the player.
+    Reset,
 }
 
 /// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
@@ -317,6 +319,28 @@ fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     }
 }
 
+/// A scene point, its `tranPos` when set, becomes the way out of the run and of a logout in it.
+pub fn set_exit_point(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    exit: (SceneId, PointId),
+) -> Result<(), DungeonError> {
+    let running = dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .map(|instance| instance.def.id);
+    if running != Some(dungeon_id) {
+        return Err(DungeonError::NotInDungeon);
+    }
+
+    let back = return_point(world, player, Some(exit))
+        .map_err(|retcode| DungeonError::Refused(dungeon_id, retcode))?;
+    world.entity_mut(player).insert(back);
+    set_return_location(world, player, back.scene_id, back.pos, back.rot);
+
+    Ok(())
+}
+
 /// The entrance's `tranPos` when given, else where the player stands.
 fn return_point(
     world: &World,
@@ -481,7 +505,9 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
 
     let outcome = match reason {
         QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
-        QuitReason::Client | QuitReason::CountdownElapsed => DungeonOutcome::Cancel,
+        QuitReason::Client | QuitReason::CountdownElapsed | QuitReason::Reset => {
+            DungeonOutcome::Cancel
+        }
     };
     settle(world, scene, outcome);
     true
@@ -642,6 +668,10 @@ fn may_restart(
             }
         }
         RestartReason::DieRetry => may_replay(world, instance)?,
+        // Official restarts these through their activity, which a reset in place would skip.
+        RestartReason::Reenter if instance.def.kind.is_special_replay() => {
+            return Err(Retcode::FAIL);
+        }
         RestartReason::Reenter => {}
     }
 
@@ -695,6 +725,7 @@ mod tests {
     use super::*;
     use crate::candidate::CandidateChecks;
     use crate::config::DungeonConfig;
+    use crate::events::DungeonStarted;
     use crate::pass::PassInput;
     use crate::testing::*;
 
@@ -801,6 +832,77 @@ mod tests {
 
         let kind = harness.world.get::<SceneDungeonType>(scene).cloned();
         assert_eq!(kind, Some(SceneDungeonType("DUNGEON_DAILY_FIGHT".into())));
+    }
+
+    #[test]
+    fn a_set_exit_point_is_where_the_quit_goes() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        set_exit_point(
+            &mut harness.world,
+            player,
+            FIGHT,
+            (DUNGEON_SCENE, SLIP_POINT),
+        )
+        .unwrap();
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (DUNGEON_SCENE, SLIP_TRAN_POS));
+    }
+
+    #[test]
+    fn a_set_exit_point_is_where_a_logout_in_the_run_comes_back() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        set_exit_point(
+            &mut harness.world,
+            player,
+            FIGHT,
+            (DUNGEON_SCENE, SLIP_POINT),
+        )
+        .unwrap();
+
+        let saved = harness.world.get::<SavedPresence>(player).copied().unwrap();
+        assert_eq!(
+            (saved.prev_scene, saved.prev_pos),
+            (Some(DUNGEON_SCENE), SLIP_TRAN_POS)
+        );
+    }
+
+    #[test]
+    fn a_quit_takes_the_set_exit_point_with_it() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let exit = (DUNGEON_SCENE, SLIP_POINT);
+        set_exit_point(&mut harness.world, player, FIGHT, exit).unwrap();
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        assert!(harness.world.get::<ReturnPoint>(player).is_none());
+    }
+
+    #[test]
+    fn an_exit_point_for_another_dungeon_or_an_unknown_point_is_refused() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        let other = set_exit_point(&mut harness.world, player, DAILY, (BIG_WORLD, ENTRANCE));
+        let unknown = set_exit_point(&mut harness.world, player, FIGHT, (BIG_WORLD, WAY_POINT));
+
+        assert!(matches!(other, Err(DungeonError::NotInDungeon)));
+        assert!(matches!(
+            unknown,
+            Err(DungeonError::Refused(FIGHT, Retcode::NOT_FOUND_CONFIG))
+        ));
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
     }
 
     #[test]
@@ -1167,6 +1269,21 @@ mod tests {
         let again = check_enter(&harness.world, &plan(&harness, DAILY));
 
         assert_eq!(code(again), Err(Retcode::DUNGEON_ENTER_FAIL));
+    }
+
+    #[test]
+    fn a_special_replay_dungeon_refuses_a_replay_and_a_reenter() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, TOWER);
+        harness.kill_team(OWNER);
+        let player = harness.player(OWNER);
+
+        let replay = restart(&mut harness.world, player, RestartReason::DieRetry);
+        let reenter = restart(&mut harness.world, player, RestartReason::Reenter);
+
+        assert_eq!(code_of(replay), Retcode::FAIL);
+        assert_eq!(code_of(reenter), Retcode::FAIL);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 1);
     }
 
     #[test]

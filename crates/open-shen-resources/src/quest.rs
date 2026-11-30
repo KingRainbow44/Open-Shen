@@ -12,6 +12,7 @@ use crate::excel::bargain::BargainRow;
 use crate::excel::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
 use crate::excel::giving::GivingTables;
+use crate::excel::holy_soil::HolySoilRegionRow;
 use crate::excel::inference::InferenceTables;
 use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{
@@ -22,6 +23,7 @@ use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
 use crate::excel::random_quest::{
     RandomElemRow, RandomEntranceRow, RandomQuestRow, RandomTemplateRow,
 };
+use crate::excel::scenery::SubSceneryRow;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -65,6 +67,8 @@ const RANDOM_MAIN_EXCEL: &str = "ExcelBinOutput/RandomMainQuestExcelConfigData.j
 const RANDOM_QUEST_EXCEL: &str = "ExcelBinOutput/RandomQuestExcelConfigData.json";
 const RANDOM_TEMPLATE_EXCEL: &str = "ExcelBinOutput/RandomQuestTemplateExcelConfigData.json";
 const RANDOM_ELEM_EXCEL: &str = "ExcelBinOutput/RandomQuestElemPoolExcelConfigData.json";
+const SUB_SCENERY_EXCEL: &str = "ExcelBinOutput/QuestSubSceneryExcelConfigData.json";
+const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -95,6 +99,8 @@ pub struct QuestTables {
     pub random_elems: Table<RandomElemRow>,
     /// Keyed by group, in file order; optional.
     pub group_var_writers: MultiTable<GroupVarWriterRow>,
+    pub sub_sceneries: Table<SubSceneryRow>,
+    pub holy_soil_regions: Table<HolySoilRegionRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -404,6 +410,8 @@ impl QuestTables {
         let random_subs = read_table(pack, RANDOM_QUEST_EXCEL, &mut errors);
         let random_templates = read_table(pack, RANDOM_TEMPLATE_EXCEL, &mut errors);
         let random_elems = read_table(pack, RANDOM_ELEM_EXCEL, &mut errors);
+        let sub_sceneries = read_table(pack, SUB_SCENERY_EXCEL, &mut errors);
+        let holy_soil_regions = read_table(pack, HOLY_SOIL_REGION_EXCEL, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -448,6 +456,8 @@ impl QuestTables {
                 random_elems,
                 tribal_chapters,
                 group_var_writers,
+                sub_sceneries,
+                holy_soil_regions,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -487,6 +497,8 @@ impl QuestTables {
             self.random_templates.len(),
             self.random_elems.len(),
             self.group_var_writers.len(),
+            self.sub_sceneries.len(),
+            self.holy_soil_regions.len(),
         ]
     }
 }

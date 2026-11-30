@@ -278,6 +278,12 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message ExpeditionAssist
+  field 1 avatar_id uint32 implicit
+  field 2 assist_time uint32 implicit
+  field 3 target_uid uint32 implicit
+  field 4 target_nick_name string implicit
+  field 5 online_id string implicit
 message ExportedBlock
   field 1 block_id uint32 implicit
   field 2 data_version uint32 implicit
@@ -380,6 +386,7 @@ message GcgPickCallReq
   field 2 uid uint32 implicit
   field 3 action GcgPickAction implicit
   field 4 list uint32 repeated
+  field 5 login_epoch fixed64 implicit
 message GcgPickCallRsp
   field 1 retcode int32 implicit
   field 2 list uint32 repeated
@@ -792,6 +799,7 @@ message OfflineOp
   field 6 charge_back ChargeBack implicit oneof op
   field 7 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 8 reset_avatar_rename ResetAvatarRename implicit oneof op
+  field 9 expedition_assist ExpeditionAssist implicit oneof op
 message OfflineOpData
   field 1 seq uint64 implicit
   field 2 kind uint32 implicit
@@ -1276,6 +1284,7 @@ enum GcgPickAction
   value 2 GCG_PICK_ACTION_CONFIRM
   value 3 GCG_PICK_ACTION_DETAIL
   value 4 GCG_PICK_ACTION_GIVE_UP
+  value 5 GCG_PICK_ACTION_REJOIN
 enum HeartbeatResult
   value 0 HEARTBEAT_RESULT_NONE
   value 1 HEARTBEAT_RESULT_KNOWN

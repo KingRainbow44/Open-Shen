@@ -1590,3 +1590,7 @@ each proves:
 - [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-102): `GcgMatchDeck.business_type` names the
   formed team's duel business (0 `MATCH`); the game sends `ARENA` for the arena's match 201.
   Test seen failing first.
+- [11-30-2026] `feat/proto-v72-gaps` (GCG-30, mapping only): base `GCGMessage` gains
+  `change_character_index`, `discover_refresh_count` and `discover_refresh` (7.2 248, 1137 and
+  1539, named by the dump), their count as `refresh_count`; nothing sends them until Automatic
+  Artistry (GCG-65) lands.

@@ -1070,6 +1070,7 @@ fn typed<T: serde::de::DeserializeOwned>(object: &Value) -> Option<T> {
 pub enum MixinKind {
     AvatarCombat,
     AvatarSteerByCamera,
+    ChangeSnezhnayaFrigidVar,
     ClampDamageReceived,
     CostStamina,
     Debug,
@@ -1086,11 +1087,13 @@ pub enum MixinKind {
     MonsterDefend,
     MoveState,
     ResistClimate,
+    ResistSnezhnayaFrigid,
     ReviveElemEnergy,
     ScenePropSync,
     ServerCreateGadgetOnKill,
     ServerFinishWatcher,
     ShieldBar,
+    SnezhnayaFrigid,
     SwitchHealToHpDebts,
     WindSeedSpawner,
     Other,
@@ -1099,9 +1102,10 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 25] = [
+    pub const SERVER: [Self; 28] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
+        Self::ChangeSnezhnayaFrigidVar,
         Self::ClampDamageReceived,
         Self::CostStamina,
         Self::Debug,
@@ -1118,11 +1122,13 @@ impl MixinKind {
         Self::MonsterDefend,
         Self::MoveState,
         Self::ResistClimate,
+        Self::ResistSnezhnayaFrigid,
         Self::ReviveElemEnergy,
         Self::ScenePropSync,
         Self::ServerCreateGadgetOnKill,
         Self::ServerFinishWatcher,
         Self::ShieldBar,
+        Self::SnezhnayaFrigid,
         Self::SwitchHealToHpDebts,
         Self::WindSeedSpawner,
     ];
@@ -1138,6 +1144,7 @@ impl MixinKind {
         match self {
             Self::AvatarCombat => "AvatarCombatMixin",
             Self::AvatarSteerByCamera => "AvatarSteerByCameraMixin",
+            Self::ChangeSnezhnayaFrigidVar => "ChangeSnezhnayaFrigidVarMixin",
             Self::ClampDamageReceived => "ClampDamageReceivedMixin",
             Self::CostStamina => "CostStaminaMixin",
             Self::Debug => "DebugMixin",
@@ -1154,11 +1161,13 @@ impl MixinKind {
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
             Self::ResistClimate => "ResistClimateMixin",
+            Self::ResistSnezhnayaFrigid => "ResistSnezhnayaFrigidMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
             Self::ScenePropSync => "ScenePropSyncMixin",
             Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
             Self::ServerFinishWatcher => "ServerFinishWatcherMixin",
             Self::ShieldBar => "ShieldBarMixin",
+            Self::SnezhnayaFrigid => "SnezhnayaFrigidMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
             Self::WindSeedSpawner => "WindSeedSpawnerMixin",
             Self::Other => "Other",
@@ -1194,6 +1203,8 @@ pub enum MixinParams {
     FinishWatcher(FinishWatcherParams),
     ResistClimate(ResistClimateParams),
     ModifySkillCdByModifierCount(ModifySkillCdByModifierCountParams),
+    ChangeFrigid(ChangeFrigidParams),
+    ResistFrigid(ResistFrigidParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1311,6 +1322,51 @@ pub struct ResistClimateParams {
     pub stage: AvatarStageType,
 }
 
+/// `ChangeSnezhnayaFrigidVarMixin`; the send interval only steers the client.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChangeFrigidParams {
+    pub speed: DynamicFloat,
+    #[serde(alias = "MEMACNMBBDG")]
+    pub cost_type: FrigidCostType,
+    pub priority: FrigidPriority,
+}
+
+/// The 7.0 client's `Level_0` to `Level_6`; a site that names none is `Level_0`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum FrigidPriority {
+    #[default]
+    #[serde(rename = "Level_0")]
+    Level0,
+    #[serde(rename = "Level_1")]
+    Level1,
+    #[serde(rename = "Level_2")]
+    Level2,
+    #[serde(rename = "Level_3")]
+    Level3,
+    #[serde(rename = "Level_4")]
+    Level4,
+    #[serde(rename = "Level_5")]
+    Level5,
+    #[serde(rename = "Level_6")]
+    Level6,
+}
+
+/// What a frigid tick's `speed` moves: `Cost` the bar (energy first), the other two the energy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum FrigidCostType {
+    #[default]
+    Cost,
+    Add,
+    Set,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ResistFrigidParams {
+    pub ratio: DynamicFloat,
+}
+
 /// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ClimateSourceType {
@@ -1358,6 +1414,8 @@ impl MixinParams {
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
+            MixinKind::ChangeSnezhnayaFrigidVar => typed(object).map(Self::ChangeFrigid),
+            MixinKind::ResistSnezhnayaFrigid => typed(object).map(Self::ResistFrigid),
             MixinKind::ModifySkillCdByModifierCount => {
                 typed(object).map(Self::ModifySkillCdByModifierCount)
             }
@@ -1370,6 +1428,7 @@ impl MixinParams {
             | MixinKind::MoveState
             | MixinKind::ScenePropSync
             | MixinKind::ShieldBar
+            | MixinKind::SnezhnayaFrigid
             | MixinKind::WindSeedSpawner
             | MixinKind::Other => return Self::None,
         };
@@ -2392,6 +2451,61 @@ mod tests {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));
         }
+    }
+
+    #[test]
+    fn the_frigid_mixins_read_their_speed_cost_type_priority_and_ratio() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+            (kind, MixinParams::parse(kind, &object))
+        };
+
+        let cost = parse(
+            r#"{ "$type": "ChangeSnezhnayaFrigidVarMixin", "NCLCCLKGFMH": 1.0, "speed": 3.0,
+                 "priority": "Level_1" }"#,
+        );
+        let set = parse(
+            r#"{ "$type": "ChangeSnezhnayaFrigidVarMixin", "DIGOOGMLKFG": true,
+                 "MEMACNMBBDG": "Set", "priority": "Level_5", "speed": "GV_CurElectric" }"#,
+        );
+        let resist = parse(r#"{ "$type": "ResistSnezhnayaFrigidMixin", "ratio": -999.0 }"#);
+        let frigid = parse(r#"{ "$type": "SnezhnayaFrigidMixin" }"#);
+
+        let cost_params = ChangeFrigidParams {
+            speed: DynamicFloat::Const(3.0),
+            cost_type: FrigidCostType::Cost,
+            priority: FrigidPriority::Level1,
+        };
+        assert_eq!(
+            cost,
+            (
+                MixinKind::ChangeSnezhnayaFrigidVar,
+                MixinParams::ChangeFrigid(cost_params)
+            )
+        );
+        let set_params = ChangeFrigidParams {
+            speed: DynamicFloat::Key(key_hash("GV_CurElectric")),
+            cost_type: FrigidCostType::Set,
+            priority: FrigidPriority::Level5,
+        };
+        assert_eq!(set.1, MixinParams::ChangeFrigid(set_params));
+        let unranked = parse(r#"{ "$type": "ChangeSnezhnayaFrigidVarMixin", "speed": 1.0 }"#);
+        let MixinParams::ChangeFrigid(unranked) = unranked.1 else {
+            panic!("{unranked:?}");
+        };
+        assert_eq!(unranked.priority, FrigidPriority::Level0);
+        let resist_params = ResistFrigidParams {
+            ratio: DynamicFloat::Const(-999.0),
+        };
+        assert_eq!(
+            resist,
+            (
+                MixinKind::ResistSnezhnayaFrigid,
+                MixinParams::ResistFrigid(resist_params)
+            )
+        );
+        assert_eq!(frigid, (MixinKind::SnezhnayaFrigid, MixinParams::None));
     }
 
     #[test]

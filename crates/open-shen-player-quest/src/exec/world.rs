@@ -276,20 +276,34 @@ fn refresh_flow_pairs(
 
 /// Official picks the event from the exec's own quest state: started, else finished or failed.
 pub(super) fn notify_group_lua(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let state = quest_state(cx);
+    notify_group_lua_as(cx, exec, state)
+}
+
+/// The exec's own quest's state, `None` once the quest has left the book.
+pub(super) fn quest_state(cx: &ExecCx) -> QuestState {
+    cx.world
+        .get::<QuestBook>(cx.player)
+        .and_then(|book| book.quest(cx.quest))
+        .map(|quest| quest.state)
+        .unwrap_or_default()
+}
+
+/// `notify_group_lua` with the quest's state given, for a held exec that ran at a later entry.
+pub(super) fn notify_group_lua_as(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+    state: QuestState,
+) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
     let groups = params.trimmed_list(1, &[','])?;
 
-    let state = cx
-        .world
-        .get::<QuestBook>(cx.player)
-        .and_then(|book| book.quest(cx.quest))
-        .map(|quest| quest.state);
     let event = match state {
-        Some(QuestState::Unfinished) => QuestLuaEvent::Started,
-        Some(QuestState::Finished) => QuestLuaEvent::Finished,
-        Some(QuestState::Failed) => QuestLuaEvent::Failed,
-        _ => return Err(ExecError::Refused(Retcode::FAIL)),
+        QuestState::Unfinished => QuestLuaEvent::Started,
+        QuestState::Finished => QuestLuaEvent::Finished,
+        QuestState::Failed => QuestLuaEvent::Failed,
+        QuestState::None | QuestState::Unstarted => return Err(ExecError::Refused(Retcode::FAIL)),
     };
 
     for group in groups {
@@ -330,24 +344,45 @@ pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Resul
 pub(super) fn set_weather_gadget(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let area_id = params.u32(0)?;
-    let state = params.u32(1)?;
+    let state = area_state(params.u32(1)?);
 
-    weather_area(cx, area_id, state);
+    let area = SetWeatherArea {
+        uid: cx.uid,
+        area_id,
+        state,
+    };
+    request(cx.world, area);
 
     Ok(())
 }
 
-/// `a;b` areas paired with `1;0` states, untrimmed; the shorter list ends it.
 pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    for (area_id, state) in weather_areas(exec)? {
+        let area = SetWeatherArea {
+            uid: cx.uid,
+            area_id,
+            state,
+        };
+        request(cx.world, area);
+    }
+    Ok(())
+}
+
+/// `a;b` areas paired with `1;0` states, untrimmed; the shorter list ends it.
+pub(super) fn weather_areas(exec: &QuestExec) -> Result<Vec<(u32, AreaState)>, ExecError> {
     let params = ExecParams::of(exec);
     let areas = params.list(0, &[';'])?;
     let states = params.list(1, &[';'])?;
+    let states = states.into_iter().map(area_state);
 
-    for (area_id, state) in areas.into_iter().zip(states) {
-        weather_area(cx, area_id, state);
+    Ok(areas.into_iter().zip(states).collect())
+}
+
+fn area_state(raw: u32) -> AreaState {
+    match raw {
+        0 => AreaState::Closed,
+        _ => AreaState::Open,
     }
-
-    Ok(())
 }
 
 /// The scene, the climate area, then its json climate type; official needs all three.
@@ -462,21 +497,6 @@ fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecErr
         },
     );
     Ok(())
-}
-
-fn weather_area(cx: &mut ExecCx, area_id: u32, state: u32) {
-    let state = match state {
-        0 => AreaState::Closed,
-        _ => AreaState::Open,
-    };
-    request(
-        cx.world,
-        SetWeatherArea {
-            uid: cx.uid,
-            area_id,
-            state,
-        },
-    );
 }
 
 #[cfg(test)]

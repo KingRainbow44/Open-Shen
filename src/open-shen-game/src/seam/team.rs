@@ -127,13 +127,7 @@ fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) 
             ..ChangeAvatarRsp::default()
         };
     }
-    let guid = Guid(req.guid);
-    let result = if guid != Guid(0) && !is_on_field(world, ctx.player, guid) {
-        Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM)
-    } else {
-        let dead = dead_avatars(world);
-        change_avatar(world, ctx.player, guid, |avatar| !dead.contains(&avatar))
-    };
+    let result = change_on_field_avatar(world, ctx.player, Guid(req.guid));
     ChangeAvatarRsp {
         cur_guid: req.guid,
         skill_id: req.skill_id,
@@ -208,6 +202,24 @@ fn change_mp_team_avatar(
         retcode: retcode(result),
         ..ChangeMpTeamAvatarRsp::default()
     }
+}
+
+/// Official `onChangeAvatarReq`'s checks, then the change; guid 0 passes to `change_avatar`.
+pub(super) fn change_on_field_avatar(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+) -> Result<(), Retcode> {
+    if is_entering(world, player) {
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
+    }
+    if guid != Guid(0) && !is_on_field(world, player, guid) {
+        return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
+    }
+
+    let dead = dead_avatars(world);
+
+    change_avatar(world, player, guid, |avatar| !dead.contains(&avatar))
 }
 
 /// Official `isMyAvatarInSceneTeam`: in co-op, only the player's share of the field counts.
