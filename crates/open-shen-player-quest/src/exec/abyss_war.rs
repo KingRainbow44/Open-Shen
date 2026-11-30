@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
+use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::exec_state::{AbyssWar, exec_state};
@@ -37,22 +38,23 @@ pub(super) fn set_abyss_war_limit_region_state(
     Ok(())
 }
 
-/// `["1002", "100,130"]` adds a draw between both ends; `["1002", "1", "150,150", "-300,-200"]`
-/// draws from the first range when its flag is 1, else from the second.
+/// `["1002", "100,130"]` adds a draw between both ends; the four-param form is not built.
 pub(super) fn add_abyss_war_account_data(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let key = params.u32(0)?;
-    let range = match exec.params.len() {
-        2 => 1,
-        _ if params.flag(1)? => 2,
-        _ => 3,
-    };
-    let ends = params.signed_list(range, &[','])?;
+    if exec.params.len() > 2 {
+        warn!(
+            "account add {:?}: what picks its range is unknown, skipped",
+            exec.params
+        );
+        return Ok(());
+    }
+    let ends = params.signed_list(1, &[','])?;
     let &[low, high] = ends.as_slice() else {
-        return Err(params.bad(range, "two ends"));
+        return Err(params.bad(1, "two ends"));
     };
 
     let added = draw(&mut cx.world.resource_mut(), low, high);
@@ -127,36 +129,22 @@ mod tests {
     }
 
     #[test]
-    fn a_flagged_account_add_takes_its_first_range_on_1_and_its_second_on_0() {
+    fn the_four_param_account_add_is_skipped_unbuilt() {
         let mut harness = Harness::new();
         let add = add_abyss_war_account_data;
 
-        run_exec(
+        let four = run_exec(
             &mut harness,
             QUEST,
             MAIN,
             add,
-            &["1003", "1", "2880,2880", "-5,-5"],
-        )
-        .unwrap();
-        run_exec(
-            &mut harness,
-            QUEST,
-            MAIN,
-            add,
-            &["1004", "0", "1,1", "-3,-3"],
-        )
-        .unwrap();
+            &["1003", "1", "2880,2880", "-2880,-2880"],
+        );
         let uneven = run_exec(&mut harness, QUEST, MAIN, add, &["1002", "1,2,3"]);
-        let bad_flag = run_exec(&mut harness, QUEST, MAIN, add, &["1002", "2", "1,1", "0,0"]);
 
-        let account = abyss_war(&harness).account;
-        assert_eq!(account, BTreeMap::from([(1003, 2880), (1004, -3)]));
+        assert!(four.is_ok());
+        assert!(abyss_war(&harness).account.is_empty());
         assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
-        assert!(matches!(
-            bad_flag,
-            Err(ExecError::BadParam { index: 1, .. })
-        ));
     }
 
     #[test]

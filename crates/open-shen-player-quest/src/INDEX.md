@@ -183,8 +183,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/abyss_war.rs`: The assumed Abyss war execs on `ExecState`: `SET_ABYSS_WAR_LEVEL_STATE`
   (a `,` list of levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`,
-  `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends, a flag picking one of two ranges)
-  and `CLEAR_ABYSS_WAR_DATA`.
+  `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends; the four-param form logged and
+  skipped) and `CLEAR_ABYSS_WAR_DATA`.
 - `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
   dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
   `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
