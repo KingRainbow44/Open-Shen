@@ -121,7 +121,8 @@ async fn forward_pushes(env: RuntimeEnv, mut pushes: UnboundedReceiver<GcgPushNo
 }
 
 async fn deliver(env: &RuntimeEnv, notify: GcgPushNotify) {
-    let (ended, duel) = (notify.pick_ended, notify.duel.clone());
+    let ended = notify.pick_ended.then_some(notify.duel_id);
+    let duel = notify.duel.clone();
     let (uid, packets, answer) = pushed(notify);
     let Some(world) = env.login.locator.world_of(uid) else {
         return debug!("duel push for {uid}, who is not here, dropped");
@@ -130,16 +131,23 @@ async fn deliver(env: &RuntimeEnv, notify: GcgPushNotify) {
     let ran = world
         .run(move |cx| {
             duel::on_push(cx.world, uid, packets, answer);
-            if ended {
-                pick::on_remote_ended(cx.world, uid);
-            }
-            if let Some(duel) = duel {
-                duel::on_match_formed(cx.world, uid, match_duel(&duel));
+            if let Some(draft_id) = ended {
+                end_draft(cx.world, uid, draft_id, duel.as_ref());
             }
         })
         .await;
     if let Err(error) = ran {
         debug!("duel push for {uid} dropped: {error}");
+    }
+}
+
+/// Only the draft the seat is linked to, so an older draft's end leaves a newer one alone.
+fn end_draft(world: &mut World, uid: Uid, draft_id: u32, duel: Option<&CreateGcgDuelRsp>) {
+    if !pick::on_remote_ended(world, uid, draft_id) {
+        return debug!("end of draft {draft_id} for {uid}, not linked to it, dropped");
+    }
+    if let Some(duel) = duel {
+        duel::on_match_formed(world, uid, match_duel(duel));
     }
 }
 
@@ -358,7 +366,7 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
         request,
         move |world, reply| {
             let reply = reply.map(|rsp| (Retcode(rsp.retcode), rsp.list));
-            pick::on_call_reply(world, &ctx, &call, reply);
+            pick::on_call_reply(world, &ctx, draft_id, &call, reply);
         },
     );
 }

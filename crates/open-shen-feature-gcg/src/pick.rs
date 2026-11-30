@@ -15,7 +15,7 @@ use open_shen_resources::gcg_pick::{
     AI_SEAT, DraftRuleError, PickDraft, PickRefusal, PickRound, PickRule, draw_candidates,
     find_rule, picked_deck,
 };
-use open_shen_types::{PointId, Retcode, Uid};
+use open_shen_types::{ClientSeq, PointId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::duel::{self, DUEL_DUNGEON, DuelPlan};
@@ -192,8 +192,7 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
     };
 
     if start.draft_id != 0 {
-        world.entity_mut(player).insert(GcgPickLink(start.draft_id));
-        return;
+        return link(world, uid, player, start.draft_id);
     }
 
     let key = DraftKey::Match {
@@ -203,6 +202,18 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
     if let Err(error) = open(world, player, uid, key, &start.playable) {
         refused(uid, "open", &error);
     }
+}
+
+/// Asks multi for the detail only once linked, so the client hears it after the match result.
+fn link(world: &mut World, uid: Uid, player: Entity, draft_id: u32) {
+    world.entity_mut(player).insert(GcgPickLink(draft_id));
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: ClientSeq::NONE,
+        sent_ms: None,
+    };
+    forward(world, &ctx, draft_id, PickCall::Detail);
 }
 
 /// Any other duel start waits for the draft: its finish would give that duel up.
@@ -237,6 +248,7 @@ fn forward(world: &mut World, ctx: &HandlerCtx, draft_id: u32, call: PickCall) {
 pub fn on_call_reply(
     world: &mut World,
     ctx: &HandlerCtx,
+    draft_id: u32,
     call: &PickCall,
     reply: Result<(Retcode, Vec<u32>), String>,
 ) {
@@ -244,8 +256,9 @@ pub fn on_call_reply(
         debug!("{} pick call not answered: {error}", ctx.uid);
         (Retcode::FAIL, Vec::new())
     });
-    if retcode == Retcode::GCG_PICK_BACK_NO_GAME {
-        on_remote_ended(world, ctx.uid);
+    let gave_up = matches!(call, PickCall::GiveUp) && retcode.is_success();
+    if gave_up || retcode == Retcode::GCG_PICK_BACK_NO_GAME {
+        on_remote_ended(world, ctx.uid, draft_id);
     }
 
     let mut outbox = world.resource_mut::<Outbox>();
@@ -259,13 +272,16 @@ pub fn on_call_reply(
     }
 }
 
-/// Multi's draft ended, in its duel or a give up; the seat is free again.
-pub fn on_remote_ended(world: &mut World, uid: Uid) {
+/// Multi's draft `draft_id` ended; false when the seat is linked to another draft or none.
+pub fn on_remote_ended(world: &mut World, uid: Uid, draft_id: u32) -> bool {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
-        return;
+        return false;
     };
-
+    if world.get::<GcgPickLink>(player) != Some(&GcgPickLink(draft_id)) {
+        return false;
+    }
     world.entity_mut(player).remove::<GcgPickLink>();
+    true
 }
 
 pub(crate) fn on_select(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) {
@@ -662,17 +678,25 @@ mod tests {
     }
 
     #[test]
-    fn a_two_player_draft_links_the_seat_and_opens_nothing_here() {
+    fn a_two_player_draft_links_the_seat_then_asks_multi_for_its_detail() {
         let mut harness = linked();
 
         assert!(harness.sent_of::<GCGPickDetailNotify>().is_empty());
         assert!(in_draft(&harness.world, UID));
         assert!(room_of(&harness.world, UID).is_none());
+        let asked: Vec<(u32, PickCall)> = harness
+            .captured()
+            .pick_calls
+            .iter()
+            .map(|forward| (forward.draft_id, forward.call.clone()))
+            .collect();
+        assert_eq!(asked, [(9, PickCall::Detail)]);
     }
 
     #[test]
     fn a_linked_seat_s_calls_go_to_multi_and_its_replies_answer_them() {
         let mut harness = linked();
+        harness.captured().pick_calls.clear();
         let (select, confirm) = (harness.ctx(3), harness.ctx(4));
         let picks = vec![171_101];
         let request = GCGPickSelectReq {
@@ -696,12 +720,14 @@ mod tests {
         on_call_reply(
             &mut harness.world,
             &select,
+            9,
             &calls[0].1,
             Ok((Retcode::SUCC, picks.clone())),
         );
         on_call_reply(
             &mut harness.world,
             &confirm,
+            9,
             &calls[1].1,
             Ok((refused, held)),
         );
@@ -729,18 +755,37 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_multi_lost_or_ended_frees_the_seat() {
+    fn a_draft_multi_lost_ended_or_given_up_frees_the_seat() {
         let mut lost = linked();
         let ctx = lost.ctx(3);
         let call = PickCall::Select(vec![0]);
         let no_game = Ok((Retcode::GCG_PICK_BACK_NO_GAME, vec![0]));
-        on_call_reply(&mut lost.world, &ctx, &call, no_game);
+        on_call_reply(&mut lost.world, &ctx, 9, &call, no_game);
+        let mut gave_up = linked();
+        let given_up = Ok((Retcode::SUCC, Vec::new()));
+        on_call_reply(&mut gave_up.world, &ctx, 9, &PickCall::GiveUp, given_up);
         let mut ended = linked();
 
-        on_remote_ended(&mut ended.world, UID);
+        let unlinked = on_remote_ended(&mut ended.world, UID, 9);
 
         assert!(!in_draft(&lost.world, UID));
+        assert!(!in_draft(&gave_up.world, UID));
+        assert!(unlinked);
         assert!(!in_draft(&ended.world, UID));
+    }
+
+    #[test]
+    fn another_draft_s_end_or_reply_leaves_the_seat_linked() {
+        let mut harness = linked();
+        let ctx = harness.ctx(3);
+        let call = PickCall::Select(vec![0]);
+        let no_game = Ok((Retcode::GCG_PICK_BACK_NO_GAME, vec![0]));
+        on_call_reply(&mut harness.world, &ctx, 8, &call, no_game);
+
+        let unlinked = on_remote_ended(&mut harness.world, UID, 8);
+
+        assert!(!unlinked);
+        assert!(in_draft(&harness.world, UID));
     }
 
     #[test]
