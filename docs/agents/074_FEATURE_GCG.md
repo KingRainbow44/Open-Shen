@@ -1280,8 +1280,9 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   (`079#gcg-arena-match-pool`), and which 7.2 request starts an arena match after
   `GCGStartArenaChallengeRsp` is not recovered (agent: `PlayerStartMatchReq` naming 201).
   Resources read the value row's `matchId` as an id-only match row, as the festivals' are.
-  `matching::is_arena_match` names it; `check_can_match` then needs a running run (`FAIL`
-  without one) and no duel or draft, and seats the run's deck
+  `matching::is_arena_match` names it; `check_can_match` then refuses co-op with
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` as the run's start does (open question 4), needs a
+  running run (`FAIL` without one) and no duel or draft, and seats the run's deck
   (`arena::run_deck`, no card back, field or faces) instead of the current deck. The game seam
   sends `GcgMatchDeck.business_type` `ARENA`, multi creates the team's duel with it (0 stays
   `MATCH`), and `on_match_formed` makes an `ARENA` brief an `Arena` duel, whose settle counts on
@@ -2301,7 +2302,8 @@ proves:
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
-   official 3.4 has no arena to show the check. Keep the refusal?
+   official 3.4 has no arena to show the check. Keep the refusal? Queueing for the arena's match
+   201 in co-op is refused the same way, so a run's duel never starts from co-op.
 5. How does a 7.2 player start a pick duel? The 7.2 client has neither `JourneyStartPickGameReq`
    nor `JourneyInvitePickGameReq` (see "Pick duels", client recovery 11-28-2026), while
    `GCGPickDetailNotify` carries a `match_id` and a business type. Open the draft from a card

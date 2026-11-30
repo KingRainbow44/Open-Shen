@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::profile::Profile;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_resources::GcgTables;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
@@ -76,6 +77,9 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     let game_id = match_game(world, player, match_id)?;
 
     let deck = if is_arena_match(data.gcg(), match_id) {
+        if WorldFacts::of(world, player).in_mp() {
+            return Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE);
+        }
         check_free(world, player).map_err(|error| error.retcode())?;
         arena::run_deck(world, player).ok_or(Retcode::FAIL)?
     } else {
@@ -273,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn the_arena_match_needs_a_running_run_and_seats_the_run_s_deck() {
+    fn the_arena_match_needs_a_running_run_outside_co_op_and_seats_the_run_s_deck() {
         const ARENA_MATCH: u32 = 201;
         let mut harness = Harness::new();
         let mut pack = test_pack();
@@ -321,6 +325,17 @@ mod tests {
         assert_eq!(seat.deck.characters, ids(&[3, 4, 5]));
         assert_eq!(seat.deck.cards, ids(&[201, 202]));
         assert_eq!(plain, Err(Retcode::GCG_CUR_DECK_INVALID));
+        let co_op = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(co_op);
+        assert_eq!(
+            check(&harness, ARENA_MATCH),
+            Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE)
+        );
+        assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_CUR_DECK_INVALID));
+        harness.world.entity_mut(harness.player).insert(WorldFacts::default());
         let active = GcgActiveDuel {
             duel_id: 5,
             verify_code: 7,

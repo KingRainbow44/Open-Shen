@@ -106,7 +106,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, the festival check, then no duel and the valid
   current deck as the seat multi keeps, with the match's game; the arena's match 201,
-  `is_arena_match`, seats the running run's deck), `QueuedMatch` (the game's
+  `is_arena_match`, refused in co-op, seats the running run's deck), `QueuedMatch` (the game's
   hook naming the match a player is queued for), `refusal_end` (the ban or
   punishment end the start answer carries),
   `on_match_refused` and `refuse_match` (each refusal punishes by
