@@ -310,9 +310,11 @@ fn start_settle_timer(world: &mut World, player: Entity) {
     }
 }
 
+/// A clock set back makes the timer fire before the finish, so it is armed again.
 fn on_settle_timer(world: &mut World, fired: Fired) {
     world.entity_mut(fired.owner).remove::<SettleTimer>();
     settle_if_finished(world, fired.owner);
+    start_settle_timer(world, fired.owner);
 }
 
 /// Official `onWatcherProgressUpdate`.
