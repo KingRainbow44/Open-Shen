@@ -3,7 +3,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
-use open_shen_player_core::team::change_avatar;
 use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, CreatePatternGroup,
     FillCurAvatarEnergy, FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather,
@@ -48,7 +47,7 @@ use open_shen_world_scene::weather::{
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
-use super::team::dead_avatars;
+use super::team::change_on_field_avatar;
 use crate::login::{LoginInfo, LoginKind};
 
 pub(super) fn register(r: &mut Registrar) {
@@ -637,7 +636,7 @@ fn change_avatar_element(world: &mut World, intent: ChangeAvatarElement) {
     change_element(world, intent.plan);
 }
 
-/// Assumed `CHANGE_CURRENT_AVATAR`: the team member of that avatar, as a `ChangeAvatarReq` picks.
+/// Assumed `CHANGE_CURRENT_AVATAR`: that avatar's team member, under `ChangeAvatarReq`'s checks.
 fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
@@ -655,8 +654,7 @@ fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
     };
 
     let guid = guid.0;
-    let dead = dead_avatars(world);
-    if let Err(retcode) = change_avatar(world, player, guid, |avatar| !dead.contains(&avatar)) {
+    if let Err(retcode) = change_on_field_avatar(world, player, guid) {
         warn!("{intent:?} refused: {retcode:?}");
     }
 }

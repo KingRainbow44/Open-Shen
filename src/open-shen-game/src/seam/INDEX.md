@@ -513,8 +513,8 @@ and info hooks, and the moderation callout.
   point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
   `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed. The
-  assumed `ChangeCurrentAvatar` makes the team member of that avatar current through player-core's
-  `change_avatar`, as a `ChangeAvatarReq`, in whatever world the player is in.
+  assumed `ChangeCurrentAvatar` makes the team member of that avatar current through `team.rs`'s
+  `change_on_field_avatar`, in whatever world the player is in.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy
@@ -639,7 +639,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  included), and none during a transfer; `change_on_field_avatar` holds those checks for the
+  quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
   `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
