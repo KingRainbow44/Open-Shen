@@ -2185,6 +2185,98 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
   `offline_op_kind_numbers_match_the_oneof_field_numbers` and multi
   `op_kinds_are_the_oneof_field_numbers` cover op 9. In-game checks under FEA-259.
 
+### Crystal link kind (`crystal_link.rs`, agent, FEA-255)
+
+[11-30-2026] Read against official 3.4 `CrystalLinkActivity` (`onPreStart`, `execAction`,
+`openLevel`, `enterCrystalLinkDungeon`, `verifyClientTeamInfo`, `createLevelDungeonAvatar`,
+`initCrystalLinkEnterSceneAvatar`, `forceSetUpDungeonTeam`, `fillAbilityGroupVec`, the event
+observers and `onDungeonSettle`) and `CrystalLinkGallery`. `CrystalLinkEnterDungeonReq` has base
+command 304; the 7.2 client has none, and its `CrystalLinkBuffInfo` is empty, so the entry and the
+dungeon notifies work for a base client only. Resources read the 7.2 level, difficulty, cond and
+effect buff tables (`CrystalLinkTables`; difficulties by schedule and id, as ids repeat across
+schedules) and the `OPEN_CRYSTAL_LINK_LEVEL` exec type.
+
+```proto
+// save.proto: ActivityRecordBin.detail of a crystal link (official CrystalLinkScheduleBin)
+message CrystalLinkDetailBin { repeated CrystalLinkLevelBin levels = 1; uint32 difficulty_id = 2; }
+message CrystalLinkLevelBin { uint32 level_id = 1; bool is_open = 2; uint32 best_score = 3;
+  repeated CrystalLinkTeamBin teams = 4; }
+message CrystalLinkTeamBin { repeated CrystalLinkAvatarBin avatars = 1;
+  repeated CrystalLinkBuffBin buffs = 2; }
+message CrystalLinkAvatarBin { uint64 avatar_id = 1; bool is_trial = 2; }
+message CrystalLinkBuffBin { uint32 cond_buff_id = 1; uint32 effect_buff_id = 2; }
+```
+
+```rust
+pub struct CrystalLinkRun { level_id, schedule_id, difficulty_id, upper_part,
+    init_gallery_progress, teams: Vec<CrystalLinkTeam>, buffs_added: [bool; 2],
+    scores: [u32; 2], normal_kills: [u32; 2], elite_kills: [u32; 2] }  // ActivityDungeon::CrystalLink
+pub fn start_crystal_link(world: &World, player: Entity, req: &CrystalLinkEnterDungeonReq)
+    -> Result<DungeonStart, Retcode>;
+pub fn team_ability_groups(tables: &CrystalLinkTables, team: &CrystalLinkTeam) -> Vec<String>;
+pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)>;
+pub fn kill(world: &mut World, scene: Entity, param: &[String], monster_id: u32)
+    -> Result<Option<u32>, Retcode>;
+pub fn settle_dungeon(world: &mut World, player: Entity, run: &CrystalLinkRun)
+    -> Option<SettleDetail>;
+pub fn team_set_up_check(world: &World, owner: Entity, scene: Entity, team_id: u32)
+    -> Result<(), Retcode>;
+pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress }  // intent
+```
+
+- Start: a closed record of each of the schedule's levels; a level opens on the day of an exec
+  naming it, else from its row's `openDay` (079 "Crystal link level opens and difficulties"),
+  checked at the start, each login and each daily refresh (the info resent when one opened).
+  The login also recalls copies a logout left (official `checkAndRecallDungeonAvatars`).
+- Entry (`seam/crystal_link.rs`, official order): `NOT_IN_SELF_SCENE` outside the own world,
+  `MP_IN_MP_MODE` in co-op, `FAIL` inside a dungeon; `ACTIVITY_CLOSE` without an opening crystal
+  link; `FAIL` for a level with no open record, a difficulty the schedule has no row for, or teams
+  `verifyClientTeamInfo` refuses: not exactly two, a team of none or more than four, a trial the
+  level does not lend or with no trial row, a formal guid the player lacks, an avatar in both
+  teams, a cond picked twice in a team, or a cond or effect the level does not offer. The entry
+  goes through `enter_activity_dungeon` at the difficulty's dungeon level, upper part first; once
+  in, the teams and difficulty are saved and the info resent. Official `delAllBuffs` is not built.
+- Copies: on joining the dungeon, every team avatar gets its dungeon-only copy once (a trial of
+  grant reason 7, `TrialGrant::CrystalLink`, or a formal avatar's snapshot of
+  `SnapshotKind::CRYSTAL_LINK`, official `AVATAR_SNAPSHOT_TYPE_NONE`), kept on the run; the
+  fighting team's live copies are the entry team. Failing that, the copies go and the player's
+  own team stays. Leaving the scene or logging out recalls them and drops the team groups. The
+  kind's `lends` removes snapshots at settle and drop. Official's full energy for the trial
+  copies is not built.
+- Team groups: a crystal link gallery's start adds the fighting team's groups to the player's
+  avatars once per team: each buff's cond group, each effect group once.
+- Team switch: Lua's `CrystalLinkDungeonTeamSetUp(team_id, {init_gallery_progress})` checks the
+  run, the open level and the team index (-1 otherwise) and requests `SetUpCrystalLinkTeam`; the
+  game drops the old team's groups, sends `CrystalLinkDungeonInfoNotify`, fields the new team's
+  copies led by the first alive one, moves it to the scene's born point and switches the run.
+  An all-dead team changes nothing (official -1, logged here as the call already answered 0).
+  Official's `COMBAT_END_CRYSTAL_LINK_HALF_LEVEL_END` is not built (world-dungeon's
+  `CombatEnd` lacks it).
+- Gallery: a kill scores the normal map (param 0) or the elite map (param 1) times the
+  difficulty's ratio for the fighting team and sends `GalleryCrystalLinkKillMonsterNotify` with
+  the run's total; a buff id sends `GalleryCrystalLinkBuffInfoNotify` (`FAIL` without
+  `is_buff_valid`); the gallery info carries the total. `CrystalLinkDungeonInfoNotify` goes out
+  at each scene init finish.
+- Settle (any result, the creator): the total score, a new record when above the best (kept),
+  both kill counts; `TRIGGER_CRYSTAL_LINK_LEVEL_SCORE_REACH` adds 1 when the level's best reaches
+  `param[1]`, `TRIGGER_CRYSTAL_LINK_TOTAL_MAX_SCORE_REACH` is set to the levels' summed bests;
+  the info is resent.
+- Not built: `CrystalLinkRestartDungeonReq` (no base command id).
+- Tests (`crystal_link.rs`): `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`,
+  `a_team_count_size_or_unknown_avatar_is_refused`,
+  `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`,
+  `a_team_adds_each_cond_group_and_each_effect_group_once`,
+  `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`,
+  `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`,
+  `a_level_opens_by_its_exec_day_or_else_its_open_day`,
+  `the_start_lists_the_schedules_levels_open_from_their_day`,
+  `an_entry_needs_an_open_level_and_the_schedules_difficulty`,
+  `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources
+  `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`;
+  script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_the_team`;
+  player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports` (both kinds are
+  leaves the settle reports). In-game checks under FEA-255.
+
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
 For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
@@ -3425,10 +3517,7 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
 - `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`) and `FIND_HILICHURL`
   (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`): built past this reduced state,
   under "Winter camp and find hilichurl kinds".
-- `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
-  `CrystalLinkEnterDungeonReq` (the 7.2 schema has the message without a command id; its level
-  and team data are not built), so
-  053 answers official's no-context -1.
+- `DIG` gets no kind. `CRYSTAL_LINK` is built under "Crystal link kind".
 
 ### Treasure map regions, detector and bonus spots (`treasure_map.rs`, agent, FEA-273)
 
@@ -4952,8 +5041,8 @@ most need an operator calendar entry, set through admin:
     hilichurl kinds"; tests first.
   - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
     requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
-- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context. Blocked
-  (client recovery): the 7.2 request and reply have no command id.
+- [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
+  as designed under "Crystal link kind"; the 7.2 client has no command id for it.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
 - [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the

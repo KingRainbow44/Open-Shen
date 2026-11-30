@@ -11255,9 +11255,27 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     The four picked partners spawn only from quest 4008206's `EVENT_QUEST_START`, which needs its
     server-only begin exec (079#quest-accept-data), so `quest accept 4008206 --force` alone spawns
     none.
-- [ ] **FEA-255** The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context; `CrystalLinkDungeonTeamSetUp` answers -1 until then.
-  - unit-tested: script-feature-activity `team_set_up_answers_the_no_context_failure`
+- [x] **FEA-255** The crystal link kind: the entry (`CrystalLinkEnterDungeonReq`) with its team and buff checks, the two teams' dungeon-only copies, the team switch (`CrystalLinkDungeonTeamSetUp`), the team ability groups, the gallery's scoring and the settle.
+  - unit-tested: feature-activity `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`, `a_team_count_size_or_unknown_avatar_is_refused`, `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`, `a_team_adds_each_cond_group_and_each_effect_group_once`, `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`, `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`, `a_level_opens_by_its_exec_day_or_else_its_open_day`, `the_start_lists_the_schedules_levels_open_from_their_day`, `an_entry_needs_an_open_level_and_the_schedules_difficulty`, `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`, `the_real_pack_crystal_link_rows_match_the_7_2_data`; script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_the_team`; player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports`
   - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`)
+  - plan: 062 ("Crystal link kind"), 053
+  - crates: feature-activity (`crystal_link.rs`, `dungeon_context.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`), player-watcher (the two score kinds as leaves), script-feature-activity, game (`seam/crystal_link.rs`, `seam/activity_dungeon.rs`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5189001 5189 <begin> <end>`
+    with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
+    5189 lists levels 13 to 18, level 13 open. Blocked: server data (079 "Crystal link level
+    opens and difficulties": the level opens by day).
+  - [ ] **In-game:** with that entry, a base client sends `CrystalLinkEnterDungeonReq` for level 13,
+    difficulty 1, two teams of owned avatars or the level's trials and offered buffs; the reply is
+    0, the client loads dungeon 8606 with the first team's copies and gets
+    `CrystalLinkDungeonInfoNotify` (upper part). Blocked: prerequisite (the 7.2 client lacks the
+    request).
+  - [ ] **In-game:** in that dungeon, start the gallery and kill a monster of its normal map; the
+    first team's buff groups are on the avatars, `GalleryCrystalLinkKillMonsterNotify` carries the
+    score, and the level's script switching to team 2 fields the second team's copies at the born
+    point. Blocked: prerequisite (the 7.2 client lacks the request).
+  - [ ] **In-game:** finish or leave that dungeon; `DungeonSettleNotify` carries
+    `crystal_link_settle_info` with the summed score and kills, the player's own team is back, and
+    the level's best shows in the info. Blocked: prerequisite (the 7.2 client lacks the request).
 
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).

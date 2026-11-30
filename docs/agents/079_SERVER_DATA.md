@@ -4855,3 +4855,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` The live pack's buff rows carry the names as `abilityName`, each a group of the
   7.2 activity ability groups; 062's `slab_buff.rs` wears the buffs and adds the names
   (`feat/activity-kinds-c-rest`, FEA-248).
+
+### Crystal link level opens and difficulties
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `crystal_link.rs`, the
+  crystal link kind).
+- **Missing:** the `NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL` day execs of activities 5123 and
+  5189 (official `execAction` opens a level by them), and the
+  `ActivityCrystalLinkDifficultyExcelConfigData` rows of schedules 5067001 and 5123001 (official
+  refuses an entry whose schedule has no row for the picked difficulty).
+- **Why server-side:** the execs are server-only (`Server/NewActivityExec.json`); the official 3.4
+  file lists 5067's six level opens, days 1 to 6, and nothing for the later schedules. The 7.2
+  difficulty table carries schedule 5189001's three rows only; the official 3.4 table holds
+  5067001's (dungeon levels 39, 69 and 89 at score ratios 1, 2 and 4), and no table holds
+  5123001's.
+- **Packets:** `ActivityInfoNotify` (down) of a crystal link at each daily refresh: a level's
+  `is_open` turning true gives its exec's day. `CrystalLinkEnterDungeonRsp` (down, base 305) with
+  `DungeonSettleNotify`'s `crystal_link_settle_info` and the scene's monster levels give a
+  difficulty's dungeon level and score ratio.
+- **Derivation:** an exec row `{activityId, openDay, type, param: [levelId]}` per level; a
+  difficulty row per schedule and difficulty id.
+- **Fallback:** a level no exec names opens from its row's `openDay`, which the 7.2 level table
+  carries; a pack seed puts 5067001's rows from the 3.4 table and 5123001's equal to 5189001's.
+- **Recoverable:** partial (the execs and 5123001's ratios need a recording).
+- **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
