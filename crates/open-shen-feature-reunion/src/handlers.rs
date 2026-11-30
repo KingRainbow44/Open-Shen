@@ -149,14 +149,17 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     send_to(world, player, notify);
 }
 
-/// Runs `step` on the running reunion and writes it back.
+/// Runs `step` on the running reunion and writes back only a change, which dirties the save.
 fn update(world: &mut World, player: Entity, step: impl FnOnce(&mut Active)) {
     let mut record = record(world, player);
     let Some(active) = record.active.as_mut() else {
         return;
     };
+    let before = active.clone();
     step(active);
-    world.entity_mut(player).insert(record);
+    if *active != before {
+        world.entity_mut(player).insert(record);
+    }
 }
 
 /// Official `tryRefreshReunion` after its settle; true when it activated one.
