@@ -9,7 +9,8 @@ use open_shen_proto::game::{
     ActivitySelectAvatarCardRsp, ActivityTakeAllScoreRewardReq, ActivityTakeAllScoreRewardRsp,
     ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
     ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
-    GetActivityInfoReq, GetActivityInfoRsp, ItemParam,
+    GetActivityInfoReq, GetActivityInfoRsp, GetActivityScheduleReq, GetActivityScheduleRsp,
+    ItemParam,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
@@ -44,6 +45,20 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
         ..ActivityScheduleInfoNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// Official `onGetActivityScheduleReq`, the login notify's list; neither drops a far begin yet.
+pub(crate) fn on_get_activity_schedule(
+    world: &mut World,
+    _: &HandlerCtx,
+    _: GetActivityScheduleReq,
+) -> GetActivityScheduleRsp {
+    let now = world.resource::<WallClock>().now();
+
+    GetActivityScheduleRsp {
+        activity_schedule_list: schedule_list(world.resource::<ActivityCalendar>(), now),
+        ..GetActivityScheduleRsp::default()
+    }
 }
 
 /// Official `onGetActivityInfoReq`: opening records only; the client drops the ids left out.
@@ -284,6 +299,19 @@ mod tests {
     use crate::record::ActivityPhase;
     use crate::score::{add_score, set_score_limit};
     use crate::testing::*;
+
+    #[test]
+    fn the_schedule_request_answers_the_notifys_list() {
+        let mut harness = Harness::open(BANNER);
+
+        let rsp: GetActivityScheduleRsp = harness.request(GetActivityScheduleReq::default().into());
+
+        let now = harness.world.resource::<WallClock>().now();
+        let listed = schedule_list(harness.world.resource::<ActivityCalendar>(), now);
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.activity_schedule_list, listed);
+        assert_eq!(listed[0].activity_id, BANNER);
+    }
 
     #[test]
     fn activity_info_lists_the_record_and_skips_unknown_ids() {

@@ -184,7 +184,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
-  `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
+  `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
@@ -286,7 +286,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   re-sending it and the sign-in tags when a window moves, and for the game seam's
   reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`),
   `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
-  counted, `OpActivityUpdateNotify`); the bonus activity requests answer not open.
+  counted, `OpActivityUpdateNotify`); `GetOpActivityInfoReq` answers the data notify's list;
+  the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
