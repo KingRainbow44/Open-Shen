@@ -4591,13 +4591,15 @@ fn the_real_pack_crystal_link_rows_match_the_7_2_data() {
         tables.cond_buffs.len(),
         tables.effect_buffs.len(),
     ];
-    assert_eq!(counts, [18, 3, 54, 54]);
+    assert_eq!(counts, [18, 9, 54, 54]);
     let level = tables.levels.get(13).unwrap();
     assert_eq!((level.schedule_id, level.dungeon_id), (5189001, 8606));
     assert_eq!(level.trial_avatar_list, [6058, 6000, 6050, 6059]);
     assert_eq!(tables.schedule_levels(5067001).count(), 6);
     let hard = tables.difficulty(5189001, 3).unwrap();
     assert_eq!((hard.dungeon_level, hard.score_ratio), (89, 10.0));
+    let first = tables.difficulty(5067001, 1).unwrap();
+    assert_eq!((first.dungeon_level, first.score_ratio), (39, 1.0));
     let effect = tables.effect_buffs.get(1).unwrap();
     assert_eq!(
         effect.ability_group_name,
