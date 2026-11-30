@@ -765,7 +765,8 @@ pub struct NatlanBounties { pub taken: Option<TakenBounty>, pub last_refresh: u3
 #[derive(Component)] pub struct NatlanFight { pub region: u32, pub monster: u32,
     pub fail_at: u32 }
 pub enum NatlanBountyMonster {                      // Intent, run by the game seam
-    Spawn { uid: Uid, monster_id: MonsterId, level: u32, affixes: Vec<u32>, pos: Vec3 },
+    Spawn { uid: Uid, monster_id: MonsterId, level: u32, world_level: u32, affixes: Vec<u32>,
+        pos: Vec3 },
     Remove { uid: Uid },
 }
 pub fn on_monster_killed(world: &mut World, owner: Entity)   // the seam's death feed
@@ -786,8 +787,10 @@ pub fn on_left_scene(world: &mut World, player: Entity)
 - Start: `fail_at` is now plus the row's `limitTime`; `HuntingV2StartNotify` (fail time,
   region, row id as the monster config id); the seam spawns the bundle's monster in the owner's
   main scene at the region's `centerPosList` (agent: the region groups have no 7.2 script, so no
-  spawn point is known), level `level` plus the revise level of `reviseLevelId` at the owner's
-  world level (as 3.4's bounty), affixes the bundle's and the row's.
+  spawn point is known), affixes the bundle's and the row's. Its level is the row's `level` plus
+  the revise level of `reviseLevelId` at the owner's world level, which the seam lifts at that
+  world level and caps at the top monster curve, as a group monster's: 3.4 registers the bounty's
+  group with the difficulty's revise level as its load revise, and the world level lifts that.
 - Success: the spawned monster's death. `HuntingV2SuccessNotify`, the taken bounty drops, the
   week's count rises, the tribe's reward for the difficulty pays with
   `ACTION_REASON_HUNTING_V2_OFFER_REWARD` (1189, not in the base enum yet), then
@@ -796,21 +799,31 @@ pub fn on_left_scene(world: &mut World, player: Entity)
 - Fail (`HuntingV2FailNotify`, the monster removed, the taken bounty dropped as 3.4's
   `internalTerminateHunting(false)`): the fail time (`TIMEOUT`), a give-up during the fight
   (`GIVEUP`; the give-up answers as before), leaving the scene or logging out (`LEAVE_SCENE`)
-  and a new week (`CROSS_WEEK`).
+  and a new week (`CROSS_WEEK`), at the daily refresh that crosses it as 3.4's `onDailyRefresh`
+  runs `refreshAll`, else at the next login or request.
 - Weekly cap: `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 1 (agent: the slot 3.4's
   `CONST_VALUE_CITY_REPUTATION_PARAM` keeps its bounty cap in); the take refuses at the cap as
   3.4's `takeHuntingOffer`. The board's `cur_week_finished_count` is the week's count; a new
-  week resets it.
+  week resets it. A pack without slot 1 falls back to 3.4's cap (`CONST_VALUE_CITY_REPUTATION_PARAM`
+  slot 1), else to no cap, with a warning.
 - Saved: `week_finished` joins `NatlanBountyCompBin` (field 4).
 - Not built: `LEAVE_REGION` and `AVATAR_DIE` (no region radius rule or death feed is known for
   them), `HuntingV2OngoingNotify` (nothing recovered says when it is sent), the board gadget and
-  the region groups' scripts (`079#natlan-bounty-fights-and-rewards`).
+  the region groups' scripts (`079#natlan-bounty-fights-and-rewards`), and a main scene or region
+  check on the pick. 3.4's `takeHuntingOffer` checks only `isInMyPlayerWorld`; its chase begins
+  when the current avatar comes within the region's `centerRadius` of `centerPosList` (plane
+  distance, checked on a 1 s player timer) and is repaired only on entering the owner's main
+  scene, and leaving a scene fails it. The pick is sent from the board gadget, so it already
+  comes from the owner's main scene.
 - Tests: `picking_a_difficulty_starts_the_fight_with_its_row`,
+  `the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift`,
   `the_pick_needs_the_taken_region_and_a_row_of_its_difficulty`,
   `killing_the_bounty_monster_pays_the_tribe_reward_once_and_counts_the_week`,
   `the_fail_time_fails_the_fight_and_drops_the_bounty`,
   `giving_up_or_leaving_the_scene_fails_a_running_fight`,
-  `the_weekly_cap_refuses_the_take`, resources
+  `a_new_week_fails_a_running_fight_at_the_rollover`, `the_weekly_cap_refuses_the_take`,
+  `the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none`, game
+  `the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve`, resources
   `natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys`. The fight in the client is an
   in-game check (FEA-352).
 
@@ -828,8 +841,10 @@ pub struct DonationSlot { pub donation_id: u32, pub tribe: Option<TribeId> }
 
 - Resources: `ReputationDonation` (id `DNAFEFBFCHH`, `cityId`, `costItemList`).
 - Info (`GetCityReputationDonationInfoReq`): a city without rows is `FAIL`. A city with no slots
-  this week draws `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows at random, distinct,
-  listed by id (agent: the draw's weights are server data). Each slot answers its id, its
+  this week lists `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows, listed by id: the
+  city's first row (lowest id) every week, the rest drawn at random from its other rows, distinct
+  (agent: how the rest are drawn is server data). A pack without slot 0 lists every row of the
+  city and caps no donations, with a warning. Each slot answers its id, its
   donor tribe (0 until donated) and `is_finished`; `next_refresh_time` is the next week start.
 - Donate (`CityReputationDonateReq`): own world (`FAIL`), a row of the city
   (`CITY_REPUTATION_NO_THE_DONATION`), a tribe of the city (`FAIL`), the tribe open
@@ -845,7 +860,9 @@ pub struct DonationSlot { pub donation_id: u32, pub tribe: Option<TribeId> }
   `Player`.
 - Not built: the info's `total_accept_request_num` and its unmapped uint32 at 11 (no base field;
   079), `HCGOAMBFGDM` (no reader known).
-- Tests: `the_info_draws_the_week_s_rows_once`, `donating_pays_the_cost_and_the_tribe_reward`,
+- Tests: `the_info_draws_the_week_s_rows_once`,
+  `the_city_s_first_row_is_listed_every_week_and_the_rest_drawn`,
+  `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`,
   `a_donated_row_or_the_limit_refuses_another_donation`,
   `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`,
   `natlan_donations_round_trip`, resources `donation_rows_read_their_obfuscated_7_2_keys`.
@@ -3141,3 +3158,10 @@ None.
   Not built: the fail on leaving the region or an avatar's death, the ongoing notify, the
   donation info's request count and uint32 at 11. In-game checks under FEA-352 and FEA-353, not
   run.
+- [11-30-2026] `feat/feature-exploration-natlan-bounty-fights`, review fixes: the bounty monster's
+  level is lifted at the owner's world level and capped at the top monster curve, as a group
+  monster's; the daily refresh that crosses a week fails a running fight at once; the donation
+  page lists the city's first row every week and draws the rest from its other rows; a pack
+  without `CONST_VALUE_CITY_REPUTATION_PARAM_V2` falls back to 3.4's bounty cap (else none) and
+  lists every donation row, with a warning. A main scene check on the pick is not built: 3.4's
+  take checks only the own world (under "The fight, the reward and the weekly cap").

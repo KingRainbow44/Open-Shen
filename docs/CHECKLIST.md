@@ -494,7 +494,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (4 tests): FEA-149, FEA-151, FEA-304
-- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (7 tests): FEA-167, FEA-352, FEA-353
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (8 tests): FEA-167, FEA-352, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (4 tests): FEA-191, FEA-196, FEA-204, FEA-205

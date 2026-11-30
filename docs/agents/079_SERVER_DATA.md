@@ -4306,10 +4306,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   carries `total_accept_request_num` at 1 and an unnamed uint32 at 11, the one the tribe info's
   member at 213 holds.
 - [11-30-2026] Built on documented guesses (FEA-353, `feat/feature-exploration-natlan-bounty-fights`):
-  each week a city's page draws `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows
-  uniformly (agent), a row donates once, the week's donations stop at the same count (agent),
-  and a donation pays the tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: the
-  draw's weights, the limit's source, `total_accept_request_num` and the uint32 at 11.
+  each week a city's page lists its first row and draws the rest of
+  `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 from its other rows uniformly (agent), a row
+  donates once, the week's donations stop at the same count (agent), and a donation pays the
+  tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: how the rows past the first are
+  drawn (their weights, and whether a week may repeat the last one's), the limit's source,
+  `total_accept_request_num` and the uint32 at 11.
 
 ### Gallery transfer points and timeout
 
