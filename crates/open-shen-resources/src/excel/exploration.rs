@@ -394,6 +394,39 @@ impl Row for OfferingLevelRow {
     }
 }
 
+/// `MichiaeAntiErosionExcelConfigData`, by the Michiae offering's level; level 0 is a row.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MichiaeAntiErosionRow {
+    pub foundation_level: u32,
+    pub crystal_energy_max_limit: f32,
+}
+
+impl Row for MichiaeAntiErosionRow {
+    type Key = u32;
+    const ZERO_KEY_VALID: bool = true;
+
+    fn key(&self) -> u32 {
+        self.foundation_level
+    }
+}
+
+/// `MichiaeErosionAreaExcelConfigData`: the dark pressure levels, area 0 included.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MichiaeErosionAreaRow {
+    pub area_id: u32,
+}
+
+impl Row for MichiaeErosionAreaRow {
+    type Key = u32;
+    const ZERO_KEY_VALID: bool = true;
+
+    fn key(&self) -> u32 {
+        self.area_id
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OfferingAction {
@@ -861,6 +894,7 @@ pub(crate) fn entrance_conds<'de, D: Deserializer<'de>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::table::Table;
 
     #[test]
     fn a_blossom_refresh_row_reads_its_time_and_conds_without_padding() {
@@ -1224,5 +1258,23 @@ mod tests {
         .unwrap();
 
         assert_eq!(andrius.map_mark_create_type, MapMarkCreateType::AfterUnlock);
+    }
+
+    #[test]
+    fn michiae_level_0_rows_without_their_key_are_kept() {
+        let anti: Vec<MichiaeAntiErosionRow> = serde_json::from_str(
+            r#"[{"crystalEnergyMaxLimit": 300},
+                {"b1": 6, "crystalEnergyMaxLimit": 320, "foundationLevel": 1}]"#,
+        )
+        .unwrap();
+        let areas: Vec<MichiaeErosionAreaRow> =
+            serde_json::from_str(r#"[{}, {"a1": 15, "areaId": 1}]"#).unwrap();
+
+        let anti = Table::from_rows("anti", anti).unwrap();
+        let areas = Table::from_rows("areas", areas).unwrap();
+
+        assert_eq!(anti.get(0).unwrap().crystal_energy_max_limit, 300.0);
+        assert_eq!(anti.get(1).unwrap().crystal_energy_max_limit, 320.0);
+        assert!(areas.contains(0) && areas.contains(1));
     }
 }

@@ -247,7 +247,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   until 7.2's key is verified), `ReviseLevelGrowRow`,
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
-  (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
+  (`OfferingMaxLevelLimit`), `MichiaeAntiErosionRow` and `MichiaeErosionAreaRow` (level 0 kept),
+  `ExploreAreaTotalRow` (with `reputationRatio`),
   `ExploreMaterialRow` (an item's domain explore exp), `DungeonMapAreaRow`,
   `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
   `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
@@ -628,6 +629,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the binout's own), gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
+- `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
+  (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
+  `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
+  `ExplorationTables::regional_plays`; `RegionalPlayVarType` with its id, lookups by scene and by
+  var; a scene two plays bind, or a var type two plays list, fails the load.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id

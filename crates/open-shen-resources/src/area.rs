@@ -44,8 +44,8 @@ use crate::excel::dungeon::{
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
     CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MonsterCategory,
-    OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MichiaeAntiErosionRow,
+    MichiaeErosionAreaRow, MonsterCategory, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow,
     ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
     ReputationRequestRow, ReviseLevelGrowRow,
 };
@@ -109,6 +109,7 @@ use crate::pack::{Depth, PackDir};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
+use crate::server::regional_play::{RegionalPlayConfigs, read_regional_plays};
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
@@ -244,6 +245,8 @@ const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigDat
 const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
 const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
 const HUNTING_REGION_EXCEL: &str = "ExcelBinOutput/HuntingRegionExcelConfigData.json";
+const MICHIAE_ANTI_EROSION_EXCEL: &str = "ExcelBinOutput/MichiaeAntiErosionExcelConfigData.json";
+const MICHIAE_EROSION_AREA_EXCEL: &str = "ExcelBinOutput/MichiaeErosionAreaExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
 const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
 const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigData.json";
@@ -682,6 +685,8 @@ pub struct ExplorationTables {
     pub city_levelups: Table<CityLevelupRow>,
     /// The optional `Server/ConfigDeathZone.json`; empty when the pack has none.
     pub death_zones: Table<DeathZoneConfig>,
+    /// The optional `Server/ConfigRegionalPlay.json`; empty when the pack has none.
+    pub regional_plays: RegionalPlayConfigs,
     pub dungeon_map_areas: Table<DungeonMapAreaRow>,
     pub explore_materials: Table<ExploreMaterialRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
@@ -710,6 +715,10 @@ pub struct ExplorationTables {
     pub investigations: Table<InvestigationRow>,
     pub investigation_targets: Table<InvestigationTargetRow>,
     pub investigation_monsters: Table<InvestigationMonsterRow>,
+    /// Optional, as no other table needs it.
+    pub michiae_anti_erosions: Table<MichiaeAntiErosionRow>,
+    /// Optional, as no other table needs it.
+    pub michiae_erosion_areas: Table<MichiaeErosionAreaRow>,
     /// Keyed by offering and level.
     pub offering_levels: Table<OfferingLevelRow>,
     pub offering_open_states: Table<OfferingOpenStateRow>,
@@ -1598,6 +1607,10 @@ impl ExplorationTables {
                 load.errors.push(error);
                 Table::default()
             });
+        let regional_plays = read_regional_plays(pack).unwrap_or_else(|error| {
+            load.errors.push(error);
+            RegionalPlayConfigs::default()
+        });
 
         let tables = Self {
             aranara_collections: load.read_table(ARANARA_COLLECTION_EXCEL),
@@ -1609,6 +1622,7 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             death_zones,
+            regional_plays,
             dungeon_map_areas: load.read_table(DUNGEON_MAP_AREA_EXCEL),
             explore_materials: load.read_table(EXPLORE_MATERIAL_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
@@ -1633,6 +1647,8 @@ impl ExplorationTables {
             investigations: load.read_table(INVESTIGATION_EXCEL),
             investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
             investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
+            michiae_anti_erosions: load.optional_table(MICHIAE_ANTI_EROSION_EXCEL),
+            michiae_erosion_areas: load.optional_table(MICHIAE_EROSION_AREA_EXCEL),
             offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
             offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
             offering_versions: load.read_table(OFFERING_VERSION_EXCEL),
@@ -1659,6 +1675,7 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.death_zones.len(),
+            self.regional_plays.len(),
             self.dungeon_map_areas.len(),
             self.explore_materials.len(),
             self.explore_totals.len(),
@@ -1683,6 +1700,8 @@ impl ExplorationTables {
             self.investigations.len(),
             self.investigation_targets.len(),
             self.investigation_monsters.len(),
+            self.michiae_anti_erosions.len(),
+            self.michiae_erosion_areas.len(),
             self.offering_levels.len(),
             self.offering_open_states.len(),
             self.offering_versions.len(),
