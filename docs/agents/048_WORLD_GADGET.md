@@ -1681,6 +1681,7 @@ blossom chest: the seam finds it before `interact::plan`.
 pub struct GeneralReward {
     pub reward_id: RewardId,
     pub drop: Option<RewardDrop>,
+    pub player_drops: BTreeMap<Uid, RewardDrop>, // official `qualify_info_map`, over `drop`
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
     pub resin: u32,       // original resin per take, 0 for none
@@ -1706,7 +1707,9 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   no creator gives a material cost (official's -1 for an empty `item_param`); any other cost type
   costs `resin` original resin, which the seam checks as `RESIN_NOT_ENOUGH` (660).
   `auto_pick` is the gadget's script `autopick` (official copies `is_auto_pick` from the script
-  config at creation).
+  config at creation). The planned drop is the taker's own `player_drops` entry when it has one
+  (official keeps a `GeneralRewardBin` per qualified uid; 051's scene play reward pays each
+  player its own world level's column), else `drop`.
 - The seam's take, official `interact` in order: on `Start` only the checks. On `Finish`, under
   `ACTION_REASON_TAKE_GENERAL_REWARD`: with no `drop_id`, the reward id's items through a strict
   bag check and `grant` (a refusal answers before anything is paid; reward id 0 grants nothing,
@@ -4029,3 +4032,6 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   summons keep the 3.4 fallback; the gap stays in `079#summon-drop-and-elite-flags` and on
   WLD-265's new in-game check. Test `an_elite_summon_spawns_elite`, seen failing with the summon
   passing false.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`: `GeneralReward` gains
+  `player_drops`, official `qualify_info_map`'s drop per uid, which `plan` takes over `drop`. Test
+  `a_players_own_drop_is_planned_over_the_shared_one`.

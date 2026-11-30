@@ -6441,11 +6441,15 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   `SetScenePlayBattlePlayTeamEntityGadgetId`, `CreateScenePlayGeneralRewardGadget`).
   - partial: official `BaseScenePlayBattle` (init count, prepare, ready, prestart, start, stage
     progress, uid values, uid ops, score, settle, result, interrupt) on the owner's main world
-    scene, the thirteen calls answering from it, the invite's direct battle, the match's battle,
-    the login group reload, the logout interrupt and the GM `sceneplay` opener are built / the
-    play team entity, the born and safe point moves, joins, combat statistics, per-player
-    rewards (the general reward pays the owner's world level column to all) and the mp play
-    watchers are not (051 "Scene play battles"); no activity action opens a scene play
+    scene, the thirteen calls answering from it, the general reward at each player's own world
+    level, the invite's direct battle, the match's battle, the login group reload (own world, no
+    relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built /
+    the play team entity, the born, reborn and safe point moves, joins, combat statistics, the
+    direct-to-bag reward at the settle, cancelling the owner's match at the clear, the
+    all-avatar-die and mp-mode observers, the immediate interrupt of a direct battle when a
+    player joins (the 5 s count finds it), the logout settle reaching the leaver's watchers and
+    the mp play watchers are not (051 "Scene play battles"); no activity action opens a scene
+    play, only `sceneplay open`
   - unit-tested: world-play `a_stage_is_the_last_threshold_reached_and_none_without_thresholds`,
     `a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare`,
     `a_matched_battle_waits_in_init_until_the_count_finds_its_minimum_inside`,
@@ -6464,7 +6468,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `the_calls_find_the_battle_of_the_play_naming_the_group_and_read_it`,
     `prestart_reads_its_table_as_official_and_progress_moves_once_started`,
     `a_started_battle_moves_its_progress_both_ways_and_fails_on_request`,
-    `the_general_reward_gadget_pays_the_owners_world_level_column_to_every_world_player`; resources `an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order`,
+    `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear`,
+    `an_interrupt_handler_failing_the_battle_settles_it_once`,
+    `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`; world-gadget
+    `a_players_own_drop_is_planned_over_the_shared_one`; resources `an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order`,
     `an_mp_play_group_row_names_its_play_by_its_activate_and_open_groups_only`,
     `an_mp_play_group_row_pays_the_reward_column_of_the_world_level`,
     `an_mp_play_score_row_reads_its_time_budget`; feature-match
@@ -6479,15 +6486,18 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     match skipped (or `sceneplay battle 2 1`) while standing at the site; the battle prepares at
     once, the client shows its countdown, and after the prepare the script's
     `PrestartScenePlayBattle` starts it; submit Aster energy at BigAster 413001 and the progress
-    bar moves with each submit.
+    bar moves with each submit. Fill the bar: the win shows, the Aster circle and the monster
+    tide clear, and the reward gadget appears.
   - [ ] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
-    result, and the reward gadget appears in group 133001413 with the drop of the owner's world
-    level. `sceneplay battle 2 1` again starts a new battle.
+    result, and the reward gadget appears in group 133001413 with the drop of the player's own
+    world level. `sceneplay battle 2 1` again starts a new battle.
   - [ ] **In-game:** with a direct battle running, a second player applies to join; the apply is
     refused (1227), and once the battle ends the same apply is let in. A second player already in
     the world when the battle starts interrupts it within 5 s.
   - [ ] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
     groups unload.
+  - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
+    2` are refused for not being in the own world, and the host's play and battle are untouched.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
@@ -10909,12 +10919,10 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     - blocked: prerequisite (a 7.2 mp play that opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
 - [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play, or with the match skipped enables 051's direct battle (WLD-352); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
-  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
-  - partial: the checks, a lone owner's match start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; a skip's direct scene play battle (051) is not built, so a skip start answers `SUCC` and starts nothing; no 7.2 scene play opens outside an activity action, so the check answers `MP_PLAY_NOT_ACTIVE` in practice
-  - [ ] **In-game:** alone in the own world with a scene play open, start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
-    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
+  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
+  - partial: the checks, a lone owner's match start, a skip's direct scene play battle (WLD-352) and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; no activity action opens a 7.2 scene play, only the GM `sceneplay open` (WLD-352)
+  - [ ] **In-game:** alone in the own world with a scene play open (`sceneplay open 2`), start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
   - [ ] **In-game:** in co-op with a guest, the host starts an open scene play and invites the world; the guest gets the invite prompt with its countdown, agrees, and both are matched into the play.
-    - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
   - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`

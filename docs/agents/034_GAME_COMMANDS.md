@@ -1589,3 +1589,6 @@ None.
   scene play <id>`, `closed scene play <id>` or `scene play <id> battle: <op>`, else the refusal.
   `sceneplay_parses_each_action_and_refuses_a_bad_line` seen failing on a `todo!()` parser first.
   In-game checks under WLD-352, not run.
+- [11-30-2026] `sceneplay` review fix on `feat/world-play-scene-play-battles`: every action is
+  refused outside the GM's own world (official acts on the own world's plays), and `battle
+  <play_id> 1` needs the play open, as `enableBattle`. In-game check under WLD-352, not run.

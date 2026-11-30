@@ -366,7 +366,10 @@ official `getMainWorldScene`), one `ScenePlayBattle` per play id in the scene's
 `ScenePlayBattles`; a cleared battle stays at state `None` with its play and owner, as official
 keeps its battle object.
 
-- `enable(scene, play, Direct | Match)`: refused while a battle of the play runs. Init starts the
+- `enable(scene, play, Direct | Match)`: refused until the play's last battle is cleared (official
+  `onBattleInit` needs state `None`). Each enable builds a new battle, as official `enableBattle`
+  does, so uid values and the team gadget start empty; before the first enable the calls answer
+  official's no-battle failure. Init starts the
   5 s player count: a direct battle with more than one world player is interrupted; in Init the
   battle prepares once its minimum (direct 1, match the `MpPlayMatchExcelConfigData` row's
   `minPlayers`) stands inside the entry's centre and radius. A direct battle with its owner inside
@@ -380,30 +383,43 @@ keeps its battle object.
 - `stop`: the settle event (`ScenePlayBattleSettled`, every world player with its uid values),
   the score (a win of a play type whose `MpPlayScoreExcelConfigData` row has `isCalcScore` and
   type 1 or 3: `param[0]` minus the cost time, floored at 0), the group result event, the result
-  notify to the scene, then the clear. `interrupt` raises its event and notify, then stops as
-  Interrupt from Ready, Prestart or Start, else clears.
+  notify to the scene, then the clear. `interrupt` raises its event and notify, then reads the
+  state again, as official: stops as Interrupt from Ready, Prestart or Start, else clears, so a
+  handler that failed the battle leaves one settle.
 - Group events go to the entry's activate, open, born, reborn and reward groups (each found or
-  loaded, official `Scene::findGroup`, and run at once, `Group::handleEvent`), with the owner as
-  `uid`. Every state change also sends `ScenePlayBattleInfoNotify` to the scene.
+  loaded, official `Scene::findGroup`), with the owner as `uid`. Outside Lua they run at once
+  (`Group::handleEvent`); under a Lua call they queue, and the clear that follows queues behind
+  them, so a result handler of a win from Lua (Aster's `UpdateAsterProgress`) still reads the uid
+  values, as official runs it before `onBattleClear`. Every state change also sends
+  `ScenePlayBattleInfoNotify` to the scene.
 - `ScenePlayBattleToggled` on each enable and clear lets the seam refresh 071's `MatchFacts`.
 - `direct_battle_running` answers 033's listing check 1227.
 
-The game seam (`seam/scene_play.rs`) is official `PlayerScenePlayComp` around it: the skipped
-match's `EnableDirectBattle` (071), `onMatchSucc` from `StartMatchedPlay` (an open play of the
-host with no battle gets a Match battle), the login reload of an activated or open play's groups
-(`loadDynamicGroups` with the entry's `reviseId`), the logout interrupt, and the GM opener
+The game seam (`seam/scene_play.rs`) is official `PlayerScenePlayComp` around it, acting only for
+a player in its own world (official `isInMyPlayerWorld`; every play and battle lives on the own
+world's scene 3) and reading a play's entry from its record's `entry_id`: the skipped match's
+`EnableDirectBattle` (071, an open play only, as `enableBattle`), `onMatchSucc` from
+`StartMatchedPlay` (an open play of the host with no battle gets a Match battle; an mp play's
+skip is official `jumpMpPlay`, 071's `JumpMpPlay`, and never reaches it), the login reload of an
+activated or open play's groups (`loadDynamicGroups` with the entry's `reviseId`; a relogin and a
+disabled entry skip it, as official `onLogin`), the logout interrupt, and the GM opener
 `sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` (record, both group
 lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the activate groups) and resends
 `ScenePlayInfoListNotify` for the GM (official sends it only at login), `close` interrupts and
-unloads, `battle <play> <1|2|3|4>` mirrors official's operations. The settle reaches 061's
-`MP_PLAY_*` kinds through `seam/watcher.rs`.
+unloads, `battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
+`enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
+settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
 Not built: the play team entity and `SyncScenePlayTeamEntityNotify` (only its gadget id is
-kept), moving the players to the born point at the prepare and the safe point on an interrupt,
-joining players to the battle, its combat statistics, the per-player reward at the settle,
-cancelling the owner's match at the clear, the all-avatar-die and mp-mode observers, and the
-`MpPlayWatcherConfigData` watchers whose finished set `REACH_MP_PLAY_RECORD` reads (the set is
-empty). No activity action opens a scene play yet; only `sceneplay open` does.
+kept), moving the players to the born point at the prepare, the reborn point and the safe point
+on an interrupt, joining players to the battle, its combat statistics, the direct-to-bag reward at
+the settle (`tryGrantReward`), cancelling the owner's match at the clear, the all-avatar-die and
+mp-mode observers, official's immediate interrupt of a direct battle when a player joins the
+world (here the 5 s count finds it), and the `MpPlayWatcherConfigData` watchers whose finished set
+`REACH_MP_PLAY_RECORD` reads (the set is empty). The logout interrupt's settle reaches no watcher
+of the leaving owner: the `Leaving` hooks only queue, and the queue drains after the extract
+(official feeds it before the save); no owned watcher counts an interrupt today. No activity
+action opens a scene play yet; only `sceneplay open` does.
 
 ### As built against official 3.4 (agent)
 
@@ -2337,3 +2353,17 @@ None.
   `MP_PLAY_*` kinds and 033's 1227. Tests seen failing on `todo!()` first. The control group
   fixture's dynamic variant lost its unload trigger when the play triggers joined its suite;
   fixed. In-game checks under WLD-352, not run.
+- [11-30-2026] WLD-352 review fixes on `feat/world-play-scene-play-battles`, against official 3.4
+  `BaseScenePlayBattle`, `BaseScenePlay` and `PlayerScenePlayComp`: a stop or interrupt under a
+  Lua call queues its clear behind the result handlers it queued, so a win from Lua lets the
+  handlers read the uid values; `interrupt` reads the state again after its handlers; `enable`
+  waits for the clear (`onBattleInit` needs `None`); the prepare stores its ready timer before it
+  raises the state; the seam acts only in the own world, enables a direct battle only for an open
+  play, reads the record's `entry_id` and skips the login reload on a relogin or a disabled
+  entry. Checked and left as official: each enable builds a new battle (`enableBattle`), so uid
+  values and the team gadget do not carry over; `addProgress` while interrupting answers -1; the
+  GM win and lose stop with no state check. The logout settle still misses the leaver's
+  watchers (listed above). Tests
+  `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear` and
+  `an_interrupt_handler_failing_the_battle_settles_it_once`, seen failing first; two in-game
+  checks under WLD-352 reworded and one added, not run.

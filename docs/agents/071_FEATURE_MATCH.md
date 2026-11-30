@@ -341,7 +341,7 @@ host in alone.
   host's world turns multiplayer when it lets its first matched guest in (033's `host_answers`,
   official `onPlayerApplyEnterMpAfterMatchAgreedNotify`), so a cancelled lone match leaves it
   single and its next start is not forced to host; for mp play and scene play, the play's own `onMatchSucc`
-  (051 through `StartMatchedPlay`, stub-only, below). An mp play host pushes `StartMatchedPlay`
+  (051 through `StartMatchedPlay`, below). An mp play host pushes `StartMatchedPlay`
   only once its world holds the row's `minPlayers` (017's `MpPlayMatchRow`, 2 on every 7.2 row;
   1 without a row, as official), and again with the members, the guest among them, each time a
   matched guest (one in `Hosting.guests`) joins while it hosts (official repeats
@@ -638,8 +638,9 @@ impl MpPlayInvite {
   naming the owner.
 - `MpPlayOwnerStartInviteReq`: the answer echoes both fields, with `check_invite`'s retcode (it has
   no `wrong_uid`); then the owner's record missing or closed (`FAIL`). Alone in the world: a skip
-  pushes `StartMatchedPlay { target: MpPlay }` for the owner (official `jumpMpPlay`, the same
-  start `onMatchSucc` makes), otherwise official `startMpPlayMatch`: `check_availability` again,
+  pushes `JumpMpPlay { host, play_id, members }` (official `jumpMpPlay`, which runs the mp play
+  itself and never a scene play's `onMatchSucc`; the seam only logs it, no mp play being built),
+  otherwise official `startMpPlayMatch`: `check_availability` again,
   then the match starts as `PlayerStartMatchReq`'s does, without its answer. Official's play
   state check (a play past its idle state) has no counterpart: no play runs here. With guests,
   official sends each player `MpPlayOwnerInviteNotify { cd, is_remain_reward }` and keeps the
@@ -653,7 +654,7 @@ impl MpPlayInvite {
   closed (`FAIL`). Then `MpPlayGuestReplyNotify` to the world but the guest, the reply counted (a
   guest's repeat answer is not counted twice; agree and refuse lists are kept apart, as official),
   and once the agreed, owner included, reach the world's player count, the play starts as a lone
-  owner's would (a match, or `StartMatchedPlay` for a skip), a failure only logged; once agreed
+  owner's would (a match, or `JumpMpPlay` for a skip), a failure only logged; once agreed
   and refused together reach it, `MpPlayInviteResultNotify { all_agree }` (no refusal) to the
   whole world. The answer carries the retcode only, as official's.
 
@@ -724,11 +725,11 @@ which the host opens; that invite ends the host's match (`on_team_started`). Onl
 single player gets `PlayerMatchSuccNotify` and confirms; a host sees the matching banner. A card
 game team goes to 074's table, never through `StartMatchedPlay`.
 
-- `StartMatchedPlay`: `seam/matched_play.rs` logs the intent and starts nothing, as official does
-  for a play that is not open: no mp play record opens (no 7.2 mp play is current and nothing
-  calls `on_play_opened`), scene play battles are listed but not designed in 051, and every
-  general match's play is a stub-only activity. Log-only, so no unit test (`testing.md`) and no
-  in-game check: no 7.2 match reaches it.
+- `StartMatchedPlay`: `seam/matched_play.rs` runs official `PlayerScenePlayComp::onMatchSucc` for
+  an mp play target (051's "Scene play battles": an open scene play of a host in its own world
+  with no battle gets a Match battle) and only logs anything else, as official does for a play
+  that is not open; every general match's play is a stub-only activity. `JumpMpPlay` is only
+  logged: mp plays (`PlayerMpPlayComp`) are not built.
 - `RunDraftExec`'s `AutostartGallery`: not built (`draft.rs` step 1 above). A `Gallery` draft
   starts its gallery (`seam/draft.rs`).
 
@@ -1215,3 +1216,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   opener. Tests `the_owner_check_refuses_a_play_whose_battle_the_owner_already_runs` and
   `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`, seen failing first;
   in-game checks under WLD-352, not run.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`: an mp play's skip
+  pushes `JumpMpPlay` (official `jumpMpPlay`), which the seam only logs, instead of
+  `StartMatchedPlay`, so it never gives an open scene play of the same id a Match battle; the
+  seam's `onMatchSucc` needs the host in its own world. Tests
+  `a_lone_owner_skip_start_jumps_into_the_play` and
+  `an_agreed_skip_invite_jumps_into_the_play_with_the_world` updated.

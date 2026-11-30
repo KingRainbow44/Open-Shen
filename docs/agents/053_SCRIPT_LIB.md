@@ -4462,3 +4462,9 @@ the feature each proves:
     `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test` and
     `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types` (split from the between test,
     which now asserts the kept point), the first three seen failing first.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`:
+  `CreateScenePlayGeneralRewardGadget` pays each world player the reward column of its own world
+  level, through 048's `player_drops`, and leaves out a player past the columns, as official's
+  `qualify_info_map` from `findMpPlayRewardConfig`. Test
+  `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`, seen failing
+  first.
