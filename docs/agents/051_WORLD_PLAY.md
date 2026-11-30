@@ -1564,8 +1564,9 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
   stage values. The 7.2 `InBattleFleurFairInfo` (field 1631) has none of these fields in the
   maintainer-supplied 7.2 version dump; the 6.5 one (field 835) names only the three stage values.
 - The ability group names are a server column of `ActivityAbilityGroupExcelConfigData`
-  (`abilityGroup`), which the 7.2 rows lack. A row without a name gives no group (079 "Fleur fair
-  dungeon params and section execs").
+  (`abilityGroup`), which the 7.2 rows lack; the pack carries official 3.4's names on activity
+  2003's rows 13 to 26 (079 "Fleur fair dungeon params and section execs"). A row without a name
+  gives no group.
 - Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
   group stats), the monster hurt stats, the GM overrides, and the end's
   `FleurFairDungeonFinishEvent` with the dungeon settle's `successRewardId` grant. The event
