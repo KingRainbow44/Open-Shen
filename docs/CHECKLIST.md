@@ -300,6 +300,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
   selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
   be picked again (11-30 L34-2). Tests: DUN-59.
+- [ ] **L34-3** (fixed for rerun) The Imaginarium Theater act team page showed no Principal
+  Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
+  there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
+  (082, 11-30 L34-3 entries). Tests: FUT-11.
 
 ## 2. Unbuilt work
 
@@ -639,6 +643,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
+- [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
