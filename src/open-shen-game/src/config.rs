@@ -61,6 +61,8 @@ pub struct GameSections {
     #[serde(default)]
     pub player: PlayerSection,
     #[serde(default)]
+    pub craft: CraftSection,
+    #[serde(default)]
     pub shop: ShopSection,
     #[serde(default)]
     pub gacha: GachaSection,
@@ -417,6 +419,13 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     let millis = u64::try_from(anchor.as_millisecond())
         .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
     Ok(Some(UnixMillis(millis)))
+}
+
+/// Feature-craft's limits; a 0 cap refuses every Escoffier cook until the real one is known.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CraftSection {
+    pub escoffier_weekly_cook_cap: u32,
 }
 
 /// Official's server-side gacha switches, all off by default.
@@ -1289,6 +1298,13 @@ check_every_ms = 5000
             (gather.respawn_after_ms, gather.check_every_ms),
             (48 * 3_600_000, 5_000)
         );
+    }
+
+    #[test]
+    fn the_escoffier_weekly_cook_cap_defaults_to_zero() {
+        assert_eq!(load("").unwrap().game.craft.escoffier_weekly_cook_cap, 0);
+        let capped = load("[game.craft]\nescoffier_weekly_cook_cap = 7\n").unwrap();
+        assert_eq!(capped.game.craft.escoffier_weekly_cook_cap, 7);
     }
 
     #[test]

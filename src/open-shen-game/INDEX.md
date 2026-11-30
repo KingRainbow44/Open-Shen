@@ -104,7 +104,7 @@ The game server: world tasks, login and save, offline operations.
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`, `[game.quest]` as player-quest's
   `QuestConfig`, with `feature-shop` `[game.shop]` as
-  feature-shop's `ShopRules`,
+  feature-shop's `ShopRules`, with `feature-craft` `[game.craft]` as feature-craft's `CookRules`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
   player-core's `TeamLimits`, with `feature-gacha` `[game.gacha]` as feature-gacha's
