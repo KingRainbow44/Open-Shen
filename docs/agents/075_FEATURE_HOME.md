@@ -690,11 +690,23 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   option change on it is refused by multi's owner check. A search answers
   `HOME_BLUEPRINT_SEARCH_SELF` only for the player's own published codes; a saved one is looked
   up as any other code.
-  The save cooldown (9818) waits on 079 "Home blueprint cooldown slots" with the others.
-- Not built: the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose
-  slots of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are server data (079 "Home
-  blueprint cooldown slots"); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which
-  needs an audit service.
+  The save cooldown (9818) waits on 079 "Home blueprint cooldown slots": 3.4 has no save, so
+  whether it waits at all is not known, and it waits none.
+- The cooldowns (`HOME_BLUEPRINT_CREATE_CD` 9808, `_SET_OPTION_CD` 9809, `_SEARCH_CD` 9813,
+  `_PREVIEW_CD` 9814), official `isInBlueprintCreateCD`, `isInBlueprintSetOptionCD` and
+  `HomeBlueprintComp`'s search and preview checks: a request is refused while
+  `now < last + cd` in whole wall seconds, and `last` (runtime `LastGoneOn` on the player, as
+  official's unsaved `last_*_blueprint_time_`) is stamped only when the request goes on, so a
+  refusal never restarts the wait. The create waits after the friend option (before the layout
+  check) and is stamped as its layout goes to multi, so an apply waiting on its owner stamps
+  nothing until the owner agrees; the slot option waits after "in a home" (before the slot
+  checks); the search after "in the own home" (before the code checks; the save to slot reads
+  none); the preview after edit mode (before the empty code check). Which slot of
+  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) each reads is server data (079
+  "Home blueprint cooldown slots"); until a recording names them, each reads the smallest filled
+  slot (1 s), never longer than the one official reads (built on the equal fallback).
+- Not built: the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
+  service.
 
 The game executes `BlueprintCall` in its multi glue (`multi/blueprint.rs`) on partition 0:
 `Publish` is `blueprint.publish` with the block, `Lookup` is `blueprint.lookup`, `SetCopy` is
@@ -1133,6 +1145,9 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   commands 1793 and 1794) and `HomeGetBlueprintSlotInfoReq` 1177 (009, R2).
 - [x] `blueprint.rs`: `HomeSaveBlueprintToSlotReq` as open question 1's answer, tests first; the
   slot's `saved_from_other` saved as `BlueprintSlotBin` field 8.
+- [x] The blueprint create, slot option, search and preview cooldowns, tests first, on the
+  smallest slot of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` until 079 "Home blueprint cooldown
+  slots" names each request's slot.
 - [x] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.
@@ -1164,7 +1179,8 @@ create, option, search and preview cooldowns is server data, not a client value:
 through getters whose bodies are not in the sources, and the 7.2 client never reads the constant
 for these requests (its search sender 0x14CB63A40 and save sender 0x14F093BC0 send without a time
 check). [079 "Home blueprint cooldown slots"](079_SERVER_DATA.md#home-blueprint-cooldown-slots)
-says how a recording settles it; the cooldowns wait on it. `PlayerApplyCreateBlueprintNotify` is
+says how a recording settles it; until then the cooldowns read the smallest slot (Handlers).
+`PlayerApplyCreateBlueprintNotify` is
 7.2 9827 (009 11-28), sent to the owner by the owner-confirm apply (Handlers).
 
 Saving a searched blueprint (`HomeSaveBlueprintToSlotReq` 2900, reply 22291), read from the 7.2
@@ -1789,3 +1805,11 @@ marked blocked in the crate's `INDEX.md`.
   `an_unanswered_apply_runs_out_after_ten_seconds`. The owner confirm section now says so and no
   longer lists an offline owner under 9819; HOM-77's logout check names the 9719 it must not
   show. Unticked, not run.
+- [11-30-2026] (05:31:21) HOM-77's cooldowns on `feat/home-gaps`, as Handlers now describes:
+  create (9808), slot option (9809), search (9813) and preview (9814) refuse while
+  `now < last + cd` in whole seconds at official's place in each order, and stamp only a request
+  that goes on (a create as its layout goes to multi). Built on the equal fallback: each reads the
+  smallest slot of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (1 s in 7.2), never longer than the slot
+  official reads, until 079 "Home blueprint cooldown slots" names them from a recording. The
+  save to slot waits none. Four tests seen failing on stubs first; one
+  create test now waits out the cooldown between its two creates. In-game: one check, not run.

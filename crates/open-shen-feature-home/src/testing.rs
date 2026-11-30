@@ -25,6 +25,8 @@ pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const HOUR_SECS: u64 = 3600;
+/// The smallest slot of the test `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`.
+pub(crate) const BLUEPRINT_CD_SECS: u32 = 2;
 
 pub(crate) const WOOD: ItemId = ItemId(101301);
 pub(crate) const WOOD_LIMIT: u32 = 5;
@@ -122,6 +124,10 @@ fn item_tables() -> ItemTables {
         constant(
             "CONST_VALUE_HOME_ACCELERATE_PARAM",
             &[1, 14400, FAST_FINISH.0],
+        ),
+        constant(
+            "CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT",
+            &[5, 10, BLUEPRINT_CD_SECS, 3],
         ),
     ];
     let mut materials: Vec<MaterialRow> = [WOOD, PINE, ORE, FAST_FINISH, REWARD_ITEM]
