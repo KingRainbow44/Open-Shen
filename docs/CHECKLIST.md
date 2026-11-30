@@ -434,12 +434,13 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-19, DUN-20, DUN-109, DUN-110
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
-- [ ] **DUN 8.9** Death, revive and way points in dungeons (3 tests): DUN-36, DUN-37, DUN-38
+- [ ] **DUN 8.9** Death, revive and way points in dungeons (5 tests): DUN-34, DUN-35, DUN-36, DUN-37, DUN-38
+- [ ] **DUN 8.10** Settle and the result screen (5 tests): DUN-40, DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (8 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
-- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
+- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (5 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (6 tests): DUN-68, DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (12 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
@@ -732,7 +733,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards"): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4; the 3.4 tables are in the live pack, unread): DUN-41
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106

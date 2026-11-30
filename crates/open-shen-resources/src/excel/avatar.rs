@@ -75,6 +75,21 @@ pub enum QualityType {
     Unknown,
 }
 
+impl QualityType {
+    /// Official `QualityType`; an unknown name reads as `QUALITY_NONE`.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None | Self::Unknown => 0,
+            Self::White => 1,
+            Self::Green => 2,
+            Self::Blue => 3,
+            Self::Purple => 4,
+            Self::Orange => 5,
+            Self::OrangeSp => 105,
+        }
+    }
+}
+
 /// `{"type": "FIGHT_PROP_BASE_HP", "growCurve": "GROW_CURVE_HP_S5"}`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -641,6 +656,22 @@ impl Row for AvatarTalentRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quality_codes_as_official() {
+        let qualities = [
+            QualityType::None,
+            QualityType::White,
+            QualityType::Green,
+            QualityType::Blue,
+            QualityType::Purple,
+            QualityType::Orange,
+            QualityType::OrangeSp,
+            QualityType::Unknown,
+        ];
+
+        assert_eq!(qualities.map(QualityType::code), [0, 1, 2, 3, 4, 5, 105, 0]);
+    }
 
     #[test]
     fn a_row_with_omitted_fields_takes_their_defaults() {

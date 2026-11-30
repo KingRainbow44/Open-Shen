@@ -29,7 +29,9 @@ finish and record notifies, the success, fail and pause events, father and child
   its challenges unless the last viewer leaves the scene), `finish_players_challenges` (official
   `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`,
   `ChallengeSettleHook` (official `challenge_settle_callback_`: each viewer gets its own finish
-  notify once the hook fills one, else one notify goes to all).
+  notify once the hook fills one, else one notify goes to all), `StrengthenAdviceHook` and
+  `strengthen_advice` (the seam's strengthen map, on the finish notify of a challenge not won
+  for the world owner, and on world-dungeon's all-dead prompt).
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
