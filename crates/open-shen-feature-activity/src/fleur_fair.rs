@@ -74,7 +74,7 @@ pub struct MinigameSettle {
     pub scores: BTreeMap<Uid, u32>,
 }
 
-/// Official `FleurFairDungeonFinishEvent`, as the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` read it.
+/// Official `FleurFairDungeonFinishEvent`, as the four section watcher kinds read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DungeonFinish {
     pub success: bool,
