@@ -648,7 +648,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
-- [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
 - [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
