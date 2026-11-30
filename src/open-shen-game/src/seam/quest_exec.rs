@@ -3,13 +3,15 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
+use open_shen_player_core::team::change_avatar;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
-    FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock,
-    QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup, ReviveTeam,
-    ScenePoint, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea,
-    TagOp, TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    AreaState, ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, CreatePatternGroup,
+    FillCurAvatarEnergy, FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather,
+    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
+    RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain,
+    RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetGadgetTalkState, SetGameTime,
+    SetSceneTag, SetWeatherArea, TagOp, TeamRefill, TransferToScenePoint,
+    UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
@@ -46,6 +48,7 @@ use open_shen_world_scene::weather::{
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use super::team::dead_avatars;
 use crate::login::{LoginInfo, LoginKind};
 
 pub(super) fn register(r: &mut Registrar) {
@@ -61,6 +64,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(change_avatar_element);
     r.on_intent(revive_team);
     r.on_intent(transfer_to_scene_point);
+    r.on_intent(change_current_avatar);
 }
 
 pub(super) fn register_groups(r: &mut Registrar) {
@@ -631,6 +635,30 @@ fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
 fn change_avatar_element(world: &mut World, intent: ChangeAvatarElement) {
     zero_energy(world, intent.plan.avatar());
     change_element(world, intent.plan);
+}
+
+/// Assumed `CHANGE_CURRENT_AVATAR`: the team member of that avatar, as a `ChangeAvatarReq` picks.
+fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let member = world.get::<ActiveTeam>(player).and_then(|team| {
+        team.avatars.iter().copied().find(|avatar| {
+            world
+                .get::<Avatar>(*avatar)
+                .is_some_and(|row| row.avatar_id == intent.avatar_id)
+        })
+    });
+    let Some(guid) = member.and_then(|avatar| world.get::<ObjectGuid>(avatar)) else {
+        debug!("{intent:?} names no avatar of the team, ignored");
+        return;
+    };
+
+    let guid = guid.0;
+    let dead = dead_avatars(world);
+    if let Err(retcode) = change_avatar(world, player, guid, |avatar| !dead.contains(&avatar)) {
+        warn!("{intent:?} refused: {retcode:?}");
+    }
 }
 
 #[cfg(test)]
