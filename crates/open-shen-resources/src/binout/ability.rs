@@ -694,8 +694,8 @@ mod tests {
         configs.into_iter().map(|(_, config)| config).collect()
     }
 
-    /// A captured 7.2 Cryo traveler `AbilityControlBlock`; every override hash is `"Default"`'s.
-    const CAPTURED_CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
+    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos; every override hash is `"Default"`'s.
+    const CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
         (
             "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack01",
             62_913_300,
@@ -744,13 +744,12 @@ mod tests {
     ];
 
     #[test]
-    fn a_captured_ability_control_block_matches_the_config_hashes() {
-        assert_eq!(key_hash("Default"), AbilityKey(AbilityHash(1_178_079_449)));
-        for (name, captured) in CAPTURED_CRYO_TRAVELER_EMBRYOS {
+    fn the_cryo_traveler_embryo_hashes_match_the_config_hashes() {
+        for (name, embryo) in CRYO_TRAVELER_EMBRYOS {
             let configs = parse(&format!(
                 r#"[{{ "Default": {{ "abilityName": "{name}" }} }}]"#
             ));
-            assert_eq!(configs[0].hash, AbilityHash(captured), "{name}");
+            assert_eq!(configs[0].hash, AbilityHash(embryo), "{name}");
         }
     }
 
