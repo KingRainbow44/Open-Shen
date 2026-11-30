@@ -580,8 +580,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
   `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,
   `Server/ExhibitionLuaStorage.json` and `Server/ExhibitionDisplay.json` (official 3.4
-  `ExhibitionExcelConfig`), with the Lua key, series and storage key lookups and the
-  `checkLuaWriteExhibition` writer check; read as `ActivityTables::exhibition`.
+  `ExhibitionExcelConfig`), with the Lua key, series and storage key lookups, the
+  `checkLuaWriteExhibition` writer check and the mist trial server keys
+  (`ExhibitionServerTrigger`: ids by dungeon and trigger, a reaction count id's reactions; a row
+  without its dungeon or reactions fails the load); read as `ActivityTables::exhibition`.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
