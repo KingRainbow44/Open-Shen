@@ -650,8 +650,22 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   checks; no reward condition is read. Any other duel created clears the invite (official
   `afterSetGameInfo` calling `onEnterOtherGame`). The invite is not saved: official clears it at
   a fresh login anyway.
-- 7.2 rows carry no `preQuestId` or `condQuestList`: read as official reads absent values, no
-  character waits on a quest and none is busy (`079#gcg-tavern-character-quests`).
+- Quests (built 11-30-2026, official 3.4): a row's `preQuestId` holds a character back from
+  `tryUnlockAllCharacter` until the quest is finished, and its finish (`QuestStateChanged`,
+  official `onQuestFinish`) brings every row waiting on it, a paid one without paying, with a
+  `GCGTCTavernChallengeUpdateNotify` each. `GCGTCInviteReq` checks the cond quests after the row
+  (`GCG_TC_COND_QUEST` while one runs), then, for a character not yet held, the pre quest
+  (`GCG_TC_UNLOCK_CHARACTER_QUEST_NOT_FINISH`) before the payment. A cond quest starting
+  dismisses the invited character unless its tavern duel runs (official `onQuestStart`,
+  `onCondQuestStart`), and a `CHARACTER` start during one is refused with `GCG_TC_COND_QUEST`
+  and dismisses it (official `startLevel`). No 3.4, 4.0 or 7.2 row carries either column, so
+  today no character waits and none is busy (`079#gcg-tavern-character-quests`).
+- The regulars' broadcast (built 11-30-2026): a change of a seated regular's cond quest, or of
+  a cond quest of any of this week's guests (official `GCGWeekChallenge::onQuestStateChangeEvent`
+  over its guests' `GCGWeekLevelExcelConfigData` rows), sends the tavern
+  `GCGTavernNpcInfoNotify` again (official `onQuestStateChangeEvent`; agent: on any state change,
+  official on one into or out of running, which every real change is). No regular or week guest
+  row carries a cond quest either.
 - `GCGTCTavernInfoNotify` (7.2 25517), official `fillTavernInfo`: the owner's chosen avatar
   (`avatar_id`, its current depot's energy skill element as `element_type`) and the invite's
   `character_id`, `level_id` and `point_id`, zeros without one. Sent as official: to a player
@@ -672,17 +686,18 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   when the character is invited again (official `enterStateCharacterSit` leaves it) and gone
   with the invite. Both only change while invited. Tests: the in-duel span and the last result
   through settles, a new invite and the dismissal; the seam's calls are an in-game check.
-- Not built: the owner leaving the tavern (official `onLeaveScene` clears the
-  invite unless the destination is the duel dungeon; `LeftScene` carries no destination);
-  `onGiveUp`'s clear.
+- The owner leaving the tavern (built 11-30-2026, official `onLeaveScene` and
+  `onOwnerLeaveTavern`): the seam marks the owner's `LeftScene` of their own tavern and reads
+  the destination at the next `EnteredScene`; anywhere but the duel table dismisses the
+  invited character and gives up a running tavern duel. Not built: `onGiveUp`'s clear.
 - Client recovery: 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` is `["8:9", "8:10"]` (points 8 and
   10 sit, 9 stands, all far outside scene 1076's tavern), while every seating's
   `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
   official over the 7.2 rows: the character sits on 1 or 4 and stands on point 0, since neither
-  is paired, which the human confirmed (11-26-2026). Which point the 7.2 client expects is not
-  recovered. Recovered (static, 11-27-2026): the 7.2 tavern manager (the class whose
-  `GCGTCTavernInfoNotify` handler is 0x1505DA040) parses `CONST_VALUE_GCG_TAVERN_POINT_ID` itself
-  (0x1505CC160): the first value into sit:stand pairs, the second into sit:pairs. While the tavern
+  is paired, which the human confirmed (11-26-2026). Recovered (static, 11-27-2026): the 7.2
+  tavern manager (the class whose `GCGTCTavernInfoNotify` handler is 0x1505DA040) parses
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` itself (0x1505CC160): the first value into sit:stand pairs,
+  the second into sit:pairs. While the tavern
   info's `is_owner_in_duel` is set, its refresh (0x1512C5E70) places the owner's avatar at the
   point 0x1512C2DE0 returns for the last `GCGTavernNpcInfoNotify`'s `character_npc.scene_point_id`:
   the first-value pair holding that point as sit or stand, then the second-value pair with the
@@ -690,7 +705,7 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
   10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
   client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
-  confirmation of 1 or 4 stands until the human rules on it (GCG-41).
+  confirmation of 1 or 4 stands until the human rules on open question 3 (GCG-41).
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -941,10 +956,12 @@ pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: 
   of the other kind, then the busy ones in the same order; a day stops at its first empty pick,
   and a roll with no weighted plan keeps last week's guests, as official. On 7.2, 27 guests carry
   an `openQuestId` of 101, 102, 103 or 201, none of them a quest; read as official 3.4 reads it,
-  they never come. The 7.2 client never reads the field (its row class has getters only for
-  `id` and `npcId`), so what the values name is server data
+  they would never come. The 7.2 client never reads the field (its row class has getters only
+  for `id` and `npcId`), so what the values name is server data
   (`079#gcg-week-guest-open-conditions`): by the guests, 101 is Inazuma, 103 Natlan, 102 one
-  Inazuma regular and 201 Tartaglia.
+  Inazuma regular and 201 Tartaglia. Built (11-30-2026, equal fallback): an `openQuestId` no
+  quest row holds reads as no gate (`WeekInputs::is_quest`), as official 4.0's rows of 108, 205
+  and 212 carry no open quest; a real quest id still gates as official 3.4.
 - A due guest unlocks with the level id of the highest `levelCondList` entry the player's level
   reaches (official `getWeekNpcLevelId`); without one it stays locked.
 - Login with 3308 open refreshes when the last refresh is not in this week, unlocks, and sends
@@ -1117,8 +1134,9 @@ pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid);
   holds: 12 s since the last refresh, no tavern character invited, the owner neither in the duel
   dungeon nor in a duel. Then the entering player gets the owner's `GCGTavernNpcInfoNotify`.
   `checkCanRefreshScene`'s game-time gate (`CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` game hours
-  since the last refresh) is not built: the 7.2 constant table has no such row, so it reads 0 and
-  never refuses, as official reads an absent value (`079#gcg-tavern-refresh-interval`).
+  since the last refresh) is not built: neither the 7.2 constant table nor the official 3.4 to
+  4.0 server constants (type 517) carry it, so official reads 0 and never refuses
+  (`079#gcg-tavern-refresh-interval`); GCG-38 is built as that (11-30-2026).
 - Opening 3309 while someone is in the owner's tavern scene refreshes and broadcasts (official
   `onOpenStateChange`; the seam checks the scene).
 - A week change that seats guests (official `tryUnlockNpc` calling
@@ -1257,11 +1275,22 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   outside a run counts nothing. An arena win grants no proficiency (agent: not designed).
 - Not designed further until recovered: the honour characters (`GCGDeckHonorCharacterInfoNotify`,
   `GCGGetArenaHonorCharacterInfoReq`) and the rank icons' thresholds.
-- Not built: the run's duels. `GCGMatchExcelConfigData` has no row 201, so the arena match
-  pool's size and level band are unknown (`079#gcg-arena-match-pool`), which 7.2 request starts
-  an arena match after `GCGStartArenaChallengeRsp` is not recovered, and the formed duel would
-  need multi and the game glue to carry `ARENA` instead of `MATCH`. Until then
-  `check_can_match` keeps the current deck and refuses 201 for want of its row.
+- The run's duels (built 11-30-2026 on the neutral fallback): `GCGMatchExcelConfigData` has no
+  row 201, so the arena match pool's size and level band are unknown
+  (`079#gcg-arena-match-pool`), and which 7.2 request starts an arena match after
+  `GCGStartArenaChallengeRsp` is not recovered (agent: `PlayerStartMatchReq` naming 201).
+  Resources read the value row's `matchId` as an id-only match row, as the festivals' are.
+  `matching::is_arena_match` names it; `check_can_match` then refuses co-op with
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` as the run's start does (open question 4), needs a
+  running run (`FAIL` without one) and no duel or draft, and seats the run's deck
+  (`arena::run_deck`, no card back, field or faces) instead of the current deck. The game seam
+  sends `GcgMatchDeck.business_type` `ARENA`, multi creates the team's duel with it (0 stays
+  `MATCH`), and `on_match_formed` makes an `ARENA` brief an `Arena` duel, whose settle counts on
+  the run. While the player starts, waits in or confirms match 201, a run start or cancel
+  answers `GCG_IN_MATCH` (agent, as official `checkCanEnterGame` refuses a game while in a
+  match), so the queued deck stays the run's (`matching::QueuedMatch`, set by the game). The
+  pool is a plain two-player card game pool with no AI fallback: a lone player waits until
+  multi's `[multi.match] host_timeout_ms` (an hour) or cancels.
 
 **PvE activity (GCG-103, business type `PVE_ACTIVITY`).** Data: `ActivityGCGPVEExcelConfigData`
 (45 challenges: `scheduleId`, `levelList` of three levels, each a `GCGGameExcelConfigData` id
@@ -1299,8 +1328,9 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     affixes, one from each of the row's lists, 0 for none chosen. That `level_id` is the row's
     `id` and the entry field its game id are read from offsets, not names; the in-game check
     settles them.
-  - Not built: the affixes' effects (the challenge affix's extra challenge and the skill affix
-    wait, see below). The chosen challenge and affixes ride on the plan to the settle (below).
+  - The skill affixes' HP is built (11-30-2026, see Affixes below); the challenge affix's
+    in-duel challenge is not, as no duel shows in-duel challenges yet. The chosen challenge and
+    affixes ride on the plan to the settle (below).
   - A 7.2 pack whose challenge rows lack `DBHGLFOFDIE` fails the load, as the arena value row's
     scrambled keys do; a 3.4 pack has no PvE table and loads it empty.
 - The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
@@ -1380,6 +1410,13 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
   `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) names a skill in no 7.2 table, client or
   `BinOutput/GCG`, with the text "+1 HP" to "+30 HP"; which side's characters gain the HP is
   server data (`079#gcg-pve-affix-skills`).
+- Skill affix HP (built 11-30-2026, wiki and equal fallback): the Fandom wiki's PvE event pages
+  let the player set "the health of opponents", so the AI side gains it; every AI character
+  gains it on HP and max HP alike (agent: equal fallback). `pve::SKILL_HP` maps each skill to
+  its text's amount (102001 to 102006: 1 to 6, 102008 to 102012: 10 to 30 in steps of 5), and
+  `plan_start` sums the chosen skill affixes into `DuelPlan::ai_hp_bonus`. The game seam sends
+  it as `CreateGcgDuelReq.ai_hp_bonus`, and multi sets the AI seat's `hp_override` to each
+  character card's HP plus the bonus.
 - Client recovery of `GCGPVEStartGameRsp` (static, 11-28-2026), not settled. 330's one sender is
   the activity module's start method (0x14ED4DF20: level, game and affix list); it sets no
   waiting state a reply would clear. Every retcode-only reply the card game module dispatches
@@ -1567,8 +1604,14 @@ many cards that select must carry.
     and 502 (ten card decks) are no edition's and are left out. The weights then play no part,
     as every group is offered (agent).
   - "Each deck contains an additional 6 random action cards", so a side's deck is three
-    characters with their four cards and six random ones each, 30 cards. Not built: which cards
-    the six are drawn from is not given; the deck holds the picked groups' cards only.
+    characters with their four cards and six random ones each, 30 cards. Built (11-30-2026,
+    agent): which cards the six are drawn from is not given, so each is drawn uniformly from the
+    action cards of the seat's own picked groups, leaving out a talent whose character
+    (`GCGDeckCardExcelConfigData.relatedCharacterId`) is not in the deck, as some groups list
+    another character's talent, never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
+    stopping early once every such card is at it, so a deck can stay short of 30
+    (`gcg_pick::add_random_cards`, review fix 11-30-2026); every `MATCH` draft gets them, lone
+    and two-seat, a journey draft none.
   - The rules text (Sprinting Stratagems: 4 Omni and 4 different random Elemental Dice, the
     first card each round 2 less, switching a Fast Action) is the duel's, GCG-110 and GCG-111.
   - Silent, so left as the overlay shape's default: the round time (no `durationS`, so
@@ -1650,9 +1693,16 @@ many cards that select must carry.
     refused another, both seats offline, a refused duel's force stop, expiry on the tick), the
     seat's link, its detail ask and forwarding in feature-gcg, the call codec golden bytes in
     transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
-- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a
-  relog's rejoin into a two-player draft; the AI fallback of a pick match; the wiki's six random
-  action cards per picked character; the detail and give up replies (25599 and 21488 unpaired).
+- The AI fallback of a pick match (built 11-30-2026; equal fallback, as the festival match rows'
+  `match_ai_time_limit` is server data): a lone pick unit meets the AI seat after multi's
+  `[multi.match] gcg_pick_ai_ms`, by default 120 s, official 3.4's longest card game rank AI
+  wait (ranks 104 and up of match 1), so two players queueing together still meet first; the
+  pool seats the AI for a pick unit without an AI deck, the AI drafting its own, and the formed
+  lone team opens the draft against the AI as built above. Plain festival modes keep no AI
+  fallback (their AI deck is server data too).
+- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game; open
+  question 5); a relog's rejoin into a two-player draft (open question 6, no assumed answer);
+  the detail and give up replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
 A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
@@ -1734,7 +1784,7 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
   - The match row stays required as official `getMatchData`. The 7.2 table holds 101 and 102
     with only their id; agent pick (11-29-2026): every festival row's `matchId` the table lacks
-    reads as such an id-only row too (`GcgTables` load, `with_festival_matches`), so 103 to 125
+    reads as such an id-only row too (`GcgTables` load, `with_named_matches`), so 103 to 125
     queue and their schedules' pages open once their mode is built. Their server columns
     (`ai_game_id`, the punish times, the scores) stay server data (same 079 entry), and a
     recorded row replaces the id-only one.
@@ -1802,12 +1852,27 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   `GcgFestivalMode::is_built`: their match rows read as id-only rows (above), 510401 runs on its
   built-ins, and two matched players draft in multi ("Pick duels", two players).
 - Not built:
-  - The pick modes' AI fallback (server data), so a pick match forms only between two players,
-    and the wiki's six random action cards per character ("Pick duels").
   - Automatic Artistry: GCG-65.
+  - The pick modes' AI fallback and six random action cards are built ("Pick duels",
+    11-30-2026).
+- Built (11-30-2026):
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
-    Mode matches") is not reported; an invite with `festival_mode_type`
-    (`GCGInviteGuestBattleReq`) is not built.
+    Mode matches", param 0 of `0`): every settled `MATCH` duel, and every `PVP` duel of an
+    invite, whose game plays a festival mode adds one to the watchers whose param 0 is 0 or that
+    mode's `GCGFestivalModeType` number (`watchers::report_settle`; agent: a loss counts, as the
+    text says complete, not win; an invite counts, as the wiki names invites a way to play).
+  - An invite naming a mode (`GCGInviteGuestBattleReq.festival_mode_type`, 7.2 14; agent, as
+    official 3.4 has no festival): checked after the self check, the host's open schedule must
+    play that mode, built and not a pick mode (a pick invite would need a two-seat draft), else
+    `GCG_FESTIVAL_MODE_NOT_OPEN`; the invite keeps the mode's game and the accepted duel plays
+    it (`festival::invite_game`). 0 keeps the default PvP game. The base reply and notify echo
+    the mode; 7.2 carries neither field.
+  - `closeDay` (10, 17 or 25 on 7.2, every row opening on day 1) stays unread: the mode stays
+    open until its record ends, the neutral fallback, since what official closes on it is not
+    recovered.
+  - Omnipotent Guide, Practice and Reinforcements count as built on their card text (GCG-107 to
+    GCG-109, the equal fallback); how official places their cards and what the hidden 510203 and
+    510302 do stay server data (`079#gcg-heated-battle-mode-rules`).
 
 ### Stages
 
@@ -2237,7 +2302,8 @@ proves:
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
-   official 3.4 has no arena to show the check. Keep the refusal?
+   official 3.4 has no arena to show the check. Keep the refusal? Queueing for the arena's match
+   201 in co-op is refused the same way, so a run's duel never starts from co-op.
 5. How does a 7.2 player start a pick duel? The 7.2 client has neither `JourneyStartPickGameReq`
    nor `JourneyInvitePickGameReq` (see "Pick duels", client recovery 11-28-2026), while
    `GCGPickDetailNotify` carries a `match_id` and a business type. Open the draft from a card
@@ -3208,3 +3274,47 @@ proves:
     Battle Mode"), and the ruling references drop a wrong date. In-game: GCG-104's, GCG-110's
     and GCG-111's two-client pick page checks reworded for the detail order and GCG-104 gained a
     both-seats-offline check; none run.
+- [11-30-2026] GCG-43 on `feat/gcg-modes-tavern`: a weekly guest's `openQuestId` that no quest
+  row holds reads as no gate (equal fallback, "Weekly guests"; 079 entry), so 7.2's 27 guests
+  carrying 101 to 201 come by level like the rest. Test seen failing first. In-game: GCG-43's
+  weekly list check, not run.
+- [11-30-2026] GCG-38 on `feat/gcg-modes-tavern`: marked built as official 3.4 runs it. The
+  refresh interval is constant type 517, which no official 3.4 to 4.0 server table carries, so
+  official's game-time gate reads 0 and never refuses; 079's entry named 518 (the settle
+  countdown) and is corrected. No code change. In-game: GCG-37's reseat checks cover it.
+- [11-30-2026] GCG-41 on `feat/gcg-modes-tavern`: built official 3.4's tavern character quest
+  rules over `preQuestId` and `condQuestList` (no official row carries them, so nothing changes
+  until a pack does), the regulars' cond quest broadcast, the owner leaving the tavern, and the
+  invited character on point 8 standing on 9 for 7.2, built on the assumed answer of open
+  question 3 ("Tavern characters"). Tests seen failing first. In-game: GCG-41's point 8 and 9
+  checks (reworded and unticked), the leave check and the pre quest check, none run.
+- [11-30-2026] GCG-106 to GCG-109 on `feat/gcg-modes-tavern`: the festival play watcher and the
+  festival invite are built (agent picks under "Heated Battle Mode"), `closeDay` stays unread as
+  the neutral fallback, and the three card text modes are marked built with their placement
+  gaps kept in 079. Tests seen failing first. In-game: GCG-106's watcher and invite checks, not
+  run.
+- [11-30-2026] GCG-104, GCG-110 and GCG-111 on `feat/gcg-modes-tavern`: a lone pick match
+  player meets the AI seat after multi's `gcg_pick_ai_ms` (120 s, official 3.4's longest rank AI
+  wait, the equal fallback), and every `MATCH` draft deck takes the wiki's six random action
+  cards per character from its shown groups (agent pick, "Pick duels"). A journey opener and
+  the rejoin of a two-seat draft stay open questions 5 and 6. Tests seen failing first. In-game:
+  the AI draft checks of GCG-104, GCG-110 and GCG-111 lose their AI fallback prerequisite;
+  none run.
+- [11-30-2026] GCG-103 on `feat/gcg-modes-tavern`: the skill affixes' HP on every AI character
+  (Affixes, "Skill affix HP"). The challenge affix stays judged at the settle only. Tests seen
+  failing first. In-game: the affix HP check, blocked on 079 "GCG PvE affix skills"; not run.
+- [11-30-2026] GCG-102 on `feat/gcg-modes-tavern`: the run's duels (Arena, "The run's duels"):
+  match 201 seats the running run's deck and forms an `ARENA` duel through multi. Tests seen
+  failing first. In-game: the arena duel check stays blocked on 079 "GCG arena match pool";
+  not run.
+- [11-30-2026] Review fixes on `feat/gcg-modes-tavern`: the invited tavern character sits on the
+  seating's invite point again (1 or 4 on 7.2, the human's 11-26-2026 ruling), so open question
+  3 stays open and blocks GCG-41; a festival invite's `PVP` duel counts toward
+  `TRIGGER_GCG_PLAY_FESTIVAL_MODE`; a week guest's cond quest change resends the tavern NPCs
+  (official `GCGWeekChallenge::onQuestStateChangeEvent`); a pick seat's random cards come from
+  its own groups, no talent of a character outside the deck; an arena run start or cancel while
+  queued for match 201 answers `GCG_IN_MATCH`, and queueing for 201 from co-op answers
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE`; the tavern dismissal on a busy start is tested. Each
+  new test failed before its fix, multi's draft test excepted. In-game: GCG-41's invite and settle
+  checks back on the invite point (unticked), GCG-102's queue check (blocked on 079 "GCG arena
+  match pool") and GCG-106's invite check, none run.

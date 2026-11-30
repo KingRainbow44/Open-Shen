@@ -12,9 +12,10 @@ use tracing::debug;
 
 use crate::deck::secs;
 use crate::duel::{default_pvp_game, enter_deck};
+use crate::festival;
 use crate::intent::CreateInviteDuel;
 use crate::matching::MatchSeat;
-use crate::model::{GcgDuelLink, GcgProgress, LinkState};
+use crate::model::{GameId, GcgDuelLink, GcgProgress, LinkState};
 
 /// Official `OPEN_STATE_GCG_PVP`, on the host and the guest alike.
 pub const PVP_OPEN_STATE: OpenStateId = OpenStateId(3303);
@@ -27,6 +28,8 @@ const ANSWER_GRACE_SECS: u64 = 2;
 pub struct GcgGuestInvite {
     pub guest: Uid,
     pub invited_at: UnixMillis,
+    /// A Heated Battle Mode's game, 0 for the default PvP game.
+    pub game_id: GameId,
 }
 
 pub(crate) fn on_invite_guest(
@@ -35,7 +38,7 @@ pub(crate) fn on_invite_guest(
     req: GCGInviteGuestBattleReq,
 ) -> GCGInviteGuestBattleRsp {
     let guest = Uid(req.uid);
-    let invited = invite(world, ctx.player, ctx.uid, guest);
+    let invited = invite(world, ctx.player, ctx.uid, guest, req.festival_mode_type);
     if let Err(retcode) = invited {
         debug!("{} cannot invite {guest} to a duel: {retcode:?}", ctx.uid);
     }
@@ -47,12 +50,19 @@ pub(crate) fn on_invite_guest(
         punish_end_time: punish_end.map_or(0, secs),
         confirm_end_time: invited.map_or(0, secs),
         uid: req.uid,
+        festival_mode_type: req.festival_mode_type,
         ..GCGInviteGuestBattleRsp::default()
     }
 }
 
-/// Official order; answers the confirm end, which the guest's notify carries too.
-fn invite(world: &mut World, player: Entity, uid: Uid, guest: Uid) -> Result<UnixMillis, Retcode> {
+/// Official order, then the festival mode (agent); answers the confirm end the notify carries.
+fn invite(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    guest: Uid,
+    mode: u32,
+) -> Result<UnixMillis, Retcode> {
     if !is_open(world, player, PVP_OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -63,6 +73,7 @@ fn invite(world: &mut World, player: Entity, uid: Uid, guest: Uid) -> Result<Uni
     if guest == uid {
         return Err(Retcode::GCG_INVITE_TARGET_IS_SELF);
     }
+    let game_id = festival::invite_game(world, player, mode)?;
     enter_deck(world, player, None).map_err(|error| error.retcode())?;
 
     let guest_player = hosted_guest(world, uid, guest)?;
@@ -75,12 +86,16 @@ fn invite(world: &mut World, player: Entity, uid: Uid, guest: Uid) -> Result<Uni
     enter_deck(world, guest_player, None).map_err(|error| target_retcode(error.retcode()))?;
 
     let confirm_end = UnixMillis(invited_at.0 + u64::from(expire_secs(world)) * 1000);
-    world
-        .entity_mut(player)
-        .insert(GcgGuestInvite { guest, invited_at });
+    let invite = GcgGuestInvite {
+        guest,
+        invited_at,
+        game_id,
+    };
+    world.entity_mut(player).insert(invite);
 
     let notify = GCGInviteBattleNotify {
         confirm_end_time: secs(confirm_end),
+        festival_mode_type: mode,
         ..GCGInviteBattleNotify::default()
     };
     send(world, Recipient::Player(guest), notify);
@@ -121,9 +136,10 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
     let Some(host) = world.resource::<PlayerIndex>().get(host_uid) else {
         return Retcode::FAIL;
     };
-    if let Err(retcode) = check_invite(world, host, uid, now) {
-        return retcode;
-    }
+    let game_id = match check_invite(world, host, uid, now) {
+        Ok(invite) => invite.game_id,
+        Err(retcode) => return retcode,
+    };
 
     world.entity_mut(host).remove::<GcgGuestInvite>();
     let mut started = Ok(());
@@ -131,7 +147,7 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
         if let Err(error) = enter_deck(world, player, None) {
             return error.retcode();
         }
-        started = start_invite_duel(world, host, host_uid, uid);
+        started = start_invite_duel(world, host, host_uid, uid, game_id);
     }
     let retcode = started.err().unwrap_or(Retcode::SUCC);
 
@@ -146,7 +162,12 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
 }
 
 /// Official `checkInviteData`: the host's invite names this guest and has not run out.
-fn check_invite(world: &World, host: Entity, guest: Uid, now: UnixMillis) -> Result<(), Retcode> {
+fn check_invite(
+    world: &World,
+    host: Entity,
+    guest: Uid,
+    now: UnixMillis,
+) -> Result<GcgGuestInvite, Retcode> {
     let invite = world.get::<GcgGuestInvite>(host);
     let invite = invite.filter(|invite| invite.guest == guest);
     let invite = invite.ok_or(Retcode::GCG_APPLY_INVITE_NOT_ALLOW)?;
@@ -155,7 +176,7 @@ fn check_invite(world: &World, host: Entity, guest: Uid, now: UnixMillis) -> Res
         return Err(Retcode::GCG_APPLY_INVITE_TIMEOUT);
     }
 
-    Ok(())
+    Ok(*invite)
 }
 
 /// Official `startInviteDuel`: both enter checks again, then one PvP duel seating both.
@@ -164,6 +185,7 @@ fn start_invite_duel(
     host: Entity,
     host_uid: Uid,
     guest_uid: Uid,
+    game_id: GameId,
 ) -> Result<(), Retcode> {
     let host_deck = enter_deck(world, host, None).map_err(|error| error.retcode())?;
     let guest = hosted_guest(world, host_uid, guest_uid)?;
@@ -172,7 +194,10 @@ fn start_invite_duel(
     let create = CreateInviteDuel {
         host: host_uid,
         guest: guest_uid,
-        game_id: default_pvp_game(world),
+        game_id: match game_id {
+            GameId(0) => default_pvp_game(world),
+            festival => festival,
+        },
         host_seat: MatchSeat::of(world, host, host_deck.deck),
         guest_seat: MatchSeat::of(world, guest, guest_deck.deck),
     };
@@ -305,6 +330,26 @@ mod tests {
         rsp
     }
 
+    #[test]
+    fn an_invite_naming_a_festival_mode_that_is_not_open_is_refused() {
+        let (mut harness, guest) = coop();
+        let host = harness.player;
+        ready(&mut harness, host);
+        ready(&mut harness, guest);
+        let req = GCGInviteGuestBattleReq {
+            uid: GUEST.0,
+            festival_mode_type: 1,
+            ..GCGInviteGuestBattleReq::default()
+        };
+        let ctx = harness.ctx(7);
+
+        let rsp = on_invite_guest(&mut harness.world, &ctx, req);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::GCG_FESTIVAL_MODE_NOT_OPEN);
+        assert_eq!(rsp.festival_mode_type, 1);
+        assert_eq!(kept(&harness), None);
+    }
+
     fn kept(harness: &Harness) -> Option<GcgGuestInvite> {
         harness.world.get::<GcgGuestInvite>(harness.player).copied()
     }
@@ -376,6 +421,7 @@ mod tests {
         let invite = GcgGuestInvite {
             guest: GUEST,
             invited_at: NOW,
+            game_id: GameId(0),
         };
         assert_eq!(kept(&harness), Some(invite));
         let sent = harness.world.resource_mut::<Outbox>().take();

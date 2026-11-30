@@ -318,7 +318,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring score kind, over a bounce conjuring gallery), FEA-285
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (what raises the light stone's energy: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use; the widget's ability group and the team's energy SGV)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies, the six random action cards), GCG-106 (the match rows' server columns, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (the hidden 510302), GCG-110 (how official places 510401, the six random action cards), GCG-111 (the six random action cards)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the challenge affix in the duel, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
@@ -675,7 +675,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
-- [ ] prerequisite (a Heated Battle Mode pick match that forms against the AI: its AI fallback, 079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-111 (test)
 - [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
@@ -767,14 +766,13 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG match punish times"): GCG-46
-- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104, GCG-106, GCG-107, GCG-108, GCG-109, GCG-110, GCG-111
-- [ ] server data (079 "GCG pick draft rules"): GCG-104, GCG-110, GCG-111
-- [ ] server data (079 "GCG PvE affix skills"): GCG-103
+- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104, GCG-107 (test), GCG-108 (test), GCG-111 (test)
+- [ ] server data (079 "GCG pick draft rules"): GCG-104
+- [ ] server data (079 "GCG PvE affix skills"): GCG-103 (test)
 - [ ] server data (079 "GCG PvE intentions"): GCG-68 (test)
 - [ ] server data (079 "GCG skill configs"): GCG-81
-- [ ] server data (079 "GCG tavern character quests"): GCG-41
-- [ ] server data (079 "GCG tavern refresh interval"): GCG-38
-- [ ] server data (079 "GCG week guest open conditions"): GCG-43
+- [ ] server data (079 "GCG tavern character quests"): GCG-41 (test)
+- [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31, PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
