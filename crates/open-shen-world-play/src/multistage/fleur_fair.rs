@@ -176,13 +176,10 @@ pub(super) fn init_stage(
         .ok_or(refused("not a fleur fair play"))?;
     match stage_type {
         PREVIEW => {
-            let (Some(index), Some(duration)) = (
-                params.get("preview_stage_index"),
-                params.get("preview_display_duration"),
-            ) else {
-                return Err(refused("a preview needs its index and display duration"));
-            };
-            held.preview_stage_index = *index;
+            let index = params.get("preview_stage_index");
+            held.preview_stage_index = *index.ok_or(refused("a preview needs its index"))?;
+            let duration = params.get("preview_display_duration");
+            let duration = duration.ok_or(refused("a preview needs its display duration"))?;
             held.preview_display_duration = *duration;
         }
         GALLERY => {
@@ -614,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn the_preview_needs_its_params_and_a_gallery_an_index_within_the_rooms() {
+    fn the_preview_keeps_its_index_before_its_duration_and_a_gallery_needs_a_room() {
         let mut harness = Harness::new();
         let play = play(&mut harness);
         let world = &mut harness.world;
@@ -623,15 +620,17 @@ mod tests {
 
         let bare = start_stage(world, play, 30, PREVIEW, "PreviewStage_1", &BTreeMap::new());
         start_stage(world, play, 30, PREVIEW, "PreviewStage_1", &preview).unwrap();
+        let index_only = params(&[("preview_stage_index", 4)]);
+        let no_duration = start_stage(world, play, 30, PREVIEW, "PreviewStage_2", &index_only);
         let zero = start_stage(world, play, 30, GALLERY, "GalleryStage_1", &gallery(0));
         let past = start_stage(world, play, 30, GALLERY, "GalleryStage_1", &gallery(3));
         start_stage(world, play, 30, GALLERY, "GalleryStage_2", &gallery(2)).unwrap();
 
-        assert!(bare.is_err() && zero.is_err() && past.is_err());
+        assert!(bare.is_err() && no_duration.is_err() && zero.is_err() && past.is_err());
         let held = held(&harness, play);
         assert_eq!(
             (held.preview_stage_index, held.preview_display_duration),
-            (1, 5)
+            (4, 5)
         );
         assert_eq!(held.gallery_stage_index, 2);
     }
