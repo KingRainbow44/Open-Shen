@@ -309,6 +309,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/activity-kinds-d`).
 - [11-30-2026] (07:09:26) Dated line under the summer time sprint boat race groups entry: the
   groups are client data, the race groups' Lua stays missing (062, `feat/activity-kinds-d`).
+- [11-30-2026] (07:22:20) Dated line under the group link bundle server fields entry: the Graven
+  Innocence kind is built, its photo records still wait (062, `feat/activity-kinds-d`).
 
 ## Entries
 
@@ -2690,6 +2692,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] `Server/GroupLinksBundleDefault.json` also sets bundles 53500101 to 53500108 active
   by default: 217 of the 564 7.2 bundles have an entry, 161 of them active, and the other 347 have
   none. `dropID` and `photoGroupVarName` are as before.
+- [11-30-2026] 062's `GRAVEN_INNOCENCE` kind is built (FEA-284) without its photo records:
+  `photoGroupVarName` is still missing, and the 7.2 client has no command id for
+  `GravenInnocencePhotoFinishReq`, which is client recovery, not server data
+  (`feat/activity-kinds-d`).
 
 ### Expedition content duration
 

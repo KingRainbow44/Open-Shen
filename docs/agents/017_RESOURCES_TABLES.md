@@ -1850,3 +1850,8 @@ character's stats at level 1 and after a level and ascension).
   optional `ActivitySummerTimeRaceExcelConfigData` loads as `summer_time_races`,
   `SummerTimeRaceRow` reading `Id`, `activityCondId`, `medalWatcher`, `goldFactor` and
   `timeFactor`.
+- [11-30-2026] (07:22:20) For 062's Graven Innocence on `feat/activity-kinds-d`: the optional
+  Graven Innocence camp stage, camp level, race level, photo stage and carve stage excels load as
+  `graven_camp_stages`, `graven_camp_levels`, `graven_race_levels`, `graven_photo_stages` and
+  `graven_carve_stages`; `NewActivityActionType` names the four `OPEN_GRAVEN_INNOCENCE_*`
+  actions and `CLOSE_GRAVEN_INNOCENCE_CONTENT`.

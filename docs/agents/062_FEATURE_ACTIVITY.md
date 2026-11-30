@@ -2821,6 +2821,36 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
   its Lua runs is an in-game check on each file's index entry.
 
+### Graven Innocence (`graven_innocence.rs`, agent, FEA-284)
+
+Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. The pack carries
+2015's official cond rows, whose meet execs open the camp, race, photo and carve stages.
+
+- 017: `GravenInnocenceCampStageRow`, `GravenInnocenceCampLevelRow`,
+  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow` and
+  `GravenInnocenceCarveStageRow` as the optional `graven_*` tables; the four
+  `OPEN_GRAVEN_INNOCENCE_*` actions and `CLOSE_GRAVEN_INNOCENCE_CONTENT` (the base's close).
+- Save: `GravenInnocenceDetailBin`: open camp stages with their current level and finished flag,
+  open race levels with their best score, open photo and carve stages.
+- `run_exec(GravenExec)`: a stage with no row, or one already open, does nothing. A camp stage
+  opens on its first level and registers that level's bundle; a race level registers its bundle;
+  photo and carve stages only open. Each opening resends the info.
+- `on_challenge_finished`, the game seam's `ChallengeFinished` for the world owner only: a won
+  challenge whose group is a camp level bundle's single group, with the level's challenge index,
+  finishes that level when it is its open stage's current one (official `finishCampLevel`):
+  its bundle unregisters, the next level of the stage's list becomes current and registers.
+  A closed content ignores it.
+- Detail: every camp stage (its level, the first while closed), race level, photo and carve
+  stage with its open state; `is_content_closed`.
+- Not built: photo objects (no 7.2 `GravenInnocencePhotoFinishReq` command id; tracking marks
+  need the server-only `photoGroupVarName`), race scores (no race gallery settle), carve edits,
+  coins, the camp and photo finish events and their watchers.
+- Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
+  `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
+  `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`,
+  `the_detail_lists_every_stage_with_its_state`; 017's
+  `the_graven_innocence_rows_read_their_7_2_shapes`. In-game: FEA-284.
+
 ### Summer time sprint boat races (`summer_time.rs`, agent, FEA-342)
 
 Official 3.4 `SummerTimeActivity::onMarkedChallengeEvent`, `notifySprintBoatSettle` and
@@ -4678,6 +4708,8 @@ most need an operator calendar entry, set through admin:
   described under "Fleur fair and Irodori"; tests first.
 - [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
   `fleur_fair_info` detail, as designed under "Fleur fair kind" (FEA-279); tests first.
+- [x] The `GRAVEN_INNOCENCE` kind: the stage open execs, the camp challenges and the detail, as
+  designed under "Graven Innocence" (FEA-284); tests first.
 - [x] The sprint boat races of the `SUMMER_TIME` kind: the marks, the score, the watchers and the
   detail's records, as designed under "Summer time sprint boat races" (FEA-342); tests first.
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
@@ -6007,3 +6039,9 @@ most need an operator calendar entry, set through admin:
   the game seam's sprint boat `ChallengeMarked`, 061's new leaf and the detail's records. 079's
   race groups are client data; the race groups' Lua is still missing, so the race check is
   blocked. Tests seen failing on `todo!()` stubs, then passing; in-game checks under FEA-342, not run.
+- [11-30-2026] (07:22:20) The `GRAVEN_INNOCENCE` kind on `feat/activity-kinds-d` (FEA-284), as
+  designed under "Graven Innocence", official 3.4 `GravenInnocenceActivity`: 017's stage rows, the
+  pack's official open execs, the camp bundles and challenges and the detail. The photo records
+  stay unbuilt (no 7.2 command id for the finish request, and 079 "Group link bundle server
+  fields" still lacks `photoGroupVarName`). Tests seen failing on `todo!()` stubs, then passing;
+  in-game checks under FEA-284, not run.
