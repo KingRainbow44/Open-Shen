@@ -404,6 +404,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   script but are still in no block list, and group 610301006 sits in block 910301 of scene 103,
   members only. Of the 26 groups whose Lua writes a global var, 24 now have a script, none with a
   trigger; 133520096 and 133611645 still have none.
+- [11-30-2026] PLT-164: against the official 3.4 server scripts, every 3.4 group the pack holds
+  has all its triggers; 6 official groups are absent (scene 1019's 201019001 to 201019004, scene
+  20136's 220136003 and 220136008), and none of the 1,374 listed but absent block scripts exists
+  in 3.4. What PLT-164 still lacks is post-3.4 only: the recordings above.
 
 ### Common Lua module bodies
 
