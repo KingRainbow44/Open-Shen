@@ -578,7 +578,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
-- [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
+- [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
@@ -619,6 +619,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
+- [ ] client recovery (whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
@@ -720,7 +721,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
 - [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
-- [ ] prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`): PRO-165
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
 - [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159

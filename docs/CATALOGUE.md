@@ -14611,10 +14611,10 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - partial: the level lock is sent on `UnableToBegin` / the begin time lock never is (every 7.2 `needBeginTimeStr` is in the past, the latest 2024-07-01) and the activity pre-open level is not read (058 11-28-2026)
   - [ ] **In-game:** at Adventure Rank below 28, run `quest accept 102001 --force` (chapter 1103's begin quest); the gate trace shows `ChapterStateNotify` (21105) with state 1 and field 11 holding 28 at 7 and the bool at 11 set, and after the chapter notice dialog a second window opens, which the 7.2 client opens only for that bool (0x150A942C0); write down what the window is. The notice dialog's Adventure Rank 28 line proves nothing about field 11: the 7.2 client works it out from the chapter row.
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
-- [ ] **PRO-165** `QuestUpdateQuestTimeVarNotify` has a 7.2 command, so a quest time var change reaches the client without a quest update.
-  - partial: time vars reach the client only in `ParentQuest.time_var_map` / the 7.2 client has no such notify
-  - blocked: prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`)
-  - [ ] **In-game:** run a quest whose step waits on a game-time var (a "come back tomorrow" step); the gate trace shows the time var change sent, and the step's countdown updates without a relog.
+- [x] **PRO-165** A quest time var change reaches the 7.2 client, which lacks `QuestUpdateQuestTimeVarNotify`: the change also sends the parent's `FinishedParentQuestUpdateNotify` (26691), whose `time_var_map` carries the whole map. The official notify still goes out for clients that have it.
+  - unit-tested: player-quest `a_time_var_change_also_sends_its_parent_carrying_the_map`
+  - [ ] **In-game:** run a quest whose step waits on a game-time var (a "come back tomorrow" step); the gate trace shows `FinishedParentQuestUpdateNotify` (26691) with the parent's `time_var_map` as the var is set, and the step's countdown updates without a relog.
+    - blocked: client recovery (whether the 7.2 client reads `time_var_map` off a parent update)
 - [x] **PRO-166** `RedeemLegendaryKeyReq` has a 7.2 command (21489, empty; its `Rsp` is 25939), so a Story Key can be redeemed. Behaviour: QST-233.
   - [ ] **In-game:** redeem a Story Key on a character's story quest page; the gate trace shows `RedeemLegendaryKeyReq` decoded, never undecodable, and the key count drops by one.
 - [x] **PRO-228** The quest list and quest vars decode on their 7.2 ids: `QuestListNotify` (7876), `QuestListUpdateNotify` (24303), `QuestDelNotify` (21564), `QuestUpdateQuestVarReq` (27263), `QuestUpdateQuestVarRsp` (25328), `QuestUpdateQuestVarNotify` (2181), `QuestGlobalVarNotify` (2810), `AddQuestContentProgressReq` (6284), `AddQuestContentProgressRsp` (816), `FinishedParentQuestNotify` (897), `FinishedParentQuestUpdateNotify` (26691), `CancelFinishParentQuestNotify` (5441), `ServerCondMeetQuestListUpdateNotify` (27761), `QuestRenameAvatarReq` (20095), `QuestRenameAvatarRsp` (24045). Behaviour: QST-19, QST-20, QST-22, QST-23, QST-29, QST-28.
@@ -15025,9 +15025,12 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - see also: FEA-362
   - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
+  - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30) / the two commands
+  - unit-tested: proto-v72 `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
-  - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order unread)
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
+  - [ ] **In-game:** with the expedition challenge event scheduled, open its page on the second day; the page shows the day's challenge as current, read from 7.2 field 2 of the activity detail.
+    - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order guessed)
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
   - partial: `MistTrialFloorLevelNotify` is 29696 (`dungeon_scene_id` 2, `floor_level` 13)
   - blocked: prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`)

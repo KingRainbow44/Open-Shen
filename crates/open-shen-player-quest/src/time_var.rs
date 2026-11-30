@@ -12,7 +12,7 @@ use tracing::{debug, error};
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step};
 use crate::exec::{ExecCx, ExecError, ExecParams};
-use crate::notify::audience;
+use crate::notify::{audience, send_parent_update};
 use crate::state::QuestBook;
 use crate::trigger::{accept_by_cond, update};
 
@@ -213,7 +213,7 @@ fn now_secs(world: &World) -> u32 {
     (world.resource::<WallClock>().now().0 / 1000) as u32
 }
 
-/// Official `notifyQuestTimeVar`: the parent's whole map, `parent_quest_id` left unset.
+/// Official `notifyQuestTimeVar`, plus the parent update: the 7.2 client has no such notify.
 fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
@@ -228,7 +228,9 @@ fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
         time_var_map: parent.time_vars.clone(),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
+    send_parent_update(world, player, main);
 }
 
 /// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped, checking at once.
@@ -352,6 +354,38 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].time_var_map, BTreeMap::from([(3, now)]));
         assert_eq!(sent[0].parent_quest_id, 0);
+    }
+
+    #[test]
+    fn a_time_var_change_also_sends_its_parent_carrying_the_map() {
+        let mut harness = timed();
+
+        run_exec(&mut harness, TIME_QUEST, TIME_MAIN, init_time_var, &["3"]).unwrap();
+        let marked: Vec<wire::FinishedParentQuestUpdateNotify> = of(&harness.sent());
+        run_exec(
+            &mut harness,
+            TIME_QUEST,
+            TIME_MAIN,
+            clear_time_var,
+            &["0", "3"],
+        )
+        .unwrap();
+        let cleared: Vec<wire::FinishedParentQuestUpdateNotify> = of(&harness.sent());
+
+        let now = harness.now_secs();
+        let [marked] = &marked[..] else {
+            panic!("one parent update per mark, got {marked:?}");
+        };
+        assert_eq!(marked.parent_quest_list.len(), 1);
+        assert_eq!(marked.parent_quest_list[0].parent_quest_id, TIME_MAIN.0);
+        assert_eq!(
+            marked.parent_quest_list[0].time_var_map,
+            BTreeMap::from([(3, now)])
+        );
+        let [cleared] = &cleared[..] else {
+            panic!("one parent update per clear, got {cleared:?}");
+        };
+        assert!(cleared.parent_quest_list[0].time_var_map.is_empty());
     }
 
     #[test]
