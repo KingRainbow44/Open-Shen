@@ -11,26 +11,28 @@ use open_shen_gcg_engine::{
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
     GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
-    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType,
-    GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards,
-    GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie, GCGMsgClientPerform,
-    GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange,
-    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
-    GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange,
-    GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
-    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult,
-    GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer,
-    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
-    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
-    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
-    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
-    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
-    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGDiceSideType, GCGDuel, GCGDuelChallenge, GCGEndReason, GCGGameBriefData,
+    GCGGameBusinessType, GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify,
+    GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie,
+    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
+    GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
+    GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention,
+    GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange,
+    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
+    GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
+    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPVEIntention, GCGPhase,
+    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
+    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
+    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewPlayCardInfo,
+    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
+    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
+    gcg_message, gcg_operation, gcg_phase_detail,
 };
+use open_shen_transport::proto::GcgDuelChallenge;
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SeatShow {
     pub(crate) uid: u32,
     pub(crate) nickname: String,
@@ -38,10 +40,12 @@ pub(crate) struct SeatShow {
     pub(crate) head_costume_id: u32,
     /// The player's level challenges its bag cannot take; multi only carries them.
     pub(crate) forbid_finish_challenges: Vec<u32>,
+    /// Shown in the duel and updated through it; official `challenge_type_2_challenge_map_`.
+    pub(crate) challenges: Vec<GcgDuelChallenge>,
 }
 
 /// What `GCGGameBriefData` and `GCGDuel` say about the room rather than the board.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RoomMeta {
     pub(crate) duel_id: u32,
     pub(crate) verify_code: u32,
@@ -51,6 +55,27 @@ pub(crate) struct RoomMeta {
     pub(crate) seats: [SeatShow; 2],
     /// Wall clock milliseconds at `DuelTime(0)`; the client's timers read wall time.
     pub(crate) epoch_ms: u64,
+}
+
+/// The one challenge type a duel updates as it goes; the rest are judged at the settle.
+const ROUND_NUM: &str = "GCG_CHALLENGE_ROUND_NUM";
+
+/// Official `GCGChallengeRoundNum::updateProgress`: the round; other types stay at 0.
+pub(crate) fn challenge_progress(challenge: &GcgDuelChallenge, round: u32) -> u32 {
+    match challenge.challenge_type.as_str() {
+        ROUND_NUM => round,
+        _ => 0,
+    }
+}
+
+/// Official `GCGChallenge::toClient`.
+pub(crate) fn duel_challenge(challenge: &GcgDuelChallenge, round: u32) -> GCGDuelChallenge {
+    GCGDuelChallenge {
+        challenge_id: challenge.id,
+        cur_progress: challenge_progress(challenge, round),
+        total_progress: challenge.progress,
+        ..GCGDuelChallenge::default()
+    }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -727,6 +752,11 @@ pub(crate) fn duel_snapshot(
         controller_id: viewer.wire(),
         business_type: GCGGameBusinessType(enum_value(meta.business)),
         forbid_finish_challenge_list: meta.seats[viewer.index()].forbid_finish_challenges.clone(),
+        challenge_list: meta.seats[viewer.index()]
+            .challenges
+            .iter()
+            .map(|challenge| duel_challenge(challenge, view.round))
+            .collect(),
         intention_list: intention_list(duel),
         ..GCGDuel::default()
     }
@@ -1625,6 +1655,7 @@ mod tests {
                     head_avatar_id: 10000007,
                     head_costume_id: 0,
                     forbid_finish_challenges: Vec::new(),
+                    challenges: Vec::new(),
                 },
                 SeatShow::default(),
             ],

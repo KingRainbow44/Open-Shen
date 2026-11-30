@@ -27,7 +27,7 @@ const REINFORCEMENTS: CardId = CardId(510_301);
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 
 /// What a create request turns into before a room is built around it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Plan {
     pub(crate) game_id: u32,
     pub(crate) setup: DuelSetup,
@@ -310,6 +310,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
         head_avatar_id: player.head_avatar_id,
         head_costume_id: player.head_costume_id,
         forbid_finish_challenges: player.forbid_finish_challenges.clone(),
+        challenges: player.challenges.clone(),
     }
 }
 
