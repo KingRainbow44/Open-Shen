@@ -7,13 +7,40 @@ use open_shen_types::SceneId;
 use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::ids::AreaId;
 
-use crate::group::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use crate::group::{AbilityGroups, GroupTarget, attach_ability_groups, detach_ability_groups};
 
-/// On the player, runtime only: the level 1 area whose groups it holds.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HeldArea {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AreaKey {
     scene: SceneId,
     level1: AreaId,
+}
+
+impl AreaKey {
+    fn of(area: &CurrentArea) -> Self {
+        Self {
+            scene: area.scene,
+            level1: area.level1,
+        }
+    }
+}
+
+/// On the player, runtime only: the level 1 area whose groups it holds.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HeldArea {
+    area: AreaKey,
+    /// Only the names this hold attached; one another system held first stays that system's.
+    team: Vec<String>,
+    avatars: Vec<String>,
+}
+
+impl HeldArea {
+    fn attached(held: Option<&Self>, target: GroupTarget) -> &[String] {
+        match (held, target) {
+            (None, _) => &[],
+            (Some(held), GroupTarget::Team) => &held.team,
+            (Some(held), GroupTarget::Avatars) => &held.avatars,
+        }
+    }
 }
 
 pub(crate) type AreaQuery = (
@@ -28,47 +55,70 @@ pub(crate) type AreaFilter = (
 
 /// React schedule: swaps the groups of the level 1 area a player left for the one it entered.
 pub(crate) fn sync_area_groups(world: &mut World, players: &mut QueryState<AreaQuery, AreaFilter>) {
-    let moved: Vec<(Entity, Option<HeldArea>, Option<HeldArea>)> = players
+    let moved: Vec<(Entity, Option<AreaKey>)> = players
         .iter(world)
-        .map(|(player, current, held)| {
-            let now = current.map(|area| HeldArea {
-                scene: area.scene,
-                level1: area.level1,
-            });
-            (player, held.copied(), now)
-        })
+        .map(|(player, current, held)| (player, held.map(|held| held.area), current.map(AreaKey::of)))
         .filter(|(_, before, now)| before != now)
+        .map(|(player, _, now)| (player, now))
         .collect();
-    for (player, before, now) in moved {
-        swap_groups(world, player, before, now);
+    for (player, now) in moved {
+        swap_groups(world, player, now);
     }
 }
 
 /// Only the groups one side names move, so a group both areas name keeps its instances.
-fn swap_groups(world: &mut World, player: Entity, before: Option<HeldArea>, now: Option<HeldArea>) {
+fn swap_groups(world: &mut World, player: Entity, now: Option<AreaKey>) {
     let data = world.resource::<GameData>().0.clone();
-    let left = level1_row(&data, before);
     let entered = level1_row(&data, now);
+    let held = world.entity_mut(player).take::<HeldArea>();
 
-    for target in [GroupTarget::Team, GroupTarget::Avatars] {
-        let old = groups(left, target);
-        let new = groups(entered, target);
+    let [team, avatars] = [GroupTarget::Team, GroupTarget::Avatars].map(|target| {
+        let attached = HeldArea::attached(held.as_ref(), target);
+        swap_target(world, player, target, attached, groups(entered, target))
+    });
 
-        let gone = old.iter().filter(|name| !new.contains(name));
-        detach_ability_groups(world, player, target, gone.map(String::as_str));
-
-        let came = new.iter().filter(|name| !old.contains(name));
-        attach_ability_groups(world, player, target, came.map(String::as_str));
+    if let Some(area) = now {
+        let held = HeldArea {
+            area,
+            team,
+            avatars,
+        };
+        world.entity_mut(player).insert(held);
     }
-
-    let mut player = world.entity_mut(player);
-    match now {
-        Some(area) => player.insert(area),
-        None => player.remove::<HeldArea>(),
-    };
 }
 
-fn level1_row(data: &ResourcePack, area: Option<HeldArea>) -> Option<&WorldAreaRow> {
+/// The names the hold owns after the move: those it kept, then those it attached.
+fn swap_target(
+    world: &mut World,
+    player: Entity,
+    target: GroupTarget,
+    attached: &[String],
+    wanted: &[String],
+) -> Vec<String> {
+    let gone = attached.iter().filter(|name| !wanted.contains(name));
+    detach_ability_groups(world, player, target, gone.map(String::as_str));
+
+    let free: Vec<&String> = wanted
+        .iter()
+        .filter(|name| !attached.contains(name) && !holds(world, player, target, name))
+        .collect();
+    attach_ability_groups(world, player, target, free.iter().map(|name| name.as_str()));
+
+    let kept = attached.iter().filter(|name| wanted.contains(name));
+    let added = free
+        .into_iter()
+        .filter(|name| holds(world, player, target, name));
+
+    kept.chain(added).cloned().collect()
+}
+
+fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool {
+    world
+        .get::<AbilityGroups>(player)
+        .is_some_and(|groups| groups.held(target).contains(name))
+}
+
+fn level1_row(data: &ResourcePack, area: Option<AreaKey>) -> Option<&WorldAreaRow> {
     let area = area?;
     data.scene().world_areas.iter().find(|row| {
         row.area_type == WorldAreaType::Level1
@@ -93,13 +143,12 @@ mod tests {
     use open_shen_world_scene::info::ServerEntity;
 
     use super::*;
-    use crate::group::AbilityGroups;
     use crate::ids::InstancedAbilityId;
     use crate::instance::Abilities;
     use crate::team::init_server_entity_abilities;
     use crate::testing::{
-        AVATAR_GROUP_ABILITY, GROUP_AREA, Harness, OWNER, TEAM_GROUP_ABILITY, TEAM_GROUP_B_ABILITY,
-        WIDER_GROUP_AREA,
+        AVATAR_GROUP, AVATAR_GROUP_ABILITY, GROUP_AREA, Harness, OWNER, TEAM_GROUP,
+        TEAM_GROUP_ABILITY, TEAM_GROUP_B_ABILITY, WIDER_GROUP_AREA,
     };
 
     struct Standing {
@@ -224,5 +273,63 @@ mod tests {
         let harness = &standing.harness;
         assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_none());
         assert!(instance(harness, standing.avatar, AVATAR_GROUP_ABILITY).is_none());
+    }
+
+    #[test]
+    fn moving_between_areas_swaps_the_avatar_groups_too() {
+        let mut standing = standing();
+        stand_in(&mut standing, GROUP_AREA);
+        assert!(instance(&standing.harness, standing.avatar, TEAM_GROUP_ABILITY).is_none());
+
+        stand_in(&mut standing, WIDER_GROUP_AREA);
+        assert!(instance(&standing.harness, standing.avatar, TEAM_GROUP_ABILITY).is_some());
+
+        stand_in(&mut standing, GROUP_AREA);
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.avatar, TEAM_GROUP_ABILITY).is_none());
+        assert!(instance(harness, standing.avatar, AVATAR_GROUP_ABILITY).is_some());
+    }
+
+    fn leave_every_area(standing: &mut Standing) {
+        let player = standing.player;
+        standing
+            .harness
+            .world
+            .entity_mut(player)
+            .remove::<CurrentArea>();
+        standing.harness.settle();
+    }
+
+    #[test]
+    fn a_group_another_system_held_first_stays_after_leaving_the_area() {
+        let mut standing = standing();
+        let (player, world) = (standing.player, &mut standing.harness.world);
+        attach_ability_groups(world, player, GroupTarget::Team, [TEAM_GROUP]);
+        attach_ability_groups(world, player, GroupTarget::Avatars, [AVATAR_GROUP]);
+
+        stand_in(&mut standing, GROUP_AREA);
+        leave_every_area(&mut standing);
+
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_some());
+        assert!(instance(harness, standing.avatar, AVATAR_GROUP_ABILITY).is_some());
+    }
+
+    #[test]
+    fn a_group_the_area_attached_first_leaves_with_the_area() {
+        let mut standing = standing();
+        stand_in(&mut standing, GROUP_AREA);
+        let (player, world) = (standing.player, &mut standing.harness.world);
+        assert!(!attach_ability_groups(
+            world,
+            player,
+            GroupTarget::Team,
+            [TEAM_GROUP]
+        ));
+
+        leave_every_area(&mut standing);
+
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_none());
     }
 }

@@ -92,7 +92,7 @@ pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
 /// Gives the team entity `TEAM_GROUP_B_ABILITY`.
 pub(crate) const TEAM_GROUP_B: &str = "AbilityGroup_Test_Team_B";
 pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team_B");
-/// Level 1 areas of `BIG_WORLD`: 1 names `TEAM_GROUP` and `AVATAR_GROUP`, 2 adds `TEAM_GROUP_B`.
+/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
 pub(crate) const GROUP_AREA: u32 = 1;
 pub(crate) const WIDER_GROUP_AREA: u32 = 2;
 /// Element, default, item and server buff lists, one each, in that order.
@@ -517,18 +517,23 @@ fn frigid_consts() -> ConstValues {
 
 fn world_areas() -> Vec<WorldAreaRow> {
     let groups = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
-    let area = |id, area_id1, team: &[&str]| WorldAreaRow {
+    let area = |id, area_id1, team: &[&str], avatars: &[&str]| WorldAreaRow {
         id,
         scene_id: BIG_WORLD,
         area_type: WorldAreaType::Level1,
         area_id1,
         team_ability_group_list: groups(team),
-        avatar_ability_group_list: groups(&[AVATAR_GROUP]),
+        avatar_ability_group_list: groups(avatars),
         ..WorldAreaRow::default()
     };
     vec![
-        area(100, GROUP_AREA, &[TEAM_GROUP]),
-        area(200, WIDER_GROUP_AREA, &[TEAM_GROUP, TEAM_GROUP_B]),
+        area(100, GROUP_AREA, &[TEAM_GROUP], &[AVATAR_GROUP]),
+        area(
+            200,
+            WIDER_GROUP_AREA,
+            &[TEAM_GROUP, TEAM_GROUP_B],
+            &[AVATAR_GROUP, TEAM_GROUP],
+        ),
     ]
 }
 
