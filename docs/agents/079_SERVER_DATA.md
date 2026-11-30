@@ -2943,6 +2943,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
   activity's `chess_info` before and after a settle: the map joining the finished list, the teach
   flag and the exp (the settle's reward items, virtual 129 and 130).
+- `[11-30-2026]` 051's chess play (type 5) and 062's settle are built on the assumed module
+  (WLD-388, FEA-345, `feat/activity-kinds-b`): a recording also checks the play's
+  `chess_info` (round, total round, escapes, each player's building points) against the level's
+  `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
+  settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
+  displays").
 
 ### Fleur fair dungeon params and section execs
 

@@ -3430,7 +3430,10 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   extra data, the variant only carries 034's request (agent). Official enters at the map's
   `entryPointId`; 034's `actdungeon` enters every kind at point 0, so it is not read.
 - 034: `actdungeon chess <map_id>`, the stand-in for `EnterChessDungeonReq` while its command id
-  is unrecovered; the request's stub stays. Stock `chess finishmap <map_id> | chess clearmap |
+  is unrecovered. The request itself is handled on its base schema shape (7.2 types it with no
+  command id): 032's `activity_dungeon.rs` runs `start_chess` and enters at the map's
+  `entryPointId` (017's `ChessMapRow::entry_point_id`), answering the map id and the retcode;
+  its stub row is gone (FEA-285). Stock `chess finishmap <map_id> | chess clearmap |
   chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
   `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
   else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
@@ -3440,10 +3443,13 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
 - Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
   `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
-- Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
-  flag), the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish` and the play's level
-  reads. `addExp` is built (below).
-  053 still binds the play's names on official's no-play failure.
+- `on_dungeon_settle` (official `ChessActivity::onDungeonSettle`, from 051's chess play through
+  the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
+  joins its map to the finished set and a teach map sets the flag; any settle resends the info.
+  `opening_level` answers the opening chess's level for 051's `ChessReads`.
+- Not built: the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish`, and the
+  settle's exp, which official sums from the exhibition settle scores
+  (079#exhibition-keys-series-and-displays). `addExp` is built (below).
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `the_close_exec_closes_the_content_and_every_map`,
@@ -3451,7 +3457,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
   `start_chess_needs_the_opening_activity_and_a_map_row`,
   `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
-  `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
+  `gm_level_is_refused_at_zero_and_above_the_highest_row`,
+  `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`; resources
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
@@ -5918,3 +5925,7 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] The chess kind's settle and request on `feat/activity-kinds-b` (FEA-345, FEA-285's
+  `EnterChessDungeonReq`), as "Chess" above, with 051's type 5 play (WLD-388), built on the
+  assumed controller module (079 "Tower defense controller scripts"). Tests seen failing on
+  `todo!()` first. In-game checks under FEA-345 and WLD-388, not run.
