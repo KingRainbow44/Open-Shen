@@ -6974,3 +6974,22 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `v72_role_combat_check_end_takes_20463_empty`, seen failing first. Generator output otherwise
   differs only by `RoleCombatData.cur_round`'s place in `cmd_tower.proto` (from 2a89e16), left
   as it is.
+- [11-30-2026] (01:15:42) `fix/proto-tower-surrender-and-21034`, from static analysis of the 7.2
+  client and the 7.0 client's symbols (protocol 87f0663 to 98e52a8):
+  - `TowerSurrenderReq` gains base `is_reconfigure_party` (1), mapped at 11 by an AstaPS
+    override: the generator's AstaPS supplement skips it, since the dump lacks the class.
+  - Base `TowerLevelEndChoiceReq` takes command 1925 and maps to 21034 (`MNGALOLEAEJ`, cmd id
+    getter 0x14B753E70). The tower module's sender (0x149BA2EF0) stores its first bool at 0x18
+    (12, `KDBHFNOBIIP`, the obfuscated name of `TowerEnterLevelReq`'s `is_restart_floor`) and its
+    second at 0x19 (3, `is_show_end`, a guessed name). Five of its seven callers send
+    `TowerEnterLevelReq` (0x149BA3BB0) right after it; the one at 0x149BA8F7C sets the second
+    bool and opens a page instead. The 7.0 client's same sender (5773) is reached from
+    `InLevelTowerEndWinContext`'s `OnNextLevel`, `OnNextFloor` and `OnShowEnd` and
+    `InLevelTowerEndExitContext`'s `TryAgain`.
+  - No reply is built: 3.4 has no such message, the sender takes no lock, and 26738, the one
+    reply the tower module registers unpaired, is not recovered (070 open question 1).
+  - `TowerEnterLevelReq`'s own bool at 11 (`is_restart_floor`) stays unmapped.
+  - Goldens `v72_tower_surrender_carries_the_reconfigure_party_flag_at_11` and
+    `v72_tower_level_end_choice_takes_21034_with_the_restart_at_12_and_the_show_end_at_3`, each
+    seen failing first. The generator's output otherwise differs only by `RoleCombatData`'s
+    field order (from 2a89e16), left as it is.
