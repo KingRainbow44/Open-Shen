@@ -1170,6 +1170,13 @@ pub struct ShieldParams {
     /// The `ConfigGlobalCombat.eliteShield` ratios entry.
     pub shield_type: String,
     pub amount_by_get_damage: DynamicFloat,
+    /// `GlobalMainShieldMixin`: the modifier name of the sub shields whose hits it takes.
+    pub child_shield_modifier_name: String,
+    #[serde(rename = "healLimitedByCasterMaxHPRatio")]
+    pub heal_limited_by_caster_max_hp_ratio: DynamicFloat,
+    /// `GlobalMainShieldMixin` only.
+    #[serde(rename = "healLimitedByLocalCreatureMaxHPRatio")]
+    pub heal_limited_by_local_creature_max_hp_ratio: DynamicFloat,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -1714,7 +1721,9 @@ mod tests {
         let shield = parse(
             r#"{ "$type": "EliteShieldMixin", "costShieldRatioName": "Cost", "shieldAngle": 360.0,
                  "shieldHP": "Shield_HP_Delta", "shieldHPRatio": 0.5, "infiniteShield": true,
-                 "shieldType": "Avatar_Rock", "amountByGetDamage": 0.1 }"#,
+                 "shieldType": "Avatar_Rock", "amountByGetDamage": 0.1,
+                 "childShieldModifierName": "Child", "healLimitedByCasterMaxHPRatio": 0.2,
+                 "healLimitedByLocalCreatureMaxHPRatio": "Limit" }"#,
         );
         let expected = ShieldParams {
             shield_hp: DynamicFloat::Key(key_hash("Shield_HP_Delta")),
@@ -1724,6 +1733,9 @@ mod tests {
             shield_angle: DynamicFloat::Const(360.0),
             shield_type: "Avatar_Rock".to_owned(),
             amount_by_get_damage: DynamicFloat::Const(0.1),
+            child_shield_modifier_name: "Child".to_owned(),
+            heal_limited_by_caster_max_hp_ratio: DynamicFloat::Const(0.2),
+            heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Key(key_hash("Limit")),
         };
         assert_eq!(shield, MixinParams::Shield(Box::new(expected)));
         let main = parse(r#"{ "$type": "GlobalMainShieldMixin", "shieldOwner": "X" }"#);
