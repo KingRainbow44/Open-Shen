@@ -31,7 +31,7 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks, ResonanceResend};
 pub use error::AbilityError;
 pub use exec::actions::{
     AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, UseItemFromAbility, equip_affix_list,
-    notify_affix_cooldowns, set_server_override,
+    modifier_applier, notify_affix_cooldowns, set_server_override,
 };
 pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated};
 pub use exec::predicates::{
@@ -63,7 +63,7 @@ pub use team::init_server_entity_abilities;
 pub use values::{
     GlobalValueUpdate, GlobalValues, OverrideMap, ServerDynamicValues, ServerGlobalValues,
     add_server_global_value, dynamic_value, seed_server_global_values, send_global_value_update,
-    set_server_global_value,
+    set_server_dynamic_value, set_server_global_value,
 };
 
 pub const PLUGIN: Plugin = Plugin {
