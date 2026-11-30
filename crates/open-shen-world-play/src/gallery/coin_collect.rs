@@ -56,7 +56,7 @@ pub struct CoinCollect {
     pub last_collect_s: f32,
 }
 
-/// Official `CoinCollectGalleryFinishEvent`, without its skill map: only the unbuilt best reads it.
+/// Official `CoinCollectGalleryFinishEvent` minus the skill map only the unbuilt best reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoinCollectResult {
     pub level_id: u32,
