@@ -225,6 +225,12 @@ pub enum Effect {
     Heal {
         amount: Value,
         target: Target,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Only the one of them with the least HP, the first of a tie.
+        #[serde(default)]
+        lowest: bool,
     },
     Revive {
         hp: Value,
