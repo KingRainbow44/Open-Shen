@@ -1503,6 +1503,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   that key. One recording per key; the 7.1-era scripts list the keys in use.
 - **Recoverable:** full for keys seen.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-174: the official 3.4 server rows carry the keys of all 9 messages (1
+  `GUEST_CHALLENGING` to 9 `HOMEOWRLD_DUPLICATE_GALLERY`, the same texts as 7.2's rows), so no
+  recording is needed. The server reads them from a `luaKeys` column on
+  `ServerMessageExcelConfigData`, which the next pack seeds; until then the call answers -1.
 
 ### Post-3.4 ScriptLib and region behaviour
 

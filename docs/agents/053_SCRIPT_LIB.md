@@ -1286,7 +1286,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
 | `AssignPlayerShowTemplateReminder` | `(reminder_id, {param_vec, param_uid_vec, uid_vec, is_need_cache})` | `ShowTemplateReminderNotify { template_reminder_id, param_list, param_uid_list, is_need_cache }` to each `uid_vec` uid in the scene | 0, -1 |
-| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | nothing: the lua key map is empty, as the 7.2 `ServerMessageExcelConfigData` has no `lua_keys` column (`079#lua-key-server-messages`) | -1 |
+| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | `ServerMessageNotify { index }` to each listed uid in the scene; the key map is the pack's seeded `luaKeys` column (`079#lua-key-server-messages`) | 0; -1 over 4 uids or for an unknown key |
 | `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
 | `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
 | `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
@@ -1370,9 +1370,10 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 - `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
   set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map` (filled by
   `rewriteServerMessageExcelConfig` from each `ServerMessageExcelConfig` row's `lua_keys`), else
-  `ServerMessageNotify { index }`, the row's id, to each listed uid in the scene. Built with an empty map
-  (Open questions), so every call logs the key at debug and is -1 with nothing sent; the 7.2
-  pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
+  `ServerMessageNotify { index }`, the row's id, to each listed uid in the scene. Built so; the
+  map is resources' `SceneTables::server_messages`, from the `luaKeys` column the pack seeds from
+  the official 3.4 server rows (ids 1 to 9, the same messages as 7.2's), and empty without it;
+  the 7.2 pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
   tutorial with no uids goes to the owner and with uids to each one in the scene; a template
   reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
@@ -4399,3 +4400,10 @@ the feature each proves:
   regional play var calls and `SetDarkPressureLevel` follow 069's `regional_play` over the live
   pack's official 3.4 `Server/ConfigRegionalPlay.json`, as designed under "Regional plays over
   the config". In-game checks under FEA-176, not run.
+- [11-30-2026] (12:00:00) `feat/world-script-groups-and-calls` (WLD-174, build-first sprint):
+  `SendServerMessageByLuaKey` sends official's `ServerMessageNotify` from the key map resources
+  reads off `ServerMessageExcelConfigData`'s `luaKeys`, a server-only column the next pack seeds
+  from the official 3.4 server rows; this supersedes the 11-19 empty-map answer, which assumed no
+  key source. Tests `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene` and
+  `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`, seen failing
+  first.

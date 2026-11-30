@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
     CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
     LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
-    ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+    ServerMessageNotify, ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
     ShowTemplateReminderNotify,
 };
 use open_shen_types::{ConfigId, Uid, Vec3};
@@ -270,13 +270,38 @@ fn revoke_player_show_template_reminder(
     Ok(0)
 }
 
-/// Always -1: official looks the key up in the reminder excel's lua keys, which 7.2 lacks.
+const MAX_SERVER_MESSAGE_UIDS: usize = 4;
+
+/// Official skips a listed uid that is not in the frame's scene.
 fn send_server_message_by_lua_key(
-    _cx: &mut ScriptCx,
-    (key_name, _uids): (String, BTreeSet<u32>),
+    cx: &mut ScriptCx,
+    (key_name, uids): (String, BTreeSet<u32>),
 ) -> Result<i64, ScriptError> {
-    debug!("server message: no lua key {key_name:?} in the reminder excel");
-    Ok(-1)
+    if uids.len() > MAX_SERVER_MESSAGE_UIDS {
+        debug!(
+            "server message {key_name:?}: {} uids, at most four",
+            uids.len()
+        );
+        return Ok(-1);
+    }
+    let data = &cx.world.resource::<GameData>().0;
+    let Some(index) = data.scene().server_messages.by_lua_key(&key_name) else {
+        debug!("server message: no lua key {key_name:?} in the server message excel");
+        return Ok(-1);
+    };
+
+    let notify = ServerMessageNotify {
+        index,
+        ..ServerMessageNotify::default()
+    };
+    let scene = cx.frame.scene;
+    for uid in uids.into_iter().map(Uid) {
+        if in_scene(cx.world, scene, uid) {
+            send(cx.world, Recipient::Player(uid), notify.clone());
+        }
+    }
+
+    Ok(0)
 }
 
 /// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
@@ -731,9 +756,10 @@ mod tests {
         BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
         CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
         LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
-        ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
+        ServerMessageNotify, ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
         ShowTemplateReminderNotify,
     };
+    use open_shen_resources::{SceneTables, ServerMessageRow, ServerMessages};
     use open_shen_types::{ConfigId, Uid, Vec3};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_scene::enter::ScenePresence;
@@ -1040,13 +1066,49 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
     }
 
     #[test]
-    fn a_server_message_by_lua_key_is_minus_1_and_sends_nothing() {
-        let (_, log, sent) = sent(
+    fn a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene() {
+        let mut harness = with_gadget(
             "Record(context, ScriptLib.SendServerMessageByLuaKey(context, \
-             \"HOMEOWRLD_DUPLICATE_GALLERY\", { 1 }))",
+             \"HOMEOWRLD_DUPLICATE_GALLERY\", { 3, 2, 1, 2 }))",
         );
-        assert_eq!(log, ["7 -1"]);
+        harness.set_scene_tables(server_messages());
+        let sent = notify(&mut harness);
+        let message = ServerMessageNotify {
+            index: 9,
+            ..ServerMessageNotify::default()
+        };
+        assert_eq!(harness.log(), ["7 0"]);
+        assert_eq!(
+            sent,
+            [
+                to_owner(message.clone()),
+                outbound(Recipient::Player(GUEST), message),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids() {
+        let mut harness = with_gadget(
+            "Record(context, ScriptLib.SendServerMessageByLuaKey(context, \"NO_SUCH_KEY\", { 1 }))\n\
+             Record(context, ScriptLib.SendServerMessageByLuaKey(context, \
+             \"HOMEOWRLD_DUPLICATE_GALLERY\", { 1, 2, 3, 4, 5 }))",
+        );
+        harness.set_scene_tables(server_messages());
+        let sent = notify(&mut harness);
+        assert_eq!(harness.log(), ["7 -1", "7 -1"]);
         assert_eq!(sent, []);
+    }
+
+    fn server_messages() -> SceneTables {
+        let row = ServerMessageRow {
+            id: 9,
+            lua_keys: "HOMEOWRLD_DUPLICATE_GALLERY".to_owned(),
+        };
+        SceneTables {
+            server_messages: ServerMessages::from_rows("ServerMessage", &[row]).unwrap(),
+            ..SceneTables::default()
+        }
     }
 
     #[test]

@@ -3526,10 +3526,17 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `energy` time axis during the hunt (about 80 s in, then about 160 s, each give or take 30 s); a
     new energy orb spawns and every player sees the energy drop tip for 3 s (param index 12). Waits
     on its activity: the group is `dynamic_load` and runs a gallery.
-- [ ] **WLD-174** `SendServerMessageByLuaKey` shows its server message.
-  - partial: bound with an empty key map, always -1 and nothing sent
-  - unit-tested: script `a_server_message_by_lua_key_is_minus_1_and_sends_nothing`
-  - blocked: server data (079 "Lua key server messages")
+- [x] **WLD-174** `SendServerMessageByLuaKey` shows its server message.
+  - unit-tested: resources `each_lua_key_of_a_row_names_its_message`,
+    `a_lua_key_on_two_rows_is_an_error_naming_the_key`; script
+    `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene`,
+    `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`
+  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, start
+    its balloon gallery from the record board, then press the board's start again while it runs;
+    the client shows "There is a furnishing-related game. You will be able to activate this once
+    the game ends" (`ServerMessageNotify` index 9).
+    - blocked: server data (079 "Lua key server messages": the live pack lacks the seeded
+      `luaKeys` column)
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
