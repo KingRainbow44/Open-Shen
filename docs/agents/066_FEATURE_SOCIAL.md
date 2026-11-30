@@ -683,8 +683,8 @@ feature each proves:
 - [x] `GetFriendShowAvatarInfoReq` for another uid: the show avatar blob beside multi's brief
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
   store and answer), the 7042 rate limit and the 7034 hidden-details refusal.
-- [ ] `GetFriendShowNameCardInfoReq` (needs a base command). Blocked (human decision, open
-  question 1, FEA-92): the 7.2 client never sends it (009, 11-28 entry), so nothing reaches it.
+- [x] `GetFriendShowNameCardInfoReq`: retired on the assumed answer to open question 1 (FEA-92):
+  the 7.2 client never sends it (009, 11-28 entry), so nothing is built; the human confirms.
 - [x] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
@@ -705,7 +705,8 @@ feature each proves:
 
 1. FEA-92: the 7.2 client sends no `GetFriendShowNameCardInfoReq` and handles no reply 211
    (009, 11-28 entry); the friend profile reads the name cards from `SocialDetail`. Retire FEA-92,
-   or keep it open for a client that sends the request? Recommended: retire it.
+   or keep it open for a client that sends the request? Recommended: retire it. Built on the
+   assumed answer (2026-11-30): FEA-92 is retired and nothing is built; the human confirms.
 
 ## Progress
 
@@ -981,3 +982,7 @@ feature each proves:
   no 7.2 sender exists for `GetFriendShowNameCardInfoReq`. Of the unmapped commands holding one
   uint32 `uid`, 3017, 5584 and 22624, none is built anywhere: each type is used only by its own
   clone and the client's type table (009). The item moves to a human decision (open question 1).
+- [11-30-2026] (03:15:00) On `feat/watcher-kinds-assumed-answers`, FEA-92 retired on the assumed
+  answer to open question 1: the 7.2 client sends no `GetFriendShowNameCardInfoReq` and reads a
+  friend's shown name cards from `SocialDetail` (FEA-87), so the request stays unhandled and no
+  code changed. The task below and the catalogue line say retired; the human confirms.
