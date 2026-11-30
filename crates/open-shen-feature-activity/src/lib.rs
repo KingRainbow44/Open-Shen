@@ -21,6 +21,7 @@ pub mod fungus_fighter;
 pub mod gcg_festival;
 pub mod gcg_pve;
 pub mod gear;
+pub mod graven_innocence;
 pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;

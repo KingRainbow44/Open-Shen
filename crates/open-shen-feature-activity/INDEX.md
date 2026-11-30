@@ -15,7 +15,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  best scores), the Graven Innocence's `GravenInnocenceDetailBin` and `GravenCampStageBin`, the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
   touch, best score and last marks), the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
@@ -178,6 +178,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   counting its quest state trigger, `GearActivityFinishPlayPictureReq`,
   `GearActivityFinishPlayGearReq` (an `on_notify`, its reply has no command id) and the detail.
   The level and picture start requests have no command id, so they are functions only.
+- `src/graven_innocence.rs`: The `GRAVEN_INNOCENCE` kind (official `GravenInnocenceActivity`,
+  reduced): the four stage open execs (a camp stage or race level registers its bundle), the
+  world owner's won camp challenges finishing a level and opening the next, and the detail.
+  Photo objects, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -336,7 +340,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs, three sections in two
   `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, the
-  `SUMMER_TIME` races on two groups with their medal watchers and day conds, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `SUMMER_TIME` races on two groups with their medal watchers and day conds, a
+  `GRAVEN_INNOCENCE` with two camp stages over three single-group bundles, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.

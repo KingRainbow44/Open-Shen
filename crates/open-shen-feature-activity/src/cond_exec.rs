@@ -17,6 +17,7 @@ use tracing::{debug, warn};
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gear;
+use crate::graven_innocence::{self, GravenExec};
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
@@ -70,6 +71,7 @@ pub(crate) enum CondAction {
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
+    Graven(GravenExec),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -131,6 +133,18 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::FleurFairOpenMinigame => {
             CondAction::FleurFair(FleurFairExec::OpenMinigame(nth(params, 0)?))
         }
+        Action::OpenGravenInnocenceCampStage => {
+            CondAction::Graven(GravenExec::CampStage(nth(params, 0)?))
+        }
+        Action::OpenGravenInnocencePhotoStage => {
+            CondAction::Graven(GravenExec::PhotoStage(nth(params, 0)?))
+        }
+        Action::OpenGravenInnocenceRaceLevel => {
+            CondAction::Graven(GravenExec::RaceLevel(nth(params, 0)?))
+        }
+        Action::OpenGravenInnocenceCarveStage => {
+            CondAction::Graven(GravenExec::CarveStage(nth(params, 0)?))
+        }
         Action::OpenWinterCampExplore
         | Action::OpenWinterCampBattle
         | Action::OpenWinterCampRace
@@ -143,7 +157,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
-        Action::CommonCloseContent | Action::CloseFleurFairContent => CondAction::CloseContent,
+        Action::CommonCloseContent
+        | Action::CloseFleurFairContent
+        | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
     };
 
     Ok(parsed)
@@ -343,6 +359,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
+        CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -612,6 +629,26 @@ mod tests {
             ),
             (
                 exec(Action::CloseFleurFairContent, &[]),
+                CondAction::CloseContent,
+            ),
+            (
+                exec(Action::OpenGravenInnocenceCampStage, &["2"]),
+                CondAction::Graven(GravenExec::CampStage(2)),
+            ),
+            (
+                exec(Action::OpenGravenInnocencePhotoStage, &["3"]),
+                CondAction::Graven(GravenExec::PhotoStage(3)),
+            ),
+            (
+                exec(Action::OpenGravenInnocenceRaceLevel, &["4"]),
+                CondAction::Graven(GravenExec::RaceLevel(4)),
+            ),
+            (
+                exec(Action::OpenGravenInnocenceCarveStage, &["1"]),
+                CondAction::Graven(GravenExec::CarveStage(1)),
+            ),
+            (
+                exec(Action::CloseGravenInnocenceContent, &[]),
                 CondAction::CloseContent,
             ),
             (

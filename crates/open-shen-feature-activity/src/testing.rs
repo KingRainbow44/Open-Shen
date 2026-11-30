@@ -29,7 +29,9 @@ use open_shen_resources::{
     FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairChapterRow,
     FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow, FungusBaseRow, FungusCampRow,
     FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
-    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
+    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
     IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow,
     LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
@@ -213,6 +215,15 @@ const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
 /// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
+pub(crate) const GRAVEN: u32 = 2015;
+/// Camp levels 1, 2 (stage 1) and 3 (stage 2), each bundle on its own group.
+pub(crate) const GRAVEN_CAMP_BUNDLES: [u32; 3] = [20_150_101, 20_150_102, 20_150_103];
+pub(crate) const GRAVEN_CAMP_GROUPS: [GroupId; 3] = [
+    GroupId(133_304_101),
+    GroupId(133_304_102),
+    GroupId(133_304_103),
+];
+pub(crate) const GRAVEN_RACE_BUNDLE: u32 = 20_150_121;
 pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
 /// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
 pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
@@ -1190,6 +1201,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
+        kind(GRAVEN, NewActivityType::GravenInnocence),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
             watchers: vec![
@@ -1397,6 +1409,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         fleur_fair_chapters: fleur_fair_chapters(),
         fleur_fair_minigames: fleur_fair_minigames(),
         fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
+        graven_camp_stages: graven_camp_stages(),
+        graven_camp_levels: graven_camp_levels(),
+        graven_race_levels: Table::from_rows("races", vec![graven_race()]).unwrap(),
+        graven_photo_stages: Table::from_rows("photos", vec![graven_photo()]).unwrap(),
+        graven_carve_stages: Table::from_rows("carves", vec![graven_carve()]).unwrap(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
@@ -1790,6 +1807,53 @@ fn summer_time_races() -> Vec<SummerTimeRaceRow> {
         race(1, RACE_CONDS[0], RACE_WATCHERS.to_vec()),
         race(2, RACE_CONDS[1], vec![LATE_RACE_WATCHER]),
     ]
+}
+
+/// Stage 1 plays levels 1 then 2 from day 1, stage 2 level 3 from day 3.
+fn graven_camp_stages() -> Table<GravenInnocenceCampStageRow> {
+    let stage = |id, level_id_list, open_day| GravenInnocenceCampStageRow {
+        id,
+        level_id_list,
+        open_day,
+    };
+    let rows = vec![stage(1, vec![1, 2], 1), stage(2, vec![3], 3)];
+
+    Table::from_rows("camp stages", rows).unwrap()
+}
+
+fn graven_camp_levels() -> Table<GravenInnocenceCampLevelRow> {
+    let level = |id, group_link_id| GravenInnocenceCampLevelRow {
+        id,
+        challenge_index: 99,
+        group_link_id,
+    };
+    let rows = (1..)
+        .zip(GRAVEN_CAMP_BUNDLES)
+        .map(|(id, bundle)| level(id, bundle));
+
+    Table::from_rows("camp levels", rows.collect()).unwrap()
+}
+
+fn graven_race() -> GravenInnocenceRaceLevelRow {
+    GravenInnocenceRaceLevelRow {
+        id: 1,
+        gallery_id: 24_001,
+        group_link_id: GRAVEN_RACE_BUNDLE,
+        open_day: 1,
+    }
+}
+
+fn graven_photo() -> GravenInnocencePhotoStageRow {
+    GravenInnocencePhotoStageRow {
+        id: 1,
+        object_id_list: vec![22, 23],
+        object_limit_num: 4,
+        open_day: 1,
+    }
+}
+
+fn graven_carve() -> GravenInnocenceCarveStageRow {
+    GravenInnocenceCarveStageRow { id: 1, open_day: 1 }
 }
 
 /// 2003's 18 day stay.
@@ -2345,10 +2409,12 @@ fn exploration_tables() -> ExplorationTables {
         revise_level,
         ..GroupLinksBundleRow::default()
     };
-    let bundles = vec![
+    let mut bundles = vec![
         bundle(20_170_101, CAMP_ONE_GROUP, CAMP_ONE_REVISE),
         bundle(20_170_103, LATE_CAMP_GROUP, 0),
     ];
+    let graven = GRAVEN_CAMP_BUNDLES.into_iter().zip(GRAVEN_CAMP_GROUPS);
+    bundles.extend(graven.map(|(id, group)| bundle(id, group, 0)));
 
     let island = BlossomRefreshRow {
         id: 17,

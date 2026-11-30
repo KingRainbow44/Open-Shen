@@ -338,6 +338,21 @@ message FleurFairDetailBin {
   map<uint32, uint32> best_scores = 4;
 }
 
+// `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
+message GravenInnocenceDetailBin {
+  // By open camp stage: its current level and whether that level is finished.
+  map<uint32, GravenCampStageBin> camp_stages = 1;
+  // By open race level: its best score, which nothing raises yet.
+  map<uint32, uint32> race_max_scores = 2;
+  repeated uint32 open_photo_stages = 3;
+  repeated uint32 open_carve_stages = 4;
+}
+
+message GravenCampStageBin {
+  uint32 level_id = 1;
+  bool is_finished = 2;
+}
+
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
 message IrodoriDetailBin {
   // In finish order.
