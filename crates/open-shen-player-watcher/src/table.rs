@@ -766,6 +766,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::TreasureSeelieDoneRegion),
+    leaf(T::VintageDecorationComplete),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
@@ -1050,6 +1051,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn vintage_decoration_complete_is_a_leaf_the_booth_reports() {
+        let mode = handler(T::VintageDecorationComplete).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]

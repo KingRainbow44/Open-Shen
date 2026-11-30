@@ -170,6 +170,7 @@ message VintageDetailBin
   field 8 booth_open bool implicit
   field 9 coins map<uint32,uint32> repeated
   field 10 bargains map<uint32,VintageBargainBin> repeated
+  field 11 booth_gadget_id uint32 implicit
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

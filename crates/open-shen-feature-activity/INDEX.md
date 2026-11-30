@@ -351,8 +351,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/vintage_booth.rs`: The `VINTAGE` kind's booth: `open_booth` for the
   `OPEN_VINTAGE_OPEN_BOOTH` cond exec (`booth_open`, the info resent), the detail's `booth_data`,
   and the decoration count: booth furniture obtained while the schedule is open adds to
-  `collected_item_num` and moves the `VINTAGE_COLLECT_DECORATION_NUM` watchers. Decorating the
-  booth is not built.
+  `collected_item_num` and moves the `VINTAGE_COLLECT_DECORATION_NUM` watchers;
+  `decorate_booth`, the booth edit's activity half (`BoothDecoration`: the kept gadget and the
+  `VINTAGE_DECORATION_COMPLETE` watchers), its world half not built.
   `opening_vintage` for 053; the market's coin A cond. The camp challenges are
   `vintage_camp.rs`, the market `vintage_market.rs`; hunting is not built.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:

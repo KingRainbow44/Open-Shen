@@ -231,6 +231,10 @@ pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
 pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 /// The vintage's collect decoration watcher: three booth pieces.
 pub(crate) const VINTAGE_DECO_WATCHER: u32 = 12_016_016;
+/// The vintage's decoration watcher: a booth of five nodes or more.
+pub(crate) const VINTAGE_DECORATION_WATCHER: u32 = 12_016_015;
+/// Schedule 1's booth gadget group.
+pub(crate) const BOOTH_GROUP: GroupId = GroupId(133_002_149);
 /// Schedule 1's booth furniture.
 pub(crate) const BOOTH_FURNITURE: [ItemId; 2] = [ItemId(374_702), ItemId(374_703)];
 /// The vintage market's bargain, paid by `MARKET_QUEST`; a loss pays `MARKET_FAIL_COIN`.
@@ -950,6 +954,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let cultivate = WatcherTriggerType::FungusFighterCultivateFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
+    let decoration = WatcherTriggerType::VintageDecorationComplete;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
     let finish_delivery = TriggerConfig {
@@ -994,6 +999,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CULTIVATE_STEP_WATCHER, cultivate, [1, 7], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
+        exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         ActivityWatcherRow {
@@ -1139,6 +1145,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             watchers: vec![
                 VINTAGE_CAMP_WATCHER,
                 VINTAGE_DECO_WATCHER,
+                VINTAGE_DECORATION_WATCHER,
                 VINTAGE_COIN_WATCHER,
             ],
             ..with_conds(
@@ -1450,6 +1457,7 @@ fn vintage_deco() -> VintageDecoRow {
     VintageDecoRow {
         id: 1,
         furniture_ids: BOOTH_FURNITURE.to_vec(),
+        edit_group_id_list: vec![BOOTH_GROUP],
     }
 }
 

@@ -4842,6 +4842,8 @@ fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
     let booth = &decos.get(2_016_001).unwrap().furniture_ids;
     assert_eq!(booth.len(), 14);
     assert_eq!((booth[0], booth[13]), (ItemId(374_702), ItemId(374_715)));
+    let edit_groups = &decos.get(2_016_001).unwrap().edit_group_id_list;
+    assert_eq!(edit_groups, &[GroupId(133_002_149)]);
 }
 
 #[test]

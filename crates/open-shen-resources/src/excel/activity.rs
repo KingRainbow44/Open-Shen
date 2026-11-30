@@ -604,6 +604,8 @@ impl Row for VintageCampRow {
 pub struct VintageDecoRow {
     pub id: u32,
     pub furniture_ids: Vec<ItemId>,
+    /// The groups whose booth gadget a decoration may edit.
+    pub edit_group_id_list: Vec<GroupId>,
 }
 
 impl Row for VintageDecoRow {
