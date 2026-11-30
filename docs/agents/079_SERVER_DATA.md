@@ -4332,8 +4332,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Arena; `matching.rs`).
 - **Missing:** the card game arena's match row: `GCGArenaValueExcelConfigData` names `matchId`
   201, which `GCGMatchExcelConfigData` lacks, so the arena pool's size, level band and punish
-  times are unknown. `check_can_match` refuses 201 for want of its row, so no arena run reaches a
-  duel today.
+  times are unknown.
 - **Why server-side:** the 7.2 client's match table holds rows 1, 101 and 102 with only `id`;
   the pool's rules only ever ran on the official server.
 - **Packets:**
