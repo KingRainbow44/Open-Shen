@@ -63,8 +63,8 @@ pub(crate) enum CondAction {
     OpenFungusCultivate(u32),
     /// `ActivityGearLevelExcelConfigData` ids.
     OpenGearStages(Vec<u32>),
-    /// An `ActivityVintageHuntingExcelConfigData` id.
-    OpenVintageHuntingStage(u32),
+    /// `ActivityVintageHuntingExcelConfigData` ids.
+    OpenVintageHuntingStages(Vec<u32>),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -132,8 +132,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
         }
-        Action::OpenGearStage => CondAction::OpenGearStages(listed(params)?),
-        Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStage(nth(params, 0)?),
+        Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
+        Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
     };
 
     Ok(parsed)
@@ -159,6 +159,18 @@ fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     }
 
     Ok(ids)
+}
+
+/// Official's `strToNum` loops skip a param that does not read; no param at all is refused.
+fn readable(params: &[String]) -> Result<Vec<u32>, ExecError> {
+    if params.is_empty() {
+        return Err(ExecError::BadParams);
+    }
+
+    Ok(params
+        .iter()
+        .filter_map(|param| param.trim().parse().ok())
+        .collect())
 }
 
 fn groups(params: &[String]) -> Result<Vec<GroupId>, ExecError> {
@@ -316,8 +328,8 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
-        CondAction::OpenVintageHuntingStage(stage_id) => {
-            vintage_hunting::open_stage(world, player, activity, stage_id)
+        CondAction::OpenVintageHuntingStages(stages) => {
+            vintage_hunting::open_stages(world, player, activity, &stages)
         }
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
@@ -544,12 +556,12 @@ mod tests {
                 CondAction::OpenFungusCultivate(3),
             ),
             (
-                exec(Action::OpenGearStage, &["1", "2"]),
+                exec(Action::OpenGearStage, &["1", "one", "2"]),
                 CondAction::OpenGearStages(vec![1, 2]),
             ),
             (
-                exec(Action::OpenVintageHuntingStage, &["2"]),
-                CondAction::OpenVintageHuntingStage(2),
+                exec(Action::OpenVintageHuntingStage, &["2", "two", "3"]),
+                CondAction::OpenVintageHuntingStages(vec![2, 3]),
             ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
@@ -579,7 +591,7 @@ mod tests {
                 exec(Action::OpenFungusFighterFungusCaltivate, &[]),
                 ExecError::BadParams,
             ),
-            (exec(Action::OpenGearStage, &["one"]), ExecError::BadParams),
+            (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
             (
                 exec(Action::OpenVintageHuntingStage, &[]),
                 ExecError::BadParams,

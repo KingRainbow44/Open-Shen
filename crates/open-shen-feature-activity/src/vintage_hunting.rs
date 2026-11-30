@@ -25,21 +25,25 @@ pub struct HuntingStart {
     pub point_id: PointId,
 }
 
-/// Official `openHuntingStage`, then the info.
-pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32) {
+/// Official `execAction`'s `OPEN_VINTAGE_HUNTING_STAGE`: each `openHuntingStage`, then the info.
+pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
-    if !data.activity().vintage_hunts.contains(stage_id) {
-        debug!("vintage {activity:?}: no hunting stage {stage_id}, nothing opens");
+    let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
+    };
+    for &stage_id in stages {
+        if !data.activity().vintage_hunts.contains(stage_id) {
+            debug!("vintage {activity:?}: no hunting stage {stage_id}, the open exec stops");
+            write_detail(world, player, activity, &detail);
+            return;
+        }
+        let open = &mut detail.open_hunting_stages;
+        if let Err(at) = open.binary_search(&stage_id) {
+            open.insert(at, stage_id);
+        }
     }
 
-    let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
-    let open = &mut detail.open_hunting_stages;
-    if let Err(at) = open.binary_search(&stage_id) {
-        open.insert(at, stage_id);
-        write_detail(world, player, activity, &detail);
-    }
-
+    write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 }
 
@@ -110,9 +114,9 @@ mod tests {
     use crate::info::activity_info;
     use crate::testing::*;
 
-    fn open(harness: &mut Harness, stage_id: u32) {
+    fn open(harness: &mut Harness, stages: &[u32]) {
         let player = harness.player;
-        open_stage(&mut harness.world, player, ActivityId(VINTAGE), stage_id);
+        open_stages(&mut harness.world, player, ActivityId(VINTAGE), stages);
         harness.settle();
     }
 
@@ -123,22 +127,30 @@ mod tests {
     }
 
     #[test]
-    fn the_open_exec_opens_a_stage_with_a_row_and_resends_the_info() {
+    fn the_open_exec_opens_each_listed_stage_and_resends_the_info() {
         let mut harness = Harness::open(VINTAGE);
 
-        open(&mut harness, HUNTING_LATE_STAGE);
-        open(&mut harness, HUNTING_STAGE);
-        open(&mut harness, HUNTING_STAGE);
-        open(&mut harness, 404);
+        open(&mut harness, &[HUNTING_LATE_STAGE, HUNTING_STAGE]);
+        open(&mut harness, &[HUNTING_STAGE]);
 
         assert_eq!(opened(&harness), [HUNTING_STAGE, HUNTING_LATE_STAGE]);
-        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 3);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 2);
+    }
+
+    #[test]
+    fn the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing() {
+        let mut harness = Harness::open(VINTAGE);
+
+        open(&mut harness, &[HUNTING_STAGE, 404, HUNTING_LATE_STAGE]);
+
+        assert_eq!(opened(&harness), [HUNTING_STAGE]);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 0);
     }
 
     #[test]
     fn start_hunting_names_the_gallery_and_point_of_an_open_stage() {
         let mut harness = Harness::open(VINTAGE);
-        open(&mut harness, HUNTING_STAGE);
+        open(&mut harness, &[HUNTING_STAGE]);
 
         let start = start_hunting(&harness.world, harness.player, HUNTING_STAGE);
 
@@ -157,7 +169,7 @@ mod tests {
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
 
         let mut harness = Harness::open(VINTAGE);
-        open(&mut harness, HUNTING_STAGE);
+        open(&mut harness, &[HUNTING_STAGE]);
         let start = |stage_id| start_hunting(&harness.world, harness.player, stage_id);
         assert_eq!(start(HUNTING_LATE_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(404), Err(Retcode::FAIL));
@@ -186,7 +198,7 @@ mod tests {
     #[test]
     fn the_detail_lists_every_hunting_stage() {
         let mut harness = Harness::open(VINTAGE);
-        open(&mut harness, HUNTING_STAGE);
+        open(&mut harness, &[HUNTING_STAGE]);
 
         let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
 
