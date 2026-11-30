@@ -124,6 +124,13 @@ impl StatOrdering {
     }
 }
 
+/// Official `success_times == 1`: a first win replaces every held best.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Win {
+    First,
+    Repeat,
+}
+
 /// The player's avatars a pick reads.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Held {
@@ -322,9 +329,13 @@ pub fn gallery_settled(
             record.first_pass_time = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
         }
         record.success_times += 1;
-        let first = record.success_times == 1;
-        settle_exhibitions(world, player, level.dungeon_id, first, settle);
-        if first || settle.duration_s < record.shortest_success_s {
+        let win = if record.success_times == 1 {
+            Win::First
+        } else {
+            Win::Repeat
+        };
+        settle_exhibitions(world, player, level.dungeon_id, win, settle);
+        if win == Win::First || settle.duration_s < record.shortest_success_s {
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
         }
@@ -352,11 +363,12 @@ fn settle_exhibitions(
     world: &mut World,
     player: Entity,
     dungeon: DungeonId,
-    first: bool,
+    win: Win,
     settle: &MistTrialSettle,
 ) {
     use ExhibitionServerTrigger as Trigger;
     let param = dungeon.0;
+    let first = win == Win::First;
     let held =
         |world: &World, trigger| exhibition::server_replaceable(world, player, param, trigger);
 
