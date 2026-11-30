@@ -272,10 +272,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
-- [ ] **L30-5** (fixed for rerun) The Heated Battle Mode 'Matching...' counter showed the wall
-  clock's minutes and seconds: v72 had no number for 29576's `match_begin_time`, so the client
-  counted from 0. v72 now maps it at 9 and the estimate at 7 (037 and 009, 11-29 L30-5 entries).
-  Tests: GCG-106.
 - [ ] **L31-3** (fixed for rerun) After a team wipe and the revive, the cold meter held until a
   relog. The 7.2 client re-inits the revived avatar, drops every modifier on it and re-adds the
   warmth under a new id, never removing the old one, whose -999 resist kept the rise at 0; that
