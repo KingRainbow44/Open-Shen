@@ -34,6 +34,7 @@ mod route;
 mod scene_env_animal;
 pub mod state;
 pub mod subfield;
+mod system_value;
 pub mod trifle;
 pub mod vehicle;
 pub mod vehicle_save;
@@ -273,6 +274,18 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillSelf, kill_self::kill_self)
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::SetSystemValueToOverrideMap,
+            system_value::set_system_value_to_override_map,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::SetCrystalShieldHpToOverrideMap,
+            system_value::set_crystal_shield_hp_to_override_map,
+        )
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::DropSubfield, subfield::drop_subfield_action)

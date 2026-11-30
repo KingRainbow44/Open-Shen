@@ -428,7 +428,8 @@ fn warn_unknown_prop(kind: &ConfigTypeName) {
     }
 }
 
-fn set_server_override(world: &mut World, ctx: &ExecCtx, key: &str, value: f32) {
+/// Official `setServerFloatParam` on the running ability, read under `use_server_override_map`.
+pub fn set_server_override(world: &mut World, ctx: &ExecCtx, key: &str, value: f32) {
     let instance = world
         .get_mut::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));
