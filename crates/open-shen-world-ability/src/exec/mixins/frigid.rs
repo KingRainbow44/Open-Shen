@@ -18,6 +18,8 @@ use tracing::debug;
 use crate::exec::mixins::{MixinSlot, hook_eval};
 use crate::exec::{ExecCtx, ExecError, MixinHooks, eval};
 use crate::group::teams_of;
+use crate::instance::Abilities;
+use crate::modifier::Modifiers;
 use crate::values::{ServerGlobalValues, set_server_global_value};
 
 const FRIGID_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT";
@@ -26,6 +28,8 @@ const ENERGY_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT";
 const INIT_ENERGY: &str = "CONST_VALUE_SNEZHNAYA_INIT_ENERGY";
 const FRIGID_GV: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_GV";
 const ENERGY_GV: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_GV";
+/// In the name of each 7.2 modifier whose tick spends energy alone, `TryCostEnergy` ones too.
+const ENERGY_COST_MARK: &str = "CostEnergy";
 /// Every 7.2 site that ticks sends once a second.
 const TICK_WINDOW: Duration = Duration::from_secs(1);
 
@@ -100,6 +104,14 @@ impl FrigidMeter {
             },
         }
     }
+
+    /// An energy cost site's tick: empty energy leaves the bar where it is.
+    fn spend_energy(self, speed: f32, limits: Limits) -> Self {
+        Self {
+            energy: (self.energy - speed).clamp(0.0, limits.energy),
+            ..self
+        }
+    }
 }
 
 /// On the player, runtime only: the open tick window, the priority acting in it, the meter before.
@@ -172,6 +184,25 @@ fn player_of(world: &World, entity: Entity) -> Option<Entity> {
     }
     world.get::<Avatar>(entity)?;
     owner_of(world, entity).map(|(player, _)| player)
+}
+
+/// Whether the site sits in one of the 7.2 energy cost modifiers, which never raise the bar.
+fn spends_energy_only(world: &World, ctx: &ExecCtx) -> bool {
+    let Some(key) = ctx.modifier else {
+        return false;
+    };
+    let Some(applied) = world
+        .get::<Modifiers>(ctx.entity)
+        .and_then(|held| held.get(key))
+    else {
+        return false;
+    };
+
+    world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability))
+        .and_then(|instance| instance.config.modifier(applied.config_index))
+        .is_some_and(|modifier| modifier.name.contains(ENERGY_COST_MARK))
 }
 
 fn held_meter(world: &World, player: Entity, limits: Limits) -> FrigidMeter {
@@ -261,8 +292,13 @@ fn tick(
     world.entity_mut(player).insert(window);
 
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
-    let resist = resist_factor(world, player);
-    let meter = base.tick(params.cost_type, speed, resist, consts.limits);
+    let energy_only = params.cost_type == FrigidCostType::Cost && spends_energy_only(world, ctx);
+    let meter = if energy_only {
+        base.spend_energy(speed, consts.limits)
+    } else {
+        let resist = resist_factor(world, player);
+        base.tick(params.cost_type, speed, resist, consts.limits)
+    };
     show(world, player, meter, &consts);
 
     Ok(())
@@ -378,7 +414,11 @@ fn empty_on_leaving(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_proto::game::AbilityInvokeEntryHead;
     use open_shen_proto::game::ServerGlobalValueChangeNotify;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
         ChangeFrigidParams, DynamicFloat, ItemTables, LocalId, MixinKind, ResistFrigidParams, Site,
     };
@@ -388,6 +428,8 @@ mod tests {
     use super::*;
     use crate::exec::mixins::detach_ability;
     use crate::exec::testing::{Stage, mixin};
+    use crate::ids::InstancedAbilityId;
+    use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::team::init_server_entity_abilities;
     use crate::testing::OWNER;
 
@@ -498,6 +540,14 @@ mod tests {
             FrigidWindow::admit(Some(window), next, low, meter(13.0, 0.0)).unwrap();
         assert_eq!(base, meter(13.0, 0.0));
         assert_eq!((window.opened, window.priority), (next, low));
+    }
+
+    #[test]
+    fn an_energy_cost_spends_energy_and_never_raises_the_bar() {
+        let spent = meter(10.0, 30.0).spend_energy(50.0, LIMITS);
+
+        assert_eq!(spent, meter(10.0, 0.0));
+        assert_eq!(spent.spend_energy(50.0, LIMITS), meter(10.0, 0.0));
     }
 
     fn team(stage: &mut Stage) -> Entity {
@@ -629,6 +679,13 @@ mod tests {
         action: 0,
     };
 
+    const MODIFIER_SITE: LocalId = LocalId::ModifierMixin {
+        modifier: 0,
+        mixin: 0,
+        config: 0,
+        action: 0,
+    };
+
     fn hold(stage: &mut Stage, player: Entity, held: FrigidMeter) {
         stage.harness.world.entity_mut(player).insert(held);
     }
@@ -663,5 +720,50 @@ mod tests {
         advance(&mut stage, TICK_WINDOW);
         stage.invoke(team, id, SITE, None, Default::default());
         assert_eq!(held(&stage, player), Some(meter(4.0, 0.0)));
+    }
+
+    /// `ability` on `holder` with `site` in modifier 0, named `name` and applied as id 3.
+    fn in_modifier(
+        stage: &mut Stage,
+        holder: Entity,
+        site: Site,
+        name: &str,
+        applier: u32,
+    ) -> AbilityInvokeEntryHead {
+        let id = stage.ability_with(holder, vec![(MODIFIER_SITE, site)], &[], 1);
+        rename_modifier(stage, holder, id, name);
+        let modifier = AppliedModifier {
+            parent_name: crate::exec::testing::TESTED,
+            apply_entity_id: applier,
+            ..crate::testing::modifier(holder, id, 3)
+        };
+        apply_modifier(&mut stage.harness.world, holder, modifier).unwrap();
+
+        AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 3,
+            local_id: MODIFIER_SITE.encode(),
+            ..AbilityInvokeEntryHead::default()
+        }
+    }
+
+    fn rename_modifier(stage: &mut Stage, holder: Entity, id: InstancedAbilityId, name: &str) {
+        let mut abilities = stage.harness.world.get_mut::<Abilities>(holder).unwrap();
+        let instance = abilities.get_mut(id).unwrap();
+        Arc::make_mut(&mut instance.config).modifiers[0].name = name.to_owned();
+    }
+
+    #[test]
+    fn an_energy_cost_site_never_raises_the_bar() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let head = in_modifier(&mut stage, team, change(50.0), "CostEnergy_Once", 0);
+        let player = player(&mut stage);
+        hold(&mut stage, player, meter(10.0, 30.0));
+
+        stage.invoke_head(team, head.clone(), AbilityData::default());
+        stage.invoke_head(team, head, AbilityData::default());
+
+        assert_eq!(held(&stage, player), Some(meter(10.0, 0.0)));
     }
 }
