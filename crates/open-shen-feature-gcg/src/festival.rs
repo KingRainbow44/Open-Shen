@@ -64,6 +64,8 @@ mod tests {
     const PRACTICE: ActivityScheduleId = ActivityScheduleId(5_119_002);
     const REINFORCEMENTS: ActivityScheduleId = ActivityScheduleId(5_119_003);
     const TACTICAL: ActivityScheduleId = ActivityScheduleId(5_119_004);
+    const SPRINTING: ActivityScheduleId = ActivityScheduleId(5_119_009);
+    const ARTISTRY: ActivityScheduleId = ActivityScheduleId(5_230_001);
     const GUIDE_GAME: GameId = GameId(21);
 
     fn tables() -> GcgTables {
@@ -79,6 +81,8 @@ mod tests {
             festival(PRACTICE, 102, GcgFestivalMode::CostReduction),
             festival(REINFORCEMENTS, 103, GcgFestivalMode::Fast),
             festival(TACTICAL, 104, GcgFestivalMode::Pick),
+            festival(SPRINTING, 109, GcgFestivalMode::RushPick),
+            festival(ARTISTRY, 116, GcgFestivalMode::Abc),
         ];
         let game = |id, mode_type| GcgGameRow {
             id,
@@ -92,6 +96,8 @@ mod tests {
             game(22, GcgFestivalMode::CostReduction),
             game(23, GcgFestivalMode::Fast),
             game(24, GcgFestivalMode::Pick),
+            game(25, GcgFestivalMode::RushPick),
+            game(26, GcgFestivalMode::Abc),
         ];
 
         GcgTables {
@@ -133,8 +139,20 @@ mod tests {
     }
 
     #[test]
+    fn the_open_pick_schedules_play_their_modes_games() {
+        assert_eq!(
+            festival_game(&tables(), Some(TACTICAL), 104),
+            Ok(GameId(24))
+        );
+        assert_eq!(
+            festival_game(&tables(), Some(SPRINTING), 109),
+            Ok(GameId(25))
+        );
+    }
+
+    #[test]
     fn a_rule_set_not_built_yet_is_refused_as_not_open() {
-        let refused = festival_game(&tables(), Some(TACTICAL), 104);
+        let refused = festival_game(&tables(), Some(ARTISTRY), 116);
 
         assert_eq!(refused, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
     }

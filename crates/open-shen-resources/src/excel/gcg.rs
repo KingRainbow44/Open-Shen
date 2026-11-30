@@ -938,7 +938,10 @@ pub enum GcgFestivalMode {
 impl GcgFestivalMode {
     /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
     pub const fn is_built(self) -> bool {
-        matches!(self, Self::Paimon | Self::CostReduction | Self::Fast)
+        matches!(
+            self,
+            Self::Paimon | Self::CostReduction | Self::Fast | Self::Pick | Self::RushPick
+        )
     }
 
     /// The modes whose players draft their characters before the duel.
