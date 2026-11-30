@@ -158,6 +158,7 @@ message NatlanBountyCompBin {
   uint32 taken_region_id = 1;
   uint32 taken_tribe_id = 2;
   uint32 last_refresh_time = 3;
+  uint32 week_finished = 4;
 }
 
 // The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.

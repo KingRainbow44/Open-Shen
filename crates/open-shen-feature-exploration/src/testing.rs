@@ -38,19 +38,19 @@ use open_shen_resources::{
     HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, LogicType, MapMarkConditionType,
     MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
-    MichiaeErosionAreaRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow,
-    RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
-    RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
-    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
-    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
-    ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
-    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
+    NewActivityRow, NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow,
+    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, OutputLimit,
+    ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType, RegionSearchCond,
+    RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType, RegionSearchRegionRow,
+    RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
+    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
+    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
+    SceneTables, SubQuestRow, Table, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
+    TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
+    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
@@ -61,8 +61,8 @@ use crate::blossom::BlossomReads;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
-    HuntingSettled, NotifyHuntingFinal, NotifyOfferingGroup, OfferingLevelChanged,
-    RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
+    HuntingSettled, NatlanBountyMonster, NotifyHuntingFinal, NotifyOfferingGroup,
+    OfferingLevelChanged, RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -275,6 +275,32 @@ pub(crate) const NATLAN_REGION: u32 = 101;
 pub(crate) const NATLAN_REGION_2: u32 = 102;
 pub(crate) const NATLAN_BUNDLE: u32 = 10001;
 pub(crate) const NATLAN_BUNDLE_2: u32 = 10002;
+pub(crate) const NATLAN_GROUP: GroupId = GroupId(133_503_164);
+pub(crate) const NATLAN_GROUP_2: GroupId = GroupId(133_501_234);
+pub(crate) const NATLAN_CENTER: Vec3 = Vec3::new(-2198.0, 250.0, 7735.0);
+pub(crate) const NATLAN_MONSTER: MonsterId = MonsterId(21_020_801);
+pub(crate) const NATLAN_BUNDLE_AFFIXES: [u32; 2] = [4072, 1115];
+/// `NATLAN_BUNDLE`'s easy and hard rows; it has no medium one.
+pub(crate) const NATLAN_EASY: u32 = 1001;
+pub(crate) const NATLAN_HARD: u32 = 1003;
+pub(crate) const NATLAN_HARD_AFFIX: u32 = 1123;
+pub(crate) const NATLAN_LIMIT_SECS: u32 = 600;
+/// `NATLAN_HARD`'s level before its revise level, `BLOSSOM_REVISE_LEVEL` at world level 0.
+pub(crate) const NATLAN_LEVEL: u32 = 1;
+/// `TRIBE`'s hard bounty reward: tribe exp and gems.
+pub(crate) const BOUNTY_HARD_EXP: u32 = 40;
+pub(crate) const BOUNTY_HARD_GEMS: u32 = 3;
+const BOUNTY_EASY_REWARD: RewardId = RewardId(8120);
+const BOUNTY_MEDIUM_REWARD: RewardId = RewardId(8121);
+const BOUNTY_HARD_REWARD: RewardId = RewardId(8122);
+/// One win a week.
+pub(crate) const BOUNTY_WEEKLY_CAP: u32 = 1;
+/// Two donation rows drawn a week.
+pub(crate) const DONATIONS_PER_WEEK: u32 = 2;
+/// `TRIBE`'s donation reward: tribe exp and gems.
+pub(crate) const DONATION_EXP: u32 = 60;
+pub(crate) const DONATION_GEMS: u32 = 2;
+const DONATION_REWARD: RewardId = RewardId(8123);
 
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
@@ -737,6 +763,8 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
         } else {
             ItemId(320)
         },
+        bounty_reward_ids: vec![BOUNTY_EASY_REWARD, BOUNTY_MEDIUM_REWARD, BOUNTY_HARD_REWARD],
+        donation_reward_id: DONATION_REWARD,
     };
     let level = |level, next_level_exp| TribeLevelRow {
         tribe_id: TRIBE,
@@ -773,15 +801,35 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
             param1: 1,
         }],
     };
-    let region = |id, bundle| NatlanBountyRegionRow {
+    let region = |id, bundle, group_id| NatlanBountyRegionRow {
         id,
         city_id: TRIBE_CITY,
         bundle_ids: vec![bundle],
+        group_id,
+        center_pos_list: vec![NATLAN_CENTER.x, NATLAN_CENTER.y, NATLAN_CENTER.z],
     };
     let regions = vec![
-        region(NATLAN_REGION, NATLAN_BUNDLE),
-        region(NATLAN_REGION_2, NATLAN_BUNDLE_2),
+        region(NATLAN_REGION, NATLAN_BUNDLE, NATLAN_GROUP),
+        region(NATLAN_REGION_2, NATLAN_BUNDLE_2, NATLAN_GROUP_2),
     ];
+    let monster = |id, difficulty, affix| NatlanBountyMonsterRow {
+        id,
+        bundle_id: NATLAN_BUNDLE,
+        difficulty,
+        level: NATLAN_LEVEL,
+        limit_time: NATLAN_LIMIT_SECS,
+        revise_level_id: 1,
+        affixes: vec![affix],
+    };
+    let monsters = vec![
+        monster(NATLAN_EASY, HuntingDifficulty::Easy, 1121),
+        monster(NATLAN_HARD, HuntingDifficulty::Hard, NATLAN_HARD_AFFIX),
+    ];
+    let bundle = NatlanBountyBundleRow {
+        id: NATLAN_BUNDLE,
+        monster_id: NATLAN_MONSTER,
+        affixes: NATLAN_BUNDLE_AFFIXES.to_vec(),
+    };
     let mut entrances = vec![hunter];
     if entrances_closed {
         for entrance in [ReputationEntrance::Explore, ReputationEntrance::Quest] {
@@ -797,6 +845,8 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     }
     tables.tribe_entrances = Table::from_rows("tribe entrances", entrances).unwrap();
     tables.natlan_bounty_regions = Table::from_rows("natlan bounty regions", regions).unwrap();
+    tables.natlan_bounty_monsters = Table::from_rows("natlan bounty monsters", monsters).unwrap();
+    tables.natlan_bounty_bundles = Table::from_rows("natlan bounty bundles", vec![bundle]).unwrap();
 
     let total = |id, city_id, finish_num| CityTotalRewardRow {
         id,
@@ -1522,11 +1572,17 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: DARK_PRESSURE_MAX.into(),
         value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
     };
+    let natlan = ConstValueRow {
+        name: "CONST_VALUE_CITY_REPUTATION_PARAM_V2".into(),
+        value: [DONATIONS_PER_WEEK, BOUNTY_WEEKLY_CAP]
+            .map(|slot| slot.to_string())
+            .to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values: ConstValues::from_rows(
             "consts",
-            vec![history, revise, routine, dark_pressure],
+            vec![history, revise, routine, dark_pressure, natlan],
         )
         .unwrap(),
         item_limits: group_link_drop_limit(),
@@ -1550,6 +1606,16 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(
             TRIBE_EXPLORE_REWARD,
             &[(TRIBE_EXP_ITEM, 50), (GEM, EXPLORE_GEMS)],
+        ),
+        reward(BOUNTY_EASY_REWARD, &[(TRIBE_EXP_ITEM, 10), (GEM, 1)]),
+        reward(BOUNTY_MEDIUM_REWARD, &[(TRIBE_EXP_ITEM, 20), (GEM, 2)]),
+        reward(
+            BOUNTY_HARD_REWARD,
+            &[(TRIBE_EXP_ITEM, BOUNTY_HARD_EXP), (GEM, BOUNTY_HARD_GEMS)],
+        ),
+        reward(
+            DONATION_REWARD,
+            &[(TRIBE_EXP_ITEM, DONATION_EXP), (GEM, DONATION_GEMS)],
         ),
     ];
     let link_drop = DropRow {
@@ -1633,6 +1699,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<HuntingSettled>);
         registrar.on_intent(record_intent::<HuntingAbilityGroup>);
         registrar.on_intent(record_intent::<NotifyHuntingFinal>);
+        registrar.on_intent(record_intent::<NatlanBountyMonster>);
         registrar.on_event(record_event::<GroupBundleFinished>);
         registrar.on_event(record_event::<RegionSearchFinished>);
         registrar.on_intent(record_intent::<DropBundleReward>);

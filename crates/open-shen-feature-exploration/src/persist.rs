@@ -944,6 +944,7 @@ fn natlan_bounties_to_bin(bounties: &NatlanBounties) -> NatlanBountyCompBin {
         taken_region_id: taken.map_or(0, |bounty| bounty.region),
         taken_tribe_id: taken.map_or(0, |bounty| bounty.tribe.0),
         last_refresh_time: bounties.last_refresh,
+        week_finished: bounties.week_finished,
         ..NatlanBountyCompBin::default()
     }
 }
@@ -956,6 +957,7 @@ fn natlan_bounties_from_bin(bin: NatlanBountyCompBin) -> NatlanBounties {
     NatlanBounties {
         taken,
         last_refresh: bin.last_refresh_time,
+        week_finished: bin.week_finished,
     }
 }
 
@@ -1305,6 +1307,7 @@ mod tests {
         let bounties = NatlanBounties {
             taken: Some(taken),
             last_refresh: 1_795_003_200,
+            week_finished: 2,
         };
         let empty = NatlanBounties::default();
 

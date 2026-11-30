@@ -101,6 +101,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, region_search::on_login);
     r.on_player(PlayerPhase::Login, death_zone::on_login);
     r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
+    r.on_player(PlayerPhase::Leaving, natlan_bounty::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<PlayerEvent>(tribal::on_player_event);
@@ -139,6 +140,7 @@ fn build(r: &mut Registrar) {
     r.on_request(natlan_bounty::on_get_offer);
     r.on_request(natlan_bounty::on_take_offer);
     r.on_request(natlan_bounty::on_give_up);
+    r.on_request(natlan_bounty::on_select_difficulty);
     r.on_request(tribal::on_get_info);
     r.on_request(tribal::on_take_level_reward);
     r.on_request(tribal::on_take_explore_reward);
