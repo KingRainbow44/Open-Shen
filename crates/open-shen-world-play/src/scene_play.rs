@@ -1,4 +1,4 @@
-//! Official `BaseScenePlayBattle`: a scene play's battle phases, stage progress, uid values, settle.
+//! Official `BaseScenePlayBattle`: a scene play's battle phases, progress, uid values and settle.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -199,7 +199,7 @@ impl ScenePlayBattle {
     }
 }
 
-/// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`, as official.
+/// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 

@@ -94,8 +94,7 @@ pub struct HideAndSeekEntered {
 
 impl Event for HideAndSeekEntered {}
 
-/// Official `ScenePlayBattleSettleEvent` to every world player, `ScenePlayBattleSettleResultEvent`
-/// on a win; the seam routes both to the watchers.
+/// Official `ScenePlayBattleSettleEvent` to every world player, plus its result event on a win.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayBattleSettled {
     pub owner: Uid,
