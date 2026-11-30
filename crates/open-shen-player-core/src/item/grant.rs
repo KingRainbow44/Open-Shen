@@ -228,6 +228,9 @@ pub fn check_grant(
                 equipment.add(class, count, overflowed);
             }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
+            Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
+                check_slab_tokens(world, player, count)?;
+            }
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
                 if held.saturating_add(count) > stack_limit(&data, item) {
@@ -265,6 +268,16 @@ pub fn check_grant(
     }
     send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
     Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Official `checkAddVirtualItem`'s item 122 check; feature-activity installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
+
+/// Passes when no feature installed a check.
+fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let check = world.get_resource::<SlabTokenCheck>();
+    check.map_or(Ok(()), |check| (check.0)(world, player, count))
 }
 
 /// Pieces asked for per equipment store; official sums them saturating into the store count.
@@ -1457,6 +1470,29 @@ mod tests {
             strict(&mut harness, &too_much_resin),
             Err(Retcode::RESIN_EXCEED_LIMIT)
         );
+    }
+
+    #[test]
+    fn check_grant_refuses_the_whole_batch_on_the_slab_token_check() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let token = AppliedVirtual::SlabToken.item_id();
+        let batch = |tokens| items(&[(MORA, 10), (token, tokens)]);
+        assert_eq!(strict(&mut harness, &batch(6)), Ok(()));
+
+        harness.world.insert_resource(SlabTokenCheck(|_, _, count| {
+            if count > 5 {
+                Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT)
+            } else {
+                Ok(())
+            }
+        }));
+
+        let refused = Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT);
+        assert_eq!(strict(&mut harness, &batch(6)), refused);
+        assert_eq!(strict(&mut harness, &batch(5)), Ok(()));
+        assert_eq!(reward(&mut harness, &batch(6)), GrantOrMail::Mailed);
+        assert_eq!(count(&harness.world, player, MORA), 0);
     }
 
     #[test]

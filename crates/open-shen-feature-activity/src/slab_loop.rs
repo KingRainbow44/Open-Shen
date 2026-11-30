@@ -329,7 +329,20 @@ fn add_buff(world: &mut World, player: Entity, buff_id: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `addToken` after `checkAddToken`'s overflow refusal.
+/// Official `checkAddVirtualItem` for item 122, run by player-core's `check_grant`.
+pub(crate) fn check_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
+    let held = saved.map_or(0, |saved| saved.tokens);
+    if held.checked_add(count).is_none() {
+        return Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT);
+    }
+
+    Ok(())
+}
+
+/// Official `addToken`; a grant nobody checked drops what `check_tokens` would refuse.
 fn add_tokens(world: &mut World, player: Entity, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         debug!("{count} slab tokens lost: no channeller slab is open");
@@ -696,9 +709,27 @@ mod tests {
         let player = harness.player;
         let held = coins(&harness.world, player, ActivityId(SLAB));
         assert_eq!(held, BTreeMap::from([(token.0, 7)]));
+    }
+
+    #[test]
+    fn a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit() {
+        let token = AppliedVirtual::SlabToken.item_id();
+        let check = |harness: &mut Harness, count| {
+            let items = [ItemCount { item: token, count }];
+            let reason = ActionReason::new(ActionReasonType::GM);
+            let player = harness.player;
+            let checked = item::check_grant(&mut harness.world, player, &items, reason);
+            checked.map_err(|code| code.0)
+        };
         let mut closed = Harness::new();
-        gain(&mut closed, token, 5);
-        assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+        let mut harness = Harness::open(SLAB);
+        gain(&mut harness, token, u32::MAX - 1);
+
+        assert_eq!(check(&mut closed, 5), Err(Retcode::ACTIVITY_CLOSE.0));
+        assert_eq!(check(&mut harness, 1), Ok(()));
+        let exceed = Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT.0;
+        assert_eq!(check(&mut harness, 2), Err(exceed));
+        assert_eq!(saved(&harness).tokens, u32::MAX - 1);
     }
 
     #[test]

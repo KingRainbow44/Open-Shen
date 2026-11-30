@@ -65,7 +65,7 @@ pub mod winter_camp;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::WeaponSaleRatio;
+use open_shen_player_core::item::{SlabTokenCheck, WeaponSaleRatio};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -172,6 +172,10 @@ fn init(world: &mut World, init: &WorldInit) {
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
+    world.insert_resource(SlabTokenCheck(|world, player, count| {
+        let checked = slab_loop::check_tokens(world, player, count);
+        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+    }));
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
