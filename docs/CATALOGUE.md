@@ -12168,9 +12168,9 @@ Crates: world-home (`handlers.rs`, `groups.rs`, `records.rs`, `galleries.rs`), s
   - [ ] **In-game:** with a co-op guest in your realm, start the balloon range with both of you in it; the guest leaves the realm, their gallery panel closes, and the range keeps running for you to its time-up result.
   - [ ] **In-game:** after a racing run is on the board, store the racing track piece and place it again (a new piece), save; the board is empty. Moving the piece without storing it keeps the board.
 - [x] **HOM-100** Home racing and seek groups' following members take official `pos_follow_config_id_map`.
-  - partial: a follower takes its leader's override position, keeping its rotation, skipped when the leader has none; the map is read from `follow_entity` on gadgets and regions, built on that candidate key / its confirmation (079 "Home group follow members")
+  - partial: a follower takes its leader's override position, keeping its rotation, skipped when the leader has none; the map is read from `follow_entity` on monsters, gadgets and regions, built on that candidate key / its confirmation (079 "Home group follow members")
   - crates: lua (`config/group.rs`), world-group (`home.rs`)
-  - unit-tested: lua `follow_entity_on_a_gadget_or_region_fills_the_follow_map`; world-group `a_follower_takes_its_leaders_override_position_and_keeps_its_rotation`, `a_follower_of_a_member_the_override_leaves_alone_keeps_its_own_pose`
+  - unit-tested: lua `follow_entity_on_a_gadget_or_region_fills_the_follow_map`, `follow_entity_on_a_monster_fills_the_follow_map`; world-group `a_follower_takes_its_leaders_override_position_and_keeps_its_rotation`, `a_follower_of_a_member_the_override_leaves_alone_keeps_its_own_pose`
   - [ ] **In-game:** in your realm, place the racing track piece (376101), move its two flag pieces away from where they first stand, save and leave edit mode; the start option shows on its flag, not at the old spot, and a run started there ends at the other flag.
     - blocked: server data (079 "Home group follow members")
 

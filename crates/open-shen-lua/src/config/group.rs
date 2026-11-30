@@ -350,7 +350,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
 /// `follow_entity` is a guess at the key (079 "Home group follow members"); 3.4 names none.
 fn pos_follow(root: &TableReader) -> Result<BTreeMap<ConfigId, ConfigId>, LuaError> {
     let mut follow = BTreeMap::new();
-    for kind in ["gadgets", "regions"] {
+    for kind in ["monsters", "gadgets", "regions"] {
         for member in root.members(kind)? {
             if let Some(leader) = member.opt::<u32>("follow_entity")? {
                 let follower = member.req::<u32>("config_id")?;
@@ -1349,6 +1349,21 @@ regions = {
             (ConfigId(1004), ConfigId(1001)),
             (ConfigId(1005), ConfigId(1002)),
         ]);
+        assert_eq!(group.pos_follow, expected);
+    }
+
+    #[test]
+    fn follow_entity_on_a_monster_fills_the_follow_map() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1007, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, follow_entity = 1001 }
+}
+"#,
+        )
+        .unwrap();
+
+        let expected = BTreeMap::from([(ConfigId(1007), ConfigId(1001))]);
         assert_eq!(group.pos_follow, expected);
     }
 

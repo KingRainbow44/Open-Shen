@@ -4272,10 +4272,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (a follower whose leader sits at its own pose in both recordings stays
   a guess).
 - **Recorded:** `[11-27-2026]` plan 052, `feat/world-home-client-recovery`.
-- [11-30-2026] Built on the candidate key (052 Home groups): `follow_entity` on a gadget or region
-  fills the map (racing group 420010001: worktop 1004 follows gadget 1001, region 1005 gadget
-  1002), until a recording confirms the key; a refuted pair or an unkeyed coinciding pair
-  changes the loader's key.
+- [11-30-2026] Built on the candidate key (052 Home groups): `follow_entity` on a monster, gadget
+  or region fills the map (racing group 420010001: worktop 1004 follows gadget 1001, region
+  1005 gadget 1002), until a recording confirms the key; a refuted pair or an unkeyed coinciding
+  pair changes the loader's key.
 
 ### Home blueprint cooldown slots
 

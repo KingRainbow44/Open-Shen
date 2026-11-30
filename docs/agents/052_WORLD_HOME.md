@@ -548,9 +548,9 @@ pub fn reload(world: &mut World, scene_id: SceneId);
   leader unlisted). The Lua key that fills the map is not in the 3.4 sources and the 7.2 client
   carries no follow field, so it is server data
   ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)); built on
-  the candidate key, `follow_entity` on a gadget or region (046's `GroupScript::pos_follow`),
-  which the pack's home group scripts carry (racing group 420010001: worktop 1004 on gadget
-  1001, region 1005 on gadget 1002).
+  the candidate key, `follow_entity` on a monster, gadget or region (046's
+  `GroupScript::pos_follow`), which the pack's home group scripts carry (racing group
+  420010001: worktop 1004 on gadget 1001, region 1005 on gadget 1002).
 - `HomeGetGroupRecordRsp.record_type` is the `groupRecordType` of the furniture whose config
   names the group in any scene (official `getRecordTypeByGroupId`), 0 for none.
 
@@ -2537,3 +2537,6 @@ None.
   key, until a recording for 079 "Home group follow members" confirms it. Tests seen failing on
   stubs first (the leader-without-override test passes on the stub, as it pins what must not
   change). In-game: one check, not run.
+- [11-30-2026] (06:07:42) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: `pos_follow`
+  also reads `follow_entity` on a monster, as official `MonsterScriptConfig` carries
+  `pos_follow_config_id` (an NPC does not). One lua test seen failing before the change.
