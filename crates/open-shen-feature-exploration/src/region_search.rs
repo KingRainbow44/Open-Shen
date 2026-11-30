@@ -397,16 +397,16 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onDailyRefresh`: the owner's plays refresh and the world hears them.
+/// Official `onDailyRefresh`: the owner's plays refresh and the world hears them, if any is held.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
     let owner = event.player;
-    let Some(held) = world.get::<RegionSearches>(owner) else {
+    let plays: Vec<u32> = records(world, owner).plays.into_keys().collect();
+    if plays.is_empty() {
         return;
-    };
-    let plays: Vec<u32> = held.plays.keys().copied().collect();
+    }
     for play_id in plays {
         refresh_play(world, owner, play_id);
     }
@@ -1109,6 +1109,46 @@ mod tests {
                 .region_search_list
                 .is_empty()
         );
+    }
+
+    fn daily_refresh(harness: &mut Harness) {
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        open_shen_player_core::event::emit_player(&mut harness.world, harness.player, refresh);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_daily_refresh_starts_a_search_whose_cond_now_holds_and_tells_the_world() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        open_play(
+            &mut harness.world,
+            player,
+            RS_PLAY,
+            RS_ACTIVITY,
+            RS_SCHEDULE,
+        );
+        harness.settle();
+        harness.sent();
+        harness.meet_activity_cond(RS_ACTIVITY, RS_COND);
+
+        daily_refresh(&mut harness);
+
+        assert!(play(&harness).searches.contains_key(&RS_FIRST));
+        assert_eq!(harness.sent_of::<RegionSearchNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_daily_refresh_without_a_play_sends_nothing() {
+        let mut harness = opened();
+        let player = harness.player;
+        close_play(&mut harness.world, player, RS_PLAY);
+        harness.settle();
+        harness.sent();
+
+        daily_refresh(&mut harness);
+
+        assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
     }
 
     #[test]
