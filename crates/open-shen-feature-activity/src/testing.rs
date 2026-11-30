@@ -43,12 +43,13 @@ use open_shen_resources::{
     TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
     TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
     TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MainQuestId, MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    MainQuestId, MonsterId, PointId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -233,6 +234,13 @@ pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 pub(crate) const VINTAGE_DECO_WATCHER: u32 = 12_016_016;
 /// The vintage's decoration watcher: a booth of five nodes or more.
 pub(crate) const VINTAGE_DECORATION_WATCHER: u32 = 12_016_015;
+/// The vintage's hunting stages: the first from day 1, the late one from day 4.
+pub(crate) const HUNTING_STAGE: u32 = 1;
+pub(crate) const HUNTING_LATE_STAGE: u32 = 2;
+pub(crate) const HUNTING_GALLERY: u32 = 27_001;
+pub(crate) const HUNTING_POINT: PointId = PointId(75_028);
+/// The first hunting stage's quest trigger.
+pub(crate) const HUNTING_TRIGGER: u32 = 101;
 /// Schedule 1's booth gadget group.
 pub(crate) const BOOTH_GROUP: GroupId = GroupId(133_002_149);
 /// Schedule 1's booth furniture.
@@ -1332,6 +1340,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         vintage_decos: Table::from_rows("vintage decos", vec![vintage_deco()]).unwrap(),
+        vintage_hunts: Table::from_rows("vintage hunts", vintage_hunts()).unwrap(),
         vintage_bargains: Table::from_rows("vintage bargains", vintage_bargains()).unwrap(),
         vintage_deals: Table::from_rows("vintage deals", vintage_deals()).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
@@ -1470,6 +1479,27 @@ fn vintage_deals() -> Vec<VintageDealRow> {
 }
 
 /// Keyed by `Harness::open`'s schedule 1.
+fn vintage_hunts() -> Vec<VintageHuntingRow> {
+    let stage = |id, gallery_id, point_id, quest_trigger_id, open_day| VintageHuntingRow {
+        id,
+        gallery_id,
+        point_id,
+        quest_trigger_id,
+        open_day,
+    };
+
+    vec![
+        stage(
+            HUNTING_STAGE,
+            HUNTING_GALLERY,
+            HUNTING_POINT,
+            HUNTING_TRIGGER,
+            1,
+        ),
+        stage(HUNTING_LATE_STAGE, 27_002, PointId(81_020), 102, 4),
+    ]
+}
+
 fn vintage_deco() -> VintageDecoRow {
     VintageDecoRow {
         id: 1,

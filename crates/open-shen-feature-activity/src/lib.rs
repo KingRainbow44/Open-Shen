@@ -56,6 +56,7 @@ pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;
 mod vintage_camp;
+pub mod vintage_hunting;
 mod vintage_market;
 mod watcher;
 pub mod winter_camp;

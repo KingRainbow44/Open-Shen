@@ -24,6 +24,7 @@ use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::vintage;
 use crate::vintage_booth;
+use crate::vintage_hunting;
 
 /// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
@@ -62,6 +63,8 @@ pub(crate) enum CondAction {
     OpenFungusCultivate(u32),
     /// `ActivityGearLevelExcelConfigData` ids.
     OpenGearStages(Vec<u32>),
+    /// An `ActivityVintageHuntingExcelConfigData` id.
+    OpenVintageHuntingStage(u32),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -130,6 +133,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
         }
         Action::OpenGearStage => CondAction::OpenGearStages(listed(params)?),
+        Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStage(nth(params, 0)?),
     };
 
     Ok(parsed)
@@ -312,6 +316,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
+        CondAction::OpenVintageHuntingStage(stage_id) => {
+            vintage_hunting::open_stage(world, player, activity, stage_id)
+        }
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -540,6 +547,10 @@ mod tests {
                 exec(Action::OpenGearStage, &["1", "2"]),
                 CondAction::OpenGearStages(vec![1, 2]),
             ),
+            (
+                exec(Action::OpenVintageHuntingStage, &["2"]),
+                CondAction::OpenVintageHuntingStage(2),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),
@@ -569,6 +580,10 @@ mod tests {
                 ExecError::BadParams,
             ),
             (exec(Action::OpenGearStage, &["one"]), ExecError::BadParams),
+            (
+                exec(Action::OpenVintageHuntingStage, &[]),
+                ExecError::BadParams,
+            ),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,

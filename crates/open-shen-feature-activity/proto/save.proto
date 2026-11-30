@@ -119,6 +119,8 @@ message VintageDetailBin {
   map<uint32, VintageBargainBin> bargains = 10;
   // Official `booth_data_.gadget_id`: the config id of the last decorated booth gadget.
   uint32 booth_gadget_id = 11;
+  // Official `hunting_stage_map_`'s open stages, by the `OPEN_VINTAGE_HUNTING_STAGE` exec; ascending.
+  repeated uint32 open_hunting_stages = 12;
 }
 
 // A finished market bargain's coin and whether its parent quest paid it.

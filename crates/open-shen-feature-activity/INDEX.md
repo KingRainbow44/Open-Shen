@@ -361,12 +361,17 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `decorate_booth`, the booth edit's activity half (`BoothDecoration`: the kept gadget and the
   `VINTAGE_DECORATION_COMPLETE` watchers), its world half not built.
   `opening_vintage` for 053; the market's coin A cond. The camp challenges are
-  `vintage_camp.rs`, the market `vintage_market.rs`; hunting is not built.
+  `vintage_camp.rs`, the market `vintage_market.rs`, hunting `vintage_hunting.rs`.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
   `camp_stage_map`. Camp rewards and the camp notifies are not built.
+- `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
+  `VintageActivity`): `open_stage` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
+  `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
+  point `HuntingStart` names) and `hunting_gallery_started`, which counts the stage's
+  `questTriggerId`. The transfer, the hunting galleries and their settle are not built.
 - `src/vintage_market.rs`: The `VINTAGE` kind's market, cut to its bargains (official
   `VintageActivity`): a finished market bargain records its price, its parent quest's finish
   pays it once as coin A (148, kept on the activity) with the coin notify, the
