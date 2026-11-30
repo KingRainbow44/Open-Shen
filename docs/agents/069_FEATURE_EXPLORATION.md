@@ -1057,28 +1057,102 @@ pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify;
 
 ### `region_search` (stage 3), world-owner scope
 
-Not built: in official 3.4 a play opens only from an activity's actions and progresses only
-through `ScriptLib.AddRegionSearchProgress`, with no quest path; no activity system exists yet.
-It is designed with that system, as official `PlayerRegionSearchComp` (`RegionSearchPlayBin`,
-`RegionSearchNotify`, `TakeRegionSearchRewardReq`). The earlier design here, opened by a quest
-exec and fed by `GroupSignal`, is superseded. The single 7.2 row belongs to an old event.
-
-For 053's `AddRegionSearchProgress` and `AddRegionRecycleProgress` (human, 2026-11-21: every
-`ScriptLib` function) only official's region lookup is built, as `region_search.rs`:
+Official `PlayerRegionSearchComp` and `RegionSearchPlay` (FEA-173). A play opens only through an
+activity cond's `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` and closes through
+`NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH`; the live pack's `Server/NewActivityCondExcelConfigData`
+has both for Endora's activity 5020 (play 1001), so a calendar entry for 5020 reaches it. 062's
+cond exec parses the two actions into `OpenRegionSearch` and `CloseRegionSearch` intents (the
+open carries the schedule id, official's `RegionSearchSource { ACTIVITY, schedule_id }`); the
+game seam runs `open_play` and `close_play` on the world owner, and fills `RegionSearchReads`.
 
 ```rust
-/// Official `RegionSearchExcelConfigMgr::findPlaySetByRegion`: plays whose searches list it.
+#[derive(Component, Default)] pub struct RegionSearches { pub plays: BTreeMap<u32, Play> }
+pub struct Play { pub schedule_id: u32, pub searches: BTreeMap<u32, Search>, pub is_entered: bool }
+pub struct Search { pub state: RegionSearchState, pub progress: u32, pub is_entered: bool,
+    pub regions: BTreeMap<u32, Region> }
+pub struct Region { pub oneoff: BTreeSet<GroupId>, pub recycle: BTreeSet<GroupId>,
+    pub recycle_progress: u32 }
+#[derive(Resource)] pub struct RegionSearchReads {
+    pub activity_cond: fn(&World, Entity, u32, u32) -> bool,
+    pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
+    pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
+    pub is_relogin: fn(&World, Entity) -> bool,
+}
 pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u32>;
+pub fn open_play(world: &mut World, owner: Entity, play_id: u32, schedule_id: u32) -> bool;
+pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool;
+pub fn add_search_progress(world: &mut World, owner: Entity, region_id: u32, add: u32) -> i32;
+pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, add: u32) -> i32;
 ```
 
-A region's plays are the `RegionSearch` rows whose `searchGroupId` is the `groupId` of a
-`RegionSearchCond` row listing the region in `regionList` (official `rewriteConfig`'s
-`region_group_map` then `group_play_map`); 7.2 maps regions 3102001 and 3002001 (and three more)
-to play 1001. The plays themselves stay unbuilt: official opens one only through the server-only
-exec `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (`079#activity-schedules-and-conditions`), so none
-is ever open and a progress add changes nothing; 053's search add still sends official's
-`RegionSearchNotify` with no plays. Test:
-`a_region_maps_to_the_plays_of_its_search_groups`.
+- `open_play`, official `addRegionSearchPlay`: refused when the play is held or has no
+  `RegionSearch` row. Otherwise the play is held, refreshed, and `RegionSearchNotify` goes to the
+  world.
+- Refresh, official `RegionSearchPlay::refresh`: each search of the play's `searchGroupId` not yet
+  held starts when its conds hold under its `logicType` (`LOGIC_NONE` reads as `AND`):
+  `REGION_SEARCH_COND_ACTIVITY_COND` (activity, cond) is the reads' `activity_cond`,
+  `REGION_SEARCH_COND_FINISH_SEARCH` (search) a held search of this play waiting for its reward or
+  finished, any other type holds. A started search takes each of its regions that has a
+  `RegionSearchRegion` row: the region's `oneoffGroupList` is held and registered at the play's
+  revise level (`reviseLevel` through `ReviseLevelGrowExcelConfigData` at the owner's world
+  level), then its recycle groups are drawn. Refresh runs on open, after a search finishes, at
+  login and on each daily refresh (the daily one also notifies the world).
+- Recycle draw, official `refreshRecycleGroup`: the candidates are the region's
+  `recycleGroupList` less each held recycle group within 40 m (plane distance) of the owner's
+  current avatar; with none left, the whole list. `recycleGroupNum` of them are drawn at random
+  (`WorldRng`, without repeats). A drawn group already held is refreshed in place (official
+  `Group::refresh`, here `GroupRequest::Refresh` with suite 0); a new one is unregistered at once,
+  then registered at the revise level; the held groups not drawn are unregistered (out of range).
+  The drawn set replaces the held one and the region's recycle progress returns to 0.
+- `add_search_progress`, official `addSearchProgress`: 053's `AddRegionSearchProgress` on the
+  scene's owner. -1 when the region belongs to no play. For each held play of the region, each
+  search holding the region gains the progress; a search not started stops that play's walk
+  (official returns -1 there, the progress added before it stays). A search reaching
+  `totalProgress` waits for its reward (`rewardId` set) or finishes, its groups are unregistered
+  at once, and the play refreshes after the walk. The world then gets `RegionSearchNotify`, and 0
+  is returned.
+- `add_recycle_progress`, official `addRecycleProgress`: -1 when the region belongs to no play.
+  For each held play, each search holding the region must be started (else that play stops); its
+  region's recycle progress grows, and at `recycleParam` under
+  `REGION_SEARCH_RECYCLE_PROGRESS` the recycle groups are drawn again. No notify.
+- `close_play`, official `delRegionSearchPlay`: every search's groups are unregistered at once,
+  the play is dropped and the world notified; refused for a play not held.
+- `RegionSearchChangeRegionNotify` (only in the owner's own world): each held play of the region
+  becomes entered, as does each held search holding the region; any change sends the owner
+  `RegionSearchNotify`.
+- `TakeRegionSearchRewardReq`: echoes `id` and `search_id`; -1 for a play not held,
+  `REGION_SEARCH_NO_SEARCH` for a search not held, `REGION_SEARCH_STATE_ERROR` for one not
+  waiting. The reward is checked, granted under `ACTION_REASON_REGION_SEARCH_REWARD` with the
+  activity type's reward item limit (`getRewardLimitType`), and the search finishes; success sends
+  the owner `RegionSearchNotify`.
+- `GetRegionSearchReq` (no reply): the player's own `RegionSearchNotify`, then the world owner's
+  when the player is a guest.
+- Login (`RANK_REGION_SEARCH`, 5200): the owner's plays refresh, and outside a relogin every held
+  oneoff and recycle group is registered again; the burst sends the owner's notify.
+- Persist: `feature-exploration/region-search`, world-owner scope, official
+  `PlayerRegionSearchCompBin` (`RegionSearchPlayBin`, `RegionSearchBin`, `RegionSearchRegionBin`).
+  An unknown state loads as not started.
+
+Not built (agent picks): the play's `abilityGroup` (official `refreshAbilityGroup`,
+`checkAbilityGroup` and the 3 s timer that adds and removes it on the players in a region), the
+`RegionSearchFinishSearchEvent` and 062's `NEW_ACTIVITY_COND_FINISH_REGION_SEARCH` and
+`FINISH_REGION_SEARCH_LOGIC` conds (no 7.2 activity row uses them), a guest's own plays (official
+registers them on the guest's main world scene; here the intents act on the world owner only),
+and the stat logs.
+
+Tests: `a_region_maps_to_the_plays_of_its_search_groups`,
+`opening_a_play_starts_the_searches_whose_conds_hold_and_registers_their_groups`,
+`a_play_held_or_without_a_row_is_refused`,
+`a_finish_search_cond_waits_for_the_earlier_search`,
+`search_progress_finishes_a_search_into_its_reward_and_starts_the_next`,
+`search_progress_without_a_play_answers_minus_one`,
+`recycle_progress_redraws_the_recycle_groups_at_its_param`,
+`the_draw_skips_held_groups_near_the_avatar`,
+`entering_a_region_marks_its_play_and_searches_entered`,
+`taking_a_reward_pays_it_and_finishes_the_search`,
+`taking_a_reward_refuses_a_missing_or_unready_search`,
+`closing_a_play_unregisters_its_groups_and_drops_it`, `region_searches_round_trip`. The open
+through a calendar entry, the groups and the client's map are in-game checks (FEA-173).
 
 ### `group_link` (stage 3), world-owner scope
 
@@ -1583,7 +1657,7 @@ official, a relog ends the chase and login repairs the offer.
 | hunting | `on_clue_finished`, `on_monster_died`, `on_group_monsters_cleared`, `on_groups_replaced`, `on_guest_entered` (seam calls), `HuntingReads` | `GroupRequest`, `HuntingAbilityGroup`, `NotifyHuntingFinal`, `HuntingSettled`, watcher reports |
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
-| region_search | not built (activity system) | none |
+| region_search | 062's `OpenRegionSearch` and `CloseRegionSearch` (seam), the group scripts' `ScriptLib` calls, `RegionSearchReads`, daily refresh | `GroupRequest` |
 | group_link | the group scripts' `ScriptLib` calls, the console, 062's `ActivitySettled` and 033's `PlayerJoinedWorld` (seam) | `GroupRequest` |
 | aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
 | fishing | the seam's fishing handlers: `set_last_rod`, `modify_reward_by_talent`, `fishing_team` and the four reports | watcher reports |
@@ -1702,7 +1776,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
-| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds); `RegionSearch` (`id`, `searchGroupId`) and `RegionSearchCond` (`id`, `groupId`, `regionList`) read, optional |
+| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)) |
@@ -2037,13 +2111,16 @@ feature each proves:
   23:30:00). Report to 018's owner (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items
   emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
-- [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
-  groups these stages need whose scripts are missing. Blocked: a play opens only through the
-  server-only `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (`079#activity-schedules-and-conditions`,
-  FEA-173), and pari search on client recovery (no 7.2 command id for `OfferingPariSearchReq` or
-  its replies, and the 7.2 `OfferingPariDetailData` has no field mapped).
-- [x] `region_search.rs`: `plays_of_region` only, for 053's two region names; the plays stay
-  unbuilt.
+- [ ] Stage 3 not built: pari search; the pack validation report lists the groups these stages
+  need whose scripts are missing. Blocked: pari search on client recovery (no 7.2 command id for
+  `OfferingPariSearchReq` or its replies, and the 7.2 `OfferingPariDetailData` has no field
+  mapped).
+- [x] `region_search.rs`: `plays_of_region` only, for 053's two region names.
+- [x] `region_search.rs` plays, as designed under "`region_search`": 017's region search rows and
+  the two exec names, 062's `OpenRegionSearch` and `CloseRegionSearch`, the save part, the
+  requests, login and daily refresh, 053's two calls through to the plays, and the seam (FEA-173).
+- [ ] `region_search.rs` remainder: the play's ability group and its 3 s timer, the
+  `RegionSearchFinishSearchEvent`, 062's two finish region search conds and a guest's own plays.
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
 - [x] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
@@ -2103,9 +2180,9 @@ feature each proves:
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
   5900 and 6700; their in-game items; full gate.
-- [ ] `persist.rs` for region search, with its plays (blocked as the stage 3 item above). Group
-  link's save part is built (`group_links_round_trip`, FEA-317), and the tribe data notify at
-  6900 (Progress 11-25-2026 23:30:00).
+- [x] `persist.rs` for region search, with its plays (`region_searches_round_trip`). Group link's
+  save part is built (`group_links_round_trip`, FEA-317), and the tribe data notify at 6900
+  (Progress 11-25-2026 23:30:00).
 - [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
   onto the bundle rows at load, so `register` needs no change.
 - [x] `regional_play`, as designed under "`regional_play`: scene plays and their vars": 017's
@@ -2875,3 +2952,11 @@ None.
   disabled notify; groups change before the notifies, as official `enable` and `disable`; the
   save part keeps unknown var ids and fails on a duplicate, as official `fromBin`, and a leave
   with nothing held no longer marks it changed. In-game checks under FEA-176, not run.
+- [11-30-2026] (07:37:13) Region search plays on `feat/activity-requests-rest` (FEA-173), designed under
+  "`region_search`" and built test-first: the plays open and close through Endora's cond execs
+  (the live pack's `Server/NewActivityCondExcelConfigData` holds both for activity 5020), searches
+  start on their conds, fill from 053's two calls, wait for or pay their rewards, and draw their
+  recycle groups; saved as `feature-exploration/region-search` and sent at burst rank 5200. Agent
+  picks: the play keeps the activity id beside the schedule (for the reward limit type), and the
+  intents act on the world owner only. Not built: the ability group and its timer, the finish
+  event and conds. In-game checks under FEA-173, not run.

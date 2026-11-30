@@ -316,7 +316,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds), QST-240 (the Theater act targets, counted from the client's reported reactions, `ElementReactionTriggered`)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring chapters are built; the other activities' unlisted watchers), FEA-285
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers)
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers), FEA-173 (the play's ability group and timer, the finish search event and conds, pari search)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (the light stone's level and energy range, the quick use and the sky crystal search, over FEA-176's light stone play)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies, the six random action cards), GCG-106 (the match rows' server columns, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (the hidden 510302), GCG-110 (how official places 510401, the six random action cards), GCG-111 (the six random action cards)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
@@ -338,7 +338,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (20 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174
 - [ ] **Batch 3** Needs a pack edit (52 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176
 - [ ] **Batch 4** Needs time shift / reset (44 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (67 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (69 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173
 - [ ] **Batch 6** Serenitea Pot (own realm) (29 tests): WLD-333, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -499,7 +499,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (4 tests): FEA-149, FEA-151, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (2 tests): FEA-176
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (4 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
@@ -576,6 +576,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
+- [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 - [ ] client recovery (the gear plays: neither start request has a command id, and 7.2 has neither finish): FEA-286 (test)
@@ -754,7 +755,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
-- [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-176
+- [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264

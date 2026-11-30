@@ -445,6 +445,12 @@ and business-info group types, the transfer point interaction pair,
 `ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
 own, see the kinds above).
 
+`OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) run on every activity, as
+official `BaseActivity::execAction`: `region_search.rs` asks `OpenRegionSearch { uid, play_id,
+activity_id, schedule_id }` (the record's schedule, official's `RegionSearchSource`; the activity
+names the reward limit type) or `CloseRegionSearch { uid, play_id }`, which the game seam runs as
+069's `open_play` and `close_play` on the world owner (FEA-173).
+
 #### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
 
 ```rust
@@ -5984,3 +5990,9 @@ most need an operator calendar entry, set through admin:
   display days filter official applies is not built (const not recovered). Tests
   `the_schedule_request_answers_the_notifys_list` and
   `the_op_activity_request_answers_the_data_notifys_list`, seen failing on `todo!()` stubs.
+- [11-30-2026] (07:38:19) Region search execs on `feat/activity-requests-rest` (FEA-173): the cond exec parses
+  `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) and asks
+  `OpenRegionSearch` (the activity and its record's schedule, official's `RegionSearchSource`) or
+  `CloseRegionSearch` of 069's `region_search` through the game seam (`region_search.rs`). Tests
+  seen failing first.
+

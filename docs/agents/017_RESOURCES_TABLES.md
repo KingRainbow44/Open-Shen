@@ -1844,3 +1844,11 @@ character's stats at level 1 and after a level and ascension).
   `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`, `watcherIdList`) and
   `BounceConjuringPreviewExcelConfigData` (activity, `activityStayTime`), present on the 7.2 pack
   with 3 and 1 rows.
+- [11-30-2026] (07:38:19) 069's region search rows on `feat/activity-requests-rest` (FEA-173):
+  `RegionSearchRow` gains `reviseLevel`, `RegionSearchCondRow` its conds (`RegionSearchCond`,
+  `RegionSearchCondType`), `logicType`, `rewardId` and `totalProgress`, and the new optional
+  `RegionSearchRegionExcelConfigData` (`RegionSearchRegionRow`: oneoff and recycle groups, recycle
+  count, type and param) loads as `ExplorationTables::region_search_regions`;
+  `NewActivityActionType` names `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH`. Tests written
+  with the rows.
+
