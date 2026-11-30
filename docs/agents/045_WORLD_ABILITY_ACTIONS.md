@@ -3080,3 +3080,20 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - Not built: `SetOvergrowDamgeToGlobalValue`, which needs 043's server reaction damage
     formulas (`getElementLevelCoForOvergrow`'s reaction add hurt and criticals); a Bloom core's
     attack keeps the client number anyway (CMB-165), so nothing reads its values yet.
+- [11-30-2026] (05:16:00) CMB-109 review fixes on `feat/ability-runtime-overrides`, replacing the
+  04:20 entry's open-world guess.
+  - An open-world `ElementLevelCo` with a level below 0 takes the target's own level only for a
+    monster, whose level sits near its area's; any other target (a gadget, which most 7.2 uses
+    aim at, or an avatar) writes nothing, so the client's value stands, as official's area level
+    is missing from the pack. Tests
+    `an_open_world_element_level_co_falls_back_to_a_monsters_own_level` and
+    `an_open_world_element_level_co_on_another_target_writes_nothing`, the second seen failing
+    first, replace `an_element_level_co_elsewhere_takes_the_targets_level`.
+  - A `level` that is a lone key nothing holds (the tower activity's
+    `SGV_ActivityTowerChallenge_MonsterLevel` before it is set) writes nothing instead of the
+    level 0 row: world-ability's `try_eval` reads `None` for it, which `eval` reads as 0. Tests
+    `try_eval_reads_none_only_for_a_lone_key_nothing_holds` (world-ability) and
+    `an_unset_level_writes_nothing`, seen failing first. A key held but read as 0 (a server global
+    value with `use_server_dynamic_value` off) still counts as set.
+  - A pack without `CONST_VALUE_ELEMENT_MASTERY_PARAM` logs it once at debug; both actions then
+    leave the mastery term out. Every 7.2 pack carries the row, so this is a guard only.
