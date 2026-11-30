@@ -4992,6 +4992,20 @@ fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
         (3, 27_003, PointId(68_106), 103, 7),
     ];
     assert_eq!(stages, expected);
+
+    let first = hunts.get(1).unwrap();
+    assert_eq!(first.trial_avatar_id_list, [10_002, 10_003]);
+    assert_eq!(first.group_bundle_id_list, [20_160_101]);
+    assert_eq!(first.boar_score_list, [50, 100, 300]);
+    assert_eq!(first.watcher_ids, [12_016_006, 12_016_007, 12_016_008]);
+    let second = hunts.get(2).unwrap();
+    assert_eq!(second.group_bundle_id_list.len(), 3);
+    assert!(second.boar_score_list.is_empty());
+
+    let monsters = &resources.activity().vintage_hunting_monsters;
+    assert_eq!(monsters.len(), 4);
+    let boars = &monsters.get(2).unwrap().monster_id_list;
+    assert_eq!(boars, &[MonsterId(28_020_310), MonsterId(28_020_311)]);
 }
 
 #[test]
