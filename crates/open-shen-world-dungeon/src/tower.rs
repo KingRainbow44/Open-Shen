@@ -897,7 +897,7 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
     }
 }
 
-/// A retry's settle of the old instance reaches here after the fresh run took the scene.
+/// A retired level's instance is gone by the time its cancel drains, so it reads unsettled.
 fn is_settled(world: &World, scene: Entity) -> bool {
     world
         .get::<DungeonScene>(scene)
