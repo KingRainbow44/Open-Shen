@@ -718,7 +718,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`): PRO-183
 - [ ] prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`): FEA-286
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
-- [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
+- [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358
 - [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
 - [ ] prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`): PRO-165
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
@@ -752,8 +752,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
 - [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 362 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
-- [ ] server data (079 "Codex capture and fish counts"): QST-241
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134
+- [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-176
@@ -819,9 +819,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
-- [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260
+- [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105

@@ -3487,6 +3487,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   written onto `CoopPointRow` (018, 060). The 114 points newer than 3.4 have no row, and the
   quests' `coopPointList` is still missing; recordings as above fill both, and an excel column a
   recording fills wins over the overlay's.
+- `[11-30-2026]` The quests' `coopPointList` now has a home: the optional server table
+  `Server/QuestCoopPoint.json`, `[{"subId", "coopPointList"}]`, read as official
+  `quest_to_coop_point_map` (060, QST-134); a point the excel lacks or a repeated quest fails the
+  load. The pack has none yet. 3.4 data gives the column for 866 quests of the 3.4 hangouts
+  (four of them on two points); for the newer ones, the derivation above (a quest accepted while
+  P is current belongs to P) needs one run per branch, as a quest seen under several points is
+  ambiguous.
 
 ### Avatar rename mails
 
@@ -3559,6 +3566,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each count type (`CODEX_COUNT_TYPE_KILL`, `_CAPTURE`, `_FISH`).
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 067, `feat/world-script-variable-bindings`.
+- `[11-30-2026]` Built on the first recordings (067, QST-241): a hand catch or a kill of a
+  capture count animal moves neither list, so the server answers 3.4's counts with a capture
+  entry's net catches also in field 3 and a fish entry's catches also in field 10. Still to
+  record: one net capture and one fish catch on an unlocked entry, to confirm both.
 
 ### Platform exclusive gliders
 

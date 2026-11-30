@@ -1498,3 +1498,20 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   7.2.0 pack with the 3.4 import's 301 rows the quest area loads, `end_point(101401, 101)` is
   10140191 and 1900103 finishes 10140101. QST-232 is built for the 3.4 hangouts; QST-134 keeps the
   quest start advance unbuilt. In-game checks on QST-232 and QST-134, not run.
+- [11-30-2026] (02:55:32) QST-134 point move on a quest start, design and build on
+  `feat/quest-post34-conds-objectives`. Resources: the optional `Server/QuestCoopPoint.json`
+  (`server/quest_coop_point.rs`, `{"subId", "coopPointList"}`) becomes `CoopTables::quest_points`
+  (official `quest_to_coop_point_map`), with `point_of_accept_quest` (`quest_start_point_map`,
+  from the point rows' `acceptQuest`) and `quests_of_point` (`coop_point_to_quest_map`). Quest:
+  `coop::on_quest_started` runs on every quest start (the `Unfinished` state event) as official
+  `onQuestStart`: a rewind quest with coop points that starts a point the current one has an
+  edge to starts it (unstarted to started), gives it the running coop as its resume state, makes
+  it current (`CoopPointUpdateNotify`, `CoopProgressUpdateNotify`) and removes the left point's
+  quests with their parents' records (`tryRemoveCoopPointQuest`, a rollback-kind removal, so no
+  post quests); a quest off the current point's edges logs and moves nothing. `check_accept`
+  refuses a quest with coop points outside them (`canAcceptCoopPointNormalQuest`, after the
+  single-mode check, a GM accept exempt). Not built: official's per-quest coop snapshots
+  (`main_coop_map` keyed by quest), which a rewind of the same point restores. Tests: the loader
+  and lookups in resources, the move, the refusal off an edge and the accept rule in `coop.rs`;
+  each new test was seen failing on a `todo!()` stub first. The pack has no
+  `Server/QuestCoopPoint.json` yet (079), so the in-game check under QST-134 waits on it.
