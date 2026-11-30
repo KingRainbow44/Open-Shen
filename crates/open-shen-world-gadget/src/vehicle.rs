@@ -23,7 +23,7 @@ use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::{
     AuthorityLocked, AuthorityRule, force_authority, unlock_authority,
 };
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{Entering, SameScene, ScenePresence};
 use open_shen_world_scene::entity::{
     BornPos, EntityKind, SpawnId, SpawnSpec, Transform, spawn_entities,
 };
@@ -358,20 +358,71 @@ const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 /// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
-/// Official `CONST_VALUE_VEHICLE_CONFIG` getters; a getter whose slot is unrecovered stays unread.
+/// Guessed, as are the next three: each check takes the free slot that refuses least.
+const TRANSFER_SLOT: usize = 1;
+const CREATE_CD_SLOT: usize = 2;
+const CREATE_SLOT: usize = 3;
+const RIDE_SLOT: usize = 4;
+
+/// Official `CONST_VALUE_VEHICLE_CONFIG` getters; a missing slot leaves its check off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleLimits {
     pub enter_m: Option<f32>,
+    /// Official `getCreateVehicleMaxDistance`, from the request position to the point.
+    pub create_m: Option<f32>,
+    pub create_cd_s: Option<u32>,
+    /// Official `getVehicleMaxDistance`, from a rider's avatar move to its vehicle.
+    pub ride_m: Option<f32>,
+    /// Official `getVehicleTransferMaxDistance`, from a same-scene teleport's end to the vehicle.
+    pub transfer_m: Option<f32>,
 }
 
 impl VehicleLimits {
     pub fn from_const_values(values: &ConstValues) -> Self {
+        let metres = |slot| values.u32_at(VEHICLE_CONFIG, slot).map(|m| m as f32);
+
         Self {
-            enter_m: values
-                .u32_at(VEHICLE_CONFIG, ENTER_SLOT)
-                .map(|metres| metres as f32),
+            enter_m: metres(ENTER_SLOT),
+            create_m: metres(CREATE_SLOT),
+            create_cd_s: values.u32_at(VEHICLE_CONFIG, CREATE_CD_SLOT),
+            ride_m: metres(RIDE_SLOT),
+            transfer_m: metres(TRANSFER_SLOT),
         }
     }
+}
+
+/// Official `PlayerVehicleComp::last_create_vehicle_time_`, unix seconds; never saved.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastVehicleCreate(pub u32);
+
+/// Official `onCreateVehicleReq`'s plane distance from its point, then the player's cooldown.
+pub fn check_create(world: &World, player: Entity, point: Vec3, pos: Vec3) -> Result<(), Retcode> {
+    let limits = world
+        .get_resource::<VehicleLimits>()
+        .copied()
+        .unwrap_or_default();
+    if limits
+        .create_m
+        .is_some_and(|max| pos.xz().distance(point.xz()) > max)
+    {
+        return Err(Retcode::CREATE_VEHICLE_POS_INVALID);
+    }
+
+    let last = world.get::<LastVehicleCreate>(player).map(|last| last.0);
+    let cooling = limits
+        .create_cd_s
+        .zip(last)
+        .is_some_and(|(cd_s, last)| now_s(world) < last.saturating_add(cd_s));
+    if cooling {
+        return Err(Retcode::CREATE_VEHICLE_IN_CD);
+    }
+    Ok(())
+}
+
+/// Starts the player's create cooldown, as official stamps a summon that succeeded.
+pub fn start_create_cooldown(world: &mut World, player: Entity) {
+    let now = now_s(world);
+    world.entity_mut(player).insert(LastVehicleCreate(now));
 }
 
 /// Official `enterVehicle`, with the enter distance from the avatar in 3D.
@@ -595,6 +646,91 @@ pub(crate) fn on_vehicle_move(
     }
 
     keep
+}
+
+/// `ENTITY_MOVE` after world-scene's: official `checkVehicleDistance` on a rider's avatar move.
+pub(crate) fn check_ride_distance(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let keep = InvokeVerdict::Forward { about: None };
+    let CombatData::EntityMove(info) = &entry.combat_data else {
+        return keep;
+    };
+    let Some(pos) = info
+        .motion_info
+        .as_ref()
+        .and_then(|motion| motion.pos.as_ref())
+    else {
+        return keep;
+    };
+    let moved = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id));
+    if moved.is_none() || moved != current_avatar(world, ctx.player) {
+        return keep;
+    }
+    let Some(max) = world
+        .get_resource::<VehicleLimits>()
+        .and_then(|limits| limits.ride_m)
+    else {
+        return keep;
+    };
+    let Some((vehicle, _)) = riding(world, ctx.uid) else {
+        return keep;
+    };
+    let Some(at) = world
+        .get::<Transform>(vehicle)
+        .map(|transform| transform.pos)
+    else {
+        return keep;
+    };
+
+    let distance = from_vector(pos).xz().distance(at.xz());
+    if distance > max {
+        debug!(
+            "{} rode {distance:.1} m from {vehicle}, so gets off",
+            ctx.uid
+        );
+        if let Err(retcode) = exit(world, vehicle, ctx.uid) {
+            debug!("{} stays seated in {vehicle}: {retcode:?}", ctx.uid);
+        }
+    }
+
+    keep
+}
+
+/// 039's `InfoHooks::avatar_hidden`: official `onDisappearInCurScene` on a same-scene teleport.
+pub(crate) fn exit_on_far_transfer(world: &mut World, avatar: Entity) {
+    let Some((player, uid)) = owner_of(world, avatar) else {
+        return;
+    };
+    let Some(entering) = world.get::<Entering>(player).copied() else {
+        return;
+    };
+    if entering.origin.same_scene() == SameScene::No {
+        return;
+    }
+    let Some(max) = world
+        .get_resource::<VehicleLimits>()
+        .and_then(|limits| limits.transfer_m)
+    else {
+        return;
+    };
+    let Some((vehicle, _)) = riding(world, uid) else {
+        return;
+    };
+    let Some(at) = world
+        .get::<Transform>(vehicle)
+        .map(|transform| transform.pos)
+    else {
+        return;
+    };
+
+    if entering.dest.pos.distance(at) > max
+        && let Err(retcode) = exit(world, vehicle, uid)
+    {
+        debug!("{uid} teleports away still seated in {vehicle}: {retcode:?}");
+    }
 }
 
 /// Official `GadgetVehicleComp::onDie`: the owner hears it, if still in the world.
@@ -957,6 +1093,7 @@ mod tests {
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
     use open_shen_world_scene::authority::Authority;
+    use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
@@ -1396,7 +1533,7 @@ mod tests {
     }
 
     #[test]
-    fn vehicle_limits_read_only_the_recorded_enter_slot() {
+    fn vehicle_limits_read_each_getter_from_its_slot() {
         let values = ConstValues::from_rows(
             "ConstValueExcelConfigData.json",
             vec![ConstValueRow {
@@ -1408,7 +1545,166 @@ mod tests {
 
         let limits = VehicleLimits::from_const_values(&values);
 
-        assert_eq!(limits.enter_m, Some(30.0));
+        let expected = VehicleLimits {
+            enter_m: Some(30.0),
+            create_m: Some(50.0),
+            create_cd_s: Some(1),
+            ride_m: Some(10.0),
+            transfer_m: Some(5.0),
+        };
+        assert_eq!(limits, expected);
+    }
+
+    #[test]
+    fn a_summon_past_the_create_distance_on_the_ground_is_a_bad_position() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        let point = Vec3::new(AT.x + 10.0, 0.0, AT.z);
+
+        let far = check_create(
+            &harness.world,
+            player,
+            point,
+            Vec3::new(AT.x + 61.0, 0.0, AT.z),
+        );
+        // 40 m away on the ground, 100 m up.
+        let high = Vec3::new(AT.x + 50.0, 100.0, AT.z);
+        let above = check_create(&harness.world, player, point, high);
+
+        assert_eq!(far, Err(Retcode::CREATE_VEHICLE_POS_INVALID));
+        assert_eq!(above, Ok(()));
+    }
+
+    #[test]
+    fn a_summon_inside_the_cooldown_is_refused_and_one_after_it_passes() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        let first = check_create(&harness.world, player, AT, AT);
+
+        start_create_cooldown(&mut harness.world, player);
+        let again = check_create(&harness.world, player, AT, AT);
+        let later = harness
+            .world
+            .resource::<WallClock>()
+            .now()
+            .saturating_add(Duration::from_secs(1));
+        harness.world.resource_mut::<WallClock>().set(later);
+        let after = check_create(&harness.world, player, AT, AT);
+
+        assert_eq!(first, Ok(()));
+        assert_eq!(again, Err(Retcode::CREATE_VEHICLE_IN_CD));
+        assert_eq!(after, Ok(()));
+    }
+
+    fn rider_move(harness: &Harness, avatar: Entity, pos: Vec3) -> CombatInvokeEntry {
+        let info = EntityMoveInfo {
+            entity_id: harness.entity_id(avatar).raw(),
+            motion_info: Some(MotionInfo {
+                pos: Some(to_vector(pos)),
+                state: MotionState::SKIFF_NORMAL,
+                ..MotionInfo::default()
+            }),
+            ..EntityMoveInfo::default()
+        };
+        CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(info),
+            ..CombatInvokeEntry::default()
+        }
+    }
+
+    #[test]
+    fn a_rider_whose_avatar_moves_past_the_ride_distance_gets_off() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+
+        // 9 m away on the ground, 30 m up.
+        let mut near = rider_move(&harness, avatar, Vec3::new(AT.x + 9.0, 30.0, AT.z));
+        check_ride_distance(&mut harness.world, &ctx, &mut near);
+        let still_seated = seats(&harness, skiff);
+        harness.sent_kinds();
+        let mut far = rider_move(&harness, avatar, Vec3::new(AT.x + 11.0, 0.0, AT.z));
+        check_ride_distance(&mut harness.world, &ctx, &mut far);
+
+        assert_eq!(still_seated, [(0, OWNER)]);
+        assert!(seats(&harness, skiff).is_empty());
+        let off = harness.sent::<VehicleInteractRsp>();
+        assert_eq!(off.len(), 1);
+        assert_eq!(off[0].1.interact_type, VehicleInteractType::OUT);
+    }
+
+    #[test]
+    fn the_vehicle_s_own_move_never_trips_the_ride_distance() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+
+        let mut sail = rider_move(&harness, skiff, Vec3::new(AT.x + 40.0, 0.0, AT.z));
+        check_ride_distance(&mut harness.world, &ctx, &mut sail);
+
+        assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
+    }
+
+    fn teleporting(harness: &mut Harness, player: Entity, pos: Vec3) {
+        harness.world.entity_mut(player).remove::<Entering>();
+        let dest = TransferDest::Pos {
+            scene_id: BIG_WORLD,
+            pos,
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, player, dest, TransferReason::TransPoint).unwrap();
+    }
+
+    #[test]
+    fn a_same_scene_teleport_ending_past_the_transfer_distance_gets_the_rider_off() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let player = harness.player(OWNER);
+
+        teleporting(&mut harness, player, Vec3::new(AT.x + 4.0, 0.0, AT.z));
+        exit_on_far_transfer(&mut harness.world, avatar);
+        let near_kept = seats(&harness, skiff);
+        teleporting(&mut harness, player, Vec3::new(AT.x, 6.0, AT.z));
+        exit_on_far_transfer(&mut harness.world, avatar);
+
+        assert_eq!(near_kept, [(0, OWNER)]);
+        assert!(seats(&harness, skiff).is_empty());
+    }
+
+    #[test]
+    fn hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+
+        exit_on_far_transfer(&mut harness.world, avatar);
+
+        assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
     }
 
     #[test]

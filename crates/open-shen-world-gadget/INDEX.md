@@ -389,7 +389,11 @@ monster weapons and the monster death pipeline.
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `VehicleLimits` (the
-  recorded enter distance slot of `CONST_VALUE_VEHICLE_CONFIG`),
+  `CONST_VALUE_VEHICLE_CONFIG` slots: the enter distance's slot 0, the other four guessed),
+  `check_create` and `start_create_cooldown` (the summon's distance from its point and the
+  player's cooldown, `LastVehicleCreate`), `check_ride_distance` (an `ENTITY_MOVE` route: a rider
+  whose own avatar moves too far from its vehicle gets off), `exit_on_far_transfer` (an
+  `avatar_hidden` hook: a same-scene teleport ending too far from the vehicle gets the rider off),
   `QuestVehicle` (a quest summon's marker, kept out of the save), `clear_owned_vehicles` (the
   quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one gadget in a scene die with
   `ATTACK_BY_RECYCLE`, as official `clearVehicleByUidAndConfigid`, and the saved ones of that
