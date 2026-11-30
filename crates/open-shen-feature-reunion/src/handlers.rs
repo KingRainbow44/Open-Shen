@@ -33,6 +33,13 @@ use crate::record::{Absence, Active, Reunion, eligible, open_day_start};
 #[derive(Component, Clone, Copy, Debug)]
 struct SettleTimer(TimerId);
 
+/// Runtime only: the notifies the login hook owes, sent by the burst as the hook's are dropped.
+#[derive(Component, Clone, Copy, Debug, Default)]
+struct LoginNotifies {
+    settle: bool,
+    activate: bool,
+}
+
 fn pack(world: &World) -> Arc<ResourcePack> {
     world.resource::<GameData>().0.clone()
 }
@@ -77,12 +84,16 @@ fn unlocked(world: &World, player: Entity) -> impl Fn(u32) -> bool {
     move |day| now >= open_day_start(last_activate, day, daily)
 }
 
-/// Official `onLogin`; Open Shen has no relogin, so each login re-adds the mission watchers.
+/// Official `onLogin`; a fresh player entity has no watchers, so each login re-adds them.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let new_player = world
         .get::<LoginTimes>(player)
         .is_none_or(|times| times.last == UnixMillis(0));
-    try_refresh(world, player, new_player);
+    let notifies = LoginNotifies {
+        settle: settle_if_finished(world, player),
+        activate: try_activate(world, player, new_player),
+    };
+    world.entity_mut(player).insert(notifies);
     start_settle_timer(world, player);
 
     let Some(active) = running(world, player) else {
@@ -134,23 +145,22 @@ fn update(world: &mut World, player: Entity, step: impl FnOnce(&mut Active)) {
     world.entity_mut(player).insert(record);
 }
 
-/// Official `tryRefreshReunion`.
-fn try_refresh(world: &mut World, player: Entity, new_player: bool) {
-    settle_if_finished(world, player);
+/// Official `tryRefreshReunion` after its settle; true when it activated one.
+fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     if world
         .get::<Reunion>(player)
         .is_some_and(|record| record.active.is_some())
     {
-        return;
+        return false;
     }
 
     let pack = pack(world);
     let Some(schedule) = current_schedule(tables(&pack)) else {
-        return;
+        return false;
     };
     let Some(rules) = Rules::from_consts(&pack.item().const_values) else {
         warn!("CONST_VALUE_REUNION_PARAM is missing or short; no reunion activates");
-        return;
+        return false;
     };
     let absence = Absence {
         level: level(world, player),
@@ -164,12 +174,15 @@ fn try_refresh(world: &mut World, player: Entity, new_player: bool) {
         now: now(world),
     };
     let daily = *world.resource::<DailyRules>();
-    if eligible(&record(world, player), absence, schedule, rules, daily) {
+    let activates = eligible(&record(world, player), absence, schedule, rules, daily);
+    if activates {
         activate(world, player, schedule.clone(), rules);
     }
+
+    activates
 }
 
-/// Official `internalActivateReunion` and `postActivate`; the watchers are held before added.
+/// Official `internalActivateReunion` and `postActivate`, less the notify the burst sends.
 fn activate(world: &mut World, player: Entity, schedule: ReunionScheduleRow, rules: Rules) {
     let pack = pack(world);
     let tables = tables(&pack);
@@ -198,13 +211,35 @@ fn activate(world: &mut World, player: Entity, schedule: ReunionScheduleRow, rul
     world.entity_mut(player).insert(record);
     add_watchers(world, player, &active);
     debug!("reunion {} activated for {player}", schedule.id);
+}
 
-    let notify = ReunionActivateNotify {
+/// Official `sendReunionActivateNotify`: empty unless one is activated, finished or not.
+fn activate_notify(world: &World, player: Entity) -> ReunionActivateNotify {
+    let activated = world
+        .get::<Reunion>(player)
+        .is_some_and(|record| record.active.is_some());
+    if !activated {
+        return ReunionActivateNotify::default();
+    }
+
+    ReunionActivateNotify {
         reunion_brief_info: Some(brief_info(world, player)),
         is_activate: true,
         ..ReunionActivateNotify::default()
+    }
+}
+
+pub(crate) fn notify_login(world: &mut World, player: Entity) {
+    let Some(notifies) = world.entity_mut(player).take::<LoginNotifies>() else {
+        return;
     };
-    send_to(world, player, notify);
+    if notifies.settle {
+        send_to(world, player, ReunionSettleNotify::default());
+    }
+    if notifies.activate {
+        let notify = activate_notify(world, player);
+        send_to(world, player, notify);
+    }
 }
 
 fn add_watchers(world: &mut World, player: Entity, active: &Active) {
@@ -220,12 +255,12 @@ fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     watcher::add_all(world, player, configs.collect::<Vec<_>>());
 }
 
-/// Official `internalDeactivateReunion` for a reunion past its finish time.
-fn settle_if_finished(world: &mut World, player: Entity) {
+/// Official `internalDeactivateReunion` for a reunion past its finish time; true if it settled.
+fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     let now = now(world);
     let mut record = record(world, player);
     let Some(active) = record.active.take_if(|active| active.is_finished(now)) else {
-        return;
+        return false;
     };
 
     for id in &active.mission.watchers {
@@ -233,6 +268,8 @@ fn settle_if_finished(world: &mut World, player: Entity) {
     }
     world.entity_mut(player).insert(record);
     send_to(world, player, ReunionSettleNotify::default());
+
+    true
 }
 
 /// Official `updateReunionSettleTimer`.

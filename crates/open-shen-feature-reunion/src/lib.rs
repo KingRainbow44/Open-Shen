@@ -13,6 +13,9 @@ use open_shen_player_watcher::WatcherProgressed;
 pub use config::PrivilegeKind;
 pub use record::Reunion;
 
+/// Official `PlayerReunionComp`'s index; a test pins it to the game's table.
+const RANK_REUNION: LoginRank = LoginRank(4500);
+
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-reunion",
     api: 1,
@@ -24,6 +27,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::REUNION);
     r.on_player(PlayerPhase::Login, handlers::on_login);
+    r.login_notify(RANK_REUNION, handlers::notify_login);
     r.on_event::<PlayerEvent>(handlers::on_player_event);
     r.on_event::<WatcherProgressed>(handlers::on_watcher_progressed);
     r.on_request(handlers::on_brief_info);
@@ -54,4 +58,20 @@ pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_t
 /// Official `addPrivilegeCount` after a doubled claim; false while no reunion runs.
 pub fn use_privilege(world: &mut World, player: Entity) -> bool {
     handlers::use_privilege(world, player)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        let line = format!(
+            "pub const RANK_REUNION: LoginRank = LoginRank({});",
+            RANK_REUNION.0
+        );
+        assert!(burst.contains(&line), "{line}");
+    }
 }
