@@ -246,6 +246,10 @@ mod tests {
             Err(Retcode::WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH)
         );
         assert_eq!(
+            check_charge(&short, 1, true, 0.9),
+            Err(Retcode::WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH)
+        );
+        assert_eq!(
             check_charge(&short, 1, true, 1.0),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
