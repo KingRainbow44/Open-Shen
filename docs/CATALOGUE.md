@@ -10446,7 +10446,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     estimate shows. Cancel; the banner disappears.
 - [x] **FEA-327** Matching a domain without multiplayer, or one above the player's level, is refused.
   - unit-tested: feature-match `a_dungeon_without_multiplayer_or_above_the_level_is_refused`
-  - [ ] **In-game:** on an account below Domain 5008's required level, choose co-op matching at its entrance (`tp 1699 257 -666 3`); the start is refused and no banner shows.
+  - [ ] **In-game:** on an account below Domain 5008's required level (Adventure Rank 17 against 25), stand at its entrance (`tp 1699 257 -666 3`) and press F; the 7.2 page lists the domain's levels locked with 'Domain unlocks at Adventure Rank 25' and has no co-op matching control, and the gate trace shows only `DungeonEntryInfoReq`, no `PlayerStartMatchReq`. The client lock hides the server's refusal.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
   - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook, since no 7.2 matched play opens): with a ban running, choose co-op matching; the start is refused with the ban's end time.
