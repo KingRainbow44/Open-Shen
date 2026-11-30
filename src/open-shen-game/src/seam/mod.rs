@@ -3,7 +3,7 @@
 #[cfg(feature = "feature-achievement")]
 mod achievement;
 #[cfg(feature = "feature-activity")]
-mod activity;
+pub(crate) mod activity;
 #[cfg(feature = "feature-activity")]
 mod activity_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -21,6 +21,8 @@ mod climate;
 mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod crystal_link;
 mod draft;
 mod dungeon;
 mod dungeon_entry;
@@ -207,6 +209,7 @@ fn build(r: &mut Registrar) {
         char_amusement::register_activity(r);
         chess::register(r);
         coin_collect::register(r);
+        crystal_link::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

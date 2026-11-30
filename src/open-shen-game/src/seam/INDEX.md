@@ -30,7 +30,9 @@ and info hooks, and the moderation callout.
   boat `ChallengeMarked` to the world owner's `summer_time::sprint_boat_marked`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
-  `on_chest_opened`.
+  `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
+  `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
+  record. Without feature-social, `FetchFriendBriefs` fails its waiting request at once.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
@@ -39,12 +41,18 @@ and info hooks, and the moderation callout.
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
   dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
-  check after the entry); each answer echoes the request with the retcode. The 7.2 client has
+  check after the entry); a slab loop entry keeps the entering player's buff scheme of the
+  made dungeon's mode (`DungeonScene.multi_player`) on the scene as feature-activity's
+  `SlabLoopScheme`, and each player's `SceneInitFinished` there adds its ability groups once
+  (none-filter avatar groups; those not already held are taken off on `LeftScene` or
+  `Leaving`); each answer echoes the
+  request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
-  the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail` (on `&mut World`), the effigy, slab loop and
+  crystal link dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
   and `FAIL` for a gallery with no row)
@@ -103,6 +111,15 @@ and info hooks, and the moderation callout.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
+- `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
+  opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
+  the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,
+  snapshots of `SnapshotKind::CRYSTAL_LINK`) with the fighting team's live ones fielded, the
+  `CrystalLinkDungeonInfoNotify` at each scene init finish, the `SetUpCrystalLinkTeam` switch
+  (groups dropped, only the live copies fielded, led by the first at the born point), the crystal
+  link gallery kind (team groups at its start, a group the pack lacks as its row's ability on the
+  copies, kill scores and buff notifies, the score in its info), and the recall on leaving the
+  scene or logging out.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
   `transferPlayerToDraftPos`): each player in turn located at, then jumped to, the next draft
   position that resolves, a `points` entry of the group's script by group id alone, in the host's

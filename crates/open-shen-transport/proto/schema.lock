@@ -278,6 +278,12 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message ExpeditionAssist
+  field 1 avatar_id uint32 implicit
+  field 2 assist_time uint32 implicit
+  field 3 target_uid uint32 implicit
+  field 4 target_nick_name string implicit
+  field 5 online_id string implicit
 message ExportedBlock
   field 1 block_id uint32 implicit
   field 2 data_version uint32 implicit
@@ -792,6 +798,7 @@ message OfflineOp
   field 6 charge_back ChargeBack implicit oneof op
   field 7 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 8 reset_avatar_rename ResetAvatarRename implicit oneof op
+  field 9 expedition_assist ExpeditionAssist implicit oneof op
 message OfflineOpData
   field 1 seq uint64 implicit
   field 2 kind uint32 implicit

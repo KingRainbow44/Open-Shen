@@ -224,6 +224,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
   `CombineUnlockMethod` (`None` on a pack without the column); `ReliquaryDecomposeRow`, the
   strongbox recipe with the pack's 3.4-seeded `dropId` (0 on newer recipes).
+- `excel/crystal_link.rs`: 062's `CrystalLinkTables` (level, difficulty by schedule and id, cond
+  and effect buff rows with their group and ability names), `schedule_levels` and `difficulty`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
@@ -249,7 +251,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  chapter, preview (reward gadget, stay time), loop dungeon preview, buff (quality, ability
+  group name), buff energy band, buff cost and loop dungeon score reward rows; `buff_energy` and
+  `buff_cost`),
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,

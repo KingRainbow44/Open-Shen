@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s loop dungeons, buffs and tokens; no wear or assist.
+//! Official `ChannellerSlabActivity`'s loop dungeons, buffs and tokens; wearing is `slab_buff`.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,8 @@ use open_shen_proto::game::{
     ActionReasonType, ChannelerSlabLoopDungeonResultInfo,
     ChannellerSlabLoopDungeonChallengeInfoNotify, ChannellerSlabLoopDungeonSelectConditionReq,
     ChannellerSlabLoopDungeonSelectConditionRsp, ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
-    ChannellerSlabLoopDungeonTakeFirstPassRewardRsp,
+    ChannellerSlabLoopDungeonTakeFirstPassRewardRsp, ChannellerSlabLoopDungeonTakeScoreRewardReq,
+    ChannellerSlabLoopDungeonTakeScoreRewardRsp,
 };
 use open_shen_resources::{
     ItemUseOp, NewActivityType, SlabConditionType, SlabTables, WatcherTriggerType, reward,
@@ -24,6 +25,7 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
 use crate::proto::{ChannellerSlabDetailBin, SlabLoopPicksBin};
 use crate::record::{read_detail, write_detail};
+use crate::slab_buff::{SchemeMode, scheme_buffs};
 
 /// The picks a loop dungeon was entered with, as its context holds them.
 #[derive(Clone, Copy, Debug)]
@@ -204,8 +206,9 @@ fn select_condition(
         difficulty,
         &req.condition_id_list,
     );
-    // Official lists the co-op scheme's buffs; with no wear request it is always empty.
+    // Official lists the co-op scheme's buffs whatever the dungeon's mode.
     let notify = ChannellerSlabLoopDungeonChallengeInfoNotify {
+        scheme_buff_id_list: scheme_buffs(world, ctx.player, SchemeMode::Mp),
         condition_id_list: req.condition_id_list.clone(),
         dungeon_index: index,
         challenge_score: score,
@@ -279,6 +282,61 @@ fn take_first_pass_reward(
     Ok(())
 }
 
+/// Official `takeLoopDungeonScoreReward`, behind its handler's opening check.
+pub(crate) fn on_take_score_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonTakeScoreRewardReq,
+) -> ChannellerSlabLoopDungeonTakeScoreRewardRsp {
+    let taken = take_score_reward(world, ctx.player, req.reward_index);
+    if let Err(retcode) = taken {
+        debug!("{} cannot take a slab score reward: {retcode:?}", ctx.uid);
+    }
+
+    ChannellerSlabLoopDungeonTakeScoreRewardRsp {
+        reward_index: req.reward_index,
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        ..ChannellerSlabLoopDungeonTakeScoreRewardRsp::default()
+    }
+}
+
+/// The loop dungeons' summed bests must reach the reward's grade.
+fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    let Err(at) = saved.taken_score_rewards.binary_search(&reward_index) else {
+        return Err(Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD_HAS_TAKEN);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().slab.loop_rewards.get(reward_index);
+    let row = row.ok_or(Retcode::FAIL)?;
+    let total = saved
+        .loop_scores
+        .values()
+        .fold(0, |sum: u32, best| sum.saturating_add(*best));
+    if total < row.score_grade {
+        return Err(Retcode::FAIL);
+    }
+
+    let items = reward::items(&data, row.reward_id).map_err(|error| {
+        warn!("slab score reward {reward_index} has no reward: {error}");
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::limited(
+        ActionReasonType::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD,
+        ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
+    );
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    item::grant(world, player, &items, reason);
+    saved.taken_score_rewards.insert(at, reward_index);
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+    Ok(())
+}
+
 /// Official `addBuff` from a gained buff material and `addToken` from virtual item 122.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
@@ -290,6 +348,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             if count > 0 {
                 add_tokens(world, event.player, count);
             }
+        }
+        PlayerEventKind::AvatarObtained { .. } | PlayerEventKind::AvatarLevelUp { .. } => {
+            crate::slab_buff::on_avatars_changed(world, event.player);
         }
         _ => {}
     }
@@ -355,6 +416,32 @@ fn add_tokens(world: &mut World, player: Entity, count: u32) {
         return;
     };
     saved.tokens = tokens;
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+}
+
+/// Official `checkSubToken` for item 122, run by player-core's `check_cost`.
+pub(crate) fn check_spend(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
+    let (activity, _) = opening.ok_or(Retcode::FAIL)?;
+    let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
+    if saved.map_or(0, |saved| saved.tokens) < count {
+        return Err(Retcode::CHANNELLER_SLAB_TOKEN_NOT_ENOUGH);
+    }
+
+    Ok(())
+}
+
+/// Official `subToken`, run by player-core's `pay` once `check_spend` passed.
+pub(crate) fn spend_tokens(world: &mut World, player: Entity, count: u32) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
+        warn!("{count} slab tokens paid with no channeller slab open");
+        return;
+    };
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    saved.tokens = saved.tokens.saturating_sub(count);
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
@@ -575,6 +662,16 @@ mod tests {
         rsp.retcode
     }
 
+    fn take_score(harness: &mut Harness, reward_index: u32) -> i32 {
+        let req = ChannellerSlabLoopDungeonTakeScoreRewardReq {
+            reward_index,
+            ..ChannellerSlabLoopDungeonTakeScoreRewardReq::default()
+        };
+        let rsp: ChannellerSlabLoopDungeonTakeScoreRewardRsp = harness.request(req.into());
+        assert_eq!(rsp.reward_index, reward_index);
+        rsp.retcode
+    }
+
     fn gain(harness: &mut Harness, item: ItemId, count: u32) {
         let items = [ItemCount { item, count }];
         let reason = ActionReason::new(ActionReasonType::GM);
@@ -731,6 +828,71 @@ mod tests {
         let exceed = Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT.0;
         assert_eq!(check(&mut harness, 2), Err(exceed));
         assert_eq!(saved(&harness).tokens, u32::MAX - 1);
+    }
+
+    #[test]
+    fn slab_tokens_spend_only_what_is_held() {
+        let token = AppliedVirtual::SlabToken.item_id();
+        let spend = |harness: &mut Harness, count| {
+            let cost = item::Cost(vec![ItemCount { item: token, count }]);
+            let player = harness.player;
+            let checked = item::check_cost(&harness.world, player, &cost, ActionReasonType::GM);
+            let paid = checked.map(|paid| item::pay(&mut harness.world, paid));
+            harness.settle();
+            paid.map_err(|code| code.0)
+        };
+        let mut closed = Harness::new();
+        let mut harness = Harness::open(SLAB);
+        gain(&mut harness, token, 5);
+
+        let short = spend(&mut harness, 6);
+        let paid = spend(&mut harness, 2);
+        let no_slab = spend(&mut closed, 1);
+
+        assert_eq!(short, Err(Retcode::CHANNELLER_SLAB_TOKEN_NOT_ENOUGH.0));
+        assert_eq!(paid, Ok(()));
+        assert_eq!(no_slab, Err(Retcode::FAIL.0));
+        assert_eq!(saved(&harness).tokens, 3);
+    }
+
+    #[test]
+    fn the_score_reward_pays_once_the_bests_reach_its_grade() {
+        let mut harness = Harness::open(SLAB);
+        settle(&mut harness, PRIMER, end(FINISH_INDEX, true, 1));
+
+        let taken = take_score(&mut harness, SLAB_SCORE_REWARD);
+        let again = take_score(&mut harness, SLAB_SCORE_REWARD);
+        let short = take_score(&mut harness, SLAB_HIGH_SCORE_REWARD);
+        let no_row = take_score(&mut harness, 404);
+        let mut closed = Harness::new();
+        let no_slab = take_score(&mut closed, SLAB_SCORE_REWARD);
+
+        assert_eq!(taken, 0);
+        let has_taken = Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD_HAS_TAKEN.0;
+        assert_eq!(
+            [again, short, no_row],
+            [has_taken, Retcode::FAIL.0, Retcode::FAIL.0]
+        );
+        assert_eq!(no_slab, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!(harness.count(GEM), 5);
+        assert_eq!(saved(&harness).taken_score_rewards, [SLAB_SCORE_REWARD]);
+    }
+
+    #[test]
+    fn a_condition_pick_lists_the_co_op_schemes_buffs() {
+        let mut harness = Harness::open(SLAB);
+        let detail = ChannellerSlabDetailBin {
+            single_slots: BTreeMap::from([(2, SLAB_GREEN_BUFF)]),
+            mp_slots: BTreeMap::from([(1, SLAB_BUFF)]),
+            ..ChannellerSlabDetailBin::default()
+        };
+        let player = harness.player;
+        write_detail(&mut harness.world, player, ActivityId(SLAB), &detail);
+
+        select(&mut harness, NORMAL, &PICKS);
+
+        let told = harness.sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>();
+        assert_eq!(told[0].scheme_buff_id_list, [SLAB_BUFF]);
     }
 
     #[test]

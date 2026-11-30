@@ -6,36 +6,38 @@ use std::sync::Arc;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ExhibitionId;
+use open_shen_feature_activity::crystal_link::SetUpCrystalLinkTeam;
 use open_shen_feature_activity::exhibition::{self, ExhibitionValue};
 use open_shen_feature_activity::{ActivityDungeon, RawActivityEntry, apply_calendar};
 use open_shen_feature_exploration::group_link::GroupLinkReads;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
+use open_shen_player_core::avatar::{self, AddNotify};
 use open_shen_proto::Packet;
-use open_shen_proto::game::VisionType;
+use open_shen_proto::game::{ActionReasonType, VisionType};
 use open_shen_resources::{
     AbilityTables, ActivityCondExec, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AsterMidDifficultyRow,
-    AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
-    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
-    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
-    MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow, QuestTables, ResourcePack,
-    RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
-    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName,
-    VintagePresentRow, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
-    WinterCampExploreRow, WinterCampTables,
+    AvatarRow, AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, CrystalLinkLevelRow,
+    CrystalLinkTables, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow,
+    ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusRow,
+    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType, NpcTables,
+    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow,
+    SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, EntityCategory, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MonsterId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, EntityCategory, GadgetId, GroupId, Guid, ItemCount,
+    ItemId, ItemType, MonsterId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::Monster;
@@ -160,6 +162,8 @@ pub(crate) const WINTER_DRIFTS: [u32; 2] = [60, 61];
 /// A `FIND_HILICHURL` whose day 1 level is group 7 and day 2 level group 8.
 pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const CRYSTAL_LINK: u32 = 5067;
+const AVATAR: AvatarId = AvatarId(10_000_021);
+const AVATAR_WEAPON: ItemId = ItemId(11_301);
 /// A `DIG`; group 7's bundle is `STAGE_BUNDLE`, its hint group placed at `DIG_HINT_POS`.
 pub(crate) const DIG: u32 = 5049;
 pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
@@ -226,6 +230,10 @@ const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 1
 #[derive(Resource, Debug, Default)]
 struct Log(Vec<String>);
 
+/// The crystal link team set-ups the scripts asked the game for.
+#[derive(Resource, Debug, Default)]
+pub struct TeamSetUps(pub Vec<SetUpCrystalLinkTeam>);
+
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-script-feature-activity",
     api: 1,
@@ -234,6 +242,10 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.add(open_shen_world_play::PLUGIN);
         r.init_world(|world, _| {
             world.resource_mut::<VmInstallers>().0.push(install_probe);
+            world.init_resource::<TeamSetUps>();
+        });
+        r.on_intent(|world, intent: SetUpCrystalLinkTeam| {
+            world.resource_mut::<TeamSetUps>().0.push(intent)
         });
     },
 };
@@ -273,6 +285,21 @@ fn table() -> VisionTable {
         (VisionLevel::SuperNearby, spec(10, 20)),
     ])
     .unwrap()
+}
+
+/// `CRYSTAL_LINK`'s level 1, open from day 1.
+fn crystal_link_tables() -> CrystalLinkTables {
+    let level = CrystalLinkLevelRow {
+        level_id: 1,
+        schedule_id: CRYSTAL_LINK * 1000 + 1,
+        open_day: 1,
+        ..CrystalLinkLevelRow::default()
+    };
+
+    CrystalLinkTables {
+        levels: ResourceTable::from_rows("crystal link levels", vec![level]).unwrap(),
+        ..CrystalLinkTables::default()
+    }
 }
 
 fn activities() -> ActivityTables {
@@ -368,6 +395,7 @@ fn activities() -> ActivityTables {
         luminance_stages: ResourceTable::from_rows("stages", stages()).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        crystal_link: crystal_link_tables(),
         fungus: FungusTables {
             fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
             ..FungusTables::default()
@@ -739,7 +767,15 @@ fn dungeon_tables() -> DungeonTables {
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
+    let avatar = AvatarRow {
+        id: AVATAR,
+        initial_weapon: AVATAR_WEAPON,
+        ..AvatarRow::default()
+    };
+    pack.set_avatar(AvatarTables {
+        avatars: ResourceTable::from_rows("avatars", vec![avatar]).unwrap(),
+        ..AvatarTables::default()
+    });
     let material = MaterialRow {
         id: OVERFLOW_ITEM,
         item_type: ItemType::Material,
@@ -750,7 +786,14 @@ fn pack() -> ResourcePack {
         materials: ResourceTable::from_rows("materials", vec![material]).unwrap(),
         ..ItemTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: AVATAR_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: ResourceTable::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     pack.set_quest(QuestTables::default());
     let reward = RewardRow {
         reward_id: CHALLENGE_REWARD,
@@ -1041,6 +1084,16 @@ impl Harness {
 
     pub fn owner(&self) -> Entity {
         self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    /// The owner's `AVATAR`, obtained on the first call.
+    pub fn avatar_guid(&mut self) -> Guid {
+        let owner = self.owner();
+        let reason = ActionReasonType::GM;
+        avatar::obtain(&mut self.world, owner, AVATAR, reason, AddNotify::Skip);
+        let obtained = avatar::by_id(&self.world, owner, AVATAR).unwrap();
+
+        self.world.get::<ObjectGuid>(obtained).unwrap().0
     }
 
     pub fn set_now(&mut self, now: UnixMillis) {

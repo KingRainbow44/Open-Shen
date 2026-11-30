@@ -4,6 +4,7 @@ use open_shen_types::{DungeonId, GadgetId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::avatar::QualityType;
 use crate::pack::PackDir;
 use crate::table::{Row, Table};
 
@@ -27,6 +28,10 @@ const SLAB_PREVIEW_EXCEL: &str = "ExcelBinOutput/ChannellerSlabPreviewExcelConfi
 const SLAB_LOOP_PREVIEW_EXCEL: &str =
     "ExcelBinOutput/ChannellerSlabLoopDungeonPreviewExcelConfigData.json";
 const SLAB_BUFF_EXCEL: &str = "ExcelBinOutput/ChannellerSlabBuffExcelConfigData.json";
+const SLAB_BUFF_ENERGY_EXCEL: &str = "ExcelBinOutput/ChannellerSlabBuffEnergyExcelConfigData.json";
+const SLAB_BUFF_COST_EXCEL: &str = "ExcelBinOutput/ChannellerSlabBuffCostExcelConfigData.json";
+const SLAB_LOOP_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ChannellerSlabLoopDungeonRewardExcelConfigData.json";
 
 /// 3.4 `EffigyDifficulty` and `ChannellerSlabDifficulty`, which share their codes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -398,9 +403,70 @@ impl Row for SlabLoopPreviewRow {
 #[serde(default)]
 pub struct SlabBuffRow {
     pub id: u32,
+    #[serde(rename = "buffQualityType")]
+    pub quality: QualityType,
+    /// Official's server `abilityGroupName`; the 7.2 rows carry the same names.
+    #[serde(rename = "abilityName")]
+    pub ability_name: String,
 }
 
 impl Row for SlabBuffRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabBuffEnergyExcelConfigData`, one row per avatar level band.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabBuffEnergyRow {
+    pub id: u32,
+    pub avatar_level: u32,
+    pub single_energy: u32,
+    pub mp_energy: u32,
+}
+
+impl Row for SlabBuffEnergyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabBuffCostExcelConfigData`: the energy a buff of the quality costs to wear.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabBuffCostRow {
+    pub id: u32,
+    #[serde(rename = "buffQualityType")]
+    pub quality: QualityType,
+    pub buff_cost: u32,
+}
+
+impl Row for SlabBuffCostRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ChannellerSlabLoopDungeonRewardExcelConfigData`, by the reward index the client sends.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SlabLoopRewardRow {
+    pub id: u32,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+    /// The summed loop dungeon bests the reward needs.
+    #[serde(rename = "scoreGrade")]
+    pub score_grade: u32,
+}
+
+impl Row for SlabLoopRewardRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -506,6 +572,9 @@ pub struct SlabTables {
     pub previews: Table<SlabPreviewRow>,
     pub loop_previews: Table<SlabLoopPreviewRow>,
     pub buffs: Table<SlabBuffRow>,
+    pub buff_energies: Table<SlabBuffEnergyRow>,
+    pub buff_costs: Table<SlabBuffCostRow>,
+    pub loop_rewards: Table<SlabLoopRewardRow>,
 }
 
 impl SlabTables {
@@ -520,10 +589,13 @@ impl SlabTables {
             previews: super::activity::table(pack, SLAB_PREVIEW_EXCEL, errors),
             loop_previews: super::activity::table(pack, SLAB_LOOP_PREVIEW_EXCEL, errors),
             buffs: super::activity::table(pack, SLAB_BUFF_EXCEL, errors),
+            buff_energies: super::activity::table(pack, SLAB_BUFF_ENERGY_EXCEL, errors),
+            buff_costs: super::activity::table(pack, SLAB_BUFF_COST_EXCEL, errors),
+            loop_rewards: super::activity::table(pack, SLAB_LOOP_REWARD_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 9] {
+    pub(crate) fn row_counts(&self) -> [usize; 12] {
         [
             self.loop_dungeons.len(),
             self.loop_difficulties.len(),
@@ -534,7 +606,30 @@ impl SlabTables {
             self.previews.len(),
             self.loop_previews.len(),
             self.buffs.len(),
+            self.buff_energies.len(),
+            self.buff_costs.len(),
+            self.loop_rewards.len(),
         ]
+    }
+
+    /// Official `findBuffEnergyConfigByAvatarLevel`: the lowest band the level does not pass.
+    pub fn buff_energy(&self, avatar_level: u32) -> Option<&SlabBuffEnergyRow> {
+        let bands = self.buff_energies.iter();
+        let reaching = bands.filter(|row| avatar_level <= row.avatar_level);
+
+        reaching.min_by_key(|row| row.avatar_level)
+    }
+
+    /// Official `getBuffEnergyCost`: the buff's quality's cost, 0 without either row.
+    pub fn buff_cost(&self, buff_id: u32) -> u32 {
+        let Some(buff) = self.buffs.get(buff_id) else {
+            return 0;
+        };
+        let mut costs = self.buff_costs.iter();
+
+        costs
+            .find(|row| row.quality == buff.quality)
+            .map_or(0, |row| row.buff_cost)
     }
 
     /// Official `findLoopDungeonDifficultyConfig`, keyed by dungeon index and difficulty code.
@@ -740,6 +835,66 @@ mod tests {
         let dungeon = dungeons.get(1).unwrap();
         assert_eq!(dungeon.first_pass_reward_id, RewardId(3015201));
         assert_eq!(dungeon.conditions, [1, 2]);
+    }
+
+    #[test]
+    fn a_slab_buff_reads_its_quality_and_ability_and_costs_its_qualitys_energy() {
+        let tables = SlabTables {
+            buffs: rows(
+                r#"[{"abilityName": "ActivityAbility_EnergyDisk_Purple_Berserker_V2",
+                    "buffQualityType": "QUALITY_PURPLE", "id": 39, "materialID": 200242},
+                   {"abilityName": "ActivityAbility_EnergyDisk_Orange_V2",
+                    "buffQualityType": "QUALITY_ORANGE", "id": 60}]"#,
+            ),
+            buff_costs: rows(
+                r#"[{"buffCost": 150, "buffQualityType": "QUALITY_BLUE", "id": 2},
+                   {"buffCost": 250, "buffQualityType": "QUALITY_PURPLE", "id": 3},
+                   {"buffQualityType": "QUALITY_ORANGE", "id": 4}]"#,
+            ),
+            ..SlabTables::default()
+        };
+
+        let buff = tables.buffs.get(39).unwrap();
+        assert_eq!(buff.quality, QualityType::Purple);
+        assert_eq!(
+            buff.ability_name,
+            "ActivityAbility_EnergyDisk_Purple_Berserker_V2"
+        );
+        assert_eq!(tables.buff_cost(39), 250);
+        assert_eq!(tables.buff_cost(60), 0);
+        assert_eq!(tables.buff_cost(61), 0);
+    }
+
+    #[test]
+    fn a_slab_buff_energy_band_is_the_lowest_one_the_level_does_not_pass() {
+        let tables = SlabTables {
+            buff_energies: rows(
+                r#"[{"avatarLevel": 40, "id": 2, "mpEnergy": 60, "singleEnergy": 50},
+                   {"avatarLevel": 20, "id": 1, "mpEnergy": 40, "singleEnergy": 30},
+                   {"avatarLevel": 90, "id": 7, "mpEnergy": 110, "singleEnergy": 100}]"#,
+            ),
+            ..SlabTables::default()
+        };
+
+        let single = |level| tables.buff_energy(level).map(|row| row.single_energy);
+        assert_eq!(single(1), Some(30));
+        assert_eq!(single(20), Some(30));
+        assert_eq!(single(21), Some(50));
+        assert_eq!(single(90), Some(100));
+        assert_eq!(single(91), None);
+        assert_eq!(tables.buff_energy(40).map(|row| row.mp_energy), Some(60));
+    }
+
+    #[test]
+    fn a_slab_loop_reward_reads_its_reward_and_score_grade() {
+        let rewards: Table<SlabLoopRewardRow> =
+            rows(r#"[{"id": 21, "rewardID": 3031015, "scoreGrade": 1000}]"#);
+
+        let reward = rewards.get(21).unwrap();
+        assert_eq!(
+            (reward.reward_id, reward.score_grade),
+            (RewardId(3031015), 1000)
+        );
     }
 
     #[test]

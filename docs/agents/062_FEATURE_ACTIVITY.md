@@ -1289,8 +1289,8 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   handler's wrapper); out of the player's own world `FAIL`; `start_slab_loop`'s condition checks
   (the loop dungeon row, every pick offered once, no shared `exclusiveId`, a `loop_score` above
   0 as official `checkLoopDungeonCondition`, the difficulty row) `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
-  the index, difficulty, picks, `loop_score` of them and the co-op scheme's buff ids (always
-  empty here: no wear request, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
+  the index, difficulty, picks, `loop_score` of them and the co-op scheme's worn buff ids
+  (`slab_buff.rs`, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
 - First pass reward, official order: `ACTIVITY_CLOSE` without an opening slab; `FAIL` without a
   loop dungeon row; 9132 (`..._FIRST_PASS_REWARD_HAS_TAKEN`) when taken; `FAIL` while the
   dungeon's best score is 0; the grant check's retcode; then the row's `firstPassRewardId` (017's
@@ -1314,13 +1314,9 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
 - The detail: `buff_info.buff_id_list` the held buffs; each loop dungeon's
   `last_condition_id_list` and `is_first_pass_reward_taken`; the loop stage's
   `last_difficulty_id`.
-- Not built: wearing and taking off buffs, the energy (`getSelfBuffEnergy`, assist energy) and
-  the schemes' ability groups at a loop challenge's begin: base has no command for
-  `ChannellerSlabWearBuffReq` or its takeoff, the 7.2 scheme info maps only its slot map, and the
-  buffs' ability name is a server-only column (`079#slab-buff-ability-names`; the 3.4 table holds
-  it). The assist save: official checks each pick against the friend's brief and its
-  showcase levels, which only multi holds; not built. The score rewards (no base command). Token
-  spending (no 7.2 path spends item 122).
+- Wearing and taking off buffs, the energy, the schemes' ability groups, the assist save, the
+  score rewards and token spending: "Slab buff schemes, assists, score rewards and token
+  spending" below.
 - Tests (`slab_loop.rs`): `an_entry_keeps_the_difficulty_and_the_dungeons_picks`,
   `a_condition_pick_tells_the_world_its_score_and_saves_nothing`,
   `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`,
@@ -1337,6 +1333,110 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   `check_grant_refuses_the_whole_batch_on_the_slab_token_check`; 017's loop dungeon row reads
   `firstPassRewardId` and the use op, and the real pack test counts the buff rows. In-game checks
   under FEA-248.
+
+### Slab buff schemes, assists, score rewards and token spending (`slab_buff.rs`, agent, FEA-248)
+
+[11-30-2026] Read against official 3.4 `ChannellerSlabActivity` (`wearBuff`, `takeoffBuff`,
+`getSelfBuffEnergy`, `getAssistBuffEnergy`, `getTotalBuffEnergy`, `getBuffEnergyCost`,
+`doAdjustBuffScheme`, `saveAssistInfo`, `takeLoopDungeonScoreReward`, `checkSubToken`,
+`subToken`, `fillSchemeBuffIdSet`, `fillSchemeAbilityGroupVec`, `onPostEnterSceneEvent`,
+`onObtainAvatarEvent`, `onAvatarLevelUpEvent`, `toClient`'s buff part). The protocol repository
+gives the base `ChannellerSlab*` wear (1970/1971), takeoff (1972/1973) and score reward
+(1974/1975) pairs commands; the assist save keeps base's 234/235. None has a 7.2 command id.
+
+```proto
+// ChannellerSlabDetailBin gains
+  map<uint32, uint32> single_slots = 8;  // slot to worn buff, official single_buff_scheme
+  map<uint32, uint32> mp_slots = 9;
+  repeated SlabAssistBin assists = 10;
+  repeated uint32 taken_score_rewards = 11;  // ascending
+message SlabAssistBin { uint32 uid = 1; uint32 avatar_id = 2; uint32 avatar_level = 3; }
+```
+
+```rust
+// assist.rs: a friend's brief as an assist reads it, fetched by the game from multi
+pub struct FriendBrief { pub uid: Uid, pub nickname: String, pub avatars: Vec<ShownAvatar> }
+pub struct FetchFriendBriefs { pub ctx: HandlerCtx, pub uids: Vec<Uid>, pub ask: AssistAsk }
+pub fn on_friend_briefs(world: &mut World, fetch: FetchFriendBriefs,
+    briefs: Result<Vec<FriendBrief>, Retcode>);
+// slab_buff.rs
+pub enum SchemeMode { Single, Mp }
+pub struct SlabLoopScheme { pub buffs: Vec<u32>, pub ability_groups: Vec<String>,
+    pub granted: BTreeSet<Uid> }  // on the loop dungeon's scene
+pub fn loop_scheme(world: &World, player: Entity, multi_player: bool) -> SlabLoopScheme;
+pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -> Vec<String>;
+pub fn scheme_buffs(world: &World, player: Entity, mode: SchemeMode) -> Vec<u32>;
+pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) -> Vec<String>;
+```
+
+- 017 reads `ChannellerSlabBuffEnergyExcelConfigData` (`avatarLevel`, `singleEnergy`,
+  `mpEnergy`), `ChannellerSlabBuffCostExcelConfigData` (`buffQualityType`, `buffCost`) and
+  `ChannellerSlabLoopDungeonRewardExcelConfigData` (`rewardID`, `scoreGrade`, keyed by the index
+  the client sends), and the buff row's `buffQualityType` and `abilityName` (the live pack's
+  rows carry it, a key of the 7.2 activity ability groups; `079#slab-buff-ability-names`).
+- Energy: self energy sums, over every formal avatar, the single or co-op energy of the lowest
+  energy band whose `avatarLevel` the avatar's level does not pass (none past the top band).
+  Assist energy sums each saved assist's single band at its saved level, in either mode. The
+  total is the two capped at `CONST_VALUE_CHANNELLER_SLAB_SINGLE_BUFF_ENERGY_LIMIT` or `..._MP_...`
+  (0 without the const). A buff's cost is its quality's cost row, 0 without one.
+- Wear, official order: `ACTIVITY_CLOSE` without an opening slab, then `FAIL` for: no buff row;
+  a buff not held; the buff already worn in that scheme; a slot of 0 or past 11; a purple buff
+  out of slot 1 or another quality in it; an occupied slot other than 1. An occupied slot 1 is a
+  purple swap and skips the energy check; otherwise a cost of 0, or a total energy under the cost
+  plus the scheme's worn cost, fails. Then the slot holds the buff and the info goes out.
+- Takeoff: `FAIL` when the buff is not held or the slot does not hold it; else the slot empties
+  and the info goes out. Both replies echo the request.
+- Assist save (`ChannellerSlabSaveAssistInfoReq`, an `on_notify` handler, as the reply waits on
+  multi): `ACTIVITY_CLOSE` without an opening slab, answered at once; `FAIL` at once for more
+  than four distinct uids (a team's size; official has no cap, own-infrastructure security, so on
+  by default: each hundred uids would cost a multi call). Otherwise the feature asks
+  the game (`FetchFriendBriefs`) for the named uids' briefs, friends only; the game's
+  `multi/social.rs` reads them with multi's `brief.get` and calls `on_friend_briefs`. A build
+  without feature-social has no briefs, so the game fails the waiting request at once. Each entry
+  then needs its friend's brief and that avatar in the brief's showcase at a level above 0, and
+  a (uid, avatar) named twice fails; every refusal is `FAIL` and a failed fetch answers its
+  retcode. The list replaces the saved assists at the showcase level, both schemes refit (co-op
+  first: while the worn cost passes the energy, the cheapest worn buffs go until the freed cost
+  covers the excess, as official `doAdjustBuffScheme`), the info goes out and the reply echoes the
+  request.
+- The detail's `buff_info`: both schemes (slot map, total and self energy), the assists (uid,
+  avatar, level) and the held buffs; the loop stage's `taken_reward_index_list`. An obtained or
+  levelled avatar resends the info, as official.
+- Score reward, official order: `ACTIVITY_CLOSE` without an opening slab; 9133
+  (`..._SCORE_REWARD_HAS_TAKEN`) when taken; `FAIL` without a reward row or while the summed loop
+  bests are under its `scoreGrade`; the grant check's retcode; then the reward is granted with
+  `CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD` under `ACTIVITY_CHANNELLER_SLAB`, the index is kept
+  and the info goes out. `open-shen-types` gains 9133 and 9138.
+- Token spending: player-core's `check_cost` and `pay` take item 122 through the
+  `SlabTokenSpend` resource the kind installs: `FAIL` without an opening slab, 9138
+  (`CHANNELLER_SLAB_TOKEN_NOT_ENOUGH`) past the held tokens; paying takes them and sends the info.
+  No 7.2 path spends item 122 yet, so only a shop or exchange cost reaches it.
+- Scheme ability groups: the game's slab loop entry keeps `loop_scheme` of the entering player
+  for the made dungeon's mode (`DungeonScene.multi_player`, official `isMpDungeonMode`) on the
+  scene. Each player's `SceneInitFinished` there with an opening slab runs
+  `on_loop_scene_entered`: the groups the first time that uid enters (none-filter avatar groups;
+  those not already held from elsewhere are taken off on `LeftScene` or `Leaving`), and every time
+  `ChannellerSlabLoopDungeonChallengeInfoNotify` with the scheme's buffs to that player. The
+  condition pick's notify lists the co-op scheme's buffs, as official.
+- Not built: the GM energy add and the stat logs.
+- Tests (`slab_buff.rs`): `self_energy_sums_each_avatars_level_band_in_either_mode`,
+  `wearing_takes_the_energy_and_the_purple_buff_keeps_slot_one`,
+  `a_wear_is_refused_past_the_energy_or_for_a_buff_not_held_or_worn`,
+  `taking_off_needs_the_slot_to_hold_that_buff`,
+  `the_total_energy_adds_the_assists_single_band_and_caps_at_the_const`,
+  `an_assist_needs_a_friends_shown_avatar_named_once`,
+  `a_save_naming_more_friends_than_a_team_fails_without_a_fetch`,
+  `fewer_assists_take_off_the_cheapest_buffs_past_the_energy`,
+  `the_scheme_lists_its_worn_buffs_and_their_ability_groups`,
+  `a_loop_dungeon_takes_the_scheme_of_its_mode`,
+  `entering_the_loop_scene_grants_the_groups_once_and_always_tells_the_scheme`,
+  `an_avatar_level_up_resends_the_energy`; (`slab_loop.rs`) `slab_tokens_spend_only_what_is_held`,
+  `the_score_reward_pays_once_the_bests_reach_its_grade`,
+  `a_condition_pick_lists_the_co_op_schemes_buffs`; player-core
+  `slab_tokens_are_checked_and_paid_through_the_installed_spend`; game
+  `an_assist_reads_only_a_friends_showcase`,
+  `without_social_an_assist_fetch_fails_its_request_at_once`; 017 reads the three tables. In-game
+  checks under FEA-248.
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -1940,8 +2040,8 @@ Read against official 3.4 `ExpeditionActivity` (`tryRefresh`, `removeExpiredExpe
 `startExpedition`, `recallExpedition`, `takeExpeditionReward`, `unlockTopExpeditionPath`,
 `calcRewardLevel`) and `ActivityExpeditionExcelConfigMgr`. The 7.2 client has none of the four
 requests. Base gives `ExpeditionStartReq` a command (488), so it leaves `stubs.rs` for a handler;
-the recall, reward and assist list requests have none, so they are plain functions, and 034's
-`expedition start|recall|reward` console command reaches all three.
+the recall, reward and assist list requests have one since FEA-259's assists (below), and 034's
+`expedition start|recall|reward` console command reaches the first three.
 
 017 reads four more 7.2 tables into `ActivityTables`: `ExpeditionPathRow` (`id`, `difficultyId`,
 `superElement` as element codes, `levelRewardList`), `ExpeditionDifficultyRow` (`id`,
@@ -2012,8 +2112,7 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `NONE`; `expedition_count` at the daily limit; an avatar listed twice; no path or difficulty
   row; fewer avatars than `minPlayer` or more than `maxPlayer`; an avatar not owned, away on an
   avatar expedition (player-core's `AvatarExpedition`) or on another path; then an assist (uid
-  and avatar both set) refuses: official checks the friend's brief, which only multi holds (not
-  built). Then the path is `STARTED` now with the avatars, and its bonus probability is the
+  and avatar both set), "Expedition assists" below. Then the path is `STARTED` now with the avatars, and its bonus probability is the
   difficulty's `coef` times the sum, per avatar, of the bonus row's probability at its level (the
   last row whose `avatarLevel` it reaches) times the super element coef when the avatar's
   element (its avatar row's depot's energy skill's `costElemType`, official
@@ -2035,9 +2134,7 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `ExpeditionPathAvatars(holds_avatar)`, a world resource holding a plain function.
 - The detail's `path_info_list` (path, mark, state, start in seconds, avatars, bonus probability,
   challenge) and `expedition_count`.
-- Not built: assists (the friend brief check, the assist's offline record and
-  `GetExpeditionAssistInfoListReq`, whose record list would never fill), the stat logs, the GM
-  helpers.
+- Not built: the stat logs, the GM helpers.
 - Tests (`expedition_path.rs`): `opening_draws_the_days_paths_onto_free_marks`,
   `a_difficulty_one_path_waits_for_the_days_challenge`,
   `a_new_day_keeps_started_paths_and_draws_again`,
@@ -2053,6 +2150,169 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`; player-core
   `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; 017 reads the four rows. In-game
   checks under FEA-259.
+
+### Expedition assists (`expedition_path.rs`, agent, FEA-259)
+
+[11-30-2026] Read against official 3.4 `ExpeditionActivity` (`startExpedition`'s assist part,
+`isAssistAvatarInExpedition`, `checkAndDealWithFinishedPath`'s offline message,
+`onExpeditionAssist`, `getExpeditionAssistInfoList`, `ExpeditionAssistRecordInfo`). The protocol
+repository gives `ExpeditionRecallReq` (1976), `ExpeditionTakeRewardReq` (1977) and
+`GetExpeditionAssistInfoListReq` (1978) base commands; their replies already had 487, 490 and
+703. None has a 7.2 command id.
+
+```proto
+// ExpeditionPathBin gains
+  uint32 assist_uid = 9; uint32 assist_avatar_id = 10; uint32 assist_costume_id = 11;
+// ExpeditionDetailBin gains (official ExpeditionScheduleBin.assist_record_list)
+  repeated ExpeditionAssistRecordBin assist_records = 11;  // oldest first, at most 100
+message ExpeditionAssistRecordBin { uint32 avatar_id = 1; uint32 assist_time = 2;
+  uint32 target_uid = 3; string target_nick_name = 4; string online_id = 5; }
+// transport's OfflineOp gains
+  ExpeditionAssist expedition_assist = 9;  // the record's fields
+```
+
+```rust
+pub struct PathStart { /* as before */ pub assist_brief: Option<FriendBrief> }
+pub struct SendExpeditionAssist { pub to: Uid, pub record: ExpeditionAssistRecordBin }
+pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAssistRecordBin);
+```
+
+- Start with an assist (uid and avatar both set): `ExpeditionStartReq` becomes an `on_notify`
+  handler that asks the game for the friend's brief (`FetchFriendBriefs`, as the slab assist
+  save; a failed fetch counts as no brief, as official reads the friend list's copy), then runs
+  `start` with it. After the avatar checks, `FAIL` without the friend's brief, without that
+  avatar in its showcase at a level above 0, or with that friend's avatar already on any path.
+  The assist's showcase level joins the bonus sum like an own avatar's, its costume comes from the
+  showcase, and the path keeps the assist uid and avatar. Deviation from official, which keeps the
+  request's uid even without an avatar: only a checked assist is kept, so a start naming a
+  stranger's uid alone pushes no record into the stranger's list (own-infrastructure security,
+  on by default).
+- A path finishing with an assist uid sends `SendExpeditionAssist`: the assist's avatar, the
+  path's start in seconds, the player's uid and nickname, and an empty online id (a console
+  account's, which no player here has). The game's `seam/activity.rs` queues it on the friend as
+  the `ExpeditionAssist` offline op through multi's `offline.add`, so an offline friend gets it at
+  the next login; the game's handler adds the record to the friend's opening expedition (none:
+  dropped with a log), dropping the oldest past 100.
+- `GetExpeditionAssistInfoListReq`: `ACTIVITY_CLOSE` without an opening expedition, else the
+  records (avatar, time, nickname, online id). `ExpeditionRecallReq` and
+  `ExpeditionTakeRewardReq` answer `recall` and `take_reward` (the reward level on success).
+- Tests (`expedition_path.rs`): `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`,
+  `an_assist_needs_a_friends_shown_avatar_not_already_out`,
+  `a_finished_assisted_path_tells_the_friend`,
+  `an_assist_uid_without_its_avatar_is_neither_kept_nor_told`,
+  `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`,
+  `a_taken_reward_answers_the_level_paid`; game
+  `offline_op_kind_numbers_match_the_oneof_field_numbers` and multi
+  `op_kinds_are_the_oneof_field_numbers` cover op 9. In-game checks under FEA-259.
+
+### Crystal link kind (`crystal_link.rs`, agent, FEA-255)
+
+[11-30-2026] Read against official 3.4 `CrystalLinkActivity` (`onPreStart`, `execAction`,
+`openLevel`, `enterCrystalLinkDungeon`, `verifyClientTeamInfo`, `createLevelDungeonAvatar`,
+`initCrystalLinkEnterSceneAvatar`, `forceSetUpDungeonTeam`, `fillAbilityGroupVec`, the event
+observers and `onDungeonSettle`) and `CrystalLinkGallery`. `CrystalLinkEnterDungeonReq` has base
+command 304; the 7.2 client has none, and its `CrystalLinkBuffInfo` is empty, so the entry and the
+dungeon notifies work for a base client only. Resources read the 7.2 level, difficulty, cond and
+effect buff tables (`CrystalLinkTables`; difficulties by schedule and id; a buff row's group and
+ability names) and the `OPEN_CRYSTAL_LINK_LEVEL` exec type.
+
+```proto
+// save.proto: ActivityRecordBin.detail of a crystal link (official CrystalLinkScheduleBin)
+message CrystalLinkDetailBin { repeated CrystalLinkLevelBin levels = 1; uint32 difficulty_id = 2; }
+message CrystalLinkLevelBin { uint32 level_id = 1; bool is_open = 2; uint32 best_score = 3;
+  repeated CrystalLinkTeamBin teams = 4; }
+message CrystalLinkTeamBin { repeated CrystalLinkAvatarBin avatars = 1;
+  repeated CrystalLinkBuffBin buffs = 2; }
+message CrystalLinkAvatarBin { uint64 avatar_id = 1; bool is_trial = 2; }
+message CrystalLinkBuffBin { uint32 cond_buff_id = 1; uint32 effect_buff_id = 2; }
+```
+
+```rust
+pub struct CrystalLinkRun { level_id, schedule_id, difficulty_id, upper_part,
+    init_gallery_progress, teams: Vec<CrystalLinkTeam>, buffs_added: [bool; 2],
+    scores: [u32; 2], normal_kills: [u32; 2], elite_kills: [u32; 2] }  // ActivityDungeon::CrystalLink
+pub fn start_crystal_link(world: &World, player: Entity, req: &CrystalLinkEnterDungeonReq)
+    -> Result<DungeonStart, Retcode>;
+pub struct TeamBuffs { pub groups: Vec<String>, pub abilities: Vec<String> }
+pub fn team_buffs(tables: &CrystalLinkTables, team: &CrystalLinkTeam,
+    is_group: impl Fn(&str) -> bool) -> TeamBuffs;
+pub fn alive_guids(world: &World, player: Entity, team: &CrystalLinkTeam) -> Vec<Guid>;
+pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)>;
+pub fn kill(world: &mut World, scene: Entity, param: &[String], monster_id: u32)
+    -> Result<Option<u32>, Retcode>;
+pub fn settle_dungeon(world: &mut World, player: Entity, run: &CrystalLinkRun)
+    -> Option<SettleDetail>;
+pub fn team_set_up_check(world: &World, owner: Entity, scene: Entity, team_id: u32)
+    -> Result<(), Retcode>;
+pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress }  // intent
+```
+
+- Start: a closed record of each of the schedule's levels; a level opens on the day of an exec
+  naming it, else from its row's `openDay` (079 "Crystal link level opens and difficulties"),
+  checked at the start, each login and each daily refresh (the info resent when one opened).
+  The login also recalls copies a logout left (official `checkAndRecallDungeonAvatars`).
+- Entry (`seam/crystal_link.rs`, official order): `ACTIVITY_CLOSE` without an opening crystal link
+  (no level echoed), then `NOT_IN_SELF_SCENE` outside the own world, `MP_IN_MP_MODE` in co-op,
+  `FAIL` inside a dungeon; `FAIL` for a level with no open record, a difficulty the schedule has no
+  row for, or teams `verifyClientTeamInfo` refuses: not exactly two, a team of none or more than
+  four, a trial the level does not lend or with no trial row, a formal guid the player lacks, an
+  avatar in both teams, a cond picked twice in a team, or a cond or effect the level does not offer.
+  The entry goes through `enter_activity_dungeon` at the difficulty's dungeon level, upper part
+  first; once in, the teams and difficulty are saved and the info resent. Official `delAllBuffs` is
+  not built.
+- Copies: on joining the dungeon, every team avatar gets its dungeon-only copy once (a trial of
+  grant reason 7, `TrialGrant::CrystalLink`, or a formal avatar's snapshot of
+  `SnapshotKind::CRYSTAL_LINK`, official `AVATAR_SNAPSHOT_TYPE_NONE`), kept on the run; the
+  fighting team's live copies are the entry team. Failing that, the copies go and the player's
+  own team stays. Leaving the scene or logging out recalls them and drops the team groups. The
+  kind's `lends` removes snapshots at settle and drop. Official's full energy for the trial
+  copies is not built.
+- Team groups: a crystal link gallery's start adds the fighting team's groups to the player's
+  avatars once per team: each buff's cond group, each effect group once. A group the pack lacks
+  (the V3 buffs 37 to 54, 079 "Crystal link level opens and difficulties") adds its row's
+  `abilityName`, the same name, as one ability on every copy (`AbilitySource::ActivityBuff`, the
+  equal fallback), taken off with the groups.
+- Team switch: Lua's `CrystalLinkDungeonTeamSetUp(team_id, {init_gallery_progress})` checks the
+  run, the open level, the team index and a live copy of the team (-1 otherwise, as official, so
+  the level's Lua fails the dungeon) and requests `SetUpCrystalLinkTeam`; the game drops the old
+  team's groups, sends `CrystalLinkDungeonInfoNotify`, fields the new team's live copies led by
+  the first, moves it to the scene's born point and switches the run.
+  Official's `COMBAT_END_CRYSTAL_LINK_HALF_LEVEL_END` is not built (world-dungeon's
+  `CombatEnd` lacks it).
+- Gallery: a kill scores the normal map (param 0) or the elite map (param 1) times the
+  difficulty's ratio for the fighting team and sends `GalleryCrystalLinkKillMonsterNotify` with
+  the run's total; a buff id sends `GalleryCrystalLinkBuffInfoNotify` (`FAIL` without
+  `is_buff_valid`); the gallery info carries the total. `CrystalLinkDungeonInfoNotify` goes out
+  at each scene init finish.
+- Settle (any result, the creator): the total score, a new record when above the best (kept),
+  both kill counts; `TRIGGER_CRYSTAL_LINK_LEVEL_SCORE_REACH` adds 1 when the level's best reaches
+  `param[1]`, `TRIGGER_CRYSTAL_LINK_TOTAL_MAX_SCORE_REACH` is set to the levels' summed bests;
+  the info is resent.
+- Not built: `CrystalLinkRestartDungeonReq` (no base command id) and official `restartDungeon`'s
+  fresh run. The die prompt's replay is refused for the dungeon type (official
+  `isSpecialReplayDungeon`), and world-dungeon refuses a reenter of a special replay dungeon too,
+  so a reset in place never keeps a stale run's scores, team or buffs.
+- Tests (`crystal_link.rs`): `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`,
+  `a_team_count_size_or_unknown_avatar_is_refused`,
+  `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`,
+  `a_team_adds_each_cond_group_and_each_effect_group_once`,
+  `a_group_the_pack_lacks_adds_its_rows_ability_instead`,
+  `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`,
+  `the_login_recalls_only_the_crystal_link_copies`,
+  `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`,
+  `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`,
+  `a_level_opens_by_its_exec_day_or_else_its_open_day`,
+  `the_start_lists_the_schedules_levels_open_from_their_day`,
+  `an_entry_needs_an_open_level_and_the_schedules_difficulty`,
+  `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources
+  `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`;
+  script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_a_live_team`;
+  player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports` (both kinds are
+  leaves the settle reports); world-dungeon
+  `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`; game
+  `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`,
+  `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`. In-game checks under FEA-255. Without
+  world-play the entry falls back to the `ACTIVITY_CLOSE` stub.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
@@ -3366,10 +3626,7 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
 - `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`) and `FIND_HILICHURL`
   (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`): built past this reduced state,
   under "Winter camp and find hilichurl kinds".
-- `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
-  `CrystalLinkEnterDungeonReq` (the 7.2 schema has the message without a command id; its level
-  and team data are not built), so
-  053 answers official's no-context -1.
+- `DIG` gets no kind. `CRYSTAL_LINK` is built under "Crystal link kind".
 
 ### Treasure map regions, detector and bonus spots (`treasure_map.rs`, agent, FEA-273)
 
@@ -5171,8 +5428,8 @@ most need an operator calendar entry, set through admin:
     hilichurl kinds"; tests first.
   - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
     requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
-- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context. Blocked
-  (client recovery): the 7.2 request and reply have no command id.
+- [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
+  as designed under "Crystal link kind"; the 7.2 client has no command id for it.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
 - [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the

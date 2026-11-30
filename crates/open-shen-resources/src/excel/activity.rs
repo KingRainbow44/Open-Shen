@@ -8,6 +8,7 @@ use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
+use crate::excel::crystal_link::CrystalLinkTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{
@@ -1213,6 +1214,7 @@ pub struct ActivityTables {
     pub slab: SlabTables,
     pub bounce_conjuring: BounceConjuringTables,
     pub char_amusement: CharAmusementTables,
+    pub crystal_link: CrystalLinkTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
     pub gear: GearTables,
@@ -1314,6 +1316,7 @@ impl ActivityTables {
             slab: SlabTables::load(pack, &mut errors),
             bounce_conjuring: BounceConjuringTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
+            crystal_link: CrystalLinkTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
@@ -1391,6 +1394,7 @@ impl ActivityTables {
         counts.extend(self.slab.row_counts());
         counts.extend(self.bounce_conjuring.row_counts());
         counts.extend(self.char_amusement.row_counts());
+        counts.extend(self.crystal_link.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.irodori_poetry.row_counts());
         counts.extend(self.fungus.row_counts());
