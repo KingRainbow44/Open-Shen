@@ -11133,12 +11133,11 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - [ ] **In-game:** with battle pass schedule 1500 running, win a loop dungeon; mission 75505
     moves to the summed bests.
     - blocked: prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack)
-- [ ] **FEA-248** Slab buffs, tokens, the assist and the loop dungeons' condition picks and first pass rewards.
-  - unit-tested: feature-activity `an_entry_keeps_the_difficulty_and_the_dungeons_picks`, `a_condition_pick_tells_the_world_its_score_and_saves_nothing`, `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`, `the_first_pass_reward_pays_once_after_a_scored_run`, `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`, `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`, `a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit`, `a_buff_material_without_a_slab_is_used_up_for_nothing`, `a_buff_material_without_its_buff_row_stays_in_the_bag`, `a_condition_pick_out_of_the_own_big_world_is_refused`, `a_condition_pick_scoring_nothing_is_refused`, `the_detail_shows_the_buffs_picks_and_first_pass`; player-core `a_slab_buff_material_without_its_buff_row_goes_to_the_bag`, `check_grant_refuses_the_whole_batch_on_the_slab_token_check`; resources `a_slab_loop_dungeon_reads_its_first_pass_reward`, `a_slab_buff_material_reads_its_buff_op`, `the_real_pack_effigy_and_slab_rows_match_the_7_2_data`
-  - partial: the condition pick (refused at a score of 0) and first pass reward requests on the base schema, an entry's last difficulty and picks, buffs from their `useOnGain` materials (a buff with no row keeps its material in the bag), tokens (item 122) as the slab's coin (a checked grant refused up front with 860 or 9137), all in the detail / wearing and taking off buffs, their energy and the schemes' ability groups (base has no command for the wear requests; the buffs' ability names are a server-only column 3.4 holds), the assist save (official checks the friends' showcase levels, which only multi holds), the score rewards (no base command), token spending
+- [x] **FEA-248** Slab buffs, tokens, the assist and the loop dungeons' condition picks and first pass rewards.
+  - unit-tested: feature-activity `an_entry_keeps_the_difficulty_and_the_dungeons_picks`, `a_condition_pick_tells_the_world_its_score_and_saves_nothing`, `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`, `the_first_pass_reward_pays_once_after_a_scored_run`, `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`, `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`, `a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit`, `a_buff_material_without_a_slab_is_used_up_for_nothing`, `a_buff_material_without_its_buff_row_stays_in_the_bag`, `a_condition_pick_out_of_the_own_big_world_is_refused`, `a_condition_pick_scoring_nothing_is_refused`, `the_detail_shows_the_buffs_picks_and_first_pass`, `self_energy_sums_each_avatars_level_band_in_either_mode`, `wearing_takes_the_energy_and_the_purple_buff_keeps_slot_one`, `a_wear_is_refused_past_the_energy_or_for_a_buff_not_held_or_worn`, `taking_off_needs_the_slot_to_hold_that_buff`, `the_total_energy_adds_the_assists_single_band_and_caps_at_the_const`, `an_assist_needs_a_friends_shown_avatar_named_once`, `fewer_assists_take_off_the_cheapest_buffs_past_the_energy`, `the_scheme_lists_its_worn_buffs_and_their_ability_groups`, `a_loop_dungeon_takes_the_scheme_of_its_mode`, `entering_the_loop_scene_grants_the_groups_once_and_always_tells_the_scheme`, `an_avatar_level_up_resends_the_energy`, `slab_tokens_spend_only_what_is_held`, `the_score_reward_pays_once_the_bests_reach_its_grade`, `a_condition_pick_lists_the_co_op_schemes_buffs`; player-core `a_slab_buff_material_without_its_buff_row_goes_to_the_bag`, `check_grant_refuses_the_whole_batch_on_the_slab_token_check`, `slab_tokens_are_checked_and_paid_through_the_installed_spend`; resources `a_slab_loop_dungeon_reads_its_first_pass_reward`, `a_slab_buff_material_reads_its_buff_op`, `a_slab_buff_reads_its_quality_and_ability_and_costs_its_qualitys_energy`, `a_slab_buff_energy_band_is_the_lowest_one_the_level_does_not_pass`, `a_slab_loop_reward_reads_its_reward_and_score_grade`, `the_real_pack_effigy_and_slab_rows_match_the_7_2_data`; game `an_assist_reads_only_a_friends_showcase`
   - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and first pass reward requests)
-  - plan: 062 ("Slab loop picks, first pass rewards, buffs and tokens")
-  - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), resources, player-core, game (seam `dungeon.rs`)
+  - plan: 062 ("Slab loop picks, first pass rewards, buffs and tokens", "Slab buff schemes, assists, score rewards and token spending")
+  - crates: feature-activity (`slab_loop.rs`, `slab_buff.rs`, `assist.rs`, `channeller_slab.rs`), resources, player-core, types, game (seam `dungeon.rs`, `activity_dungeon.rs`, `multi/social.rs`)
   - see also: FEA-247, FEA-257, FEA-368
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`; the
@@ -11153,6 +11152,25 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - [ ] **In-game:** after a won loop dungeon 5, send `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`
     for index 5; it answers 0, reward 3031012 is granted and a second request answers 9132.
     - blocked: client recovery (no 7.2 command id for the request)
+  - [ ] **In-game:** with the 2004 entry and `give 200241`, send `ChannellerSlabWearBuffReq` for
+    buff 38 in slot 1, not co-op; it answers 0 and the `ActivityInfoNotify` for 2004 shows the
+    single scheme's slot 1 holding 38, its self energy the sum of every owned character's level
+    band (capped at 1000 in the total); the same buff in slot 2 answers -1.
+    - blocked: prerequisite (the 7.2 client has no command id for the wear request)
+  - [ ] **In-game:** with buff 38 worn in the single scheme, enter loop dungeon 5 alone through
+    `actdungeon slab 5 1 201 315`; the team gains ability group
+    `ActivityAbility_EnergyDisk_Purple_HealthyDamage_V2` (`AbilityChangeNotify` on the avatars)
+    and leaving the dungeon takes it off.
+    - blocked: prerequisite (the 7.2 client has no command id for the wear request)
+  - [ ] **In-game:** with a friend showing a level 90 character, send
+    `ChannellerSlabSaveAssistInfoReq` naming that friend and character; it answers 0 and the
+    `ActivityInfoNotify` for 2004 lists the assist at level 90 with both schemes' total energy
+    raised by its band.
+    - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`)
+  - [ ] **In-game:** with loop dungeon bests summing to at least 1000, send
+    `ChannellerSlabLoopDungeonTakeScoreRewardReq` for index 21; it answers 0, reward 3031015 is
+    granted, the loop stage lists 21 as taken and a second request answers 9133.
+    - blocked: prerequisite (the 7.2 client has no command id for the score reward request)
 - [x] **FEA-249** Char amusement (activity 5099): the dungeon on its first level's gallery scene (`actdungeon amusement`); each level fields its trial avatars alone (lent as reason 13), switching at each level and recalled on leaving; a won stage open from its day keeps its best finish time and moves `CHAR_AMUSEMENT_FINISH_STAGE_ID`.
   - unit-tested: feature-activity `start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene`, `start_char_amusement_needs_the_opening_activity_and_its_overall_row`, `a_won_stage_keeps_its_best_time_through_a_relog`, `the_detail_lists_every_stage_open_from_its_day_with_its_record`, `a_stage_not_yet_open_or_a_closed_activity_records_nothing`, `a_won_stage_moves_its_finish_stage_watcher`
   - blocked: server data (079 "Char amusement overall server fields")
@@ -11298,12 +11316,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client. Finish the challenge, then walk out
     and in again; nothing more is dropped for it.
-- [ ] **FEA-259** Expedition paths, assists and their requests.
-  - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`, `each_finished_path_counts_and_moves_the_finish_watcher`, `a_settled_expedition_stops_its_timer_and_finishes_no_path`, `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`; player-core `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`
-  - partial: the daily path draw onto map marks, the locked difficulty 1 path, the finish timer (stopped at the settle), the finish count and `ACTIVITY_EXPEDITION_FINISH`, an avatar on a path refused for an avatar expedition, the start (`ExpeditionStartReq` on the base schema), recall and reward (through `expedition start|recall|reward`), the detail's paths and count / assists: the start refuses one (official checks the friend's brief, which only multi holds), the assist record and `GetExpeditionAssistInfoListReq` (no base command)
+- [x] **FEA-259** Expedition paths, assists and their requests.
+  - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`, `each_finished_path_counts_and_moves_the_finish_watcher`, `a_settled_expedition_stops_its_timer_and_finishes_no_path`, `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`, `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`, `an_assist_needs_a_friends_shown_avatar_not_already_out`, `a_finished_assisted_path_tells_the_friend`, `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`; player-core `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`, `offline_op_kind_numbers_match_the_oneof_field_numbers`; multi `op_kinds_are_the_oneof_field_numbers`
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`)
-  - plan: 062 ("Expedition paths"), 034
-  - crates: feature-activity (`expedition_path.rs`, `expedition.rs`), resources, game (console)
+  - plan: 062 ("Expedition paths", "Expedition assists"), 034
+  - crates: feature-activity (`expedition_path.rs`, `expedition.rs`, `assist.rs`), resources, transport, multi, game (console, `seam/activity.rs`, `save/offline.rs`, `multi/social.rs`)
   - see also: FEA-258
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later, log
@@ -11320,6 +11337,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a path started through `expedition start <path_id> <avatar_id>
     <avatar_id>`, open the avatar expedition page and send one of those avatars on an
     expedition; `AvatarExpeditionStartRsp` lists retcode -1 for it and the avatar stays home.
+  - [ ] **In-game:** with that entry on two friend accounts, the second showing a level 90
+    character, send `ExpeditionStartReq` from the first for a difficulty 2 path with two own
+    characters and that friend's character as the assist; it answers 0 and the path info lists
+    the friend's uid, character and costume.
+    - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`)
+  - [ ] **In-game:** once that assisted path finishes (10 hours), log the friend in and send
+    `GetExpeditionAssistInfoListReq`; the list holds one record with the lent character, the
+    path's start time and the first account's nickname.
+    - blocked: prerequisite (the 7.2 client lacks `GetExpeditionAssistInfoListReq`)
 - [x] **FEA-260** Vintage (2016) presents: a stage opens on its rows' first open day and loads its untaken presents' groups in their own scenes; taking a present (`VintageFinishGroupByPresentId`) pays it once and unloads its groups out of range; the seek present cond; settle unloads the rest at once.
   - unit-tested: feature-activity `a_present_stage_opens_on_its_open_day_and_loads_its_groups`, `login_registers_the_open_untaken_presents_again`, `finishing_a_present_pays_it_once_and_unloads_its_groups`, `a_present_of_a_closed_stage_or_no_row_is_refused`, `a_full_bag_refuses_the_present_and_keeps_it_open`, `the_last_present_of_a_stage_meets_its_seek_cond`, `the_seek_cond_needs_every_stage_it_names_taken`, `a_present_group_of_another_scene_registers_and_unloads_in_that_scene`, `settling_closes_the_content_and_unloads_the_open_presents_now`, `the_detail_lists_every_stage_and_present`; script-feature-activity `vintage_finish_group_by_present_id_pays_once_then_is_minus_one`, `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`, `vintage_finish_group_by_present_id_is_minus_five_without_the_frames_group`, `vintage_finish_group_by_present_id_answers_a_refused_grants_retcode`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,

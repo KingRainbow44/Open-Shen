@@ -4852,3 +4852,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** seed `abilityName` on each buff row by id from the 3.4 table.
 - **Recoverable:** full (from the 3.4 server table).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c` (FEA-248).
+- `[11-30-2026]` The live pack's buff rows carry the names as `abilityName`, each a group of the
+  7.2 activity ability groups; 062's `slab_buff.rs` wears the buffs and adds the names
+  (`feat/activity-kinds-c-rest`, FEA-248).

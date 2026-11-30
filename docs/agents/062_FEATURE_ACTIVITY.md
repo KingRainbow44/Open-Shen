@@ -1277,8 +1277,8 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   handler's wrapper); out of the player's own world `FAIL`; `start_slab_loop`'s condition checks
   (the loop dungeon row, every pick offered once, no shared `exclusiveId`, a `loop_score` above
   0 as official `checkLoopDungeonCondition`, the difficulty row) `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
-  the index, difficulty, picks, `loop_score` of them and the co-op scheme's buff ids (always
-  empty here: no wear request, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
+  the index, difficulty, picks, `loop_score` of them and the co-op scheme's worn buff ids
+  (`slab_buff.rs`, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
 - First pass reward, official order: `ACTIVITY_CLOSE` without an opening slab; `FAIL` without a
   loop dungeon row; 9132 (`..._FIRST_PASS_REWARD_HAS_TAKEN`) when taken; `FAIL` while the
   dungeon's best score is 0; the grant check's retcode; then the row's `firstPassRewardId` (017's
@@ -1302,13 +1302,9 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
 - The detail: `buff_info.buff_id_list` the held buffs; each loop dungeon's
   `last_condition_id_list` and `is_first_pass_reward_taken`; the loop stage's
   `last_difficulty_id`.
-- Not built: wearing and taking off buffs, the energy (`getSelfBuffEnergy`, assist energy) and
-  the schemes' ability groups at a loop challenge's begin: base has no command for
-  `ChannellerSlabWearBuffReq` or its takeoff, the 7.2 scheme info maps only its slot map, and the
-  buffs' ability name is a server-only column (`079#slab-buff-ability-names`; the 3.4 table holds
-  it). The assist save: official checks each pick against the friend's brief and its
-  showcase levels, which only multi holds; not built. The score rewards (no base command). Token
-  spending (no 7.2 path spends item 122).
+- Wearing and taking off buffs, the energy, the schemes' ability groups, the assist save, the
+  score rewards and token spending: "Slab buff schemes, assists, score rewards and token
+  spending" below.
 - Tests (`slab_loop.rs`): `an_entry_keeps_the_difficulty_and_the_dungeons_picks`,
   `a_condition_pick_tells_the_world_its_score_and_saves_nothing`,
   `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`,
@@ -1325,6 +1321,105 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
   `check_grant_refuses_the_whole_batch_on_the_slab_token_check`; 017's loop dungeon row reads
   `firstPassRewardId` and the use op, and the real pack test counts the buff rows. In-game checks
   under FEA-248.
+
+### Slab buff schemes, assists, score rewards and token spending (`slab_buff.rs`, agent, FEA-248)
+
+[11-30-2026] Read against official 3.4 `ChannellerSlabActivity` (`wearBuff`, `takeoffBuff`,
+`getSelfBuffEnergy`, `getAssistBuffEnergy`, `getTotalBuffEnergy`, `getBuffEnergyCost`,
+`doAdjustBuffScheme`, `saveAssistInfo`, `takeLoopDungeonScoreReward`, `checkSubToken`,
+`subToken`, `fillSchemeBuffIdSet`, `fillSchemeAbilityGroupVec`, `onPostEnterSceneEvent`,
+`onObtainAvatarEvent`, `onAvatarLevelUpEvent`, `toClient`'s buff part). The protocol repository
+gives the base `ChannellerSlab*` wear (1970/1971), takeoff (1972/1973) and score reward
+(1974/1975) pairs commands; the assist save keeps base's 234/235. None has a 7.2 command id.
+
+```proto
+// ChannellerSlabDetailBin gains
+  map<uint32, uint32> single_slots = 8;  // slot to worn buff, official single_buff_scheme
+  map<uint32, uint32> mp_slots = 9;
+  repeated SlabAssistBin assists = 10;
+  repeated uint32 taken_score_rewards = 11;  // ascending
+message SlabAssistBin { uint32 uid = 1; uint32 avatar_id = 2; uint32 avatar_level = 3; }
+```
+
+```rust
+// assist.rs: a friend's brief as an assist reads it, fetched by the game from multi
+pub struct FriendBrief { pub uid: Uid, pub nickname: String, pub avatars: Vec<ShownAvatar> }
+pub struct FetchFriendBriefs { pub ctx: HandlerCtx, pub uids: Vec<Uid>, pub ask: AssistAsk }
+pub fn on_friend_briefs(world: &mut World, fetch: FetchFriendBriefs,
+    briefs: Result<Vec<FriendBrief>, Retcode>);
+// slab_buff.rs
+pub enum SchemeMode { Single, Mp }
+pub struct SlabLoopScheme { pub buffs: Vec<u32>, pub ability_groups: Vec<String>,
+    pub granted: BTreeSet<Uid> }  // on the loop dungeon's scene
+pub fn loop_scheme(world: &World, player: Entity, multi_player: bool) -> SlabLoopScheme;
+pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -> Vec<String>;
+pub fn scheme_buffs(world: &World, player: Entity, mode: SchemeMode) -> Vec<u32>;
+pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) -> Vec<String>;
+```
+
+- 017 reads `ChannellerSlabBuffEnergyExcelConfigData` (`avatarLevel`, `singleEnergy`,
+  `mpEnergy`), `ChannellerSlabBuffCostExcelConfigData` (`buffQualityType`, `buffCost`) and
+  `ChannellerSlabLoopDungeonRewardExcelConfigData` (`rewardID`, `scoreGrade`, keyed by the index
+  the client sends), and the buff row's `buffQualityType` and `abilityName` (the live pack's
+  rows carry it, a key of the 7.2 activity ability groups; `079#slab-buff-ability-names`).
+- Energy: self energy sums, over every formal avatar, the single or co-op energy of the lowest
+  energy band whose `avatarLevel` the avatar's level does not pass (none past the top band).
+  Assist energy sums each saved assist's single band at its saved level, in either mode. The
+  total is the two capped at `CONST_VALUE_CHANNELLER_SLAB_SINGLE_BUFF_ENERGY_LIMIT` or `..._MP_...`
+  (0 without the const). A buff's cost is its quality's cost row, 0 without one.
+- Wear, official order: `ACTIVITY_CLOSE` without an opening slab, then `FAIL` for: no buff row;
+  a buff not held; the buff already worn in that scheme; a slot of 0 or past 11; a purple buff
+  out of slot 1 or another quality in it; an occupied slot other than 1. An occupied slot 1 is a
+  purple swap and skips the energy check; otherwise a cost of 0, or a total energy under the cost
+  plus the scheme's worn cost, fails. Then the slot holds the buff and the info goes out.
+- Takeoff: `FAIL` when the buff is not held or the slot does not hold it; else the slot empties
+  and the info goes out. Both replies echo the request.
+- Assist save (`ChannellerSlabSaveAssistInfoReq`, an `on_notify` handler, as the reply waits on
+  multi): `ACTIVITY_CLOSE` without an opening slab, answered at once. Otherwise the feature asks
+  the game (`FetchFriendBriefs`) for the named uids' briefs, friends only; the game's
+  `multi/social.rs` reads them with multi's `brief.get` and calls `on_friend_briefs`. Each entry
+  then needs its friend's brief and that avatar in the brief's showcase at a level above 0, and
+  a (uid, avatar) named twice fails; every refusal is `FAIL` and a failed fetch answers its
+  retcode. The list replaces the saved assists at the showcase level, both schemes refit (co-op
+  first: while the worn cost passes the energy, the cheapest worn buffs go until the freed cost
+  covers the excess, as official `doAdjustBuffScheme`), the info goes out and the reply echoes the
+  request.
+- The detail's `buff_info`: both schemes (slot map, total and self energy), the assists (uid,
+  avatar, level) and the held buffs; the loop stage's `taken_reward_index_list`. An obtained or
+  levelled avatar resends the info, as official.
+- Score reward, official order: `ACTIVITY_CLOSE` without an opening slab; 9133
+  (`..._SCORE_REWARD_HAS_TAKEN`) when taken; `FAIL` without a reward row or while the summed loop
+  bests are under its `scoreGrade`; the grant check's retcode; then the reward is granted with
+  `CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD` under `ACTIVITY_CHANNELLER_SLAB`, the index is kept
+  and the info goes out. `open-shen-types` gains 9133 and 9138.
+- Token spending: player-core's `check_cost` and `pay` take item 122 through the
+  `SlabTokenSpend` resource the kind installs: `FAIL` without an opening slab, 9138
+  (`CHANNELLER_SLAB_TOKEN_NOT_ENOUGH`) past the held tokens; paying takes them and sends the info.
+  No 7.2 path spends item 122 yet, so only a shop or exchange cost reaches it.
+- Scheme ability groups: the game's slab loop entry keeps `loop_scheme` of the entering player
+  for the made dungeon's mode (`DungeonScene.multi_player`, official `isMpDungeonMode`) on the
+  scene. Each player's `SceneInitFinished` there with an opening slab runs
+  `on_loop_scene_entered`: the groups the first time that uid enters (none-filter avatar groups,
+  taken off on `LeftScene` or `Leaving`), and every time
+  `ChannellerSlabLoopDungeonChallengeInfoNotify` with the scheme's buffs to that player. The
+  condition pick's notify lists the co-op scheme's buffs, as official.
+- Not built: the GM energy add and the stat logs.
+- Tests (`slab_buff.rs`): `self_energy_sums_each_avatars_level_band_in_either_mode`,
+  `wearing_takes_the_energy_and_the_purple_buff_keeps_slot_one`,
+  `a_wear_is_refused_past_the_energy_or_for_a_buff_not_held_or_worn`,
+  `taking_off_needs_the_slot_to_hold_that_buff`,
+  `the_total_energy_adds_the_assists_single_band_and_caps_at_the_const`,
+  `an_assist_needs_a_friends_shown_avatar_named_once`,
+  `fewer_assists_take_off_the_cheapest_buffs_past_the_energy`,
+  `the_scheme_lists_its_worn_buffs_and_their_ability_groups`,
+  `a_loop_dungeon_takes_the_scheme_of_its_mode`,
+  `entering_the_loop_scene_grants_the_groups_once_and_always_tells_the_scheme`,
+  `an_avatar_level_up_resends_the_energy`; (`slab_loop.rs`) `slab_tokens_spend_only_what_is_held`,
+  `the_score_reward_pays_once_the_bests_reach_its_grade`,
+  `a_condition_pick_lists_the_co_op_schemes_buffs`; player-core
+  `slab_tokens_are_checked_and_paid_through_the_installed_spend`; game
+  `an_assist_reads_only_a_friends_showcase`; 017 reads the three tables. In-game checks under
+  FEA-248.
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -1930,8 +2025,8 @@ Read against official 3.4 `ExpeditionActivity` (`tryRefresh`, `removeExpiredExpe
 `startExpedition`, `recallExpedition`, `takeExpeditionReward`, `unlockTopExpeditionPath`,
 `calcRewardLevel`) and `ActivityExpeditionExcelConfigMgr`. The 7.2 client has none of the four
 requests. Base gives `ExpeditionStartReq` a command (488), so it leaves `stubs.rs` for a handler;
-the recall, reward and assist list requests have none, so they are plain functions, and 034's
-`expedition start|recall|reward` console command reaches all three.
+the recall, reward and assist list requests have one since FEA-259's assists (below), and 034's
+`expedition start|recall|reward` console command reaches the first three.
 
 017 reads four more 7.2 tables into `ActivityTables`: `ExpeditionPathRow` (`id`, `difficultyId`,
 `superElement` as element codes, `levelRewardList`), `ExpeditionDifficultyRow` (`id`,
@@ -2002,8 +2097,7 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `NONE`; `expedition_count` at the daily limit; an avatar listed twice; no path or difficulty
   row; fewer avatars than `minPlayer` or more than `maxPlayer`; an avatar not owned, away on an
   avatar expedition (player-core's `AvatarExpedition`) or on another path; then an assist (uid
-  and avatar both set) refuses: official checks the friend's brief, which only multi holds (not
-  built). Then the path is `STARTED` now with the avatars, and its bonus probability is the
+  and avatar both set), "Expedition assists" below. Then the path is `STARTED` now with the avatars, and its bonus probability is the
   difficulty's `coef` times the sum, per avatar, of the bonus row's probability at its level (the
   last row whose `avatarLevel` it reaches) times the super element coef when the avatar's
   element (its avatar row's depot's energy skill's `costElemType`, official
@@ -2025,9 +2119,7 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `ExpeditionPathAvatars(holds_avatar)`, a world resource holding a plain function.
 - The detail's `path_info_list` (path, mark, state, start in seconds, avatars, bonus probability,
   challenge) and `expedition_count`.
-- Not built: assists (the friend brief check, the assist's offline record and
-  `GetExpeditionAssistInfoListReq`, whose record list would never fill), the stat logs, the GM
-  helpers.
+- Not built: the stat logs, the GM helpers.
 - Tests (`expedition_path.rs`): `opening_draws_the_days_paths_onto_free_marks`,
   `a_difficulty_one_path_waits_for_the_days_challenge`,
   `a_new_day_keeps_started_paths_and_draws_again`,
@@ -2043,6 +2135,55 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
   `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`; player-core
   `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; 017 reads the four rows. In-game
   checks under FEA-259.
+
+### Expedition assists (`expedition_path.rs`, agent, FEA-259)
+
+[11-30-2026] Read against official 3.4 `ExpeditionActivity` (`startExpedition`'s assist part,
+`isAssistAvatarInExpedition`, `checkAndDealWithFinishedPath`'s offline message,
+`onExpeditionAssist`, `getExpeditionAssistInfoList`, `ExpeditionAssistRecordInfo`). The protocol
+repository gives `ExpeditionRecallReq` (1976), `ExpeditionTakeRewardReq` (1977) and
+`GetExpeditionAssistInfoListReq` (1978) base commands; their replies already had 487, 490 and
+703. None has a 7.2 command id.
+
+```proto
+// ExpeditionPathBin gains
+  uint32 assist_uid = 9; uint32 assist_avatar_id = 10; uint32 assist_costume_id = 11;
+// ExpeditionDetailBin gains (official ExpeditionScheduleBin.assist_record_list)
+  repeated ExpeditionAssistRecordBin assist_records = 11;  // oldest first, at most 100
+message ExpeditionAssistRecordBin { uint32 avatar_id = 1; uint32 assist_time = 2;
+  uint32 target_uid = 3; string target_nick_name = 4; string online_id = 5; }
+// transport's OfflineOp gains
+  ExpeditionAssist expedition_assist = 9;  // the record's fields
+```
+
+```rust
+pub struct PathStart { /* as before */ pub assist_brief: Option<FriendBrief> }
+pub struct SendExpeditionAssist { pub to: Uid, pub record: ExpeditionAssistRecordBin }
+pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAssistRecordBin);
+```
+
+- Start with an assist (uid and avatar both set): `ExpeditionStartReq` becomes an `on_notify`
+  handler that asks the game for the friend's brief (`FetchFriendBriefs`, as the slab assist
+  save; a failed fetch counts as no brief, as official reads the friend list's copy), then runs
+  `start` with it. After the avatar checks, `FAIL` without the friend's brief, without that
+  avatar in its showcase at a level above 0, or with that friend's avatar already on any path.
+  The assist's showcase level joins the bonus sum like an own avatar's, its costume comes from the
+  showcase, and the path keeps the request's assist uid and avatar, as official.
+- A path finishing with an assist uid sends `SendExpeditionAssist`: the assist's avatar, the
+  path's start in seconds, the player's uid and nickname, and an empty online id (a console
+  account's, which no player here has). The game's `seam/activity.rs` queues it on the friend as
+  the `ExpeditionAssist` offline op through multi's `offline.add`, so an offline friend gets it at
+  the next login; the game's handler adds the record to the friend's opening expedition (none:
+  dropped with a log), dropping the oldest past 100.
+- `GetExpeditionAssistInfoListReq`: `ACTIVITY_CLOSE` without an opening expedition, else the
+  records (avatar, time, nickname, online id). `ExpeditionRecallReq` and
+  `ExpeditionTakeRewardReq` answer `recall` and `take_reward` (the reward level on success).
+- Tests (`expedition_path.rs`): `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`,
+  `an_assist_needs_a_friends_shown_avatar_not_already_out`,
+  `a_finished_assisted_path_tells_the_friend`, `the_assist_list_keeps_the_newest_hundred`,
+  `the_recall_and_reward_requests_answer_their_path`; game
+  `offline_op_kind_numbers_match_the_oneof_field_numbers` and multi
+  `op_kinds_are_the_oneof_field_numbers` cover op 9. In-game checks under FEA-259.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
