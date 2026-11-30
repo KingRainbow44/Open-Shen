@@ -3313,3 +3313,48 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `seam/quest_exec.rs` through player-core's `change_avatar`; `ResetPersistentDungeon` (own
   world only) and `SetDungeonExitPoint` in `seam/dungeon.rs`. In-game under QST-77 and QST-102,
   not run; `OPEN_BORED` has no client effect to check.
+- [11-30-2026] (13:20:21) Review fixes on `feat/player-quest-post34-execs-rest` (QST-77,
+  QST-102), design then build. None of these execs is in 3.4, so each stays an assumed reading.
+  - `CHANGE_CURRENT_AVATAR`: the seam runs `ChangeAvatarReq`'s checks (`team.rs`'s
+    `change_on_field_avatar`): refused during a transfer, and the avatar must be on the field, so
+    a co-op member off the field is never made current.
+  - Held dungeon execs run, held or at once, only in the player's own world, else stay held. The
+    dungeon must be a `DungeonExcelConfigData` row when held. A step that finishes again holds an
+    equal exec (quest, kind, params and quest state) once. A rollback's removal of a step drops
+    its held execs; a parent's end keeps them, since a step's main usually ends before its dungeon
+    is entered. Each keeps its quest's state at hold time, and a held `NOTIFY_GROUP_LUA` tells
+    that state's event. One saved without params fails and is counted like any exec failure.
+  - `DEFERRED_DUNGEON_MODIFY_WEATHER_AREA`: official 3.4's `MODIFY_WEATHER_AREA` reaches only world
+    and room scenes (`getPersonalScene`), but every official scene has weather areas
+    (`ScriptLib::SetWeatherAreaState` changes a dungeon's). The deferred exec asks for the new
+    `SetDungeonWeatherArea`, an area of the dungeon scene the player stands in; the 3.4 exec keeps
+    official's limit. A dungeon's areas live with its instance; a persistent dungeon stores none.
+  - `CLEAR_PERSISTENT_DUNGEON_SCENE`, as official `resetPlayerPersistentDungeonByMuip`: the owner's
+    world state of the scene (scene tags, weather areas, location) goes too, its entry kept so the
+    scene's tags stay reachable, and the owner inside a live instance is quit (`QuitReason::Reset`,
+    official `DUNGEON_QUIT_REASON_MUIP`). Official's group bins are the stored dungeon's groups,
+    which go with it; the dead set is cleared at every create. The reset mark is now
+    `DungeonScene::mark_reset`, so an in-place restart or a new instance on a kept scene entity
+    is stored again.
+  - `MODIFY_DUNGEON_EXIT_POINT`: the new exit is also where a logout in the run comes back.
+  - `UNLOCK_EVENTS_ITEM` (quest and talk): `params[1]` is a `,` list of entries
+    (`["4004", "10106,10102"]`, 400601), each unlocked.
+  - Holy soil map regions: `HolySoilMapRegionExcelConfigData`'s scrambled `BIKLFCLIHDP` read as
+    the region's starting state (1002 carries it, and the data disables 1002 before it ever
+    enables it). `ExecState` keeps a region's state only where it differs; an unknown region is
+    refused.
+  - `ADD_ABYSS_WAR_ACCOUNT_DATA`'s four-param form is not built: its second param is `1` on every
+    row of that form, so a flag reading leaves the other range dead. It is logged and skipped
+    until 079 settles what picks the range.
+  - `ACTIVATE_SCENERY`: the id must be a `QuestSubSceneryExcelConfigData` row (resources'
+    `SubSceneryRow`, the scrambled id and primary columns) and the primary comes from the row.
+    Record only: the row's `group,suite;...` column is not applied, as nothing says whether it is
+    a refresh or the suites a group loads with, nor which scene holds 201085018; client recovery
+    (the 7.2 client's handling of a sub scenery).
+  - The talk execs `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` log and skip
+    a bad row instead of failing the talk, as nothing reads what they record; QST-102 goes back to
+    unbuilt with a partial line.
+  - Tests: player-quest's new and changed tests (held execs, holy soil, events items, scenery,
+    account add, talk skips) were seen failing first; world-dungeon's were written before the code
+    but first run against it. Seam executors (`change_on_field_avatar`, `SetDungeonWeatherArea`)
+    are wiring, checked in-game under QST-77, not run.

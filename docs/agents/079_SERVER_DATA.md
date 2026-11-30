@@ -1510,14 +1510,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   before the quest does. The recordings above settle it; a talk naming a group with no script is
   now skipped (060 Progress 11-30 03:52:10).
 - [11-30-2026] The rest of the post-3.4 execs the 059 triage names are built on assumed readings
-  (059 Progress 11-30 12:15:34, 060 same time): `ACTIVATE_SCENERY` (the primary runs the sub
-  scenery), the Abyss war level, limit region and account execs (`"low,high"` a draw between the
-  ends, the four-param form's flag picking a range), the holy soil begin, finish and map region
-  execs, `UNLOCK_EVENTS_ITEM` (quest and talk), `SET_SCENE_VAR`, `CHANGE_WEAPON_MODE`,
-  `FINISH_ANECDOTE`, the `DEFERRED_DUNGEON_*` execs and `MODIFY_DUNGEON_EXIT_POINT` (run in their
-  dungeon, else held until its next entry), `CLEAR_PERSISTENT_DUNGEON_SCENE` (the stored scene
-  dropped), `CHANGE_CURRENT_AVATAR`, and `DEL_SCENE_TEMP_RES` and `CLEAR_QUEST_CHECK_DATA` doing
-  nothing. What settles them:
+  (059 Progress 11-30 12:15:34 and 13:20:21, 060 same times): `ACTIVATE_SCENERY` (the row's
+  primary records the sub scenery running), the Abyss war level, limit region and two-param
+  account execs (`"low,high"` a draw between the ends; the four-param form is not built), the
+  holy soil begin, finish and map region execs, `UNLOCK_EVENTS_ITEM` (quest and talk),
+  `SET_SCENE_VAR`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`, the `DEFERRED_DUNGEON_*` execs and
+  `MODIFY_DUNGEON_EXIT_POINT` (run in their dungeon, else held until its next entry),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` (the GM reset official `resetPlayerPersistentDungeonByMuip`
+  does, borrowed), `CHANGE_CURRENT_AVATAR`, and `DEL_SCENE_TEMP_RES` (`["3", "2", "1409"]`: a
+  scene, a kind and a `PersonalSceneJumpPoint` of it) and `CLEAR_QUEST_CHECK_DATA` doing nothing.
+  What settles them:
   - The held execs: through 7029, the `GroupSuiteNotify` (down, 22857) and scene tag packets at
     702915's finish and at the next entry into dungeon 1345: a change only at the entry means
     held, one at the step means immediate. Through 3034, the `PlayerEnterSceneNotify` (down,
@@ -1527,7 +1529,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - Each state exec (scenery, Abyss war, holy soil, events items, scene var, weapon mode,
     anecdote): every down packet between the step or talk and the next player action, which
     names the message the 7.2 client reads; for the account add, the value after 501101 against
-    its ranges across several runs tells a draw from a fixed end.
+    its ranges across several runs tells a draw from a fixed end, and the values after 501313
+    against the run's outcome tell what picks the four-param form's range.
+  - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
+    scene temp resource is and whether one goes.
 
 ### Random tasks and encounter quests
 

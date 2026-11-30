@@ -1560,3 +1560,7 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   dropping it; `FINISH_ANECDOTE` (`["100001"]`) records the anecdote finished. Each is
   `Recovered`, `Needs::Core`; nothing is sent (no base message), so the in-game checks also wait
   on client recovery.
+- [11-30-2026] (13:20:21) Review fixes (059 Progress same time): `UNLOCK_EVENTS_ITEM` reads
+  `params[1]` as a `,` list of entries; the three record-only talk execs log and skip a bad row
+  instead of failing the talk; QST-102 is unbuilt again, partial (recorded, nothing reads or sends
+  it).
