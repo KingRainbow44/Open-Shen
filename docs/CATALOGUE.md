@@ -7421,7 +7421,7 @@ Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tow
   - [x] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for floor 1 and clear chamber 1 with three stars (`killall all` per wave); the achievements menu shows achievement 82051 (72 corridor stars) at 3 of 72, and still after `relog`.
   - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as complete in the achievements menu.
   - [ ] **In-game:** clear floor 2 chamber 3 without any avatar taking damage; achievement 82047 shows as complete. Clear it again after taking a hit on an account without it; it stays open.
-  - [ ] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050 shows as complete.
+  - [x] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050 shows as complete.
 
 ## 9. Quests, talks, commissions, watchers and achievements
 Crates: player-quest, script-player-quest, player-watcher, feature-achievement, game (seam `quest.rs`, `quest_entity.rs`, `quest_exec.rs`, `quest_transmit.rs`, `watcher.rs`, `achievement.rs`). Plans: 058, 059, 060, 061, 067, 080 (053 for the quest `ScriptLib` bindings, 032 for the seam). Milestones: M5 (quests, talks, commissions, watchers), M7 (domain watcher kinds), M8 and later (achievements, the Archive, the later handler and watcher stages).
