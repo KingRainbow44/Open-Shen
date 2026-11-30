@@ -201,7 +201,7 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
 
 /// The guest agreed and its host took it: 033 checks the guest, then answers and moves it.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
-    match_state::finish_matched(world, player, target);
+    match_state::finish_matched(world, player);
     let join = JoinHostWorld {
         uid,
         host,
@@ -393,7 +393,13 @@ fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
 
 /// A team that all agreed: its first member, the confirm's host, starts a general play.
 fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, members: Vec<Uid>) {
-    match_state::finish_matched(world, player, target);
+    // Official card game teams get no agreed result, which the 7.2 client answers with a join.
+    if let MatchTarget::Gcg { .. } = target {
+        match_state::stop(world, player, MatchReason::PLAYER_CONFIRM);
+        return;
+    }
+
+    match_state::finish_matched(world, player);
 
     let result = PlayerMatchAgreedResultNotify {
         match_type: target.match_type(),
@@ -403,8 +409,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
     };
     send(world, Recipient::Player(uid), result);
 
-    let general = matches!(target, MatchTarget::General { .. });
-    if !general || members.first() != Some(&uid) {
+    if members.first() != Some(&uid) {
         return;
     }
     join::pre_approve(world, uid, members[1..].to_vec());
@@ -938,6 +943,28 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].target_uid, OTHER.0);
         assert_eq!(harness.state(), MatchState::Idle);
+    }
+
+    #[test]
+    fn a_formed_card_game_team_stops_the_match_without_an_agreed_result() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(gcg()));
+        on_match_event(&mut harness.world, HOST, team_confirm());
+        harness.settle();
+        harness.sent();
+
+        let formed = MatchEvent::TeamFormed {
+            members: vec![HOST, OTHER],
+        };
+        on_match_event(&mut harness.world, HOST, formed);
+        harness.settle();
+
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        let stop = PlayerMatchStopNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(stop.reason, MatchReason::PLAYER_CONFIRM);
+        assert_eq!(harness.state(), MatchState::Idle);
+        assert!(harness.captured().plays.is_empty());
     }
 
     #[test]
