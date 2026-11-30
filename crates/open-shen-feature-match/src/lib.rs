@@ -12,6 +12,7 @@ pub mod play;
 pub mod proto;
 pub mod punish;
 pub mod request;
+pub mod scene_play;
 #[cfg(test)]
 mod testing;
 
@@ -44,6 +45,9 @@ fn build(r: &mut Registrar) {
     r.on_request(mp_play::on_owner_check);
     r.on_request(mp_play::on_owner_start_invite);
     r.on_request(mp_play::on_guest_reply);
+    r.on_request(scene_play::on_owner_check);
+    r.on_request(scene_play::on_owner_start_invite);
+    r.on_request(scene_play::on_guest_reply);
     r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 
