@@ -171,7 +171,7 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
   the player's own blossoms, 062's `UnregisterGroupBundle` executor, 062's `OpenRegionSearch`
-  and `CloseRegionSearch` on the world owner's region search plays (with `RegionSearchReads`: the
+  and `CloseRegionSearch` as 069's region search `change` (with `RegionSearchReads`: the
   activity cond, group places, the avatar and the relogin flag), 062's `RegionSearchFinishReads`
   and `RegionSearchFinished` to 062's cond refresh, the winter camp's
   `WinterCampReads` (a group's gadget count from its script) and a successful

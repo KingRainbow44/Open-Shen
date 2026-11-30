@@ -696,20 +696,19 @@ fn unregister_group_bundle(
     }
 }
 
-/// Official opens the play on the activity's player; its groups live in the owner's world only.
+/// Official opens the play on the activity's player; a guest's waits for its own world.
 #[cfg(feature = "feature-activity")]
 fn open_region_search(
     world: &mut World,
     intent: open_shen_feature_activity::region_search::OpenRegionSearch,
 ) {
-    let Some(owner) = owner_of_intent(world, intent.uid) else {
-        debug!("{intent:?} outside the player's own world, dropped");
-        return;
+    let change = region_search::PlayChange::Open {
+        play_id: intent.play_id,
+        activity_id: intent.activity_id,
+        schedule_id: intent.schedule_id,
+        replaces: intent.replaces,
     };
-    let (play, activity, schedule) = (intent.play_id, intent.activity_id, intent.schedule_id);
-    if !region_search::open_play(world, owner, play, activity, schedule) {
-        debug!("{intent:?} refused");
-    }
+    change_region_search(world, intent.uid, change);
 }
 
 #[cfg(feature = "feature-activity")]
@@ -717,21 +716,20 @@ fn close_region_search(
     world: &mut World,
     intent: open_shen_feature_activity::region_search::CloseRegionSearch,
 ) {
-    let Some(owner) = owner_of_intent(world, intent.uid) else {
-        debug!("{intent:?} outside the player's own world, dropped");
-        return;
+    let change = region_search::PlayChange::Close {
+        play_id: intent.play_id,
     };
-    if !region_search::close_play(world, owner, intent.play_id) {
-        debug!("{intent:?} refused");
-    }
+    change_region_search(world, intent.uid, change);
 }
 
 #[cfg(feature = "feature-activity")]
-fn owner_of_intent(world: &World, uid: Uid) -> Option<Entity> {
-    if uid != world.resource::<WorldOwner>().uid {
-        return None;
+fn change_region_search(world: &mut World, uid: Uid, change: region_search::PlayChange) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if !region_search::change(world, player, change) {
+        debug!("region search {change:?} of {uid} refused");
     }
-    world.resource::<PlayerIndex>().get(uid)
 }
 
 #[cfg(feature = "feature-activity")]
