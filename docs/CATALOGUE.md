@@ -4790,7 +4790,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in a group with a non-zero `vision_type`, fight a monster that casts a
     `byServer` `CreateGadget` while holding that type, then walk out of the region that grants it;
     the created gadget hides together with the monster.
-- [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
+- [x] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, alive-by-owner sub creatures leaving with their owner (WLD-304, WLD-317),
   and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`). No 7.2 ability config holds
   `WindSeedSpawnerMixin`, so it is not built.
@@ -4798,10 +4798,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
-    `affixList` joining the summoned monster's affixes built / the summon's `isElite` not built
-  - blocked: server data (079 "Summon drop and elite flags": the 7.2 client never reads
-    `hasDrop` or `isElite`, so only official spawns name their keys; until then a 7.2 summon
-    drops no HP drops and is not elite, as every official 3.4 summon row has it)
+    `affixList` joining the summoned monster's affixes, and an `isElite` summon spawning elite
+    built / the 7.2 keys of `hasDrop` and `isElite` are unknown, so a 7.2 summon drops no HP
+    drops and is not elite, as every official 3.4 summon row has it (079)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
@@ -4811,7 +4810,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `the_summoners_appear_lists_every_configured_tag_with_its_count`,
     `a_full_or_unconfigured_tag_summons_nothing`,
     `summon_needs_a_monster_host_a_payload_and_a_valid_place`,
-    `a_summon_without_drops_is_banned_from_them`,
+    `a_summon_without_drops_is_banned_from_them`, `an_elite_summon_spawns_elite`,
     `a_dying_summon_frees_its_slot_and_tells_the_viewers`,
     `a_created_gadget_alive_by_its_owner_leaves_the_scene_with_it`,
     `a_monster_banned_from_drops_drops_nothing_as_its_hp_falls`; world-ability
@@ -4842,6 +4841,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     implemented" line.
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
+  - [ ] **In-game:** with the gate trace on, fight a moon slime (20012301) until it summons; each
+    summon's `SceneEntityAppearNotify` carries the `is_elite` official sends for it, and it drops
+    HP drops only where official does.
+    - blocked: server data (079 "Summon drop and elite flags")
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action. A client gadget is left to its
   creator's `EvtDestroyGadgetNotify`, as official.

@@ -834,7 +834,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summer time sprint boat race groups"): FEA-342
-- [ ] server data (079 "Summon drop and elite flags"): WLD-265
+- [ ] server data (079 "Summon drop and elite flags"): WLD-265 (test)
 - [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387, WLD-388, WLD-389, FEA-345
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
 - [ ] server data (079 "Trial avatar combat force"): ACC-147

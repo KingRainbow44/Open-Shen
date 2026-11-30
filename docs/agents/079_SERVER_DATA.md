@@ -4501,6 +4501,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
+- `[11-30-2026]` Both flags are applied when read: `isElite` spawns the summon elite (its
+  elite abilities included) and `hasDrop` false bans its HP drops. The pack names neither 7.2
+  key, so the 3.4 fallback (no drops, not elite) stays; naming `KKIEMHEJMHG` as either one is a
+  pack rename, no code change (WLD-265 built on it).
 
 ### GCG pick draft rules
 
