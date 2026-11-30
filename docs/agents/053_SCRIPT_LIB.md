@@ -628,9 +628,10 @@ and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: t
 `Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
 eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1
 whatever the set or clear answered, and tests only spheres and cubes; the native call runs that
-body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
-stub, and `tests/catalogue.rs` lists it, until its call sites or the 7.2 client make its meaning
-unambiguous; its meaning is never guessed.
+body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`, and `tests/catalogue.rs` lists it, until its call
+sites or the 7.2 client make its meaning unambiguous. It is bound to a neutral fallback (build-first
+sprint): -1 for a uid not in the scene, else 0, sending nothing, since the 7.2 protocol has no
+message that enters a curve (WLD-159).
 
 ### Executors (`exec.rs`)
 
@@ -4456,3 +4457,14 @@ the feature each proves:
     `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test` and
     `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types` (split from the between test,
     which now asserts the kept point), the first three seen failing first.
+- [11-30-2026] `feat/client-recovery-gameplay-readers` (WLD-159, build-first sprint): `EnterCurve`
+  is bound to a neutral fallback in `fns/client.rs`: -1 for a uid not in the scene, else 0, and
+  nothing sent. Static reads of the 7.2 data: the base and v72 protocols name no curve message;
+  the one caller, `V4_0/Undersea_OceanCurrent`'s `SLC_EnterOceanCurrent`, is required only by
+  group 250101033 of scene 50101 (a test scene), and its curve type `OceanCurrent` is an unset
+  global, so the call passes nil there. Several 7.2 gadget ability files
+  (`ConfigAbility_Scene_V4_8_OceanCurrent`, `ConfigAbility_Scene_V6_0`,
+  `ConfigAbility_Scene_UnderSea` and others) send `SLC_EnterOceanCurrent` from their ocean current
+  entrances, so the 7.2 client's own curve move is the likely effect. Test
+  `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`, seen failing first.
+  The catalogue origin stays `Unrecovered`.

@@ -3359,8 +3359,10 @@ Crates: script. Plans: 053. Milestones: M2, M8.
     `more_than_three_params_return_minus_one`
   - [ ] **In-game:** solve a puzzle split over two groups (one group's script calls
     `ExecuteGroupLua` on the other); the second group reacts in the same moment.
-- [ ] **WLD-159** The post-3.4 name `EnterCurve` acts as official.
-  - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
+- [x] **WLD-159** The post-3.4 name `EnterCurve` is bound to a neutral fallback: -1 for a uid not in the scene, else 0, sending nothing, as the 7.2 protocol has no message that enters a curve.
+  - unit-tested: script `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
+  - [ ] **In-game:** with the gate trace on, `tp 2196 153 4700 50101` (a test scene), swim into ocean current entrance 33001 of group 250101033 (gadget 70330487); the server log holds no `EnterCurve` stub line, nothing is sent back for the call, and the avatar follows the current as the 7.2 client moves it.
+    - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [x] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as its Lua twin in the pack's `Common/TD_Lib.lua` (same name and arguments): with the frame player's avatar inside the small region it sets that region's eye point (big region as given), outside the big one it clears it, and between the two it does nothing; on `opt_type` 1 the player's group vision types become the list given, or `{1}` on a clear, whatever the set or clear answered; a nil `opt_type` or list changes no vision type, and a region other than a sphere or a cube is neither inside nor outside.
   - unit-tested: script `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`, `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types`, `try_set_between_the_regions_keeps_the_point_and_the_vision_types`, `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types`, `try_set_applies_the_vision_types_even_when_the_set_or_clear_fails`, `try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change`, `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test`
   - partial: runs as its Lua twin / whether official's native call does more than the twin
