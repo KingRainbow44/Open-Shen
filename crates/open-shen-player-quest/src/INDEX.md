@@ -181,11 +181,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
-- `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials),
-  `LOCK_MIRROR_AVATAR_TEAM` (the `;` list naming an owned avatar no other list names, else the
-  first, lent as the 3.4 batch grant and lock; `0` locks the team as it stands; an earlier loan
-  released first), `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the held
-  loan's trials removed and the lock released, whichever main lent it; no loan changes nothing).
+- `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials
+  and the lending main), `LOCK_MIRROR_AVATAR_TEAM` (an earlier loan released first; the `;` list
+  naming an owned avatar no other list names, else the first, lent as the 3.4 batch grant and
+  lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
+  `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when
+  their own main lent it), the loan ending with its main (`end_loan_of_ended_main`, from
+  `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
+  step names, removed silently with the loan).
 - `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
@@ -220,12 +223,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   sibling's; the table runs `UNLOCK_AVATAR_TEAM` for `UNLOCK_AVATAR_TEAM_V2`), and
   `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
-  a running main, or unfinished when its begin exec granted it), run with notifies after each
-  quest op drain and silently at `Login`.
+  a running main, or unfinished when its begin exec granted it; a mirror loan of an ended main
+  released first), run with notifies after each quest op drain and silently at `Login`, after
+  `clear_loan_on_login`.
 - `exec/vehicle.rs`: The assumed vehicle execs: `ENTER_VEHICLE` and `CREATE_VEHICLE` (gadget,
   scene and a named or placed point, `exec.rs`'s `scene_point`, into `SpawnVehicle` with the
   player driving or nobody; refused outside the own world), `EXIT_VEHICLE` (`ExitVehicle`, `0` or
-  no param for any vehicle) and `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget).
+  no param for any vehicle) and `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget), both
+  refused outside the own world too.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
@@ -365,12 +370,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME`, `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
   a 7.2 placed one in the player's own world, and `SET_GADGET_STATE`, the talked-to gadget the
   row's `extraLoadMarkId` names, as world intents; `TRANSFER` does nothing, as official; the
-  recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, the group's
-  `NotifyGroupLua` finish with the talk id as the quest), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, each listed group's
+  `NotifyGroupLua` finish with the talk id as the quest, a group with no scene or out of reach
+  skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
   `FAIL`, the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
+  step whose finish exec lends one as a mirror team, a
   step accepted by the Lua notify key `42`, one while the current avatar is wind, a city level, an Aranara and a schedule end step, a
   rewind entrance with a step whose fail exec rolls back to it, 70 parallel entrances on one
   quest's finish, two map layers in the city's area, a take-back gadget giving, quest 398's

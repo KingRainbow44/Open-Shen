@@ -1509,3 +1509,15 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   (`["11428", "1"]`, a weapon mode no server table holds) and `FINISH_ANECDOTE` (`["100001"]`,
   `AnecdoteExcelConfigData`). Test: `notify_group_lua_talk_finish_tells_the_group_the_talk_finished`.
   In-game under QST-102, not run.
+- [11-30-2026] (03:52:10) Build-first sprint, QST-102 review fix on
+  `feat/quest-post34-execs-triggers`, built on an assumed reading (tests seen failing first):
+  `NOTIFY_GROUP_LUA_TALK_FINISH` reads `params[0]` as a `,` list of groups (7612726 names
+  `"610203002,610203087,610203102"`), and a group with no scene script or out of reach is skipped
+  with a debug log, the talk still succeeding. 13 of its 55 talk rows name a group no pack script
+  holds (1504584, 4023011, 4023042, 4023043, 6870104, 7523009, 7523021, 7523022, 7523030,
+  7524902, 7608101, 7608103, 7620401), and failing them stalled the mains waiting on their
+  `COMPLETE_TALK` (75230, 76081, 76127). This replaces the 03:02:11 entry's "an unreachable group
+  fails the talk". Tests: `notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished`
+  (replacing `notify_group_lua_talk_finish_tells_the_group_the_talk_finished`),
+  `notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach`. In-game under
+  QST-102, not run.
