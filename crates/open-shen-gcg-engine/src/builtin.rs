@@ -74,8 +74,7 @@ mod tests {
     use super::*;
     use crate::catalog::{CardCatalog, SkillRun, SkillTag};
     use crate::damage::DamageElement;
-    use crate::dice::CostKind;
-    use crate::dice::Element;
+    use crate::dice::{CostKind, Element};
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
     use crate::ops::Operation;
@@ -85,7 +84,8 @@ mod tests {
     use crate::setup::DuelMode;
     use crate::state::Duel;
     use crate::testing::{
-        T0, TestCatalog, give_omni, in_main, pass_round, run, set_hp, setup, started, to_main,
+        T0, TestCatalog, add_to_hand, give_omni, in_main, pass_round, run, set_hp, setup, started,
+        to_main,
     };
 
     use Element::{Anemo, Cryo, Dendro, Electro, Geo, Hydro, Pyro};
@@ -502,7 +502,7 @@ mod tests {
         );
     }
 
-    /// The 7.2 mode cards of Practice and Reinforcements, on their 7.2 skill ids.
+    /// Practice's round and character cards, then Reinforcements', by their 7.2 card ids.
     const PRACTICE: u32 = 510_201;
     const PRACTICE_PER_CHARACTER: u32 = 510_202;
     const REINFORCEMENTS: u32 = 510_301;
@@ -512,31 +512,32 @@ mod tests {
     const TALENT: u32 = 211_011;
 
     fn heated_battle_modes() -> CardCatalog {
-        let rule = |catalog: TestCatalog, skill: u32| {
+        let mode_skill = |catalog: TestCatalog, skill: u32| {
             let script = format!("Card_Rule_{skill}");
             catalog.skill(skill, &script, SkillTag::Passive, &[], 0)
         };
         let catalog = CardCatalog::for_tests();
         let catalog =
-            rule(catalog, 5_102_011).card(PRACTICE, GcgCardType::OnStage, &[], &[5_102_011]);
-        let catalog = rule(catalog, 5_102_021).card(
+            mode_skill(catalog, 5_102_011).card(PRACTICE, GcgCardType::OnStage, &[], &[5_102_011]);
+        let catalog = mode_skill(catalog, 5_102_021).card(
             PRACTICE_PER_CHARACTER,
             GcgCardType::State,
             &[],
             &[5_102_021],
         );
-        let catalog = rule(rule(catalog, 5_103_011), 5_103_012).card(
+        let catalog = mode_skill(mode_skill(catalog, 5_103_011), 5_103_012).card(
             REINFORCEMENTS,
             GcgCardType::OnStage,
             &[],
             &[5_103_011, 5_103_012],
         );
+        let unaligned = |count| [(CostKind::Unaligned, count)];
 
         catalog
             .card(
                 PRICEY_EVENT,
                 GcgCardType::Event,
-                &[(CostKind::Unaligned, 3)],
+                &unaligned(3),
                 &[TestCatalog::EVENT_SKILL],
             )
             .card(
@@ -575,13 +576,6 @@ mod tests {
         duel
     }
 
-    fn to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
-        let guid = duel.add_card(CardId(id), who, crate::state::Zone::Hand);
-        duel.fields[who.index()].hand.push(guid);
-
-        guid
-    }
-
     fn dice(count: u32) -> Vec<u32> {
         (0..count).collect()
     }
@@ -617,7 +611,7 @@ mod tests {
     fn practice_takes_two_dice_off_the_first_card_each_round() {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, practice());
-        let [first, second] = [(); 2].map(|()| to_hand(&mut duel, Controller::A, PRICEY_EVENT));
+        let [first, second] = [(); 2].map(|()| add_to_hand(&mut duel, Controller::A, PRICEY_EVENT));
 
         duel.apply(&catalog, Controller::A, play(first, 1, Vec::new()), T0)
             .unwrap();
@@ -626,7 +620,7 @@ mod tests {
             .unwrap();
         pass_round(&catalog, &mut duel);
         give_omni(&mut duel, Controller::A, 8);
-        let next_round = to_hand(&mut duel, Controller::A, PRICEY_EVENT);
+        let next_round = add_to_hand(&mut duel, Controller::A, PRICEY_EVENT);
         let next_round_at_one =
             duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
 
@@ -659,7 +653,7 @@ mod tests {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, practice());
         let active = duel.active(Controller::A).unwrap();
-        let talent = to_hand(&mut duel, Controller::A, TALENT);
+        let talent = add_to_hand(&mut duel, Controller::A, TALENT);
 
         duel.apply(&catalog, Controller::A, play(talent, 0, vec![active]), T0)
             .unwrap();
@@ -708,7 +702,7 @@ mod tests {
         let mut duel = in_mode(&catalog, reinforcements());
         let b = duel.active(Controller::B).unwrap();
         set_hp(&mut duel, b, 1);
-        let event = to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
+        let event = add_to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
 
         duel.apply(&catalog, Controller::A, play(event, 1, Vec::new()), T0)
             .unwrap();

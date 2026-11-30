@@ -414,7 +414,7 @@ mod duels {
     use crate::resolve::Action;
     use crate::script::{Effect, Place};
     use crate::setup::{DuelMode, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
-    use crate::state::{Duel, Life};
+    use crate::state::{Duel, Life, Zone};
     use crate::trigger::ScriptCtx;
 
     pub(crate) const T0: DuelTime = DuelTime(0);
@@ -545,6 +545,14 @@ mod duels {
 
     pub(crate) fn give_omni(duel: &mut Duel, who: Controller, count: usize) {
         duel.fields[who.index()].dice = Dice::new(vec![DieFace::Omni; count]);
+    }
+
+    /// Puts a fresh card of `id` into `who`'s hand.
+    pub(crate) fn add_to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
+        let guid = duel.add_card(CardId(id), who, Zone::Hand);
+        duel.fields[who.index()].hand.push(guid);
+
+        guid
     }
 
     pub(crate) fn set_hp(duel: &mut Duel, character: CardGuid, hp: u32) {
