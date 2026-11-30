@@ -4736,3 +4736,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Omnipotent Guide, Practice and
+  Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
+  left out (neutral: no text says what they do); a recording of each mode's start snapshot and
+  packs replaces them.

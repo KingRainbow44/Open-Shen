@@ -953,6 +953,19 @@ impl GcgFestivalMode {
     pub const fn is_pick(self) -> bool {
         matches!(self, Self::Pick | Self::RushPick)
     }
+
+    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode; 0 for none.
+    pub const fn number(self) -> u32 {
+        match self {
+            Self::None | Self::Unknown => 0,
+            Self::Paimon => 1,
+            Self::CostReduction => 2,
+            Self::Fast => 3,
+            Self::Pick => 4,
+            Self::RushPick => 5,
+            Self::Abc => 6,
+        }
+    }
 }
 
 /// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.

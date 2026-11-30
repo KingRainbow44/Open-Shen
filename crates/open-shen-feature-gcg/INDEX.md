@@ -71,7 +71,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   unanswered, as no version maps `GCGPVEStartGameRsp`, a refusal only logged.
 - `src/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
   schedule, filled by the game seam) and `match_game`, the game a match plays: 0 unless a festival
-  row names its id, else the open schedule's built mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`.
+  row names its id, else the open schedule's built mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`;
+  `invite_game`, the game an invite naming a mode plays (no pick mode).
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
@@ -80,7 +81,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
-  open state, self, host enter checks, guest in the host's own world, guest open state, guest
+  open state, self, the festival mode's game, host enter checks, guest in the host's own world, guest open state, guest
   enter checks reworded by `transTargetRetcode`, with the host's and the guest's invite bans),
   then `GCGInviteBattleNotify` to the guest with the confirm end
   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
@@ -174,7 +175,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
-  settle's `GcgLevelSettle` quest trigger, a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
+  settle's `GcgLevelSettle` quest trigger, a settled festival match
+  (`GCG_PLAY_FESTIVAL_MODE`), a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
   and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`). Coin watchers
   are not raised, as official.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,

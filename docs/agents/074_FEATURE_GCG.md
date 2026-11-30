@@ -1823,9 +1823,23 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - The pick modes' AI fallback (server data), so a pick match forms only between two players,
     and the wiki's six random action cards per character ("Pick duels").
   - Automatic Artistry: GCG-65.
+- Built (11-30-2026):
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
-    Mode matches") is not reported; an invite with `festival_mode_type`
-    (`GCGInviteGuestBattleReq`) is not built.
+    Mode matches", param 0 of `0`): every settled `MATCH` duel whose game plays a festival mode
+    adds one to the watchers whose param 0 is 0 or that mode's `GCGFestivalModeType` number
+    (`watchers::report_settle`; agent: a loss counts, as the text says complete, not win).
+  - An invite naming a mode (`GCGInviteGuestBattleReq.festival_mode_type`, 7.2 14; agent, as
+    official 3.4 has no festival): checked after the self check, the host's open schedule must
+    play that mode, built and not a pick mode (a pick invite would need a two-seat draft), else
+    `GCG_FESTIVAL_MODE_NOT_OPEN`; the invite keeps the mode's game and the accepted duel plays
+    it (`festival::invite_game`). 0 keeps the default PvP game. The base reply and notify echo
+    the mode; 7.2 carries neither field.
+  - `closeDay` (10, 17 or 25 on 7.2, every row opening on day 1) stays unread: the mode stays
+    open until its record ends, the neutral fallback, since what official closes on it is not
+    recovered.
+  - Omnipotent Guide, Practice and Reinforcements count as built on their card text (GCG-107 to
+    GCG-109, the equal fallback); how official places their cards and what the hidden 510203 and
+    510302 do stay server data (`079#gcg-heated-battle-mode-rules`).
 
 ### Stages
 
@@ -3241,3 +3255,8 @@ proves:
   invited character on point 8 standing on 9 for 7.2, built on the assumed answer of open
   question 3 ("Tavern characters"). Tests seen failing first. In-game: GCG-41's point 8 and 9
   checks (reworded and unticked), the leave check and the pre quest check, none run.
+- [11-30-2026] GCG-106 to GCG-109 on `feat/gcg-modes-tavern`: the festival play watcher and the
+  festival invite are built (agent picks under "Heated Battle Mode"), `closeDay` stays unread as
+  the neutral fallback, and the three card text modes are marked built with their placement
+  gaps kept in 079. Tests seen failing first. In-game: GCG-106's watcher and invite checks, not
+  run.
