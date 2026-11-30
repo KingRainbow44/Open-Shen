@@ -317,7 +317,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers)
-- [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (the light stone's level and energy range, the quick use and the sky crystal search, over FEA-176's light stone play)
+- [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (what raises the light stone's energy: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use; the widget's ability group and the team's energy SGV)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies, the six random action cards), GCG-106 (the match rows' server columns, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (the hidden 510302), GCG-110 (how official places 510401, the six random action cards), GCG-111 (the six random action cards)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -500,7 +500,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (2 tests): FEA-176
-- [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
+- [ ] **FEA 10.16** Gadgets (widgets) (4 tests): FEA-191, FEA-196, FEA-204, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
@@ -651,7 +651,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
-
+- [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does): QST-39 (test)

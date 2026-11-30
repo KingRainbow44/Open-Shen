@@ -125,7 +125,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
   `isEnterCodex`, the bonfire's `combatDestroyDistance`, the quick hit tree's `hitRadius`,
-  `hitRadiusTolerance` and `hitNumLimit`),
+  `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
+  optional `quickUseCostEnergy`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows; any file absent loads empty.

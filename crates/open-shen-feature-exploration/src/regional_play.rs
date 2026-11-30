@@ -13,6 +13,10 @@ use crate::{offering, send_to};
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
+/// The light stone's energy cap while it sits on the action panel, read from feature-widget.
+#[derive(Resource, Clone, Copy)]
+pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
+
 /// The plays a player holds, each with its dark pressure level, and the var values.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct RegionalPlays {
@@ -43,7 +47,7 @@ pub enum GroupHolder {
 pub enum VarRefused {
     /// No held play owns the var.
     NoPlay,
-    /// Official `isVarCanBeModified`: the light stone's energy needs the widget, not built.
+    /// Official `isVarCanBeModified`: the light stone's energy needs it on the action panel.
     Locked,
     /// The play's minimum is not below its maximum.
     NoRange,
@@ -149,7 +153,8 @@ pub fn set_var(
     if !plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
         return Err(VarRefused::NoPlay);
     }
-    if play.play_type == RegionalPlayType::LightStone {
+    let light_stone = var == RegionalPlayVarType::LightStoneEnergy;
+    if light_stone && light_stone_limit(world, player).is_none() {
         return Err(VarRefused::Locked);
     }
     let max = max_value(world, player, play, var);
@@ -250,6 +255,12 @@ fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig
     }
 }
 
+/// `None` without the resource or with the light stone off the action panel.
+fn light_stone_limit(world: &World, player: Entity) -> Option<f32> {
+    let read = world.get_resource::<LightStoneLimit>()?;
+    (read.0)(world, player)
+}
+
 /// Official `getMaxVarValue`; the minimum is 0 for every play.
 fn max_value(
     world: &World,
@@ -268,10 +279,11 @@ fn max_value(
             let row = data.exploration().michiae_anti_erosions.get(level);
             row.map_or(0.0, |row| row.crystal_energy_max_limit)
         }
-        // The light stone's level and the death zone's erosion are not built.
-        RegionalPlayVarType::LightStoneEnergy
-        | RegionalPlayVarType::DeathZoneBaseErosion
-        | RegionalPlayVarType::DeathZoneExtraErosion => 0.0,
+        RegionalPlayVarType::LightStoneEnergy => light_stone_limit(world, player).unwrap_or(0.0),
+        // The death zone's erosion is not built.
+        RegionalPlayVarType::DeathZoneBaseErosion | RegionalPlayVarType::DeathZoneExtraErosion => {
+            0.0
+        }
     }
 }
 
@@ -521,6 +533,37 @@ mod tests {
         assert_eq!(locked, Err(VarRefused::Locked));
         assert_eq!(unbuilt, Err(VarRefused::NoPlay));
         assert_eq!(var_value(world, player, DARK_PRESSURE), 0.0);
+    }
+
+    #[test]
+    fn the_light_stone_energy_is_locked_until_the_widget_is_slotted() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        enter_as(world, player, LIGHT_STONE_SCENE);
+        world.insert_resource(LightStoneLimit(|_, _| None));
+
+        let unslotted = set_var(world, player, ENERGY, 1.0);
+        world.insert_resource(LightStoneLimit(|_, _| Some(0.0)));
+        let level_past_the_array = set_var(world, player, ENERGY, 1.0);
+
+        assert_eq!(unslotted, Err(VarRefused::Locked));
+        assert_eq!(level_past_the_array, Err(VarRefused::NoRange));
+        assert_eq!(var_value(world, player, ENERGY), 0.0);
+    }
+
+    #[test]
+    fn the_light_stone_energy_is_clamped_to_the_slotted_limit() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        enter_as(world, player, LIGHT_STONE_SCENE);
+        world.insert_resource(LightStoneLimit(|_, _| Some(3.0)));
+
+        set_var(world, player, ENERGY, 7.0).unwrap();
+        let topped = var_value(world, player, ENERGY);
+        add_var(world, player, ENERGY, -1.0).unwrap();
+
+        assert_eq!(topped, 3.0);
+        assert_eq!(var_value(world, player, ENERGY), 2.0);
     }
 
     #[test]

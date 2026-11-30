@@ -546,6 +546,74 @@ hinted point's own gadget map mark is added, as that gadget loads near the playe
 alone sends nothing (11-29 L28-4 entry). The 7.2 data has three fields with no base or v72 mapping
 (Open questions); until they are recovered they stay unset.
 
+### The light stone (`light_stone.rs`, `src/open-shen-game/src/seam/widget/light_stone.rs`)
+
+Official `WidgetLightStone` (FEA-204). Its level is its gadget chain's (`gadgetChainId` 100003,
+player-core `chain_level`, 0 without a record). 017's `WidgetRow` reads `levelCdGroupIdArray`,
+`levelEnergyLimitArray`, `quickUseOpenLevel`, `skyCrystalDetectorOpenLevel` and
+`quickUseCostEnergy` (absent from every 7.2 row: official's default 1); `energyType` is absent too
+and official's default is the light stone energy (var 2600), the only value read.
+
+```rust
+pub fn level(world: &World, player: Entity, config: &WidgetConfig) -> u32;
+pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId;     // getQuickUseCdGroupId
+pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32;       // getLightStoneEnergyLimit
+pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32>;
+pub fn check_charge(config: &WidgetConfig, level: u32, in_own_world: bool, energy: f32)
+    -> Result<f32, Retcode>;                                          // the energy left
+pub enum SkyCrystalFound { HintStanding, AllCollected, NoAvatar, Found(DetectorHint), NotFound }
+pub fn settle_search(world: &mut World, player: Entity, found: SkyCrystalFound)
+    -> SkyCrystalDetectorQuickUseResult;
+```
+
+- Cooldown: `check_use` reads the light stone's group at its level, the last one past the array
+  and 0 for none (official `getQuickUseCdGroupId`), and `apply_use` starts that group as success.
+- Energy: 069's `regional_play` takes the light stone energy's lock and range from a
+  `LightStoneLimit(fn(&World, Entity) -> Option<f32>)` resource the seam inserts over
+  `slotted_energy_limit`: `None` (the light stone off the action panel) keeps `set_var` refused
+  (official `isVarCanBeModified`), else the level's `levelEnergyLimitArray` entry, 0 past it, is
+  the maximum (`getMaxVarValue`). Without the resource the var stays locked, as before.
+- Quick use (the seam, behind `feature-exploration`), official `onQuickUse` order: level below
+  `quickUseOpenLevel` `WIDGET_LIGHT_STONE_LEVEL_NOT_ENOUGH`; outside the own world
+  `MP_NOT_IN_MY_WORLD`; the energy (truncated, as official) below the cost
+  `WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH`; a level past `levelCdGroupIdArray` `NOT_FOUND_CONFIG`;
+  then the energy is set to what is left, the group starts as success and, from
+  `skyCrystalDetectorOpenLevel`, the sky crystal search fills the Rsp's
+  `sky_crystal_detector_quick_use_result` with its own retcode. The use answers `SUCC` whatever
+  the search found. Without `feature-exploration` the light stone keeps the plain use.
+- Search (official `doSkyCrystalDetector`): a held hint whose point is not got answers
+  `WIDGET_SKY_CRYSTAL_HINT_ALREADY_EXIST`, checked before the scene scripts are read; a got one
+  is dropped silently and the search goes on; every `gatherPointType` point of the main world got
+  is `WIDGET_SKY_CRYSTAL_ALL_COLLECTED`; no current avatar `CAN_NOT_FIND_AVATAR`; then the points
+  of the grid cells within `gridSearchRange` whose 3D distance is below `nearbyRadius`, at any
+  height (official's `nearbyRadius` band on z, keyed by `fillOneoffGatherPointTypeToMesh`, adds
+  nothing past that distance), not got, give the nearest; none is
+  `WIDGET_SKY_CRYSTAL_NOT_FOUND`. A find is stored as the hint, its centre moved by
+  `hintRadius * rand(0, 0.5)` at a random angle on x and y (official moves the height, not z),
+  and its data answered; no notify, as official.
+- Not built: what raises the energy (the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`
+  ability actions and item use), so var 2600 stays 0 and every quick use answers
+  `WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH`; the widget's ability group
+  (`Light_Stone_Play_TeamBuff_Widget`, official `tryAddAbilityGroup` on login and slot changes);
+  the team entity's energy SGV and the ability group refresh on a slot change (official
+  `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`).
+- Tests: feature-widget `light_stone_level_groups_fall_back_to_the_last`,
+  `a_light_stone_quick_use_takes_its_level_group`,
+  `the_energy_limit_reads_only_while_the_light_stone_is_slotted`,
+  `a_light_stone_charge_is_refused_in_official_order`,
+  `a_charge_leaves_the_truncated_energy_less_the_cost`,
+  `a_find_stores_the_hint_and_answers_its_data`,
+  `a_standing_hint_answers_hint_already_exist_and_keeps_it`,
+  `a_miss_drops_a_got_hint_and_answers_not_found`; feature-exploration
+  `the_light_stone_energy_is_locked_until_the_widget_is_slotted`,
+  `the_light_stone_energy_is_clamped_to_the_slotted_limit`; resources
+  `a_widget_row_reads_its_light_stone_fields`; game
+  `a_sky_crystal_is_found_at_any_height_within_the_nearby_radius`,
+  `the_sky_crystal_hint_moves_on_x_and_height`,
+  `below_the_search_level_a_quick_use_only_spends_and_starts_its_group`,
+  `a_search_that_finds_nothing_still_answers_the_quick_use`.
+  The quick use in the client is an in-game check (FEA-204).
+
 ### Quick hit tree (`hit_tree.rs`, `src/open-shen-game/src/seam/widget/hit_tree.rs`)
 
 The Boon of the Elder Tree (220059, the hit tree `$type`) extends the attach ability trigger in
@@ -1065,14 +1133,11 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   (7) goes out as 0 and field 1 stays unmapped (Open questions).
 - [x] The 7.2 client detector's own detection on the quick use (`client_detector_info`) and its
   answer (`client_detector_result`).
-- [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): no longer blocked. The light
-  stone play and its energy var 2600 start on entering scene 6 (069's `regional_play`, over the
-  live pack's official 3.4 `Server/ConfigRegionalPlay.json`). Still to build: the light stone's
-  level (`findGadgetChainLevel` on `gadgetChainId` 100003), the energy range from
-  `levelEnergyLimitArray` at that level with the widget on the action panel (069's `set_var`
-  refuses var 2600 until then), the quick use's open level, cost (default 1) and per-level
-  cooldown group, and `doSkyCrystalDetector` (`gatherPointType` 4012 points near the avatar by
-  height, `nearbyRadius`, a `hintRadius` scatter). FEA-204.
+- [x] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): the light stone's level, its
+  energy range on the action panel, the quick use's checks, spend and level group, and
+  `doSkyCrystalDetector`, as designed under "The light stone". FEA-204.
+  - [ ] The team entity's energy SGV and the ability group refresh on a slot change (official
+    `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`): not built.
 - [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
   asked by the seam's `widget/detect.rs` (FEA-205).
   - [ ] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
@@ -1570,3 +1635,19 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   player-watcher's `AnimalCaptured` after quest's `CaptureSucc`, and achievements 80127 to 80129,
   81182 and 81183 step on it. Tests written first and seen failing on a `todo!()` stub. In-game
   checks under FEA-195, not run.
+- [11-30-2026] (05:13:32) On `feat/features-misc-gaps`: the light stone (FEA-204) built as designed
+  under "The light stone": 017's `WidgetRow` reads its level arrays, open levels and optional cost,
+  `light_stone.rs` its level, group, cap, charge and search settle, 069's `regional_play` its energy
+  through the seam's `LightStoneLimit`, the seam's `widget/light_stone.rs` the quick use and the sky
+  crystal search; the retcodes 1593 to 1595, 1597 and 1599 join 003's `retcodes!`. Official 3.4
+  read: `widget_light_stone.cpp` and `light_stone_regional_play.cpp`; the defaults of the two fields
+  every 7.2 row leaves out (`energyType` the light stone energy, `quickUseCostEnergy` 1) from
+  `ConfigWidgetNew.h`. The feature-widget tests were seen failing on `todo!()` stubs first; the
+  regional play and seam tests were written before their code but run only after it. In-game checks
+  under FEA-204, not run.
+- [11-30-2026] (05:54:52) On `feat/features-misc-gaps` (FEA-204, review): the sky crystal search
+  keeps every height within `nearbyRadius`, as official's 3D distance check (the "above the avatar"
+  filter dropped), and reads the held hint before the scene scripts; the seam's spend-then-search
+  order gained two world tests and the charge test an energy-before-config case. FEA-204 carries a
+  `partial:` tag for what raises the energy and the widget's ability group, and its first two
+  in-game checks wait on that prerequisite. Tests for the search seen failing first.

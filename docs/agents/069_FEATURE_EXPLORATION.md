@@ -1379,13 +1379,15 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   its own map (`mp_var_map_`); an add of 0 is refused.
 - `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
   `MichiaeErosionAreaExcelConfigData` area.
+- The light stone's energy: official `isVarCanBeModified` and `getMaxVarValue` read
+  `WidgetLightStone` (on the action panel; the limit from `levelEnergyLimitArray` at the gadget
+  chain 100003 level). This crate cannot read feature-widget, so the seam inserts a
+  `LightStoneLimit(fn(&World, Entity) -> Option<f32>)` resource: `None` refuses a var 2600 write
+  (`Locked`), else the value is the maximum. Without the resource every write is refused (072,
+  FEA-204).
 
 Not built:
 
-- The light stone's energy: official `isVarCanBeModified` and `getMaxVarValue` read
-  `WidgetLightStone` (on the action panel; the limit from `levelEnergyLimitArray` at the gadget
-  chain 100003 level), so every var 2600 write is refused, as official without the widget. 072's
-  sky crystal detector (FEA-204) builds on it.
 - The death zone play: started on entering an open zone's polygon (`onChangePolygon`,
   `checkCanCreateRegionalPlay`), with a delayed end and erosion from
   `DeathRegionLevelExcelConfigData` and `CONST_VALUE_DEATH_ZONE_PARAM` (100 and 10, read as the
@@ -2875,3 +2877,7 @@ None.
   disabled notify; groups change before the notifies, as official `enable` and `disable`; the
   save part keeps unknown var ids and fails on a duplicate, as official `fromBin`, and a leave
   with nothing held no longer marks it changed. In-game checks under FEA-176, not run.
+- [11-30-2026] (05:13:31) On `feat/features-misc-gaps` (FEA-204): the light stone energy's lock and
+  range come from the seam's `LightStoneLimit` read (Design, regional plays), built with 072's light
+  stone. Tests written first: `the_light_stone_energy_is_locked_until_the_widget_is_slotted`,
+  `the_light_stone_energy_is_clamped_to_the_slotted_limit`. In-game checks under FEA-204, not run.

@@ -90,6 +90,8 @@ pub struct WorldPreset {
     activity_rules: open_shen_feature_activity::ActivityRules,
     #[cfg(feature = "feature-shop")]
     shop: open_shen_feature_shop::ShopRules,
+    #[cfg(feature = "feature-craft")]
+    craft: open_shen_feature_craft::cook::CookRules,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -216,6 +218,10 @@ impl WorldPreset {
                 rotate_anchor: game.shop.rotate_anchor,
                 free_recharge: game.shop.free_recharge,
             },
+            #[cfg(feature = "feature-craft")]
+            craft: open_shen_feature_craft::cook::CookRules {
+                escoffier_weekly_cap: game.craft.escoffier_weekly_cook_cap,
+            },
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -320,6 +326,8 @@ impl WorldPreset {
         world.insert_resource(self.activity_rules);
         #[cfg(feature = "feature-shop")]
         world.insert_resource(self.shop);
+        #[cfg(feature = "feature-craft")]
+        world.insert_resource(self.craft);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
