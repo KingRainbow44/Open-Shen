@@ -24,7 +24,8 @@ and info hooks, and the moderation callout.
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
-  block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`. A sprint
+  block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`, and to the world owner's
+  Graven Innocence camps. A sprint
   boat `ChallengeMarked` to the world owner's `summer_time::sprint_boat_marked`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie

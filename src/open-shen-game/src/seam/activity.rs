@@ -1,6 +1,7 @@
 //! The activity glue: the calendar fetch, and the quest's activity reads, exec and accepts.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::graven_innocence;
 use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_feature_activity::lifecycle::on_general_reward_taken;
 use open_shen_feature_activity::quest_content::quest_content;
@@ -61,11 +62,17 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
 /// Official `ChallengeFinishEvent` reaches each player of the challenge.
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     let success = event.result == ChallengeResult::Success;
+    let owner = world.resource::<WorldOwner>().uid;
     for uid in &event.uids {
         let Some(player) = world.resource::<PlayerIndex>().get(*uid) else {
             continue;
         };
-        treasure_map::on_challenge_finished(world, player, event.group_id, event.index.0, success);
+        let (group, index) = (event.group_id, event.index.0);
+        treasure_map::on_challenge_finished(world, player, group, index, success);
+        // Official's Graven Innocence camps count only in the player's own world.
+        if *uid == owner {
+            graven_innocence::on_challenge_finished(world, player, group, index, success);
+        }
     }
 }
 
