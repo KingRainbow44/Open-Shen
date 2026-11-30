@@ -4350,6 +4350,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the neutral fallback. Match 201 reads as an
+  id-only match row and queues like any card game match (two players, no level band, the shared
+  `game.gcg.match_punish_secs`, no AI fallback); the queueing request is assumed to be
+  `PlayerStartMatchReq` naming 201. The in-game check keeps this entry as its blocker.
 
 ### Imaginarium Theater acts and scenes
 

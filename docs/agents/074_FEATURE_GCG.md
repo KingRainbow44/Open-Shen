@@ -1275,11 +1275,17 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   outside a run counts nothing. An arena win grants no proficiency (agent: not designed).
 - Not designed further until recovered: the honour characters (`GCGDeckHonorCharacterInfoNotify`,
   `GCGGetArenaHonorCharacterInfoReq`) and the rank icons' thresholds.
-- Not built: the run's duels. `GCGMatchExcelConfigData` has no row 201, so the arena match
-  pool's size and level band are unknown (`079#gcg-arena-match-pool`), which 7.2 request starts
-  an arena match after `GCGStartArenaChallengeRsp` is not recovered, and the formed duel would
-  need multi and the game glue to carry `ARENA` instead of `MATCH`. Until then
-  `check_can_match` keeps the current deck and refuses 201 for want of its row.
+- The run's duels (built 11-30-2026 on the neutral fallback): `GCGMatchExcelConfigData` has no
+  row 201, so the arena match pool's size and level band are unknown
+  (`079#gcg-arena-match-pool`), and which 7.2 request starts an arena match after
+  `GCGStartArenaChallengeRsp` is not recovered (agent: `PlayerStartMatchReq` naming 201).
+  Resources read the value row's `matchId` as an id-only match row, as the festivals' are.
+  `matching::is_arena_match` names it; `check_can_match` then needs a running run (`FAIL`
+  without one) and no duel or draft, and seats the run's deck (`arena::run_deck`, no card back,
+  field or faces) instead of the current deck. The game seam sends `GcgMatchDeck.business_type`
+  `ARENA`, multi creates the team's duel with it (0 stays `MATCH`), and `on_match_formed`
+  makes an `ARENA` brief an `Arena` duel, whose settle counts on the run. The pool is a plain
+  two-player card game pool with no AI fallback.
 
 **PvE activity (GCG-103, business type `PVE_ACTIVITY`).** Data: `ActivityGCGPVEExcelConfigData`
 (45 challenges: `scheduleId`, `levelList` of three levels, each a `GCGGameExcelConfigData` id
@@ -1763,7 +1769,7 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
   - The match row stays required as official `getMatchData`. The 7.2 table holds 101 and 102
     with only their id; agent pick (11-29-2026): every festival row's `matchId` the table lacks
-    reads as such an id-only row too (`GcgTables` load, `with_festival_matches`), so 103 to 125
+    reads as such an id-only row too (`GcgTables` load, `with_named_matches`), so 103 to 125
     queue and their schedules' pages open once their mode is built. Their server columns
     (`ai_game_id`, the punish times, the scores) stay server data (same 079 entry), and a
     recorded row replaces the id-only one.
@@ -3278,3 +3284,7 @@ proves:
   the rejoin of a two-seat draft stay open questions 5 and 6. Tests seen failing first. In-game:
   the AI draft checks of GCG-104, GCG-110 and GCG-111 lose their AI fallback prerequisite;
   none run.
+- [11-30-2026] GCG-102 on `feat/gcg-modes-tavern`: the run's duels (Arena, "The run's duels"):
+  match 201 seats the running run's deck and forms an `ARENA` duel through multi. Tests seen
+  failing first. In-game: the arena duel check stays blocked on 079 "GCG arena match pool";
+  not run.

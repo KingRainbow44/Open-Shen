@@ -12,7 +12,9 @@ use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, CreateInviteDuel, ForwardDuelInit, ForwardDuelOperation,
     ForwardPickCall, GiveUpDuel, LeaveDungeon,
 };
-use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
+use open_shen_feature_gcg::matching::{
+    MatchSeat, check_can_match, is_arena_match, refusal_end, refuse_match,
+};
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
@@ -529,15 +531,23 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
         player,
         game_id,
     } = check_can_match(world, player, match_id)?;
-    let games = &world.resource::<GameData>().0.gcg().games;
-    let pick = games
+    let tables = world.resource::<GameData>().0.gcg();
+    let pick = tables
+        .games
         .get(game_id.0)
         .is_some_and(|game| game.mode_type.is_pick());
+    let business = if is_arena_match(tables, match_id) {
+        BusinessType::Arena
+    } else {
+        BusinessType::Match
+    };
+    let business_type = u32::try_from(business.wire().0).expect("business types are positive");
 
     Ok(GcgMatchDeck {
         deck: seat(uid, &deck, false, &player).encode_to_vec(),
         game_id: game_id.0,
         pick,
+        business_type,
         ..GcgMatchDeck::default()
     })
 }

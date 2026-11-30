@@ -282,7 +282,7 @@ message MatchPlayerInfo {
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
 }
-message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; uint32 business_type = 5; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first; business 0: MATCH
 message AddMatchUnitReq {
   MatchKindBin kind = 1;
   uint32 target_id = 2;

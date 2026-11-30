@@ -337,9 +337,16 @@ impl MatchService {
             _ => (None, 0),
         };
 
+        let business = self
+            .gcg_decks
+            .get(&first)
+            .map_or(0, |unit| unit.business_type);
         let request = CreateGcgDuelReq {
-            business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
-                .expect("business types are positive"),
+            business_type: match business {
+                0 => u32::try_from(GCGGameBusinessType::MATCH.0)
+                    .expect("business types are positive"),
+                business => business,
+            },
             game_id,
             players,
             ai_deck: ai_deck.unwrap_or(0),
@@ -430,6 +437,7 @@ fn gcg_unit(deck: GcgMatchDeck, pick_ai_after: Duration) -> GcgUnit {
         game_id: deck.game_id,
         ai_after,
         pick: deck.pick,
+        business_type: deck.business_type,
     }
 }
 
@@ -577,6 +585,7 @@ mod tests {
             game_id: 10,
             ai_after: None,
             pick: false,
+            business_type: 0,
         }
     }
 
@@ -595,6 +604,26 @@ mod tests {
             (10, 9, 3)
         );
         assert_eq!((pair.ai_deck, pair.ai_match_id), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_unit_s_business_names_its_duel_s_and_none_is_a_match() {
+        let business = |wire: GCGGameBusinessType| u32::try_from(wire.0).unwrap();
+        let mut service = service();
+        let arena = GcgMatchDeck {
+            business_type: business(GCGGameBusinessType::ARENA),
+            ..GcgMatchDeck::default()
+        };
+        service.gcg_decks.insert(Uid(1), card_game_deck(None));
+        service
+            .gcg_decks
+            .insert(Uid(2), gcg_unit(arena, Duration::ZERO));
+
+        let (_, plain) = service.duel_request(&[Uid(1)], 3).unwrap();
+        let (_, arena) = service.duel_request(&[Uid(2)], 201).unwrap();
+
+        assert_eq!(plain.business_type, business(GCGGameBusinessType::MATCH));
+        assert_eq!(arena.business_type, business(GCGGameBusinessType::ARENA));
     }
 
     #[tokio::test]

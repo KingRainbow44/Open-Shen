@@ -6,10 +6,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::profile::Profile;
+use open_shen_resources::GcgTables;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
-use crate::duel::{DuelProfile, enter_deck};
+use crate::arena;
+use crate::duel::{DuelProfile, check_free, enter_deck};
 use crate::festival::match_game;
 use crate::model::{GameId, GcgDeck, GcgProgress};
 
@@ -67,12 +69,25 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
 
     let game_id = match_game(world, player, match_id)?;
 
-    let deck = enter_deck(world, player, None).map_err(|error| error.retcode())?;
+    let deck = if is_arena_match(data.gcg(), match_id) {
+        check_free(world, player).map_err(|error| error.retcode())?;
+        arena::run_deck(world, player).ok_or(Retcode::FAIL)?
+    } else {
+        enter_deck(world, player, None)
+            .map_err(|error| error.retcode())?
+            .deck
+    };
 
     Ok(MatchSeat {
         game_id,
-        ..MatchSeat::of(world, player, deck.deck)
+        ..MatchSeat::of(world, player, deck)
     })
+}
+
+/// Agent pick: the arena value row's `matchId` queues the running run's arena duels.
+pub fn is_arena_match(tables: &GcgTables, match_id: u32) -> bool {
+    let value = tables.arena_values.get(arena::VALUE_ROW);
+    value.is_some_and(|row| row.match_id == match_id)
 }
 
 /// The ban or punishment end official `checkCanMatch` writes into the start answer with `retcode`.
@@ -130,13 +145,16 @@ pub fn refuse_match(world: &mut World, uid: Uid, match_id: u32) {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        GcgFestivalMode, GcgFestivalRow, GcgGameRow, GcgMatchRow, GcgTables, Table,
+        GcgArenaValueRow, GcgFestivalMode, GcgFestivalRow, GcgGameRow, GcgMatchRow, GcgTables,
+        Table,
     };
     use open_shen_types::ActivityScheduleId;
 
     use super::*;
     use crate::festival::GcgFestivalReads;
-    use crate::model::{Deck, DeckSlot, GcgActiveDuel, GcgCardId, GcgDeckSystem};
+    use crate::model::{
+        ArenaDeck, BusinessType, Deck, DeckSlot, GcgActiveDuel, GcgArena, GcgCardId, GcgDeckSystem,
+    };
     use crate::testing::{Harness, NOW, UID, gcg_tables, test_pack};
 
     const MATCH: u32 = 101;
@@ -246,6 +264,69 @@ mod tests {
 
         assert_eq!(closed, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
         assert_eq!(open.map(|seat| seat.game_id), Ok(GUIDE_GAME));
+    }
+
+    #[test]
+    fn the_arena_match_needs_a_running_run_and_seats_the_run_s_deck() {
+        const ARENA_MATCH: u32 = 201;
+        let mut harness = Harness::new();
+        let mut pack = test_pack();
+        let matches = [MATCH, ARENA_MATCH].map(|id| GcgMatchRow {
+            id,
+            ..GcgMatchRow::default()
+        });
+        let value = GcgArenaValueRow {
+            id: 1,
+            match_id: ARENA_MATCH,
+            fail_limit: 3,
+            win_limit: 5,
+        };
+        pack.set_gcg(GcgTables {
+            matches: Table::from_rows("matches", matches.to_vec()).unwrap(),
+            arena_values: Table::from_rows("arena values", vec![value]).unwrap(),
+            ..gcg_tables()
+        });
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+        harness.open(MATCH_OPEN_STATE);
+        let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
+        let deck = ArenaDeck {
+            name: "Run".into(),
+            characters: ids(&[3, 4, 5]),
+            cards: ids(&[201, 202]),
+        };
+        let arena = GcgArena {
+            deck: Some(deck),
+            ..GcgArena::default()
+        };
+        harness.world.entity_mut(harness.player).insert(arena);
+
+        let idle = check(&harness, ARENA_MATCH);
+        harness
+            .world
+            .get_mut::<GcgArena>(harness.player)
+            .unwrap()
+            .in_challenge = true;
+        let seat = check(&harness, ARENA_MATCH).unwrap();
+        let plain = check(&harness, MATCH);
+
+        assert_eq!(idle, Err(Retcode::FAIL));
+        assert_eq!(seat.deck.characters, ids(&[3, 4, 5]));
+        assert_eq!(seat.deck.cards, ids(&[201, 202]));
+        assert_eq!(plain, Err(Retcode::GCG_CUR_DECK_INVALID));
+        let active = GcgActiveDuel {
+            duel_id: 5,
+            verify_code: 7,
+            business: BusinessType::Arena,
+            game_id: GameId(10),
+            custom_params: Vec::new(),
+        };
+        harness.world.entity_mut(harness.player).insert(active);
+        assert_eq!(
+            check(&harness, ARENA_MATCH),
+            Err(Retcode::GCG_ALREADY_IN_DUEL)
+        );
     }
 
     #[test]

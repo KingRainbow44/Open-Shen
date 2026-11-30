@@ -21,11 +21,11 @@ use tracing::warn;
 use crate::deck::{self, DeckLimits};
 use crate::model::{
     ArenaDeck, ArenaHistory, ArenaRun, BusinessType, Deck, DeckSlot, GcgActiveDuel, GcgArena,
-    GcgCardId, GcgDeckSystem,
+    GcgCardId, GcgDeck, GcgDeckSystem,
 };
 
 /// The id of `GCGArenaValueExcelConfigData`'s only row.
-const VALUE_ROW: u32 = 1;
+pub(crate) const VALUE_ROW: u32 = 1;
 /// A schedule's `endTime` names its last second, not the instant it closes.
 const LAST_SECOND: Duration = Duration::from_secs(1);
 
@@ -390,6 +390,20 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
         send(world, Recipient::Player(uid), brief);
     }
     arm_timer(world, player);
+}
+
+/// The deck of the running run, which an arena match seats.
+pub(crate) fn run_deck(world: &World, player: Entity) -> Option<GcgDeck> {
+    let arena = world
+        .get::<GcgArena>(player)
+        .filter(|arena| arena.in_challenge)?;
+    let deck = arena.deck.as_ref()?;
+
+    Some(GcgDeck {
+        characters: deck.characters.clone(),
+        cards: deck.cards.clone(),
+        ..GcgDeck::default()
+    })
 }
 
 /// Arms the timer the save does not keep; the roll over itself waits for login.

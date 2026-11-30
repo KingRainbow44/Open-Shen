@@ -300,15 +300,9 @@ pub(crate) fn enter_deck(
     player: Entity,
     level: Option<GameId>,
 ) -> Result<DuelDeck, StartError> {
-    let entity = world.entity(player);
-    if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
-        return Err(StartError::InDuel);
-    }
-    let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
-    if uid.is_some_and(|uid| pick::in_draft(world, uid)) {
-        return Err(StartError::InDraft);
-    }
+    check_free(world, player)?;
 
+    let entity = world.entity(player);
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let sys = entity.get::<GcgDeckSystem>().cloned().unwrap_or_default();
@@ -323,6 +317,20 @@ pub(crate) fn enter_deck(
     };
 
     deck::duel_deck(&sys, game, data.gcg(), &limits)
+}
+
+/// Neither in a duel nor in a pick draft.
+pub(crate) fn check_free(world: &World, player: Entity) -> Result<(), StartError> {
+    let entity = world.entity(player);
+    if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
+        return Err(StartError::InDuel);
+    }
+    let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
+    if uid.is_some_and(|uid| pick::in_draft(world, uid)) {
+        return Err(StartError::InDraft);
+    }
+
+    Ok(())
 }
 
 /// A world level needs its world challenge and reward row; a boss level, its boss's unlocked set.
@@ -752,7 +760,7 @@ pub struct MatchDuel {
     pub brief: Option<GCGGameBriefData>,
 }
 
-/// As `on_created` with no request to answer: a `Match` duel of its brief's game.
+/// As `on_created` with no request to answer: a `Match` or `Arena` duel of its brief's game.
 pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("dropped the match duel {} for {uid}, gone", duel.duel_id);
@@ -761,7 +769,12 @@ pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
         return debug!("multi created no match duel for {uid}: {:?}", duel.retcode);
     }
 
-    begin_pvp(world, player, uid, BusinessType::Match, duel);
+    let arena = BusinessType::Arena.wire();
+    let business = match duel.brief.as_ref().map(|brief| brief.business_type) {
+        Some(wire) if wire == arena => BusinessType::Arena,
+        _ => BusinessType::Match,
+    };
+    begin_pvp(world, player, uid, business, duel);
 }
 
 /// As `on_match_formed` for a `Pvp` invite duel; a failed create drops the `Creating` link.
@@ -1942,6 +1955,26 @@ pub(crate) mod tests {
 
         let active = harness.world.get::<GcgActiveDuel>(player).unwrap();
         assert_eq!(active.game_id, GameId(21));
+    }
+
+    #[test]
+    fn a_formed_arena_match_duel_is_active_as_an_arena_duel() {
+        let mut harness = Harness::new();
+        let brief = GCGGameBriefData {
+            business_type: open_shen_proto::game::GCGGameBusinessType::ARENA,
+            ..GCGGameBriefData::default()
+        };
+        let duel = MatchDuel {
+            retcode: Retcode::SUCC,
+            duel_id: 5,
+            verify_code: 7,
+            brief: Some(brief),
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        let active = harness.world.get::<GcgActiveDuel>(harness.player).unwrap();
+        assert_eq!(active.business, BusinessType::Arena);
     }
 
     #[test]

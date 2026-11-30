@@ -17,7 +17,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
   while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
   (refused in co-op), `cancel` (both refused during an arena duel), `count` (the active arena
-  duel's settle on its run, ended at `ArenaLimits`), `history`, `deck_detail`, and the schedule
+  duel's settle on its run, ended at `ArenaLimits`), `run_deck` (what an arena match seats),
+  `history`, `deck_detail`, and the schedule
   info, set deck, start, cancel, history, history deck and honor (always empty) handlers;
   `GCGArenaScheduleBriefInfoNotify` at login, re-sent by a wall timer at each schedule edge and
   after an arena settle when the schedule changed. A part holding only its schedule is not saved.
@@ -103,7 +104,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   as official), tavern and weekly guests, then the arena's brief; no duel brief, as official.
 - `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, the festival check, then no duel and the valid
-  current deck as the seat multi keeps, with the match's game), `refusal_end` (the ban or
+  current deck as the seat multi keeps, with the match's game; the arena's match 201,
+  `is_arena_match`, seats the running run's deck), `refusal_end` (the ban or
   punishment end the start answer carries),
   `on_match_refused` and `refuse_match` (each refusal punishes by
   `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).

@@ -446,7 +446,8 @@ message MatchPlayerInfo { uint32 uid = 1; string nickname = 2; uint32 level = 3;
                           uint32 name_card_id = 6; string signature = 7;
                           uint32 head_avatar_id = 8; uint32 head_costume_id = 9; }
 message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2;       // 074's duel deck, store form
-                       uint32 game_id = 3; }                         // 0: the default PvP game
+                       uint32 game_id = 3;                           // 0: the default PvP game
+                       bool pick = 4; uint32 business_type = 5; }    // business 0: MATCH
 message AddMatchUnitReq { MatchKindBin kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
                           repeated MatchPlayerInfo players = 3; bool wants_host = 4;
                           GcgMatchDeck gcg = 5; }
@@ -1585,3 +1586,6 @@ each proves:
   pool seats the AI for a pick unit without an AI deck, as the AI drafts its own; a two-seat
   draft's decks get the wiki's six random action cards per character from the shown groups
   (`gcg_pick::add_random_cards`). Tests seen failing first. In-game: GCG-111's AI check.
+- [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-102): `GcgMatchDeck.business_type` names the
+  formed team's duel business (0 `MATCH`); the game sends `ARENA` for the arena's match 201.
+  Test seen failing first.

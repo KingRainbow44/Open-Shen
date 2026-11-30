@@ -72,6 +72,8 @@ pub(crate) struct GcgUnit {
     pub(crate) ai_after: Option<Duration>,
     /// A pick game's team drafts its decks before the duel.
     pub(crate) pick: bool,
+    /// The duel's `GCGGameBusinessType`; 0 is `MATCH`.
+    pub(crate) business_type: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

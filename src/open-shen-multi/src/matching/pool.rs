@@ -1574,6 +1574,7 @@ mod tests {
             game_id: 25,
             ai_after: Some(Duration::from_secs(20)),
             pick: true,
+            business_type: 0,
         });
         pool.add(unit, now).unwrap();
 
@@ -1595,6 +1596,7 @@ mod tests {
             game_id: 0,
             ai_after: Some(Duration::from_secs(20)),
             pick: false,
+            business_type: 0,
         });
         pool.add(unit, now).unwrap();
         assert!(team_of(&pool.tick(now, &mut rng())).is_none());
