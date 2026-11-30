@@ -180,6 +180,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
+- `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials),
+  `LOCK_MIRROR_AVATAR_TEAM` (the `;` list naming an owned avatar no other list names, else the
+  first, lent as the 3.4 batch grant and lock; `0` locks the team as it stands; an earlier loan
+  released first), `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the held
+  loan's trials removed and the lock released, whichever main lent it; no loan changes nothing).
 - `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),

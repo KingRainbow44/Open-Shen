@@ -7858,9 +7858,14 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is already charged when the step starts.
   - [ ] **In-game:** once main 3028 is startable, finish step 302825 with one party member fallen and the others hurt; the fallen one stands up and every field member's HP bar is full.
     - blocked: server data (079 "Quest accept data")
-- [ ] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`).
-  - partial: found ambiguous, none recovered (the 7.2 client does not run them) / not built
-  - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+- [x] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`), built on assumed readings (059 Progress 11-30): the lock lends the trial avatars of its `,` list (of the `;` lists, the one naming an owned avatar no other list names) as a locked team, `0` locking the team as it stands, its trailing numbers unread; either unlock releases the held mirror team, whichever main lent it, and leaves a 3.4 quest lock alone. Nothing is saved: a relog ends the loan as it ends the quest lock.
+  - unit-tested: player-quest `the_mirror_lock_lends_the_listed_trials_until_the_unlock`, `a_zero_mirror_lock_locks_the_team_as_it_stands`, `the_mirror_unlock_leaves_a_3_4_lock_alone`, `the_dungeon_mirror_unlock_reads_its_dungeon_then_releases_the_team`, `a_bad_mirror_list_lends_nothing`, `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`
+  - [ ] **In-game:** `quest accept 1503607 --force`, then `quest finish 1503607` (its finish runs `LOCK_MIRROR_AVATAR_TEAM` `["10035,10031;10035,10032", "1", "3"]`); the team is the trial characters of 10035 and the own traveler's trial, and cannot be changed. `quest accept 1503804 --force` and `quest finish 1503804` (its finish runs `UNLOCK_MIRROR_AVATAR_TEAM`); the trial characters leave and the own team is back.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with no mirror team held but a 3.4 quest team lock (a step's `LOCK_AVATAR_TEAM`), fail 601607 (its fail runs `UNLOCK_MIRROR_AVATAR_TEAM`); the 3.4 lock stays.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with the 1503607 team held, `quest accept 702511 --force` and `quest finish 702511` (`UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` `["1345"]`); the trial characters leave.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
   - partial: found ambiguous, not recovered / not built
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")

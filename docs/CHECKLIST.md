@@ -174,8 +174,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7608503's finish list still reads AND. Tests: QST-94.
 - [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
   its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
-  `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. Still
-  unrecovered on 600713: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (QST-76, 079).
+  `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. On 600713,
+  `UNLOCK_MIRROR_AVATAR_TEAM` is built on an assumed reading (QST-76) and `DEL_SCENE_TEMP_RES`
+  is still unrecovered (QST-77, 079).
   Tests: QST-280, QST-217.
 - [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
   its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
@@ -815,7 +816,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Natlan donation rules"): FEA-353
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
-- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
+- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76 (test), QST-221, QST-77, QST-102, QST-145
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260

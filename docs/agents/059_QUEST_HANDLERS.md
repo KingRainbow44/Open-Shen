@@ -1109,9 +1109,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
-  - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
-    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52,
-    18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
+  - [x] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: built on assumed readings (Progress 11-30 02:40:41; the
+    11-22 readings stay open until 079's capture checks them).
   - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
     11-23 on `feat/world-gadget-vehicle-feeds`).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
@@ -3087,3 +3087,26 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `grant_trial_avatar_and_lock_team_v2_reads_the_trial_after_its_first_param`,
     `the_v2_batch_grant_reads_its_list_after_its_first_param` (`exec/trial.rs`). In-game under
     QST-77, not run.
+- [11-30-2026] (02:40:41) Build-first sprint, QST-76 on `feat/quest-post34-execs-triggers`: the
+  three mirror team execs, built on assumed readings in a new `exec/mirror.rs` (each new test seen
+  failing on a `todo!()` stub first). The readings of 11-22 stay open; these are the ones built.
+  - `LOCK_MIRROR_AVATAR_TEAM`: `params[0]` split on `;`, each piece a `,` list of
+    `TrialAvatarExcelConfigData` ids. The lent list is the first naming an owned avatar that no
+    other list names (the traveler pairs 10031/10032, 10527/10528 and 10060/10061), else the
+    first. Its trials are granted and locked as `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` (compare
+    mode, one refused grant taking the others back). `0` lends nothing and locks the team as it
+    stands. The trailing numbers stay unread. An earlier loan is released first.
+  - `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the latter reading its
+    dungeon id, unchecked): the "any held team" reading, as the 3.4 `UNLOCK_AVATAR_TEAM`
+    whichever main locked. The held loan's trials leave with their `AvatarDelNotify` and the lock
+    is released; with no loan nothing changes, so a 3.4 quest lock is left alone and the 833
+    fail-exec uses with nothing lent stay no-ops.
+  - `MirrorTeamLoan` is unsaved, as the quest lock: a relog ends the lock, and the trials go by
+    the usual `clear_ended_trials` rule. The client sees trial avatars, not 922's mirror avatars
+    (`copy_from_avatar_type`); whether it needs those is client recovery.
+  - Tests in `exec/mirror.rs`: `the_mirror_lock_lends_the_listed_trials_until_the_unlock`,
+    `a_zero_mirror_lock_locks_the_team_as_it_stands`, `the_mirror_unlock_leaves_a_3_4_lock_alone`,
+    `the_dungeon_mirror_unlock_reads_its_dungeon_then_releases_the_team`,
+    `a_bad_mirror_list_lends_nothing`,
+    `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`. In-game under QST-76, not
+    run.

@@ -98,7 +98,7 @@ fn batch_grant_and_lock_from(
     grant_all_and_lock(cx, trial_ids.into_iter().map(TrialId), mode)
 }
 
-fn grant_all_and_lock(
+pub(super) fn grant_all_and_lock(
     cx: &mut ExecCx,
     trial_ids: impl IntoIterator<Item = TrialId>,
     mode: GrantMode,

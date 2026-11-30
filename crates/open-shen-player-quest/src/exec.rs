@@ -1,6 +1,7 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
 mod items;
+mod mirror;
 mod player;
 mod quest;
 mod trial;
@@ -372,11 +373,23 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         player::set_map_layer_unlock_state,
     ),
     recovered(QuestExecType::SetIsDiveable, player::set_is_diveable),
+    recovered(
+        QuestExecType::LockMirrorAvatarTeam,
+        mirror::lock_mirror_avatar_team,
+    ),
+    recovered(
+        QuestExecType::UnlockMirrorAvatarTeam,
+        mirror::unlock_mirror_avatar_team,
+    ),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(
         QuestExecType::BatchSetOpenState,
         player::batch_set_open_state,
+    ),
+    recovered(
+        QuestExecType::UnlockDungeonMirrorAvatarTeam,
+        mirror::unlock_dungeon_mirror_avatar_team,
     ),
 ];
 

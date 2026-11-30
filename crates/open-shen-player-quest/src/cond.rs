@@ -444,7 +444,10 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 10] = [
+    const RECOVERED_EXECS: [QuestExecType; 13] = [
+        QuestExecType::LockMirrorAvatarTeam,
+        QuestExecType::UnlockMirrorAvatarTeam,
+        QuestExecType::UnlockDungeonMirrorAvatarTeam,
         QuestExecType::LockAvatarTeamV2,
         QuestExecType::UnlockAvatarTeamV2,
         QuestExecType::GrantTrialAvatarBatchAndLockTeamV2,

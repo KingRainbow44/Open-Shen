@@ -1346,6 +1346,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recordings above now check them; add for the V2 lock and grants, through 4012407 and 1303202,
   the `AvatarTeamUpdateNotify`, `SceneTeamUpdateNotify` and `AvatarAddNotify` at the step, to
   tell what `params[0]` (1 or 2) changes.
+- [11-30-2026] Mirror team execs built on assumed readings (059 Progress 11-30 02:40:41): the lock
+  lends its trial list as a locked team (`0` locks the team as it stands), either unlock releases
+  any held loan. The recordings of 11-22 above check them; the `copy_from_avatar_type` of the
+  922 notify there also says whether the official loan is mirror avatars or trial ones.
 
 ### Random tasks and encounter quests
 
