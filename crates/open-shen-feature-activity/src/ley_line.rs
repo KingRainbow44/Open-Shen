@@ -29,9 +29,10 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
-    on_start: send_page_lists,
+    // 5027 waits for `send_changes`' info, which carries the detail the client picks from.
+    on_start: send_popular_avatars,
     // Silent at login, where the burst sends them; this covers a calendar landing after it.
-    on_login: send_page_lists,
+    on_login: send_page_with_detail,
     on_daily_refresh: refresh_page,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
@@ -511,10 +512,29 @@ fn send_page_lists(world: &mut World, player: Entity, activity: ActivityId) {
     send_available_reliquaries(world, player);
 }
 
+/// A calendar landing sends no info for a held record, so the detail goes before 5027.
+fn send_page_with_detail(world: &mut World, player: Entity, activity: ActivityId) {
+    send_popular_avatars(world, player, activity);
+    send_info(world, player, activity);
+    send_available_reliquaries(world, player);
+}
+
 /// A new day resends the detail too, so a season handed over since drops its records.
 fn refresh_page(world: &mut World, player: Entity, activity: ActivityId) {
     send_popular_avatars(world, player, activity);
     send_info(world, player, activity);
+}
+
+/// After an info reply or notify: the 7.2 client auto-picks from 5027 once it holds the detail.
+pub(crate) fn notify_reliquaries_after_info(
+    world: &mut World,
+    player: Entity,
+    informed: &[ActivityId],
+) {
+    let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
+    if opening.is_some_and(|(activity, _)| informed.contains(&activity)) {
+        send_available_reliquaries(world, player);
+    }
 }
 
 /// Every `LeyLineReliquary` row, the set 7624 accepts; the 7.2 client sorts the list itself.
@@ -640,7 +660,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{ActivityInfoNotify, LeyLineChallengeTeamSlot};
+    use open_shen_proto::game::{ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeTeamSlot};
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
@@ -1478,6 +1498,90 @@ mod tests {
         let opened = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
         assert!(closed.is_empty());
         assert_eq!(opened, [available(&[1, 3])]);
+    }
+
+    const LISTS_AROUND_THE_DETAIL: [MessageKind; 3] = [
+        MessageKind::LeyLineChallengePopularAvatarNotify,
+        MessageKind::ActivityInfoNotify,
+        MessageKind::LeyLineChallengeAvailableReliquaryNotify,
+    ];
+
+    fn page_lists_and_detail(sent: &[Packet]) -> Vec<MessageKind> {
+        let ley_line_info = |packet: &Packet| {
+            let notify = ActivityInfoNotify::try_from(packet.clone()).ok();
+            let info = notify.and_then(|notify| notify.activity_info);
+            info.is_some_and(|info| info.activity_id == LEY_LINE)
+        };
+        let page = sent
+            .iter()
+            .filter(|packet| ley_line_info(packet) || BOTH_LISTS.contains(&packet.kind()));
+
+        page.map(Packet::kind).collect()
+    }
+
+    #[test]
+    fn an_activity_opening_mid_session_lists_every_reliquary_after_its_detail() {
+        let mut harness = Harness::with_ley_line(ley_line_tables());
+        harness.apply_next(vec![month(1, BANNER)]);
+        harness.sent();
+
+        harness.apply_next(vec![month(1, BANNER), month(2, LEY_LINE)]);
+
+        let sent = harness.sent();
+        assert_eq!(page_lists_and_detail(&sent), LISTS_AROUND_THE_DETAIL);
+    }
+
+    #[test]
+    fn a_calendar_landing_after_the_login_lists_every_reliquary_after_the_detail() {
+        let mut before = Harness::open(LEY_LINE);
+        let mut harness = Harness::restored(&before.extract());
+
+        harness.apply_next(vec![month(1, LEY_LINE)]);
+
+        let sent = harness.sent();
+        assert_eq!(page_lists_and_detail(&sent), LISTS_AROUND_THE_DETAIL);
+    }
+
+    fn asked_info(harness: &mut Harness, activity_ids: &[u32]) -> Vec<Packet> {
+        let req = GetActivityInfoReq {
+            activity_id_list: activity_ids.to_vec(),
+            ..GetActivityInfoReq::default()
+        };
+        let ctx = harness.ctx();
+        crate::handlers::on_get_activity_info(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        harness.sent()
+    }
+
+    #[test]
+    fn the_info_reply_is_followed_by_every_reliquary_so_the_client_can_auto_pick() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        let sent = asked_info(&mut harness, &[LEY_LINE]);
+
+        let kinds: Vec<MessageKind> = sent.iter().map(Packet::kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::GetActivityInfoRsp,
+                MessageKind::LeyLineChallengeAvailableReliquaryNotify,
+            ]
+        );
+        let list = LeyLineChallengeAvailableReliquaryNotify::try_from(sent[1].clone());
+        assert_eq!(list.ok(), Some(available(&[1, 3])));
+    }
+
+    #[test]
+    fn an_info_reply_without_the_open_ley_line_sends_no_reliquary_list() {
+        let mut closed = Harness::open(BANNER);
+        let mut unasked = Harness::open(LEY_LINE);
+
+        let closed = page_lists(&asked_info(&mut closed, &[LEY_LINE, BANNER]));
+        let unasked = page_lists(&asked_info(&mut unasked, &[BANNER]));
+
+        assert!(closed.is_empty(), "{closed:?}");
+        assert!(unasked.is_empty(), "{unasked:?}");
     }
 
     const ARTIFACT: ItemId = ItemId(81_544);

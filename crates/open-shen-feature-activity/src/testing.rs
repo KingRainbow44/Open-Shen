@@ -2571,12 +2571,51 @@ impl Harness {
     /// Runs the registered handler of `packet`'s kind, fallbacks included.
     pub(crate) fn request<M: TryFrom<Packet>>(&mut self, packet: Packet) -> M {
         let ctx = self.ctx();
-        let Some(Handler::Request(handler)) = self.registry.handler(packet.kind()) else {
-            panic!("no request handler for {:?}", packet.kind());
+        let rsp = match self.registry.handler(packet.kind()) {
+            Some(Handler::Request(handler)) => {
+                let rsp = handler(&mut self.world, &ctx, packet);
+                self.settle();
+                rsp
+            }
+            Some(Handler::Notify(handler)) => {
+                handler(&mut self.world, &ctx, packet);
+                self.settle();
+                self.take_response(&ctx)
+            }
+            None => panic!("no request handler for {:?}", packet.kind()),
         };
-        let rsp = handler(&mut self.world, &ctx, packet);
-        self.settle();
+
         M::try_from(rsp).ok().expect("the response of the request")
+    }
+
+    /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.
+    fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
+        let mut outbox = self.world.resource_mut::<Outbox>();
+        let mut response = None;
+        for Outbound {
+            to,
+            packet,
+            client_seq,
+        } in outbox.take()
+        {
+            match (client_seq, to) {
+                (Some(seq), _) if response.is_none() && seq == ctx.client_seq => {
+                    response = Some(packet);
+                }
+                // `respond_packet` addresses every response to its one player.
+                (Some(client_seq), Recipient::Player(uid)) => {
+                    let placed = HandlerCtx {
+                        uid,
+                        client_seq,
+                        ..*ctx
+                    };
+                    outbox.respond_packet(&placed, packet);
+                }
+                (_, to) => outbox.send_packet(to, packet),
+            }
+        }
+
+        response.expect("the handler placed its response")
     }
 
     pub(crate) fn claim_watcher(&mut self, activity: u32, watcher: u32) -> Result<(), Retcode> {
