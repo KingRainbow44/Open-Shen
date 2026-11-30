@@ -728,6 +728,21 @@ mod tests {
     }
 
     #[test]
+    fn a_held_key_naming_two_ids_lands_on_both_at_the_flush() {
+        let mut harness = Harness::open(SUMMER);
+        let player = harness.player;
+        let mut pending = PendingExhibition::default();
+        pending
+            .add(UID, SHARED_KEY, ExhibitionField::Accumulable, 3)
+            .unwrap();
+
+        pending.flush(&mut harness.world, UID, player);
+
+        assert_eq!(read(&harness, ExhibitionId(NURSERY_SHARED)).accumulable, 3);
+        assert_eq!(read(&harness, ExhibitionId(SUMMER_SHARED)).accumulable, 3);
+    }
+
+    #[test]
     fn a_pending_play_holding_1000_uids_refuses_every_write() {
         let mut pending = PendingExhibition::default();
         let key = NURSERY_LEVEL_KEY;
