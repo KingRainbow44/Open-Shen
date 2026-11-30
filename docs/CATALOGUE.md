@@ -13361,9 +13361,10 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
   - [x] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
   - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
-- [ ] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
-  - partial: the whole-session rate window is built / no per-command table, so no single command is ever dropped or closed on
-  - blocked: server data (079 "Gate per-command frequency limits")
+- [x] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
+  - unit-tested: gate `a_command_without_a_row_always_passes`, `a_burst_past_the_discard_rate_drops_the_rest_of_its_window`, `the_packet_past_the_window_judges_it_against_each_rate`, `a_judged_window_starts_again_at_the_next_packet`, `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused`, `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`
+  - [ ] **In-game:** add `[gate.limits.cmd_frequency.PingReq]` with `discard_packet_freq_limit = 0.1` and log in; the session stays up, the gate warns `PingReq over its frequency limit, Discard` and `open_shen_gate_frames_dropped_total{reason="cmd_frequency"}` rises; with `disconnect_freq_limit = 0.1` instead the client is closed within one window.
+    - blocked: server data (079 "Gate per-command frequency limits")
 - [x] **PLT-78** Compressed and chunked client frames are dropped and counted; the 7.2 client never sends one (its send path leaves `decompressed_len`, `chunk_id` and `total_chunks_count` at 0, 026), so nothing needs decompressing or reassembling.
   - unit-tested: gate `compressed_frame_is_dropped_and_counted`, `chunked_frame_is_dropped_and_counted`
   - see also: PLT-76
