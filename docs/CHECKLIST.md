@@ -315,13 +315,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built, the arena kind as QST-277; their assumed slot orders wait on the human, section 4; the kinds left wait on their owners' events or on recovery, QST-181 and QST-145)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds), QST-240 (the Theater act targets, counted from the client's reported reactions, `ElementReactionTriggered`)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring score kind, over a bounce conjuring gallery), FEA-285
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers)
+- [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring chapters are built; the other activities' unlisted watchers), FEA-285
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers), FEA-173 (the play's ability group and timer, pari search)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (what raises the light stone's energy: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use; the widget's ability group and the team's energy SGV)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the challenge affix in the duel, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
@@ -334,11 +333,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (196 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190
+- [ ] **Batch 1** Co-op / second client (197 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190, FEA-173
 - [ ] **Batch 2** Fresh account (21 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174, QST-281
 - [ ] **Batch 3** Needs a pack edit (52 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176
 - [ ] **Batch 4** Needs time shift / reset (44 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (76 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (81 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358
 - [ ] **Batch 6** Serenitea Pot (own realm) (31 tests): WLD-333, WLD-174, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -499,7 +498,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (4 tests): FEA-149, FEA-151, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (2 tests): FEA-176
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (4 tests): FEA-191, FEA-196, FEA-204, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
@@ -576,6 +575,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
+- [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 - [ ] client recovery (the gear plays: neither start request has a command id, and 7.2 has neither finish): FEA-286 (test)
@@ -593,8 +593,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
-- [ ] client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228
+- [ ] client recovery (a 7.2 sender and cmd id of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
+- [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 
 - [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
@@ -620,6 +621,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
+- [ ] human decision (018 open question: where the maintainer-supplied map data set comes from and which overlay tables it seeds): PLT-180
 
 
 
@@ -747,7 +749,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
-- [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-176
+- [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264

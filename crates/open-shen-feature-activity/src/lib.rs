@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod arena_challenge;
+pub mod bounce_conjuring;
 pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
@@ -42,6 +43,7 @@ pub mod proto;
 pub mod push_tips;
 pub mod quest_content;
 pub mod record;
+pub mod region_search;
 mod retired_page;
 mod sale;
 mod save;
@@ -61,6 +63,7 @@ mod vintage_camp;
 pub mod vintage_hunting;
 mod vintage_market;
 mod watcher;
+mod water_spirit;
 pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;
@@ -81,7 +84,8 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
+    IrodoriPoetryMinReached,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
@@ -146,6 +150,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<ParentQuestStateChanged>(delivery::on_parent_quest);
     r.on_event::<WallClockShifted>(ley_line::on_clock_shifted);
     r.on_notify(handlers::on_get_activity_info);
+    r.on_request(handlers::on_get_activity_schedule);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);
     r.on_request(handlers::on_take_score_reward);
@@ -185,6 +190,7 @@ fn init(world: &mut World, init: &WorldInit) {
     }
 
     watcher::install_refreshes(world);
+    bounce_conjuring::install_refresh(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

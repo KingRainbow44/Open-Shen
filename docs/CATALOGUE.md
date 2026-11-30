@@ -6295,11 +6295,36 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - unit-tested: script-world-play `create_foundation_spawns_into_the_frames_group_under_the_play`
   - blocked: server data (079 "Tower defense controller scripts")
   - see also: FEA-345
-- [ ] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
+- [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
-  - partial: the chess calls answer official's no-play failure (051 task)
-  - unit-tested: script-world-play `the_chess_and_foundation_calls_answer_officials_failure`
-  - blocked: server data (079 "Tower defense controller scripts")
+  - partial: init from the team's chess levels, building points with the co-op factor, the
+    mystery and round pools, the six value setters, kill stage times, `chess_info`, the end and
+    the settle notify feeding FEA-345 / the card half (`ChessPickCardReq` and
+    `ChessManualRefreshCardsReq` have no 7.2 command id), towers and the settle's exhibition
+    scores (051 "Chess kind")
+  - unit-tested: world-play `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
+    `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
+    `building_points_add_subtract_and_answer_officials_codes`,
+    `a_coop_play_scales_gains_by_the_chess_factor_and_not_costs`,
+    `a_scene_player_outside_the_play_is_refused`,
+    `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
+    `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
+    `the_stage_info_carries_the_rounds_points_and_mystery`,
+    `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
+    `set_values_with_a_key_no_setter_knows_sets_none`,
+    `init_refuses_a_play_uid_outside_the_dungeon_team`,
+    `a_settle_after_the_chess_closed_tells_nobody`; script-world-play
+    `chess_points_start_at_the_level_row_and_answer_officials_codes`,
+    `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`,
+    `the_chess_and_foundation_calls_answer_officials_failure`; resources
+    `the_chess_rows_read_their_7_2_shapes`
+  - plan: 051 ("Chess kind")
+  - see also: FEA-345
+  - [ ] **In-game:** with FEA-345's 5037 entry, `actdungeon chess 9999`; the chess dungeon's main
+    group inits play 999 as type 5, the gate trace's `MultistagePlayInfoNotify` carries
+    `chess_info` with round 1 and the player's uid in `player_info_map`, and winning the dungeon
+    sends `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
+    - blocked: server data (079 "Tower defense controller scripts")
 - [ ] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
   `GetIrodoriChessBuildingPoints`, `AddIrodoriChessTowerServerGlobalValue`,
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
@@ -10362,10 +10387,25 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** with schedule 5049 open, run `give 101582 1`, register bundle 50490101 under
     activity 5049 (see `console/INDEX.md`'s `grouplink`), then `grouplink finish 50490101`; a second
     101582 lies on the ground at the avatar and the bag still holds one.
-- [ ] **FEA-173** Region search plays (`AddRegionSearchProgress`, `AddRegionRecycleProgress`, `RegionSearchNotify` with plays) and pari search.
-  - partial: `plays_of_region` and the script calls answer (0 or -1, an empty `RegionSearchNotify`) / no play is ever open
-  - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
-  - blocked: server data (079 "Death zone and regional play configs")
+- [x] **FEA-173** Region search plays (`AddRegionSearchProgress`, `AddRegionRecycleProgress`, `RegionSearchNotify` with plays) and pari search.
+  - partial: plays open and close through the activity cond execs, searches start on their conds, fill, pay their rewards and draw their recycle groups, saved and sent at login, on `GetRegionSearchReq` and on each change, a finished search refreshes 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` conds, Endora's water spirit kind closes its play at settle and when a later open replaces it, a guest's opens and closes land at its own world's login / the play's ability group and 3 s timer and pari search (client recovery) not built
+  - blocked: client recovery (pari search: no 7.2 command id for `OfferingPariSearchReq` or its replies, 069 Tasks)
+  - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`, `opening_a_play_starts_the_searches_whose_conds_hold_and_registers_their_groups`, `a_play_held_or_without_a_row_is_refused`, `a_play_whose_activity_cond_fails_starts_no_search`, `search_progress_finishes_a_search_into_its_reward_and_starts_the_next`, `search_progress_past_a_finished_search_adds_nothing_more`, `search_progress_without_a_play_answers_minus_one`, `recycle_progress_redraws_the_recycle_groups_at_its_param`, `the_draw_skips_held_groups_near_the_avatar`, `entering_a_region_marks_its_play_and_searches_entered`, `taking_a_reward_pays_it_and_finishes_the_search`, `taking_a_reward_refuses_a_missing_or_unready_search`, `closing_a_play_unregisters_its_groups_and_drops_it`, `a_daily_refresh_starts_a_search_whose_cond_now_holds_and_tells_the_world`, `a_daily_refresh_without_a_play_sends_nothing`, `the_notify_lists_each_play_with_its_searches`, `login_registers_every_held_group_again`, `a_waiting_search_without_a_reward_finishes_but_answers_minus_one`, `login_registers_no_group_of_a_play_whose_row_is_gone`, `finishing_a_search_announces_it_once`, `a_play_finishes_once_every_search_of_its_group_has`, `an_open_closes_the_play_it_replaces_only_once_it_opens`, `a_guests_changes_wait_for_its_own_world`, `region_searches_round_trip`, `pending_region_search_changes_round_trip`; feature-activity `an_open_carries_the_records_schedule_and_a_close_the_play`, `an_open_without_the_record_asks_for_nothing`, `a_finished_search_and_play_meet_their_conds_at_once`, `finish_region_search_reads_the_play_and_its_logic_twin_the_search`, `an_open_replaces_the_play_held_before_but_not_itself`, `settle_closes_the_held_play_once`, `a_closed_play_is_not_closed_again_at_settle`, `another_kind_replaces_and_closes_nothing`, `each_run_exec_reads_its_params`; resources `a_region_search_cond_row_reads_its_group_and_regions`, `a_region_row_reads_its_groups_and_recycle_rule`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
+  - [ ] **In-game:** with a calendar entry for Endora's activity 5020, log in; the gate trace shows
+    `RegionSearchNotify` (28985) listing play 1001 with search 10010101 started, and the map shows
+    the search area near 1756 184 22 in scene 3 with its groups loaded.
+  - [ ] **In-game:** in that area, finish one of Endora's spots (its group calls
+    `AddRegionSearchProgress`); the notify's progress rises, and at 15 the search waits for its
+    reward; claiming it answers `TakeRegionSearchRewardRsp` (3647) with retcode 0, pays reward
+    3010101 and the second search starts once its activity cond holds.
+  - [ ] **In-game:** with 5020 scheduled, bring search 10010101 to 15; at once the gate trace shows
+    `ActivityCondStateChangeNotify` for 5020 with cond 5020003 met, and quest 4142111 is accepted.
+  - [ ] **In-game:** with play 1001 open, run `open-shen-cli activity calendar remove activity
+    <entry>` on 5020's entry; the gate trace shows `RegionSearchNotify` with no play, and
+    Endora's search groups unload near 1756 184 22 in scene 3.
+  - [ ] **In-game:** with a second client, finish quest 4142108 while in another player's world
+    (5020 scheduled, play 1001 not yet open), then return home; the login's `RegionSearchNotify`
+    lists play 1001.
 - [x] **FEA-174** Death zones on the world owner: seeded at login from `Server/ConfigDeathZone.json` (official 3.4's 45 zones, one per 7.2 `DeathZone` polygon, each zone's `polygonList` its own id; a pack without the file matches the zones from the client polygons), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
   - unit-tested: feature-exploration `the_owner_starts_with_each_zone_at_its_default`, `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`, `a_guest_in_the_owners_world_is_not_seeded`, `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`, `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`, `the_height_border_keeps_a_group_out`, `matched_configs_replace_the_packs_empty_overlay`, `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`
   - [ ] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
@@ -10822,20 +10862,22 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
 - [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create and shop buy `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
   - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-    empty and closes normally, with no endless loading indicator. Runnable once 073's base-command
-    task answers the brief, state and update requests and the 7.2 numbering maps every request and
-    response it uses.
+    empty and closes normally, with no endless loading indicator. Runnable once the 7.2 numbering
+    maps the brief, state and update requests FEA-223 answers on base commands.
   - [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
     message, never hangs; note in plan 073 which requests the client sent (server log at `debug!`).
     A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
     check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
     responses.
-- [ ] **FEA-223** The other UGC requests (music game brief, state and update; the custom dungeon `custom.rs`; read requests answered success with empty contents) and each 7.2-only request the in-game checks find.
+- [ ] **FEA-223** The other UGC requests (music game brief, state and update, read requests answered success with empty contents; the custom dungeon `custom.rs`, every request answered not open as official) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
+  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
+  - partial: every request of 073's answer table but the UGC dungeon writes past the four FEA-222 answers (they have no base `command`) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
+  - blocked: client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
   - blocked: server data (079 "Custom dungeon tables and stages")
   - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-    it; it opens empty, and creating or entering a stage shows a refusal message. Runnable once
-    073's base-command task adds `custom.rs` and the 7.2 numbering maps its requests and responses.
+    it; it shows its not-open refusal or opens empty, never a spinner, and creating or entering a
+    stage shows a refusal message.
 ### 10.19 The activity calendar and the events menu
 Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs`, `record.rs`, `kind.rs`, `stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 
@@ -10885,11 +10927,15 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` for each of 2004, 2010, 2016, 2017, 5014, 5099, 5107
     and 5357, log in and open Events Overview; a Wavebinder tab is listed and opens its page.
 - [ ] **FEA-228** `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq` and `GetOpActivityInfoReq` answered.
-  - unit-tested: feature-activity `take_all_grants_every_reached_row_in_id_order`, `take_all_answers_every_taken_row_in_claim_order_and_pays_the_reached_ones`, `take_all_with_nothing_reached_answers_the_earlier_rows_and_pays_nothing`, `a_full_bag_refuses_every_claim_and_marks_nothing_taken`, `each_claim_sends_the_activity_info_with_the_rows_in_claim_order`, `take_all_refuses_a_closed_activity_and_fails_one_without_score_rows`, `every_cmd_activity_request_has_a_handler_or_a_stub`; proto-v72 `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`, `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`
-  - partial: the take-all on 7388 (every reached score row in id order after one bag check over them all, the info resent, answered with every row taken so far in claim order, as official) is built / `GetActivityScheduleReq` and `GetOpActivityInfoReq` are not: the 7.2 client's 3417 handler is empty and no 7.2 sender of either is known
-  - blocked: client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38; 11-29: neither the activity nor the op activity module sends one, 062's live trace)
+  - unit-tested: feature-activity `the_schedule_request_answers_the_notifys_list`, `the_op_activity_request_answers_the_data_notifys_list`, `take_all_grants_every_reached_row_in_id_order`, `take_all_answers_every_taken_row_in_claim_order_and_pays_the_reached_ones`, `take_all_with_nothing_reached_answers_the_earlier_rows_and_pays_nothing`, `a_full_bag_refuses_every_claim_and_marks_nothing_taken`, `each_claim_sends_the_activity_info_with_the_rows_in_claim_order`, `take_all_refuses_a_closed_activity_and_fails_one_without_score_rows`, `every_cmd_activity_request_has_a_handler_or_a_stub`; proto-v72 `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`, `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`
+  - partial: the take-all on 7388 (every reached score row in id order after one bag check over them all, the info resent, answered with every row taken so far in claim order, as official) / `GetActivityScheduleReq` and `GetOpActivityInfoReq` answer on base commands 1926 and 1927 only (the login notify's schedule list and the op data notify's list; official's display days filter not built, its const not recovered): no 7.2 cmd id is known for either request, the 7.2 client's 3417 handler is empty and no 7.2 sender of either is known
+  - blocked: client recovery (a 7.2 sender and cmd id of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38; 11-29: neither the activity nor the op activity module sends one, 062's live trace)
   - [ ] **In-game:** with a calendar entry for Film Festival 2027 and its score past its first score reward row, open its event page and press the lit claim-all button; the gate trace shows 7388 for 2027 answered by 5544 with retcode 0 listing the row, the reward popup shows its items and the button goes dark.
     - blocked: prerequisite (a kind that raises an activity score)
+  - [ ] **In-game:** once a 7.2 sender of `GetActivityScheduleReq` is known, trigger it with an
+    operator calendar entry open; the reply lists the same entries as the login's
+    `ActivityScheduleInfoNotify`, retcode 0. Likewise `GetOpActivityInfoReq` lists the login's
+    `OpActivityDataNotify` entries.
 - [x] **FEA-229** Every official activity type has its type code (the 128 post-3.4 codes recovered from the 7.2 client); a registered kind is found before the base, and any other scheduled activity runs on the base kind (its conds, watchers and score rewards).
   - unit-tested: feature-activity `a_registered_kind_is_found_before_the_base`, `registering_a_type_twice_is_refused`, `a_3_4_type_reports_its_own_code_and_a_later_one_its_recovered_code`, `the_7_2_activity_tables_load_with_their_scrambled_cond_params`
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
@@ -11627,13 +11673,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
     3`) and land with at least 1000; watcher 1200323 shows finished.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
-  - partial: `BOUNCE_CONJURING_FINISH_COUNT` (watchers 1503201, 1503202) and the other leaves are written and tested under QST-174 / `BOUNCE_CONJURING_SCORE` (watchers 1503203, 1503204, gallery 7006 scoring 1600 and 2100) has no watcher kind, since 051 has no bounce conjuring gallery to settle a score; no 7.2 activity row lists any of the four (client data, so an operator calendar entry cannot add them)
+  - partial: the bounce conjuring kind (062 "Bounce conjuring chapters") lists its chapters' watchers itself, as official `isContainsWatcher` does, so 1503202 (`BOUNCE_CONJURING_FINISH_COUNT`) and 1503203, 1503204 (`BOUNCE_CONJURING_SCORE` on gallery 7006 at 1600 and 2100, from 051's bounce conjuring gallery total and the chapter's best) count on activity 5032 / the other activities' unlisted watchers are not looked at
+  - unit-tested: feature-activity `a_chapter_lists_its_watchers_from_its_open_day`, `a_total_at_the_watchers_score_finishes_it_and_a_lower_one_does_not`, `a_higher_total_becomes_the_chapters_best_and_says_it_is_new`, `a_watcher_added_after_the_best_takes_it_at_once`, `the_detail_opens_each_chapter_by_its_day_and_closes_after_the_stay`, `a_settle_without_an_opening_activity_keeps_no_best`; world-play `each_score_adds_to_its_player_and_the_info_shows_the_totals`, `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`, `a_fractional_score_counts_its_whole_part`, `a_player_outside_the_gallery_or_its_scene_is_refused`, `the_settle_carries_the_total_and_every_players_record`; game `each_players_record_becomes_its_settle_info_by_uid`; player-watcher `bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports`; resources `a_gallery_finds_its_chapter_and_an_activity_its_stay`
   - see also: QST-174
-  - [ ] **In-game:** waits on a 7.2 activity listing watcher 1503201 or 1503202
-    (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
-    scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the watcher
-    counts one. Interrupt a second run instead; it counts nothing.
-    - blocked: prerequisite (an activity listing watchers 1503201 to 1503204; no 7.2 activity does)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5032001 5032
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the bounce conjuring event page lists
+    chapter 1's watchers. Start gallery 7006 (scene 4, group 144003005) and let its 180 s run
+    out; watcher 1503202 counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** with 5032 scheduled as above, score at least 1600 in gallery 7006 before its
+    time runs out; watcher 1503203 shows finished on the event page and the chapter shows the
+    total as its best; 1503204 finishes only at 2100 or more.
 - [x] **FEA-282** Coin collect's level watchers count a finished level by its coins.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
@@ -11667,14 +11716,18 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
   - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
-  - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec and the GM `chess finishmap|clearmap|level` / the rounds, card picks, building, settle, exp, coins and punish window (the type 5 play, WLD-388)
-  - unit-tested: feature-activity `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`
+  - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), and a won settle of the type 5 play (WLD-388) finishing its map and teach flag / card picks, the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays"), the coin (item 130) and the punish window
+  - unit-tested: feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
   - blocked: server data (079 "Tower defense controller scripts")
   - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
   - see also: WLD-388, PRO-159
   - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
   - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
   - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
+  - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the next `ActivityInfoNotify` for 5037 lists map 1 in `finished_map_id_list`, and losing it lists nothing new.
+    - blocked: server data (079 "Tower defense controller scripts")
+  - [ ] **In-game:** with the 5037 entry, open the chess event page and start the teach map; `EnterChessDungeonRsp` answers retcode 0, dungeon 7400 loads, and leaving it returns the avatar where it stood.
+    - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id)
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
@@ -11709,8 +11762,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 1`; it replies `finished flower theme 1` and the gate trace shows `ActivityInfoNotify` for 2012 whose `irodori_info` lists finished theme 1. A second `irodori flowerfinish 1` sends no notify, `irodori flowerfinish 9` replies `flower theme 9 refused: Retcode(-1)`, and the `GetActivityInfoRsp` after a relog still lists theme 1.
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 3`; the gate trace shows `ActivityUpdateWatcherNotify` for 2012 with watcher 12012303 at 1 of 1 without a relog, and no update for 12012301, 12012302 or 12012304.
 - [ ] **FEA-358** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
-  - plan: 062 ("Irodori flower themes")
+  - plan: 062 ("Irodori flower themes", "Irodori poetry")
+  - partial: the poetry scan and fill calls (official order and retcodes, the theme's parent quest var 1, the current theme moving on, the theme's `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), the detail's `poetry_data` and the two poetry quest events / every request handler (no command ids), the flower edit's combination and used flower checks, the chess equip and enter, and the master galleries
+  - unit-tested: feature-activity `a_scan_records_its_index_once_and_raises_the_minimum_once`, `a_scan_of_another_type_an_unlisted_index_or_past_the_limit_is_refused`, `a_fill_writes_its_quest_var_chooses_the_line_and_moves_to_the_next_theme`, `a_fill_is_refused_in_officials_order`, `a_fill_moves_its_poetry_theme_watcher_once`, `the_detail_shows_every_poetry_theme_and_the_current_one`; resources `a_poetry_theme_reads_its_7_2_shape`, `a_theme_lists_every_index_of_its_scan_configs_only`, `inspiration_reads_its_columns_else_official_3_4s_four_and_index_count`; player-watcher `the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report`
   - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` and log in; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.poetry_data` with `cur_theme_id` 1 and themes 1 to 3, their `min_progress` 4 and `max_progress` 9, 17 and 8.
+  - [ ] **In-game:** with the 2012 entry and main 72691 accepted, scan four of theme 1's flowers with the poetry camera; each `IrodoriScanEntityRsp` answers retcode 0 with `is_get_inspiration`, step 7269102 finishes on the fourth, and filling a scanned line answers retcode 0 and finishes 7269104.
+    - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -13086,7 +13144,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
   - partial: every other `checkMpSceneEnterable` condition is built / none of these four has a fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks; 1227's scene play battles cannot start on 7.2 (051 Progress 11-22)
-  - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles)
+  - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles; rechecked 11-30, 033 Progress)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
@@ -14138,6 +14196,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - crates: tools/gcg-text
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
+  - blocked: human decision (018 open question: where the maintainer-supplied map data set comes from and which overlay tables it seeds)
 - [x] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [x] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand; an operator entry on a pack schedule id replaces the row, and removing that entry restores it (calendar: MP 13.7, FEA events menu).

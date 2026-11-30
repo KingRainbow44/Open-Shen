@@ -47,6 +47,7 @@ const RANK_HUNTING: LoginRank = LoginRank(3700);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
 const RANK_ROUTINE: LoginRank = LoginRank(4600);
+const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
 const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
@@ -77,6 +78,8 @@ fn build(r: &mut Registrar) {
     r.persist(persist::FISHING);
     r.persist(persist::ROUTINE);
     r.persist(persist::GROUP_LINK);
+    r.persist(persist::REGION_SEARCH);
+    r.persist(persist::REGION_SEARCH_PENDING);
     r.persist(persist::DEATH_ZONE);
     r.persist(persist::REGIONAL_PLAY);
     r.init_world(|world, _| {
@@ -95,6 +98,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, natlan_bounty::on_login);
     r.on_player(PlayerPhase::Login, routine::on_login);
     r.on_player(PlayerPhase::Login, group_link::on_login);
+    r.on_player(PlayerPhase::Login, region_search::on_login);
     r.on_player(PlayerPhase::Login, death_zone::on_login);
     r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
@@ -106,6 +110,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(routine::on_player_event);
     r.on_event::<PlayerEvent>(explore::on_player_event);
     r.on_event::<PlayerEvent>(offering::on_player_event);
+    r.on_event::<PlayerEvent>(region_search::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
@@ -142,15 +147,19 @@ fn build(r: &mut Registrar) {
     r.on_request(tribal::on_take_total_reward);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
+    r.on_request(region_search::on_take_reward);
     r.on_notify(blossom::on_open_guide);
     r.on_notify(investigation::on_mark_target_monster);
     r.on_notify(investigation::on_read_daily_notify);
+    r.on_notify(region_search::on_change_region);
+    r.on_notify(region_search::on_get);
     r.login_notify(RANK_INVESTIGATION, investigation::notify_all);
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_HUNTING, hunting::notify_ongoing);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
     r.login_notify(RANK_ROUTINE, routine::notify_all);
+    r.login_notify(RANK_REGION_SEARCH, region_search::notify_all);
     r.login_notify(RANK_GROUP_LINK, group_link::notify_all);
     r.login_notify(RANK_FISHING, fishing::notify_all);
     r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
@@ -179,6 +188,7 @@ mod tests {
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
             ("RANK_ROUTINE", RANK_ROUTINE),
+            ("RANK_REGION_SEARCH", RANK_REGION_SEARCH),
             ("RANK_GROUP_LINK", RANK_GROUP_LINK),
             ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),

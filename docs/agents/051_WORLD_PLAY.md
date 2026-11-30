@@ -1255,11 +1255,8 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   `SetSceneMultiStagePlayValue` stays refused), a late player's `onPlayerEnter` (points for a
   uid outside the init set), the dungeon settle callback, foundations,
   and the card, gear, aura and kill point effects.
-- Chess (type 5) stays unbuilt: its `initByParamTable` reads each team player's opening `CHESS`
-  activity level (062's `CHESS` kind keeps it, FEA-345) for `ActivityChessLevel.initialBuild`, the card
-  pools by that level, and adds `TowerDefensePlay`, which holds the chess building points and
-  foundations. No source holds the scripts that init type 1 or 5
-  (079#tower-defense-controller-scripts).
+- Chess (type 5) is built under "Chess kind" below. No source holds the scripts that init type 1
+  or 5 (079#tower-defense-controller-scripts).
 - Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
   `building_points_add_and_subtract_with_officials_refusals`,
   `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
@@ -1267,6 +1264,99 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`. 050's `pass.rs` gains
   `an_end_multistage_play_condition_needs_its_group_and_play_index` and
   `a_pass_row_reads_the_end_multistage_play_params`.
+
+### Chess kind (agent, WLD-388, build-first sprint)
+
+Official 3.4 `ChessMultistagePlay` (`initByParamTable`, `initChessPlayer`, `initStage`,
+`regValueSetters` and its setters, `onStageEnd`, `onEnd`, `toClient`, `onDungeonSettle`,
+`setChessMystery`, `getMonsterPoolIdVecByRound`) and the points half of its `TowerDefensePlay`
+(`initPlayerInfo`, `getBuildingPoints`, `checkAddBuildingPoints`, `addBuildingPoints`,
+`checkSubBuildingPoints`, `subBuildingPoints`, `getActivePlayerNum`, `setCurrentRound`). Built on
+the assumed controller (079#tower-defense-controller-scripts): nothing inits type 5 until the
+module is recovered, so every part below is reachable only from a script that does.
+
+```rust
+// multistage/chess.rs
+pub const BUILD: u32 = 7; pub const KILL: u32 = 8;   // official MultistageStageType
+#[derive(Resource)] pub struct ChessReads { pub level: fn(&World, Uid) -> Option<u32> } // seam
+pub struct ChessMystery { pub entrance_points: BTreeMap<u32, u32>, pub exit_point_ids: Vec<u32>,
+    pub pools: BTreeMap<u32, Vec<(u32, u32)>> }      // by round: (pool id, entrance point)
+pub struct ChessPlayer { pub level: u32, pub building_points: u32, pub cost_points: u32,
+    pub obtained_points: u32 }
+#[derive(Component)] pub struct ChessPlay { map_id, is_teach, total_round, round, left_monsters,
+    escaped_monsters, max_escapable_monsters, stage_bonus_building_points, round_escaped,
+    kill_stage_seconds, players: BTreeMap<Uid, ChessPlayer>, mystery }
+pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32;
+pub fn add_building_points(world: &mut World, play: Entity, uid: Uid, delta: i32)
+    -> Result<(), Retcode>;
+pub fn set_mystery(world: &mut World, play: Entity, mystery: ChessMystery) -> bool;
+pub fn monster_pools(world: &World, play: Entity, round: u32) -> Vec<u32>;
+// events.rs
+pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub success: bool }
+```
+
+- Init, refused (nothing keyed) without a `DungeonScene`, without the dungeon's
+  `ActivityChessMapExcelConfigData` row (017 `map_of_dungeon`), or with `rounds` missing or 0.
+  Each uid of the dungeon's `team` (official `getTeamUidSet`) whose `ChessReads::level` answers
+  (the seam reads 062's opening `CHESS` level) and has a level row joins at that row's
+  `initialBuild`. The highest joined level (official `valid_chess_level_`) must have a row, else
+  refused; its `homeHP` is `max_escapable_monsters`, written to the play group's variable of that
+  name (an undeclared variable logs and is skipped, as `setVariableValue` fails). A team uid
+  without an opening chess or a level row is left out (official keeps an empty `ChessPlayer`
+  that only its card refresh reads). A uid of the play's own list outside the team refuses the
+  init (official's "find chess player failed", -1), before the level row check.
+- 017's `ChessLevelRow` gains `initial_build` (`initialBuild`) and `home_hp` (`homeHP`), and
+  `ChessMapRow` gains `entry_point_id` (`entryPointId`), all named in 7.2.
+- Points: a uid not standing in the scene changes nothing and answers 0, as official. A uid in
+  the scene but not in the play is `FAIL`. A subtraction past the points answers
+  `GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT` (9254), which official's `AddChessBuildingPoints`
+  hands the script as is; it adds to `cost_points`. A gain with more than one play player in the
+  scene is scaled by `chess_mp_building_point_factor_` and truncated. Official 3.4's
+  `CONST_VALUE_CHESS_PARAMS` (281) row holds only that factor, which `checkConfig` bounds to
+  (0, 1], so its slot 0 (0.6 in 7.2) is read as it, 1 when missing or out of bounds. A gain past `u32::MAX` is `FAIL`. Gains add to `obtained_points`. The
+  `ChessPlayerInfoNotify` official sends after each change has no 7.2 command id.
+- Stage init accepts every type (official logs types other than 7 and 8 but answers 0). A
+  `KILL` stage's end records its seconds under the current round.
+- `multistage::set_value` now takes the value; `set_values` looks every key up first and sets
+  none when one has no setter (-1), as official `setPlayValues`. Chess registers official's six setters: `round` (only a higher value, as
+  `TowerDefensePlay::setCurrentRound`; its card effects are not built), `rounds`,
+  `left_monsters`, `escaped_monsters` (a rise also adds to the current round's escapes),
+  `max_escapable_monsters` (official only logs it) and `stage_bonus_building_points`. Every other
+  kind keeps refusing every key. The left and escaped monster notifies have no 7.2 command id.
+- The info's `chess_info`: what reaches 7.2 is the round, each player's uid and the mystery's
+  entrance and exit points. The total round, the monster counts and the points are filled too,
+  but the 7.2 schema has no field for them. The entrance
+  details, candidate cards, selected cards and banned tags belong to the card half.
+- `end` feeds the dungeon's `END_MULTISTAGE_PLAY` as mechanicus does, after keeping the play on
+  its scene so the settle that follows still reads it.
+- `DungeonSettled` (not a cancel) on a scene with a running or ended chess play: each settled uid
+  in the play with an opening chess (`ChessReads::level`; official does nothing for one without)
+  gets `MultistagePlaySettleNotify` with `chess_settle_info` (`is_success`,
+  `scene_time_ms`) and a `ChessDungeonSettled`, which the seam hands to 062's
+  `chess::on_dungeon_settle`. Not built from official's settle: the exhibition writes
+  (`CHESS_SETTLE_ROUND`, escapes, card counts, obtained points, last kill stage time), the score
+  list and the exp it grants (item 129, capped by `getRemainExp`), which sums the series' settle
+  scores and waits on the exhibition score rows (079#exhibition-keys-series-and-displays), and
+  the stat log.
+- 053's `AddChessBuildingPoints`, `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`
+  and `SetChessMystery` bind these on official's `findPlay<ChessMultistagePlay>`; the mystery
+  table needs `entrance_point_map`, `exit_point_id_list` and `entrance_detail_list` (each detail's
+  `round` and `pool_info_list` of `pool_id` and `entrance_point_id`), else -1.
+- Not built (the card half; its requests `ChessPickCardReq` and `ChessManualRefreshCardsReq`
+  have no 7.2 command id): card pools, candidates, picks, refresh costs and card effects, banned
+  tags, foundations and towers (048's unbuilt `FoundationComp`), the kill points, a late
+  player's `onPlayerEnter` and the leave-scene punish.
+- Tests (`chess.rs`): `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
+  `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
+  `building_points_add_subtract_and_answer_officials_codes`,
+  `a_coop_play_scales_gains_by_the_chess_factor_and_not_costs`,
+  `a_scene_player_outside_the_play_is_refused`,
+  `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
+  `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
+  `the_stage_info_carries_the_rounds_points_and_mystery`,
+  `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`; 053's
+  `chess_points_start_at_the_level_row_and_answer_officials_codes`,
+  `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
 
 ### Fleur fair and Irodori chess kinds (not built, 053 batch 20)
 
@@ -1606,6 +1696,24 @@ impl EffigyV2Gallery {
   `only_the_highest_difficulty_shows_its_start_time`. The ability group, global value, enter,
   leave and settle calls are wiring; their in-game check is on the seam index.
 
+### Bounce conjuring kind (build-first sprint)
+
+Official `BounceConjuringGallery` without its match punish (FEA-281). `BounceConjuring` on the
+gallery entity holds each scorer's `BounceConjuringPlayer` (score, destroyed machines, damage,
+normal, perfect and fever hits, caught gadget counts).
+
+- `update_score`: the context's uid, else the table's `uid`, must be a gallery player in its
+  scene, else `FAIL`. Keys `add_score`, `add_destroyed_machine_count`, `add_damage` (a positive
+  float), `add_normal_hit_count`, `add_perfect_hit_count`, `add_fever_count` add to that player;
+  `catch_gadget_id` counts one catch of that gadget. The info is marked, and a score, normal or
+  perfect hit sends `GalleryBounceConjuringHitNotify` (gallery, added score, perfect) to the
+  scorer; 7.2 has no command for it, so it is dropped there.
+- Info: `bounce_conjuring_info` with the totals of score and destroyed machines.
+- Settle: `SettleDetail::BounceConjuring` with both totals and every gallery player's record, a
+  default one for a player who never scored, whatever the stop reason; its score is the total.
+  062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
+- Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
+
 ### Errors
 
 ```rust
@@ -1821,8 +1929,8 @@ feature each proves:
 - [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
-- [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
-  `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
+- [ ] The mechanicus stages, value setters and foundations, once a script inits type 1, and the
+  chess kind's card half (079#tower-defense-controller-scripts; built otherwise, "Chess kind").
   Blocked: server data (079 "Tower defense controller scripts").
 - [ ] The fleur fair kind (type 2), once its controller is recovered (its dungeon params load
   from 017's `fleur_fair_dungeons`; 079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
@@ -1838,6 +1946,8 @@ feature each proves:
   info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
+- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
+  match punish is not built.
 
 ## Open questions
 
@@ -2118,3 +2228,20 @@ None.
   also takes them off a skill holder with no scene (a leave still queued); a return no longer
   re-attaches them, only a first entry does. Tests seen failing first, bar the first-entry one,
   which pins behaviour already built. New in-game check under WLD-381, not run.
+- [11-30-2026] (06:56:23) The bounce conjuring gallery kind on `feat/activity-requests-rest`
+  (FEA-281), as designed under "Bounce conjuring kind". Tests
+  `each_score_adds_to_its_player_and_the_info_shows_the_totals`,
+  `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`,
+  `a_player_outside_the_gallery_or_its_scene_is_refused` and
+  `the_settle_carries_the_total_and_every_players_record`. The base gallery's stop now takes its
+  ability groups off a player between scenes too, so a leaver whose `LeftScene` is still queued
+  is not left holding them (`a_stop_before_a_leavers_queued_leave_event_still_takes_its_groups`,
+  seen failing first).
+- [11-30-2026] WLD-388 on `feat/activity-kinds-b`: the chess kind (type 5) as "Chess kind" above,
+  built on the assumed controller module (079 "Tower defense controller scripts"). Tests seen
+  failing on `todo!()` first. In-game check under WLD-388, not run.
+- [11-30-2026] WLD-388 review fixes on `feat/activity-kinds-b`, against official 3.4
+  `ChessMultistagePlay` and `SceneMultistagePlay::setPlayValues`: `set_values` sets no key when
+  one has no setter, the init refuses a play uid outside the dungeon team, the settle skips a
+  player without an opening chess, and the co-op factor and `chess_info` wording match official
+  and the 7.2 schema. Tests seen failing first. In-game check under WLD-388 reworded, not run.

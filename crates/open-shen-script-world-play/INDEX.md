@@ -46,10 +46,12 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   handball, coin collect, instable spray, char amusement football), the general row's four ability
   group lists and their groups, two coin collect skills and one instable spray buff, char amusement
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
-  the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`) and group 9 gadget 93
+  the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`; also chess map 1 at
+  level 1, `make_chess_dungeon` putting the owner on its team) and group 9 gadget 93
   outside its suite.
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
-  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess, Irodori
-  chess and `CreateFoundations` calls answer official's failure, as no tower defense play is
-  built. No in-game check: no 7.2 script inits a mechanicus, chess or Irodori chess play.
+  card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls
+  over `multistage::chess` (the points' own codes, the mystery table read whole); the Irodori
+  chess and `CreateFoundations` calls answer official's failure, as no Irodori play is built. No
+  in-game check here: no 7.2 script inits a mechanicus, chess or Irodori chess play (WLD-388).

@@ -39,6 +39,8 @@ pub enum NewActivityActionType {
     OpenGearStage,
     OpenVintageHuntingStage,
     CommonCloseContent,
+    OpenRegionSearch,
+    CloseRegionSearch,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -79,6 +81,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
+            "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
+            "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             _ => return None,
         };
 
