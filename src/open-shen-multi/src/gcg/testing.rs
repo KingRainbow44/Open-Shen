@@ -29,12 +29,12 @@ use open_shen_transport::{
     Broker, ClockOffset, Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServerId,
     ServiceKind, Subscription,
 };
-use open_shen_types::Retcode;
-use tokio::sync::Semaphore;
+use open_shen_types::{Retcode, Uid};
+use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 
 use super::service::Shared;
-use super::{Tasks, start_partition};
+use super::{Command, Tasks, start_partition};
 use crate::blobs::BlobKind;
 use crate::config::{GcgConfig, MultiConfig};
 use crate::mail::fake::broker;
@@ -49,6 +49,12 @@ pub(super) const PLAYABLE_GROUP: u32 = 171_101;
 pub(super) const SECOND_PLAYABLE_GROUP: u32 = 171_103;
 /// A pick match whose overlay row has each seat pick one of the two playable groups.
 pub(super) const PICK_MATCH: u32 = 108;
+/// As `PICK_MATCH`, with rounds of `PICK_ROUND_S`.
+pub(super) const TIMED_PICK_MATCH: u32 = 110;
+pub(super) const PICK_ROUND_S: u32 = 30;
+/// As `PICK_MATCH`, naming a game the table lacks, so its duel never starts.
+pub(super) const BROKEN_PICK_MATCH: u32 = 111;
+const MISSING_GAME: u32 = 9_999;
 
 /// What the fake dbgate holds; saves wait on `gate` once `hold_saves` is set.
 #[derive(Default)]
@@ -73,7 +79,10 @@ pub(super) struct Region {
     bus: InProcessBus,
     pub(super) db: SharedDb,
     pub(super) gate: Arc<Semaphore>,
+    /// Moves the draft clock, which reads the system time and not paused tokio time.
+    pub(super) clock: ClockOffset,
     tasks: Tasks,
+    shards: Vec<mpsc::Sender<Command>>,
     _fakes: JoinSet<()>,
 }
 
@@ -85,13 +94,16 @@ impl Region {
         let mut fakes = JoinSet::new();
         fake_dbgate(&bus, &db, &gate, &mut fakes).await;
         fake_node(&bus, &mut fakes).await;
-        let tasks = serve(&bus).await;
+        let clock = ClockOffset::default();
+        let (tasks, shards) = serve(&bus, &clock).await;
 
         Self {
             bus,
             db,
             gate,
+            clock,
             tasks,
+            shards,
             _fakes: fakes,
         }
     }
@@ -99,7 +111,15 @@ impl Region {
     /// Stops the partition and starts it again over the same stored rooms.
     pub(super) async fn restart(&mut self) {
         self.tasks.shutdown().await;
-        self.tasks = serve(&self.bus).await;
+        (self.tasks, self.shards) = serve(&self.bus, &self.clock).await;
+    }
+
+    /// As node's offline notice, which reaches every shard.
+    pub(super) async fn offline(&self, uids: &[u32]) {
+        let uids: Vec<Uid> = uids.iter().copied().map(Uid).collect();
+        for shard in &self.shards {
+            shard.send(Command::Offline(uids.clone())).await.unwrap();
+        }
     }
 
     pub(super) fn db(&self) -> std::sync::MutexGuard<'_, Db> {
@@ -274,15 +294,27 @@ fn tables() -> GcgTables {
         },
         drafts: 1,
     };
+    let mut timed = GcgPickDraftRow {
+        match_id: TIMED_PICK_MATCH,
+        ..draft.clone()
+    };
+    for round in &mut timed.rounds {
+        round.duration_s = Some(PICK_ROUND_S);
+    }
+    let broken = GcgPickDraftRow {
+        game_id: MISSING_GAME,
+        match_id: BROKEN_PICK_MATCH,
+        ..draft.clone()
+    };
     let mut tables = CardCatalog::for_tests().tables();
     tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
     tables.games = Table::from_rows("games", vec![game]).unwrap();
     tables.pick_groups = Table::from_rows("groups", groups).unwrap();
-    tables.pick_drafts = Table::from_rows("drafts", vec![draft]).unwrap();
+    tables.pick_drafts = Table::from_rows("drafts", vec![draft, timed, broken]).unwrap();
     tables
 }
 
-async fn serve(bus: &InProcessBus) -> Tasks {
+async fn serve(bus: &InProcessBus, clock: &ClockOffset) -> (Tasks, Vec<mpsc::Sender<Command>>) {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_gcg(tables());
     let shared = Arc::new(Shared {
@@ -293,15 +325,16 @@ async fn serve(bus: &InProcessBus) -> Tasks {
         config: GcgConfig::default(),
         partitions: PartitionMap::new(NonZeroU16::MIN),
         seated: Mutex::new(HashMap::new()),
-        clock: ClockOffset::default(),
+        clock: clock.clone(),
     });
     let multi = broker(bus, ServiceKind::Multi, 1);
     let mut tasks = JoinSet::new();
     let config = MultiConfig::default();
-    start_partition(&multi, &config, &shared, Partition(0), &mut tasks)
+    let served = start_partition(&multi, &config, &shared, Partition(0), &mut tasks)
         .await
         .unwrap();
-    tasks
+
+    (tasks, served.shards)
 }
 
 /// `multi.*` blobs with the store's `data_version <=` rule and `offline_op.append` per uid.

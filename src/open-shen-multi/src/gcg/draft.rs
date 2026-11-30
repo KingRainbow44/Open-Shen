@@ -38,10 +38,13 @@ pub(crate) struct DraftRoom {
     match_id: u32,
     /// The seats in draft order, each `game` the server it plays on.
     players: [GcgPlayerData; 2],
+    /// Seats gone offline since their last call.
+    away: BTreeSet<Uid>,
 }
 
 impl DraftRoom {
     /// The match's rules over the groups the engine runs; any refusal is a closed feature.
+    /// Sends nothing: each seat's game asks for the detail once its link is set.
     pub(crate) fn open(
         tables: &GcgTables,
         request: &CreateGcgDuelReq,
@@ -49,7 +52,7 @@ impl DraftRoom {
         sender: ServerId,
         now_s: u32,
         below: Below<'_>,
-    ) -> Result<(Self, Vec<Delivery>), Retcode> {
+    ) -> Result<Self, Retcode> {
         let [first, second] = request.players.as_slice() else {
             return Err(Retcode::FEATURE_CLOSED);
         };
@@ -75,15 +78,14 @@ impl DraftRoom {
         let candidates = draw_candidates(&rule.pool, rule.row.candidates.count, below);
         let mut draft = PickDraft::new(rule.row.rounds, candidates, seats, now_s, below);
         draft.take_updates();
-        let room = Self {
+
+        Ok(Self {
             draft,
             game_id: rule.row.game_id,
             match_id: rule.row.match_id,
             players,
-        };
-
-        let deliveries = room.to_both(&room.detail());
-        Ok((room, deliveries))
+            away: BTreeSet::new(),
+        })
     }
 
     /// Answers one seat's call; a refusal changes nothing and carries back what the seat holds.
@@ -99,6 +101,7 @@ impl DraftRoom {
             return (rsp, Vec::new(), DraftState::Running);
         }
 
+        self.away.remove(&uid);
         match request.action {
             GcgPickAction::SELECT => self.select(uid, &request.list),
             GcgPickAction::CONFIRM => self.confirm(uid, &request.list, now_s, below),
@@ -110,19 +113,11 @@ impl DraftRoom {
                     DraftState::Running,
                 )
             }
-            GcgPickAction::GIVE_UP => {
-                let stop = GCGPickFinishNotify {
-                    force_stop_uid: uid.0,
-                    is_force_stop: true,
-                    close_time: now_s,
-                    ..GCGPickFinishNotify::default()
-                };
-                (
-                    reply(Retcode::SUCC, Vec::new()),
-                    self.to_both(&stop),
-                    DraftState::Stopped,
-                )
-            }
+            GcgPickAction::GIVE_UP => (
+                reply(Retcode::SUCC, Vec::new()),
+                self.stop(Some(uid), now_s),
+                DraftState::Stopped,
+            ),
             _ => {
                 let rsp = reply(Retcode::FAIL, request.list.clone());
                 (rsp, Vec::new(), DraftState::Running)
@@ -174,6 +169,30 @@ impl DraftRoom {
 
         self.draft.expire(now_s, below);
         (self.updates(now_s), self.state())
+    }
+
+    /// The force stop for both seats, `by` none when multi stopped the draft itself.
+    pub(crate) fn stop(&self, by: Option<Uid>, now_s: u32) -> Vec<Delivery> {
+        let stop = GCGPickFinishNotify {
+            force_stop_uid: by.map_or(0, |uid| uid.0),
+            is_force_stop: true,
+            close_time: now_s,
+            ..GCGPickFinishNotify::default()
+        };
+
+        self.to_both(&stop)
+    }
+
+    /// A seat that is not in the draft changes nothing.
+    pub(crate) fn disconnected(&mut self, uid: Uid) {
+        if self.draft.seats().contains(&uid) {
+            self.away.insert(uid);
+        }
+    }
+
+    /// No seat is left to call, so nothing would ever move the draft on.
+    pub(crate) fn is_abandoned(&self) -> bool {
+        self.draft.humans().all(|uid| self.away.contains(&uid))
     }
 
     /// Each picked group's character and cards as a fixed deck, the first seat's game the sender.
@@ -327,13 +346,20 @@ mod tests {
     const OTHER_GAME: u32 = 5;
     const NOW_S: u32 = 1_795_003_200;
 
-    /// Match 108's draft: the first seat picks one, then the second one, from two groups.
+    const ROUND_S: u32 = 30;
+    const WIKI_MATCH: u32 = 109;
+
     fn tables() -> GcgTables {
+        tables_timed(None)
+    }
+
+    /// Match 108's draft: the first seat picks one, then the second one, from two groups.
+    fn tables_timed(duration_s: Option<u32>) -> GcgTables {
         let round = |round, picker| GcgPickRoundRow {
             round,
             picker,
             pick_num: 1,
-            duration_s: None,
+            duration_s,
         };
         let draft = GcgPickDraftRow {
             business_type: BUSINESS_MATCH,
@@ -386,11 +412,15 @@ mod tests {
         bound / 2
     }
 
-    fn opened() -> (DraftRoom, Vec<Delivery>) {
-        let playable = [FIRST_GROUP, SECOND_GROUP].into();
+    fn opened() -> DraftRoom {
+        opened_with(&tables(), &request())
+    }
+
+    fn opened_with(tables: &GcgTables, request: &CreateGcgDuelReq) -> DraftRoom {
+        let playable = tables.pick_groups.iter().map(|group| group.id).collect();
         let sender = ServerId::new(SENDER).unwrap();
 
-        DraftRoom::open(&tables(), &request(), &playable, sender, NOW_S, &mut below).unwrap()
+        DraftRoom::open(tables, request, &playable, sender, NOW_S, &mut below).unwrap()
     }
 
     fn call(action: GcgPickAction, uid: u32, list: &[u32]) -> GcgPickCallReq {
@@ -412,15 +442,17 @@ mod tests {
     }
 
     #[test]
-    fn a_formed_pick_team_of_two_opens_one_draft_both_seats_see_on_their_games() {
-        let (room, deliveries) = opened();
+    fn a_formed_pick_team_of_two_opens_one_draft_each_seat_asks_for_on_its_game() {
+        let mut room = opened();
+
+        let (_, deliveries, _) = room.call(&call(GcgPickAction::DETAIL, 2, &[]), NOW_S, &mut below);
 
         let games: Vec<(Uid, u32)> = deliveries
             .iter()
             .map(|delivery| (delivery.uid, delivery.game.get()))
             .collect();
-        assert_eq!(games, [(Uid(1), SENDER), (Uid(2), OTHER_GAME)]);
-        let Packet::GCGPickDetailNotify(detail) = &deliveries[1].packets[0] else {
+        assert_eq!(games, [(Uid(2), OTHER_GAME)]);
+        let Packet::GCGPickDetailNotify(detail) = &deliveries[0].packets[0] else {
             panic!("the draft opens on its detail");
         };
         assert_eq!(detail.first_hand_uid, 1);
@@ -440,7 +472,7 @@ mod tests {
 
     #[test]
     fn two_seats_pick_in_turn_and_the_finish_names_each_seat_s_picked_deck() {
-        let (mut room, _) = opened();
+        let mut room = opened();
 
         let (early, ..) = room.call(
             &call(GcgPickAction::SELECT, 2, &[SECOND_GROUP]),
@@ -507,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_give_up_stops_the_draft_for_both_seats_and_a_stranger_has_no_game() {
-        let (mut room, _) = opened();
+        let mut room = opened();
 
         let (stranger, ..) = room.call(&call(GcgPickAction::SELECT, 3, &[0]), NOW_S, &mut below);
         let (_, stops, state) = room.call(&call(GcgPickAction::GIVE_UP, 2, &[]), NOW_S, &mut below);
@@ -525,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_detail_call_resends_the_detail_to_its_seat_only() {
-        let (mut room, _) = opened();
+        let mut room = opened();
 
         let (_, detail, _) = room.call(&call(GcgPickAction::DETAIL, 2, &[]), NOW_S, &mut below);
 
@@ -534,5 +566,100 @@ mod tests {
             packets_of(&detail, 2)[..],
             [Packet::GCGPickDetailNotify(_)]
         ));
+    }
+
+    #[test]
+    fn a_round_past_its_time_picks_for_the_late_seat_and_nothing_before() {
+        let mut room = opened_with(&tables_timed(Some(ROUND_S)), &request());
+
+        let (early, early_state) = room.expire(NOW_S + ROUND_S - 1, &mut below);
+        let (late, late_state) = room.expire(NOW_S + ROUND_S, &mut below);
+
+        assert!(early.is_empty());
+        assert_eq!(early_state, DraftState::Running);
+        assert_eq!(late_state, DraftState::Running);
+        let [Packet::GCGPickRoundInfoUpdateNotify(update)] = &packets_of(&late, 2)[..] else {
+            panic!("the other seat hears the round end");
+        };
+        let round = update.round_info.as_ref().unwrap();
+        assert_eq!((round.round, round.cur_uid), (2, 2));
+        assert_eq!(round.player_pick_info_list[0].pick_list.len(), 1);
+    }
+
+    #[test]
+    fn two_late_rounds_finish_the_draft_on_expiry() {
+        let mut room = opened_with(&tables_timed(Some(ROUND_S)), &request());
+
+        room.expire(NOW_S + ROUND_S, &mut below);
+        let (last, state) = room.expire(NOW_S + 2 * ROUND_S, &mut below);
+
+        assert_eq!(state, DraftState::Finished);
+        assert!(matches!(
+            packets_of(&last, 1)[..],
+            [
+                Packet::GCGPickRoundInfoUpdateNotify(_),
+                Packet::GCGPickFinishNotify(_)
+            ]
+        ));
+    }
+
+    /// Six groups of six characters in edition block 171, and no overlay row.
+    fn wiki_tables() -> GcgTables {
+        let group = |index: u32| GcgPickGroupRow {
+            id: FIRST_GROUP + index,
+            character_id: 1101 + index,
+            cards: vec![311_101 + index],
+            weight: 100,
+        };
+
+        GcgTables {
+            pick_groups: Table::from_rows("groups", (0..6).map(group).collect()).unwrap(),
+            ..GcgTables::default()
+        }
+    }
+
+    #[test]
+    fn the_wiki_draft_runs_first_one_second_two_first_two_second_one() {
+        let mut request = request();
+        request.pick_match_id = WIKI_MATCH;
+        let mut room = opened_with(&wiki_tables(), &request);
+        let candidates = room.detail().candidate_pick_list;
+        let turns = [(1, 2, 0..1), (2, 1, 1..3), (1, 2, 3..5), (2, 1, 5..6)];
+
+        let mut states = Vec::new();
+        for (uid, other, picks) in turns {
+            let confirm = |uid| call(GcgPickAction::CONFIRM, uid, &candidates[picks.clone()]);
+            let (early, ..) = room.call(&confirm(other), NOW_S, &mut below);
+            let (rsp, _, state) = room.call(&confirm(uid), NOW_S, &mut below);
+            states.push((Retcode(early.retcode), Retcode(rsp.retcode), state));
+        }
+
+        let not_yours = Retcode::GCG_PICK_CUR_UID_NOT_MATCH;
+        let running = (not_yours, Retcode::SUCC, DraftState::Running);
+        let finished = (not_yours, Retcode::SUCC, DraftState::Finished);
+        assert_eq!(states, [running, running, running, finished]);
+        let duel = room.duel_request(&wiki_tables());
+        let characters: Vec<usize> = duel
+            .players
+            .iter()
+            .map(|player| player.characters.len())
+            .collect();
+        assert_eq!(characters, [3, 3]);
+    }
+
+    #[test]
+    fn a_draft_is_abandoned_only_while_both_seats_are_away() {
+        let mut room = opened();
+
+        room.disconnected(Uid(1));
+        let one_away = room.is_abandoned();
+        room.disconnected(Uid(3));
+        room.disconnected(Uid(2));
+        let both_away = room.is_abandoned();
+        room.call(&call(GcgPickAction::DETAIL, 1, &[]), NOW_S, &mut below);
+
+        assert!(!one_away);
+        assert!(both_away);
+        assert!(!room.is_abandoned(), "a call brings its seat back");
     }
 }
