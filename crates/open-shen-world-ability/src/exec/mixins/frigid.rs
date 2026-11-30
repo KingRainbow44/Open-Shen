@@ -1,0 +1,510 @@
+//! Snezhnaya's frigid bar and Kresnik energy, shown as the team entity's two `SGV_` values.
+
+use open_shen_ecs::ids::owner_of;
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::seam::Avatar;
+use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, ResourcePack, key_hash};
+use open_shen_world_combat::CreatureDied;
+use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::TeamEntity;
+use tracing::debug;
+
+use crate::exec::mixins::{MixinSlot, hook_eval};
+use crate::exec::{ExecCtx, ExecError, MixinHooks, eval};
+use crate::group::teams_of;
+use crate::values::{ServerGlobalValues, set_server_global_value};
+
+const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";
+const ENERGY_KEY: &str = "SGV_SnezhnayaEnergy";
+const FRIGID_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT";
+const ENERGY_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT";
+/// A share of the energy limit, not an amount.
+const INIT_ENERGY: &str = "CONST_VALUE_SNEZHNAYA_INIT_ENERGY";
+
+pub(super) const CHANGE: MixinHooks = MixinHooks {
+    on_invoke: Some(tick),
+    on_added: None,
+    on_removed: None,
+    on_owner_killed: None,
+};
+
+pub(super) const RESIST: MixinHooks = MixinHooks {
+    on_invoke: None,
+    on_added: Some(add_resist),
+    on_removed: Some(remove_resist),
+    on_owner_killed: Some(remove_on_kill),
+};
+
+pub(super) const FRIGID: MixinHooks = MixinHooks {
+    on_invoke: None,
+    on_added: Some(show_on_arrival),
+    on_removed: Some(empty_on_leaving),
+    on_owner_killed: None,
+};
+
+/// On the player, runtime only: what its team entity shows as the two `SGV_` values.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct FrigidMeter {
+    pub frigid: f32,
+    pub energy: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Limits {
+    frigid: f32,
+    energy: f32,
+    init_energy: f32,
+}
+
+impl FrigidMeter {
+    /// One client tick of `speed`; `resist` scales a rise of the bar only.
+    fn tick(self, cost: FrigidCostType, speed: f32, resist: f32, limits: Limits) -> Self {
+        let energy = |energy: f32| energy.clamp(0.0, limits.energy);
+        let frigid = |frigid: f32| frigid.clamp(0.0, limits.frigid);
+        match cost {
+            FrigidCostType::Add => Self {
+                energy: energy(self.energy + speed),
+                ..self
+            },
+            FrigidCostType::Set => Self {
+                energy: energy(speed),
+                ..self
+            },
+            FrigidCostType::Cost if speed < 0.0 => Self {
+                frigid: frigid(self.frigid + speed),
+                ..self
+            },
+            FrigidCostType::Cost if self.energy > 0.0 => Self {
+                energy: energy(self.energy - speed),
+                ..self
+            },
+            FrigidCostType::Cost => Self {
+                frigid: frigid(self.frigid + speed * resist),
+                ..self
+            },
+        }
+    }
+}
+
+/// On the player: one entry per held `ResistSnezhnayaFrigidMixin`, its ratio evaluated once.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct FrigidResists(Vec<FrigidResist>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FrigidResist {
+    holder: Entity,
+    slot: MixinSlot,
+    ratio: f32,
+}
+
+fn limits(data: &ResourcePack) -> Option<Limits> {
+    let consts = &data.item().const_values;
+    let value = |name| consts.get(name)?.first()?.parse::<f32>().ok();
+    let energy = value(ENERGY_LIMIT)?;
+    Some(Limits {
+        frigid: value(FRIGID_LIMIT)?,
+        energy,
+        init_energy: value(INIT_ENERGY)? * energy,
+    })
+}
+
+/// A team entity's owner, else the player of an avatar.
+fn player_of(world: &World, entity: Entity) -> Option<Entity> {
+    if let Some(team) = world.get::<TeamEntity>(entity) {
+        return world.resource::<PlayerIndex>().get(team.owner);
+    }
+    world.get::<Avatar>(entity)?;
+    owner_of(world, entity).map(|(player, _)| player)
+}
+
+fn held_meter(world: &World, player: Entity, limits: Limits) -> FrigidMeter {
+    world
+        .get::<FrigidMeter>(player)
+        .copied()
+        .unwrap_or(FrigidMeter {
+            frigid: 0.0,
+            energy: limits.init_energy,
+        })
+}
+
+/// Holds `meter` and writes each value a team entity of the player does not show yet.
+fn show(world: &mut World, player: Entity, meter: FrigidMeter) {
+    world.entity_mut(player).insert(meter);
+
+    for team in teams_of(world, player) {
+        for (key, value) in [(FRIGID_KEY, meter.frigid), (ENERGY_KEY, meter.energy)] {
+            let shown = world
+                .get::<ServerGlobalValues>(team)
+                .and_then(|values| values.get(key_hash(key)));
+            if shown != Some(value) {
+                set_server_global_value(world, team, key, value);
+            }
+        }
+    }
+}
+
+/// 1 plus the ratios the current avatar and the team entity hold, never below 0.
+fn resist_factor(world: &World, player: Entity) -> f32 {
+    let Some(resists) = world.get::<FrigidResists>(player) else {
+        return 1.0;
+    };
+
+    let current = current_avatar(world, player);
+    let counts = |resist: &&FrigidResist| {
+        Some(resist.holder) == current || world.get::<TeamEntity>(resist.holder).is_some()
+    };
+    let sum: f32 = resists
+        .0
+        .iter()
+        .filter(counts)
+        .map(|resist| resist.ratio)
+        .sum();
+
+    (1.0 + sum).max(0.0)
+}
+
+fn tick(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let MixinParams::ChangeFrigid(params) = &mixin.params else {
+        return Err(ExecError::Invalid(mixin.type_name.clone()));
+    };
+    let sender = ctx
+        .sender
+        .and_then(|uid| world.resource::<PlayerIndex>().get(uid));
+    let Some(player) = player_of(world, ctx.entity).or(sender) else {
+        return Ok(());
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(limits) = limits(&data) else {
+        debug!(
+            "{}: no Snezhnaya frigid limits in the pack, tick dropped",
+            ctx.entity
+        );
+        return Ok(());
+    };
+
+    let speed = eval(world, ctx, &mixin.type_name, &params.speed);
+    let resist = resist_factor(world, player);
+    let meter = held_meter(world, player, limits).tick(params.cost_type, speed, resist, limits);
+    show(world, player, meter);
+
+    Ok(())
+}
+
+fn add_resist(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    slot: MixinSlot,
+) -> Result<(), ExecError> {
+    let MixinParams::ResistFrigid(params) = &mixin.params else {
+        return Err(ExecError::Invalid(mixin.type_name.clone()));
+    };
+    let holder = ctx.entity;
+    let Some(player) = player_of(world, holder) else {
+        return Ok(());
+    };
+
+    let resist = FrigidResist {
+        holder,
+        slot,
+        ratio: hook_eval(world, ctx, mixin, &params.ratio),
+    };
+    let mut player = world.entity_mut(player);
+    player
+        .entry::<FrigidResists>()
+        .or_default()
+        .into_mut()
+        .0
+        .push(resist);
+
+    Ok(())
+}
+
+fn remove_resist(
+    world: &mut World,
+    ctx: &ExecCtx,
+    _: &ConfigMixin,
+    slot: MixinSlot,
+) -> Result<(), ExecError> {
+    let holder = ctx.entity;
+    let Some(player) = player_of(world, holder) else {
+        return Ok(());
+    };
+
+    if let Some(mut resists) = world.get_mut::<FrigidResists>(player) {
+        resists
+            .0
+            .retain(|resist| resist.holder != holder || resist.slot != slot);
+    }
+
+    Ok(())
+}
+
+/// Official `onKill` runs `onRemoved`.
+fn remove_on_kill(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    slot: MixinSlot,
+    _: &CreatureDied,
+) -> Result<(), ExecError> {
+    remove_resist(world, ctx, mixin, slot)
+}
+
+fn show_on_arrival(
+    world: &mut World,
+    ctx: &ExecCtx,
+    _: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let Some(player) = player_of(world, ctx.entity) else {
+        return Ok(());
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(limits) = limits(&data) else {
+        return Ok(());
+    };
+
+    let meter = held_meter(world, player, limits);
+    show(world, player, meter);
+
+    Ok(())
+}
+
+/// The wiki drains a left bar at 25% a second; emptying it at once ends at the same value.
+fn empty_on_leaving(
+    world: &mut World,
+    ctx: &ExecCtx,
+    _: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let Some(player) = player_of(world, ctx.entity) else {
+        return Ok(());
+    };
+    let Some(meter) = world.get::<FrigidMeter>(player).copied() else {
+        return Ok(());
+    };
+
+    let empty = FrigidMeter {
+        frigid: 0.0,
+        ..meter
+    };
+    show(world, player, empty);
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ServerGlobalValueChangeNotify;
+    use open_shen_resources::{
+        ChangeFrigidParams, DynamicFloat, ItemTables, LocalId, MixinKind, ResistFrigidParams, Site,
+    };
+    use open_shen_types::FightProp;
+    use open_shen_world_scene::info::ServerEntity;
+
+    use super::*;
+    use crate::exec::mixins::detach_ability;
+    use crate::exec::testing::{Stage, mixin};
+    use crate::team::init_server_entity_abilities;
+    use crate::testing::OWNER;
+
+    const LIMITS: Limits = Limits {
+        frigid: 100.0,
+        energy: 500.0,
+        init_energy: 250.0,
+    };
+
+    const SITE: LocalId = LocalId::AbilityMixin {
+        mixin: 0,
+        config: 0,
+        action: 0,
+    };
+
+    fn meter(frigid: f32, energy: f32) -> FrigidMeter {
+        FrigidMeter { frigid, energy }
+    }
+
+    #[test]
+    fn a_cost_tick_drains_energy_before_any_frigid() {
+        let cost = FrigidCostType::Cost;
+
+        let drained = meter(10.0, 2.0).tick(cost, 3.0, 1.0, LIMITS);
+        let next = drained.tick(cost, 3.0, 1.0, LIMITS);
+
+        assert_eq!(drained, meter(10.0, 0.0));
+        assert_eq!(next, meter(13.0, 0.0));
+    }
+
+    #[test]
+    fn a_cost_tick_without_energy_raises_frigid_by_the_resist_factor() {
+        let cost = FrigidCostType::Cost;
+
+        let resisted = meter(98.0, 0.0).tick(cost, 3.0, 0.5, LIMITS);
+        let full = resisted.tick(cost, 3.0, 1.0, LIMITS);
+        let warm = meter(40.0, 0.0).tick(cost, 200.0, 0.0, LIMITS);
+
+        assert_eq!(resisted, meter(99.5, 0.0));
+        assert_eq!(full, meter(100.0, 0.0));
+        assert_eq!(warm, meter(40.0, 0.0));
+    }
+
+    #[test]
+    fn a_negative_tick_lowers_frigid_whatever_the_resists() {
+        let cost = FrigidCostType::Cost;
+
+        let warmed = meter(30.0, 100.0).tick(cost, -25.0, 0.0, LIMITS);
+        let cleared = warmed.tick(cost, -999.0, 1.0, LIMITS);
+
+        assert_eq!(warmed, meter(5.0, 100.0));
+        assert_eq!(cleared, meter(0.0, 100.0));
+    }
+
+    #[test]
+    fn add_and_set_move_energy_within_its_limit() {
+        let start = meter(60.0, 498.0);
+
+        let added = start.tick(FrigidCostType::Add, 5.0, 1.0, LIMITS);
+        let cleared = added.tick(FrigidCostType::Set, 0.0, 1.0, LIMITS);
+        let over = cleared.tick(FrigidCostType::Set, 600.0, 1.0, LIMITS);
+
+        assert_eq!(added, meter(60.0, 500.0));
+        assert_eq!(cleared, meter(60.0, 0.0));
+        assert_eq!(over, meter(60.0, 500.0));
+    }
+
+    #[test]
+    fn the_limits_read_the_const_rows_and_the_start_energy_as_a_share() {
+        let stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let data = stage.harness.world.resource::<GameData>().0.clone();
+
+        let mut bare = ResourcePack::for_tests("7.2.0");
+        bare.set_item(ItemTables::default());
+
+        assert_eq!(limits(&data), Some(LIMITS));
+        assert_eq!(limits(&bare), None);
+    }
+
+    fn team(stage: &mut Stage) -> Entity {
+        let scene = stage.harness.big_world();
+        let team = stage.harness.team_entity(OWNER, scene);
+        init_server_entity_abilities(&mut stage.harness.world, team, ServerEntity::Team);
+        team
+    }
+
+    fn change(speed: f32) -> Site {
+        let params = ChangeFrigidParams {
+            speed: DynamicFloat::Const(speed),
+            cost_type: FrigidCostType::Cost,
+        };
+        mixin(
+            MixinKind::ChangeSnezhnayaFrigidVar,
+            MixinParams::ChangeFrigid(params),
+        )
+    }
+
+    fn resist(ratio: f32) -> Site {
+        let params = ResistFrigidParams {
+            ratio: DynamicFloat::Const(ratio),
+        };
+        mixin(
+            MixinKind::ResistSnezhnayaFrigid,
+            MixinParams::ResistFrigid(params),
+        )
+    }
+
+    fn shown(stage: &Stage, team: Entity, key: &str) -> Option<f32> {
+        let values = stage.harness.world.get::<ServerGlobalValues>(team)?;
+        values.get(key_hash(key))
+    }
+
+    fn player(stage: &mut Stage) -> Entity {
+        stage.harness.player(OWNER)
+    }
+
+    #[test]
+    fn a_tick_on_the_team_entity_moves_its_owners_meter_and_mirrors_both_values() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let id = stage.ability(team, vec![(SITE, change(1.0))], &[]);
+        stage.harness.clear_sent();
+
+        stage.invoke(team, id, SITE, None, Default::default());
+
+        let player = player(&mut stage);
+        let held = stage.harness.world.get::<FrigidMeter>(player).copied();
+        assert_eq!(held, Some(meter(0.0, 249.0)));
+        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(249.0));
+        let sent = stage.harness.sent::<ServerGlobalValueChangeNotify>();
+        let keys: Vec<u32> = sent.iter().map(|(_, notify)| notify.key_hash).collect();
+        assert_eq!(keys, [key_hash(FRIGID_KEY).0.0, key_hash(ENERGY_KEY).0.0]);
+
+        stage.invoke(team, id, SITE, None, Default::default());
+
+        let sent = stage.harness.sent::<ServerGlobalValueChangeNotify>();
+        assert_eq!(sent.len(), 1, "an unchanged bar is not resent");
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(248.0));
+    }
+
+    #[test]
+    fn a_resist_counts_on_the_current_avatar_and_the_team_entity_only() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let scene = stage.harness.big_world();
+        let benched = stage.harness.off_field_avatar(OWNER, scene);
+        let avatar = stage.avatar;
+        let monster = stage.monster;
+
+        stage.ability(avatar, vec![(SITE, resist(-0.5))], &[]);
+        stage.ability(team, vec![(SITE, resist(0.2))], &[]);
+        stage.ability(benched, vec![(SITE, resist(1.0))], &[]);
+        stage.ability(monster, vec![(SITE, resist(-999.0))], &[]);
+
+        let player = player(&mut stage);
+        let factor = resist_factor(&stage.harness.world, player);
+        assert!((factor - 0.7).abs() < 1e-6, "{factor}");
+    }
+
+    #[test]
+    fn a_removed_resist_stops_counting() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, vec![(SITE, resist(-999.0))], &[]);
+        let player = player(&mut stage);
+        assert_eq!(resist_factor(&stage.harness.world, player), 0.0);
+
+        detach_ability(&mut stage.harness.world, avatar, id);
+
+        assert_eq!(resist_factor(&stage.harness.world, player), 1.0);
+    }
+
+    #[test]
+    fn the_frigid_ability_shows_the_meter_on_arrival_and_empties_the_bar_on_leaving() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let frigid = mixin(MixinKind::SnezhnayaFrigid, MixinParams::None);
+
+        let id = stage.ability(team, vec![(SITE, frigid)], &[]);
+
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(250.0));
+        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
+        let player = player(&mut stage);
+        stage
+            .harness
+            .world
+            .entity_mut(player)
+            .insert(meter(40.0, 0.0));
+
+        detach_ability(&mut stage.harness.world, team, id);
+
+        let held = stage.harness.world.get::<FrigidMeter>(player).copied();
+        assert_eq!(held, Some(meter(0.0, 0.0)));
+        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
+    }
+}

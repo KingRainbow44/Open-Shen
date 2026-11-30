@@ -5,6 +5,7 @@ mod combat;
 pub(crate) mod debt;
 mod debug;
 mod energy;
+mod frigid;
 mod recover;
 mod shield;
 mod stamina;
@@ -33,9 +34,10 @@ pub(crate) use climate::climate_resist_ratio;
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 16] = [
+    let own: [(MixinKind, MixinHooks); 19] = [
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
+        (MixinKind::ChangeSnezhnayaFrigidVar, frigid::CHANGE),
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
         (MixinKind::Debug, debug::HOOKS),
         (MixinKind::ElementShield, shield::PLAYER_NUM),
@@ -52,12 +54,14 @@ pub(super) fn register(executors: &mut Executors) {
             invoke_only(modify_skill_cd_by_modifier_count),
         ),
         (MixinKind::ResistClimate, climate::HOOKS),
+        (MixinKind::ResistSnezhnayaFrigid, frigid::RESIST),
         (MixinKind::ScenePropSync, recover::SCENE_PROP_SYNC),
         (
             MixinKind::ReviveElemEnergy,
             invoke_only(energy::revive_elem_energy),
         ),
         (MixinKind::ShieldBar, shield::PLAYER_NUM),
+        (MixinKind::SnezhnayaFrigid, frigid::FRIGID),
         (MixinKind::SwitchHealToHpDebts, debt::SWITCH),
     ];
     for (kind, hooks) in own {

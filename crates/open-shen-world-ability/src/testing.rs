@@ -10,12 +10,12 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
-    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities,
-    DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
-    ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
-    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
-    ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin, WorldAreaRow,
-    WorldAreaType, key_hash,
+    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, ConstValueRow, ConstValues,
+    CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
+    GadgetRow, GadgetTables, ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow,
+    MonsterTables, OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow,
+    SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin,
+    WorldAreaRow, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -469,6 +469,7 @@ pub(crate) fn pack() -> ResourcePack {
         is_use_real_time: false,
     };
     pack.set_item(ItemTables {
+        const_values: frigid_consts(),
         buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
         share_cds: Table::from_rows("ShareCDExcelConfigData.json", vec![share_cd]).unwrap(),
         ..ItemTables::default()
@@ -498,6 +499,20 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_gadget(gadget_tables());
     pack.set_ability(ability_tables());
     pack
+}
+
+/// 7.2's rows.
+fn frigid_consts() -> ConstValues {
+    let row = |name: &str, value: &str| ConstValueRow {
+        name: name.to_owned(),
+        value: vec![value.to_owned()],
+    };
+    let rows = vec![
+        row("CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT", "100"),
+        row("CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT", "500"),
+        row("CONST_VALUE_SNEZHNAYA_INIT_ENERGY", "0.5"),
+    ];
+    ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
 fn world_areas() -> Vec<WorldAreaRow> {
