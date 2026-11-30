@@ -14,6 +14,7 @@ use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx};
 use crate::cond_exec;
 use crate::event::{ActivitySettled, ActivityStarted};
+use crate::exhibition;
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
 use crate::kind::{ActivityKind, kind_of};
@@ -225,6 +226,7 @@ fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool
 pub(crate) fn open_activity(world: &mut World, player: Entity, entry: &ActivityEntry) {
     let activity = entry.activity_id;
     drop_record(world, player, activity);
+    exhibition::on_activity_started(world, player, activity);
 
     let mut record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
     record.start_world_level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);

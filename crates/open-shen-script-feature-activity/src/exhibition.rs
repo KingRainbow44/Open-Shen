@@ -7,7 +7,8 @@ use open_shen_feature_activity::exhibition::{
 use open_shen_feature_activity::{ExhibitionId, ExhibitionSeriesId};
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{GroupId, SceneId, Uid};
+use open_shen_types::{DungeonId, GroupId, SceneId, Uid};
+use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_group::challenge::{
     ChallengeFinished, ChallengeIndex, ChallengeResult, ChallengeSlots, ChallengeStarted,
 };
@@ -15,6 +16,7 @@ use open_shen_world_group::group::Group;
 use open_shen_world_play::gallery::{self, GalleryId};
 use open_shen_world_play::{GallerySettled, GalleryStarted};
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::EnteredScene;
 
 use ExhibitionField::{Accumulable, Replaceable};
 
@@ -106,8 +108,9 @@ fn add_by_key(
     (uid, key, value): (u32, String, u32),
     field: ExhibitionField,
 ) -> Result<i64, ScriptError> {
-    cx.group()?;
+    let group = cx.group()?;
     let player = scene_player(cx, uid)?;
+    may_write(cx, group, &key)?;
     exhibition::add_by_key(cx.world, player, &key, field, value).map_err(refused)?;
     Ok(0)
 }
@@ -125,8 +128,9 @@ fn add_by_id(
 }
 
 fn clear_by_key(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<i64, ScriptError> {
-    cx.group()?;
+    let group = cx.group()?;
     let player = scene_player(cx, uid)?;
+    may_write(cx, group, &key)?;
     exhibition::clear_replaceable_by_key(cx.world, player, &key).map_err(refused)?;
     Ok(0)
 }
@@ -167,20 +171,28 @@ fn read(
     Ok(OrZero(value.into()))
 }
 
-/// Official checks only the key and the play here, never `uid`.
+/// Official checks only the writer and the play here, never `uid` or the key's ids.
 fn add_after_success(
     cx: &mut ScriptCx,
     (uid, key, value, play_param): (u32, String, u32, Table),
     field: ExhibitionField,
 ) -> Result<i64, ScriptError> {
-    let id = exhibition::lua_key(&key)
-        .ok_or_else(|| refused(ExhibitionRefusal::UnknownKey(key.clone())))?;
+    let group = cx.group()?;
+    may_write(cx, group, &key)?;
     let play = play_of(cx, &play_param)?;
     let mut plays = cx.world.resource_mut::<ExhibitionPlays>();
     let pending = plays.0.entry(play).or_default();
-    pending.add(Uid(uid), id, field, value).map_err(refused)?;
+    pending.add(Uid(uid), &key, field, value).map_err(refused)?;
 
     Ok(0)
+}
+
+/// Official `checkLuaWriteExhibition` for the frame's group, by its block entry's tags.
+fn may_write(cx: &ScriptCx, group: Entity, key: &str) -> Result<(), ScriptError> {
+    let held = cx.world.get::<Group>(group);
+    let held = held.ok_or(ScriptError::NoGroup(cx.frame.group_id))?;
+    let tags = &held.entry.group_tags;
+    exhibition::check_lua_write(cx.world, key, held.key.group, tags).map_err(refused)
 }
 
 /// Official `getOrCreateExhibitionTemporaryData`.
@@ -245,14 +257,36 @@ fn scene_player(cx: &ScriptCx, uid: u32) -> Result<Entity, ScriptError> {
 
 /// Official `getPlayerPtrByExhibitionId`: by uid for a permanent series, else the scene player.
 fn player_of_exhibition(cx: &ScriptCx, uid: u32, id: ExhibitionId) -> Result<Entity, ScriptError> {
-    match exhibition::series_kind(id) {
-        None => Err(refused(ExhibitionRefusal::UnknownSeries(id.series()))),
+    match exhibition::series_kind(cx.world, id) {
+        None => Err(ScriptError::BadArgument {
+            name: "exhibition",
+            message: format!("exhibition {} has no series", id.0),
+        }),
         Some(SeriesKind::Permanent) => {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(uid));
             player.ok_or(ScriptError::NoPlayer(Uid(uid)))
         }
-        Some(SeriesKind::Activity(_)) => scene_player(cx, uid),
+        Some(SeriesKind::Activity(_) | SeriesKind::Dungeon(_)) => scene_player(cx, uid),
     }
+}
+
+/// 062's `ExhibitionReads`: the dungeon of the scene the player stands in.
+pub(crate) fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    world
+        .get::<DungeonScene>(scene)
+        .map(|dungeon| dungeon.def.id)
+}
+
+/// Official `onEnterScene` of a dungeon scene; world-scene never raises this on a re-enter.
+pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
+        return;
+    };
+    let Some(dungeon) = cur_dungeon(world, player) else {
+        return;
+    };
+    exhibition::on_dungeon_entered(world, player, dungeon);
 }
 
 pub(crate) fn on_challenge_started(world: &mut World, started: &ChallengeStarted) {
@@ -377,10 +411,13 @@ mod tests {
     use open_shen_world_play::gallery::{GalleryResult, SettleDetail, StopReason};
 
     use super::*;
-    use crate::testing::{BEGIN, GALLERY, HOUR_MS, Harness, OWNER};
+    use crate::testing::{
+        BEGIN, FOREIGN_KEY, GALLERY, HOUR_MS, Harness, LEVEL_KEY, OWNER, TAGGED_KEY,
+    };
 
-    const LEVEL_KEY: &str = "Permanent_SumeruNurseryPlay_LevelCount";
     const LEVEL: u32 = 11_601_101;
+    const TAGGED: u32 = 11_601_103;
+    const FOREIGN: u32 = 11_601_104;
     const KAZUHA_GUIDE: u32 = 11_401_108;
 
     fn settled(harness: &Harness, success: bool) -> GallerySettled {
@@ -471,6 +508,28 @@ mod tests {
         harness.enter_scene();
 
         assert_eq!(harness.call(), ["-1", "0", "0", "0"]);
+    }
+
+    #[test]
+    fn a_key_write_clear_or_held_write_from_a_group_the_storage_row_lacks_is_minus_one() {
+        let mut harness = Harness::new(&format!(
+            "local play = {{play_type = ExhibitionPlayType.Gallery, gallery_id = {GALLERY}}}
+             Record(context, ScriptLib.AddExhibitionReplaceableData(context, 1, '{FOREIGN_KEY}', 5))
+             Record(context, ScriptLib.AddExhibitionAccumulableData(context, 1, '{TAGGED_KEY}', 2))
+             Record(context, ScriptLib.ClearExhibitionReplaceableData(context, 1, '{FOREIGN_KEY}'))
+             Record(context, ScriptLib.AddExhibitionAccumulableDataAfterSuccess(context, 1, '{FOREIGN_KEY}', 3, play))
+             Record(context, ScriptLib.AddExhibitionAccumulableDataAfterSuccess(context, 1, '{TAGGED_KEY}', 3, play))
+             Record(context, ScriptLib.GetExhibitionAccumulableData(context, 1, {TAGGED}))"
+        ));
+        harness.enter_scene();
+        harness.start_gallery();
+
+        assert_eq!(harness.call(), ["-1", "0", "-1", "-1", "0", "2"]);
+        let succeeded = settled(&harness, true);
+        harness.emit(succeeded);
+
+        assert_eq!(harness.exhibition(TAGGED).accumulable, 5);
+        assert_eq!(harness.exhibition(FOREIGN), ExhibitionValue::default());
     }
 
     #[test]

@@ -47,12 +47,14 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   for the owner), over feature-activity's `ActivityDungeon` on a 050 dungeon scene; -1 or false
   outside one, without the scene owner or the opening activity, as official.
 - `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
-  key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
-  (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but
+  key writes and clears on a scene player (-1 for a key with no id or a group its storage row
+  lacks), id writes on the id's player (-1 without a series row), `ClearPermanentSeriesExhibitionData` (-1 for any series but
   a permanent one), reads by uid (0 without the player), and the `AfterSuccess` writes held per
   challenge or gallery run in `ExhibitionPlays` (-1 past 1000 uids). A run's `ChallengeFinished`
   lands its writes on success for its players standing in the play's scene; each successful
   `GallerySettled` lands the settled player's alone; a run's start drops what earlier runs left.
+  Installs `ExhibitionReads` (the player's dungeon) and clears a dungeon's series on
+  `EnteredScene`.
 - `src/expedition.rs`: `ExpeditionChallengeEnterRegion` and `FinishExpeditionChallenge` over 062's
   expedition kind for the frame's group and the scene owner: 0, else -1 without the group, the
   owner or an opening expedition, and for a refused finish.
