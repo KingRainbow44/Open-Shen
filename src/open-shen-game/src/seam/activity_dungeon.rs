@@ -66,12 +66,16 @@ fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Op
     challenge_settle_detail(world, player, &context, end)
 }
 
-/// The same two's dungeon settle callback, for the creator as the trial avatar's is.
-pub(super) fn settle_detail(world: &World, settled: &DungeonSettled) -> Option<SettleDetail> {
-    let context = world.get::<ActivityDungeon>(settled.scene)?;
+/// The dungeon settle callbacks of those two and the crystal link, for the creator.
+pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<SettleDetail> {
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
+    if let Some(ActivityDungeon::CrystalLink(run)) = world.get::<ActivityDungeon>(settled.scene) {
+        let run = run.clone();
+        return open_shen_feature_activity::crystal_link::settle_dungeon(world, player, &run);
+    }
+    let context = world.get::<ActivityDungeon>(settled.scene)?;
     let end = match settled.result.outcome {
         DungeonOutcome::Cancel => DungeonEnd::Cancelled,
         DungeonOutcome::Success | DungeonOutcome::Fail(_) => DungeonEnd::Settled,

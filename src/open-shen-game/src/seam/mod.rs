@@ -17,6 +17,8 @@ mod climate;
 mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod crystal_link;
 mod draft;
 mod dungeon;
 mod dungeon_entry;
@@ -199,6 +201,7 @@ fn build(r: &mut Registrar) {
         arena_challenge::register(r);
         char_amusement::register_activity(r);
         coin_collect::register(r);
+        crystal_link::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

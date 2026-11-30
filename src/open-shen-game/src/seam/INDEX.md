@@ -97,6 +97,14 @@ and info hooks, and the moderation callout.
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
 - `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
   `coin_collect::chosen_skill` for the player.
+- `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (own
+  single world, outside a dungeon, then 062's `start_crystal_link`), the two teams' dungeon-only
+  copies made on joining (trials of `TrialGrant::CrystalLink`, snapshots of
+  `SnapshotKind::CRYSTAL_LINK`) with the fighting team's live ones fielded, the
+  `CrystalLinkDungeonInfoNotify` at each scene init finish, the `SetUpCrystalLinkTeam` switch
+  (groups dropped, team led by its first live copy at the born point), the crystal link gallery
+  kind (team groups at its start, kill scores and buff notifies, the score in its info), and the
+  recall on leaving the scene or logging out.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
