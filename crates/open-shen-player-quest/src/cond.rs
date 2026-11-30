@@ -366,7 +366,8 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 15] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 18] = [
+        QuestContentType::GcgGuideProgress,
         QuestContentType::EventsItemStatus,
         QuestContentType::UnlockAnyTransPoint,
         QuestContentType::ItemNumEqual,
@@ -382,6 +383,8 @@ mod tests {
         QuestContentType::ParentQuestStateEqual,
         QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
+        QuestContentType::PlaceOccupied,
+        QuestContentType::PlaceNotOccupied,
     ];
 
     /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.

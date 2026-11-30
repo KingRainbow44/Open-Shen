@@ -524,6 +524,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         rename::avatar_rename_complete,
         Some(rename::avatar_rename_complete_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::GcgGuideProgress,
+        needs: Needs::Plugin(GCG),
+        provenance: Provenance::Recovered,
+        update: gcg::gcg_guide_progress,
+        refresh: None,
+    },
     official(
         QuestContentType::QuestGlobalVarEqual,
         quest::global_var_equal,
@@ -612,6 +619,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: activity::activity_end,
         refresh: Some(activity::activity_end_now),
     },
+    recovered(
+        QuestContentType::PlaceOccupied,
+        quest::place_occupied,
+        Some(quest::place_occupied_now),
+    ),
+    recovered(
+        QuestContentType::PlaceNotOccupied,
+        quest::place_not_occupied,
+        Some(quest::place_not_occupied_now),
+    ),
 ];
 
 pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler> {

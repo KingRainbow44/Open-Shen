@@ -90,7 +90,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower); no 7.2 quest uses the
   last four.
 - `content/gcg.rs`: `GCG_LEVEL_WIN` (exactly the level and 1 for a win or 2 for a loss, from
-  feature-gcg's settles), needing feature-gcg.
+  feature-gcg's settles) and the assumed `GCG_GUIDE_PROGRESS` (set to a won level's place in its
+  `GCGGameGroupExcelConfigData` group), needing feature-gcg.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
@@ -115,8 +116,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), the
   recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`)
-  and the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record reads 0, as
-  official `getQuestState`).
+  the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record reads 0, as
+  official `getQuestState`), and the assumed `PLACE_OCCUPIED` and `PLACE_NOT_OCCUPIED` (refresh
+  only: a `QuestPlaceConfigData` place is taken while a step it lists runs).
 - `content/records.rs`: The assumed contents on `ExecState`, moved by its exec writes and
   refreshed: `SCENERY_STATE_EQUAL` (a primary scenery's state code in `param_str`, `NONE` until
   activated), `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (unset reads

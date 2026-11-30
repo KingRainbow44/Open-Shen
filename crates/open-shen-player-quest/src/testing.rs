@@ -18,11 +18,11 @@ use open_shen_resources::{
     CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
     DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
     DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, DungeonRow,
-    DungeonTables, GadgetTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
-    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
-    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
-    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
-    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LevelLockRow, LogicType, MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow,
+    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType,
+    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
     QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
     RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
@@ -59,8 +59,8 @@ use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey,
-    ItemLimits, OutputLimit, SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables,
-    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    ItemLimits, OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec, TalkExecType, TalkRow,
+    TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, TalkId, Vec3};
 
@@ -933,6 +933,7 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
     tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
     tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
+    tables.places = Table::from_rows("places", test_places()).unwrap();
     add_random(&mut tables);
     tables
 }
@@ -948,6 +949,18 @@ fn test_sub_sceneries() -> Vec<SubSceneryRow> {
         sub(10200101, 101002),
     ]
 }
+
+/// `QUEST_PLACE` lists `QUEST`, `EMPTY_PLACE` nothing, as 7.2's 37210985.
+fn test_places() -> Vec<QuestPlaceRow> {
+    let place = |id, quests| QuestPlaceRow { id, quests };
+    vec![
+        place(QUEST_PLACE, vec![QUEST]),
+        place(EMPTY_PLACE, Vec::new()),
+    ]
+}
+
+pub(crate) const QUEST_PLACE: u32 = 37210984;
+pub(crate) const EMPTY_PLACE: u32 = 37210985;
 
 /// 1001 and 1002 start enabled, 1003 does not.
 fn test_holy_soil() -> Vec<HolySoilRegionRow> {
@@ -1521,6 +1534,9 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
     (vec![avatar(amber), avatar(kaeya)], depot, trials)
 }
 
+/// `GCGGameGroupExcelConfigData`'s one 7.2 row: the card game tutorial, levels in play order.
+pub(crate) const GCG_GUIDE_GROUP: i64 = 1;
+
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let open_state = |id| OpenStateRow {
@@ -1623,6 +1639,14 @@ fn test_pack() -> ResourcePack {
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack.set_gadget(GadgetTables::default());
+    let guide = GcgGameGroupRow {
+        id: 1,
+        level_list: vec![30101, 30102, 30104, 30105],
+    };
+    pack.set_gcg(GcgTables {
+        game_groups: Table::from_rows("game groups", vec![guide]).unwrap(),
+        ..GcgTables::default()
+    });
     pack.set_dungeon(dungeon_tables());
     pack
 }
