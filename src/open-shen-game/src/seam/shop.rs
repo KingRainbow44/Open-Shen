@@ -1,6 +1,8 @@
-//! The shop glue: the calendar fetch that opens battle pass seasons, and the activity windows.
+//! The shop glue: the calendar fetch for battle pass seasons, activity windows, quest sell-outs.
 
-use open_shen_ecs::prelude::{PlayerPhase, Registrar};
+use open_shen_ecs::prelude::{PlayerIndex, PlayerPhase, Registrar, World};
+use open_shen_feature_shop::shop::buy::{ShopSoldOut, is_sold_out};
+use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 
 use crate::multi::calendar;
 
@@ -17,6 +19,26 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(shop_sold_out);
+    r.init_world(|world, _| install_quest_reads(world));
+}
+
+/// Runs after `quest::register` installed `WorldReads`, whose sell-out read it fills in.
+fn install_quest_reads(world: &mut World) {
+    let mut reads = WorldReads::of(world);
+    reads.shop_sold_out = is_sold_out;
+    world.insert_resource(reads);
+}
+
+fn shop_sold_out(world: &mut World, event: &ShopSoldOut) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let shop_type = event.shop_type;
+    trigger(world, player, QuestTrigger::ShopSoldOut { shop_type });
 }
 
 #[cfg(feature = "feature-activity")]

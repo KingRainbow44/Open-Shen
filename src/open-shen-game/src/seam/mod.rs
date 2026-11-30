@@ -193,6 +193,12 @@ fn build(r: &mut Registrar) {
     {
         achievement::register(r);
     }
+    #[cfg(feature = "feature-achievement")]
+    if r.has(open_shen_feature_achievement::PLUGIN.name)
+        && r.has(open_shen_player_quest::PLUGIN.name)
+    {
+        achievement::register_quest(r);
+    }
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
@@ -286,6 +292,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         shop::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            shop::register_quest(r);
+        }
     }
     #[cfg(feature = "feature-tower")]
     if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {
