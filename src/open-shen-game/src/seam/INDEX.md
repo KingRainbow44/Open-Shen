@@ -42,7 +42,8 @@ and info hooks, and the moderation callout.
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
   the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
-  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
+  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
+  and `FAIL` for a gallery with no row)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
   centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group,
   else on the gadget's own group);
