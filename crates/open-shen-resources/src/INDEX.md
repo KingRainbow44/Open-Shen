@@ -587,6 +587,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
   item the material excel lacks, or one listed twice, fails the load.
+- `server/exclusive_rule.rs`: `ExclusiveRuleRow` (`id`, `exclusivePlatform`, `ruleType`,
+  `objectId`), a row of the optional `Server/ExclusiveRule.json` (official
+  `ExclusiveRuleExcelConfig`), `ExclusiveRuleType` and `ExclusivePlatform` with `admits` (official
+  `isPsnPlatform`, PS4 and PS5); `AvatarTables::exclusive_object_can_use` reads it.
 - `server/exhibition.rs`: `ExhibitionTables` (`PlayerExhibitionRow`, `ExhibitionSeriesRow`,
   `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
   `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,

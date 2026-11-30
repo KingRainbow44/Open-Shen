@@ -3599,6 +3599,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only gliders a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.
+- [11-30-2026] Official 3.4 data holds the table: three rows, all `EXCLUSIVE_PSN`, rule 2001
+  `EXCLUSIVE_RULE_FLYCLOAK` on glider 140003, rules 1001 and 1002 `EXCLUSIVE_RULE_WEAPON_AFFIX`
+  on weapons 11412 and 15415. The server reads it as `Server/ExclusiveRule.json`
+  (`{"id", "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType", "objectId"}`). Next pack: write the
+  three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a recording shows one refused.
 
 ### GCG card preview flags
 
@@ -3644,6 +3649,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
+- [11-30-2026] Official 3.4 data holds the two weapon rows (1001 on 11412, 1002 on 15415, both
+  `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
+  exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
+  affix grant does not ask it yet.
 
 ### Vehicle const slot order
 

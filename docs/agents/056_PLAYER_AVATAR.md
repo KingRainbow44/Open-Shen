@@ -2440,3 +2440,17 @@ feature each proves:
   Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
   again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
   (the window is under the design).
+- [11-30-2026] (04:21:31) ACC-285 on `feat/account-items-mail-gaps`: official `ExclusiveRuleExcelConfig`
+  ported as the optional `Server/ExclusiveRule.json` (resources `ExclusiveRuleRow`,
+  `AvatarTables::exclusive_object_can_use`, official `isExclusiveObjectCanUse`: an unnamed object
+  is usable everywhere, an `EXCLUSIVE_PSN` one only on a PS4 or PS5 login). The game writes the
+  login's `PlayerLoginReq.platform_type` (7.2 field 10) as `basic::LoginPlatform` on every login
+  and relogin. `check_wear_flycloak` refuses a glider the login's platform may not wear with 169
+  after the ownership check, as official `wearFlycloak`, and a `Login` hook puts 140001 back on
+  each avatar wearing one, with no notify, as official `FashionComp::onLogin` (the burst carries
+  it). The 3.4 rows wait on the next pack (079#platform-exclusive-gliders); the weapon affix
+  rows ride along, unread. Tests seen failing first: player-core
+  `a_playstation_glider_is_refused_off_playstation_with_169_and_worn_on_it`,
+  `a_login_off_playstation_puts_the_default_glider_back_on_silently`; resources
+  `only_a_ps4_or_ps5_login_is_admitted_to_a_psn_object`,
+  `a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere`.

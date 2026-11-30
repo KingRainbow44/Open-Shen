@@ -48,7 +48,10 @@ the avatar save part and the avatar login notifies.
   `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
   `ITEM_USE_GAIN_FLYCLOAK` use op), `check_wear_flycloak` and `wear_flycloak` with the
   `AvatarWearFlycloakReq` handler (the 7.2 guid list, `AvatarFlycloakChangeNotify` to the world
-  per changed avatar), the owned and worn glider readers (140001 owned and worn by default).
+  per changed avatar; a glider an exclusive rule keeps off the login's platform refused with 169,
+  `FLYCLOAK_PLATFORM_TYPE_ERR`), the login hook that silently puts 140001 back on an avatar
+  wearing one (official `FashionComp::onLogin`), the owned and worn glider readers (140001 owned
+  and worn by default).
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror, one `FetterLevelUp` when the level moved),
