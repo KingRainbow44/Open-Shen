@@ -119,7 +119,7 @@ pub(crate) struct Room {
     next_heartbeat: Instant,
     state: RoomState,
     settled: bool,
-    /// The round the seats' challenges were last updated to.
+    /// The round the seats' challenges were last updated to; official sends none for round 1.
     challenge_round: u32,
 }
 
@@ -130,6 +130,7 @@ impl Room {
         now: Instant,
     ) -> Result<Self, SetupError> {
         let duel = Duel::new(catalog, new.setup.clone(), new.seed)?;
+        let challenge_round = duel.round();
         let deadline = new.times.init.map(|wait| now + wait);
 
         Ok(Self {
@@ -153,7 +154,7 @@ impl Room {
             next_heartbeat: now + new.times.heartbeat,
             state: RoomState::WaitingInit { deadline },
             settled: false,
-            challenge_round: 0,
+            challenge_round,
         })
     }
 
@@ -1246,7 +1247,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_seats_round_challenge_updates_as_each_round_begins_on_its_own_sequence() {
+    fn a_seats_round_challenge_updates_from_the_first_round_change_on_its_own_sequence() {
         let catalog = CardCatalog::for_tests().build();
         let now = Instant::now();
         let mut new = new_room([player(1), player(2)]);
@@ -1264,7 +1265,7 @@ pub(crate) mod tests {
         let asked = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel).unwrap();
 
         assert_eq!(notify_seqs(&started, 1), [1]);
-        assert_eq!(challenge_updates(&started, 1), [(1, 2)]);
+        assert_eq!(challenge_updates(&started, 1), []);
         assert_eq!(challenge_updates(&started, 2), []);
         assert_eq!(room.duel.round(), 2);
         let [(progress, seq)] = challenge_updates(&passed, 1)[..] else {
