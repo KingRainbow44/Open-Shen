@@ -52,9 +52,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
   disconnect timeouts and its `Server/Gcg/RuleAi.json` think times, `setup_retcode`.
 - `src/gcg/draft.rs`: `DraftRoom`, a pick team of two's draft over resources' `PickDraft` (the
-  first player picks first; only a `MATCH` row): `open` (the detail to both games), `call` (a
-  seat's select, confirm, detail or give up, the select shown to the other seat), `expire`, and
-  `duel_request`, the picks as both seats' fixed decks.
+  first player picks first; only a `MATCH` row): `open` (sends nothing; each seat asks for the
+  detail), `call` (a seat's select, confirm, detail or give up, the select shown to the other
+  seat), `expire`, `stop` (the force stop to both), `disconnected` and `is_abandoned` (both seats
+  offline), and `duel_request`, the picks as both seats' fixed decks.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees (each refused
   tree file logged, its decks on the default), restores each
   partition's rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects
@@ -75,16 +76,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
   kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
   a lone pick player's create answered with `GcgPickStart` and no room, a pick team of two
-  drafting under the duel id it takes over at the finish (runtime only; a give up frees it, both
-  games pushed `pick_ended`); its tests cover settles, push order, restarts, coalesced and
-  retried snapshot writes and two-seat drafts.
+  drafting under the duel id it takes over at the finish with both seats claimed in `seated`
+  (runtime only; a give up, both seats offline or a refused duel frees it, the last with a force
+  stop, both games pushed `pick_ended`); its tests cover settles, push order, restarts, coalesced
+  and retried snapshot writes and two-seat drafts.
 - `src/gcg/snapshot.rs`: `room_bin`, `pending_bin` (a finished room's settles not yet queued),
   `restore` into `Restored` (stored settles before any replay, an undecodable one dropped
   alone; refused under another rules fingerprint, a logged operation the engine refuses fails
   it) and `failed_settles`.
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
-  dbgate and node, time paused, for the service tests in `service.rs`; two playable pick groups
-  and an overlay draft for match 108.
+  dbgate and node, time paused, for the service tests in `service.rs`; two playable pick groups,
+  overlay drafts for match 108, timed match 110 and match 111 on a missing game, the region
+  clock and node's offline notice.
 - `src/gcg/think.rs`: `ThinkTimes` and `Wait`, the AI seat's delay per wait (official
   `getThinkTime`, a whole-second draw from the rule's range; a monster seat's flat
   `monsterThinkMs`), or `gcg.ai_think_ms` for a rule without a row.

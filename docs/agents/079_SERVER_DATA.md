@@ -4396,8 +4396,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     102 with only their id and lacks 103 to 125, so `check_can_match` refuses those with `FAIL`,
     and Open Shen picks the game as the one whose `modeType` is the festival row's.
     `[11-29-2026]` Agent pick: every festival `matchId` the match table lacks reads as a row with
-    only its id, as 101 and 102 are, so 103 (Reinforcements), 104 and 108 to 125 (the pick modes)
-    queue; a recorded row replaces it (074, `feat/gcg-engine-sprinting-stratagems`).
+    only its id, as 101 and 102 are, so every festival match 103 to 125 queues: 103
+    (Reinforcements), the reruns' 105 to 107, and 104 and 108 to 125 (the pick modes; 116 is also
+    Automatic Artistry's, which stays closed as not built); a recorded row replaces it (074,
+    `feat/gcg-engine-sprinting-stratagems`).
   - The AI fallback of a festival match: official forms a team with the AI seat once a unit has
     waited the rank config's `match_ai_time_limit` (or its lose streak reached
     `match_ai_lose_streak`) on the match row's `ai_game_id`; neither is in a 7.2 table, so no

@@ -120,8 +120,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   waits), the select and confirm requests with their replies (a refused select gets the
   requester's held list), the detail and give up handlers, the rejoin prompt at login, and the
   finish's duel with the AI's picks (`duel::start_picked`); a seat of multi's two-player draft
-  (`GcgPickLink`) forwards its calls (`PickCall`) and is answered by multi's reply
-  (`on_call_reply`); runtime only.
+  (`GcgPickLink`) asks for the detail once linked, forwards its calls (`PickCall`) and is
+  answered by multi's reply (`on_call_reply`), unlinked only for its own draft id
+  (`on_remote_ended`); runtime only.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max

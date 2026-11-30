@@ -1600,9 +1600,9 @@ many cards that select must carry.
     id-only rows (agent, "Heated Battle Mode") and two players draft in multi. The AI fallback
     (official `match_ai_time_limit` and the match row's `ai_game_id`, without which no team
     forms with the AI seat) is server data (`079#gcg-heated-battle-mode-rules`), so a lone
-    player waits in the queue until a second one joins. Once a fallback forms, multi creates its duel on the match row's `aiGameId` as
-    official `getAIGameIdByMatchId` does (`CreateGcgDuelReq.ai_match_id`, 037), else on the
-    match's own game.
+    player waits in the queue until a second one joins. Once a fallback forms, multi creates its
+    duel on the match row's `aiGameId` as official `getAIGameIdByMatchId` does
+    (`CreateGcgDuelReq.ai_match_id`, 037), else on the match's own game.
   - The duel's first hand is the game row's `initHand` for every game, as official
     `GCGPhaseStart` reads it (`RANDOM` 0 a coin flip, `SELF` 1 the first seat, `OPPONENT` 2 the
     second; an unknown value reads as `RANDOM`; `GcgInitHand`, multi `create::first_hand`).
@@ -1620,8 +1620,13 @@ many cards that select must carry.
   - A formed pick team of two: multi's create finds the match's rules (only a `MATCH` row, as
     multi starts only match duels from a draft; agent), draws the candidates over the groups its
     engine runs and opens the draft under the duel id it allocated, the team's first player as
-    the first seat and first picker (agent), and sends both games the detail. Each seat's game
-    gets `GcgPickStart` with that `draft_id` and links the player (`GcgPickLink`, runtime only).
+    the first seat and first picker (agent), and sends nothing yet. It holds both seats in its
+    seat map, so a seat already in a draft or a duel refuses the draft with
+    `GCG_ALREADY_IN_DUEL` and no uid is in two drafts (agent: the simplest rule multi's
+    cross-shard seat map supports). Each seat's game gets `GcgPickStart` with that `draft_id`,
+    links the player (`GcgPickLink`, runtime only) and only then asks multi for the detail (a
+    `GCGPickDetailReq` call), so the detail reaches the client after the match result, as in the
+    lone flow (agent).
   - A linked seat's `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and
     `GCGPickGiveUpReq` go to multi as one `gcg.pick.call`; select and confirm are answered with
     multi's retcode and list once it replies, so the reply may come after the pushes it set off
@@ -1630,14 +1635,21 @@ many cards that select must carry.
   - At the finish multi creates the `MATCH` duel of both seats' picks as fixed decks on the
     draft's game under the same id and pushes it to both games, which take it as a formed
     match duel (`duel::on_match_formed`); a give up sends both the force stop and frees the id.
-    Either end drops the link. Other duel starts are refused while linked, as during a local
-    draft.
+    A duel that cannot start (its create refused) sends both seats the force stop instead,
+    starts nothing and is logged at warn (agent). The link drops only for its own draft: on an
+    end push whose `duel_id` is the linked draft, a `GCG_PICK_BACK_NO_GAME` reply or a successful
+    give up reply; any other draft's end push is dropped (agent). Other duel starts are refused
+    while linked, as during a local draft.
   - Agent picks: the link is runtime only, so a relog loses the seat (no rejoin prompt) and the
-    other seat waits until it gives up or multi restarts (open question 6); multi drops its
+    other seat waits until it gives up or multi restarts (open question 6); multi drops a draft
+    once both seats are offline (node's offline notice, `Shard::offline`), freeing both seats and
+    the id, while one seat gone keeps it open (as built, open question 6); multi drops its
     drafts on a restart, and the next call answers `GCG_PICK_BACK_NO_GAME` and frees the seat.
-  - Tests: the draft room (open, turns, select notify, finish decks, give up, detail) and the
-    region flow in multi, the seat's link and forwarding in feature-gcg, the call codec golden
-    bytes in transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
+  - Tests: the draft room (open, turns, the wiki draft's order, select notify, finish decks,
+    give up, detail, expiry, both seats away) and the region flow in multi (a seat in a draft
+    refused another, both seats offline, a refused duel's force stop, expiry on the tick), the
+    seat's link, its detail ask and forwarding in feature-gcg, the call codec golden bytes in
+    transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
 - Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a
   relog's rejoin into a two-player draft; the AI fallback of a pick match; the wiki's six random
   action cards per picked character; the detail and give up replies (25599 and 21488 unpaired).
@@ -1767,7 +1779,7 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Tests: each rule in a duel against the test catalog with the built-in scripts (gcg-engine),
     the real pack's three cards playable, multi's `duel_mode` for games 22 and 23, and the
     festival check and open flag for both modes. In-game: GCG-108 and GCG-109.
-- Design, Sprinting Stratagems (agent, 11-29-2026; human ruling 11-30-2026: "each Roll Phase
+- Design, Sprinting Stratagems (agent, 11-29-2026; human ruling: "each Roll Phase
   only four dice are rolled, with no rerolls, and 4 Omni dice are created; switching characters
   is a Fast Action; once per round a player can play a card for 2 fewer Elemental dice"; the
   card text reads "During the Roll Phase: Receive 4 Omni Dice and 4 different random Elemental
@@ -2239,7 +2251,8 @@ proves:
    keeps its room until a restart, and a relog on another node can open a second one. Close such
    a draft at logout (the rejoin prompt then only serves drafts with a round time), close it a
    grace time after logout (how long?), or keep it as built? The same holds for a two-player
-   draft in multi (11-29-2026): a relog loses the seat's link, and the other seat waits.
+   draft in multi (11-29-2026): a relog loses the seat's link, and the other seat waits; multi
+   drops the draft once both seats are offline (agent, 11-29-2026).
 
 ## Progress
 
@@ -3146,11 +3159,13 @@ proves:
 - [11-29-2026] (22:13:28) `feat/gcg-engine-sprinting-stratagems`, GCG-110 and GCG-104's
   two-player draft (see "Heated Battle Mode", Sprinting Stratagems, and "Pick duels", two
   players):
-  - Sprinting Stratagems' 510401 from its card text and the human ruling of 11-30-2026:
-    built-ins `Card_Rule_5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` and the reused
+  - Sprinting Stratagems' 510401 from its card text and the human ruling: built-ins
+    `Card_Rule_5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` and the reused
     `Card_Rule_5103011` (076).
   - Every festival match id the 7.2 match table lacks reads as an id-only row (agent, as 101 and
-    102 are), so Reinforcements' 103 (GCG-109) and the pick modes' 104 and 108 to 125 queue.
+    102 are), so every festival match 103 to 125 queues: Reinforcements' 103 (GCG-109), the
+    reruns' 105 to 107, and the pick modes' 104 and 108 to 125 (116 is also Automatic Artistry's,
+    which stays closed as not built).
   - Two matched players draft in multi (037); `PickDraft` and its rules moved to resources'
     `gcg_pick`. Both pick modes are in `GcgFestivalMode::is_built`.
   - Tests seen failing first. In-game: GCG-104, GCG-110 and GCG-111 gained two-client checks,
@@ -3167,3 +3182,29 @@ proves:
   `a_back_answered_after_its_duel_ended_rejoins_nothing` and
   `a_back_without_a_game_or_an_answer_from_multi_answers_its_retcode`, seen failing first.
   GCG-26's go-back check is unticked and now names the 25883 retcode 0. In-game: not run.
+- [11-29-2026] (23:43:08) rv857 review fixes on `feat/gcg-engine-sprinting-stratagems` (GCG-104,
+  GCG-110, GCG-111; see "Pick duels", two players):
+  - A linked seat asks multi for the draft's detail once linked, and multi sends nothing at
+    open, so the detail follows the match result. Tests
+    `a_two_player_draft_links_the_seat_then_asks_multi_for_its_detail` (feature-gcg) and
+    `a_formed_pick_team_of_two_opens_one_draft_each_seat_asks_for_on_its_game` (multi).
+  - The link drops only for its own draft id, and also on a successful give up reply; the game
+    drops another draft's end push. Tests `a_draft_multi_lost_ended_or_given_up_frees_the_seat`
+    and `another_draft_s_end_or_reply_leaves_the_seat_linked`.
+  - Multi holds both seats while a draft runs (`GCG_ALREADY_IN_DUEL` for a second draft or a
+    duel), drops a draft once both seats are offline, and force stops both seats when the
+    drafted duel is refused (warn). Tests
+    `a_seat_in_a_running_draft_is_refused_a_second_draft_or_a_duel`,
+    `a_draft_is_dropped_once_both_seats_are_offline`,
+    `a_finish_whose_duel_cannot_start_force_stops_both_seats` and
+    `a_draft_is_abandoned_only_while_both_seats_are_away`.
+  - New coverage of built behaviour:
+    `a_round_past_its_time_picks_for_the_late_seat_and_nothing_before`,
+    `two_late_rounds_finish_the_draft_on_expiry`,
+    `the_wiki_draft_runs_first_one_second_two_first_two_second_one` and
+    `a_draft_past_its_round_times_picks_on_the_tick_and_starts_its_duel` (multi).
+  - The fixed tests were seen failing first against stubs and the old behaviour; the coverage
+    tests pass on the existing code. The id-only rows' range now reads 103 to 125 (079, "Heated
+    Battle Mode"), and the ruling references drop a wrong date. In-game: GCG-104's, GCG-110's
+    and GCG-111's two-client pick page checks reworded for the detail order and GCG-104 gained a
+    both-seats-offline check; none run.
