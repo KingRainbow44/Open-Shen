@@ -437,7 +437,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
-  with its client code; `TypeName`, a known variant or the raw string.
+  with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
+  string.
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
