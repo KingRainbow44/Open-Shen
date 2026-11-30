@@ -654,7 +654,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
-  - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) and rows for 132026, 220139, 108903 and 108930 / rows for the other materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) and rows for 132026, 220139, 108900, 108902, 108903 and 108930 / rows for the other materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
   - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`, `the_real_pack_material_delete_rows_load_from_the_seed`
   - blocked: server data (079 "Expiring material delete rows")
   - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
@@ -1112,7 +1112,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - unit-tested: player-core `a_failed_run_records_nothing`, `a_co_op_success_counts_but_gives_no_first_pass`, `the_daily_count_resets_on_daily_refresh`, `each_entry_names_its_dungeon_and_whether_the_player_passed_it`, `dungeon_records_round_trip`
   - [x] **In-game:** clear a domain, leave and reopen its entrance; the domain list marks it passed, also after a relog.
 - [x] **ACC-204** A first solo clear grants the domain's first pass reward once (through mail when the bag is full).
-  - partial: the first pass is recorded and granted through `grant_or_mail`, from the dungeon row's server column `firstPassRewardId` (official `first_pass_reward_id`) or, on a row without it, the client's `firstPassRewardPreviewID` / the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4 dungeon with a first pass reward and 4064's preview reward 10320 exists; 4061 to 4063 and 7201 to 7203 have neither (079 "Dungeon first pass rewards")
+  - partial: the first pass is recorded and granted through `grant_or_mail`, from the dungeon row's server column `firstPassRewardId` (official `first_pass_reward_id`) or, on a row without it, the client's `firstPassRewardPreviewID` / the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4 dungeon with a first pass reward and the preview rewards 10317 to 10320 of 4061 to 4064 exist; 7201 to 7203 have neither (079 "Dungeon first pass rewards")
   - unit-tested: player-core `the_first_pass_reward_is_granted_once`, `a_first_pass_reward_without_a_row_passes_with_nothing`, `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`
   - [ ] **In-game:** `dungeon 4011 @<uid>` (scene 40014, first pass reward 230002) and clear it for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
   - [ ] **In-game:** on a pack whose dungeon rows carry `firstPassRewardId`, `dungeon 4007 @<uid>` (3.4 first pass reward 230001) and clear it for the first time alone; the first clear reward shows 40 Primogems, 300 Adventure EXP, 15000 Mora and the 3.4 reward's other items, and a second clear grants none.
@@ -1988,7 +1988,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
   - unit-tested: world-scene `a_vision_table_missing_a_level_is_refused`,
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
-  - blocked: server data (079 "Vision level grid widths and ranges")
+  - blocked: server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`)
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is an agent pick, the official value unrecovered.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
@@ -4190,9 +4190,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
-  - partial: the pack's `Server/ChestDropFix.json` gives 811 chests whose script has no drop a
-    drop tag (1,538 entries in 1,283 groups, 1,173 of them in scene 3; the other 727 name a chest
-    its group script lacks or a group with no script) / the other chests without a drop
+  - partial: the pack's `Server/ChestDropFix.json` gives 898 chests whose script has no drop a
+    drop tag (1,831 entries in 1,531 groups, 1,449 of them in scene 3; the other 933 name a chest
+    its group script lacks) / the other chests without a drop
   - blocked: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
@@ -6338,7 +6338,6 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `GetFleurFairMultistagePlayGalleryTempValue`, `FinishFleurFairGalleryStageByUid`).
   - partial: the fleur fair calls answer official's no-play failure (051 task)
   - unit-tested: script-world-play `the_fleur_fair_play_calls_answer_officials_failure`
-  - blocked: server data (079 "Fleur fair dungeon params and section execs")
 
 ### 6.4 Seal battles
 Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. Milestones: M5.
@@ -7369,7 +7368,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
 - [x] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
   - plan: 050, 070; crates: resources, player-core (`avatar/strengthen.rs`), world-dungeon (`revive.rs`), world-group (`challenge/mod.rs`), game seam (`dungeon.rs` settle route and hook)
   - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_codes_as_official`, `a_point_without_a_row_is_zero`, `a_quality_codes_as_official`, `the_real_pack_carries_official_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; world-dungeon `the_die_notify_carries_the_strengthen_advice_for_its_player`; world-group `only_a_failed_challenge_carries_the_owners_strengthen_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`, `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points`, `a_lone_failed_settle_without_a_team_carries_no_strengthen_points`, `a_failed_tower_level_sums_both_halves_of_its_run`, `the_strengthen_hook_reads_the_dungeon_off_its_scene`; proto-v72 `v72_strengthen_point_data_carries_the_base_at_1_and_the_team_points_at_4`
-  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domain 155, Abyss chambers 3665, 3689, 3692, 3693 and 3694 and daily domains 4662, 4686 and 4690 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
+  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domain 155, Abyss chambers 3665, 3689, 3692, 3693 and 3694, daily domains 4662, 4686 and 4690, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - blocked: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
@@ -8099,8 +8098,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [ ] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,099 of 4,507 mains in the live pack).
-  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 32,984 of the 34,249 sub quests have accept data in the live pack, on every step of 3,408 mains / 1,265 sub quests in 1,099 mains still have none, listed in 079's open list (080 C1)
+- [ ] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,067 of 4,507 mains in the live pack).
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,019 of the 34,249 sub quests have accept data in the live pack, on every step of 3,440 mains / 1,230 sub quests in 1,067 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - blocked: server data (079 "Quest accept data")
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
@@ -14193,7 +14192,6 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `world_spawn_rows_are_keyed_by_scene_and_group`, `a_world_spawn_with_a_field_the_overlay_lacks_is_refused`, `the_real_pack_world_spawn_seed_loads_its_monster_spawns`
 - [x] **PLT-278** `Server/VisionLevel.json` vision levels (grid widths and ranges) by level name (WLD).
   - unit-tested: resources `a_pack_without_the_vision_overlay_loads_it_empty`, `a_vision_overlay_with_a_typo_fails_the_load`, `vision_rows_look_up_by_level_name`, `the_real_pack_vision_rows_match_the_pack`
-  - blocked: server data (079 "Vision level grid widths and ranges")
 - [x] **PLT-279** Card game overlays: `Server/Gcg/CardLimit.json` copy limits keyed by card id, and the raw `Server/Gcg/Skill/*.json` scripts (GCG-9, GCG-69).
   - unit-tested: resources `card_limits_key_by_card_id`, `a_card_limit_with_an_unknown_key_is_refused`
   - blocked: server data (079 "Card game card count limits"), server data (079 "GCG skill configs")

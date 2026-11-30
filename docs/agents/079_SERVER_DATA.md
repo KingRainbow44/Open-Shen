@@ -322,6 +322,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/activity-kinds-d`).
 - [11-30-2026] (07:22:20) Dated line under the group link bundle server fields entry: the Graven
   Innocence kind is built, its photo records still wait (062, `feat/activity-kinds-d`).
+- [11-30-2026] (12:18:44) Dated lines under the vision level, chest drop fields, quest accept,
+  first pass reward, strengthen point, material delete, fleur fair dungeon params and Irodori
+  poetry inspiration entries: what the live pack now holds (`docs/wave68-unblocks`).
 
 ## Entries
 
@@ -598,6 +601,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): recorded official appears and disappears
   give `VISION_LEVEL_HALF_REMOTE` range 400 and grid width 100. `VisionLevel::HalfRemote` takes
   that spec unless `Server/VisionLevel.json` names the level; the other six rows stay open.
+- [11-30-2026] The pack's `Server/VisionLevel.json` carries the grid width and range of every
+  level but `VISION_LEVEL_LITTLE_REMOTE`, which keeps its seed (range 160, width 40);
+  `VISION_LEVEL_SUPER` is grid 400, range 4400. Still missing: little remote (WLD-62).
 
 ### Drop trees
 
@@ -707,6 +713,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (1,173 in scene 3): 811 give a chest whose script has no drop its tag, and 727 name a chest its
   group script lacks or a group with no script. No entry overrides a script drop. The other chests
   without a drop still answer `FAIL`.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,831 entries in 1,531 groups
+  (1,449 in scene 3): 898 give a chest whose script has no drop its tag, and 933 name a chest its
+  group script lacks. No entry overrides a script drop.
 
 ### Monster drop tags
 
@@ -1372,6 +1381,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack holds accept data for 32,984 of the 34,249 sub quests, on every step of
   3,408 of the 4,507 mains; 7417902 (main 74179) has its row. 1,265 sub quests in 1,099 mains
   still have none, so those mains stay `NoAcceptData`.
+- [11-30-2026] QST-87: the pack holds accept data for 33,019 of the 34,249 sub quests, on every
+  step of 3,440 of the 4,507 mains. 1,230 sub quests in 1,067 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -2374,6 +2385,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon with a first pass reward, and rewards 10100, 10101, 10301, 10302, 10305, 10310, 10315
   and 10320 exist, the last 4064's preview. Still missing: 4061 to 4063 (previews 10317 to 10319)
   and 7201 to 7203 (preview 31301).
+- [11-30-2026] ACC-204: rewards 10317 to 10319 exist, the previews of 4061 to 4063. Still missing:
+  7201 to 7203 (preview 31301).
 
 ### Dungeon previous difficulty gates
 
@@ -3106,6 +3119,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gates, so the next pack can drop them. Still missing: the two dungeon columns (official 3.4
   data carries them for sections 1 to 4, a pack change) and `Common/WindFlora_Main` (051's type
   2 play, WLD-349) (`feat/activity-kinds-d`).
+- [11-30-2026] WLD-349: the pack carries both columns on activity 2003's four sections, the
+  section execs and `Common/WindFlora_Main`, so nothing here is missing; 051's type 2 play, which
+  reads them, is not built.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -3470,6 +3486,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   than 3.4 still have none.
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 155 and
   Abyss chambers 3665, 3692 and 3693 their base scores (379 dungeons).
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives dungeons 172 and
+  4702 their base scores (381 dungeons).
 
 ### Encounter point amounts
 
@@ -4078,6 +4096,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`DateTime`, `2026-12-07 03:59:59`), both `Inferred`; the other materials newer than 3.4 still
   have none.
 - [11-30-2026] ACC-124: the overlay also holds 108903 and 108930 (`CountDown`, 86400 s), both
+  `Inferred`.
+- [11-30-2026] ACC-124: the overlay also holds 108900 and 108902 (`CountDown`, 86400 s), both
   `Inferred`.
 
 ### Access card upgrades
@@ -4977,6 +4997,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full: official 3.4's rows already hold them; a recording only confirms a later
   version kept them.
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/activity-kinds-b`.
+- [11-30-2026] The pack's poetry rows carry `minInspiration` 4 and `inspirationLimit` 9, 17 and 8.
 
 ### Slab buff ability names
 
