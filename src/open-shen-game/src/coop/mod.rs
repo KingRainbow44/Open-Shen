@@ -14,6 +14,7 @@ pub(crate) mod home_save;
 pub(crate) mod judge;
 mod leave;
 mod matchjoin;
+mod playstation;
 mod search;
 mod service;
 #[cfg(test)]
@@ -163,6 +164,7 @@ fn build(r: &mut Registrar) {
     leave::register(r);
     home::register(r);
     matchjoin::register(r);
+    playstation::register(r);
     search::register(r);
     world_chat::register(r);
     crate::multi::mp::register(r);
