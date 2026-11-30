@@ -10446,7 +10446,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     estimate shows. Cancel; the banner disappears.
 - [x] **FEA-327** Matching a domain without multiplayer, or one above the player's level, is refused.
   - unit-tested: feature-match `a_dungeon_without_multiplayer_or_above_the_level_is_refused`
-  - [ ] **In-game:** on an account below Domain 5008's required level (Adventure Rank 17 against 25), stand at its entrance (`tp 1699 257 -666 3`) and press F; the 7.2 page lists the domain's levels locked with 'Domain unlocks at Adventure Rank 25' and has no co-op matching control, and the gate trace shows only `DungeonEntryInfoReq`, no `PlayerStartMatchReq`. The client lock hides the server's refusal.
+  - [x] **In-game:** on an account below Domain 5008's required level (Adventure Rank 17 against 25), stand at its entrance (`tp 1699 257 -666 3`) and press F; the 7.2 page lists the domain's levels locked with 'Domain unlocks at Adventure Rank 25' and has no co-op matching control, and the gate trace shows only `DungeonEntryInfoReq`, no `PlayerStartMatchReq`. The client lock hides the server's refusal.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
   - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook, since no 7.2 matched play opens): with a ban running, choose co-op matching; the start is refused with the ban's end time.
@@ -11424,7 +11424,7 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
   - [x] **In-game:** unlock another realm with its layout item (Silken Print 222001), open Tubby's realm layout list (the 7.2 pot menu has none); its new marker clears once viewed and stays cleared after a relog.
 - [x] **HOM-7** Using the pot (`TryEnterHomeReq`) checks the entry open state, a chosen realm, the pot open state for a friend's home and that the player is not already in that home, answered here; anything else goes to the home entry.
   - unit-tested: feature-home `entering_needs_the_entry_open_state_and_a_chosen_realm`, `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`
-  - [ ] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, press F at the placed pot; the 7.2 'Realm Layout Preview' page opens with no realm chosen, no `TryEnterHomeReq` is sent (only `WidgetDoBagReq`) and no loading screen shows. The client's realm choice hides the server's `HOME_STATE_NOT_OPEN` answer.
+  - [x] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, press F at the placed pot; the 7.2 'Realm Layout Preview' page opens with no realm chosen, no `TryEnterHomeReq` is sent (only `WidgetDoBagReq`) and no loading screen shows. The client's realm choice hides the server's `HOME_STATE_NOT_OPEN` answer.
 
 ### 11.2 Entering, leaving and hosting the realm
 Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `home_world.rs`), world-home (`visitors.rs`, `scenes.rs`), node. Plans: 033, 052, 075, 028, 031. Milestone: M8.
@@ -12248,7 +12248,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [x] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
-  - [ ] **In-game:** on an account at Invokation level 1, open 3308 and enter the tavern; the week rolls and its four guests sit at free seats without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so nothing is filled or seated.
+  - [x] **In-game:** on an account at Invokation level 1, open 3308 and enter the tavern; the week rolls and its four guests sit at free seats without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so nothing is filled or seated.
   - [x] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [x] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
 - [ ] **GCG-38** The tavern reseats only after the official game-time interval since the last reseat.
@@ -14571,7 +14571,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-232** The deduction replies decode on their 7.2 ids: `AssociateInferenceWordRsp` (29444), `InterpretInferenceWordRsp` (24741), `SubmitInferenceWordRsp` (5160), `ParentQuestInferenceDataNotify` (26333). Behaviour: QST-110.
   - [ ] **In-game:** on a Sumeru deduction page, interpret, link and submit; the gate trace shows the replies `InterpretInferenceWordRsp` (24741), `AssociateInferenceWordRsp` (29444) and `SubmitInferenceWordRsp` (5160), and `ParentQuestInferenceDataNotify` (26333) at login, none undecodable.
 - [x] **PRO-233** Story quest line and tribal chapter updates decode on their 7.2 ids: `PersonalLineNewUnlockNotify` (160). Behaviour: QST-136.
-  - [ ] **In-game:** finish a quest that unlocks a story quest line (a console quest finish counts); the gate trace shows `PersonalLineNewUnlockNotify` (160) with the line's id, never undecodable.
+  - [x] **In-game:** finish a quest that unlocks a story quest line (a console quest finish counts); the gate trace shows `PersonalLineNewUnlockNotify` (160) with the line's id, never undecodable.
   - [ ] **In-game:** after that finish, open the quest menu; the unlocked story quest line shows as unlockable without a relog (screenshot).
 - [x] **PRO-234** The rest of the hangout messages decode on their 7.2 ids: `CancelCoopTaskRsp` (3565), `CoopChapterUpdateNotify` (21311), `CoopDataNotify` (7031), `CoopProgressUpdateNotify` (8104), `FinishMainCoopReq` (28348), `MainCoopFailNotify` (22035), `MainCoopUpdateNotify` (29522), `SaveMainCoopReq` (20118), `SetCoopChapterViewedRsp` (29832), `StartCoopPointReq` (5660), `StartCoopPointRsp` (7276), `TakeCoopRewardRsp` (3619), `UnlockCoopChapterRsp` (27010). Behaviour: QST-129, QST-132, QST-133, QST-131, QST-130.
   - [x] **In-game:** play a hangout act to its end; the gate trace shows `CoopDataNotify` (7031) at login, `StartCoopPointReq` (5660) answered on 7276, `CoopProgressUpdateNotify` (8104) and `MainCoopUpdateNotify` (29522), none undecodable.
