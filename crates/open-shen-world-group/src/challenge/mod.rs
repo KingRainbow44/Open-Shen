@@ -2028,6 +2028,8 @@ function action_tagged(context, evt) return 0 end
         assert_eq!(world.data(), [(1, 60)]);
         world.absorb(monster, world.avatar, 50.0);
         assert!(world.data().is_empty());
+        world.absorb(monster, monster, 50.0);
+        assert!(world.data().is_empty());
         world.absorb(world.avatar, monster, 40.0);
         assert_eq!(world.data(), [(1, 100)]);
         assert_eq!(world.harness.log(), ["7 won 21 21 0"]);
