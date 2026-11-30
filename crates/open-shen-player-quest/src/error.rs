@@ -20,6 +20,8 @@ pub enum QuestError {
     SingleMode(QuestId),
     #[error("parent {0} is finished and not repeatable")]
     ParentDone(MainQuestId),
+    #[error("quest {0} is not under the current coop point")]
+    CoopPoint(QuestId),
     #[error("quest {0} is not a rewind step")]
     NotRewind(QuestId),
 }

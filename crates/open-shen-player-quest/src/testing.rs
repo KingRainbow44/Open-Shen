@@ -1063,6 +1063,11 @@ fn test_coop() -> CoopTables {
         points: Table::from_rows("coop points", points).unwrap(),
         rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),
         configs: BTreeMap::from([(COOP_CHAPTER, config)]),
+        quest_points: BTreeMap::from([
+            (COOP_QUEST, vec![COOP_POINT]),
+            (COOP_OPENING, vec![COOP_POINT]),
+            (COOP_MIDDLE_QUEST, vec![COOP_MIDDLE]),
+        ]),
     }
 }
 
@@ -1255,7 +1260,8 @@ fn task_subs(
     let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
     let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
     let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
-    let coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
+    let mut coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
+    coop_middle.is_rewind = true;
     let coop_start = cond(QuestCondType::MainCoopStart, &[i64::from(COOP_CHAPTER)]);
     let mut coop_opening = sub(COOP_OPENING, COOP_MAIN, 3, vec![coop_start]);
     let save_point = [i64::from(COOP_CHAPTER), i64::from(COOP_SAVE)];

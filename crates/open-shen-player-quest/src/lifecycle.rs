@@ -30,7 +30,7 @@ use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::tables;
 use crate::trigger::{quest_var_changed, update};
-use crate::{inference, random, reward, rewind};
+use crate::{coop, inference, random, reward, rewind};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +105,9 @@ pub(crate) fn check_accept(
     }
     if main.active_mode == PlayMode::Single && players(world, player) > 1 {
         return Err(QuestError::SingleMode(quest));
+    }
+    if source != AcceptSource::Gm && !coop::can_accept_quest(world, player, quest) {
+        return Err(QuestError::CoopPoint(quest));
     }
     if matches!(source, AcceptSource::Gm | AcceptSource::Coop) {
         return Ok(());

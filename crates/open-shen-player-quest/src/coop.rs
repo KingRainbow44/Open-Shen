@@ -12,7 +12,7 @@ use open_shen_resources::{
     MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
 };
 use open_shen_types::{ItemCount, ItemLimitType, QuestId, Retcode};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, parent_state};
 use crate::cond::CondCx;
@@ -22,7 +22,8 @@ use crate::event::{MainCoopSaved, MainCoopVarSet};
 use crate::exec::{ExecCx, ExecError};
 use crate::gate::Gate;
 use crate::notify::{audience, uid};
-use crate::ops::{AcceptSource, QuestOp, push};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::state::QuestBook;
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 
@@ -685,6 +686,115 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
     finish_point(world, player, point);
 }
 
+/// Official `canAcceptCoopPointNormalQuest`: a quest with coop points waits for one of them.
+pub(crate) fn can_accept_quest(world: &World, player: Entity, quest: QuestId) -> bool {
+    let data = tables(world);
+    let coop = &data.quest().coop;
+    let Some(points) = coop.quest_points.get(&quest) else {
+        return true;
+    };
+    let current = book(world, player).map_or(0, |book| book.point);
+
+    match coop.point_of_accept_quest(quest) {
+        Some(point) => point == current || coop.is_edge(current, point),
+        None => points.contains(&current),
+    }
+}
+
+/// Official `onQuestStart`'s `processCoopQuestStart`, less its per-quest coop snapshots.
+pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let coop = &data.quest().coop;
+    let rewind = data
+        .quest()
+        .subs
+        .get(quest)
+        .is_some_and(|row| row.is_rewind);
+    let Some(points) = coop.quest_points.get(&quest).filter(|_| rewind) else {
+        return;
+    };
+    let Some(current) = book(world, player)
+        .filter(|book| book.main.is_some())
+        .map(|book| book.point)
+    else {
+        debug!("no coop progress, quest {quest} moves no point");
+        return;
+    };
+
+    let Some(point) = coop.point_of_accept_quest(quest) else {
+        if !points.contains(&current) {
+            warn!("quest {quest} belongs to coop points {points:?}, not to the current {current}");
+        }
+        return;
+    };
+    if point == current {
+        return;
+    }
+    if !coop.is_edge(current, point) || find_point(world, player, point).is_none() {
+        warn!("coop point {current} has no edge to {point}, quest {quest} moves nothing");
+        return;
+    }
+
+    enter_point(world, player, point);
+    remove_point_quests(world, player, &coop.quests_of_point(current));
+}
+
+/// Starts the point with the running coop as its resume state, then makes it current.
+fn enter_point(world: &mut World, player: Entity, point: u32) {
+    let chapter = point_chapter(&tables(world).quest().coop, point);
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let running = book.main.clone().unwrap_or_default();
+    let Some(state) = book
+        .chapters
+        .get_mut(&chapter)
+        .and_then(|chapter| chapter.points.get_mut(&point))
+    else {
+        return;
+    };
+    if state.state == PointState::Unstarted {
+        state.state = PointState::Started;
+    }
+    state.start = running;
+    let proto = point_proto(point, state);
+    book.point = point;
+
+    if let Some(uid) = audience(world, player) {
+        let notify = wire::CoopPointUpdateNotify {
+            coop_point: Some(proto),
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+    notify_progress(world, player);
+}
+
+/// Official `tryRemoveCoopPointQuest`: the left point's quests go, their parent's record too.
+fn remove_point_quests(world: &mut World, player: Entity, quests: &[QuestId]) {
+    let data = tables(world);
+    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
+        return;
+    };
+    let mut live = Vec::new();
+    for &quest in quests {
+        if book.quest(quest).is_some() {
+            live.push(quest);
+        }
+        let main = data.quest().subs.get(quest).map(|row| row.main);
+        if let Some(parent) = main.and_then(|main| book.parents.get_mut(&main)) {
+            parent.children.remove(&quest);
+        }
+    }
+
+    let removals = live.into_iter().map(|quest| QuestOp::Remove {
+        quest,
+        tell: Tell::Client,
+        kind: RemoveKind::Rollback,
+    });
+    push_all(world, player, removals);
+}
+
 /// Marks a point finished, tells the client and rechecks the chapter conds that read points.
 fn finish_point(world: &mut World, player: Entity, point: u32) {
     let chapter = point_chapter(&tables(world).quest().coop, point);
@@ -1106,7 +1216,7 @@ mod tests {
     use super::*;
     use crate::gate::Gate;
     use crate::ops::AcceptSource;
-    use crate::state::QuestState;
+    use crate::state::{ParentQuestState, QuestState};
     use crate::testing::{
         COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_LATER, COOP_LOOSE_ENDING,
         COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST, COOP_OPENING, COOP_POINT,
@@ -1178,6 +1288,10 @@ mod tests {
 
     fn coop_book(harness: &Harness) -> &CoopBook {
         harness.world.get::<CoopBook>(harness.player).unwrap()
+    }
+
+    fn coop_book_mut(harness: &mut Harness) -> Mut<'_, CoopBook> {
+        harness.world.get_mut::<CoopBook>(harness.player).unwrap()
     }
 
     fn save(point: u32, self_confidence: u32) -> wire::SaveMainCoopReq {
@@ -1382,8 +1496,9 @@ mod tests {
             quest_state(&harness, COOP_MIDDLE_QUEST),
             Some(QuestState::Unfinished)
         );
-        let cancelled = (COOP_OPENING, QuestState::Unstarted);
-        assert!(harness.quest_states().contains(&cancelled));
+        let cancelled = (COOP_MAIN, ParentQuestState::Canceled);
+        assert!(harness.parent_states().contains(&cancelled));
+        assert_eq!(quest_state(&harness, COOP_OPENING), None);
     }
 
     #[test]
@@ -1549,6 +1664,86 @@ mod tests {
             (point.id, point.state),
             (COOP_MIDDLE, wire::coop_point::State::FINISHED)
         );
+    }
+
+    #[test]
+    fn a_point_s_start_quest_moves_the_current_point_along_an_edge() {
+        use wire::coop_point::State;
+
+        let mut harness = started();
+        let running = coop_book(&harness).main.clone().unwrap();
+        let accept = QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        };
+
+        harness.push(accept);
+
+        let book = coop_book(&harness);
+        assert_eq!(book.point, COOP_MIDDLE);
+        let middle = &book.chapters[&COOP_CHAPTER].points[&COOP_MIDDLE];
+        assert_eq!(middle.state, PointState::Started);
+        assert_eq!(middle.start, running);
+        assert_eq!(quest_state(&harness, COOP_OPENING), None);
+        let sent = harness.sent();
+        let point = of::<wire::CoopPointUpdateNotify>(&sent)[0]
+            .coop_point
+            .clone();
+        let point = point.unwrap();
+        assert_eq!((point.id, point.state), (COOP_MIDDLE, State::STARTED));
+        let progress = of::<wire::CoopProgressUpdateNotify>(&sent);
+        assert_eq!(progress[0].cur_coop_point, COOP_MIDDLE);
+        let deleted = of::<wire::QuestDelNotify>(&sent);
+        assert_eq!(deleted[0].quest_id, COOP_OPENING.0);
+    }
+
+    #[test]
+    fn a_start_quest_off_the_current_point_s_edges_moves_nothing() {
+        let mut harness = started();
+        coop_book_mut(&mut harness).point = COOP_END;
+        let accept = QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        };
+
+        harness.push(accept);
+
+        let book = coop_book(&harness);
+        assert_eq!(book.point, COOP_END);
+        let middle = &book.chapters[&COOP_CHAPTER].points[&COOP_MIDDLE];
+        assert_eq!(middle.state, PointState::Unstarted);
+        assert_eq!(
+            quest_state(&harness, COOP_OPENING),
+            Some(QuestState::Unfinished)
+        );
+    }
+
+    #[test]
+    fn a_coop_quest_is_accepted_only_under_its_points() {
+        let mut harness = started();
+        let player = harness.player;
+        let before = [COOP_OPENING, COOP_MIDDLE_QUEST, QUEST]
+            .map(|quest| can_accept_quest(&harness.world, player, quest));
+        coop_book_mut(&mut harness).point = COOP_MIDDLE;
+
+        let after = [COOP_OPENING, COOP_MIDDLE_QUEST, QUEST]
+            .map(|quest| can_accept_quest(&harness.world, player, quest));
+        let refused = crate::lifecycle::check_accept(
+            &harness.world,
+            player,
+            COOP_QUEST,
+            AcceptSource::PostQuest,
+            Gate::Honour,
+        );
+
+        assert_eq!(before, [true, true, true]);
+        assert_eq!(after, [false, true, true]);
+        assert!(matches!(
+            refused,
+            Err(crate::error::QuestError::CoopPoint(_))
+        ));
     }
 
     #[test]
