@@ -154,19 +154,19 @@ pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue
         .unwrap_or_default()
 }
 
-/// Official `internalAdd*Data`: saturating, dropped unless the id's series is active, then watched.
+/// Official `internalAdd*Data`: saturating, watched, and false unless the id's series is active.
 pub fn add(
     world: &mut World,
     player: Entity,
     id: ExhibitionId,
     field: ExhibitionField,
     value: u32,
-) {
+) -> bool {
     if !is_active(world, player, id) {
-        return;
+        return false;
     }
     let Some(mut held) = exhibitions_mut(world, player) else {
-        return;
+        return false;
     };
     let (before, after) = held.0.entry(id).or_default().add(field, value);
 
@@ -177,6 +177,8 @@ pub fn add(
         after,
     };
     watcher::on_exhibition_added(world, player, &change);
+
+    true
 }
 
 /// Official `add*DataByLuaTrigger` after its write check: every id the key names.
@@ -245,8 +247,9 @@ pub(crate) fn add_server_accumulable(
     value: u32,
 ) {
     for id in server_ids(world, param, trigger) {
-        debug!("exhibition {} accumulable +{value} by server key", id.0);
-        add(world, player, id, ExhibitionField::Accumulable, value);
+        if add(world, player, id, ExhibitionField::Accumulable, value) {
+            debug!("exhibition {} accumulable +{value} by server key", id.0);
+        }
     }
 }
 
