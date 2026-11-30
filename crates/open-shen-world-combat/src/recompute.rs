@@ -18,7 +18,7 @@ use crate::props::init::CreatureLevel;
 use crate::props::{FightProps, Layer};
 
 /// The ability props only `onBeingHit` reads; world-ability keeps their piles.
-pub const DAMAGE_PROPS: [&str; 27] = [
+pub const DAMAGE_PROPS: [&str; 29] = [
     "Actor_PhysicalMuteHurtDelta",
     "Actor_FireMuteHurtDelta",
     "Actor_WaterMuteHurtDelta",
@@ -46,7 +46,13 @@ pub const DAMAGE_PROPS: [&str; 27] = [
     "Actor_ElemReactOverdoseGrassDelta",
     "Actor_ElemReactOvergrowFireDelta",
     "Actor_ElemReactOvergrowElectricDelta",
+    OVERGROW_VARIATION,
+    OVERGROW_VARIATION_EXTRA,
 ];
+
+/// Official `getElementReactOvergrowVariationDelta` sums these two.
+pub const OVERGROW_VARIATION: &str = "Actor_ElemReactOvergrowVariationDelta";
+pub const OVERGROW_VARIATION_EXTRA: &str = "Actor_ElemReactOvergrowVariationExtraDelta";
 
 const ATTACK_BY_ROCK: &str = "Actor_ElemAttackByRockRatio";
 const DEFENSE_BY_ROCK: &str = "Actor_ElemDefenseByRockRatio";
@@ -419,11 +425,13 @@ fn amplify(
     Ok(amplify_ratio(rate, reaction_bonus + mastery))
 }
 
-/// The mastery const's slot pairs: official `calcElemMasteryAddHurt`, `calcCrystalShieldHpDelta`.
+/// The mastery const's slot pairs: official `calcElemMasteryAddHurt`, `calcCrystalShieldHpDelta`
+/// and `calcElemMasteryReactionAddHurt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MasteryCurve {
     AddHurt,
     CrystalShieldHp,
+    ReactionAddHurt,
 }
 
 impl MasteryCurve {
@@ -431,6 +439,7 @@ impl MasteryCurve {
         match self {
             Self::AddHurt => (2, 3),
             Self::CrystalShieldHp => (4, 5),
+            Self::ReactionAddHurt => (0, 1),
         }
     }
 }
@@ -472,7 +481,7 @@ pub(crate) fn amplify_rate(
 }
 
 /// Official `getElementReactionAddHurt`'s ability prop for the reaction; others read none.
-pub(crate) fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
+pub fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
     let prop = match reaction {
         ReactionType::EXPLODE => "Actor_ElemReactExplodeDelta",
         ReactionType::STREAM => "Actor_ElemReactSteamDelta",
@@ -1076,7 +1085,7 @@ mod tests {
     }
 
     #[test]
-    fn the_crystal_shield_curve_reads_mastery_slots_four_and_five() {
+    fn each_mastery_curve_reads_its_slot_pair() {
         let row = ConstValueRow {
             name: ELEMENT_MASTERY.to_owned(),
             value: ["16.00", "2000", "2.78", "1400", "4.44", "1400"]
@@ -1089,6 +1098,8 @@ mod tests {
         assert_eq!(add_hurt, Some((2.78, 1400.0)));
         let crystal = mastery_params(&consts, MasteryCurve::CrystalShieldHp);
         assert_eq!(crystal, Some((4.44, 1400.0)));
+        let reaction = mastery_params(&consts, MasteryCurve::ReactionAddHurt);
+        assert_eq!(reaction, Some((16.0, 2000.0)));
         assert_eq!(
             mastery_params(&ConstValues::default(), MasteryCurve::AddHurt),
             None

@@ -90,7 +90,8 @@ pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
 pub use reaction::{ReactionSite, ShockSource, WatchedReaction, reaction_by_attack_tag};
 pub use recompute::{
     AttackConfig, DAMAGE_PROPS, DamageClamp, DamageHooks, DamageProps, HitCalc, MasteryCurve,
-    MixinHook, Recomputed, creature_level, mastery_bonus, server_damage,
+    MixinHook, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, Recomputed, creature_level,
+    mastery_bonus, reaction_add_hurt_prop, server_damage,
 };
 pub use revive::{
     AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
