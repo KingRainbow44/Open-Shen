@@ -598,10 +598,7 @@ mod tests {
         let seats = room.seats();
         assert_eq!(
             seats,
-            [
-                (Uid(1), ServerId::new(SENDER)),
-                (Uid(2), Some(moved))
-            ]
+            [(Uid(1), ServerId::new(SENDER)), (Uid(2), Some(moved))]
         );
     }
 
@@ -684,9 +681,8 @@ mod tests {
             .map(|player| (player.characters.len(), player.cards.len()))
             .collect();
         assert_eq!(sizes, [(3, 12), (3, 12)]);
-        let every_shown_card_twice: Vec<u32> = (311_101..311_107)
-            .flat_map(|card| [card, card])
-            .collect();
+        let every_shown_card_twice: Vec<u32> =
+            (311_101..311_107).flat_map(|card| [card, card]).collect();
         for player in &duel.players {
             let mut cards = player.cards.clone();
             cards.sort_unstable();

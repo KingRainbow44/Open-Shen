@@ -12,14 +12,14 @@ use crate::model::{
     GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
     WeekState,
 };
+use crate::pick::GcgPickLink;
 use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
-    GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin, GcgPveCompBin, GcgPveLevelBin,
-    GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin,
-    GcgPickLinkCompBin, GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgLevelBin, GcgMatchRecordBin, GcgPickLinkCompBin, GcgProgressCompBin, GcgPveCompBin,
+    GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin,
+    GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
-use crate::pick::GcgPickLink;
 
 macro_rules! part {
     ($name:ident, $tag:literal, $component:ty, $bin:ty, $to:ident, $from:ident) => {
