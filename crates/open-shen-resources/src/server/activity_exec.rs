@@ -38,6 +38,7 @@ pub enum NewActivityActionType {
     OpenFungusFighterFungusCaltivate,
     OpenGearStage,
     OpenVintageHuntingStage,
+    CommonCloseContent,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -77,6 +78,7 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
+            "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             _ => return None,
         };
 
@@ -219,6 +221,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE"),
             Some(NewActivityActionType::OpenVintageHuntingStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),
+            Some(NewActivityActionType::CommonCloseContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

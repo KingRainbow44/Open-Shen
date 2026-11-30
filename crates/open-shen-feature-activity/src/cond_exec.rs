@@ -18,6 +18,7 @@ use crate::fungus_fighter;
 use crate::gear;
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
+use crate::info::send_info;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
@@ -65,6 +66,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// Official `commonCloseContent`.
+    CloseContent,
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -134,6 +137,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::CommonCloseContent => CondAction::CloseContent,
     };
 
     Ok(parsed)
@@ -331,11 +335,29 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
         }
+        CondAction::CloseContent => close_content(world, player, activity),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
+}
+
+/// Official `commonCloseContent`: once per schedule, then the info.
+fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return;
+    };
+    if record.content_closed {
+        debug!("activity {activity:?}: content already closed this schedule");
+        return;
+    }
+
+    record.content_closed = true;
+    send_info(world, player, activity);
 }
 
 fn run_kind(
@@ -435,6 +457,7 @@ fn unsupported(exec: &ActivityCondExec) {
 mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
+    use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityCondDefaultState, NewActivityActionType as Action, TypeName,
     };
@@ -562,6 +585,10 @@ mod tests {
             (
                 exec(Action::OpenVintageHuntingStage, &["2", "two", "3"]),
                 CondAction::OpenVintageHuntingStages(vec![2, 3]),
+            ),
+            (
+                exec(Action::CommonCloseContent, &[]),
+                CondAction::CloseContent,
             ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
@@ -712,6 +739,28 @@ mod tests {
         assert_eq!(met, [CondAction::LoadGroups(vec![group])]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
         assert_eq!(expired, [unload]);
+    }
+
+    #[test]
+    fn the_close_content_exec_closes_the_record_once_and_resends_the_info() {
+        let mut harness = Harness::open(FUNGUS);
+        let (player, activity) = (harness.player, ActivityId(FUNGUS));
+
+        for _ in 0..2 {
+            run(
+                &mut harness.world,
+                player,
+                activity,
+                CondAction::CloseContent,
+            );
+            harness.settle();
+        }
+
+        assert!(harness.record(FUNGUS).content_closed);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert_eq!(infos.len(), 1);
+        let info = infos[0].activity_info.as_ref().unwrap();
+        assert!(info.is_common_content_closed);
     }
 
     fn mail_configs(harness: &Harness) -> Vec<u32> {

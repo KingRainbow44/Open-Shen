@@ -56,6 +56,8 @@ pub struct ActivityRecord {
     pub activated_sales: BTreeSet<u32>,
     /// Official `is_notify_mail_sent_`: `SEND_MAIL` runs once per schedule.
     pub notify_mail_sent: bool,
+    /// Official `is_common_content_closed_`, set by the `COMMON_CLOSE_CONTENT` exec.
+    pub content_closed: bool,
 }
 
 impl ActivityRecord {
@@ -81,6 +83,7 @@ impl ActivityRecord {
             quest_contents: BTreeMap::new(),
             activated_sales: BTreeSet::new(),
             notify_mail_sent: false,
+            content_closed: false,
         }
     }
 

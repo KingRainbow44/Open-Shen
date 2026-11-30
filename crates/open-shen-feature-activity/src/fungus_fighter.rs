@@ -153,7 +153,7 @@ pub fn cultivate(
     cultivate_id: u32,
     step: u32,
 ) -> Result<bool, Retcode> {
-    let (activity, _) = opening(world, player)?;
+    let activity = opening_content(world, player)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().fungus.cultivates.get(cultivate_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -197,7 +197,7 @@ pub fn rename(
     fungus_id: u32,
     name_id: u32,
 ) -> Result<(), Retcode> {
-    let (activity, _) = opening(world, player)?;
+    let activity = opening_content(world, player)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().fungus.fungus.get(fungus_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -485,6 +485,19 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 fn opening(world: &World, player: Entity) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::FungusFighter);
     opening.ok_or(Retcode::ACTIVITY_CLOSE)
+}
+
+/// `opening`, then official `isContentClosed`: the `COMMON_CLOSE_CONTENT` exec has run.
+fn opening_content(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
+    let (activity, _) = opening(world, player)?;
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    if record.is_some_and(|record| record.content_closed) {
+        return Err(Retcode::FUNGUS_FIGHTER_CONTENT_CLOSED);
+    }
+
+    Ok(activity)
 }
 
 /// Official opens camps and stages by server-only execs; the row's day stands in (079).
@@ -1009,6 +1022,24 @@ mod tests {
         assert_eq!(cur(&harness, FUNGUS_CULTIVATE_WATCHER), 2);
         assert_eq!(cur(&harness, FUNGUS_CULTIVATE_STEP_WATCHER), 1);
         assert_eq!(cur(&harness, FUNGUS_OTHER_CULTIVATE_WATCHER), 0);
+    }
+
+    #[test]
+    fn cultivate_and_rename_are_refused_once_the_content_closes() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1], false);
+        unlock(&mut harness, 1);
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(FUNGUS)).unwrap();
+        record.content_closed = true;
+
+        let closed = Retcode::FUNGUS_FIGHTER_CONTENT_CLOSED;
+        assert_eq!(cultivate_by_request(&mut harness, 1, 1), Err(closed));
+        assert_eq!(rename_fungus(&mut harness, 1, 12), Err(closed));
+        assert_eq!(held(&harness), [(1, false, 1)]);
+        assert_eq!(saved(&harness).fungus[0].name_id, 0);
     }
 
     #[test]

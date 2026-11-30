@@ -53,6 +53,7 @@ pub(crate) fn activity_info(
         end_time: secs(end),
         first_day_start_time: secs(first_day_start(record.begin, rules)),
         is_finished: finished,
+        is_common_content_closed: record.content_closed,
         meet_cond_list: record.conds_in(CondState::Met),
         expire_cond_list: record.conds_in(CondState::Expired),
         watcher_info_list,
