@@ -214,7 +214,18 @@ pub(crate) fn update_record_conds(
     activity: ActivityId,
     notify: Notify,
 ) -> bool {
-    let changes = evaluate(world, player, activity);
+    let changes = evaluate(world, player, activity, Reading::Live);
+    apply_changes(world, player, activity, &changes, notify)
+}
+
+/// Official `settle`'s `internalUpdateAllConds`: the activity finished, so each met cond expires.
+pub(crate) fn expire_record_conds(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    notify: Notify,
+) -> bool {
+    let changes = evaluate(world, player, activity, Reading::Finished);
     apply_changes(world, player, activity, &changes, notify)
 }
 
@@ -270,10 +281,18 @@ fn apply_changes(
     true
 }
 
+/// `Finished` is official `checkCondVecIsMeet` on a finished activity: no cond holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Live,
+    Finished,
+}
+
 fn evaluate(
     world: &World,
     player: Entity,
     activity: ActivityId,
+    reading: Reading,
 ) -> Vec<(ActivityCondId, CondState)> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -289,6 +308,7 @@ fn evaluate(
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
+    let live = reading == Reading::Live;
 
     with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
@@ -296,7 +316,7 @@ fn evaluate(
             let Some(cond_row) = tables.conds.get(id.0) else {
                 continue;
             };
-            let holds = eval_group(cond_row, ctx, &hook);
+            let holds = live && eval_group(cond_row, ctx, &hook);
             let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
             let new = next_state(old, holds, cond_row.is_only_meet_once);
             if new != old {
