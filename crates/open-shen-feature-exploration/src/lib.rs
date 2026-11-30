@@ -82,6 +82,7 @@ fn build(r: &mut Registrar) {
         watchers::install_refreshes(world);
         tribal::warn_unresolved(world);
     });
+    r.on_player(PlayerPhase::Spawned, investigation::on_spawned);
     r.on_player(PlayerPhase::Login, city::on_login);
     r.on_player(PlayerPhase::Login, offering::on_login);
     r.on_player(PlayerPhase::Login, blossom::on_login);

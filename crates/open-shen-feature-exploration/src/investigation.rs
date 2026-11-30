@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::FirstLoginToday;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::ActionReason;
 use open_shen_player_watcher::{
@@ -34,9 +35,13 @@ pub struct Investigations {
     pub daily_notify_read: bool,
 }
 
-/// Runtime only: set by the first scene entry, so the login's own events send no daily notify.
+/// Runtime only: set by the first scene entry, so the login's open state changes send no notify.
 #[derive(Component, Clone, Copy, Debug)]
 struct DailyNotifyReady;
+
+/// Runtime only: the login's own daily refresh is still queued, official `onLoginDailyRefresh`.
+#[derive(Component, Clone, Copy, Debug)]
+struct LoginRefreshQueued;
 
 /// `progress` counts the chapter's target rewards taken, not its finished targets, as official.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,13 +223,30 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             send_daily_notify(world, event.player);
         }
         PlayerEventKind::LevelUp { .. } => check_open(world, event.player, true),
-        PlayerEventKind::DailyRefresh { .. } => {
-            if let Some(mut records) = world.get_mut::<Investigations>(event.player) {
-                records.daily_notify_read = false;
-            }
-            send_daily_notify(world, event.player);
-        }
+        PlayerEventKind::DailyRefresh { .. } => on_daily_refresh(world, event.player),
         _ => {}
+    }
+}
+
+/// Marks the refresh `daily` just ran for this login, the one that must not send.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    if world.get::<FirstLoginToday>(player).is_some() {
+        world.entity_mut(player).insert(LoginRefreshQueued);
+    }
+}
+
+/// Official `onDailyRefresh` sends at once, scene or not; `onLoginDailyRefresh` only clears.
+fn on_daily_refresh(world: &mut World, player: Entity) {
+    if let Some(mut records) = world.get_mut::<Investigations>(player) {
+        records.daily_notify_read = false;
+    }
+
+    let at_login = world
+        .entity_mut(player)
+        .take::<LoginRefreshQueued>()
+        .is_some();
+    if !at_login {
+        send_to(world, player, InvestigationQuestDailyNotify::default());
     }
 }
 
@@ -610,6 +632,7 @@ mod tests {
     use open_shen_player_core::basic::open_state::OpenStateId;
     use open_shen_player_core::event::emit_player;
     use open_shen_proto::game::InvestigationMonsterBasicInfo;
+    use open_shen_types::Uid;
 
     use super::*;
     use crate::CityId;
@@ -668,20 +691,17 @@ mod tests {
     }
 
     #[test]
-    fn a_daily_refresh_before_the_first_scene_only_clears_the_read_flag() {
+    fn a_daily_refresh_before_the_first_scene_asks_at_once_but_the_login_s_own_does_not() {
         let mut harness = Harness::new();
-        harness.call(
-            on_read_daily_notify,
-            InvestigationReadQuestDailyNotify::default(),
-        );
-        harness.sent();
+        let guest = harness.add_guest(Uid(2));
+        harness.settle();
+        let at_login = daily_notifies(&mut harness);
 
         let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
-        emit_player(&mut harness.world, harness.player, refresh);
+        emit_player(&mut harness.world, guest, refresh);
         harness.settle();
 
-        assert_eq!(daily_notifies(&mut harness), 0);
-        assert!(!records(&harness).daily_notify_read);
+        assert_eq!((at_login, daily_notifies(&mut harness)), (0, 1));
     }
 
     #[test]
