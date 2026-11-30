@@ -8274,8 +8274,11 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
   - [ ] **In-game:** holding avatar 10000125, `quest finish 7612206`, then talk to NPC 7167 in Nod-Krai and pick talk 6716708; `OpenStateChangeNotify` carries 6328 at 1 and talk 6716705 is no longer offered.
 - [ ] **QST-102** The post-3.4 talk execs `NOTIFY_GROUP_LUA_TALK_FINISH` (a group event 3.4 lacks), `UNLOCK_EVENTS_ITEM` (a table 3.4 lacks), `CHANGE_WEAPON_MODE` (no server weapon mode) and `FINISH_ANECDOTE` (no anecdotes); a talk using one blocks the main that owns it.
-  - unit-tested: player-quest `a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk`
+  - partial: `NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (060 Progress 11-30: the group hears `EVENT_QUEST_FINISH` with the talk id as `param1`, an unreachable group failing the talk) / `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` not built, no system on main for them
+  - unit-tested: player-quest `a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk`, `notify_group_lua_talk_finish_tells_the_group_the_talk_finished`
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** on main 40230, finish talk 4023011 (`NOTIFY_GROUP_LUA_TALK_FINISH` `["220329007"]`) in its dungeon; the group's next step plays (its gadgets change suite) and the quest moves on.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
 ### 9.9 Bargains
 Crates: player-quest (`bargain.rs`). Plans: 060. Milestone: M5.

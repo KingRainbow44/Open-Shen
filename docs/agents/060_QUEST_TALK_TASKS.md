@@ -1498,3 +1498,14 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   7.2.0 pack with the 3.4 import's 301 rows the quest area loads, `end_point(101401, 101)` is
   10140191 and 1900103 finishes 10140101. QST-232 is built for the 3.4 hangouts; QST-134 keeps the
   quest start advance unbuilt. In-game checks on QST-232 and QST-134, not run.
+- [11-30-2026] (03:02:11) Build-first sprint, QST-102 on `feat/quest-post34-execs-triggers`:
+  `TALK_EXEC_NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (test seen failing on a
+  `todo!()` stub first). Its 102 uses in the 7.2 talks carry one group id (`["133501190", "",
+  ...]`); 7.2's `EventType` has no talk event, so the group hears what the 3.4
+  `NOTIFY_GROUP_LUA` sends a finished quest, `EVENT_QUEST_FINISH` with `param2` 1, the talk id in
+  `param1`. The group's scene comes from the scripts and an unreachable group fails the talk, as
+  the 3.4 exec. Not built, no system on main: `UNLOCK_EVENTS_ITEM` (the 7.2
+  `QuestEventsConfigData` clues and evidence, `["4001", "10105"]`), `CHANGE_WEAPON_MODE`
+  (`["11428", "1"]`, a weapon mode no server table holds) and `FINISH_ANECDOTE` (`["100001"]`,
+  `AnecdoteExcelConfigData`). Test: `notify_group_lua_talk_finish_tells_the_group_the_talk_finished`.
+  In-game under QST-102, not run.

@@ -364,7 +364,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME`, `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
   a 7.2 placed one in the player's own world, and `SET_GADGET_STATE`, the talked-to gadget the
   row's `extraLoadMarkId` names, as world intents; `TRANSFER` does nothing, as official; the
-  recovered `CHANGE_OPENSTATE`), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, the group's
+  `NotifyGroupLua` finish with the talk id as the quest), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
   `FAIL`, the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers

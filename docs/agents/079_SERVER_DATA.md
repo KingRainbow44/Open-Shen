@@ -1357,6 +1357,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 7.2 id unmapped) of the vehicle, `VehicleInteractRsp` and `VehicleStaminaNotify` at the
   step, and `SceneEntityDisappearNotify` with its disappear type at the clear: whether the server
   summons the vehicle or seats the player in one already standing, and which reason kills it.
+- [11-30-2026] `NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (060 Progress 11-30
+  03:02:11): the group hears `EVENT_QUEST_FINISH` with the talk id. Its group Lua is server-held
+  too (079 "Server group, block and scene Lua"); recording the group's `GroupSuiteNotify` (down,
+  7.2 id unmapped) and gadget state changes right after talks 4023011 and 7011602 shows what the
+  event set off.
 
 ### Random tasks and encounter quests
 
