@@ -8,9 +8,9 @@ use std::time::Duration;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
     CombatInvokeEntry, CurVehicleInfo, GadgetBornType, MotionState, Retcode, SceneEntityInfo,
-    ScenePlayerLocationNotify, VehicleInfo, VehicleInteractReq, VehicleInteractRsp,
-    VehicleInteractType, VehicleLocationInfo, VehicleMember, VehicleStaminaNotify,
-    scene_entity_info,
+    ScenePlayerLocationNotify, VehicleInfo, VehicleInteractReason, VehicleInteractReq,
+    VehicleInteractRsp, VehicleInteractType, VehicleLocationInfo, VehicleMember,
+    VehicleStaminaNotify, scene_entity_info,
 };
 use open_shen_resources::{ConstValues, VehicleConfig, VehicleStamina, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
@@ -697,7 +697,8 @@ pub(crate) fn check_ride_distance(
             "{} rode {distance:.1} m from {vehicle}, so gets off",
             ctx.uid
         );
-        if let Err(retcode) = exit(world, vehicle, ctx.uid) {
+        if let Err(retcode) = exit_for(world, vehicle, ctx.uid, VehicleInteractReason::SPEED_CHECK)
+        {
             debug!("{} stays seated in {vehicle}: {retcode:?}", ctx.uid);
         }
     }
@@ -743,7 +744,7 @@ pub(crate) fn exit_on_far_transfer(world: &mut World, avatar: Entity) {
     };
 
     if entering.dest.pos.distance(at) > max
-        && let Err(retcode) = exit(world, vehicle, uid)
+        && let Err(retcode) = exit_for(world, vehicle, uid, VehicleInteractReason::ENTER_SCENE)
     {
         debug!("{uid} teleports away still seated in {vehicle}: {retcode:?}");
     }
@@ -834,6 +835,16 @@ pub(crate) fn vehicle_locations(
 
 /// Official `exitVehicle`: frees the rider's seat and tells the vehicle's scene.
 pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode> {
+    exit_for(world, vehicle, uid, VehicleInteractReason::NONE)
+}
+
+/// `exit` naming why in the reply, as 7.2 official tags a forced exit.
+fn exit_for(
+    world: &mut World,
+    vehicle: Entity,
+    uid: Uid,
+    reason: VehicleInteractReason,
+) -> Result<(), Retcode> {
     let (slot, rider) = world
         .get_mut::<Vehicle>(vehicle)
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
@@ -848,7 +859,10 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         .copied()
         .ok_or(Retcode::FAIL)?;
 
-    let rsp = interact_rsp(world, in_scene.id, VehicleInteractType::OUT, uid, slot);
+    let rsp = VehicleInteractRsp {
+        interact_reason: reason,
+        ..interact_rsp(world, in_scene.id, VehicleInteractType::OUT, uid, slot)
+    };
     let to = Recipient::Scene {
         scene: in_scene.scene,
         except: None,
@@ -1661,6 +1675,7 @@ mod tests {
         let off = harness.sent::<VehicleInteractRsp>();
         assert_eq!(off.len(), 1);
         assert_eq!(off[0].1.interact_type, VehicleInteractType::OUT);
+        assert_eq!(off[0].1.interact_reason, VehicleInteractReason::SPEED_CHECK);
     }
 
     fn in_state(mut entry: CombatInvokeEntry, state: MotionState) -> CombatInvokeEntry {
@@ -1764,11 +1779,14 @@ mod tests {
         teleporting(&mut harness, player, Vec3::new(AT.x + 4.0, 0.0, AT.z));
         exit_on_far_transfer(&mut harness.world, avatar);
         let near_kept = seats(&harness, skiff);
+        harness.sent_kinds();
         teleporting(&mut harness, player, Vec3::new(AT.x, 6.0, AT.z));
         exit_on_far_transfer(&mut harness.world, avatar);
 
         assert_eq!(near_kept, [(0, OWNER)]);
         assert!(seats(&harness, skiff).is_empty());
+        let off = harness.sent::<VehicleInteractRsp>();
+        assert_eq!(off[0].1.interact_reason, VehicleInteractReason::ENTER_SCENE);
     }
 
     #[test]
