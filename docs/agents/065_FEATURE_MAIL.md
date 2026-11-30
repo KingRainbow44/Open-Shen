@@ -323,6 +323,19 @@ overflow_expire_days = 30
   else the reason's template (`overflow_by_reason`, else `overflow`) and `overflow_expire_days`.
   Each goes on the durable path. Without this plugin the executor falls back to one plain text mail per chunk
   (agent), also durable.
+- The birthday mail is player-core's (054's `basic/birthday.rs`, official
+  `PlayerSocialComp::tryGrantBirthdayBenefit`): on the local calendar day of the player's birthday
+  (Feb 29 on Feb 28 in a common year), at login, at the daily refresh and when the birthday is
+  set, a `SendMail` of the client `BirthdayMailExcelConfigData` row in effect (the latest
+  `effectiveDate` at or before now, in the region zone) with its reward's items, the month and day
+  as arguments, `GRANT_BIRTHDAY_BENEFIT` and `ITEM_LIMIT_BIRTHDAY_BENEFIT` (67); the calendar year
+  is saved (`BasicCompBin.birthday_benefit_year`), so one a year. Not built: official's midnight
+  timer (an online player gets it at the 4:00 refresh instead) and its pre-release register time
+  branch, which no account here reaches.
+- The other official `addMailById` callers: the rename mails (056) and the overflow mails above
+  are built; the Welkin reminder has no mail in official 3.4 data (its remind mail id and day are
+  blank), and the gift card, PSN compensation, package, concert and rebate mails follow payments
+  and promotions this server does not have.
 
 ## Persistence
 
@@ -634,3 +647,14 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`, feature-mail
   `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`, feature-shop
   `a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail`.
+- [11-30-2026] (05:19:59) `feat/account-items-mail-gaps` (FEA-77): the birthday mail built as
+  official `tryGrantBirthdayBenefit` (System mails), from the client birthday mail rows the
+  resources crate now loads; every other official `addMailById` caller is built or has nothing to
+  send here (System mails). Tests seen failing first: player-core
+  `a_birthday_set_on_the_day_is_mailed_once_that_year`,
+  `a_login_on_the_birthday_mails_it_and_the_next_year_mails_it_again`,
+  `the_daily_refresh_on_the_birthday_mails_it`,
+  `a_feb_29_birthday_falls_on_feb_28_in_a_common_year_only`,
+  `no_mail_goes_out_without_a_birthday`; resources
+  `the_latest_birthday_mail_in_effect_is_picked_and_none_before_the_first` was written against
+  the stub but first run with the implementation in.

@@ -1887,6 +1887,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `BattlePassScheduleExcelConfigData` (6 on the 3.4 ids and, as the equal fallback, on the 7.2-only
   ones). No other 3.4 overflow is mailed, so the reason map stays empty and recording overflows
   is no longer needed. Still open: the first-login mails (`firstLogin`).
+- `[11-30-2026]` `feat/account-items-mail-gaps`: the mails by reason (FEA-77) need nothing more from
+  the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
+  other mail senders are built or have nothing to send here (065 System mails).
 
 ### GCG skill configs
 

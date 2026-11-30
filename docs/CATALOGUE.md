@@ -9430,8 +9430,9 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
   - [x] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
   - [x] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
-- [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
-  - blocked: server data (079 "Mail by reason")
+- [x] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...): the birthday mail once a year on the day (official `tryGrantBirthdayBenefit`), with the rename, overflow, activity condition and battle pass mails built elsewhere; official 3.4 mails no level-up reward, and its compensation, gift card and rebate mails follow payments this server does not have.
+  - unit-tested: player-core `a_birthday_set_on_the_day_is_mailed_once_that_year`, `a_login_on_the_birthday_mails_it_and_the_next_year_mails_it_again`, `the_daily_refresh_on_the_birthday_mails_it`, `a_feb_29_birthday_falls_on_feb_28_in_a_common_year_only`, `no_mail_goes_out_without_a_birthday`, `a_basic_save_round_trips_every_field`; resources `the_latest_birthday_mail_in_effect_is_picked_and_none_before_the_first`
+  - [ ] **In-game:** on a fresh account, set the birthday to today's date in the profile; a birthday mail (template 82) arrives at once with its reward and the date in its text, and a relog the same day sends no second one.
 ### 10.6 Friends, profiles and private chat
 Crates: feature-social, game (`multi/` social glue, console chat frontend), multi (social service, see MP 13.7). Plans: 066, 036, 034, 054. Milestones: M2 (server contact), M6.
 
