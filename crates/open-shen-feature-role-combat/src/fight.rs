@@ -272,6 +272,15 @@ pub(crate) fn cur_level(
     })
 }
 
+/// The act the event page reads as "battling in Act N"; a finished run stays on its last act.
+pub(crate) fn cur_round(run: &Run) -> u32 {
+    if run.is_finished() {
+        run.act.saturating_sub(1)
+    } else {
+        run.act
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -619,6 +628,19 @@ mod tests {
         run.state = RunState::AllFinish;
 
         assert_eq!(cur_level(&three_acts(), &run), None);
+    }
+
+    #[test]
+    fn the_round_is_the_act_the_run_stands_on_and_a_finished_run_keeps_its_last() {
+        let mut run = run();
+        assert_eq!(cur_round(&run), 1);
+
+        run.act = 3;
+        assert_eq!(cur_round(&run), 3);
+
+        run.act = 4;
+        run.state = RunState::AllFinish;
+        assert_eq!(cur_round(&run), 3);
     }
 
     #[test]

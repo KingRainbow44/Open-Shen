@@ -18,7 +18,7 @@ use open_shen_types::{AvatarId, Retcode, TimeZone};
 use tracing::{debug, warn};
 
 use crate::cast::{CastSource, validate_cast};
-use crate::fight::{check_fight_team, cur_level, level_list, roll_levels};
+use crate::fight::{check_fight_team, cur_level, cur_round, level_list, roll_levels};
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -371,12 +371,15 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
         .map(|source| cast_avatar(world, player, *source))
         .collect();
     let acts = &world.resource::<GameData>().0.role_combat().acts;
+    let cur_level = cur_level(acts, run);
     RoleCombatData {
+        level_id: cur_level.as_ref().map_or(0, |cur| cur.level_id),
         coin: run.coin,
         avatar_list,
         state: run.state.wire(),
         level_list: level_list(acts, run),
-        cur_level: cur_level(acts, run),
+        cur_level,
+        cur_round: cur_round(run),
         ..RoleCombatData::default()
     }
 }
@@ -491,6 +494,7 @@ mod tests {
         assert_eq!(sent.len(), 1);
         let data = sent[0].data.clone().unwrap();
         assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
+        assert_eq!(data.cur_round, 1);
         let guest = RoleCombatAvatar {
             avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
             avatar_level: GUEST_LEVEL,
@@ -523,6 +527,7 @@ mod tests {
             data.cur_level.map(|level| level.level_id),
             Some(ROLLED_LEVEL)
         );
+        assert_eq!(data.level_id, ROLLED_LEVEL);
         let entered = act_dungeon(&harness.world, harness.player);
         assert_eq!(entered, Ok(ROLLED_ACT_DUNGEON));
     }
