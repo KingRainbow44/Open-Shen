@@ -1553,3 +1553,10 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   without the series rule (story mains such as 3035 and 5006 carry rows there, and the point
   gate refused their steps); with it, the two still failing (main 76038 left open, 74014's
   shape) fail the same with the overlay left out, so they are not the coop points'.
+- [11-30-2026] (12:15:34) Build-first sprint, the rest of QST-102 on
+  `feat/player-quest-post34-execs-rest`, design, each on an assumed reading (059 Progress same
+  time, `ExecState`): `UNLOCK_EVENTS_ITEM` (`["4001", "10105"]`) adds the event and entry pair as
+  the quest exec does; `CHANGE_WEAPON_MODE` (`["11428", "1"]`) records the weapon's mode, 0
+  dropping it; `FINISH_ANECDOTE` (`["100001"]`) records the anecdote finished. Each is
+  `Recovered`, `Needs::Core`; nothing is sent (no base message), so the in-game checks also wait
+  on client recovery.

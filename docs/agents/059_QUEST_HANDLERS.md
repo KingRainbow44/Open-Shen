@@ -709,7 +709,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection type, id, state | intent `SetAranaraCollection` (032 calls 069 `aranara::set_state`), needs feature-exploration; built | M8+ | - |
 | `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState` (032 calls 062 `set_cond_state`), needs feature-activity; built | M8+ | - |
 | `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState`, needs feature-activity; built | M8+ | - |
-| `OPEN_BORED` | 0 | bored id | intent `OpenBored`, blocked (no world entry point) | M8+ | - |
+| `OPEN_BORED` | 0 | bored id (unread) | `ExecState::bored_open`, saved (official `PlayerBoredComp::open`); built | M8+ | - |
 
 Notes on the exec table (agent):
 
@@ -732,8 +732,8 @@ Notes on the exec table (agent):
   and 032 calls 039's `force_set_game_time`, which never moves backwards.
 - `MODIFY_CLIMATE_AREA` reads three params, as official (fewer is an error): the scene, the
   climate area and its json climate type, 0 closing the area.
-- `OPEN_BORED` stays blocked until a world plan defines a bored play entry point; quests using it
-  are reported by `quest-report`.
+- `OPEN_BORED` only sets the saved switch, as official `PlayerBoredComp::open(true)`; the bored
+  play it enables (bored events, monster actions) has no plan, so the switch changes nothing yet.
 
 Unused 3.4 names (no handler needed, no 7.2 use): every other name of the 3.4 enums, among them
 cond `QUEST_COND_NONE`, content `QUEST_CONTENT_NONE`, exec `ACTIVATE_SCANNING_PIC`. The gate blocks
@@ -1134,7 +1134,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     in Progress (11-28 09:10:00); tests first (QST-289).
   - [ ] `ENTER_ROGUE_DUNGEON`: blocked, nothing raises official `EnterRogueDungeonEvent` until
     062's rogue dungeon entry (079 "Roguelike dungeon weights").
-  - [ ] Exec `OPEN_BORED`: blocked, no plan has the bored play.
+  - [x] Exec `OPEN_BORED`: the saved bored play switch, as official (Progress 11-30 12:15:34); the
+    bored play it enables has no plan.
 - [x] Record the in-game items; full gate. Recorded under the QST features of
   `docs/CATALOGUE.md` (9.4, 9.5).
 - [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
@@ -3246,3 +3247,69 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   set reaches it too (`WorldLevelChanged` missed it). `PACK_HAVE_ANY_ITEM` was an unknown cond
   that held; it now never holds, so the static chain checker reads a talk with that begin cond as
   one that never begins. No accept row names either. Test seen failing first.
+- [11-30-2026] (12:15:34) Build-first sprint, the rest of QST-77 and QST-222 on
+  `feat/player-quest-post34-execs-rest`, design. Each post-3.4 exec below is built on an assumed
+  reading (none is in 3.4, the 7.2 client runs no quest exec); each is `Recovered`, `Needs::Core`.
+  The base protocol has no message for any of their states (`QuestSceneryInfoUpdateNotify` and
+  the rest have no command here), so nothing is sent: each in-game check stays blocked on client
+  recovery as well as on 079 "Post-3.4 quest, talk and watcher server types".
+  - `ExecState` (new `exec_state.rs`, save part `player-quest/exec-state`): the player state these
+    execs write that no system on main owns: sceneries, the Abyss war maps, unlocked events items,
+    scene vars, the holy soil run and its map regions, weapon modes, finished anecdotes, the bored
+    play switch and the held dungeon execs.
+  - `ACTIVATE_SCENERY` (`["10100102"]`, a `QuestSubSceneryExcelConfigData` id): its primary
+    scenery (the id over 100, 101001, as the table pairs them) runs that sub scenery, state
+    `RUNNING` (2 of the client's `QuestSceneryState`). The sub scenery's group suites are not
+    refreshed: the table's columns are unnamed.
+  - The Abyss war (`exec/abyss_war.rs`): `SET_ABYSS_WAR_LEVEL_STATE` (a `,` list of
+    `QuestAbyssWarLevelExcelConfigData` levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`
+    (a region, then a state), `ADD_ABYSS_WAR_ACCOUNT_DATA` (an account key, then `"low,high"`: a
+    draw between both, ends included, added to the key; `"18,18"` adds 18) and
+    `CLEAR_ABYSS_WAR_DATA` (all three maps emptied; no 7.2 row).
+  - Holy soil (`exec/holy_soil.rs`): `BEGIN_HOLY_SOIL` and `FINISH_HOLY_SOIL` switch the run on and
+    off, `ENABLE_HOLY_SOIL_MAP_REGION` and `DISABLE_HOLY_SOIL_MAP_REGION` add and drop a
+    `HolySoilMapRegionExcelConfigData` region.
+  - Scene execs (`exec/scene.rs`): `SET_SCENE_VAR` (`["3", "Scenevar_GZJR", "0"]`, a scene, a
+    name, a signed value); `ACTIVATE_PERSISTENT_DUNGEON_SCENE` checks its scene is a persistent
+    dungeon scene and changes nothing (world-dungeon keeps one's state from the first entry);
+    `CLEAR_PERSISTENT_DUNGEON_SCENE` asks the world to drop the owner's stored state of that scene,
+    as official `PlayerSceneComp::resetPlayerPersistentDungeonByMuip`, own world only, a live
+    instance not stored again; `DEL_SCENE_TEMP_RES` and
+    `INHERIT_FINISHED_PARENT_QUEST_SCENE_TEMP_RESOURCE` read their scene and do nothing, since
+    nothing on this server makes a scene temp resource (agent pick, the `UNLOCK_AVATAR_TEAM`
+    precedent of 11-20).
+  - Held dungeon execs (`exec/deferred.rs`): the five `DEFERRED_DUNGEON_*` execs read a dungeon
+    then the params of `REFRESH_GROUP_SUITE`, `MODIFY_WEATHER_AREA` (a third number unread),
+    `NOTIFY_GROUP_LUA`, `ADD_SCENE_TAG` or `DEL_SCENE_TAG`; `MODIFY_DUNGEON_EXIT_POINT`
+    (`["1314", "3", "2061"]`) reads a dungeon, a scene and a scene point. Each runs at once while
+    the player is in that dungeon, else is held (saved) and runs when the player next enters it
+    (`QuestTrigger::EnterDungeon`), in hold order. The exit point asks the world to make that
+    point (its `tranPos` when set) the player's way out of the dungeon (world-dungeon's
+    `ReturnPoint`).
+  - The rest: `UNLOCK_EVENTS_ITEM` (`["4001", "10107"]`, an event and an entry) adds the pair;
+    `CHANGE_CURRENT_AVATAR` (no 7.2 row) reads an avatar id and asks the world to make that team
+    member current, as `ChangeAvatarReq`; `CLEAR_QUEST_CHECK_DATA` (no 7.2 row) does nothing, as
+    nothing stores quest check data; `OPEN_BORED` sets the bored play switch, official
+    `PlayerBoredComp::open(true)`, saved as official `PlayerBoredCompBin.is_open` (the bored play
+    itself, its events and monsters, stays unbuilt with no plan).
+  - Not built, no reading the data fixes and outside this task's triage: `BEGIN_ABYSS_WAR`,
+    `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`, `SET_ABYSS_WAR_MIST_AREA`,
+    `CLEAR_TEMPORARY_EVENTS_ITEM` (no row, no table marks an entry temporary), the
+    `ACTIVE_DAMSELETTE_*`, `TPS_*`, `WORKER_NOTEBOOK`, `PLAYER_TRAIN`, `ALCHEMY_SIM`, costume,
+    aquarium, scene MP, limit region, room scene, dungeon trial and dungeon mirror lock execs,
+    `UNIQUE_RANDOM_QUEST_VAR`, `CLEAR_INFERENCE_PAGE_DATA` and `CLEAR_FEATURE_TAG_VEHICLE`.
+  - Tests per exec: the state each writes, its bad params, the held execs' order and replay, the
+    save round trip; world-dungeon's scene reset and exit point. The seam executors are wiring,
+    checked in-game (QST-77, QST-222), not run.
+- [11-30-2026] (12:34:26) Built as designed at 12:15:34 on `feat/player-quest-post34-execs-rest`
+  (QST-77, QST-102, QST-222). Every new exec and talk exec test, and world-dungeon's
+  `set_exit_point` and `reset_scene` tests, were seen failing on `todo!()` stubs first; the
+  `ExecState` save round trip was written with its code. Against the design: a held dungeon exec
+  reads only its dungeon when held, the rest when it runs, its errors naming the exec's own
+  param index; `ADD_ABYSS_WAR_ACCOUNT_DATA`'s four-param form (`["1002", "1", "150,150",
+  "-300,-200"]`, 3 rows) draws from `params[2]` on a flag of 1, else from `params[3]`, both
+  ends included; `OPEN_BORED` (code 13, official 3.4's; the 7.2 client has no such name) joins
+  the exec enum. Seam executors (wiring, in-game only): `ChangeCurrentAvatar` in
+  `seam/quest_exec.rs` through player-core's `change_avatar`; `ResetPersistentDungeon` (own
+  world only) and `SetDungeonExitPoint` in `seam/dungeon.rs`. In-game under QST-77 and QST-102,
+  not run; `OPEN_BORED` has no client effect to check.

@@ -1498,6 +1498,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a group keyed on `EVENT_QUEST_FINISH` for that quest would fire when the talk ends, maybe
   before the quest does. The recordings above settle it; a talk naming a group with no script is
   now skipped (060 Progress 11-30 03:52:10).
+- [11-30-2026] The rest of the post-3.4 execs the 059 triage names are built on assumed readings
+  (059 Progress 11-30 12:15:34, 060 same time): `ACTIVATE_SCENERY` (the primary runs the sub
+  scenery), the Abyss war level, limit region and account execs (`"low,high"` a draw between the
+  ends, the four-param form's flag picking a range), the holy soil begin, finish and map region
+  execs, `UNLOCK_EVENTS_ITEM` (quest and talk), `SET_SCENE_VAR`, `CHANGE_WEAPON_MODE`,
+  `FINISH_ANECDOTE`, the `DEFERRED_DUNGEON_*` execs and `MODIFY_DUNGEON_EXIT_POINT` (run in their
+  dungeon, else held until its next entry), `CLEAR_PERSISTENT_DUNGEON_SCENE` (the stored scene
+  dropped), `CHANGE_CURRENT_AVATAR`, and `DEL_SCENE_TEMP_RES` and `CLEAR_QUEST_CHECK_DATA` doing
+  nothing. What settles them:
+  - The held execs: through 7029, the `GroupSuiteNotify` (down, 22857) and scene tag packets at
+    702915's finish and at the next entry into dungeon 1345: a change only at the entry means
+    held, one at the step means immediate. Through 3034, the `PlayerEnterSceneNotify` (down,
+    27748) on leaving dungeon 1314 after 303401: its position against scene 3's point 2061.
+  - `CLEAR_PERSISTENT_DUNGEON_SCENE`: through 5013, the dungeon 1222 entry before and after 501311:
+    whether its way points and group states start over, and whether a player inside is sent out.
+  - Each state exec (scenery, Abyss war, holy soil, events items, scene var, weapon mode,
+    anecdote): every down packet between the step or talk and the next player action, which
+    names the message the 7.2 client reads; for the account add, the value after 501101 against
+    its ranges across several runs tells a draw from a fixed end.
 
 ### Random tasks and encounter quests
 

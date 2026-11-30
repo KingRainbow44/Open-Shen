@@ -175,8 +175,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
   its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
   `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. On 600713,
-  `UNLOCK_MIRROR_AVATAR_TEAM` is built on an assumed reading (QST-76) and `DEL_SCENE_TEMP_RES`
-  is still unrecovered (QST-77, 079).
+  `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` are built on assumed readings (QST-76,
+  QST-77, 079).
   Tests: QST-280, QST-217.
 - [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
   its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
@@ -597,6 +597,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
+- [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
@@ -683,7 +684,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or the roguelike dungeon runtime that raises QST-260's `ENTER_ROGUE_DUNGEON`, FEA-283): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
-- [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a reader for the pack's `Server/InstableSprayGacha.json`, official 3.4's three stages): WLD-343
@@ -716,6 +716,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
 - [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
+- [ ] prerequisite (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test), PRO-176
@@ -805,7 +806,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
-- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76 (test), QST-221 (test), QST-77, QST-102, QST-145
+- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76 (test), QST-221 (test), QST-77, QST-102 (test), QST-145
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-96, QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
