@@ -533,7 +533,8 @@ and info hooks, and the moderation callout.
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
-  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `PlayerPhase::Leaving` hook before a logout's save), on joining a `DUNGEON_ROLE_COMBAT_REST`
+  scene feature-role-combat's `clear_finished_run`, `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's

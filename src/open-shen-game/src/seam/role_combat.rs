@@ -3,7 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
     ActOutcome, CastSource, ReactionKind, act_dungeon, act_team, act_under_way, arrive_in_act,
-    begin_act, count_reaction, has_run, leave_act, on_act_settled, season_over, surrender,
+    begin_act, clear_finished_run, count_reaction, has_run, leave_act, on_act_settled, season_over,
+    surrender,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -239,6 +240,8 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
         arrive_in_act(world, player, dungeon_id);
         field_team(world, player);
         stage_act(world, player, scene);
+    } else if is_of_type(world, scene, LOUNGE_DUNGEON) {
+        clear_finished_run(world, player);
     }
 }
 
@@ -1245,6 +1248,32 @@ mod tests {
         assert_eq!(settled, None);
         assert_eq!(heading(&fixture), Some(REST));
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn coming_back_into_the_lounge_after_the_last_act_clears_the_finished_run() {
+        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let player = fixture.player;
+        set_team(&mut fixture, &[HERO]);
+        let plan = EnterPlan {
+            dungeon_id: REST,
+            entry_point: None,
+            arrival: None,
+            players: vec![player],
+        };
+        enter(&mut fixture.world, plan).unwrap();
+        transfer(&mut fixture);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        win_act_by_gm(&mut fixture.world, player).unwrap();
+        settle_signals(&mut fixture);
+        let finished = has_run(&fixture.world, player);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+        transfer(&mut fixture);
+
+        assert!(finished);
+        assert!(!has_run(&fixture.world, player));
     }
 
     /// 2026-12-15 12:00 UTC, after the fixture season.
