@@ -355,6 +355,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards` (paid under the activity
   type's reward item limit type, official `getRewardItemLimitType`).
+- `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
+  bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
+  requests), the assist save over the friends' briefs (four friends at most, a cap official
+  lacks) refitting both schemes, the detail's buff
+  info, and `SlabLoopScheme`, `loop_scheme` and `on_loop_scene_entered` for the game's loop
+  dungeon ability groups.
 - `src/slab_loop.rs`: The slab loop dungeon settle (official `ChannellerSlabActivity`): the loop
   score, the finish challenge's settle keeping each loop dungeon's best and setting
   `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result; an
@@ -364,12 +370,6 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up front for
   player-core's `check_grant`; `check_spend` and `spend_tokens` back player-core's
   `SlabTokenSpend`.
-- `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
-  bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
-  requests), the assist save over the friends' briefs (four friends at most, a cap official
-  lacks) refitting both schemes, the detail's buff
-  info, and `SlabLoopScheme`, `loop_scheme` and `on_loop_scene_entered` for the game's loop
-  dungeon ability groups.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,

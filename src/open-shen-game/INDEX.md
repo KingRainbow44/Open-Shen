@@ -15,8 +15,8 @@ The game server: world tasks, login and save, offline operations.
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
-  too), and the stock commands come before the builder's own; `game-coop` registers between login
-  and the seam.
+  too; with `feature-activity`, `ExpeditionAssist`), and the stock commands come before the
+  builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and

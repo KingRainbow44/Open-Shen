@@ -42,13 +42,15 @@ and info hooks, and the moderation callout.
   check after the entry); a slab loop entry keeps the entering player's buff scheme of the
   made dungeon's mode (`DungeonScene.multi_player`) on the scene as feature-activity's
   `SlabLoopScheme`, and each player's `SceneInitFinished` there adds its ability groups once
-  (none-filter avatar groups, taken off on `LeftScene` or `Leaving`); each answer echoes the
+  (none-filter avatar groups; those not already held are taken off on `LeftScene` or
+  `Leaving`); each answer echoes the
   request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
-  the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail` (on `&mut World`), the effigy, slab loop and
+  crystal link dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
   and `FAIL` for a gallery with no row)
@@ -104,17 +106,18 @@ and info hooks, and the moderation callout.
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
 - `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
   `coin_collect::chosen_skill` for the player.
-- `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (own
-  single world, outside a dungeon, then 062's `start_crystal_link`), the two teams' dungeon-only
-  copies made on joining (trials of `TrialGrant::CrystalLink`, snapshots of
-  `SnapshotKind::CRYSTAL_LINK`) with the fighting team's live ones fielded, the
-  `CrystalLinkDungeonInfoNotify` at each scene init finish, the `SetUpCrystalLinkTeam` switch
-  (groups dropped, team led by its first live copy at the born point), the crystal link gallery
-  kind (team groups at its start, kill scores and buff notifies, the score in its info), and the
-  recall on leaving the scene or logging out.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
+- `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
+  opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
+  the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,
+  snapshots of `SnapshotKind::CRYSTAL_LINK`) with the fighting team's live ones fielded, the
+  `CrystalLinkDungeonInfoNotify` at each scene init finish, the `SetUpCrystalLinkTeam` switch
+  (groups dropped, only the live copies fielded, led by the first at the born point), the crystal
+  link gallery kind (team groups at its start, a group the pack lacks as its row's ability on the
+  copies, kill scores and buff notifies, the score in its info), and the recall on leaving the
+  scene or logging out.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
   `transferPlayerToDraftPos`): each player in turn located at, then jumped to, the next draft
   position that resolves, a `points` entry of the group's script by group id alone, in the host's
