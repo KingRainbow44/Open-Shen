@@ -701,7 +701,7 @@ mod tests {
         let next_round_at_one =
             duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
 
-        assert!(second_at_one.is_err());
+        assert_eq!(second_at_one.err(), Some(OpError::CannotPay));
         assert!(next_round_at_one.is_ok());
     }
 
@@ -926,6 +926,11 @@ mod tests {
             assert_eq!(first_round, [true; 2], "seed {seed}");
             assert!(matches!(first_wait, Awaiting::Action { .. }), "seed {seed}");
             assert_eq!(duel.round(), 2);
+            let second_wait = duel.awaiting();
+            assert!(
+                matches!(second_wait, Awaiting::Action { .. }),
+                "seed {seed}"
+            );
             for side in Controller::ALL {
                 assert!(is_sprinting_roll(&duel, side), "seed {seed} {side:?}");
             }
@@ -947,6 +952,21 @@ mod tests {
     }
 
     #[test]
+    fn a_combat_defeat_under_sprinting_stratagems_passes_the_turn() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, sprinting_stratagems(false));
+        let b = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b, 1);
+
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
+            .unwrap();
+        let next = select(&duel, Controller::B, 1, 0);
+        duel.apply(&catalog, Controller::B, next, T0).unwrap();
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
     fn sprinting_stratagems_takes_two_dice_off_one_card_each_round() {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, sprinting_stratagems(false));
@@ -964,7 +984,7 @@ mod tests {
         let next_round_at_one =
             duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
 
-        assert!(second_at_one.is_err());
+        assert_eq!(second_at_one.err(), Some(OpError::CannotPay));
         assert!(next_round_at_one.is_ok());
     }
 
