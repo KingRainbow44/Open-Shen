@@ -25,9 +25,9 @@ use open_shen_world_dungeon::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
+use tracing::{debug, warn};
 
 use super::role_combat_stage::stage_act;
-use tracing::{debug, warn};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
