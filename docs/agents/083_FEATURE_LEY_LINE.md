@@ -534,7 +534,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   official clears it on an open activity is server-side (`079#stygian-onslaught-bosses-and-rewards`,
   11-29 line); the client only reads it. Tests: the detail carries it with and without records,
   and not once the activity closed; golden at 4.
-- **Open list (5027, q334 assumed).** The login burst and the kind's `on_start` send
+- **Open list (5027, q334 assumed).** The login burst and a mid-session opening (after its
+  `ActivityInfoNotify`, "Auto-pick after the info reply") send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
   id at 9, the same set 7624 accepts; `on_daily_refresh` does not.
 - **Page lists at login (L28-3 fix).** 8055 and 5027 sent from a `Login` hook never reached the
@@ -543,9 +544,10 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   other messages). So feature-activity's `send_to` drops what its login hook sends (an
   `on_start` of a record opening at login included), and the burst hook `notify_page_lists`
   sends 8055 then 5027 at rank 2300, after the schedule, for an opening record of type 5701. The
-  kind keeps `on_login: send_page_lists`, silent at login, so a calendar that lands after the
-  login (the world's first, `refresh_all` with `first`) still sends both once to a saved opening
-  record it keeps. A record opening mid-session still sends both from `on_start`. A day's first
+  kind keeps an `on_login` hook, silent at login, so a calendar that lands after the login (the
+  world's first, `refresh_all` with `first`) still sends both once to a saved opening record it
+  keeps (the detail between them since the rv843 fixes). A record opening mid-session still
+  sends both, 8055 from `on_start` and 5027 after its `ActivityInfoNotify`. A day's first
   login also sends 8055 after `PlayerLoginRsp`: the daily refresh its restore queues runs
   `on_daily_refresh` once the login is done. The list is the same, so the repeat is kept.
   Tests: the login hook sends neither and the burst both, on a login, a relog and a login that
@@ -566,17 +568,26 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   places its reply itself, then sends 5027 (every `LeyLineReliquary` id) when the reply held an
   opening 5701-type record, so the client holds the detail when the list lands. Picked or not:
   the client only auto-picks with domain 0, and a repeat list changes nothing. The burst's 5027
-  stays (the L28-3 check reads it). Not changed: a record opening mid-session still sends 5027
-  from `on_start` before `send_changes`' `ActivityInfoNotify`, so that session's auto-pick waits
-  for the client's next `GetActivityInfoReq` (whether the 7.2 client asks after a mid-session
-  opening was not read). Tests: the reply is followed by 5027 when it carries activity 5269, and
-  no 5027 follows a reply without it (closed or not asked); harness `request` takes the reply an
-  `on_notify` handler placed.
+  stays (the L28-3 check reads it). The two pushes outside the burst follow the same rule.
+  A record opening mid-session (`refresh` with `Changes` or `Schedule`) ran `on_start` inside
+  `open_activity`, before `send_changes`' starting `ActivityInfoNotify`; `on_start` now sends
+  only 8055, and `send_changes` ends with `notify_reliquaries_after_info` over the opened
+  records, so 5027 follows that notify. A calendar landing after the login (`refresh_all` with
+  `first`) sends no info for a record held from the save (only opened or moved records get one;
+  an opened one takes the path above and skips `on_login`), so the client may hold no detail;
+  `on_login` now sends 8055, the detail (`send_info`, as the daily refresh resends it; agent
+  pick) and then 5027. At a real login `on_login` stays silent (`LoggingIn`), the burst sends the
+  lists. Tests: the reply is followed by 5027 when it carries activity 5269, and no 5027 follows
+  a reply without it (closed or not asked); a mid-session opening and a calendar landing send
+  8055, the 5269 `ActivityInfoNotify`, then 5027; harness `request` takes the reply an
+  `on_notify` handler placed under the request's `client_seq`.
 
   ```rust
   pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq);
-  /// From `on_get_activity_info`, after its reply.
-  pub(crate) fn notify_reliquaries_after_info(world: &mut World, player: Entity, answered: &[ActivityId]);
+  /// From `on_get_activity_info` after its reply, and from `send_changes` after its infos.
+  pub(crate) fn notify_reliquaries_after_info(world: &mut World, player: Entity, informed: &[ActivityId]);
+  /// `KIND.on_login`: 8055, the detail, then 5027.
+  fn send_page_with_detail(world: &mut World, player: Entity, activity: ActivityId);
   ```
 - **Artifact claim (22026, claim round).** The seam's `take_reliquary_reward` answers 9785, in
   this order: `_LEY_LINE_NOT_ACTIVE` (14291) when activity 5269 is not opening (agent pick: the
@@ -845,7 +856,8 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    are the empty requests nearest to it (1680's sender 0x152918A10, read this round), not
    evidence. Answered for sending (q334 assumed): its handler keeps no request state, so the
    server sends it unasked at login, on the record's opening and after `GetActivityInfoRsp`
-   (L32-1 fix, "Auto-pick after the info reply"). Claim round: 22026 and 9785 are
+   (L32-1 fix, "Auto-pick after the info reply": outside the burst always after a detail).
+   Claim round: 22026 and 9785 are
    paired by shape alone (a resin cost type up, items down). Records round: 8502's handler
    (0x1529193A0) shows any non-zero retcode but 14293, which it drops silently, so 8502 answers a
    request that carries the popular list; with 20391 answered by 28510, 6042 and 1404 (both a
@@ -1133,3 +1145,17 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   round, so nothing new was read). `on_get_activity_info` now places its reply itself and sends
   5027 after it when it carries activity 5269. Tests seen failing on `todo!()` first. FUT-12's
   auto-pick check reworded to that order, its FAIL line dropped; in-game check not run.
+- [11-29-2026] (21:19:05) rv843 review fixes on `fix/feature-activity-stygian-auto-pick`: the
+  mid-session gap is closed in code ("Auto-pick after the info reply"): an opening's 5027 now
+  follows `send_changes`' `ActivityInfoNotify`, and a calendar landing after the login resends
+  the detail before 5027 (traced end to end; that path sent no info at all). Both new tests seen
+  failing on the old order first (5027 before the info; no info on the landing). The earlier
+  entry's "seen failing" holds only for
+  `the_info_reply_is_followed_by_every_reliquary_so_the_client_can_auto_pick`, which fails on the
+  pre-change code; `an_info_reply_without_the_open_ley_line_sends_no_reliquary_list` passes on it,
+  so its failing run was only the `todo!()` panic: it guards against an unconditional send and
+  proves nothing about the fix, and the `todo!()` stage was never committed. Harness
+  `take_response` now matches the request's `client_seq` and puts the rest back with theirs.
+  Docs: the ticked FUT-12 login burst check unticked and reworded (a second 5027 follows each
+  `GetActivityInfoRsp` carrying 5269), the L32-1 FAIL line and CHECKLIST item restored as fixed
+  for rerun, a FUT-12 mid-session check added. In-game checks not run.
