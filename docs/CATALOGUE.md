@@ -3528,6 +3528,8 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     on its activity: the group is `dynamic_load` and runs a gallery.
 - [x] **WLD-174** `SendServerMessageByLuaKey` shows its server message.
   - unit-tested: resources `each_lua_key_of_a_row_names_its_message`,
+    `a_lua_key_list_reads_as_its_joined_string_does`,
+    `a_malformed_lua_keys_value_reads_as_no_keys_and_keeps_the_rest`,
     `a_lua_key_on_two_rows_is_an_error_naming_the_key`; script
     `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene`,
     `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`
@@ -3920,8 +3922,8 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`
   - [ ] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
     gadget 70290002) once; its fruit gather (config 25019, `owner = 25018`) drops to the ground
-    (`GadgetStateNotify` with state 201 for it), and the server log shows no "is not bound" line
-    for `GetGatherConfigIdList`.
+    (`GadgetStateNotify` with state 1, `GatherDrop`, for it), and the server log shows no "is not
+    bound" line for `GetGatherConfigIdList`.
 
 ### 3.16 ScriptLib: monsters and tides
 Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
@@ -6185,7 +6187,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
 - [x] **WLD-386** Hide and seek skill cards, as in the full official play.
   - unit-tested: feature-activity `a_picked_v4_skill_takes_the_index_of_the_3_4_skill_it_names`;
     script-feature-activity `a_held_v4_pick_takes_its_slots_index_from_the_3_4_skill_it_names`;
-    resources `the_real_pack_hide_and_seek_rows_match_the_7_2_data` (the seeded indexes)
+    resources `a_seeded_skill_row_reads_its_gallery_index`,
+    `once_one_skill_carries_a_gallery_index_the_unseeded_ones_read_0`,
+    `the_real_pack_hide_and_seek_rows_match_the_7_2_data_and_the_seeded_3_4_indexes`
   - [ ] **In-game:** with the setup of WLD-385, pick a hunter skill on the skill page during the
     prepare stage; when the hide stage starts, the gate trace shows an `AbilityChangeNotify` for
     each player's avatar adding the ability group of its camp's three skills (the picked one in
