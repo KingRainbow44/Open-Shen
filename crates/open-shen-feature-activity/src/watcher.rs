@@ -13,6 +13,7 @@ use tracing::{debug, warn};
 
 use crate::cond::update_conds;
 use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
+use crate::expedition_path;
 use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
 use crate::record::Activities;
@@ -25,6 +26,8 @@ pub(crate) fn install_refreshes(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, accumulable_value_now);
     let kind = WatcherTriggerType::ActivityScoreExceedValue;
     watcher::set_leaf_refresh(world, kind, score_exceed_value_now);
+    let kind = WatcherTriggerType::ActivityExpeditionFinish;
+    watcher::set_leaf_refresh(world, kind, expedition_path::finish_count_now);
 }
 
 /// Official `triggerActivityScoreChange`, after a score add that landed.

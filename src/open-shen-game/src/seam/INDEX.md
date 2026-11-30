@@ -42,9 +42,11 @@ and info hooks, and the moderation callout.
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
   the group's `IS_IN_LIMIT_TIME`); `settle_detail`, their dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
-  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
+  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
+  and `FAIL` for a gallery with no row)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
-  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group);
+  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group,
+  else on the gadget's own group);
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
@@ -111,7 +113,8 @@ and info hooks, and the moderation callout.
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
+  feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`

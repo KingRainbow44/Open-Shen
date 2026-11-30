@@ -1191,3 +1191,20 @@ each proves:
   build instead of showing a counter that never moves. Test
   `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`, seen failing first; the
   absorb test now also feeds an absorb on a non-avatar defender, which counts nothing.
+- [11-30-2026] (06:08:19) Design, `feat/activity-kinds-c` (DUN-8, build-first sprint fallback):
+  an arena level whose gallery names no control group raises `EVENT_SELECT_DIFFICULTY` on the
+  selector gadget's own group instead of refusing the level (the game seam's
+  `arena_challenge.rs`, `difficulty_listener`). Gallery 5001 has no control group in the 3.4
+  server table or the 7.2 client table, yet group 133001575, which holds selector 575010, listens
+  for the event itself; official 3.4 raises it on no group. Not official: it replaces DUN-113's
+  `FAIL` for such a gallery. Test
+  `a_gallery_without_a_control_group_is_heard_by_its_selectors_group`, in place of
+  `a_gallery_without_a_control_group_refuses_the_level`.
+- [11-30-2026] (06:21:14) Built as designed above (DUN-8): `difficulty_listener` picks the
+  control group, else the selector gadget's own group (`ArenaGadget` keeps it), and the check no
+  longer refuses such a level. The test was seen failing on a `todo!()` stub, then passing.
+  DUN-8's in-game check now starts arena 1 level 2 from the 7.2 arena page, unticked, not run.
+- [11-30-2026] (08:02:06) Review fix (DUN-8): a level whose gallery has no row answers `FAIL` at
+  the readiness check again, as before DUN-8; `difficulty_listener` refuses it and the check
+  carries the listener to the entry. Test `a_gallery_without_a_row_refuses_the_level`, seen
+  failing on the old body first.

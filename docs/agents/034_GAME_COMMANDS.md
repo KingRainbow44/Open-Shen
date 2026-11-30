@@ -252,6 +252,7 @@ pub enum CommandError {
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
+| `expedition` | | `expedition start <path_id> <avatar_id...> \| recall <path_id> \| reward <path_id>` | `command.expedition` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
@@ -1573,3 +1574,9 @@ None.
   `daily_takes_only_refresh` and player-core's
   `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`, seen failing on
   `todo!()` stubs first. In-game check under ACC-294, not run.
+- [11-30-2026] (06:52:43) `expedition start|recall|reward` (node `command.expedition`, Online,
+  custom, with `feature-activity`), as 062's "Expedition paths" designs it: the 7.2 client has
+  none of the path requests, so this runs 062's `start` (no assist), `recall` and `take_reward`,
+  replying `started path <id>`, `recalled path <id>` or `took path <id>'s reward at level <n>`,
+  else `the expedition refused: <retcode>`. `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`
+  seen failing on a `todo!()` parser first. In-game checks under FEA-259, not run.

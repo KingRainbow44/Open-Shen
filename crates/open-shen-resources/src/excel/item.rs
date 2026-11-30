@@ -490,6 +490,9 @@ pub enum ItemUseOp {
     /// 7.2 only; the pose's own `fetterId`.
     #[serde(rename = "ITEM_USE_UNLOCK_PHOTOGRAPH_POSE")]
     UnlockPhotographPose,
+    /// The `ChannellerSlabBuffExcelConfigData` id.
+    #[serde(rename = "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF")]
+    AddChannellerSlabBuff,
     #[serde(other)]
     Other,
 }
@@ -1306,6 +1309,19 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::MakeGadget);
         assert_eq!(row.item_use[0].use_param[0], "70300080");
+    }
+
+    #[test]
+    fn a_slab_buff_material_reads_its_buff_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 200241, "useOnGain": true, "materialType": "MATERIAL_CHANNELLER_SLAB_BUFF",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF",
+                "useParam": ["38", "", "", "", ""]}, {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddChannellerSlabBuff);
+        assert_eq!(row.item_use[0].use_param[0], "38");
     }
 
     #[test]

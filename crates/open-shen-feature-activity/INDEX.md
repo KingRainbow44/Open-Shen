@@ -14,7 +14,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
-  `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
+  passes, last picks in `SlabLoopPicksBin`, last difficulty), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
+  `ExpeditionPathBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
@@ -63,7 +65,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   stage and each loop dungeon a difficulty row names, with its best score; the play end time;
   resent on each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
   start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
-  begin. Buffs and tokens are not built.
+  begin; the held buffs, each loop dungeon's last picks and first pass flag, the last difficulty
+  (`slab_loop.rs` keeps them); the tokens as the coin at 122. Wearing buffs is not built.
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
@@ -108,7 +111,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
   camp reward; `check_enter_activity_dungeon` (official `checkEnterActivityDungeon` for 050's
   candidate team); `ChallengeEnd`, `DungeonEnd`, `challenge_settle_detail` and
-  `dungeon_settle_detail`, which route an effigy or slab loop context to its settle.
+  `dungeon_settle_detail`, which route an effigy or slab loop context to its settle; `entered`,
+  which keeps a slab loop entry's picks.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
   `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
@@ -132,8 +136,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
   settle, or a new schedule) and unregisters them all, again at each login;
   `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day,
-  refused for an unknown reward) for 053; the detail's challenge list and close time. Paths and
-  assists are not built.
+  refused for an unknown reward) for 053; the detail's challenge list and close time; runs
+  `expedition_path.rs` from its start, login and daily refresh.
+- `src/expedition_path.rs`: The expedition's paths (official `ExpeditionActivity`'s path half):
+  the daily draw onto free map marks (difficulty 1 never twice, locked until the day's challenge
+  is finished), a 3 second timer finishing started paths (stopped at the settle), counting them
+  for `ACTIVITY_EXPEDITION_FINISH`, `start` (`ExpeditionStartReq` on the base schema), `recall`
+  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command,
+  `holds_avatar` for player-core's avatar expedition check, and the detail's path list. Assists
+  are not built.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
   `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
@@ -311,7 +322,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   type's reward item limit type, official `getRewardItemLimitType`).
 - `src/slab_loop.rs`: The slab loop dungeon settle (official `ChannellerSlabActivity`): the loop
   score, the finish challenge's settle keeping each loop dungeon's best and setting
-  `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result.
+  `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result; an
+  entry's last difficulty and picks, the base schema's `ChannellerSlabLoopDungeonSelectConditionReq`
+  (the world's challenge info notify) and `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`, buffs
+  from their `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up
+  front for player-core's `check_grant`.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,

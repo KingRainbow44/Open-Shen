@@ -1007,7 +1007,11 @@ fn misc_drop(region: &TreasureMapRegionRow, tokens: u32, roll: u32) -> Option<u3
 }
 
 /// Up to `count` items of `items`, distinct, in drawn order.
-fn draw_distinct<T: Copy>(items: &[T], count: u32, below: &mut dyn FnMut(u32) -> u32) -> Vec<T> {
+pub(crate) fn draw_distinct<T: Copy>(
+    items: &[T],
+    count: u32,
+    below: &mut dyn FnMut(u32) -> u32,
+) -> Vec<T> {
     let mut left = items.to_vec();
     let mut drawn = Vec::new();
     while !left.is_empty() && drawn.len() < count as usize {

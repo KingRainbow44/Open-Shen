@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s camp groups, camp rotation and detail; no buffs or tokens.
+//! Official `ChannellerSlabActivity`'s camp groups, camp rotation and detail.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +36,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_daily_refresh: open_due_stages,
     on_general_reward_taken: take_camp_reward,
     detail,
+    coins: crate::slab_loop::coins,
     ..ActivityKind::base(NewActivityType::ChannelerSlab)
 };
 
@@ -246,8 +247,10 @@ fn detail_info(
         loop_dungeon_stage_info: loop_preview
             .map(|loop_preview| loop_stage(slab, saved, loop_preview, days)),
         stage_list: stage_list(slab, saved, days, &group_pos),
-        // Its buff ids come from tokens, which are not built.
-        buff_info: Some(ChannelerSlabBuffInfo::default()),
+        buff_info: Some(ChannelerSlabBuffInfo {
+            buff_id_list: saved.buff_ids.clone(),
+            ..ChannelerSlabBuffInfo::default()
+        }),
         play_end_time: days.open_time(stay_end_day),
         ..ChannelerSlabActivityDetailInfo::default()
     })
@@ -323,9 +326,15 @@ fn loop_stage(
 ) -> ChannelerSlabLoopDungeonStageInfo {
     let mut dungeon_info_list = Vec::new();
     for dungeon in loop_dungeon_rows(slab) {
+        let mut picks = saved.last_picks.iter();
+        let picks = picks.find(|picks| picks.dungeon_index == dungeon.id);
         dungeon_info_list.push(ChannelerSlabLoopDungeonInfo {
+            last_condition_id_list: picks
+                .map(|picks| picks.condition_ids.clone())
+                .unwrap_or_default(),
             dungeon_index: dungeon.id,
             score: saved.loop_scores.get(&dungeon.id).copied().unwrap_or(0),
+            is_first_pass_reward_taken: saved.first_pass_taken.contains(&dungeon.id),
             open_time: days.open_time(dungeon.open_day),
             is_open: days.is_open(dungeon.open_day),
             ..ChannelerSlabLoopDungeonInfo::default()
@@ -333,6 +342,7 @@ fn loop_stage(
     }
     ChannelerSlabLoopDungeonStageInfo {
         dungeon_info_list,
+        last_difficulty_id: saved.last_difficulty,
         is_open: days.is_open(loop_preview.open_day),
         open_time: days.open_time(loop_preview.open_day),
         ..ChannelerSlabLoopDungeonStageInfo::default()
@@ -432,6 +442,7 @@ mod tests {
 
     use super::*;
     use crate::lifecycle::on_general_reward_taken;
+    use crate::proto::SlabLoopPicksBin;
     use crate::record::CondState;
     use crate::testing::*;
 
@@ -538,6 +549,43 @@ mod tests {
 
         assert_eq!(open_flags(1), (vec![true, false], false, vec![true, false]));
         assert_eq!(open_flags(3), (vec![true, true], true, vec![true, true]));
+    }
+
+    #[test]
+    fn the_detail_shows_the_buffs_picks_and_first_pass() {
+        let saved = ChannellerSlabDetailBin {
+            buff_ids: vec![SLAB_BUFF],
+            first_pass_taken: vec![LATE_LOOP_INDEX],
+            last_picks: vec![SlabLoopPicksBin {
+                dungeon_index: LOOP_INDEX,
+                condition_ids: vec![SLAB_LIMIT],
+                ..SlabLoopPicksBin::default()
+            }],
+            last_difficulty: NORMAL,
+            ..ChannellerSlabDetailBin::default()
+        };
+
+        let detail = slab_detail(&saved, 3);
+
+        assert_eq!(detail.buff_info.unwrap().buff_id_list, [SLAB_BUFF]);
+        let loop_stage = detail.loop_dungeon_stage_info.unwrap();
+        assert_eq!(loop_stage.last_difficulty_id, NORMAL);
+        let dungeons = loop_stage.dungeon_info_list.iter();
+        let shown: Vec<(u32, Vec<u32>, bool)> = dungeons
+            .map(|dungeon| {
+                let picks = dungeon.last_condition_id_list.clone();
+                (
+                    dungeon.dungeon_index,
+                    picks,
+                    dungeon.is_first_pass_reward_taken,
+                )
+            })
+            .collect();
+        let expected = [
+            (LOOP_INDEX, vec![SLAB_LIMIT], false),
+            (LATE_LOOP_INDEX, Vec::new(), true),
+        ];
+        assert_eq!(shown, expected);
     }
 
     #[test]

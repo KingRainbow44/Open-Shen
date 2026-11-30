@@ -27,6 +27,11 @@ message ActivityRecordBin
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
   field 2 loop_scores map<uint32,uint32> repeated
+  field 3 buff_ids uint32 repeated
+  field 4 tokens uint32 implicit
+  field 5 first_pass_taken uint32 repeated
+  field 6 last_picks SlabLoopPicksBin repeated
+  field 7 last_difficulty uint32 implicit
 message CharAmusementDetailBin
   field 1 finish_times map<uint32,uint32> repeated
 message ChessDetailBin
@@ -62,6 +67,21 @@ message ExpeditionDetailBin
   field 2 cur_challenge_id uint32 implicit
   field 3 cur_challenge_group_id uint32 implicit
   field 4 is_content_closed bool implicit
+  field 5 last_refresh_ms uint64 implicit
+  field 6 candidates uint32 repeated
+  field 7 paths ExpeditionPathBin repeated
+  field 8 expedition_count uint32 implicit
+  field 9 history uint32 repeated
+  field 10 finish_count uint32 implicit
+message ExpeditionPathBin
+  field 1 path_id uint32 implicit
+  field 2 mark_id uint32 implicit
+  field 3 refresh_ms uint64 implicit
+  field 4 state int32 implicit
+  field 5 start_ms uint64 implicit
+  field 6 avatar_ids uint32 repeated
+  field 7 bonus_probability float implicit
+  field 8 challenge_id uint32 implicit
 message FindHilichurlDetailBin
   field 1 finished_day_index uint32 implicit
   field 2 is_content_closed bool implicit
@@ -141,6 +161,9 @@ message SignInRecordBin
   field 4 reward_days uint32 repeated
 message SignInsCompBin
   field 1 records SignInRecordBin repeated
+message SlabLoopPicksBin
+  field 1 dungeon_index uint32 implicit
+  field 2 condition_ids uint32 repeated
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit

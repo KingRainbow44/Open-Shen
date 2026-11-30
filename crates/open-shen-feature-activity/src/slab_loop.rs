@@ -1,14 +1,28 @@
-//! Official `ChannellerSlabActivity`'s loop dungeon scores: each dungeon's best and their total.
+//! Official `ChannellerSlabActivity`'s loop dungeons, buffs and tokens; no wear or assist.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::{WorldKind, WorldOwner};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::{self, ActionReason, AppliedVirtual};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
-use open_shen_proto::game::ChannelerSlabLoopDungeonResultInfo;
-use open_shen_resources::{NewActivityType, SlabConditionType, SlabTables, WatcherTriggerType};
+use open_shen_proto::game::{
+    ActionReasonType, ChannelerSlabLoopDungeonResultInfo,
+    ChannellerSlabLoopDungeonChallengeInfoNotify, ChannellerSlabLoopDungeonSelectConditionReq,
+    ChannellerSlabLoopDungeonSelectConditionRsp, ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
+    ChannellerSlabLoopDungeonTakeFirstPassRewardRsp,
+};
+use open_shen_resources::{
+    ItemUseOp, NewActivityType, SlabConditionType, SlabTables, WatcherTriggerType, reward,
+};
+use open_shen_types::{ItemId, ItemLimitType, Retcode};
+use tracing::{debug, warn};
 
-use crate::dungeon_context::{ChallengeEnd, DungeonEnd, opening_of_type};
+use crate::dungeon_context::{ChallengeEnd, DungeonEnd, opening_of_type, start_slab_loop};
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
-use crate::proto::ChannellerSlabDetailBin;
+use crate::proto::{ChannellerSlabDetailBin, SlabLoopPicksBin};
 use crate::record::{read_detail, write_detail};
 
 /// The picks a loop dungeon was entered with, as its context holds them.
@@ -125,6 +139,235 @@ fn settle_win(
     won
 }
 
+/// Official `enterLoopDungeon` after the entry: the difficulty and the dungeon's picks kept.
+pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
+        return;
+    };
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    saved.last_difficulty = run.difficulty;
+    let condition_ids = run.conditions.to_vec();
+    let mut held = saved.last_picks.iter_mut();
+    match held.find(|picks| picks.dungeon_index == run.dungeon_index) {
+        Some(picks) => picks.condition_ids = condition_ids,
+        None => saved.last_picks.push(SlabLoopPicksBin {
+            dungeon_index: run.dungeon_index,
+            condition_ids,
+            ..SlabLoopPicksBin::default()
+        }),
+    }
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+}
+
+/// Official `selectLoopDungeonCondition`: the world hears the picks' score, nothing is kept.
+pub(crate) fn on_select_condition(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonSelectConditionReq,
+) -> ChannellerSlabLoopDungeonSelectConditionRsp {
+    let selected = select_condition(world, ctx, &req);
+    if let Err(retcode) = selected {
+        debug!("{} cannot pick slab loop conditions: {retcode:?}", ctx.uid);
+    }
+
+    ChannellerSlabLoopDungeonSelectConditionRsp {
+        condition_id_list: req.condition_id_list,
+        retcode: selected.err().unwrap_or(Retcode::SUCC).0,
+        dungeon_index: req.dungeon_index,
+        difficulty_id: req.difficulty_id,
+        ..ChannellerSlabLoopDungeonSelectConditionRsp::default()
+    }
+}
+
+fn select_condition(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &ChannellerSlabLoopDungeonSelectConditionReq,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, ctx.player, NewActivityType::ChannelerSlab);
+    opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let owner = *world.resource::<WorldOwner>();
+    if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
+        return Err(Retcode::FAIL);
+    }
+    let (index, difficulty) = (req.dungeon_index, req.difficulty_id);
+    let conditions = req.condition_id_list.clone();
+    start_slab_loop(world, ctx.player, index, difficulty, conditions)?;
+
+    let data = world.resource::<GameData>().0.clone();
+    let score = loop_score(
+        &data.activity().slab,
+        index,
+        difficulty,
+        &req.condition_id_list,
+    );
+    // Official lists the co-op scheme's buffs; with no wear request it is always empty.
+    let notify = ChannellerSlabLoopDungeonChallengeInfoNotify {
+        condition_id_list: req.condition_id_list.clone(),
+        dungeon_index: index,
+        challenge_score: score,
+        difficulty_id: difficulty,
+        ..ChannellerSlabLoopDungeonChallengeInfoNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+
+    Ok(())
+}
+
+/// Official `takeLoopDungeonFirstPassReward`, behind its handler's opening check.
+pub(crate) fn on_take_first_pass_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
+) -> ChannellerSlabLoopDungeonTakeFirstPassRewardRsp {
+    let taken = take_first_pass_reward(world, ctx.player, req.dungeon_index);
+    if let Err(retcode) = taken {
+        debug!(
+            "{} cannot take a slab first pass reward: {retcode:?}",
+            ctx.uid
+        );
+    }
+
+    ChannellerSlabLoopDungeonTakeFirstPassRewardRsp {
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        dungeon_index: req.dungeon_index,
+        ..ChannellerSlabLoopDungeonTakeFirstPassRewardRsp::default()
+    }
+}
+
+fn take_first_pass_reward(
+    world: &mut World,
+    player: Entity,
+    dungeon_index: u32,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let dungeon = data.activity().slab.loop_dungeons.get(dungeon_index);
+    let dungeon = dungeon.ok_or(Retcode::FAIL)?;
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    if saved.first_pass_taken.contains(&dungeon_index) {
+        return Err(Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD_HAS_TAKEN);
+    }
+    if saved
+        .loop_scores
+        .get(&dungeon_index)
+        .is_none_or(|score| *score == 0)
+    {
+        return Err(Retcode::FAIL);
+    }
+
+    let items = reward::items(&data, dungeon.first_pass_reward_id).map_err(|error| {
+        warn!("slab loop dungeon {dungeon_index} has no first pass reward: {error}");
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::limited(
+        ActionReasonType::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD,
+        ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
+    );
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    item::grant(world, player, &items, reason);
+    saved.first_pass_taken.push(dungeon_index);
+    saved.first_pass_taken.sort_unstable();
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+    Ok(())
+}
+
+/// Official `addBuff` from a gained buff material and `addToken` from virtual item 122.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    match &event.kind {
+        PlayerEventKind::ItemUsed { item, .. } => add_material_buffs(world, event.player, *item),
+        PlayerEventKind::ItemsObtained { items, .. } => {
+            let token = AppliedVirtual::SlabToken.item_id();
+            let tokens = items.iter().filter(|item| item.item_id == token);
+            let count = tokens.fold(0, |sum: u32, item| sum.saturating_add(item.count));
+            if count > 0 {
+                add_tokens(world, event.player, count);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The item is already used, so a bad param only logs, as official.
+fn add_material_buffs(world: &mut World, player: Entity, item: ItemId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+    let uses = row.item_use.iter();
+    for item_use in uses.filter(|item_use| item_use.use_op == ItemUseOp::AddChannellerSlabBuff) {
+        let param = item_use.use_param.first();
+        let Some(buff_id) = param.and_then(|param| param.trim().parse::<u32>().ok()) else {
+            warn!("item {item} names no slab buff: {param:?}");
+            continue;
+        };
+        add_buff(world, player, buff_id);
+    }
+}
+
+fn add_buff(world: &mut World, player: Entity, buff_id: u32) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
+        debug!("slab buff {buff_id} lost: no channeller slab is open");
+        return;
+    };
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    let Err(at) = saved.buff_ids.binary_search(&buff_id) else {
+        debug!("slab buff {buff_id} is already held");
+        return;
+    };
+    saved.buff_ids.insert(at, buff_id);
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+}
+
+/// Official `checkAddVirtualItem` for item 122, run by player-core's `check_grant`.
+pub(crate) fn check_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
+    let held = saved.map_or(0, |saved| saved.tokens);
+    if held.checked_add(count).is_none() {
+        return Err(Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT);
+    }
+
+    Ok(())
+}
+
+/// Official `addToken`; a grant nobody checked drops what `check_tokens` would refuse.
+fn add_tokens(world: &mut World, player: Entity, count: u32) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
+        debug!("{count} slab tokens lost: no channeller slab is open");
+        return;
+    };
+    let mut saved =
+        read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
+    let Some(tokens) = saved.tokens.checked_add(count) else {
+        warn!("{count} slab tokens refused: {} held", saved.tokens);
+        return;
+    };
+    saved.tokens = tokens;
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+}
+
+/// Official `fillActivityCoinInfo`.
+pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
+    let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
+    let tokens = saved.map_or(0, |saved| saved.tokens);
+
+    BTreeMap::from([(AppliedVirtual::SlabToken.item_id().0, tokens)])
+}
+
 /// What official's `ChannellerSlabLoopDungeonScoreEvent` carries, with the total it refreshes to.
 struct LoopTotal {
     activity: u32,
@@ -158,6 +401,8 @@ pub(crate) fn settle_dungeon(
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
+    use open_shen_resources::{SlabLoopDifficultyRow, Table};
+    use open_shen_types::{ItemCount, Uid};
 
     use super::*;
     use crate::testing::*;
@@ -299,5 +544,261 @@ mod tests {
             (LOOP_INDEX, false, 0, 0, false)
         );
         assert_eq!(settled, Some(ChannelerSlabLoopDungeonResultInfo::default()));
+    }
+
+    fn saved(harness: &Harness) -> ChannellerSlabDetailBin {
+        let detail = read_detail(&harness.world, harness.player, ActivityId(SLAB));
+        detail.unwrap_or_default()
+    }
+
+    fn select(
+        harness: &mut Harness,
+        difficulty_id: u32,
+        condition_id_list: &[u32],
+    ) -> ChannellerSlabLoopDungeonSelectConditionRsp {
+        let req = ChannellerSlabLoopDungeonSelectConditionReq {
+            dungeon_index: LOOP_INDEX,
+            difficulty_id,
+            condition_id_list: condition_id_list.to_vec(),
+            ..ChannellerSlabLoopDungeonSelectConditionReq::default()
+        };
+        harness.request(req.into())
+    }
+
+    fn take_first_pass(harness: &mut Harness, dungeon_index: u32) -> i32 {
+        let req = ChannellerSlabLoopDungeonTakeFirstPassRewardReq {
+            dungeon_index,
+            ..ChannellerSlabLoopDungeonTakeFirstPassRewardReq::default()
+        };
+        let rsp: ChannellerSlabLoopDungeonTakeFirstPassRewardRsp = harness.request(req.into());
+        assert_eq!(rsp.dungeon_index, dungeon_index);
+        rsp.retcode
+    }
+
+    fn gain(harness: &mut Harness, item: ItemId, count: u32) {
+        let items = [ItemCount { item, count }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let player = harness.player;
+        item::grant(&mut harness.world, player, &items, reason);
+        harness.settle();
+    }
+
+    #[test]
+    fn an_entry_keeps_the_difficulty_and_the_dungeons_picks() {
+        let mut harness = Harness::open(SLAB);
+        let player = harness.player;
+
+        remember_entry(&mut harness.world, player, run(NORMAL));
+        harness.settle();
+        let late = LoopRun {
+            dungeon_index: LATE_LOOP_INDEX,
+            difficulty: PRIMER,
+            conditions: &[SLAB_CONFIG_B],
+        };
+        remember_entry(&mut harness.world, player, late);
+        harness.settle();
+
+        let picks = |dungeon_index, condition_ids: &[u32]| SlabLoopPicksBin {
+            dungeon_index,
+            condition_ids: condition_ids.to_vec(),
+            ..SlabLoopPicksBin::default()
+        };
+        let detail = saved(&harness);
+        assert_eq!(detail.last_difficulty, PRIMER);
+        let expected = [
+            picks(LOOP_INDEX, &PICKS),
+            picks(LATE_LOOP_INDEX, &[SLAB_CONFIG_B]),
+        ];
+        assert_eq!(detail.last_picks, expected);
+        assert_eq!(loop_bests(&mut harness).len(), 2);
+    }
+
+    #[test]
+    fn a_condition_pick_tells_the_world_its_score_and_saves_nothing() {
+        let mut harness = Harness::open(SLAB);
+
+        let rsp = select(&mut harness, NORMAL, &PICKS);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!((rsp.dungeon_index, rsp.difficulty_id), (LOOP_INDEX, NORMAL));
+        assert_eq!(rsp.condition_id_list, PICKS);
+        let told = harness.sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>();
+        let expected = ChannellerSlabLoopDungeonChallengeInfoNotify {
+            condition_id_list: PICKS.to_vec(),
+            dungeon_index: LOOP_INDEX,
+            difficulty_id: NORMAL,
+            challenge_score: 1238,
+            ..ChannellerSlabLoopDungeonChallengeInfoNotify::default()
+        };
+        assert_eq!(told, [expected]);
+        assert_eq!(saved(&harness), ChannellerSlabDetailBin::default());
+    }
+
+    #[test]
+    fn a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused() {
+        let mut harness = Harness::open(SLAB);
+        let fail = Retcode::FAIL.0;
+
+        let exclusive = select(&mut harness, NORMAL, &[SLAB_CONFIG_A, SLAB_CONFIG_B]);
+        let not_offered = select(&mut harness, NORMAL, &[SLAB_EASED]);
+        let no_difficulty = select(&mut harness, HARD, &[SLAB_LIMIT]);
+        let mut closed = Harness::new();
+        let no_slab = select(&mut closed, NORMAL, &PICKS);
+
+        let retcodes = [exclusive, not_offered, no_difficulty, no_slab].map(|rsp| rsp.retcode);
+        assert_eq!(retcodes, [fail, fail, fail, Retcode::ACTIVITY_CLOSE.0]);
+        assert!(
+            harness
+                .sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_first_pass_reward_pays_once_after_a_scored_run() {
+        let mut harness = Harness::open(SLAB);
+        settle(&mut harness, PRIMER, end(FINISH_INDEX, true, 1));
+        harness.sent();
+
+        let taken = take_first_pass(&mut harness, LOOP_INDEX);
+        let again = take_first_pass(&mut harness, LOOP_INDEX);
+
+        assert_eq!(taken, 0);
+        let has_taken = Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD_HAS_TAKEN.0;
+        assert_eq!(again, has_taken);
+        assert_eq!(harness.count(GEM), 10);
+        assert_eq!(saved(&harness).first_pass_taken, [LOOP_INDEX]);
+        assert_eq!(loop_bests(&mut harness).len(), 1);
+    }
+
+    #[test]
+    fn the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon() {
+        let mut harness = Harness::open(SLAB);
+        let fail = Retcode::FAIL.0;
+
+        assert_eq!(take_first_pass(&mut harness, LOOP_INDEX), fail);
+        assert_eq!(take_first_pass(&mut harness, 404), fail);
+        let mut closed = Harness::new();
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        assert_eq!(take_first_pass(&mut closed, LOOP_INDEX), close);
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    #[test]
+    fn a_gained_buff_material_adds_its_buff_once() {
+        let mut harness = Harness::open(SLAB);
+
+        gain(&mut harness, SLAB_BUFF_MATERIAL, 1);
+        let first = loop_bests(&mut harness).len();
+        gain(&mut harness, SLAB_BUFF_MATERIAL, 1);
+
+        assert_eq!(saved(&harness).buff_ids, [SLAB_BUFF]);
+        assert_eq!(first, 1);
+        assert!(loop_bests(&mut harness).is_empty());
+        assert_eq!(harness.count(SLAB_BUFF_MATERIAL), 0);
+    }
+
+    #[test]
+    fn slab_tokens_add_while_a_slab_is_open() {
+        let mut harness = Harness::open(SLAB);
+        let token = AppliedVirtual::SlabToken.item_id();
+
+        gain(&mut harness, token, 5);
+        gain(&mut harness, token, 2);
+
+        assert_eq!(saved(&harness).tokens, 7);
+        let player = harness.player;
+        let held = coins(&harness.world, player, ActivityId(SLAB));
+        assert_eq!(held, BTreeMap::from([(token.0, 7)]));
+    }
+
+    #[test]
+    fn a_token_grant_is_refused_up_front_without_a_slab_or_past_the_limit() {
+        let token = AppliedVirtual::SlabToken.item_id();
+        let check = |harness: &mut Harness, count| {
+            let items = [ItemCount { item: token, count }];
+            let reason = ActionReason::new(ActionReasonType::GM);
+            let player = harness.player;
+            let checked = item::check_grant(&mut harness.world, player, &items, reason);
+            checked.map_err(|code| code.0)
+        };
+        let mut closed = Harness::new();
+        let mut harness = Harness::open(SLAB);
+        gain(&mut harness, token, u32::MAX - 1);
+
+        assert_eq!(check(&mut closed, 5), Err(Retcode::ACTIVITY_CLOSE.0));
+        assert_eq!(check(&mut harness, 1), Ok(()));
+        let exceed = Retcode::CHANNELLER_SLAB_TOKEN_EXCEED_LIMIT.0;
+        assert_eq!(check(&mut harness, 2), Err(exceed));
+        assert_eq!(saved(&harness).tokens, u32::MAX - 1);
+    }
+
+    #[test]
+    fn a_buff_material_without_a_slab_is_used_up_for_nothing() {
+        let mut closed = Harness::new();
+
+        gain(&mut closed, SLAB_BUFF_MATERIAL, 1);
+
+        assert_eq!(closed.count(SLAB_BUFF_MATERIAL), 0);
+        assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_buff_material_without_its_buff_row_stays_in_the_bag() {
+        let mut harness = Harness::open(SLAB);
+
+        gain(&mut harness, ROWLESS_BUFF_MATERIAL, 1);
+
+        assert_eq!(harness.count(ROWLESS_BUFF_MATERIAL), 1);
+        assert!(saved(&harness).buff_ids.is_empty());
+    }
+
+    #[test]
+    fn a_condition_pick_out_of_the_own_big_world_is_refused() {
+        let mut harness = Harness::open(SLAB);
+        let fail = Retcode::FAIL.0;
+
+        harness.world.insert_resource(WorldOwner {
+            uid: UID,
+            kind: WorldKind::Home,
+        });
+        let home = select(&mut harness, NORMAL, &PICKS);
+        harness.world.insert_resource(WorldOwner {
+            uid: Uid(UID.0 + 1),
+            kind: WorldKind::Big,
+        });
+        let guest = select(&mut harness, NORMAL, &PICKS);
+
+        assert_eq!([home.retcode, guest.retcode], [fail, fail]);
+        assert!(
+            harness
+                .sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_condition_pick_scoring_nothing_is_refused() {
+        let mut tables = activity_tables();
+        let rows = tables
+            .slab
+            .loop_difficulties
+            .iter()
+            .map(|row| SlabLoopDifficultyRow {
+                base_score: 0,
+                ..row.clone()
+            });
+        tables.slab.loop_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(SLAB, pack);
+
+        let nothing = select(&mut harness, PRIMER, &[]);
+        let picked = select(&mut harness, PRIMER, &[SLAB_CONFIG_A]);
+
+        assert_eq!(nothing.retcode, Retcode::FAIL.0);
+        assert_eq!(picked.retcode, 0);
+        let told = harness.sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>();
+        assert_eq!(told.len(), 1);
     }
 }

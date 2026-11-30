@@ -170,6 +170,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
+  `ExpeditionPathRow` (`superElement` as element codes), `ExpeditionDifficultyRow` (the scrambled
+  refresh count), `ExpeditionBonusRow`, `ExpeditionMarkRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
@@ -243,8 +245,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time) and loop dungeon preview rows), with official's
-  difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
+  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,

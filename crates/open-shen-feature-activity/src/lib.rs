@@ -16,6 +16,7 @@ pub mod effigy_v2;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
@@ -64,8 +65,9 @@ pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::WeaponSaleRatio;
+use open_shen_player_core::item::{SlabTokenCheck, WeaponSaleRatio};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -129,6 +131,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<PlayerEvent>(chess::on_player_event);
+    r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -153,6 +156,9 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(gear::on_finish_play_picture);
+    r.on_request(slab_loop::on_select_condition);
+    r.on_request(slab_loop::on_take_first_pass_reward);
+    r.on_request(expedition_path::on_start_req);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
@@ -168,6 +174,11 @@ fn init(world: &mut World, init: &WorldInit) {
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
+    world.insert_resource(ExpeditionPathAvatars(expedition_path::holds_avatar));
+    world.insert_resource(SlabTokenCheck(|world, player, count| {
+        let checked = slab_loop::check_tokens(world, player, count);
+        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+    }));
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());

@@ -73,6 +73,29 @@ message ExpeditionDetailBin {
   uint32 cur_challenge_id = 2;
   uint32 cur_challenge_group_id = 3;
   bool is_content_closed = 4;
+  // Official `ExpeditionScheduleBin`'s path half from here on.
+  uint64 last_refresh_ms = 5;
+  // Draw order; official `candidate_path_id_list`.
+  repeated uint32 candidates = 6;
+  // Ascending path id.
+  repeated ExpeditionPathBin paths = 7;
+  uint32 expedition_count = 8;
+  // Ascending; official `history_path_id_list`.
+  repeated uint32 history = 9;
+  // Official `expedition_finish_count`: paths finished this schedule, read by watcher 324.
+  uint32 finish_count = 10;
+}
+
+message ExpeditionPathBin {
+  uint32 path_id = 1;
+  uint32 mark_id = 2;
+  uint64 refresh_ms = 3;
+  // The client's `ExpeditionState`.
+  int32 state = 4;
+  uint64 start_ms = 5;
+  repeated uint32 avatar_ids = 6;
+  float bonus_probability = 7;
+  uint32 challenge_id = 8;
 }
 
 message ExpeditionChallengeBin {
@@ -257,6 +280,19 @@ message ChannellerSlabDetailBin {
   repeated SlabRoundBin rounds = 1;
   // Loop dungeon index to its best score.
   map<uint32, uint32> loop_scores = 2;
+  // Ascending.
+  repeated uint32 buff_ids = 3;
+  uint32 tokens = 4;
+  // Loop dungeon indexes whose first pass reward is taken, ascending.
+  repeated uint32 first_pass_taken = 5;
+  repeated SlabLoopPicksBin last_picks = 6;
+  uint32 last_difficulty = 7;
+}
+
+// The conditions a loop dungeon was last entered with.
+message SlabLoopPicksBin {
+  uint32 dungeon_index = 1;
+  repeated uint32 condition_ids = 2;
 }
 
 message SlabRoundBin {
