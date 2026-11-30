@@ -35,10 +35,14 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
   `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
   `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
-- `src/scene_play.rs`: The thirteen scene play battle calls (`PrestartScenePlayBattle` to
-  `CreateScenePlayGeneralRewardGadget`), each official's answer for a missing battle: -1, 0 for
-  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`. No battle can start: a battle needs
-  a scene play an activity action opens, and none opens in 7.2.
+- `src/scene_play.rs`: The thirteen scene play battle calls over world-play's `scene_play`,
+  each finding its battle as official `findScenePlayBattlePtr` (the group, 0 the frame's, the
+  scene owner in the world, the entry whose activate or open groups hold the group, then the
+  battle on the frame's scene), with official's failure value without one (-1, 0 for
+  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`); `PrestartScenePlayBattle` reads
+  its table as official (a 0 put first, rising thresholds), `AddScenePlayBattleProgress` cuts a
+  float toward 0 and subtracts a negative, `CreateScenePlayGeneralRewardGadget` spawns the
+  entry's own general reward config at its reward group with the owner's world level column.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain
@@ -48,7 +52,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
   the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`; also chess map 1 at
   level 1, `make_chess_dungeon` putting the owner on its team) and group 9 gadget 93
-  outside its suite.
+  outside its suite (also scene play 2's entry on group 9, paying gadget 93 at two world level
+  columns).
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
   card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls

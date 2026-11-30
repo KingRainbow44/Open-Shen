@@ -17,12 +17,12 @@ use open_shen_resources::{
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
     GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
-    InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponTables,
+    InstableSprayBuffRow, ItemTables, MonsterTables, MpPlayGroupRow, MpPlayReward, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
@@ -68,6 +68,10 @@ pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// A plain group 9 gadget outside its suite.
 pub(crate) const FOUNDATION: ConfigId = ConfigId(93);
 pub(crate) const CHESS_POINTS: u32 = 800;
+/// Scene play 2's entry 2 names group 9 and pays gadget 93, `FOUNDATION`, as its general reward.
+pub(crate) const SCENE_PLAY: u32 = 2;
+/// Entry 2's world level 0 and 1 columns.
+pub(crate) const SCENE_PLAY_DROPS: [DropId; 2] = [DropId(210_020_000), DropId(210_020_010)];
 /// A `DUNGEON_THEATRE_MECHANICUS` row on scene 3, as 7.2's 7001.
 const DUNGEON: DungeonId = DungeonId(7001);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -344,9 +348,32 @@ fn pack() -> ResourcePack {
         dungeon_type: "DUNGEON_THEATRE_MECHANICUS".to_owned(),
         ..DungeonRow::default()
     };
+    let scene_play = MpPlayGroupRow {
+        entry_id: SCENE_PLAY,
+        play_id: SCENE_PLAY,
+        activate_group_list: vec![CONTROL_GROUP],
+        reward_group_id: CONTROL_GROUP,
+        general_reward_config_id: FOUNDATION,
+        center_pos_list: vec![10.0, 0.0, 10.0],
+        center_radius: 250,
+        prepare_secs: 20,
+        resin_cost: 40,
+        reward_vec: SCENE_PLAY_DROPS
+            .map(|drop_id| MpPlayReward {
+                drop_id,
+                reward_preview: 0,
+            })
+            .to_vec(),
+        ..MpPlayGroupRow::default()
+    };
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
+        mp_play_groups: ResourceTable::from_rows(
+            "MpPlayGroupExcelConfigData.json",
+            vec![scene_play],
+        )
+        .unwrap(),
         ..DungeonTables::default()
     });
     pack.set_activity(activity_tables());
