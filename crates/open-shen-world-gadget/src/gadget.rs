@@ -1112,7 +1112,7 @@ mod tests {
     }
 
     #[test]
-    fn a_half_remote_gadget_takes_the_configured_fallback_level() {
+    fn a_half_remote_gadget_takes_its_own_level_over_the_configured_fallback() {
         let source = group(&format!(
             "{{ config_id = 1, gadget_id = {HALF_REMOTE}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1 }}"
@@ -1128,7 +1128,7 @@ mod tests {
         let gadget = harness.gadget(group, 1).unwrap();
         assert_eq!(
             harness.world.get::<Visibility>(gadget),
-            Some(&Visibility::Range(VisionLevel::Remote))
+            Some(&Visibility::Range(VisionLevel::HalfRemote))
         );
     }
 

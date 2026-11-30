@@ -230,7 +230,7 @@ pub struct GroupsSection {
     pub unload_delay_ms: u64,
     pub max_unloads_per_pass: u32,
     pub pass_every_ms: u64,
-    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until that level is recovered.
+    /// Stands in for a vision level name the server does not know; no 7.2 row names one.
     pub half_remote_level: VisionLevelName,
     /// Official `lua_script_cache_map_clear_time`: a group script no world fetched this long goes.
     pub script_idle_ms: u64,

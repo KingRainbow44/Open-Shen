@@ -285,6 +285,7 @@ pub const VISION_LEVEL_TYPE: ConstTable = ConstTable {
         ("VISION_LEVEL_SUPER", VisionLevel::Super as i64),
         ("VISION_LEVEL_NEARBY", VisionLevel::Nearby as i64),
         ("VISION_LEVEL_SUPER_NEARBY", VisionLevel::SuperNearby as i64),
+        ("VISION_LEVEL_HALF_REMOTE", VisionLevel::HalfRemote as i64),
     ],
 };
 

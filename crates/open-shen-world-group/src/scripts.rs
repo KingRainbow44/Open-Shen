@@ -48,11 +48,11 @@ pub struct SceneGroups {
     pub death_zone_listeners: Vec<GroupId>,
 }
 
-/// A member row's `visionLevel`; 7.2 gadget rows also name one `VisionLevel` lacks.
+/// A member row's `visionLevel`; `Unknown` for a name 040's `VisionLevel` lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowLevel {
     Level(VisionLevel),
-    HalfRemote,
+    Unknown,
 }
 
 /// `MonsterExcelConfigData` and `GadgetExcelConfigData` levels; a row without one is Normal.
@@ -525,15 +525,15 @@ fn reaches(edges: &Edges, from: GroupId, to: GroupId) -> bool {
     false
 }
 
-/// The first `VISION_LEVEL_HALF_REMOTE` row logs once per process.
+/// The first row naming an unknown level logs once per process.
 fn resolve(level: RowLevel, config: &GroupLoadConfig) -> VisionLevel {
     static WARNED: AtomicBool = AtomicBool::new(false);
     match level {
         RowLevel::Level(level) => level,
-        RowLevel::HalfRemote => {
+        RowLevel::Unknown => {
             if !WARNED.swap(true, Ordering::Relaxed) {
                 warn!(
-                    "VISION_LEVEL_HALF_REMOTE is not recovered, loading those gadgets as {:?}",
+                    "a member row names an unknown vision level, loading those members as {:?}",
                     config.half_remote_level
                 );
             }
@@ -839,6 +839,7 @@ mod tests {
         assert_eq!(load_range(&table, VisionLevel::Normal, 100), 2);
         assert_eq!(load_range(&table, VisionLevel::Super, 100), 40);
         assert_eq!(load_range(&table, VisionLevel::Nearby, 100), 1);
+        assert_eq!(load_range(&table, VisionLevel::HalfRemote, 100), 4);
     }
 
     #[test]
@@ -972,13 +973,13 @@ mod tests {
     }
 
     #[test]
-    fn a_half_remote_gadget_fills_with_the_configured_level() {
+    fn a_gadget_of_an_unknown_level_fills_with_the_configured_level() {
         let mut script = empty_group(1);
         script
             .gadgets
             .push(gadget(1, 70, Vec3::new(1050.0, 0.0, 1050.0)));
         let mut levels = MemberLevels::default();
-        levels.gadgets.insert(GadgetId(70), RowLevel::HalfRemote);
+        levels.gadgets.insert(GadgetId(70), RowLevel::Unknown);
         let groups = vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), Arc::new(script))];
         let remote = GroupLoadConfig {
             half_remote_level: VisionLevel::Remote,

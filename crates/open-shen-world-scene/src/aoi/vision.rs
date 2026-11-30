@@ -12,16 +12,21 @@ pub enum VisionLevel {
     Super = 3,
     Nearby = 4,
     SuperNearby = 5,
+    /// Post-3.4; the 7.2 client knows only its code.
+    HalfRemote = 6,
 }
 
+pub(crate) const LEVELS: usize = VisionLevel::ALL.len();
+
 impl VisionLevel {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Normal,
         Self::LittleRemote,
         Self::Remote,
         Self::Super,
         Self::Nearby,
         Self::SuperNearby,
+        Self::HalfRemote,
     ];
 
     /// Script and config names, `VISION_LEVEL_NORMAL` and so on.
@@ -33,6 +38,7 @@ impl VisionLevel {
             "VISION_LEVEL_SUPER" => Some(Self::Super),
             "VISION_LEVEL_NEARBY" => Some(Self::Nearby),
             "VISION_LEVEL_SUPER_NEARBY" => Some(Self::SuperNearby),
+            "VISION_LEVEL_HALF_REMOTE" => Some(Self::HalfRemote),
             _ => None,
         }
     }
@@ -45,6 +51,7 @@ impl VisionLevel {
             3 => Some(Self::Super),
             4 => Some(Self::Nearby),
             5 => Some(Self::SuperNearby),
+            6 => Some(Self::HalfRemote),
             _ => None,
         }
     }
@@ -71,24 +78,29 @@ impl VisionSpec {
     }
 }
 
+/// Recorded from official appears and disappears; no pack row carries it yet.
+pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec {
+    grid_width_m: 100,
+    range_m: 400,
+};
+
 /// Inserted by the game from the pack's vision overlay; without it nothing ranged is seen.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VisionTable([VisionSpec; 6]);
+pub struct VisionTable([VisionSpec; LEVELS]);
 
 impl VisionTable {
-    /// Rejects a missing level or a zero width; the official server refuses to start then too.
+    /// Rejects a missing level or a zero width, as official; a missing half remote is recorded.
     pub fn from_rows(rows: &[(VisionLevel, VisionSpec)]) -> Result<Self, AoiError> {
-        let mut specs = [None; 6];
+        let mut specs = [None; LEVELS];
+        specs[VisionLevel::HalfRemote.index()] = Some(RECORDED_HALF_REMOTE);
         for (level, spec) in rows {
             if spec.grid_width_m == 0 {
                 return Err(AoiError::ZeroWidth(*level));
             }
             specs[level.index()] = Some(*spec);
         }
-        let mut table = [VisionSpec {
-            grid_width_m: 0,
-            range_m: 0,
-        }; 6];
+
+        let mut table = [RECORDED_HALF_REMOTE; LEVELS];
         for level in VisionLevel::ALL {
             table[level.index()] = specs[level.index()].ok_or(AoiError::MissingVision(level))?;
         }
@@ -169,7 +181,7 @@ pub(crate) mod tests {
     fn radius_cells_is_range_over_width_and_at_least_one() {
         let table = seed_table();
         let radii = VisionLevel::ALL.map(|level| table.get(level).radius_cells());
-        assert_eq!(radii, [4, 4, 4, 4, 2, 1]);
+        assert_eq!(radii, [4, 4, 4, 4, 2, 1, 4]);
         let narrow = VisionSpec {
             grid_width_m: 40,
             range_m: 16,
@@ -180,6 +192,29 @@ pub(crate) mod tests {
             range_m: 89,
         };
         assert_eq!(wide.radius_cells(), 2);
+    }
+
+    #[test]
+    fn half_remote_takes_the_recorded_spec_unless_a_row_names_it() {
+        let wider = VisionSpec {
+            grid_width_m: 50,
+            range_m: 300,
+        };
+        let mut rows: Vec<_> = VisionLevel::ALL[..6]
+            .iter()
+            .map(|level| (*level, wider))
+            .collect();
+
+        let recorded = VisionTable::from_rows(&rows).unwrap();
+        rows.push((VisionLevel::HalfRemote, wider));
+        let named = VisionTable::from_rows(&rows).unwrap();
+
+        assert_eq!(recorded.get(VisionLevel::HalfRemote), RECORDED_HALF_REMOTE);
+        assert_eq!(named.get(VisionLevel::HalfRemote), wider);
+        assert_eq!(
+            VisionLevel::from_name("VISION_LEVEL_HALF_REMOTE"),
+            Some(VisionLevel::HalfRemote)
+        );
     }
 
     #[test]
@@ -223,6 +258,7 @@ pub(crate) mod tests {
         );
         assert_eq!(VisionLevel::from_name("VISION_LEVEL_FAR"), None);
         assert_eq!(VisionLevel::from_code(3), Some(VisionLevel::Super));
-        assert_eq!(VisionLevel::from_code(6), None);
+        assert_eq!(VisionLevel::from_code(6), Some(VisionLevel::HalfRemote));
+        assert_eq!(VisionLevel::from_code(7), None);
     }
 }
