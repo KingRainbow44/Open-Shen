@@ -347,7 +347,7 @@ pub(crate) const TALK_SAVE: TalkId = TalkId(93111);
 pub(crate) const TALK_QUEST_VAR: TalkId = TalkId(93112);
 /// Sets global var 9001 to 4, fails on `REWIND_MAIN`, which is not live, then would set it to 9.
 pub(crate) const TALK_BAD: TalkId = TalkId(93113);
-/// `CHANGE_WEAPON_MODE` and a name this build cannot parse, both skipped, then 9001 to 6.
+/// `TALK_EXEC_NONE` and a name this build cannot parse, both skipped, then 9001 to 6.
 pub(crate) const TALK_SKIP: TalkId = TalkId(93114);
 pub(crate) const TALK_FINISH: TalkId = TalkId(93115);
 pub(crate) const TALK_ANY: TalkId = TalkId(93116);
@@ -1388,11 +1388,7 @@ fn test_talks() -> TalkTables {
         talk(
             TALK_SKIP,
             TALK_BLOCKED_MAIN,
-            vec![
-                exec(TalkExecType::None, &["11428", "1"]),
-                later,
-                set_global("6"),
-            ],
+            vec![exec(TalkExecType::None, &[]), later, set_global("6")],
         ),
         talk(TALK_FINISH, TALK_MAIN, Vec::new()),
         talk(TALK_ANY, TALK_MAIN, Vec::new()),
