@@ -172,12 +172,19 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
-    if scene_entity(world, root.id) != Some(scene) {
+    if is_retired(world, scene) {
         return;
     }
 
     drop_instance_tags(world, root.id);
     world.resource_mut::<SceneIndex>().0.remove(&root.id);
+}
+
+/// A scene root its id no longer finds: `retire_scene` made way for a fresh instance.
+pub fn is_retired(world: &World, scene: Entity) -> bool {
+    world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| scene_entity(world, root.id) != Some(scene))
 }
 
 /// Undoes `retire_scene` unless a fresh instance has taken the id since.
@@ -200,7 +207,7 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     }
     // A retired instance dropped its tags at retiring; these are the fresh one's.
     if let Some(root) = world.get::<SceneRoot>(scene).copied()
-        && scene_entity(world, root.id) == Some(scene)
+        && !is_retired(world, scene)
     {
         drop_instance_tags(world, root.id);
     }

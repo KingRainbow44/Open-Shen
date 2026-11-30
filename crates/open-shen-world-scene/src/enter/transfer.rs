@@ -16,7 +16,7 @@ use crate::events::{CrossWorldTransfer, PointJumpStarted};
 use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
-use crate::scene::{get_or_spawn_scene, scene_entity};
+use crate::scene::{get_or_spawn_scene, is_retired, scene_entity};
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -178,7 +178,7 @@ pub fn begin_transfer(
         .map(|location| location.pos)
         .unwrap_or_default();
     // A retired instance's own id is another scene: a fresh instance stands in for it.
-    let same_scene = if scene_entity(world, dest.scene_id) == Some(presence.scene) {
+    let same_scene = if presence.scene_id == dest.scene_id && !is_retired(world, presence.scene) {
         SameScene::Yes
     } else {
         SameScene::No
