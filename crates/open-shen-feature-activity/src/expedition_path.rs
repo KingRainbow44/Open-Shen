@@ -360,7 +360,8 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         return Err(Retcode::FAIL);
     }
     let mut levels = team_levels(world, player, &detail, &avatars)?;
-    let mut assist_costume_id = 0;
+    // Official keeps any uid sent and so tells strangers; here only a checked friend's stays.
+    let mut assist = (0, 0, 0);
     if start.assist_uid != 0 && start.assist_avatar_id != 0 {
         let brief = start.assist_brief.as_ref();
         let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
@@ -370,17 +371,18 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
             return Err(Retcode::FAIL);
         }
         levels.push((AvatarId(start.assist_avatar_id), shown.level));
-        assist_costume_id = shown.costume_id;
+        assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
     }
 
     let bonus = difficulty.coef * bonus_sum(&data, row, &levels);
     let now = world.resource::<WallClock>().now();
+    let (assist_uid, assist_avatar_id, assist_costume_id) = assist;
     let path = &mut detail.paths[at];
     path.state = ExpeditionState::STARTED.0;
     path.start_ms = now.0;
     path.avatar_ids = avatars.iter().map(|avatar_id| avatar_id.0).collect();
-    path.assist_uid = start.assist_uid;
-    path.assist_avatar_id = start.assist_avatar_id;
+    path.assist_uid = assist_uid;
+    path.assist_avatar_id = assist_avatar_id;
     path.assist_costume_id = assist_costume_id;
     path.bonus_probability = bonus;
     detail.expedition_count += 1;
@@ -1253,6 +1255,24 @@ mod tests {
             record,
         };
         assert_eq!(told, [expected]);
+    }
+
+    #[test]
+    fn an_assist_uid_without_its_avatar_is_neither_kept_nor_told() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+        let stranger = PathStart {
+            path_id: hard,
+            avatar_ids: team(&[0, 1]),
+            assist_uid: FRIEND,
+            ..PathStart::default()
+        };
+
+        let player = harness.player;
+        assert_eq!(start(&mut harness.world, player, &stranger), Ok(()));
+        assert_eq!(path(&harness, hard).assist_uid, 0);
+        after_hours(&mut harness, NOW.0, 10);
+        assert!(harness.caught().expedition_assists.is_empty());
     }
 
     #[test]

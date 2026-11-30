@@ -165,7 +165,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `take_reward` (the bonus probability's reward level) for 034's `expedition` command and
   the base schema's recall and reward requests, `holds_avatar` for player-core's avatar
   expedition check, and the detail's path list. An assist checks the friend's brief and showcase
-  level and joins the bonus; a finished assisted path sends `SendExpeditionAssist` for the
+  level and joins the bonus, and only a checked one is kept (official keeps any uid sent); a
+  finished assisted path sends `SendExpeditionAssist` for the
   friend's record, which `add_assist_record` keeps (at most 100) for
   `GetExpeditionAssistInfoListReq`.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
