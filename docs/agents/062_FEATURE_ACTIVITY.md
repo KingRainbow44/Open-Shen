@@ -2553,10 +2553,10 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   context keeps the ids and their `configId`s in the request's order.
 - `detail`: `FungusFighterDetailInfo` with every held fungus (`fungus_id`, `is_cultivate`,
   `name_id` 0), every plot stage and training dungeon with its open state; no progress list.
-- Not built: cultivation and renaming, the training runtime (fungus select, backups, monster
-  spawning, round settle and score), coins, the training watchers and the capture gallery's
-  settle notify.
-  Their requests stay stubbed, their command ids not in the maintainer-supplied 7.2 version dump.
+- Not built: the training runtime (fungus select, backups, monster spawning, round settle and
+  score), coins, the training watchers and the capture gallery's settle notify. Their requests
+  stay stubbed, their command ids not in the maintainer-supplied 7.2 version dump. Cultivation
+  and renaming by request are under "Fungus cultivation and renaming".
 - Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
   `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
   `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
@@ -2581,6 +2581,69 @@ capture Lua starts the gallery for the owner only. Tests (`seam/fungus_fighter.r
 and member lookups need a loaded group and stay an in-game check):
 `the_owner_captures_the_monster_while_the_activity_is_open`,
 `a_score_update_names_its_group_and_config_or_nothing`.
+
+### Fungus cultivation and renaming (`fungus_fighter.rs`, agent, FEA-267 and FEA-347)
+
+Official 3.4 `FungusFighterActivity::fungusCultivate`, `fungusRename` and
+`unlockCultivateFungus`. `FungusCultivateReq` and `FungusRenameReq` have no 7.2 command id
+(PRO-176), so they are handled on the base schema and wait on client recovery to be reached.
+
+```rust
+// open-shen-resources: NewActivityActionType gains
+OpenFungusFighterFungusCaltivate, // "NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE"
+// FungusRow gains
+pub name_id_list: Vec<u32>,
+// cond_exec.rs: CondAction gains
+OpenFungusCultivate(u32),
+// fungus_fighter.rs
+/// Official `unlockCultivateFungus`: the id joins the unlocked set, the info goes out.
+pub(crate) fn unlock_cultivate(world: &mut World, player: Entity, activity: ActivityId, id: u32);
+/// Official `fungusCultivate`; `Ok(true)` is the reply's `is_new_record`.
+pub fn cultivate(world: &mut World, player: Entity, cultivate_id: u32, step: u32)
+    -> Result<bool, Retcode>;
+/// Official `fungusRename`.
+pub fn rename(world: &mut World, player: Entity, fungus_id: u32, name_id: u32)
+    -> Result<(), Retcode>;
+pub(crate) fn on_cultivate(world: &mut World, ctx: &HandlerCtx, req: FungusCultivateReq)
+    -> FungusCultivateRsp;
+pub(crate) fn on_rename(world: &mut World, ctx: &HandlerCtx, req: FungusRenameReq)
+    -> FungusRenameRsp;
+```
+
+```proto
+message FungusFighterDetailBin { ..; repeated uint32 unlocked_cultivates = 3; } // ascending
+message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
+```
+
+- Unlock: the pack's server cond overlay carries official 3.4's cultivate execs (2017301 to
+  2017310, params 1 to 10). The exec adds its id once and sends the record's info every time,
+  as official. A bad param is refused at parse.
+- `cultivate`: no opening activity `ACTIVITY_CLOSE` (official's content close, 10410, is not
+  built); no cultivate row, an id not unlocked, a step under `minStep` or the row's fungus not
+  held `FAIL`. Else a first cultivation sets `is_cultivate` and counts the row's `taskId` with
+  `update_quest_content` (FEA-347; 0 counts nothing, as the GM path); a step below the held
+  `min_cultivate_step`, or the first one, keeps it, answers `is_new_record` and sends the info.
+  Every accepted call then reports `TRIGGER_FUNGUS_FIGHTER_CULTIVATE_FUNGUS` with (row, step),
+  as `cultivate_by_gm` does. Official sends no info for a first cultivation that is not a new
+  record; one cannot happen, since the first step always is one.
+- `rename`: no opening activity `ACTIVITY_CLOSE`; no fungus row, a `name_id` not in its row's
+  `nameIdList` or the fungus not held `FAIL`; else the name is kept and the info goes out. The
+  reply echoes `fungus_id` and, on success, `name_id`.
+- `detail`'s `FungusDetail` gains `name_id`, `capture_order` and `min_cultivate_step`, and the
+  info gains `unlock_cultivate_id_list`; 7.2 maps only `name_id` of these.
+- Not built: the training runtime (fungus select, backups, monster rounds, round settle, final
+  score and the per-dungeon snapshot): its three requests have no 7.2 command id, and its
+  monster spawning needs 050's dungeon play hooks no plan has designed for it.
+- Tests (each against a `todo!()` first): resources `the_cond_exec_names_read_as_their_actions`
+  gains the cultivate name; `cond_exec.rs` `each_run_exec_reads_its_params` gains the exec;
+  `fungus_fighter.rs` `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`,
+  `cultivate_needs_an_unlocked_row_its_min_step_and_a_held_fungus`,
+  `the_first_cultivation_counts_the_task_once_and_a_lower_step_is_a_new_record`,
+  `every_cultivation_moves_the_watchers_its_row_and_step_match`,
+  `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`,
+  `the_cultivate_and_rename_requests_answer_with_the_outcome`.
+- In-game, unticked under FEA-267 and FEA-347, `blocked: client recovery` until the requests
+  have 7.2 command ids.
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
@@ -4269,9 +4332,12 @@ most need an operator calendar entry, set through admin:
 - [x] `fungus_fighter.rs`, a `KINDS` entry, with the `FungusFighter` dungeon context and the
   capture gallery kind in 032's seam, as designed under "Fungus fighter"; 017's fungus rows;
   tests first.
-  - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
-    their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
-    Of their messages only `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id.
+  - [x] Cultivation and renaming by request with the cultivate unlock exec, as designed under
+    "Fungus cultivation and renaming"; tests first. Reached once their command ids are
+    recovered from the 7.2 client.
+  - [ ] The training runtime, round settle and snapshots; stubbed until their command ids are
+    recovered from the 7.2 client (client recovery under "Fungus fighter"). Of their messages
+    only `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id.
 - [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
@@ -5580,3 +5646,10 @@ most need an operator calendar entry, set through admin:
   is an enum. The earlier entry's "record's shortest test" now holds only without rows. New tests
   seen failing against the old code (the watcher guard against a watched reaction write), then
   passing. Server log check under FEA-253, not run.
+- [11-30-2026] (03:00:16) Fungus cultivation and renaming on `feat/activity-kinds-a` (FEA-267,
+  FEA-347), as designed under "Fungus cultivation and renaming": `FungusCultivateReq` and
+  `FungusRenameReq` are handled on the base schema (no 7.2 command id yet), the overlay's
+  `OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE` execs unlock cultivation, a first cultivation counts its
+  row's `taskId`, and the detail carries names, least steps and the unlocked ids. Tests seen
+  failing on `todo!()` stubs, then passing. The training runtime is not built. In-game checks
+  under FEA-267 and FEA-347, not run.

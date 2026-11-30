@@ -292,6 +292,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (02:27:27) A dated line under the parent quest video keys entry: the overlay's
   optional `aesKey` carries the AES key string, sent at 3 and 773 (059,
   `fix/quest-video-aes-key-clean`).
+- [11-30-2026] (03:00:16) A dated line under the fungus fighter opening execs entry: the
+  cultivation execs run from the overlay (062, `feat/activity-kinds-a`).
 
 ## Entries
 
@@ -2650,6 +2652,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   day of a schedule.
 - **Recoverable:** partial (stage and camp bundle days full; cultivation opening guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-fungus-fighter-bindings`.
+- [11-30-2026] plan 062 (FEA-267): the pack's server cond overlay holds the cultivation execs
+  (conds 2017301 to 2017310, `..._FUNGUS_CALTIVATE` params 1 to 10), and they now run, so
+  cultivation opens as official. Camps and stages still open on their rows' `unlockDay`.
 
 ### Roguelike dungeon weights
 

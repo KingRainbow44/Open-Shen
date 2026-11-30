@@ -726,7 +726,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
-- [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267, FEA-347, PRO-176
+- [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267, FEA-347 (test), PRO-176
 - [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259, PRO-182
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338, WLD-344, PRO-184

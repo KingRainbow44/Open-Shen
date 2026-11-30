@@ -11169,7 +11169,19 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     starts. Startle fungus 512001 until its catch progress fills; the server log has no
     `UpdatePlayerGalleryScore` failure, and after a relog the fungus no longer spawns there.
 - [ ] **FEA-267** Fungus fighter cultivation by request, renaming, the training runtime, round settle and snapshots.
-  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq` and `FungusRenameReq`)
+  - partial: cultivation by request (`FungusCultivateReq`, unlocked by the overlay's cultivate execs, a lower step a new record) and renaming (`FungusRenameReq`, a name from the fungus row's list) are built on the base schema / the training runtime, round settle and snapshots are not
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `a_fungus_is_found_by_its_capture_monster`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`, `cultivate_needs_an_unlocked_row_its_min_step_and_a_held_fungus`, `every_cultivation_moves_the_watchers_its_row_and_step_match`, `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`, `the_cultivate_and_rename_requests_answer_with_the_outcome`, `every_cmd_activity_request_has_a_handler_or_a_stub`
+  - plan: 062 ("Fungus cultivation and renaming")
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`,
+    `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`),
+    log in, in chat `fungus capture 1`, then cultivate fungus 1 in the event's cultivation
+    screen; the gate trace shows `FungusCultivateRsp` with retcode 0 and `is_new_record`, and the
+    next `ActivityInfoNotify` for 2017 lists fungus 1 as cultivated.
+    - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
+  - [ ] **In-game:** with the same entry and fungus 1 held, rename it to name 12 in the event's
+    fungus screen; the gate trace shows `FungusRenameRsp` with retcode 0 and name 12, and the
+    fungus keeps the name after a relog.
+    - blocked: prerequisite (the 7.2 client lacks `FungusRenameReq`)
 - [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
   - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`
   - partial: signals and stages are not built; races are FEA-342
@@ -11395,9 +11407,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
   - blocked: client recovery (`GachaActivityCreateRobotReq` has no 7.2 message)
-- [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
-  - plan: 062 (task "The runtime cultivation's cultivate row `taskId`", needs a runtime value)
-  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
+- [x] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
+  - unit-tested: feature-activity `the_first_cultivation_counts_the_task_once_and_a_lower_step_is_a_new_record`
+  - plan: 062 ("Fungus cultivation and renaming")
+  - see also: FEA-267
+  - [ ] **In-game:** with FEA-267's 2017 entry, play quest 40081 up to step 4008116 (`quest
+    accept 4008116 --force` where a step stalls), then cultivate fungus 1 in the event's
+    cultivation screen; step 4008116 finishes (its finish cond counts activity 2017's key
+    4008120).
+    - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
 - [x] **FEA-357** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher, and the detail lists the satisfied themes.
   - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`, `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
   - see also: QST-58
