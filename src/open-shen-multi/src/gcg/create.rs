@@ -275,7 +275,9 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgPickGroupRow, GcgPveIntentionRow, Table};
+    use open_shen_resources::{
+        GcgDeckRow, GcgPickGroupRow, GcgPveIntentionRow, GcgRuleAiRow, Table,
+    };
 
     use super::*;
     use crate::config::OperationTimers;
@@ -564,6 +566,28 @@ mod tests {
         let times = room_times(&tables, &catalog, TestCatalog::RULE, &GcgConfig::default());
 
         assert_eq!(times.init, Some(Duration::from_secs(100)));
+    }
+
+    #[test]
+    fn a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time() {
+        let mut tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let config = GcgConfig {
+            ai_think_ms: 1500,
+            ..GcgConfig::default()
+        };
+        let row = GcgRuleAiRow {
+            rule_id: TestCatalog::RULE.0,
+            swap_think_secs: [5, 7],
+            ..GcgRuleAiRow::default()
+        };
+
+        let fixed = room_times(&tables, &catalog, TestCatalog::RULE, &config).ai_think;
+        tables.rule_ais = Table::from_rows("rule ai", vec![row]).unwrap();
+        let ruled = room_times(&tables, &catalog, TestCatalog::RULE, &config).ai_think;
+
+        assert_eq!(fixed, ThinkTimes::Fixed(Duration::from_millis(1500)));
+        assert_eq!(ruled, ThinkTimes::Rule(row));
     }
 
     #[test]

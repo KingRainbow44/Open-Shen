@@ -789,7 +789,7 @@ pub(crate) mod tests {
         GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw,
         GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
     };
-    use open_shen_resources::{GcgCardType, GcgRuleAiRow};
+    use open_shen_resources::{GcgCardType, GcgDeckAiRow, GcgRuleAiRow, Table};
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -1371,14 +1371,55 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_the_first_action_wait_of_a_round_counts_as_first() {
+    fn only_the_first_action_wait_of_each_round_counts_as_first() {
         let mut last = None;
+        let mut first = |round, phase| first_action_of_round(&mut last, round, Some(phase));
 
-        let reroll = first_action_of_round(&mut last, 1, Some(PhaseKind::Reroll));
-        let first = first_action_of_round(&mut last, 1, Some(PhaseKind::Action));
-        let later = first_action_of_round(&mut last, 1, Some(PhaseKind::Action));
+        let waits = [
+            first(1, PhaseKind::Reroll),
+            first(1, PhaseKind::Action),
+            first(1, PhaseKind::Action),
+            first(2, PhaseKind::Reroll),
+            first(2, PhaseKind::Action),
+            first(2, PhaseKind::Action),
+        ];
 
-        assert_eq!([reroll, first, later], [false, true, false]);
+        assert_eq!(waits, [false, true, false, false, true, false]);
+    }
+
+    /// Redraws the whole hand, where the reconstructed default keeps it.
+    const REDRAW_ALL: &str = r#"<root entry_id="main"><BehaviorTree ID="main"><Selector>
+        <Sequence><Condition name="ConditionCheckIsDrawPhase"/><Action name="ActionRedraw"/>
+        </Sequence></Selector></BehaviorTree></root>"#;
+
+    #[test]
+    fn an_ai_seat_plays_its_decks_tree() {
+        let mut tables = CardCatalog::for_tests().tables();
+        let row = GcgDeckAiRow {
+            deck_id: 7,
+            behavior_tree: "redraw_all".to_owned(),
+            protect_priority: Vec::new(),
+        };
+        tables.deck_ais = Table::from_rows("deck ai", vec![row]).unwrap();
+        tables.ai_trees = BTreeMap::from([("redraw_all".to_owned(), REDRAW_ALL.as_bytes().into())]);
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let (trees, errors) = AiTrees::load(&tables, &catalog);
+        assert!(errors.is_empty(), "{errors:?}");
+        let now = Instant::now();
+        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
+        let mut room = Room::create(new_room(seats), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        room.operate(Uid(1), 1, &redraw(), &catalog, now);
+
+        room.tick(&catalog, &trees, now);
+        room.tick(&catalog, &trees, now + Duration::from_secs(1));
+
+        let hand = room.duel.field(Controller::B).hand.len();
+        let (who, Operation::Redraw { cards }) = &room.ops[1] else {
+            panic!("{:?} is not a redraw", room.ops[1]);
+        };
+        assert_eq!(*who, Controller::B);
+        assert_eq!(cards.len(), hand);
     }
 
     #[test]
