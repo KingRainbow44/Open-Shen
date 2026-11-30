@@ -13,15 +13,15 @@ use open_shen_proto::game::{
     GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
     GCGDiceSideType, GCGDuel, GCGDuelChallenge, GCGEndReason, GCGGameBriefData,
     GCGGameBusinessType, GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify,
-    GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie,
-    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
-    GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange, GCGMsgGameOver,
-    GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult,
-    GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo,
-    GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
-    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
-    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation,
-    GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
+    GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgChangeCharacterIndex,
+    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
+    GCGMsgDiceRoll, GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange,
+    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
+    GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange,
+    GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
+    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult,
+    GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer,
+    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
     GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
     GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
     GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
@@ -416,6 +416,14 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             refresh_count: *count,
             controller_id: controller.wire(),
             ..GCGMsgDiscoverRefresh::default()
+        }),
+        Msg::CharacterOrder {
+            controller,
+            characters,
+        } => Out::ChangeCharacterIndex(GCGMsgChangeCharacterIndex {
+            new_character_index_list: guids(characters),
+            controller_id: controller.wire(),
+            ..GCGMsgChangeCharacterIndex::default()
         }),
         Msg::DiscoverRefreshCount { controller, count } => {
             Out::DiscoverRefreshCount(GCGMsgDiscoverRefreshCount {
@@ -1334,6 +1342,26 @@ mod tests {
         assert_eq!(
             counted,
             gcg_message::Message::DiscoverRefreshCount(expected)
+        );
+    }
+
+    #[test]
+    fn a_character_order_maps_to_the_change_character_index_message() {
+        let order = Msg::CharacterOrder {
+            controller: Controller::B,
+            characters: vec![guid(13), guid(12), guid(11)],
+        };
+
+        let reordered = message(&order, &test_catalog(), 0);
+
+        let expected = GCGMsgChangeCharacterIndex {
+            new_character_index_list: vec![13, 12, 11],
+            controller_id: Controller::B.wire(),
+            ..GCGMsgChangeCharacterIndex::default()
+        };
+        assert_eq!(
+            reordered,
+            gcg_message::Message::ChangeCharacterIndex(expected)
         );
     }
 
