@@ -24,7 +24,8 @@ use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
+    LevelSuppressRow,
 };
 use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 use crate::json::{read_dir, read_json};
@@ -38,6 +39,7 @@ const ABILITY_PROP_EXCEL: &str = "ExcelBinOutput/AbilityPropExcelConfigData.json
 const FEATURE_TAG_GROUP_EXCEL: &str = "ExcelBinOutput/FeatureTagGroupExcelConfigData.json";
 const LEVEL_SUPPRESS_EXCEL: &str = "ExcelBinOutput/LevelSuppressExcelConfigData.json";
 const ATTACK_ATTENUATION_EXCEL: &str = "ExcelBinOutput/AttackAttenuationExcelConfigData.json";
+const ELEMENT_COEFF_EXCEL: &str = "ExcelBinOutput/ElementCoeffExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -58,6 +60,7 @@ pub struct AbilityTables {
     pub elite_shield: EliteShieldTable,
     pub level_suppress: LevelSuppress,
     pub attenuations: AttackAttenuations,
+    pub element_coeffs: ElementCoeffs,
 }
 
 impl AbilityTables {
@@ -144,6 +147,15 @@ impl AbilityTables {
             }
         }
 
+        let mut element_coeffs = ElementCoeffs::default();
+        if pack.exists(ELEMENT_COEFF_EXCEL) {
+            let rows = read_json::<Vec<ElementCoeffRow>>(pack, ELEMENT_COEFF_EXCEL);
+            match rows.and_then(|rows| ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)) {
+                Ok(table) => element_coeffs = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -159,6 +171,7 @@ impl AbilityTables {
             elite_shield: global_combat.elite_shield,
             level_suppress,
             attenuations,
+            element_coeffs,
         })
     }
 
