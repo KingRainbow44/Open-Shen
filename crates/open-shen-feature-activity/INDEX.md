@@ -30,7 +30,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `EffigyDetailBin` (best score by challenge day), the chess's `ChessDetailBin`
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
-  `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
+  `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
@@ -78,9 +78,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   every stage row with its open flag and record, resent at the daily refresh.
 - `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
-  `check_enter_dungeon` for the candidate team, `start_chess` for the console's entry and the GM
-  map and level calls; chess exp (item 129) obtained while open, capped by the days'
-  `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
+  `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
+  `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
+  and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
+  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
 - `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
   level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
@@ -130,8 +131,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
-  `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed` and
-  `IrodoriFlowerThemeFinished`.
+  `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id over official 3.4's exhibition tables, written only in an active
   series, the Lua write check, series refresh on an activity start and a dungeon entry,
@@ -218,11 +219,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes and poetry):
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
-  once per theme) and the detail's finished flower themes; the flower and poetry requests have
-  no 7.2 command id.
+  once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
+  `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
+  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find

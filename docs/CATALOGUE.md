@@ -6295,11 +6295,36 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - unit-tested: script-world-play `create_foundation_spawns_into_the_frames_group_under_the_play`
   - blocked: server data (079 "Tower defense controller scripts")
   - see also: FEA-345
-- [ ] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
+- [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
-  - partial: the chess calls answer official's no-play failure (051 task)
-  - unit-tested: script-world-play `the_chess_and_foundation_calls_answer_officials_failure`
-  - blocked: server data (079 "Tower defense controller scripts")
+  - partial: init from the team's chess levels, building points with the co-op factor, the
+    mystery and round pools, the six value setters, kill stage times, `chess_info`, the end and
+    the settle notify feeding FEA-345 / the card half (`ChessPickCardReq` and
+    `ChessManualRefreshCardsReq` have no 7.2 command id), towers and the settle's exhibition
+    scores (051 "Chess kind")
+  - unit-tested: world-play `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
+    `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
+    `building_points_add_subtract_and_answer_officials_codes`,
+    `a_coop_play_scales_gains_by_the_chess_factor_and_not_costs`,
+    `a_scene_player_outside_the_play_is_refused`,
+    `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
+    `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
+    `the_stage_info_carries_the_rounds_points_and_mystery`,
+    `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
+    `set_values_with_a_key_no_setter_knows_sets_none`,
+    `init_refuses_a_play_uid_outside_the_dungeon_team`,
+    `a_settle_after_the_chess_closed_tells_nobody`; script-world-play
+    `chess_points_start_at_the_level_row_and_answer_officials_codes`,
+    `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`,
+    `the_chess_and_foundation_calls_answer_officials_failure`; resources
+    `the_chess_rows_read_their_7_2_shapes`
+  - plan: 051 ("Chess kind")
+  - see also: FEA-345
+  - [ ] **In-game:** with FEA-345's 5037 entry, `actdungeon chess 9999`; the chess dungeon's main
+    group inits play 999 as type 5, the gate trace's `MultistagePlayInfoNotify` carries
+    `chess_info` with round 1 and the player's uid in `player_info_map`, and winning the dungeon
+    sends `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
+    - blocked: server data (079 "Tower defense controller scripts")
 - [ ] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
   `GetIrodoriChessBuildingPoints`, `AddIrodoriChessTowerServerGlobalValue`,
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
@@ -11710,14 +11735,18 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
   - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
-  - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec and the GM `chess finishmap|clearmap|level` / the rounds, card picks, building, settle, exp, coins and punish window (the type 5 play, WLD-388)
-  - unit-tested: feature-activity `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`
+  - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), and a won settle of the type 5 play (WLD-388) finishing its map and teach flag / card picks, the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays"), the coin (item 130) and the punish window
+  - unit-tested: feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
   - blocked: server data (079 "Tower defense controller scripts")
   - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
   - see also: WLD-388, PRO-159
   - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
   - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
   - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
+  - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the next `ActivityInfoNotify` for 5037 lists map 1 in `finished_map_id_list`, and losing it lists nothing new.
+    - blocked: server data (079 "Tower defense controller scripts")
+  - [ ] **In-game:** with the 5037 entry, open the chess event page and start the teach map; `EnterChessDungeonRsp` answers retcode 0, dungeon 7400 loads, and leaving it returns the avatar where it stood.
+    - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id)
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
@@ -11752,8 +11781,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 1`; it replies `finished flower theme 1` and the gate trace shows `ActivityInfoNotify` for 2012 whose `irodori_info` lists finished theme 1. A second `irodori flowerfinish 1` sends no notify, `irodori flowerfinish 9` replies `flower theme 9 refused: Retcode(-1)`, and the `GetActivityInfoRsp` after a relog still lists theme 1.
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 3`; the gate trace shows `ActivityUpdateWatcherNotify` for 2012 with watcher 12012303 at 1 of 1 without a relog, and no update for 12012301, 12012302 or 12012304.
 - [ ] **FEA-358** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
-  - plan: 062 ("Irodori flower themes")
+  - plan: 062 ("Irodori flower themes", "Irodori poetry")
+  - partial: the poetry scan and fill calls (official order and retcodes, the theme's parent quest var 1, the current theme moving on, the theme's `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), the detail's `poetry_data` and the two poetry quest events / every request handler (no command ids), the flower edit's combination and used flower checks, the chess equip and enter, and the master galleries
+  - unit-tested: feature-activity `a_scan_records_its_index_once_and_raises_the_minimum_once`, `a_scan_of_another_type_an_unlisted_index_or_past_the_limit_is_refused`, `a_fill_writes_its_quest_var_chooses_the_line_and_moves_to_the_next_theme`, `a_fill_is_refused_in_officials_order`, `a_fill_moves_its_poetry_theme_watcher_once`, `the_detail_shows_every_poetry_theme_and_the_current_one`; resources `a_poetry_theme_reads_its_7_2_shape`, `a_theme_lists_every_index_of_its_scan_configs_only`, `inspiration_reads_its_columns_else_official_3_4s_four_and_index_count`; player-watcher `the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report`
   - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` and log in; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.poetry_data` with `cur_theme_id` 1 and themes 1 to 3, their `min_progress` 4 and `max_progress` 9, 17 and 8.
+  - [ ] **In-game:** with the 2012 entry and main 72691 accepted, scan four of theme 1's flowers with the poetry camera; each `IrodoriScanEntityRsp` answers retcode 0 with `is_get_inspiration`, step 7269102 finishes on the fourth, and filling a scanned line answers retcode 0 and finishes 7269104.
+    - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -14181,6 +14215,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - crates: tools/gcg-text
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
+  - blocked: human decision (018 open question: where the maintainer-supplied map data set comes from and which overlay tables it seeds)
 - [x] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [x] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand; an operator entry on a pack schedule id replaces the row, and removing that entry restores it (calendar: MP 13.7, FEA events menu).

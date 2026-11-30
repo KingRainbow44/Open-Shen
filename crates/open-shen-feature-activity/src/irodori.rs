@@ -1,19 +1,28 @@
-//! Official `IrodoriActivity`'s flower themes; the flower and poetry requests lack 7.2 ids.
+//! Official `IrodoriActivity`'s flower themes and poetry; their requests lack 7.2 ids.
+
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_proto::game::{IrodoriActivityDetailInfo, IrodoriFlowerData};
-use open_shen_resources::{NewActivityType, WatcherTriggerType};
+use open_shen_proto::game::{
+    IrodoriActivityDetailInfo, IrodoriFlowerData, IrodoriPoetryData, IrodoriPoetryThemeData,
+};
+use open_shen_resources::{
+    IrodoriPoetryEntityType, IrodoriPoetryRow, IrodoriPoetryTables, NewActivityType,
+    WatcherTriggerType,
+};
 use open_shen_types::Retcode;
 
 use crate::dungeon_context::opening_of_type;
-use crate::event::IrodoriFlowerThemeFinished;
+use crate::event::{IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::IrodoriDetailBin;
+use crate::proto::{IrodoriDetailBin, IrodoriPoetryThemeBin};
 use crate::record::{read_detail, write_detail};
+use crate::vintage::day_index;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
@@ -46,7 +55,7 @@ pub fn finish_flower_theme_by_gm(
         emit(world, IrodoriFlowerThemeFinished { uid, theme_id });
     }
     let kind = WatcherTriggerType::IrodoriFinishFlowerTheme;
-    watcher::report_with(world, player, kind, &theme_id, flower_theme_step);
+    watcher::report_with(world, player, kind, &theme_id, theme_step);
     detail.satisfied_themes.push(theme_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -54,29 +63,210 @@ pub fn finish_flower_theme_by_gm(
     Ok(())
 }
 
-/// Official `IrodoriFinishFlowerThemeWatcher`: `param[0]` the theme.
-fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
+/// What the scanned entity is, official `findIndexIdByEntityInCurTheme`'s casts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoetryEntity {
+    Gadget(u32),
+    Monster(u32),
+    Other,
+}
+
+/// Official `onScanEntityReq` past the seam's scene, MP and entity checks.
+pub fn scan_entity(
+    world: &mut World,
+    player: Entity,
+    entity: PoetryEntity,
+) -> Result<IrodoriPoetryThemeData, Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::Irodori);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let poetry = &data.activity().irodori_poetry;
+    let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
+    let theme_id = current_theme(&detail, poetry);
+    let row = poetry.themes.get(theme_id).ok_or(Retcode::FAIL)?;
+    if day_index(world, player, activity) < row.unlock_day {
+        return Err(Retcode::FAIL);
+    }
+    let (min, limit) = row.inspiration();
+    let theme = theme_bin(&mut detail, theme_id);
+    if progress(theme) >= limit {
+        return Err(Retcode::IRODORI_POETRY_INSPIRATION_REACH_LIMIE);
+    }
+    let index_id = index_of(row, entity).ok_or(Retcode::FAIL)?;
+    let Err(at) = theme.scanned_indexes.binary_search(&index_id) else {
+        return Err(Retcode::IRODORI_POETRY_ENTITY_ALREADY_SCANNED);
+    };
+
+    theme.scanned_indexes.insert(at, index_id);
+    let reached = progress(theme) == min;
+    let theme_data = theme_data(row, theme);
+    write_detail(world, player, activity, &detail);
+    if reached && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, IrodoriPoetryMinReached { uid, theme_id });
+    }
+    send_info(world, player, activity);
+
+    Ok(theme_data)
+}
+
+/// Official `onFillPoetryReq` past the seam's scene and MP checks.
+pub fn fill_poetry(
+    world: &mut World,
+    player: Entity,
+    theme_id: u32,
+    line_id: u32,
+) -> Result<IrodoriPoetryThemeData, Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::Irodori);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let poetry = &data.activity().irodori_poetry;
+    let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
+    if theme_id != current_theme(&detail, poetry) {
+        return Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID);
+    }
+    let row = poetry.themes.get(theme_id);
+    let row = row.ok_or(Retcode::IRODORI_POETRY_INVALID_THEME_ID)?;
+    if day_index(world, player, activity) < row.unlock_day {
+        return Err(Retcode::FAIL);
+    }
+    let (min, _) = row.inspiration();
+    let theme = theme_bin(&mut detail, theme_id);
+    if progress(theme) < min {
+        return Err(Retcode::IRODORI_POETRY_NOT_GET_ALL_INSPIRATION);
+    }
+    if !available_lines(row, theme).contains(&line_id) {
+        return Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID);
+    }
+    let line = poetry.lines.get(line_id);
+    let line = line.ok_or(Retcode::IRODORI_POETRY_INVALID_LINE_ID)?;
+    let write = VarWrite {
+        index: 1,
+        value: line.var,
+        op: VarOp::Set,
+    };
+    write_quest_vars(world, player, row.main_quest_id, &[write]).map_err(|_| Retcode::FAIL)?;
+
+    theme.selected_line = line_id;
+    let theme_data = theme_data(row, theme);
+    write_detail(world, player, activity, &detail);
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, IrodoriPoetryFilled { uid, theme_id });
+    }
+    let kind = WatcherTriggerType::IrodoriFinishPoetryTheme;
+    watcher::report_with(world, player, kind, &theme_id, theme_step);
+    send_info(world, player, activity);
+
+    Ok(theme_data)
+}
+
+/// Official `cur_theme_id`: 1 at the start, one up per fill, 0 past the last row.
+fn current_theme(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> u32 {
+    let themes = detail.poetry_themes.iter();
+    let filled = themes.filter(|theme| theme.selected_line != 0).count();
+    if filled >= poetry.themes.len() {
+        return 0;
+    }
+
+    u32::try_from(filled + 1).unwrap_or(0)
+}
+
+fn theme_bin(detail: &mut IrodoriDetailBin, theme_id: u32) -> &mut IrodoriPoetryThemeBin {
+    let themes = &mut detail.poetry_themes;
+    let at = themes.iter().position(|theme| theme.theme_id == theme_id);
+    let at = at.unwrap_or_else(|| {
+        themes.push(IrodoriPoetryThemeBin {
+            theme_id,
+            ..IrodoriPoetryThemeBin::default()
+        });
+        themes.len() - 1
+    });
+    &mut themes[at]
+}
+
+fn progress(theme: &IrodoriPoetryThemeBin) -> u32 {
+    u32::try_from(theme.scanned_indexes.len()).unwrap_or(u32::MAX)
+}
+
+/// Official `findIndexIdByEntityInCurTheme`: the id the theme's entity type reads, if listed.
+fn index_of(row: &IrodoriPoetryRow, entity: PoetryEntity) -> Option<u32> {
+    let index_id = match (row.entity_type, entity) {
+        (IrodoriPoetryEntityType::Gather, PoetryEntity::Gadget(id)) => id,
+        (IrodoriPoetryEntityType::Monster, PoetryEntity::Monster(id)) => id,
+        _ => return None,
+    };
+    row.lists_index(index_id).then_some(index_id)
+}
+
+/// Official `updateAvaliablePoetryLineIdSet`: the line of each scan config with a scanned index.
+fn available_lines(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> Vec<u32> {
+    let scanned = |ids: &[u32]| ids.iter().any(|id| theme.scanned_indexes.contains(id));
+    let configs = row.scan_config_list.iter();
+    let configs = configs.filter(|config| scanned(&config.index_id_list));
+    let lines: BTreeSet<u32> = configs.map(|config| config.line_id).collect();
+    lines.into_iter().collect()
+}
+
+/// Official `poetryThemeToClient`.
+fn theme_data(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> IrodoriPoetryThemeData {
+    let (min_progress, max_progress) = row.inspiration();
+    IrodoriPoetryThemeData {
+        theme_id: row.id,
+        min_progress,
+        max_progress,
+        scanned_index_list: theme.scanned_indexes.clone(),
+        progress: progress(theme),
+        selected_line_id: theme.selected_line,
+        line_id_list: available_lines(row, theme),
+        ..IrodoriPoetryThemeData::default()
+    }
+}
+
+/// Official `poetryToClient`: every row by id, an unrecorded one with only its id and bounds.
+fn poetry_data(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> IrodoriPoetryData {
+    let unrecorded = IrodoriPoetryThemeBin::default();
+    let recorded = |row: &IrodoriPoetryRow| {
+        let mut themes = detail.poetry_themes.iter();
+        themes.find(|theme| theme.theme_id == row.id)
+    };
+    let themes = poetry.themes.iter();
+    let themes = themes.map(|row| theme_data(row, recorded(row).unwrap_or(&unrecorded)));
+
+    IrodoriPoetryData {
+        theme_data_list: themes.collect(),
+        cur_theme_id: current_theme(detail, poetry),
+        ..IrodoriPoetryData::default()
+    }
+}
+
+/// Official `IrodoriFinishFlowerThemeWatcher` and its poetry twin: `param[0]` the theme.
+fn theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*theme_id)).then_some(Step::Add(1))
 }
 
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<IrodoriDetailBin>(world, player, activity)?;
+    let poetry = &world.resource::<GameData>().0.activity().irodori_poetry;
+    let poetry_data = poetry_data(&detail, poetry);
     let flower_data = IrodoriFlowerData {
         finished_theme_list: detail.satisfied_themes,
         ..IrodoriFlowerData::default()
     };
     Some(Detail::IrodoriInfo(IrodoriActivityDetailInfo {
         flower_data: Some(flower_data),
+        poetry_data: Some(poetry_data),
         ..IrodoriActivityDetailInfo::default()
     }))
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_quest::quest_var;
+    use open_shen_player_quest::state::{ParentQuest, QuestBook};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_protobuf::Message;
     use open_shen_resources::TypeName;
+    use open_shen_types::{MainQuestId, UnixMillis};
 
     use super::*;
     use crate::testing::*;
@@ -106,6 +296,167 @@ mod tests {
             panic!("not an Irodori detail: {info:?}");
         };
         info.flower_data
+    }
+
+    fn scan(
+        harness: &mut Harness,
+        entity: PoetryEntity,
+    ) -> Result<IrodoriPoetryThemeData, Retcode> {
+        let player = harness.player;
+        let scanned = scan_entity(&mut harness.world, player, entity);
+        harness.settle();
+        scanned
+    }
+
+    fn fill(
+        harness: &mut Harness,
+        theme_id: u32,
+        line_id: u32,
+    ) -> Result<IrodoriPoetryThemeData, Retcode> {
+        let player = harness.player;
+        let filled = fill_poetry(&mut harness.world, player, theme_id, line_id);
+        harness.settle();
+        filled
+    }
+
+    /// Holds both poetry themes' parent quests, so a fill can write their var 1.
+    fn hold_poetry_quests(harness: &mut Harness) {
+        let mains = [POETRY_MAIN, MainQuestId(POETRY_MAIN.0 + 1)];
+        let book = QuestBook::with_parents(mains.map(ParentQuest::new));
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(book);
+    }
+
+    fn poetry_detail(harness: &Harness) -> IrodoriPoetryData {
+        let info = detail(&harness.world, harness.player, ActivityId(IRODORI)).unwrap();
+        let Detail::IrodoriInfo(info) = info else {
+            panic!("not an Irodori detail: {info:?}");
+        };
+        info.poetry_data.unwrap()
+    }
+
+    fn next_day(harness: &mut Harness) {
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS));
+    }
+
+    #[test]
+    fn a_scan_records_its_index_once_and_raises_the_minimum_once() {
+        let mut harness = Harness::open(IRODORI);
+
+        let first = scan(&mut harness, PoetryEntity::Gadget(702)).unwrap();
+        let again = scan(&mut harness, PoetryEntity::Gadget(702));
+        let second = scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
+        let third = scan(&mut harness, PoetryEntity::Gadget(703)).unwrap();
+
+        assert_eq!((first.progress, first.line_id_list), (1, vec![111]));
+        assert_eq!(again, Err(Retcode::IRODORI_POETRY_ENTITY_ALREADY_SCANNED));
+        assert_eq!(second.scanned_index_list, [701, 702]);
+        assert_eq!((second.min_progress, second.max_progress), (2, 3));
+        assert_eq!(third.line_id_list, [111, 112]);
+        let reached = IrodoriPoetryMinReached {
+            uid: UID,
+            theme_id: 1,
+        };
+        assert_eq!(harness.caught().poetry_minimums, [reached]);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert_eq!(infos.len(), 3, "one info per recorded scan");
+    }
+
+    #[test]
+    fn a_scan_of_another_type_an_unlisted_index_or_past_the_limit_is_refused() {
+        let mut harness = Harness::open(IRODORI);
+
+        let monster = scan(&mut harness, PoetryEntity::Monster(701));
+        let unlisted = scan(&mut harness, PoetryEntity::Gadget(801));
+        let other = scan(&mut harness, PoetryEntity::Other);
+        for index_id in [701, 702, 703] {
+            scan(&mut harness, PoetryEntity::Gadget(index_id)).unwrap();
+        }
+        let full = scan(&mut harness, PoetryEntity::Gadget(704));
+        let mut closed = Harness::open(FUNGUS);
+        let closed = scan(&mut closed, PoetryEntity::Gadget(701));
+
+        for refused in [monster, unlisted, other] {
+            assert_eq!(refused, Err(Retcode::FAIL));
+        }
+        assert_eq!(full, Err(Retcode::IRODORI_POETRY_INSPIRATION_REACH_LIMIE));
+        assert_eq!(closed, Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn a_fill_writes_its_quest_var_chooses_the_line_and_moves_to_the_next_theme() {
+        let mut harness = Harness::open(IRODORI);
+        hold_poetry_quests(&mut harness);
+        next_day(&mut harness);
+        scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
+        scan(&mut harness, PoetryEntity::Gadget(703)).unwrap();
+
+        let filled = fill(&mut harness, 1, 112).unwrap();
+        let refilled = fill(&mut harness, 1, 111);
+        let monster = scan(&mut harness, PoetryEntity::Monster(801)).unwrap();
+        fill(&mut harness, 2, 211).unwrap();
+
+        assert_eq!(filled.selected_line_id, 112);
+        assert_eq!(refilled, Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID));
+        assert_eq!(monster.theme_id, 2);
+        let var = |main| quest_var(&harness.world, harness.player, main, 1);
+        assert_eq!(var(POETRY_MAIN), Some(1));
+        assert_eq!(var(MainQuestId(POETRY_MAIN.0 + 1)), Some(4));
+        let fill_of = |theme_id| IrodoriPoetryFilled { uid: UID, theme_id };
+        assert_eq!(harness.caught().poetry_fills, [fill_of(1), fill_of(2)]);
+        let current = poetry_detail(&harness).cur_theme_id;
+        assert_eq!(current, 0, "past the last theme");
+    }
+
+    #[test]
+    fn a_fill_is_refused_in_officials_order() {
+        let mut harness = Harness::open(IRODORI);
+
+        let other_theme = fill(&mut harness, 2, 211);
+        let too_few = fill(&mut harness, 1, 111);
+        scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
+        scan(&mut harness, PoetryEntity::Gadget(702)).unwrap();
+        let unscanned_line = fill(&mut harness, 1, 112);
+        let no_quest = fill(&mut harness, 1, 111);
+        hold_poetry_quests(&mut harness);
+        fill(&mut harness, 1, 111).unwrap();
+        let locked = scan(&mut harness, PoetryEntity::Monster(802));
+        next_day(&mut harness);
+        scan(&mut harness, PoetryEntity::Monster(802)).unwrap();
+        let no_line_row = fill(&mut harness, 2, 212);
+
+        assert_eq!(other_theme, Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID));
+        assert_eq!(
+            too_few,
+            Err(Retcode::IRODORI_POETRY_NOT_GET_ALL_INSPIRATION)
+        );
+        assert_eq!(unscanned_line, Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID));
+        assert_eq!(no_quest, Err(Retcode::FAIL));
+        assert_eq!(locked, Err(Retcode::FAIL));
+        assert_eq!(no_line_row, Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID));
+        let fill_of = |theme_id| IrodoriPoetryFilled { uid: UID, theme_id };
+        assert_eq!(harness.caught().poetry_fills, [fill_of(1)]);
+    }
+
+    #[test]
+    fn the_detail_shows_every_poetry_theme_and_the_current_one() {
+        let mut harness = Harness::open(IRODORI);
+        let fresh = poetry_detail(&harness);
+
+        scan(&mut harness, PoetryEntity::Gadget(703)).unwrap();
+
+        assert_eq!(fresh.cur_theme_id, 1);
+        let ids = fresh.theme_data_list.iter().map(|theme| theme.theme_id);
+        assert_eq!(ids.collect::<Vec<_>>(), [1, 2]);
+        let monsters = &fresh.theme_data_list[1];
+        assert_eq!((monsters.min_progress, monsters.max_progress), (1, 2));
+        assert_eq!(monsters.progress, 0);
+        let scanned = &poetry_detail(&harness).theme_data_list[0];
+        assert_eq!(scanned.scanned_index_list, [703]);
+        assert_eq!(
+            (scanned.progress, scanned.line_id_list.clone()),
+            (1, vec![112])
+        );
     }
 
     #[test]
@@ -187,5 +538,32 @@ mod tests {
         let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
         assert_eq!(cur(theme_3), Some(1));
         assert_eq!(cur(unnamed), Some(0));
+    }
+
+    #[test]
+    fn a_fill_moves_its_poetry_theme_watcher_once() {
+        let mut harness = Harness::open(IRODORI);
+        hold_poetry_quests(&mut harness);
+        let watcher_of = |theme: &str| WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishPoetryTheme),
+            params: [theme, "", "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        let theme_1 = WatcherId::new(WatcherKind::Activity, 12_012_101);
+        let theme_2 = WatcherId::new(WatcherKind::Activity, 12_012_102);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, theme_1, &watcher_of("1"));
+        watcher::add(&mut harness.world, player, theme_2, &watcher_of("2"));
+        harness.settle();
+        scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
+        scan(&mut harness, PoetryEntity::Gadget(702)).unwrap();
+
+        let refused = fill(&mut harness, 1, 112);
+        fill(&mut harness, 1, 111).unwrap();
+
+        assert_eq!(refused, Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID));
+        let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
+        assert_eq!(cur(theme_1), Some(1));
+        assert_eq!(cur(theme_2), Some(0));
     }
 }

@@ -3028,6 +3028,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
   activity's `chess_info` before and after a settle: the map joining the finished list, the teach
   flag and the exp (the settle's reward items, virtual 129 and 130).
+- `[11-30-2026]` 051's chess play (type 5) and 062's settle are built on the assumed module
+  (WLD-388, FEA-345, `feat/activity-kinds-b`): a recording also checks the play's
+  `chess_info` (round, total round, escapes, each player's building points) against the level's
+  `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
+  settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
+  displays").
 
 ### Fleur fair dungeon params and section execs
 
@@ -4917,6 +4923,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+
+### Irodori poetry inspiration
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Irodori poetry", `irodori.rs`, 017's
+  `IrodoriPoetryRow::inspiration`).
+- **Missing:** `minInspiration` and `inspirationLimit` of `IrodoriPoetryExcelConfigData`: the
+  scans a poetry theme needs before its poem can be filled (and its quest step moves), and the
+  most it takes. Official 3.4's rows hold 4 on every theme and limits 9, 17 and 8, each the
+  theme's index count, so a row without the columns reads those; the next pack should carry the
+  3.4 values.
+- **Why server-side:** the 7.2 client's poetry rows drop both columns; only the server checks
+  them.
+- **Packets:** `ActivityInfoNotify` (down, mapped) or `GetActivityInfoRsp` for an Irodori
+  activity: `irodori_info.poetry_data.theme_data_list[].min_progress` and `max_progress`, sent
+  on login while the activity is open; `IrodoriScanEntityRsp` (down, unmapped) carries the same
+  pair for the current theme.
+- **Derivation:** `min_progress` to `minInspiration` and `max_progress` to `inspirationLimit` by
+  `theme_id`; one recording of an open Irodori covers every theme.
+- **Recoverable:** full: official 3.4's rows already hold them; a recording only confirms a later
+  version kept them.
+- **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/activity-kinds-b`.
 
 ### Slab buff ability names
 

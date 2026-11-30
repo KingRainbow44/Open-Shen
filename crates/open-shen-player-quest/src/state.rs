@@ -200,6 +200,16 @@ pub struct QuestBook {
 }
 
 impl QuestBook {
+    /// Test support: a book holding only `parents`, public for other crates' tests.
+    #[doc(hidden)]
+    pub fn with_parents(parents: impl IntoIterator<Item = ParentQuest>) -> Self {
+        let parents = parents.into_iter().map(|parent| (parent.id, parent));
+        Self {
+            parents: parents.collect(),
+            ..Self::default()
+        }
+    }
+
     /// The live quest first, then the state its ended parent recorded, else `None`.
     pub fn state(&self, quest: QuestId, main: MainQuestId) -> QuestState {
         if let Some(live) = self.quests.get(&quest) {

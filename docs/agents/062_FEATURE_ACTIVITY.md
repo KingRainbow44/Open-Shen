@@ -3653,10 +3653,16 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
   `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
   dungeon, no revise level, context `ActivityDungeon::Chess { map_id }`: official sets no dungeon
-  extra data, the variant only carries 034's request (agent). Official enters at the map's
-  `entryPointId`; 034's `actdungeon` enters every kind at point 0, so it is not read.
+  extra data, the variant only carries 034's request (agent). Official hands the map's
+  `entryPointId` to `enterDungeon` as the return point of the scene the player leaves; 034's
+  `actdungeon` enters every kind at point 0, so it is not read.
 - 034: `actdungeon chess <map_id>`, the stand-in for `EnterChessDungeonReq` while its command id
-  is unrecovered; the request's stub stays. Stock `chess finishmap <map_id> | chess clearmap |
+  is unrecovered. The request itself is handled on its base schema shape (7.2 types it with no
+  command id): 032's `activity_dungeon.rs` runs `start_chess` and enters with the map's
+  `entryPointId` (017's `ChessMapRow::entry_point_id`) as the return point, or point 0 (where
+  the player stands) when the current scene has no such point, answering the map id and the
+  retcode;
+  its stub row is gone (FEA-285). Stock `chess finishmap <map_id> | chess clearmap |
   chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
   `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
   else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
@@ -3666,10 +3672,13 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
 - Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
   `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
-- Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
-  flag), the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish` and the play's level
-  reads. `addExp` is built (below).
-  053 still binds the play's names on official's no-play failure.
+- `on_dungeon_settle` (official `ChessActivity::onDungeonSettle`, from 051's chess play through
+  the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
+  joins its map to the finished set and a teach map sets the flag; any settle resends the info.
+  `opening_level` answers the opening chess's level for 051's `ChessReads`.
+- Not built: the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish`, and the
+  settle's exp, which official sums from the exhibition settle scores
+  (079#exhibition-keys-series-and-displays). `addExp` is built (below).
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `the_close_exec_closes_the_content_and_every_map`,
@@ -3677,7 +3686,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
   `start_chess_needs_the_opening_activity_and_a_map_row`,
   `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
-  `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
+  `gm_level_is_refused_at_zero_and_above_the_highest_row`,
+  `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`; resources
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
@@ -3811,6 +3821,86 @@ fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
   activity change nothing; the detail lists the satisfied themes; a newly satisfied theme moves
   its flower theme watcher once); 017's row; 059's three contents; 034's parser. In-game: QST-58,
   FEA-357.
+
+### Irodori poetry (`irodori.rs`, agent, FEA-358, build-first sprint)
+
+Official `onScanEntityReq` and `onFillPoetryReq` over `IrodoriPoetryExcelConfigData` and
+`IrodoriPoetryLineExcelConfigData`. Neither request has a command id in the base schema or the
+7.2 client (client recovery), so the game seam has no handler yet; the two calls, the detail's
+poetry half and both quest events are built for it.
+
+```rust
+// 017: excel/irodori.rs, `ActivityTables::irodori_poetry`
+pub enum IrodoriPoetryEntityType { None, Gather, Monster, Unknown }
+pub struct IrodoriPoetryScanConfig { pub index_id_list: Vec<u32>, pub line_id: u32 }
+pub struct IrodoriPoetryRow {
+    pub id: u32,
+    pub unlock_day: u32,
+    pub entity_type: IrodoriPoetryEntityType,
+    pub scan_config_list: Vec<IrodoriPoetryScanConfig>,
+    pub main_quest_id: MainQuestId,
+    pub min_inspiration: u32,
+    pub inspiration_limit: u32,
+}
+impl IrodoriPoetryRow {
+    /// Official `isIndexIdInThemeIndexIdList`.
+    pub fn lists_index(&self, index_id: u32) -> bool;
+    /// `(minInspiration, inspirationLimit)`, official 3.4's values where the pack lacks them.
+    pub fn inspiration(&self) -> (u32, u32);
+}
+pub struct IrodoriPoetryLineRow { pub id: u32, pub var: i32 }
+pub struct IrodoriPoetryTables { pub themes: Table<..>, pub lines: Table<..> }
+
+// irodori.rs
+/// What the scanned entity is, official `findIndexIdByEntityInCurTheme`'s casts.
+pub enum PoetryEntity { Gadget(u32), Monster(u32), Other }
+pub fn scan_entity(world: &mut World, player: Entity, entity: PoetryEntity)
+    -> Result<IrodoriPoetryThemeData, Retcode>;
+pub fn fill_poetry(world: &mut World, player: Entity, theme_id: u32, line_id: u32)
+    -> Result<IrodoriPoetryThemeData, Retcode>;
+
+// event.rs: official `IrodoriPoetryReachMinProgressEvent` and `IrodoriFinishPoetryThemeEvent`
+pub struct IrodoriPoetryMinReached { pub uid: Uid, pub theme_id: u32 }
+pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
+```
+
+- No opening `IRODORI` record: `ACTIVITY_CLOSE`.
+- The current theme: official's `cur_theme_id` is 1 from `onPreStart`, one up per fill and 0
+  past the row count. Fills only land on the current theme, so it is one past the filled themes
+  and the save keeps no field for it (agent).
+- Progress is the theme's scanned index count. Available lines are the line of each scan config
+  one of whose index ids is scanned (official `updateAvaliablePoetryLineIdSet`), derived on read.
+- Scan, in official order: no row for the current theme -1; the record's day index below its
+  `unlockDay` -1; progress at the limit 10123; the entity's index (gadget id for a `GATHER`
+  theme, monster id for a `MONSTER` one) on none of the theme's scan configs -1; already scanned
+  10124. Else the index is recorded, progress reaching the minimum raises
+  `IrodoriPoetryMinReached`, an `ActivityInfoNotify` goes out and the theme's data comes back
+  (the reply's `is_get_inspiration` set).
+- Fill, in official order: a theme other than the current 10121; no row 10121; day index below
+  `unlockDay` -1; progress under the minimum 10122; a line not available 10120; no line row
+  10120; player-quest's `write_quest_vars` of var 1 of the theme's `mainQuestID` to the line's
+  `var` refused (official `updateQuestVarByServer`) -1. Official's "line already chosen" -1 is
+  not built: the derived current theme never has a line. Else the line is chosen,
+  `IrodoriPoetryFilled`, the `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers whose `param[0]` is
+  the theme step by 1 (official `IrodoriFinishPoetryThemeWatcher`; 7.2's 12012101 to 12012103),
+  an `ActivityInfoNotify` and the theme's data.
+- Theme data (official `poetryThemeToClient`): id, the progress bounds, the scanned indexes in
+  order, progress, the chosen line and the available lines. The detail's `poetry_data` carries
+  the current theme and one entry per row by id; a theme with no record shows only its id and
+  bounds, as official (official's order is its hash map's; agent).
+- Save: `IrodoriDetailBin.poetry_themes`, each an `IrodoriPoetryThemeBin { theme_id,
+  scanned_indexes, selected_line }` (official `IrodoriPoetryThemeBin`).
+- The 7.2 pack lacks `minInspiration` and `inspirationLimit`. Official 3.4 has 4 and the theme's
+  index count on all three rows, so a row without them reads those (079 "Irodori poetry
+  inspiration").
+- 032 seam: `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` to 059's
+  `QuestTrigger::Irodori` with `PoetryMinProgress` and `PoetryFilled`. The request handlers wait
+  on the command ids. Official's handler answers a closed Irodori 860 first, then the scene
+  checks (no scene -1, a scene the player does not own 512, MP mode 1202, an entity not in the
+  scene 504), so a handler checks for the open Irodori before the scene.
+- Tests: `irodori.rs` (a scan records its index once and raises the minimum once; each scan and
+  fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; a
+  fill steps its theme's watcher; the detail's themes), 017's rows and fallback.
 
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
@@ -4972,6 +5062,8 @@ most need an operator calendar entry, set through admin:
 - [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
   7.2 command ids first. Only the edit's reply, `IrodoriEditFlowerCombinationRsp` (27629), has
   one.
+  - [x] The poetry scan and fill calls, the detail's poetry and both quest events, as designed
+    under "Irodori poetry"; tests first. Their request handlers wait on the command ids.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -6344,6 +6436,23 @@ most need an operator calendar entry, set through admin:
   `WATER_SPIRIT_CHALLENGE` kind keeps its play, has a later open replace it and closes it at
   settle; `OpenRegionSearch` carries the replaced play. Tests seen failing first. In-game checks
   under FEA-173, not run.
+- [11-30-2026] The chess kind's settle and request on `feat/activity-kinds-b` (FEA-345, FEA-285's
+  `EnterChessDungeonReq`), as "Chess" above, with 051's type 5 play (WLD-388), built on the
+  assumed controller module (079 "Tower defense controller scripts"). Tests seen failing on
+  `todo!()` first. In-game checks under FEA-345 and WLD-388, not run.
+- [11-30-2026] Irodori poetry on `feat/activity-kinds-b` (FEA-358), as "Irodori poetry" above:
+  the scan and fill calls, the detail's `poetry_data`, both quest events and 017's rows, with
+  official 3.4's inspiration values where the 7.2 pack lacks them (079 "Irodori poetry
+  inspiration"). Tests seen failing on `todo!()` first. The flower edit, the chess and master
+  galleries and every Irodori request handler stay unbuilt: no command ids. In-game checks under
+  FEA-358, not run.
+- [11-30-2026] Review fixes for the activity kinds B batch on `feat/activity-kinds-b` (FEA-345,
+  FEA-358): `EnterChessDungeonReq` hands the map's `entryPointId` as the return point only where
+  the current scene has it, else point 0; a poetry fill steps its
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers; the poetry check list follows official's
+  handler order; FEA-358's detail check runs on the 3.4 fallback. Tests seen failing first, bar
+  the chess settle's closing assertion, which pins built behaviour. In-game checks under FEA-345
+  and FEA-358, not run.
 - [11-30-2026] (10:39:21) Cond expiry around FEA-173 on `fix/activity-cond-expiry`, designed under "Cond
   expiry at settle and the owner's own world reads": a settle, and the drop of a record still
   open, expires every met cond and runs its expire execs before the kind's `on_settle`, as

@@ -32,6 +32,7 @@ pub(crate) mod hide_and_seek;
 pub(crate) mod home;
 pub(crate) mod hunting;
 pub(crate) mod inference;
+pub(crate) mod irodori;
 pub(crate) mod item;
 pub(crate) mod ley_line;
 pub(crate) mod mail;
