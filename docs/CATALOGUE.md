@@ -12249,7 +12249,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [x] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
-  - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
+  - [ ] **In-game:** on an account at Invokation level 1, open 3308 and enter the tavern; the week rolls and its four guests sit at free seats without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so nothing is filled or seated.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [x] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
 - [ ] **GCG-38** The tavern reseats only after the official game-time interval since the last reseat.
@@ -12281,7 +12281,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** open the card game handbook's weekly guest page after a card game reward of Lucky Coins this week; the progress bar shows this week's Lucky Coins out of the level's weekly cap (2400 at level 1).
     - blocked: human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap, which 3.4 lacks)
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
-  - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
+  - [ ] **In-game:** on an account at Invokation level 1, open 3308 and then the weekly guest list; the week is rolled and the list shows four guests without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so the list does not change.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [x] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
   - [x] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
