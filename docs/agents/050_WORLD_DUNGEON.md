@@ -2469,3 +2469,18 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   team). Keeping the run through `retire`'s settle would also hand that cancel a
   `TowerLevelEndNotify`, so it is not a one-line reorder. In-game: DUN-41's all-dead prompt and
   failed challenge checks, not run.
+- [11-29-2026] (20:23:51) Second review fixes for DUN-41. Fail-first, corrected: the 19:38:12
+  entry recorded none. The seam's
+  `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points` and
+  `a_failed_tower_level_sums_both_halves_of_its_run` pin behaviour the settle route already had
+  since its first commit and never failed. World-dungeon's
+  `the_die_notify_carries_the_strengthen_advice_for_its_player` and world-group's
+  `only_a_failed_challenge_carries_the_owners_strengthen_advice` fail without their map
+  assignment, but were not recorded as seen failing;
+  `the_strengthen_hook_reads_the_dungeon_off_its_scene` tests a function added with it. A lone
+  player without an `ActiveTeam` now gets an empty map, as official returns one when
+  `findSceneTeam` fails (it got the base rows with 0 before);
+  `a_lone_failed_settle_without_a_team_carries_no_strengthen_points` seen failing first. The
+  seam's settle function is now `settle_strengthen_points`, apart from world-group's
+  `challenge::strengthen_advice`. DUN-34, DUN-35, DUN-38, DUN-40 and DUN-59's retry check are
+  unticked, their packets now carrying the map. In-game: not run.
