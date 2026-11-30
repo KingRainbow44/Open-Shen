@@ -160,6 +160,7 @@ mod tests {
             .collect();
         assert_eq!(finished, [(901, true), (902, false)]);
         assert_eq!(data.cur_level.map(|cur| cur.level_id), Some(902));
+        assert_eq!((data.level_id, data.cur_round), (902, 2));
     }
 
     #[test]

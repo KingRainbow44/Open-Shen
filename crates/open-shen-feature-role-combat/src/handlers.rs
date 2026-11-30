@@ -11,14 +11,14 @@ use open_shen_proto::game::{
     RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatScheduleDetail,
     RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
     RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
-    RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
+    RoleCombatSurrenderRsp, RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode, TimeZone};
 use tracing::{debug, warn};
 
 use crate::cast::{CastSource, validate_cast};
-use crate::fight::{check_fight_team, cur_level, level_list, roll_levels};
+use crate::fight::{check_fight_team, cur_level, cur_round, level_list, roll_levels};
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -249,6 +249,41 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
+/// 8423 and 20463 for the game's seam: 20120 with the run-end summary, then the run dropped.
+pub fn surrender(world: &mut World, player: Entity) -> bool {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return false;
+    };
+
+    let summary = run(world, player)
+        .filter(|run| !run.is_finished())
+        .map(|run| run_summary(world, run));
+    let ended = summary.is_some();
+    let rsp = summary.unwrap_or_else(|| RoleCombatSurrenderRsp {
+        retcode: Retcode::FAIL.0,
+        ..RoleCombatSurrenderRsp::default()
+    });
+    send(world, Recipient::Player(uid), rsp);
+
+    if ended {
+        reset_run(world, player);
+    } else {
+        debug!("{uid} has no Theater run to end");
+    }
+
+    ended
+}
+
+fn run_summary(world: &World, run: &Run) -> RoleCombatSurrenderRsp {
+    let acts = &world.resource::<GameData>().0.role_combat().acts;
+    RoleCombatSurrenderRsp {
+        retcode: Retcode::SUCC.0,
+        difficulty_id: run.difficulty.0,
+        level_list: level_list(acts, run),
+        ..RoleCombatSurrenderRsp::default()
+    }
+}
+
 /// Moves the run's coin; a real change goes out as 7853, the prop and 312.
 pub(crate) fn change_coin(
     world: &mut World,
@@ -371,12 +406,15 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
         .map(|source| cast_avatar(world, player, *source))
         .collect();
     let acts = &world.resource::<GameData>().0.role_combat().acts;
+    let cur_level = cur_level(acts, run);
     RoleCombatData {
+        level_id: cur_level.as_ref().map_or(0, |cur| cur.level_id),
         coin: run.coin,
         avatar_list,
         state: run.state.wire(),
         level_list: level_list(acts, run),
-        cur_level: cur_level(acts, run),
+        cur_level,
+        cur_round: cur_round(run),
         ..RoleCombatData::default()
     }
 }
@@ -491,6 +529,7 @@ mod tests {
         assert_eq!(sent.len(), 1);
         let data = sent[0].data.clone().unwrap();
         assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
+        assert_eq!(data.cur_round, 1);
         let guest = RoleCombatAvatar {
             avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
             avatar_level: GUEST_LEVEL,
@@ -523,6 +562,7 @@ mod tests {
             data.cur_level.map(|level| level.level_id),
             Some(ROLLED_LEVEL)
         );
+        assert_eq!(data.level_id, ROLLED_LEVEL);
         let entered = act_dungeon(&harness.world, harness.player);
         assert_eq!(entered, Ok(ROLLED_ACT_DUNGEON));
     }
@@ -954,6 +994,67 @@ mod tests {
         assert_eq!(refused, Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH));
         assert!(!marked);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn surrendering_a_run_sends_its_summary_then_drops_it_with_a_312() {
+        let mut harness = started();
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().act = 2;
+
+        let ended = surrender(&mut harness.world, harness.player);
+
+        assert!(ended);
+        assert_eq!(run(&harness), None);
+        let kinds: Vec<_> = harness
+            .sent()
+            .iter()
+            .map(Packet::kind)
+            .filter(|kind| *kind != PlayerPropNotify::KIND)
+            .collect();
+        let expected = [RoleCombatSurrenderRsp::KIND, RoleCombatDataNotify::KIND];
+        assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn the_surrender_summary_carries_the_difficulty_and_each_act_finished_before_the_current() {
+        let mut harness = started();
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().act = 2;
+
+        surrender(&mut harness.world, harness.player);
+
+        let sent = harness.sent_of::<RoleCombatSurrenderRsp>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].retcode, Retcode::SUCC.0);
+        assert_eq!(sent[0].difficulty_id, DIFFICULTY);
+        let acts: Vec<_> = sent[0]
+            .level_list
+            .iter()
+            .map(|level| (level.level_id, level.is_finish))
+            .collect();
+        assert_eq!(acts, [(901, true), (902, false)]);
+    }
+
+    #[test]
+    fn surrendering_without_a_run_going_is_refused_and_keeps_a_finished_run() {
+        let mut idle = Harness::new();
+        let mut finished = started();
+        finish(&mut finished);
+
+        for harness in [&mut idle, &mut finished] {
+            let ended = surrender(&mut harness.world, harness.player);
+
+            assert!(!ended);
+            let sent = harness.sent();
+            assert_eq!(sent.len(), 1);
+            let rsp = RoleCombatSurrenderRsp::try_from(sent[0].clone()).ok();
+            assert_eq!(rsp.map(|rsp| rsp.retcode), Some(Retcode::FAIL.0));
+        }
+        assert_eq!(
+            run(&finished).map(|run| run.state),
+            Some(RunState::AllFinish)
+        );
     }
 
     #[test]

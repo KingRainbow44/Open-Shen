@@ -511,7 +511,11 @@ and info hooks, and the moderation callout.
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
   and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon (the latter also the
-  lounge to where it was entered from, only once `season_over` holds), on joining a
+  lounge to where it was entered from, only once `season_over` holds), the unanswered
+  `RoleCombatSurrenderReq` and `RoleCombatCheckEndReq` (feature-role-combat's `surrender`, then
+  into the lounge) and `RoleCombatContinueFightReq` (nothing without a run (`has_run`), the run's
+  act restarted in place, else into the lounge; a lounge
+  restarts in place, another dungeon is left through `enter_from` with the way out kept), on joining a
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a

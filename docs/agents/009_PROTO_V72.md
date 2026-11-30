@@ -6940,3 +6940,37 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   and `v72_gcg_pick_confirm_rsp_is_24510_with_the_list_at_13_and_the_retcode_at_2`, seen failing
   first. Still unmapped: `GCGPickDetailRsp` and `GCGPickGiveUpRsp`, 25599 and 21488, whose
   handlers both only toast (074 "Pick duels", live trace).
+- [11-29-2026] (19:15:20) L31-2 (protocol 2a89e16): base `RoleCombatData.cur_round` (7) mapped
+  on 312's run at 7; the parser (0x149825840) reads tag 56 into 0x60, the Theater module's apply
+  (0x149D7F5A0) keeps it at 0x200 and the event page's game state (0x14A4835B0) shows it as the
+  act it is battling in. Override, `names.toml`, the base lock and golden
+  `v72_role_combat_data_carries_the_round_at_7`, seen failing first. Found unmapped, both empty:
+  25643 (`IGFHAMIJEDG`, Continue Combat) and 8423 (`CNKLJJGOFJC`, End Challenge), whose replies
+  are not paired (082 open question 35).
+- [11-29-2026] (20:11:27) L31-2 buttons (protocol 07a0d09): base `RoleCombatSurrenderReq`,
+  `RoleCombatSurrenderRsp` and `RoleCombatContinueFightReq` take commands 1921 to 1923 and map to
+  8423 (`CNKLJJGOFJC`, empty, End Challenge), 20120 (`JLIFGIDPJLM`: `retcode` 13, `difficulty_id`
+  10, `level_list` 7 of `RoleCombatLevel`) and 25643 (`IGFHAMIJEDG`, empty, Continue Combat); cmd
+  ids from their getters (0x14EAA4240, 0x14CC42130, 0x1521EED40), 20120's fields from its parser
+  (0x14CC42460: tag 104 into 0x28, 80 into 0x30, 58 into the list at 0x18) and handler
+  (0x149D78030). 20120's uint32 list at 8 (0x20) and uint32 at 11 (0x2C) stay unmapped: the
+  surrender page gets both, what they hold is not recovered. Pairing 20120 with 8423 is an agent
+  pick (082 open question 35). Overrides, `names.toml`, the base lock and goldens
+  `v72_role_combat_surrender_takes_8423_empty`,
+  `v72_role_combat_surrender_rsp_is_20120_with_the_acts_at_7_and_the_difficulty_at_10` and
+  `v72_role_combat_continue_fight_takes_25643_empty`, written with the mapping (not seen
+  failing first).
+- [11-29-2026] (20:47:26) L31-2 button review fixes (protocol 78dc2dc): base
+  `RoleCombatCheckEndReq` takes command 1924 and maps to 20463 (`ECIEJJDEOJD`, empty, cmd id
+  getter 0x1480A9B10), sent by the Theater module's 0x149D83C20 from the act end page's check
+  end (`btnCheckEnd`, 0x14BD73CF0).
+  The lock pairs 20120 with 20463, not 8423: check end sets the shared request lock (the page's
+  0x270, byte 0x10) before sending, 8423's sender takes none, and 20120's handler (0x149D78030)
+  frees it; 20120's `names.toml` evidence says so. Open Shen answers both with 20120 (082 open
+  question 10). 20120's 11 (0x2C) is an extra count added to the cleared acts for the medal: the
+  page refresh (0x14C800200) sums it with the finished count against constant 5841's comma list
+  (0x152162C20, 0x152162E70) and shows its line only while 11 is not 0; it stays unmapped and
+  unsent, as does 8's list. Override, `names.toml`, the base lock and golden
+  `v72_role_combat_check_end_takes_20463_empty`, seen failing first. Generator output otherwise
+  differs only by `RoleCombatData.cur_round`'s place in `cmd_tower.proto` (from 2a89e16), left
+  as it is.
