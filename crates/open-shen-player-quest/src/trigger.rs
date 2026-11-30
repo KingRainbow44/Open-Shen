@@ -177,6 +177,10 @@ pub enum QuestTrigger {
     ActivityTriggerFailed {
         activity_id: u32,
     },
+    /// Official `PostEnterRogueDungeonEvent`, which only the roguelike dungeon runtime raises.
+    EnterRogueDungeon {
+        stage_id: u32,
+    },
     /// Official `IrodoriFinishFlowerThemeEvent` and the two poetry events, by theme.
     Irodori {
         kind: IrodoriKind,

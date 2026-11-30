@@ -87,6 +87,18 @@ pub(super) fn irodori_poetry_finish_fill_poetry(
     irodori(content, event, IrodoriKind::PoetryFilled)
 }
 
+/// Official `isParamMatch` on the stage, adding 1; its roguelike dungeon check is the event's own.
+pub(super) fn enter_rogue_dungeon(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::EnterRogueDungeon { stage_id }) = *event else {
+        return None;
+    };
+    first_is(content, stage_id).then_some(Step::Add(1))
+}
+
 /// Official default `isParamMatch` on the theme id, set to 1.
 fn irodori(content: &QuestContent, event: &ContentEvent, wanted: IrodoriKind) -> Option<Step> {
     let ContentEvent::World(QuestTrigger::Irodori { kind, theme_id }) = *event else {
@@ -212,6 +224,23 @@ mod tests {
             }
             assert_eq!(step(updated(2, 0)), None, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn enter_rogue_dungeon_adds_1_on_entering_its_stage_only() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+        let stage_2 = content(QuestContentType::EnterRogueDungeon, &[2]);
+        let bare = content(QuestContentType::EnterRogueDungeon, &[]);
+        let entered = |stage_id| ContentEvent::World(QuestTrigger::EnterRogueDungeon { stage_id });
+
+        assert_eq!(
+            enter_rogue_dungeon(&cx, &stage_2, &entered(2)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(enter_rogue_dungeon(&cx, &stage_2, &entered(3)), None);
+        assert_eq!(enter_rogue_dungeon(&cx, &bare, &entered(0)), None);
+        assert_eq!(enter_rogue_dungeon(&cx, &stage_2, &updated(2, 0)), None);
     }
 
     #[test]
