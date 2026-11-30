@@ -62,7 +62,7 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official opens a run with an `INIT` coin whose amount is server data (079); a run starts at 0.
+/// Official opens a run with an `INIT` coin whose amount is server data; a run starts at 0.
 fn notify_init_coin(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

@@ -41,7 +41,7 @@ impl RunState {
             .unwrap_or_default()
     }
 
-    /// 29804 enters from each: the avatar and card picks have no paired request yet (082).
+    /// 29804 enters from each: the avatar and card picks have no paired request yet.
     pub(crate) const fn is_ready(self) -> bool {
         matches!(
             self,
