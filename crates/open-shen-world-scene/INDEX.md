@@ -198,7 +198,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops
   unless the scene is retired), `retire_scene` (off the index, so the next spawn of its id is a
-  fresh instance; it goes with its last player), `is_retired` and `reinstate_scene`,
+  fresh instance; it goes with its last player), `is_retired` and
+  `reinstate_scene` (the index entry and the tag ops back),
   `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the

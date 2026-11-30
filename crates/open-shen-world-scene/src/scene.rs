@@ -13,7 +13,7 @@ use crate::ids::{EntityIdAlloc, InScene};
 use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
 use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneRoom};
 use crate::peer::Peer;
-use crate::tags::drop_instance_tags;
+use crate::tags::{SceneTagOp, take_instance_tags};
 use crate::time;
 use crate::weather::init_scene_weather;
 use crate::world::{OwnedScene, WorldState, owned_world, owned_world_mut};
@@ -37,6 +37,9 @@ pub struct SceneStamp {
     pub begin: UnixMillis,
     pub transaction: String,
 }
+
+#[derive(Component, Debug)]
+struct RetiredTags(Vec<SceneTagOp>);
 
 #[derive(Resource, Default, Debug)]
 pub struct SceneIndex(HashMap<SceneId, Entity>);
@@ -175,7 +178,9 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
         return;
     }
 
-    drop_instance_tags(world, root.id);
+    if let Some(tags) = take_instance_tags(world, root.id) {
+        world.entity_mut(scene).insert(RetiredTags(tags));
+    }
     world.resource_mut::<SceneIndex>().0.remove(&root.id);
 }
 
@@ -186,16 +191,22 @@ pub fn is_retired(world: &World, scene: Entity) -> bool {
         .is_some_and(|root| scene_entity(world, root.id) != Some(scene))
 }
 
-/// Undoes `retire_scene` unless a fresh instance has taken the id since.
+/// Undoes `retire_scene`, tags included, unless a fresh instance has taken the id since.
 pub fn reinstate_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
-    world
-        .resource_mut::<SceneIndex>()
-        .0
-        .entry(root.id)
-        .or_insert(scene);
+    if world.resource::<SceneIndex>().0.contains_key(&root.id) {
+        return;
+    }
+
+    world.resource_mut::<SceneIndex>().0.insert(root.id, scene);
+    let retired = world.entity_mut(scene).take::<RetiredTags>();
+    if let Some(RetiredTags(tags)) = retired
+        && let Some(mut owned) = owned_world_mut(world)
+    {
+        owned.scenes.entry(root.id).or_default().tag_ops = tags;
+    }
 }
 
 /// Despawns the scene's entities, but avatars only lose `InScene`: they belong to a player.
@@ -204,11 +215,11 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     for hook in hooks {
         hook(world, scene);
     }
-    // A retired instance dropped its tags at retiring; these are the fresh one's.
+    // A retired instance took its tags along when it retired; these are the fresh one's.
     if let Some(root) = world.get::<SceneRoot>(scene).copied()
         && !is_retired(world, scene)
     {
-        drop_instance_tags(world, root.id);
+        take_instance_tags(world, root.id);
     }
 
     let mut members = world.query::<(Entity, &InScene, Has<Avatar>)>();
@@ -260,6 +271,7 @@ mod tests {
     use crate::entity::EntityKind;
     use crate::ids::{EntityIndex, InScene};
     use crate::kind::SceneDungeon;
+    use crate::tags::TagOp;
     use crate::testing;
 
     #[test]
@@ -432,18 +444,35 @@ mod tests {
         assert_eq!(presence.scene, fresh);
     }
 
+    fn tag_ops(world: &World, scene_id: SceneId) -> Vec<SceneTagOp> {
+        owned_world(world)
+            .and_then(|owned| owned.scenes.get(&scene_id))
+            .map(|scene| scene.tag_ops.clone())
+            .unwrap_or_default()
+    }
+
     #[test]
-    fn a_reinstated_scene_takes_its_id_back() {
+    fn a_reinstated_scene_takes_its_id_and_its_tags_back() {
         let mut harness = testing::harness();
         let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        let added = SceneTagOp {
+            tag: testing::DUNGEON_TAG,
+            op: TagOp::Add,
+        };
+        let mut owned = owned_world_mut(&mut harness.world).unwrap();
+        owned.scenes.entry(testing::DUNGEON).or_default().tag_ops = vec![added];
 
         retire_scene(&mut harness.world, dungeon);
-        assert_eq!(scene_entity(&harness.world, testing::DUNGEON), None);
+        let retired = scene_entity(&harness.world, testing::DUNGEON);
+        let retired_tags = tag_ops(&harness.world, testing::DUNGEON);
         reinstate_scene(&mut harness.world, dungeon);
 
+        assert_eq!(retired, None);
+        assert!(retired_tags.is_empty());
         assert_eq!(
             scene_entity(&harness.world, testing::DUNGEON),
             Some(dungeon)
         );
+        assert_eq!(tag_ops(&harness.world, testing::DUNGEON), [added]);
     }
 }

@@ -100,16 +100,14 @@ fn owner_scene_id(world: &World) -> Option<SceneId> {
 }
 
 /// Official keeps a transient dungeon's tags on the instance, so they end with it.
-pub(crate) fn drop_instance_tags(world: &mut World, scene_id: SceneId) {
+pub(crate) fn take_instance_tags(world: &mut World, scene_id: SceneId) -> Option<Vec<SceneTagOp>> {
     if !is_transient_dungeon(world, scene_id) {
-        return;
+        return None;
     }
-    let Some(mut owned) = owned_world_mut(world) else {
-        return;
-    };
-    if let Some(scene) = owned.scenes.get_mut(&scene_id) {
-        scene.tag_ops.clear();
-    }
+    let mut owned = owned_world_mut(world)?;
+    let scene = owned.scenes.get_mut(&scene_id)?;
+
+    Some(std::mem::take(&mut scene.tag_ops))
 }
 
 pub(crate) fn is_transient_dungeon(world: &World, scene_id: SceneId) -> bool {
