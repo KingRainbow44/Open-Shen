@@ -282,7 +282,7 @@ message MatchPlayerInfo {
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
 }
-message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; uint32 business_type = 5; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first; business 0: MATCH
 message AddMatchUnitReq {
   MatchKindBin kind = 1;
   uint32 target_id = 2;
@@ -363,6 +363,7 @@ message CreateGcgDuelReq {
   uint32 pick_match_id = 6;        // a pick team's match: answer GcgPickStart, create nothing; 0: none
   GcgPlayerData ai_seat = 7;       // a lone player's drafted opponent, a fixed deck; overrides ai_deck
   uint32 ai_match_id = 8;          // a lone player's match: its row's aiGameId replaces game_id; 0: none
+  uint32 ai_hp_bonus = 9;          // added to each AI character's HP and max HP
 }
 message CreateGcgDuelRsp {
   int32 retcode = 1;

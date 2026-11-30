@@ -13,6 +13,22 @@ use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoi
 
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
+/// The affix type whose `param` is a skill no 7.2 table holds.
+const SKILL_AFFIX: &str = "GCG_AFFIX_SKILL";
+/// Each skill's "+N HP" from its affix text; the wiki puts it on the opponents (079).
+const SKILL_HP: [(u32, u32); 11] = [
+    (102_001, 1),
+    (102_002, 2),
+    (102_003, 3),
+    (102_004, 4),
+    (102_005, 5),
+    (102_006, 6),
+    (102_008, 10),
+    (102_009, 15),
+    (102_010, 20),
+    (102_011, 25),
+    (102_012, 30),
+];
 
 /// Filled by the game seam; until then a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
@@ -80,7 +96,19 @@ pub fn plan_start(
             affixes: req.affix_list.clone(),
         }),
         opponent: None,
+        ai_hp_bonus: ai_hp_bonus(&req.affix_list, tables),
     })
+}
+
+/// Agent pick: every AI character gains each chosen skill affix's HP, as an equal fallback.
+fn ai_hp_bonus(affixes: &[u32], tables: &GcgTables) -> u32 {
+    let rows = affixes
+        .iter()
+        .filter_map(|affix| tables.pve_affixes.get(*affix));
+    let skills = rows.filter(|row| row.affix_type == SKILL_AFFIX);
+    let hp = skills.filter_map(|row| SKILL_HP.iter().find(|(skill, _)| *skill == row.param));
+
+    hp.map(|(_, hp)| hp).sum()
 }
 
 /// One affix per list, in list order, 0 for none: the 7.2 client always sends exactly that.
@@ -253,9 +281,9 @@ mod tests {
         };
         let affixes = vec![
             affix(101, CHALLENGE_AFFIX, 16, 500),
-            affix(102, "GCG_AFFIX_SKILL", 102_001, 800),
+            affix(102, SKILL_AFFIX, 102_001, 800),
             affix(104, CHALLENGE_AFFIX, 99, 1000),
-            affix(100_121, "GCG_AFFIX_SKILL", 102_003, 1500),
+            affix(100_121, SKILL_AFFIX, 102_003, 1500),
         ];
         let at_most_6_rounds = GcgChallengeRow {
             id: 16,
@@ -312,6 +340,20 @@ mod tests {
         assert_eq!(started.game_id, GameId(60111));
         assert_eq!(started.dungeon_id, DUEL_DUNGEON);
         assert!(!started.fixed_deck);
+    }
+
+    #[test]
+    fn each_chosen_skill_affix_adds_its_text_s_hp_to_the_ai_characters() {
+        let sys = valid_deck_owner();
+        let bonus = |affixes| {
+            plan(&sys, &req(CHALLENGE, 60111, affixes))
+                .unwrap()
+                .ai_hp_bonus
+        };
+
+        assert_eq!(bonus(vec![101, 0]), 0);
+        assert_eq!(bonus(vec![0, 100_121]), 3);
+        assert_eq!(bonus(vec![102, 100_121]), 4);
     }
 
     #[test]

@@ -85,6 +85,7 @@ fn both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits()
 
     assert!(!gcg.arena_schedules.is_empty());
     assert_eq!((value.fail_limit, value.win_limit), (3, 5));
+    assert!(gcg.matches.get(value.match_id).is_some());
 }
 
 #[test]

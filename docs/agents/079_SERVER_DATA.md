@@ -3519,6 +3519,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: official 3.4's rules over both columns are
+  built; the official 3.4 and 4.0 server rows carry neither column for any character, so a 7.2
+  recording is the only source left, and an empty one would confirm the built behaviour.
 
 ### Snezhnaya frigid
 
@@ -3637,6 +3640,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
 - **Recoverable:** partial: the condition is inferred from progress, not read.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Built on an equal fallback: a
+  value no quest row holds reads as no gate, as official 4.0's rows of 108, 205 and 212 carry no
+  open quest; a recording that pins a value to a quest or region replaces it.
 
 ### Home block auto-gen configs
 
@@ -3679,7 +3685,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reseats on every lone entry 12 real seconds after the last one, unless a duel or an invite
   holds it.
 - **Why server-side:** the 7.2 client's `ConstValueExcelConfigData` has no row of that name (3.4
-  type 518); the client never reseats the tavern itself.
+  type 517); the client never reseats the tavern itself.
 - **Packets:**
   - `GCGTavernNpcInfoNotify` (down, 28275): each entry into scene 1076 alone; the seats of its
     week guests (5) and regulars (9), each `GCGTavernNpcInfo` `id` (2) and `scene_point_id` (15).
@@ -3690,6 +3696,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   game hours narrow it, one recording.
 - **Recoverable:** full, to the precision of the gaps recorded.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the constant is type 517, not 518 (518 is
+  `CONST_VALUE_GCG_DUNGEON_SETTLE_DOWN_COUNT_TIME`, 600), and no official 3.4 to 4.0 server
+  constant table carries 517, so official 3.4 reads 0 and never refuses, as built. A 7.2 server
+  value is still wanted; a recording that bounds it turns the gate on.
 
 ### Mist trial exhibition server keys
 
@@ -4455,8 +4465,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", PvE activity affixes).
 - **Missing:** the skills a `GCG_AFFIX_SKILL` affix of `ActivityGCGPVEAffixExcelConfigData` names
   in `param` (102001 to 102006 and 102008 to 102012). Their text reads "+1 HP" to "+30 HP"; which
-  side's characters gain it, and whether every character or only some, is in no 7.2 table. The
-  PvE activity start is built but carries the chosen affixes nowhere, so nothing applies them.
+  side's characters gain it, and whether every character or only some, is in no 7.2 table.
 - **Why server-side:** no 7.2 excel row, `BinOutput/GCG` file or declared value set holds those
   skill ids; the client only shows the affix text and the resulting card HP.
 - **Packets:** `GCGPVEStartGameReq` (up, 330) with its `affix_list`, then `GCGAskDuelRsp` (down,
@@ -4467,14 +4476,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the Fandom wiki ("the health of opponents")
+  and an equal fallback: every AI character gains the affix text's amount on HP and max HP.
+  Which characters and whether max HP rises stay to be confirmed.
 
 ### GCG arena match pool
 
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Arena; `matching.rs`).
 - **Missing:** the card game arena's match row: `GCGArenaValueExcelConfigData` names `matchId`
   201, which `GCGMatchExcelConfigData` lacks, so the arena pool's size, level band and punish
-  times are unknown. `check_can_match` refuses 201 for want of its row, so no arena run reaches a
-  duel today.
+  times are unknown.
 - **Why server-side:** the 7.2 client's match table holds rows 1, 101 and 102 with only `id`;
   the pool's rules only ever ran on the official server.
 - **Packets:**
@@ -4493,6 +4504,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the neutral fallback. Match 201 reads as an
+  id-only match row and queues like any card game match (two players, no level band, the shared
+  `game.gcg.match_punish_secs`, no AI fallback, so a lone player waits until multi's host
+  timeout or cancels); the queueing request is assumed to be
+  `PlayerStartMatchReq` naming 201. The in-game check keeps this entry as its blocker.
 
 ### Imaginarium Theater acts and scenes
 
@@ -4783,6 +4799,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   pick groups' weights are not all 100: 196 of 682
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
   recording sees also say which blocks a draft draws from.
+- `[11-30-2026]` 074 (`feat/gcg-modes-tavern`): the six random action cards per character are
+  built as an agent pick, drawn from the seat's own groups' cards with no talent of a character
+  outside the deck; a recording's decks (the duel
+  snapshot after a draft) would show the real pool.
 - `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
   Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
   every group of the newest edition offered, no round time); the official round time, candidate
@@ -4916,3 +4936,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** seed `abilityName` on each buff row by id from the 3.4 table.
 - **Recoverable:** full (from the 3.4 server table).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c` (FEA-248).
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the pick matches' AI fallback is built on an
+  equal fallback, multi's `gcg_pick_ai_ms` defaulting to official 3.4's longest card game rank
+  AI wait (120 s); the festival rows' own `match_ai_time_limit`, `ai_game_id` and AI decks are
+  still wanted.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Omnipotent Guide, Practice and
+  Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
+  left out (neutral: no text says what they do); a recording of each mode's start snapshot and
+  packs replaces them.

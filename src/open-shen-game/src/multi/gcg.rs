@@ -12,11 +12,14 @@ use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, CreateInviteDuel, ForwardDuelInit, ForwardDuelOperation,
     ForwardPickCall, GiveUpDuel, LeaveDungeon,
 };
-use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
+use open_shen_feature_gcg::matching::{
+    MatchSeat, QueuedMatch, check_can_match, is_arena_match, refusal_end, refuse_match,
+};
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
 use open_shen_feature_gcg::pick::{self, PickCall, PickStart};
+use open_shen_feature_match::match_state::{MatchState, MatchTarget};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -66,7 +69,17 @@ pub(crate) fn register(r: &mut Registrar) {
         world.insert_resource(CardGameCheck {
             check: Some(card_game_check),
         });
+        world.insert_resource(QueuedMatch {
+            of: Some(queued_card_game_match),
+        });
     });
+}
+
+fn queued_card_game_match(world: &World, player: Entity) -> Option<u32> {
+    match world.get::<MatchState>(player)?.target()? {
+        MatchTarget::Gcg { match_id } => Some(match_id),
+        _ => None,
+    }
 }
 
 /// 074's `check_can_match` in 071's start answer, with the ban or punishment end it names.
@@ -474,6 +487,7 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
         custom_params: plan.custom_params.clone(),
         players: vec![player],
         ai_seat,
+        ai_hp_bonus: plan.ai_hp_bonus,
         ..CreateGcgDuelReq::default()
     }
 }
@@ -529,15 +543,23 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
         player,
         game_id,
     } = check_can_match(world, player, match_id)?;
-    let games = &world.resource::<GameData>().0.gcg().games;
-    let pick = games
+    let tables = world.resource::<GameData>().0.gcg();
+    let pick = tables
+        .games
         .get(game_id.0)
         .is_some_and(|game| game.mode_type.is_pick());
+    let business = if is_arena_match(tables, match_id) {
+        BusinessType::Arena
+    } else {
+        BusinessType::Match
+    };
+    let business_type = u32::try_from(business.wire().0).expect("business types are positive");
 
     Ok(GcgMatchDeck {
         deck: seat(uid, &deck, false, &player).encode_to_vec(),
         game_id: game_id.0,
         pick,
+        business_type,
         ..GcgMatchDeck::default()
     })
 }
@@ -755,6 +777,7 @@ mod tests {
             forbid_finish_challenges: vec![ChallengeId(13)],
             pve: None,
             opponent: None,
+            ai_hp_bonus: 4,
         }
     }
 
@@ -776,6 +799,7 @@ mod tests {
         assert_eq!(request.game_id, 30101);
         assert_eq!(request.custom_params, [5]);
         assert_eq!(request.ai_deck, 0);
+        assert_eq!(request.ai_hp_bonus, 4);
         let [seat] = request.players.as_slice() else {
             panic!("one seat expected, got {}", request.players.len());
         };
@@ -803,6 +827,7 @@ mod tests {
             uid: Uid(100),
             plan: DuelPlan {
                 opponent: Some(opponent),
+                ai_hp_bonus: 0,
                 ..plan()
             },
             player: DuelProfile::default(),

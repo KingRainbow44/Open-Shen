@@ -10,7 +10,8 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::GcgTables;
 use open_shen_resources::gcg_pick::{
-    BUSINESS_MATCH, Below, DraftKey, PickDraft, PickRound, draw_candidates, find_rule, picked_deck,
+    BUSINESS_MATCH, Below, DraftKey, PickDraft, PickRound, add_random_cards, draw_candidates,
+    find_rule, picked_deck,
 };
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{
@@ -195,22 +196,25 @@ impl DraftRoom {
         self.draft.humans().all(|uid| self.away.contains(&uid))
     }
 
-    /// Each picked group's character and cards as a fixed deck, the first seat's game the sender.
-    pub(crate) fn duel_request(&self, tables: &GcgTables) -> CreateGcgDuelReq {
-        let players = self.players.iter().map(|player| {
-            let picked = picked_deck(tables, self.draft.picks(Uid(player.uid)));
-            GcgPlayerData {
+    /// Each seat's picks and their random cards as a fixed deck, the first seat's game the sender.
+    pub(crate) fn duel_request(&self, tables: &GcgTables, below: Below<'_>) -> CreateGcgDuelReq {
+        let mut players = Vec::new();
+        for player in &self.players {
+            let picks = self.draft.picks(Uid(player.uid));
+            let mut picked = picked_deck(tables, picks);
+            add_random_cards(&mut picked, tables, picks, below);
+            players.push(GcgPlayerData {
                 characters: picked.characters,
                 cards: picked.cards,
                 fixed_deck: true,
                 ..player.clone()
-            }
-        });
+            });
+        }
 
         CreateGcgDuelReq {
             business_type: BUSINESS_MATCH,
             game_id: self.game_id,
-            players: players.collect(),
+            players,
             ..CreateGcgDuelReq::default()
         }
     }
@@ -518,7 +522,7 @@ mod tests {
                 Packet::GCGPickFinishNotify(_)
             ]
         ));
-        let duel = room.duel_request(&tables());
+        let duel = room.duel_request(&tables(), &mut below);
         let decks: Vec<(u32, Vec<u32>, Vec<u32>, bool)> = duel
             .players
             .iter()
@@ -612,10 +616,12 @@ mod tests {
             weight: 100,
         };
 
-        GcgTables {
+        let mut tables = GcgTables {
             pick_groups: Table::from_rows("groups", (0..6).map(group).collect()).unwrap(),
             ..GcgTables::default()
-        }
+        };
+        tables.limits.copy_limit = 2;
+        tables
     }
 
     #[test]
@@ -638,13 +644,17 @@ mod tests {
         let running = (not_yours, Retcode::SUCC, DraftState::Running);
         let finished = (not_yours, Retcode::SUCC, DraftState::Finished);
         assert_eq!(states, [running, running, running, finished]);
-        let duel = room.duel_request(&wiki_tables());
-        let characters: Vec<usize> = duel
+        let duel = room.duel_request(&wiki_tables(), &mut below);
+        let sizes: Vec<(usize, usize)> = duel
             .players
             .iter()
-            .map(|player| player.characters.len())
+            .map(|player| (player.characters.len(), player.cards.len()))
             .collect();
-        assert_eq!(characters, [3, 3]);
+        assert_eq!(sizes, [(3, 6), (3, 6)]);
+        for player in &duel.players {
+            let own = |card: &u32| player.characters.contains(&(card - 311_101 + 1101));
+            assert!(player.cards.iter().all(own), "{:?}", player.cards);
+        }
     }
 
     #[test]
