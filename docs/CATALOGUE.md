@@ -10184,7 +10184,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
     loads. Note whether its dark pressure meter goes away.
-  - [ ] **In-game:** walk into The Chasm's underground (scene 6); the client gets
+  - [x] **In-game:** walk into The Chasm's underground (scene 6); the client gets
     `RegionalPlayInfoNotify` for `LightStone` (type 2600) with var 2600, the team gets
     `DynamicAbility_LightStone_TriggerLine`, and no client error follows.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142, `V3_0/DeathFieldStandard`); the
