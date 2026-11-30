@@ -481,7 +481,10 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         fishing_id: reader.opt("fishing_id")?,
         fishing_areas: reader.ids("fishing_areas")?,
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
-        crucible_config: crucible_config(reader)?,
+        crucible_config: crucible_config(reader).unwrap_or_else(|error| {
+            warn!("{error}; the gadget gets no play");
+            None
+        }),
     })
 }
 
@@ -1233,6 +1236,27 @@ gadgets = {
             mp_play_id: 12,
         };
         assert_eq!(configs, [Some(crucible), None, None]);
+    }
+
+    #[test]
+    fn a_malformed_crucible_config_is_ignored_and_the_group_still_loads() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70950123, pos = { x = 12, y = 4, z = -30 }, crucible_config = 240 },
+	{ config_id = 2, gadget_id = 70950123, pos = { x = 14, y = 4, z = -30 }, crucible_config = { duration = -240, progress_stage = { 0, 400 } } },
+	{ config_id = 3, gadget_id = 70950123, pos = { x = 16, y = 4, z = -30 }, crucible_config = { duration = 240, progress_stage = { 0, 0.5 } } }
+}
+"#,
+        )
+        .unwrap();
+
+        let configs: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.crucible_config.clone())
+            .collect();
+        assert_eq!(configs, [None, None, None]);
     }
 
     #[test]
