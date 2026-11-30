@@ -1594,3 +1594,9 @@ each proves:
   `change_character_index`, `discover_refresh_count` and `discover_refresh` (7.2 248, 1137 and
   1539, named by the dump), their count as `refresh_count`; nothing sends them until Automatic
   Artistry (GCG-65) lands.
+- [11-30-2026] GCG-103 on `feat/gcg-engine-reactions-pve`: a seat's challenges
+  (`GcgPlayerData.challenges`, kept in `SeatBin` 8) show in its `GCGDuel.challenge_list`, and as
+  a round begins each round challenge gets `GCGChallengeUpdateNotify` (official
+  `GCGChallengeRoundNum`) after that broadcast's packs, on the seat's next server sequence; a
+  replayed room starts at its current round, so a restart resends none (074 "In-duel
+  challenges"). Tests seen failing first. In-game check under GCG-103, not run.

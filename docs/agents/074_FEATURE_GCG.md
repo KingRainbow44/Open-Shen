@@ -1398,10 +1398,20 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     holds, and the callback returns there. So a non-record win with more nonzero affixes than
     the best shows its extra rows with no affix name and no score text, and no exception; its
     `score_list[i]` read is bounds-checked too, against the settle's own list.
-  - Not built: the 135
+  - Score watchers (built 11-30-2026, agent pick): the 135
     `TRIGGER_GCG_PVE_MODE_SCROE_REACH` watchers (`ActivityGCGPVERewardConfigData`, params
-    challenge id and score) are not reported: the settle is their natural source, but how the
-    watcher counts is not recovered (061 recovery order, `GCG_PVE_*`).
+    challenge id and score, progress 1) take one step when a won settle's kept best for the
+    challenge reaches the score, as the crystal link level score watcher counts; how official
+    counts them is not recovered (061 recovery order, `GCG_PVE_*`).
+  - In-duel challenges (built 11-30-2026, official 3.4 `fillGCGChallengeData`,
+    `GCGPlayerController::attachChallenge`, `GCGChallengeRoundNum`): a start's challenge affix
+    rows go to multi as `GcgPlayerData.challenges` (id, type, progress); multi lists them in the
+    seat's `GCGDuel.challenge_list` and, each time a round begins, sends a round challenge's
+    `GCGChallengeUpdateNotify` with the round as its progress, after the packs of that
+    broadcast, each notify taking the seat's next server sequence (official `genServerSeq`).
+    Other challenge types show 0 until the settle judges them; only PvE starts send a list, as
+    level duels' own challenge list (official: the level's unfinished challenges with a
+    takeable reward and the `GCG_CHALLENGE_PROGRESS` watchers' challenges) is not built.
 - Affixes (7.2 tables and text map, 11-27-2026): a `GCG_AFFIX_CHALLENGE` affix's `param` is a
   `GCGChallengeExcelConfigData` id, 13 to 17, each `GCG_CHALLENGE_ROUND_NUM` with
   `isAchieveFail` and `progressShow` 3 to 7, matching its text "No more than N rounds"; the design
@@ -3362,3 +3372,9 @@ proves:
   notice only for its newest login epoch; the duel starts here no longer refuse a remote link.
   Tests seen failing first, the lone `MATCH` finish's random cards against the picks passed back
   in. In-game check under GCG-104 reworded, not run.
+- [11-30-2026] GCG-103 on `feat/gcg-engine-reactions-pve`: the PvE score watchers and the
+  challenge affix shown in the duel (Design, "Score watchers" and "In-duel challenges"). A
+  chosen challenge affix's row rides the create request; multi lists it in the duel and sends
+  `GCGChallengeUpdateNotify` as each round begins. GCG-103 counts as built: the skill affix's
+  side stays a recorded data gap (079), and `GCGPVEStartGameRsp`'s 7.2 id stays unrecovered.
+  Tests seen failing first. Two in-game checks under GCG-103, not run.

@@ -319,7 +319,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281 (the bounce conjuring chapters are built; the other activities' unlisted watchers), FEA-285
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers), FEA-173 (the play's ability group and timer, pari search)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (what raises the light stone's energy: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use; the widget's ability group and the team's energy SGV)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the challenge affix in the duel, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the detail and give up replies)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-104 (a journey opener, the detail and give up replies)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -511,7 +511,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.13** Blueprints (two accounts) (2 tests): HOM-76
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
-- [ ] **GCG 12.4** Starting a duel (21 tests): GCG-22, GCG-102, GCG-103, GCG-106, GCG-107, GCG-108
+- [ ] **GCG 12.4** Starting a duel (23 tests): GCG-22, GCG-102, GCG-103, GCG-106, GCG-107, GCG-108
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
 - [ ] **GCG 12.10** Duel rules engine (5 tests): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
