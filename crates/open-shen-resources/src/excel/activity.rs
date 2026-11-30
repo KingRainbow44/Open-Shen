@@ -1,7 +1,7 @@
 use open_shen_types::{
     ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, PointId, RewardId, Vec3,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
@@ -46,6 +46,10 @@ const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigDat
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
+const EXPEDITION_PATH_EXCEL: &str = "ExcelBinOutput/ExpeditionPathExcelConfigData.json";
+const EXPEDITION_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/ExpeditionDifficultyExcelConfigData.json";
+const EXPEDITION_BONUS_EXCEL: &str = "ExcelBinOutput/ExpeditionBonusExcelConfigData.json";
+const EXPEDITION_MARK_EXCEL: &str = "ExcelBinOutput/ExpeditionActivityMarkerExcelConfigData.json";
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
@@ -562,6 +566,88 @@ impl Row for ExpeditionChallengeRow {
     }
 }
 
+/// `ExpeditionPathExcelConfigData`, one path of the expedition activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionPathRow {
+    pub id: u32,
+    pub difficulty_id: u32,
+    /// Element type codes; an avatar of one weighs the super element coef.
+    #[serde(deserialize_with = "element_codes")]
+    pub super_element: Vec<u32>,
+    pub level_reward_list: Vec<RewardId>,
+}
+
+impl Row for ExpeditionPathRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionDifficultyExcelConfigData`, a path difficulty's team size, hours and refresh count.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionDifficultyRow {
+    pub id: u32,
+    pub need_hours: u32,
+    pub min_player: u32,
+    pub max_player: u32,
+    pub coef: f32,
+    /// 7.2 scrambles both refresh counts; every 3.4 and 7.2 row holds them equal.
+    #[serde(rename = "GGFGHDCGOND")]
+    pub refresh_count: u32,
+}
+
+impl Row for ExpeditionDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionBonusExcelConfigData`: the bonus probability from an avatar level on.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionBonusRow {
+    pub id: u32,
+    pub avatar_level: u32,
+    pub probability: f32,
+}
+
+impl Row for ExpeditionBonusRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionActivityMarkerExcelConfigData`: one map mark a path can sit on.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionMarkRow {
+    pub id: u32,
+}
+
+impl Row for ExpeditionMarkRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `"1;4"`; an empty or unreadable part is dropped.
+fn element_codes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let parts = text.split(';').filter_map(|part| part.trim().parse().ok());
+
+    Ok(parts.collect())
+}
+
 /// `ActivityVintagePresentExcelConfigData`, one present of the vintage activity's seek play.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1018,6 +1104,10 @@ pub struct ActivityTables {
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
+    pub expedition_paths: Table<ExpeditionPathRow>,
+    pub expedition_difficulties: Table<ExpeditionDifficultyRow>,
+    pub expedition_bonuses: Table<ExpeditionBonusRow>,
+    pub expedition_marks: Table<ExpeditionMarkRow>,
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
@@ -1106,6 +1196,10 @@ impl ActivityTables {
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
+            expedition_paths: table(pack, EXPEDITION_PATH_EXCEL, &mut errors),
+            expedition_difficulties: table(pack, EXPEDITION_DIFFICULTY_EXCEL, &mut errors),
+            expedition_bonuses: table(pack, EXPEDITION_BONUS_EXCEL, &mut errors),
+            expedition_marks: table(pack, EXPEDITION_MARK_EXCEL, &mut errors),
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
@@ -1168,6 +1262,10 @@ impl ActivityTables {
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
+            self.expedition_paths.len(),
+            self.expedition_difficulties.len(),
+            self.expedition_bonuses.len(),
+            self.expedition_marks.len(),
             self.vintage_presents.len(),
             self.vintage_camps.len(),
             self.vintage_decos.len(),
@@ -1275,6 +1373,33 @@ mod tests {
             (row.cond_group, row.watchers),
             (vec![5343001], vec![15343001])
         );
+    }
+
+    #[test]
+    fn expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count() {
+        let path = r#"{"basicRewardId": 3007001, "bonusRewardId": 3007101, "difficultyId": 1,
+            "id": 1, "levelRewardList": [3007101, 3007201, 3007301], "superElement": "1;4"}"#;
+        let difficulty = r#"{"GGFGHDCGOND": 2, "KOBKFAOOHPJ": 2, "coef": 0.4, "id": 2,
+            "maxPlayer": 4, "minPlayer": 2, "needHours": 10}"#;
+        let bonus = r#"{"avatarLevel": 21, "id": 2, "probability": 0.4}"#;
+
+        let path: ExpeditionPathRow = serde_json::from_str(path).unwrap();
+        let difficulty: ExpeditionDifficultyRow = serde_json::from_str(difficulty).unwrap();
+        let bonus: ExpeditionBonusRow = serde_json::from_str(bonus).unwrap();
+
+        assert_eq!(
+            (path.id, path.difficulty_id, path.super_element),
+            (1, 1, vec![1, 4])
+        );
+        let rewards = [3007101, 3007201, 3007301].map(RewardId);
+        assert_eq!(path.level_reward_list, rewards);
+        let team = (difficulty.min_player, difficulty.max_player);
+        assert_eq!(
+            (difficulty.need_hours, team, difficulty.refresh_count),
+            (10, (2, 4), 2)
+        );
+        assert_eq!(difficulty.coef, 0.4);
+        assert_eq!((bonus.avatar_level, bonus.probability), (21, 0.4));
     }
 
     #[test]

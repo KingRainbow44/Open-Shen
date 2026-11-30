@@ -168,6 +168,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
+  `ExpeditionPathRow` (`superElement` as element codes), `ExpeditionDifficultyRow` (the scrambled
+  refresh count), `ExpeditionBonusRow`, `ExpeditionMarkRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
