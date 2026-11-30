@@ -5339,17 +5339,38 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
-- [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
+- [x] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
-  - partial: the enter distance built (`VehicleLimits.enter_m`, slot 0 of
-    `CONST_VALUE_VEHICLE_CONFIG`, 30 m, recorded) / the create distance and cooldown, the ride
-    distance and the transfer exit not built: their slots are unrecovered
+  - partial: the enter distance (`VehicleLimits.enter_m`, slot 0 of `CONST_VALUE_VEHICLE_CONFIG`,
+    30 m), and on guessed slots, each check taking the free slot that refuses least: a summon's
+    plane distance from its point (`CREATE_VEHICLE_POS_INVALID` past slot 3, 50 m), the player's
+    summon cooldown (`CREATE_VEHICLE_IN_CD`, slot 2, 1 s), the exit of a rider whose own avatar
+    moves farther than slot 4 (10 m) on the ground from its vehicle, and the exit on a same-scene
+    teleport ending farther than slot 1 (5 m) from it / which slot each of those four reads
   - unit-tested: world-gadget `a_vehicle_past_the_enter_distance_refuses_the_boarder`,
-    `vehicle_limits_read_only_the_recorded_enter_slot`
-  - blocked: server data (079 "Vehicle const slot order")
+    `vehicle_limits_read_each_getter_from_its_slot`,
+    `a_summon_past_the_create_distance_on_the_ground_is_a_bad_position`,
+    `a_summon_inside_the_cooldown_is_refused_and_one_after_it_passes`,
+    `a_rider_whose_avatar_moves_past_the_ride_distance_gets_off`,
+    `the_vehicle_s_own_move_never_trips_the_ride_distance`,
+    `a_same_scene_teleport_ending_past_the_transfer_distance_gets_the_rider_off`,
+    `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`
   - [ ] **In-game:** summon a Waverider and board it from beside it, then get off, swim a few
     metres away and board it again; both boardings succeed (the 30 m check never refuses a
     boarding the client offers).
+  - [ ] **In-game:** with the gate trace on, summon a Waverider at a Waverider Waypoint, then
+    press summon again at once and once more a few seconds later; the first and last succeed, and
+    a second press inside the cooldown answers `CreateVehicleRsp` with `CREATE_VEHICLE_IN_CD`
+    (826).
+    - blocked: server data (079 "Vehicle const slot order")
+  - [ ] **In-game:** sail a summoned Waverider across open water for a minute, dashing and turning;
+    the rider stays seated the whole way and no `VehicleInteractRsp` `OUT` appears in the gate
+    trace.
+    - blocked: server data (079 "Vehicle const slot order")
+  - [ ] **In-game:** while seated on a Waverider, teleport to a waypoint far away; on arrival the
+    avatar stands on the ground, the gate trace shows `VehicleInteractRsp` `OUT` before the
+    scene entry finishes, and the boat stays where it was left.
+    - blocked: server data (079 "Vehicle const slot order")
 - [x] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
   locations in `ScenePlayerLocationNotify`.
   - unit-tested: world-gadget `a_rider_holds_the_vehicles_team_buff_only_while_seated`,

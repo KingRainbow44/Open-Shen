@@ -830,5 +830,5 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Trial avatar loadouts", trial ids newer than 3.4): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
-- [ ] server data (079 "Vehicle const slot order"): WLD-294
+- [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vision level grid widths and ranges"): WLD-62, PLT-278

@@ -4040,6 +4040,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   position to the scene point, not from the avatar; the recorded rides and teleports hold no
   current rider position. To settle them, record the refusals the entry lists, with the scene
   point position for the summons.
+- `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the four other checks are built on
+  a guess, each taking the free slot that refuses least: the create distance slot 3, the create
+  cooldown slot 2, the vehicle distance slot 4 and the transfer distance slot 1
+  (`VehicleLimits`). Still missing: which slot each of the four reads; a recording of each
+  refusal the entry lists settles it.
 
 ### Expiring material delete rows
 
