@@ -279,6 +279,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (20:11:37) Dated lines under the exhibition keys, series and displays entry and
   the mist trial exhibition server keys entry: the 3.4 rows are read, and what 3.4 still lacks
   (062, 053, `feat/feature-activity-exhibition-tables`).
+- [11-29-2026] (21:02:30) A dated line under the death zone and regional play configs entry:
+  official 3.4's two configs are in the live pack and read; the plays newer than 3.4 are still
+  missing (069, `feat/feature-exploration-regional-play-config`).
 
 ## Entries
 
@@ -2828,6 +2831,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `DeathZoneInfoNotify` gives the real `isDefaultOpen` of each zone, `PlayerDeathZoneNotify`
   while walking checks the polygon-to-zone match 069 now walks too, and the switches give the
   group lists (above).
+- [11-29-2026] The live pack now carries official 3.4's `regional_play/ConfigRegionalPlay.json` as
+  `Server/ConfigRegionalPlay.json` (`MichiaeMatsuri` on scene 7, `LightStone` on scene 6,
+  `DeathZone` on the `DeathZone` polygons) and its `death_zone/ConfigDeathZone.json` as
+  `Server/ConfigDeathZone.json` (45 zones, one per 7.2 `DeathZone` polygon, each zone's
+  `polygonList` its own id); 017 reads both and 069 builds the scene plays over them. Still
+  missing: the rows of the plays newer than 3.4. The 7.2 client's abilities name two more var
+  types, `DirtyWaterErosion` and `MoonFatigueValue`, whose plays (`playType`, `bindScene` or
+  `bindPolygonType`, `varList` with `initValue`, `abilityGroupNameList`, `isTeam`) and var ids no
+  file holds; those vars read 0 and every write is refused. Their recording is the
+  `RegionalPlayInfoNotify` above on entering the play's scene or region: name, type, var ids and
+  starting values (`initValue` on a fresh account); the ability groups, `isTeam`, the value
+  bounds and the play SGV names stay a guess (`feat/feature-exploration-regional-play-config`).
 
 ### Activity group loading execs
 
@@ -3360,6 +3375,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the pack and read (series 10701, activity 5054, dungeons 7106 to 7112; 062 "Exhibitions"); the
   settle's writes over them (`settleExhibitonData`) are FEA-253, not built. Still missing:
   `battleStatisticsData` and the rows of mist trials after 3.4.
+- [11-29-2026] The settle's writes over the 3.4 rows are built (FEA-253, 062 "Mist trial settle
+  exhibitions"); series 11801 (activity 5114, dungeons 8301 to 8307) is keyed too. A mist trial
+  after 3.4 writes nothing until its rows are recovered.
 
 ### Summer time sprint boat race groups
 

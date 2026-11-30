@@ -1,11 +1,15 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::death_zone::{self, Switch};
+use open_shen_feature_exploration::regional_play::{self, VarRefused};
 use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_resources::RegionalPlayVarType;
 use open_shen_script::{ScriptCx, ScriptError, bind};
+use open_shen_types::Uid;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_active_group;
+use open_shen_world_scene::enter::ScenePresence;
 
 use crate::owner::scene_owner;
 
@@ -112,39 +116,79 @@ fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
     }
 }
 
-/// No play ever sets a var, so an online uid reads 0.0 like an offline one.
-fn var_value(_cx: &mut ScriptCx, _args: (u32, u32)) -> Result<f32, ScriptError> {
-    Ok(0.0)
+/// Official `findOnlinePlayer`, then `getVarValue`; an offline uid or an unknown var reads 0.0.
+fn var_value(cx: &mut ScriptCx, (uid, var_type): (u32, u32)) -> Result<f32, ScriptError> {
+    let player = cx.world.resource::<PlayerIndex>().get(Uid(uid));
+    let var = RegionalPlayVarType::from_id(var_type);
+    let value = player.zip(var).map_or(0.0, |(player, var)| {
+        regional_play::var_value(cx.world, player, var)
+    });
+
+    Ok(value)
 }
 
-fn set_var(
-    _cx: &mut ScriptCx,
-    (_uid, var_type, _value): (u32, u32, f32),
-) -> Result<i64, ScriptError> {
-    Err(no_play(var_type))
+fn set_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result<i64, ScriptError> {
+    let (player, var) = player_and_var(cx, uid, var_type)?;
+    let set = regional_play::set_var(cx.world, player, var, value);
+    set.map_err(|refused| refused_var(var_type, refused))?;
+
+    Ok(0)
 }
 
-/// Official adds or subtracts through the same set, which fails, and refuses 0 before it.
-fn add_var(
-    _cx: &mut ScriptCx,
-    (_uid, var_type, _value): (u32, u32, f32),
-) -> Result<i64, ScriptError> {
-    Err(no_play(var_type))
+/// Official adds a positive value and subtracts a negative one; 0 is refused.
+fn add_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result<i64, ScriptError> {
+    let (player, var) = player_and_var(cx, uid, var_type)?;
+    let added = regional_play::add_var(cx.world, player, var, value);
+    added.map_err(|refused| refused_var(var_type, refused))?;
+
+    Ok(0)
 }
 
-fn no_play(var_type: u32) -> ScriptError {
+fn player_and_var(
+    cx: &ScriptCx,
+    uid: u32,
+    var_type: u32,
+) -> Result<(Entity, RegionalPlayVarType), ScriptError> {
+    let player = cx.world.resource::<PlayerIndex>().get(Uid(uid));
+    let player = player.ok_or(ScriptError::NoPlayer(Uid(uid)))?;
+    let var = RegionalPlayVarType::from_id(var_type).ok_or_else(|| ScriptError::BadArgument {
+        name: "var_type",
+        message: format!("{var_type} is no regional play var"),
+    })?;
+
+    Ok((player, var))
+}
+
+fn refused_var(var_type: u32, refused: VarRefused) -> ScriptError {
     ScriptError::BadArgument {
         name: "var_type",
-        message: format!("no regional play owns {var_type}: the play config is server-only"),
+        message: format!("regional play var {var_type} refused: {refused:?}"),
     }
 }
 
-/// Official needs the player's last regional play to be Michiae Matsuri's, and none is created.
-fn set_dark_pressure_level(_cx: &mut ScriptCx, _level: u32) -> Result<i64, ScriptError> {
-    Err(ScriptError::BadArgument {
-        name: "context",
-        message: "the player has no regional play: the play config is server-only".into(),
-    })
+/// Official `Scene::findPlayer(context.uid)`, whose last play must be Michiae Matsuri's.
+fn set_dark_pressure_level(cx: &mut ScriptCx, level: u32) -> Result<i64, ScriptError> {
+    let uid = cx.frame.uid.ok_or(ScriptError::NoPlayer(Uid(0)))?;
+    let player = scene_player(cx, uid)?;
+
+    let set = regional_play::set_dark_pressure_level(cx.world, player, level);
+    set.map_err(|refused| ScriptError::BadArgument {
+        name: "level",
+        message: format!("dark pressure level {level} refused: {refused:?}"),
+    })?;
+
+    Ok(0)
+}
+
+/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
+    let player = cx.world.resource::<PlayerIndex>().get(uid);
+    let in_scene = |&player: &Entity| {
+        let presence = cx.world.get::<ScenePresence>(player);
+        presence.is_some_and(|presence| presence.scene == cx.frame.scene)
+    };
+
+    player.filter(in_scene).ok_or(ScriptError::NoPlayer(uid))
 }
 
 #[cfg(test)]
@@ -226,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn regional_play_vars_read_a_float_0_and_refuse_every_write() {
+    fn regional_play_vars_read_0_and_refuse_writes_without_a_held_play() {
         let mut harness = Harness::new(
             "Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2501))
              Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 99, 2501))
@@ -244,10 +288,36 @@ mod tests {
     }
 
     #[test]
-    fn set_dark_pressure_level_is_minus_one() {
-        let mut harness =
-            Harness::new("Record(context, ScriptLib.SetDarkPressureLevel(context, 2))");
+    fn regional_play_vars_of_the_michiae_play_clamp_into_its_range() {
+        let mut harness = Harness::new(
+            "Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2501))
+             Record(context, ScriptLib.AddRegionalPlayVarValue(context, 1, 2501, -100))
+             Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2501))
+             Record(context, ScriptLib.AddRegionalPlayVarValue(context, 1, 2501, 500))
+             Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2501))
+             Record(context, ScriptLib.SetRegionalPlayVarValue(context, 1, 2500, -3))
+             Record(context, ScriptLib.AddRegionalPlayVarValue(context, 1, 2501, 0))
+             Record(context, ScriptLib.SetRegionalPlayVarValue(context, 1, 2600, 1))
+             Record(context, ScriptLib.SetRegionalPlayVarValue(context, 99, 2500, 1))
+             Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2502))",
+        );
+        harness.put_michiae();
 
-        assert_eq!(harness.call(), ["-1"]);
+        let expected = [
+            "300.0", "0", "200.0", "0", "300.0", "0", "-1", "-1", "-1", "0.0",
+        ];
+        assert_eq!(harness.call(), expected);
+    }
+
+    #[test]
+    fn set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area() {
+        let call = "Record(context, ScriptLib.SetDarkPressureLevel(context, 1))
+             Record(context, ScriptLib.SetDarkPressureLevel(context, 9))";
+        let mut without = Harness::new(call);
+        let mut with = Harness::new(call);
+        with.put_michiae();
+
+        assert_eq!(without.call(), ["-1", "-1"]);
+        assert_eq!(with.call(), ["0", "-1"]);
     }
 }

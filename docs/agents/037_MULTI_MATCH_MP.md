@@ -638,7 +638,10 @@ Room life:
    `ai_*_think_time` lists (`think.rs`, official `getThinkTime`); a rule without a row waits
    `gcg.ai_think_ms` (1 s, `079#gcg-ai-trees-and-timing`) in every tree phase, and a wait no tree
    phase covers is answered at once under either. A PvE intention seat waits the row's flat
-   `monsterThinkMs` (official `monster_think_time_ms`) when the row carries it. `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
+   `monsterThinkMs` (official `monster_think_time_ms`) when the row carries it. The think starts
+   when the duel begins waiting on the AI seat (the operation, the AI's own move or the start that
+   opened the wait), not at the next 100 ms room pass, so a drawn 5 s goes out 5.0 to 5.1 s after
+   the pack before it (agent; official `onTick` arms it on its next pass). `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
 6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
    running and timeouts play its default operations. Not back within the rule's
    `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
@@ -1024,6 +1027,9 @@ Unit tests:
 - `operator_receives_message_packs_before_the_operation_rsp`
 - `server_seq_increases_by_one_per_pack_notify_per_viewer`
 - `an_ai_seat_acts_once_its_think_time_passes`
+- `the_ai_seats_first_action_of_a_round_is_timed_from_the_players_pass`
+- `each_later_action_is_timed_from_the_ai_seats_own_last_move`
+- `an_action_after_the_players_forced_choice_is_timed_from_the_choice`
 - `timer_defaults_and_ai_moves_are_logged_in_the_order_they_ran`
 - `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
 - `a_rule_without_disconnect_timeout_uses_the_configured_window`
@@ -1512,3 +1518,10 @@ each proves:
   and the create plays the match row's `aiGameId` when it has one, as official
   `onServerGCGCreateMatchAIGameNotify` does, else the request's game. No 7.2 match row carries
   `aiGameId` (079 "GCG Heated Battle Mode rules"). Tests seen failing first. In-game: none new.
+- [11-29-2026] L33-2 on `fix/multi-gcg-ai-think-time` (GCG-67 rule 2 timing): no think was
+  doubled. Each slow "first action" was two NPC moves, an elemental tuning (a `REBOOT` pack, its
+  first-action think) then the attack (a later-action think), and the 8 s pass after an attack
+  spanned the player's own forced character choice, 2 s before the pass. What was off: the think
+  was drawn on the first room pass after the wait opened, so every wait ran up to 0.2 s past
+  its range (4.2 s, 5.2 s). `Room::arm_ai` now draws it when the operation, the AI's own move or
+  the start opens the wait. Tests seen failing first. In-game: GCG-67's timing check, not run.

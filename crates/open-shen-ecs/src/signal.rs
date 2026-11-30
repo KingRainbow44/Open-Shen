@@ -12,6 +12,11 @@ use crate::prelude::*;
 pub trait Event: fmt::Debug + Send + Sync + 'static {
     /// False only for an event whose subscriber caps its own loops, as world-group does per group.
     const COUNTS_TOWARD_CAP: bool = true;
+
+    /// Once this entity is despawned, settle hands the event to no further subscriber.
+    fn subject(&self) -> Option<Entity> {
+        None
+    }
 }
 
 /// A request for exactly one executor, usually across the seam.
@@ -126,6 +131,14 @@ impl Routes {
             let event = payload
                 .downcast_ref::<E>()
                 .expect("routes are keyed by the payload's TypeId");
+            let despawned = event
+                .subject()
+                .filter(|subject| world.get_entity(*subject).is_err());
+            if let Some(subject) = despawned {
+                trace!("dropped {} for despawned {subject}", type_name::<E>());
+                return;
+            }
+
             subscriber(world, event);
         }));
         Ok(())
@@ -286,6 +299,14 @@ mod tests {
     }
 
     #[derive(Debug)]
+    struct Hit(Entity);
+    impl Event for Hit {
+        fn subject(&self) -> Option<Entity> {
+            Some(self.0)
+        }
+    }
+
+    #[derive(Debug)]
     struct Refresh(String);
     impl Intent for Refresh {}
 
@@ -389,6 +410,28 @@ mod tests {
             SettleLimits::default(),
         );
         assert_eq!(lines(&world), ["first 9", "second 9"]);
+    }
+
+    #[test]
+    fn an_event_about_a_despawned_entity_reaches_no_subscriber() {
+        let mut world = world();
+        let mut routes = Routes::default();
+        routes
+            .subscribe::<Hit>(|world, hit| log(world, format!("hit {}", hit.0)))
+            .unwrap();
+        let gone = world.spawn_empty().id();
+        let alive = world.spawn_empty().id();
+        emit(&mut world, Hit(gone));
+        emit(&mut world, Hit(alive));
+        world.despawn(gone);
+
+        settle(
+            &mut world,
+            &routes,
+            &mut empty_react(),
+            SettleLimits::default(),
+        );
+        assert_eq!(lines(&world), [format!("hit {alive}")]);
     }
 
     #[test]

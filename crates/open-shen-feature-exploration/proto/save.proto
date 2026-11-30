@@ -225,3 +225,15 @@ message DeathZoneBin {
   uint32 id = 1;
   bool is_open = 2;
 }
+
+// The `feature-exploration/regional-play` part, official `PlayerRegionalPlayCompBin`'s vars.
+message RegionalPlayCompBin {
+  repeated RegionalPlayVarBin vars = 1;
+  string last_play_name = 2;
+}
+
+// Official `RegionalPlayVarBin`.
+message RegionalPlayVarBin {
+  uint32 type = 1;
+  float value = 2;
+}

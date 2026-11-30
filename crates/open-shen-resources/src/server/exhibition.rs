@@ -1,6 +1,6 @@
 //! Official 3.4 `ExhibitionExcelConfig`: per-player exhibition ids, their series and Lua writers.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use open_shen_types::{GroupId, SceneId};
 use serde::{Deserialize, Deserializer};
@@ -50,6 +50,43 @@ impl Row for PlayerExhibitionRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+impl PlayerExhibitionRow {
+    /// Official `trigger_param_list`: `param[0]` is its separate `trigger_param` column.
+    fn trigger_params(&self) -> &[String] {
+        self.param.get(1..).unwrap_or_default()
+    }
+}
+
+/// Official `ExhibitionServerTriggerType`, the mist trial settle's six only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ExhibitionServerTrigger {
+    MistTrialShortestSuccessTime,
+    MistTrialStrongestBlow,
+    MistTrialLeastTakeDamage,
+    /// Its rows also carry the reaction codes the value sums.
+    MistTrialElementReactionCount,
+    MistTrialElementBurstCount,
+    MistTrialSuccess,
+}
+
+impl ExhibitionServerTrigger {
+    /// The type's excel name, which the pack keeps as a server row's `triggerKey`.
+    pub fn from_key(key: &str) -> Option<Self> {
+        let trigger = match key {
+            "迷城战线单次挑战最短通关时间" => Self::MistTrialShortestSuccessTime,
+            "迷城战线单次挑战最强一击" => Self::MistTrialStrongestBlow,
+            "迷城战线单次挑战最少承伤" => Self::MistTrialLeastTakeDamage,
+            "迷城战线单次挑战指定元素反应类型最多次数" => {
+                Self::MistTrialElementReactionCount
+            }
+            "迷城战线单次挑战元素爆发最多次数" => Self::MistTrialElementBurstCount,
+            "迷城战线累计成功通过本关次数" => Self::MistTrialSuccess,
+            _ => return None,
+        };
+        Some(trigger)
     }
 }
 
@@ -186,6 +223,10 @@ pub struct ExhibitionTables {
     series_exhibitions: HashMap<u32, Vec<u32>>,
     /// Official `lua_trigger_key_map`: storage key to storage row id.
     storage_keys: HashMap<String, u32>,
+    /// Official `param_trigger_type_to_exhibition_map`, ids ascending.
+    server_keys: ServerKeys,
+    /// Official `exhibiton_to_reaction_map`: the reaction codes a reaction count id sums.
+    reaction_sets: ReactionSets,
 }
 
 impl ExhibitionTables {
@@ -196,6 +237,7 @@ impl ExhibitionTables {
         displays: Vec<ExhibitionDisplayRow>,
     ) -> Result<Self, PackError> {
         check_initial_values(&exhibitions)?;
+        let (server_keys, reaction_sets) = server_keys(&exhibitions)?;
         let exhibitions = Table::from_rows(EXHIBITION_OVERLAY, exhibitions)?;
         let storage_keys = storage_keys(&lua_storage)?;
 
@@ -220,6 +262,8 @@ impl ExhibitionTables {
             lua_keys,
             series_exhibitions,
             storage_keys,
+            server_keys,
+            reaction_sets,
         })
     }
 
@@ -246,6 +290,18 @@ impl ExhibitionTables {
             self.lua_storage.len(),
             self.displays.len(),
         ]
+    }
+
+    /// Official `getServerKeyExhibitionSetByParamAndTriggerType`.
+    pub fn server_key_exhibitions(&self, param: u32, trigger: ExhibitionServerTrigger) -> &[u32] {
+        self.server_keys
+            .get(&(param, trigger))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Official `getElementReactionSetByExhibitionId`.
+    pub fn reaction_set(&self, id: u32) -> Option<&BTreeSet<u32>> {
+        self.reaction_sets.get(&id)
     }
 
     /// Official `getLuaKeyExhibitionSet`: every Lua-keyed id carrying `key`, none for a server key.
@@ -304,6 +360,65 @@ fn storage_keys(rows: &[ExhibitionLuaStorageRow]) -> Result<HashMap<String, u32>
     }
 
     Ok(keys)
+}
+
+type ServerKeys = HashMap<(u32, ExhibitionServerTrigger), Vec<u32>>;
+type ReactionSets = HashMap<u32, BTreeSet<u32>>;
+
+/// Official `rewritePlayerExhibitionExcelConfig`'s server cases for the six mist trial triggers.
+fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets), PackError> {
+    let mut keys = ServerKeys::new();
+    let mut reactions = ReactionSets::new();
+    for (row, exhibition) in rows.iter().enumerate() {
+        let trigger = ExhibitionServerTrigger::from_key(exhibition.trigger_key.trim());
+        let Some(trigger) = trigger.filter(|_| exhibition.key_type == ExhibitionKeyType::Server)
+        else {
+            continue;
+        };
+        let params = mist_trial_params(exhibition, trigger).map_err(|message| {
+            let message = format!("exhibition {} {message}", exhibition.id);
+            let path = EXHIBITION_OVERLAY.to_owned();
+            PackError::Invalid { path, row, message }
+        });
+
+        let (dungeon, codes) = params?;
+        keys.entry((dungeon, trigger))
+            .or_default()
+            .push(exhibition.id);
+        if let Some(codes) = codes {
+            reactions.insert(exhibition.id, codes);
+        }
+    }
+
+    for ids in keys.values_mut() {
+        ids.sort_unstable();
+    }
+    Ok((keys, reactions))
+}
+
+/// The row's dungeon, and a reaction count row's codes; the error is the load's message.
+fn mist_trial_params(
+    row: &PlayerExhibitionRow,
+    trigger: ExhibitionServerTrigger,
+) -> Result<(u32, Option<BTreeSet<u32>>), String> {
+    let params = row.trigger_params();
+    let Some(dungeon) = params.first().filter(|dungeon| !dungeon.is_empty()) else {
+        return Err("names no dungeon".to_owned());
+    };
+    let dungeon = dungeon.trim().parse::<u32>();
+    let dungeon = dungeon.map_err(|_| format!("names dungeon {}", params[0]))?;
+    if trigger != ExhibitionServerTrigger::MistTrialElementReactionCount {
+        return Ok((dungeon, None));
+    }
+
+    let Some(codes) = params.get(1).filter(|codes| !codes.is_empty()) else {
+        return Err("names no reactions".to_owned());
+    };
+    let parsed = codes.split(',').map(|code| code.trim().parse::<u32>());
+    let parsed = parsed.collect::<Result<BTreeSet<u32>, _>>();
+    let parsed = parsed.map_err(|_| format!("names reactions {codes}"))?;
+
+    Ok((dungeon, Some(parsed)))
 }
 
 /// The pack writes `groupTags` as number strings: `["3"]`.
@@ -484,6 +599,103 @@ mod tests {
         assert_eq!(
             ids.to_string(),
             "Server/PlayerExhibition.json: row 1: duplicate key 1001"
+        );
+    }
+
+    const SHORTEST: &str = "迷城战线单次挑战最短通关时间";
+    const REACTIONS: &str = "迷城战线单次挑战指定元素反应类型最多次数";
+    const SUCCESS: &str = "迷城战线累计成功通过本关次数";
+
+    fn server(id: u32, key: &str, param: &[&str]) -> PlayerExhibitionRow {
+        PlayerExhibitionRow {
+            key_type: ExhibitionKeyType::Server,
+            param: param.iter().map(|param| (*param).to_owned()).collect(),
+            ..exhibition(id, 10701, key)
+        }
+    }
+
+    #[test]
+    fn each_mist_trial_trigger_reads_its_excel_name_and_no_other() {
+        use ExhibitionServerTrigger::*;
+        let names = [
+            ("迷城战线单次挑战最短通关时间", MistTrialShortestSuccessTime),
+            ("迷城战线单次挑战最强一击", MistTrialStrongestBlow),
+            ("迷城战线单次挑战最少承伤", MistTrialLeastTakeDamage),
+            (
+                "迷城战线单次挑战指定元素反应类型最多次数",
+                MistTrialElementReactionCount,
+            ),
+            (
+                "迷城战线单次挑战元素爆发最多次数",
+                MistTrialElementBurstCount,
+            ),
+            ("迷城战线累计成功通过本关次数", MistTrialSuccess),
+        ];
+
+        for (name, trigger) in names {
+            assert_eq!(ExhibitionServerTrigger::from_key(name), Some(trigger));
+        }
+        assert_eq!(ExhibitionServerTrigger::from_key("躲猫猫胜利"), None);
+    }
+
+    #[test]
+    fn a_server_key_names_the_ids_of_its_dungeon_and_trigger_with_their_reactions() {
+        use ExhibitionServerTrigger::{
+            MistTrialElementReactionCount, MistTrialShortestSuccessTime,
+        };
+        let mut lua = exhibition(10_701_009, 10701, SHORTEST);
+        lua.param = vec![String::new(), "7106".to_owned()];
+        let tables = tables(vec![
+            server(10_701_001, SHORTEST, &["", "7106"]),
+            server(10_701_004, REACTIONS, &["", "7106", "8"]),
+            server(10_701_012, REACTIONS, &["", "7108", "2,7"]),
+            server(10_701_035, SUCCESS, &["", "7112"]),
+            server(10_701_028, SUCCESS, &["", "7112"]),
+            lua,
+        ]);
+        let success = ExhibitionServerTrigger::MistTrialSuccess;
+
+        let shortest = tables.server_key_exhibitions(7106, MistTrialShortestSuccessTime);
+        assert_eq!(shortest, [10_701_001]);
+        assert_eq!(
+            tables.server_key_exhibitions(7112, success),
+            [10_701_028, 10_701_035]
+        );
+        assert!(tables.server_key_exhibitions(7107, success).is_empty());
+        let reactions = tables.server_key_exhibitions(7108, MistTrialElementReactionCount);
+        assert_eq!(reactions, [10_701_012]);
+        assert_eq!(
+            tables.reaction_set(10_701_012),
+            Some(&BTreeSet::from([2, 7]))
+        );
+        assert_eq!(tables.reaction_set(10_701_004), Some(&BTreeSet::from([8])));
+        assert_eq!(tables.reaction_set(10_701_001), None);
+    }
+
+    #[test]
+    fn a_mist_trial_key_without_a_numeric_dungeon_or_reaction_set_fails_the_load() {
+        let load = |row| ExhibitionTables::new(vec![row], vec![], vec![], vec![]);
+
+        let no_dungeon = load(server(10_701_001, SHORTEST, &[""])).unwrap_err();
+        let bad_dungeon = load(server(10_701_001, SHORTEST, &["", "x"])).unwrap_err();
+        let no_set = load(server(10_701_004, REACTIONS, &["", "7106"])).unwrap_err();
+        let bad_set = load(server(10_701_004, REACTIONS, &["", "7106", "8,x"])).unwrap_err();
+
+        assert_eq!(
+            no_dungeon.to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 10701001 names no dungeon"
+        );
+        assert_eq!(
+            bad_dungeon.to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 10701001 names dungeon x"
+        );
+        assert_eq!(
+            no_set.to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 10701004 names no reactions"
+        );
+        assert_eq!(
+            bad_set.to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 10701004 names reactions 8,x"
         );
     }
 }

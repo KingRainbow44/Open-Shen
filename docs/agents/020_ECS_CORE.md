@@ -235,6 +235,10 @@ comes from the push and subscribe signatures.
 pub trait Event: fmt::Debug + Send + Sync + 'static {
     /// False only for an event whose subscriber caps its own loops, as world-group does per group.
     const COUNTS_TOWARD_CAP: bool = true;
+    /// The entity the fact is about; settle skips it for every subscriber once that entity is gone.
+    fn subject(&self) -> Option<Entity> {
+        None
+    }
 }
 /// A request for exactly one executor, usually across the seam.
 pub trait Intent: fmt::Debug + Send + Sync + 'static {}
@@ -927,3 +931,14 @@ None.
   event 030's runtime queues when the region's admin offset moved since the world's last wake,
   either way (`WallClockRewound` only covers a lowered one, and only when the clock went back).
   054 answers it with the login time notifies. No ecs logic changes, so no ecs test.
+- [11-29-2026] (21:23:11) on `fix/game-drop-events-of-despawned-players`: `Event` gains
+  `fn subject(&self) -> Option<Entity>` (default `None`); each subscriber call in settle drops an
+  event whose subject is no longer spawned, at `trace!`. `PlayerEvent` names its `player`, so an
+  event queued at spawn (054's `DailyRefresh` among the login hooks) no longer reaches handlers
+  after 031's `leave_world` despawned the player and settled: a kick that lands during entry
+  (`attach` leaves at once) or a close with zero reconnect grace. 069's hunting `try_refresh`
+  panicked the world task on it. Server-only, no in-game check. Other events naming a player or
+  avatar (world-combat's `AvatarMotionChanged`, `AvatarSatDown`, `AvatarFellHurt`,
+  `AvatarSatiationFull`, `ElementEnergyItemUsed`, `AiSyncAlerts`, world-ability's
+  `AvatarSkillStarted`) keep `None`: packet-driven, they settle in their own wake. Tests written
+  before the code and seen failing.

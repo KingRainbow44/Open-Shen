@@ -33,7 +33,7 @@ are for the tick and react schedules only.
   `Equipment`, `EquippedBy`, `EquipSummary`,
   `PropSources`, `GrantedAbilities`, `GrantedTalents`, `Stamina`, `SkillCooldowns` and its
   `SkillCooldown` (official `updateCdTime` as `settle`), `AffixCooldowns` and its `AffixCooldown`.
-- `signal.rs`: `Event` (`COUNTS_TOWARD_CAP`), `Intent`, `SignalQueue`, `emit`, `request`,
+- `signal.rs`: `Event` (`COUNTS_TOWARD_CAP`, `subject`), `Intent`, `SignalQueue`, `emit`, `request`,
   `Routes`, `settle` with its 4096 signal and round guards, `SettleLimits`, `SettleReport`,
   `GuardTrip`.
 - `timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,

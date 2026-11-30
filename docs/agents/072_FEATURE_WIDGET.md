@@ -1064,10 +1064,14 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   (7) goes out as 0 and field 1 stays unmapped (Open questions).
 - [x] The 7.2 client detector's own detection on the quick use (`client_detector_info`) and its
   answer (`client_detector_result`).
-- [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): waits on regional play's light
-  stone level and energy values (the regional play vars are not built) and on reading the light
-  stone row's level, energy and open-level fields. Blocked: the light stone play and its vars are
-  server data (079 "Death zone and regional play configs", FEA-204).
+- [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): no longer blocked. The light
+  stone play and its energy var 2600 start on entering scene 6 (069's `regional_play`, over the
+  live pack's official 3.4 `Server/ConfigRegionalPlay.json`). Still to build: the light stone's
+  level (`findGadgetChainLevel` on `gadgetChainId` 100003), the energy range from
+  `levelEnergyLimitArray` at that level with the widget on the action panel (069's `set_var`
+  refuses var 2600 until then), the quick use's open level, cost (default 1) and per-level
+  cooldown group, and `doSkyCrystalDetector` (`gatherPointType` 4012 points near the avatar by
+  height, `nearbyRadius`, a `hintRadius` scatter). FEA-204.
 - [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
   asked by the seam's `widget/detect.rs` (FEA-205).
   - [ ] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,

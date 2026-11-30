@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::HuntingDifficulty;
+use open_shen_resources::{HuntingDifficulty, RegionalPlayVarType};
 use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, PointId, QuestId};
 
 use crate::CityId;
@@ -25,9 +25,10 @@ use crate::proto::{
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
     HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    OfferingBin, OfferingsCompBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin,
-    TribeBin, TribesCompBin,
+    OfferingBin, OfferingsCompBin, RegionalPlayCompBin, RegionalPlayVarBin, ReputationCompBin,
+    RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
+use crate::regional_play::RegionalPlays;
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
 use crate::routine::{RoutineProgress, RoutineTypeRecord, Routines};
@@ -330,6 +331,65 @@ fn death_zones_to_bin(zones: &DeathZones) -> DeathZoneCompBin {
 fn death_zones_from_bin(bin: DeathZoneCompBin) -> DeathZones {
     let zones = bin.zones.into_iter();
     DeathZones(zones.map(|zone| (zone.id, zone.is_open)).collect())
+}
+
+/// Official `toBin`'s var map and last play; the held plays and a guest's map stay runtime only.
+pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
+    tag: "feature-exploration/regional-play",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<RegionalPlays>(cx),
+    save: |cx, out| {
+        let plays = cx
+            .root()
+            .get::<RegionalPlays>()
+            .cloned()
+            .unwrap_or_default();
+        regional_plays_to_bin(&plays).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = regional_plays_from_bin(RegionalPlayCompBin::decode(bytes)?)?;
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+fn regional_plays_to_bin(plays: &RegionalPlays) -> RegionalPlayCompBin {
+    let known = plays.vars.iter().map(|(var, &value)| (var.id(), value));
+    let unknown = plays.unknown_vars.iter().map(|(&id, &value)| (id, value));
+    let var = |(r#type, value)| RegionalPlayVarBin {
+        r#type,
+        value,
+        ..RegionalPlayVarBin::default()
+    };
+
+    RegionalPlayCompBin {
+        vars: known.chain(unknown).map(var).collect(),
+        last_play_name: plays.last_play.clone().unwrap_or_default(),
+        ..RegionalPlayCompBin::default()
+    }
+}
+
+/// Official `fromBin`: an unknown var id is kept, a duplicated one fails the part.
+fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, PartError> {
+    let mut plays = RegionalPlays::default();
+    let mut seen = BTreeSet::new();
+    for saved in bin.vars {
+        let id = saved.r#type;
+        if !seen.insert(id) {
+            return Err(PartError::Invalid("a regional play var is saved twice"));
+        }
+        match RegionalPlayVarType::from_id(id) {
+            Some(var) => plays.vars.insert(var, saved.value),
+            None => plays.unknown_vars.insert(id, saved.value),
+        };
+    }
+    plays.last_play = Some(bin.last_play_name).filter(|name| !name.is_empty());
+
+    Ok(plays)
 }
 
 fn group_links_to_bin(links: &GroupLinks) -> GroupLinkCompBin {
@@ -1161,12 +1221,63 @@ mod tests {
     }
 
     #[test]
+    fn regional_plays_save_the_own_vars_and_the_last_play_only() {
+        let pressure = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
+        let crystal = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
+        let plays = RegionalPlays {
+            plays: BTreeMap::from([("MichiaeMatsuri".to_owned(), 1)]),
+            vars: BTreeMap::from([(pressure, 40.0), (crystal, 200.0)]),
+            guest_vars: BTreeMap::from([(crystal, 330.0)]),
+            unknown_vars: BTreeMap::new(),
+            last_play: Some("MichiaeMatsuri".to_owned()),
+        };
+
+        let loaded = regional_plays_from_bin(decode(regional_plays_to_bin(&plays))).unwrap();
+
+        let saved = RegionalPlays {
+            vars: plays.vars.clone(),
+            last_play: plays.last_play.clone(),
+            ..RegionalPlays::default()
+        };
+        assert_eq!(loaded, saved);
+    }
+
+    fn saved_vars(vars: &[(u32, f32)]) -> RegionalPlayCompBin {
+        let var = |&(r#type, value): &(u32, f32)| RegionalPlayVarBin {
+            r#type,
+            value,
+            ..RegionalPlayVarBin::default()
+        };
+        RegionalPlayCompBin {
+            vars: vars.iter().map(var).collect(),
+            ..RegionalPlayCompBin::default()
+        }
+    }
+
+    #[test]
+    fn a_saved_var_this_build_does_not_know_is_written_back() {
+        let saved = saved_vars(&[(2500, 40.0), (9999, 7.0)]);
+
+        let loaded = regional_plays_from_bin(saved.clone()).unwrap();
+
+        assert_eq!(regional_plays_to_bin(&loaded), saved);
+    }
+
+    #[test]
+    fn a_var_saved_twice_fails_the_load() {
+        let loaded = regional_plays_from_bin(saved_vars(&[(9999, 1.0), (9999, 2.0)]));
+
+        assert!(matches!(loaded, Err(PartError::Invalid(_))));
+    }
+
+    #[test]
     fn only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
         assert_eq!(GROUP_LINK.scope, PersistScope::WorldOwner);
         assert_eq!(DEATH_ZONE.scope, PersistScope::WorldOwner);
         assert_eq!(CITY.scope, PersistScope::Player);
+        assert_eq!(REGIONAL_PLAY.scope, PersistScope::Player);
         assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);

@@ -10148,16 +10148,14 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: `plays_of_region` and the script calls answer (0 or -1, an empty `RegionSearchNotify`) / no play is ever open
   - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
   - blocked: server data (079 "Death zone and regional play configs")
-- [x] **FEA-174** Death zones on the world owner: seeded at login from the zone configs (the game's zones matched from the client polygons, else the `Server/ConfigDeathZone.json` overlay), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
+- [x] **FEA-174** Death zones on the world owner: seeded at login from `Server/ConfigDeathZone.json` (official 3.4's 45 zones, one per 7.2 `DeathZone` polygon, each zone's `polygonList` its own id; a pack without the file matches the zones from the client polygons), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
   - unit-tested: feature-exploration `the_owner_starts_with_each_zone_at_its_default`, `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`, `a_guest_in_the_owners_world_is_not_seeded`, `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`, `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`, `the_height_border_keeps_a_group_out`, `matched_configs_replace_the_packs_empty_overlay`, `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`
-  - partial: zones are matched assuming a zone id equals its polygon id / unconfirmed against the client's sector volumes
-  - blocked: server data (079 "Death zone and regional play configs")
-  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` lists zone 330101 closed by
-    default, log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
+  - [ ] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
+    by default), log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
-  - [ ] **In-game:** on a pack with a `Server/ConfigDeathZone.json`, close one of its zones through
-    its group's `ChangeDeathZone` on the host, then have a second account join in co-op; the guest
-    gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each scene entry.
+  - [ ] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
+    (FEA-175's walk), then have a second account join in co-op; the guest gets the host's
+    `DeathZoneInfoNotify` with 330111 open on joining and on each scene entry.
 - [x] **FEA-175** Walking into a death zone: a 1 s timer walks the scene's common polygons and sends `PlayerDeathZoneNotify` when the zone stood in changes.
   - unit-tested: feature-exploration `polygon_at_reads_the_first_polygon_holding_the_position`, `zone_of_polygon_reads_the_polygon_lists_and_0_for_none`
   - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, log in and walk into a Sumeru
@@ -10165,10 +10163,30 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the zone and the first `DeathZoneInfoNotify` lists every matched zone closed. Marana's group
     133301038 reopens 330111 on its load through its own script (`LF_InitLevel`, as official), so a
     later notify lists that zone open and its death field groups switch to logic state 1.
-- [x] **FEA-176** Death zone scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` answer official's empty-config values.
-  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_a_float_0_and_refuse_every_write`, `set_dark_pressure_level_is_minus_one`
-  - partial: regional play vars answer as an empty config / the configs are server-only
-  - blocked: server data (079 "Death zone and regional play configs")
+- [x] **FEA-176** Death zone and regional play scripts: `GetDeathZoneStatus` and `ChangeDeathZone` (a change notifies the world and raises `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's groups); the regional play var calls and `SetDarkPressureLevel` over the play `Server/ConfigRegionalPlay.json` binds to the scene entered (official 3.4's Michiae Matsuri on scene 7, the light stone on scene 6), which puts its ability group on the team and sends `RegionalPlayInfoNotify`; held plays end on leaving the scene, and the owner's vars are saved.
+  - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_0_and_refuse_writes_without_a_held_play`, `regional_play_vars_of_the_michiae_play_clamp_into_its_range`, `set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area`; feature-exploration `entering_the_bound_scene_starts_its_play_with_its_ability_group`, `a_same_scene_reentry_leaves_the_held_play_alone`, `a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar`, `the_owner_starts_michiae_at_its_init_values_with_one_notify`, `the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`, `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`, `a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`, `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`, `regional_plays_save_the_own_vars_and_the_last_play_only`, `a_plays_groups_go_on_and_come_off_before_its_notifies`, `leaving_with_no_play_held_leaves_the_saved_part_unchanged`, `a_saved_var_this_build_does_not_know_is_written_back`, `a_var_saved_twice_fails_the_load`; game `leaving_the_world_ends_the_held_play_with_its_disabled_notify`
+  - see also: PLT-311
+  - partial: the scene plays, their vars, ranges and saving, ability groups and notify / the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers, the light stone's energy (FEA-204)
+  - blocked: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
+  - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
+    an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
+    `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
+    the team gets `DynamicAbility_MichiaeMatsuri_Pressure`. Note whether the dark
+    pressure and crystal meters show those values: 7.2's mapping puts `value` on field 2, which
+    3.4 named `base_value`, so a wrong field shows here as a wrong or empty meter. Teleport to
+    another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
+    (scene 3): the notify comes again and the group is taken off the team.
+  - [ ] **In-game:** host in Enkanomiya (scene 7); a second account whose Enkanomiya offering
+    (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
+    scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var
+    2501 at 330 or more (its own level's limit), and the host gets no new notify.
+  - [ ] **In-game:** host in Enkanomiya (scene 7) with a second account joined in co-op and
+    standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
+    `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
+    loads. Note whether its dark pressure meter goes away.
+  - [ ] **In-game:** walk into The Chasm's underground (scene 6); the client gets
+    `RegionalPlayInfoNotify` for `LightStone` (type 2600) with var 2600, the team gets
+    `DynamicAbility_LightStone_TriggerLine`, and no client error follows.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142, `V3_0/DeathFieldStandard`); the
     group loads in its empty suite 3 (its monsters wait on quest 7303510) and no Lua error follows.
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
@@ -10178,18 +10196,20 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the three nodes 302006 to 302008 with the dendro seeds beside them, kill every monster in the
     group: the suite 2 monsters 302001 to 302003 and the elite 302016 that node 302007 spawns when
     it breaks. When the last one dies the core goes from 1 to 201; then use the core 302005. It
-    turns to state 202, the server log shows `ChangeDeathZone` refused, and chest 302004 appears
-    (suite 4). Leave the group's range and come back (or relog): its group load (play phase 3) logs
-    `ChangeDeathZone` refused again and refreshes it to suite 3. No `DeathZoneInfoNotify` is sent:
-    note whether the client lifts the erosion around the core.
-  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` has a zone, open by default,
-    whose `groupList` holds 133301302, run the `V3_0/DeathFieldPlay` check above; using the core
+    turns to state 202 and chest 302004 appears (suite 4); its zone 330105, closed by default in
+    the live pack, stays closed, so `ChangeDeathZone` answers 0 and no `DeathZoneInfoNotify` is
+    sent. Leave the group's range and come back (or relog): its group load (play phase 3)
+    refreshes it to suite 3. Note whether the client lifts the erosion around the core.
+  - [ ] **In-game:** on a pack whose `Server/ConfigDeathZone.json` opens zone 330105 by default,
+    run the `V3_0/DeathFieldPlay` check above; using the core
     302005 now sends `DeathZoneInfoNotify` with that zone closed and the server log shows no refused
     `ChangeDeathZone`. Note whether the client lifts the erosion around the core, and that the zone
     stays closed after a relog.
   - [ ] **In-game:** with group 177007001 (scene 7, `dynamic_load`, registered by an exec of quest
     4004714 under activity 2011) loaded, `tp 373 302 312 7` and walk into region 1008;
-    `AddRegionalPlayVarValue` answers -1 and template reminder 155 still shows.
+    `AddRegionalPlayVarValue` answers 0 and a `RegionalPlayInfoNotify` follows with var 2501 at
+    300 on an account that never lowered it (its `initValue` and the limit below offering level 3,
+    so the add of 100 only clamps), and template reminder 155 still shows.
     - blocked: server data (079 "Quest accept data")
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
@@ -10428,8 +10448,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     page opens on that scheme with its fireworks and params.
 - [ ] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`).
   - unit-tested: feature-widget `a_light_stone_clears_its_sky_crystal_hint`
-  - partial: the reported hint clear (official `WidgetLightStone::onClientReport`) / the quick use
-  - blocked: server data (079 "Death zone and regional play configs")
+  - partial: the reported hint clear (official `WidgetLightStone::onClientReport`) / the quick use: the light stone's level from gadget chain 100003, the light stone play's energy (var 2600, `levelEnergyLimitArray`, cost 1 by default), the level's cooldown group and the sky crystal search (`gatherPointType` 4012, `gridSearchRange`, `nearbyRadius`, `hintRadius`)
+  - see also: FEA-176
 - [x] **FEA-205** The treasure map detector's detection and its treasure spot answer.
   - unit-tested: game `the_treasure_detector_is_refused_in_official_order`; feature-activity `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`
   - see also: FEA-273
@@ -10932,8 +10952,18 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - [ ] **In-game:** with the mist trial schedule whose watchers name dungeon 7100 open, clear 7100
     with more than 360 seconds left on its challenge 999; that watcher's line on the event page
     completes.
-- [ ] **FEA-253** The mist trial settle's exhibition keys (official `settleExhibitonData`'s server-keyed writes: shortest time, strongest blow, least damage, bursts, reactions and successes per dungeon).
-  - partial: the 3.4 server key rows (series 10701, dungeons 7106 to 7112) are read (FEA-287) / the settle's writes are not built
+- [x] **FEA-253** The mist trial settle's exhibition keys (official `settleExhibitonData`'s server-keyed writes: shortest time, strongest blow, least damage, bursts, reactions and successes per dungeon).
+  - unit-tested: resources `each_mist_trial_trigger_reads_its_excel_name_and_no_other`, `a_server_key_names_the_ids_of_its_dungeon_and_trigger_with_their_reactions`, `a_mist_trial_key_without_a_numeric_dungeon_or_reaction_set_fails_the_load`, `the_real_pack_exhibition_rows_are_official_3_4s`; feature-activity `a_server_set_replaces_the_value_and_a_set_max_keeps_the_higher`, `a_server_read_is_zero_for_several_ids_and_none_for_no_id`, `a_server_write_lands_only_while_the_series_activity_opens`, `a_server_success_adds_to_the_accumulable_value`, `the_reaction_count_sums_its_reactions_and_keeps_the_higher_sum`, `a_reaction_count_write_moves_no_watcher`, `a_server_set_reports_each_crossing_to_the_watchers`, `a_won_gallery_writes_the_dungeons_server_keys_as_official`, `a_lost_gallery_writes_no_exhibition`, `a_first_win_in_no_time_stays_the_fastest`, `the_team_follows_the_held_exhibition_and_the_best_hit_the_record_without_rows`, `a_record_older_than_its_exhibitions_counts_the_next_win_first`
+  - partial: the 3.4 rows (series 10701 for 5054, 11801 for 5114) are written / a mist trial after 3.4 (5167) has no rows
+  - blocked: server data (079 "Mist trial exhibition server keys")
+  - see also: FEA-252, FEA-287
+  - [ ] **In-game:** with `RUST_LOG=open_shen_feature_activity=debug`, run `open-shen-cli
+    activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then
+    clear level 14 (dungeon 8301) twice, the second clear slower; the server log shows, after
+    the first, `exhibition 11801001 replaceable 0 -> <its seconds> by server key` and lines for
+    11801002 (the strongest blow), 11801003 (the damage taken) and 11801004 (the reaction sum),
+    and `exhibition 11801029 accumulable +1 by server key` after each clear, with no 11801001
+    line after the second (7.2's settle screen shows no exhibition value).
 - [x] **FEA-254** Fungus fighter training and plot dungeons (`actdungeon fungus`, `fungusplot`): `start_training` takes the held cultivated fungus as candidates and `start_plot` the picks, with official's checks; the dungeon scripts read and set the training params and plot config ids.
   - unit-tested: feature-activity `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`, `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`, `start_plot_keeps_the_picked_fungus_and_their_config_ids`, `start_plot_refuses_each_bad_pick_with_officials_retcode`; script-feature-activity `plot_config_ids_read_the_plot_context_only`, `training_params_read_the_context_and_fail_as_three_zeros`, `set_training_params_writes_the_index_and_appends_the_pool`, `set_training_params_takes_an_empty_pool`, `set_training_params_refuses_a_missing_key_or_a_bad_pool`, `valid_backup_fungus_is_empty_with_or_without_the_context`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
@@ -12459,11 +12489,11 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the live pack carries official 3.4's trees as `Server/Gcg/Ai/*.xml` (7) with `Server/Gcg/DeckAi.json` (284 decks' tree and protect priority), `CardAi.json` (145) and `RuleAi.json` (the think time ranges of rules 1 and 2), and the reader expects `Server/Gcg/Ai/<name>.json` and `AiDecks.json`, so none is loaded
   - blocked: server data (079 "GCG AI trees and timing"), for decks newer than 3.4 (14206 has no deck row)
   - partial: official 3.4's trees (`Server/Gcg/Ai/*.xml`) per `DeckAi` row with the deck's protected priorities, the `CardAi` card plan fields (per-tag round limit, blocking cards, dice bounds, priority fix, target exclude tags), the official target choice for cards that need one (`GCGChooseExcelConfigData` character targets, so equipment, talents and targeted events are planned) and each rule's `RuleAi` think time per wait; a tree file that is missing or does not read leaves only the decks naming it on the default / post-3.4 decks play the reconstructed `default` tree, a rule without a `RuleAi` row waits `gcg.ai_think_ms`, a card choosing a summon or support target is not planned, the skill AI columns are missing and a monster seat thinks by the AI ranges until `RuleAi` carries `monsterThinkMs`
-  - unit-tested: gcg-engine `the_official_tree_shape_reads_into_one_branch_per_phase`, `an_element_no_official_file_uses_fails_the_load`, `an_action_name_the_official_set_lacks_fails_the_load`, `a_tag_name_the_client_enum_lacks_fails_the_load`, `a_revise_entry_without_a_value_fails_the_load`, `a_file_without_its_entry_tree_fails_the_load`, `unbalanced_tags_fail_the_load`, `a_document_nested_past_the_official_node_depth_fails_the_load`, `a_deck_with_a_row_plays_its_tree_and_any_other_deck_the_default`, `protected_priorities_pair_with_the_decks_characters_in_order`, `a_shorter_priority_list_covers_only_the_first_characters`, `a_row_naming_a_tree_the_pack_lacks_leaves_only_its_deck_on_the_default`, `an_unreadable_tree_is_reported_once_and_leaves_only_its_decks_on_the_default`, `the_onstage_choice_prefers_the_decks_most_protected_character`, `a_protected_prior_switch_goes_to_the_least_protected_character`, `a_card_whose_tag_reached_its_round_limit_gets_no_plan`, `a_card_blocked_by_an_own_card_in_play_gets_no_plan`, `a_card_outside_its_dice_bounds_gets_no_plan`, `a_cards_priority_fix_adds_to_its_plan`, `a_weapon_goes_to_the_first_living_character_its_choice_allows_and_is_accepted`, `a_choice_no_living_character_meets_makes_no_plan`, `a_character_holding_a_card_with_an_excluded_tag_is_passed_over`, `an_hp_sort_picks_the_lowest_hp_and_larger_the_highest`, `a_talent_targets_its_active_character_and_needs_that_characters_energy`, `a_summon_target_choice_makes_no_plan`, `an_easy_tree_equips_its_weapon_before_attacking`; resources `deck_ai_rows_key_by_deck_id`, `a_card_ai_row_reads_its_missing_fields_as_unset`, `a_rule_ai_row_holds_each_think_range`, `a_rule_ai_row_reads_the_monster_think_time`, `an_ai_row_with_an_unknown_key_is_refused`, `choose_rows_drop_their_padding_and_read_a_missing_value_as_zero`; multi `only_the_first_action_wait_of_each_round_counts_as_first`, `an_ai_seat_plays_its_decks_tree`, `a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time`, `a_monster_seat_waits_the_rules_flat_monster_time_for_every_wait`, `a_monster_seat_whose_rule_lacks_the_monster_time_thinks_as_any_ai`, `a_wait_no_tree_phase_covers_is_answered_at_once`
+  - unit-tested: gcg-engine `the_official_tree_shape_reads_into_one_branch_per_phase`, `an_element_no_official_file_uses_fails_the_load`, `an_action_name_the_official_set_lacks_fails_the_load`, `a_tag_name_the_client_enum_lacks_fails_the_load`, `a_revise_entry_without_a_value_fails_the_load`, `a_file_without_its_entry_tree_fails_the_load`, `unbalanced_tags_fail_the_load`, `a_document_nested_past_the_official_node_depth_fails_the_load`, `a_deck_with_a_row_plays_its_tree_and_any_other_deck_the_default`, `protected_priorities_pair_with_the_decks_characters_in_order`, `a_shorter_priority_list_covers_only_the_first_characters`, `a_row_naming_a_tree_the_pack_lacks_leaves_only_its_deck_on_the_default`, `an_unreadable_tree_is_reported_once_and_leaves_only_its_decks_on_the_default`, `the_onstage_choice_prefers_the_decks_most_protected_character`, `a_protected_prior_switch_goes_to_the_least_protected_character`, `a_card_whose_tag_reached_its_round_limit_gets_no_plan`, `a_card_blocked_by_an_own_card_in_play_gets_no_plan`, `a_card_outside_its_dice_bounds_gets_no_plan`, `a_cards_priority_fix_adds_to_its_plan`, `a_weapon_goes_to_the_first_living_character_its_choice_allows_and_is_accepted`, `a_choice_no_living_character_meets_makes_no_plan`, `a_character_holding_a_card_with_an_excluded_tag_is_passed_over`, `an_hp_sort_picks_the_lowest_hp_and_larger_the_highest`, `a_talent_targets_its_active_character_and_needs_that_characters_energy`, `a_summon_target_choice_makes_no_plan`, `an_easy_tree_equips_its_weapon_before_attacking`; resources `deck_ai_rows_key_by_deck_id`, `a_card_ai_row_reads_its_missing_fields_as_unset`, `a_rule_ai_row_holds_each_think_range`, `a_rule_ai_row_reads_the_monster_think_time`, `an_ai_row_with_an_unknown_key_is_refused`, `choose_rows_drop_their_padding_and_read_a_missing_value_as_zero`; multi `only_the_first_action_wait_of_each_round_counts_as_first`, `an_ai_seat_plays_its_decks_tree`, `a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time`, `a_monster_seat_waits_the_rules_flat_monster_time_for_every_wait`, `a_monster_seat_whose_rule_lacks_the_monster_time_thinks_as_any_ai`, `a_wait_no_tree_phase_covers_is_answered_at_once`, `the_ai_seats_first_action_of_a_round_is_timed_from_the_players_pass`, `each_later_action_is_timed_from_the_ai_seats_own_last_move`, `an_action_after_the_players_forced_choice_is_timed_from_the_choice`
   - [x] **In-game:** while Ganyu is the Cat's Tail weekly guest (201), challenge her Invokation level 10 duel (game 2015, deck 110105, `ai_hard`, protected priorities 2, 0, 1) and play two rounds; at the start she puts Ganyu, her most protected character, on stage, and when one of her characters falls she mostly picks the more protected of the rest (priority weighs 100 against 10 per usable die and 1 per HP).
   - [x] **In-game:** while Marjorie is a Cat's Tail guest (102), challenge her first duel (game 1021, deck 11005, `ai_easy_1`) and play three rounds; she equips artifacts and weapons onto her characters, each weapon only on a character that wields its type, and her redraw keeps up to two artifacts and one weapon.
-  - [ ] **In-game:** in a world NPC duel (rule 2) time the opponent's moves; each redraw waits 5 to 7 s, each reroll 0 to 1 s, each character choice 2 to 4 s, its first action of a round 3 to 5 s and later actions 2 to 4 s, while your own turns show no countdown.
-    - FAIL 2026-11-30 L33-2: in a rule 2 tavern duel (Marjorie, game 1021) the redraw waited 6.3 s, but every round whose first action was an attack waited 6.2 to 9.1 s for it, and three later actions took 4.2, 4.2 and 8.0 s.
+  - [ ] **In-game:** in a world NPC duel (rule 2) time the opponent's moves, each from the pack before it (yours included, an elemental tuning counting as a move); each redraw waits 5 to 7 s, each reroll 0 to 1 s, each character choice 2 to 4 s, its first action of a round 3 to 5 s and later actions 2 to 4 s, allowing 0.1 s for the room's pass, while your own turns show no countdown.
+    - FAIL 2026-11-30 L33-2: in a rule 2 tavern duel (Marjorie, game 1021) the redraw waited 6.3 s, but every round whose first action was an attack waited 6.2 to 9.1 s for it, and three later actions took 4.2, 4.2 and 8.0 s. Fixed for rerun on `fix/multi-gcg-ai-think-time`: the 6.2 to 9.1 s spans held an elemental tuning before the attack and the 8.0 s one your own character choice; the 0.2 s overshoot is gone.
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
   - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify, each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of an AI seat replayed from `Server/Gcg/PveIntention.json` rows (info each round, a character living since the roll given its row when its side's turn opens, removal on use, on defeat and on a forbidden-attack status, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / hand card previews
   - blocked: server data (079 "GCG card preview flags")
@@ -13678,9 +13708,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-271** Activity overlays: `Server/NewActivityCondGroupExcelConfigData.json`, `Server/NewActivityExec.json` day execs and the server columns of `Server/NewActivityCondExcelConfigData.json` (state flag and execs written onto the excel cond) (FEA activities).
   - unit-tested: resources `a_row_reads_its_group_and_cond_ids`, `section_and_unlock_rows_read_by_activity_in_file_order`, `an_unknown_activity_a_day_0_or_a_repeated_row_fails_the_load`, `a_server_row_writes_its_state_flag_and_execs_onto_the_excel_cond`, `a_server_row_for_a_cond_the_excel_lacks_fails_naming_the_row`
   - blocked: server data (079 "Activity schedules and conditions")
-- [x] **PLT-272** `Server/ConfigDeathZone.json` death zones (level groups, polygons) (WLD).
+- [x] **PLT-272** `Server/ConfigDeathZone.json` death zones (level groups, polygons) (WLD); the live pack carries official 3.4's 45 zones, one per 7.2 `DeathZone` polygon.
   - unit-tested: resources `a_full_zone_reads_its_level_groups_and_polygons`, `a_group_two_zones_list_fails_the_load_naming_the_second`, `a_zone_listed_twice_fails_the_load`
-  - blocked: server data (079 "Death zone and regional play configs")
+- [x] **PLT-311** `Server/ConfigRegionalPlay.json` regional plays (play type, bound scene, ability groups, vars by their ids, offering) and the Michiae Matsuri anti erosion and erosion area excels (FEA regional plays); the live pack carries official 3.4's three plays.
+  - unit-tested: resources `the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`, `a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`, `an_unknown_var_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`
+  - see also: FEA-176
 - [x] **PLT-273** Artifact stat weights: `Server/ReliquaryMainStatWeight.json`, `ReliquarySubStatWeight.json` and `ReliquaryPowerupWeight.json` (seeded, pack format 2.3) (ACC artifacts).
   - unit-tested: resources `weights_land_on_their_main_prop_and_affix_rows`, `powerup_weights_land_on_their_multiple`, `a_weight_for_an_id_the_excel_lacks_fails_naming_file_and_row`
   - blocked: server data (079 "Artifact stat weights")

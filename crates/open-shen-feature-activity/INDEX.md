@@ -120,8 +120,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   accumulable values by id over official 3.4's exhibition tables, written only in an active
   series, the Lua write check, series refresh on an activity start and a dungeon entry,
   `ExhibitionReads`, `PendingExhibition` for writes held until a play succeeds (at most
-  1000 uids), and the `feature-activity/exhibitions` save part; each landed write goes to
-  `watcher.rs`'s triggers.
+  1000 uids), the server key writes by param and trigger (official `*WithParam`: set, set max,
+  accumulable add and the unwatched reaction sum), and the `feature-activity/exhibitions` save
+  part; each landed write but the reaction sum goes to `watcher.rs`'s triggers.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
@@ -256,7 +257,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `MIST_TRIAL_ACTIVITY` mirrors), `start_mist_trial` and `check_picks` (official
   `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks, the picks as `MistTrialLend`s),
   `gallery_settled` (the level's first pass, success count, fastest success and its team,
-  strongest blow and its avatar, then `MistTrialSettleNotify`), `dungeon_settled` (an open
+  strongest blow and its avatar, the dungeon's server key exhibitions as official
+  `settleExhibitonData`, then `MistTrialSettleNotify`), `dungeon_settled` (an open
   level's try count, a win's stats to `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`), `report_stat` (to
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
@@ -309,7 +311,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   login, all unregistered at settle. Signals, races and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
-  `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows, `TREASURE_SEELIE` and `SUMMER_TIME`
+  `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
+  trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);

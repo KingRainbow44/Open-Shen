@@ -166,16 +166,18 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
 
     let result = &event.result;
     let duration_s = u32::try_from(result.duration.as_secs()).unwrap_or(u32::MAX);
-    let stats = world.get::<MistTrialStats>(event.scene);
-    let strongest = stats.map(|stats| (stats.strongest_blow, stats.strongest_blow_avatar));
-    let (strongest_blow, blow_guid) = strongest.unwrap_or_default();
-    let blow_avatar = by_guid_with_trials(world, player, blow_guid);
+    let stats = world.get::<MistTrialStats>(event.scene).cloned();
+    let stats = stats.unwrap_or_default();
+    let blow_avatar = by_guid_with_trials(world, player, stats.strongest_blow_avatar);
     let settle = MistTrialSettle {
         success: result.reason == StopReason::LuaSuccess,
         duration_s,
         team: lent_team(world, player),
-        strongest_blow,
+        strongest_blow: stats.strongest_blow,
         best_hit: blow_avatar.and_then(|avatar| best_avatar(world, avatar)),
+        damage_borne: stats.damage_borne,
+        burst_count: stats.burst_count,
+        reaction_counts: stats.reaction_counts,
     };
     gallery_settled(world, player, dungeon, &settle);
 }
