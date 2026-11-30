@@ -93,6 +93,11 @@ list).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
   search plays through their search groups. The plays are not built; none is ever open (079).
+- `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`,
+  runtime only) over 017's `regional_plays`: `enter_scene` (held plays end, the scene's bound
+  play starts with its vars, Michiae Matsuri's reset, `RegionalPlayInfoNotify` and the team
+  ability groups for the seam), `var_value`, `set_var` and `add_var` (clamped into the play's
+  range; a guest's own map), `set_dark_pressure_level`.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
   official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
   the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).
@@ -106,7 +111,7 @@ list).
   weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
   guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Aranara, routine, group link, death zone and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine, group link, death zone, regional play and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims (an unknown open state name
   counts as open), the tribe pages' entrance conds, the info request and the three claim

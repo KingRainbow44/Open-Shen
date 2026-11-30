@@ -19,6 +19,7 @@ mod open_state;
 mod persist;
 pub mod proto;
 pub mod region_search;
+pub mod regional_play;
 pub mod reputation;
 pub mod request;
 mod reward;
