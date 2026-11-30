@@ -1172,6 +1172,12 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// Energy of the first living character `target` names; never holds when none lives.
+    CharacterEnergy {
+        target: Target,
+        cmp: Cmp,
+        value: Value,
+    },
     /// The first character `target` names is its side's living active one.
     Active {
         target: Target,
@@ -1279,6 +1285,7 @@ impl Condition {
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
             | Self::CharacterHp { value, .. }
+            | Self::CharacterEnergy { value, .. }
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
             | Self::AnyCharacterHp { value, .. }
