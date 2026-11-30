@@ -12,6 +12,8 @@ pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod chess;
 mod climate;
 #[cfg(feature = "feature-craft")]
 mod craft;
@@ -196,6 +198,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
         char_amusement::register_activity(r);
+        chess::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
