@@ -415,7 +415,7 @@ impl QuestTables {
         let random_elems = read_table(pack, RANDOM_ELEM_EXCEL, &mut errors);
         let sub_sceneries = read_table(pack, SUB_SCENERY_EXCEL, &mut errors);
         let holy_soil_regions = read_table(pack, HOLY_SOIL_REGION_EXCEL, &mut errors);
-        let places = read_table(pack, PLACE_EXCEL, &mut errors);
+        let places = read_table_as(pack, PLACE_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -514,7 +514,16 @@ fn read_table<R: Row + DeserializeOwned>(
     path: &str,
     errors: &mut Vec<PackError>,
 ) -> Table<R> {
-    read_rows(pack, path, Presence::Required)
+    read_table_as(pack, path, Presence::Required, errors)
+}
+
+fn read_table_as<R: Row + DeserializeOwned>(
+    pack: &PackDir,
+    path: &str,
+    presence: Presence,
+    errors: &mut Vec<PackError>,
+) -> Table<R> {
+    read_rows(pack, path, presence)
         .and_then(|rows| Table::from_rows(path, rows))
         .unwrap_or_else(|error| {
             errors.push(error);

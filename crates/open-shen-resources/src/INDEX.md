@@ -585,7 +585,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  `group_var_writers`, and the sub scenery, holy soil region and quest place tables.
+  `group_var_writers`, and the sub scenery, holy soil region and quest place tables (the last
+  optional, absent reads empty).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and
