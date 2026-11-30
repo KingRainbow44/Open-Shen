@@ -38,6 +38,7 @@ use crate::boss_chest;
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
+use crate::custom_gadget::CustomGadgetTree;
 use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
@@ -444,6 +445,7 @@ fn insert_kind(
             world.entity_mut(entity).insert(Vehicle::default());
         }
         GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
+        GadgetType::CustomGadget => crate::custom_gadget::attach(world, entity, gadget_id),
         _ => {}
     }
 }
@@ -509,6 +511,9 @@ pub(crate) fn build_member(
             world
                 .entity_mut(spec.entity)
                 .insert(SavedFishPool(fish_pool));
+        }
+        if let Some(tree) = part.custom_tree {
+            world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
@@ -653,6 +658,10 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
     } else if let Some(vehicle) = world.get::<Vehicle>(entity) {
         Some(scene_gadget_info::Content::VehicleInfo(
             crate::vehicle::info(world, vehicle),
+        ))
+    } else if let Some(tree) = world.get::<CustomGadgetTree>(entity) {
+        Some(scene_gadget_info::Content::CustomGadgetTreeInfo(
+            crate::custom_gadget::tree_info(tree),
         ))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
