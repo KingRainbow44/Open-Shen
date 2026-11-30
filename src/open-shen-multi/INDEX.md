@@ -47,7 +47,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
   0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows
   and starts `ai_hp_bonus` above its cards' HP;
-  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules;
+  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules and
+  Automatic Artistry's `PVE_ABC` games;
   `first_hand` from the game's `initHand`; `match_ai_game`, the match row's `aiGameId` a lone
   player's `ai_match_id` plays),
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and

@@ -39,7 +39,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them,
   within the official depth limit.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117), their
-  created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and the Heated
+  created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field), rule 3's
+  (121 to 137, with Catalyzing Field, Perpetual Burn, Shields, Frostbite and Dendro Core) and the Heated
   Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's, Reinforcements' and Sprinting Stratagems'
   `Card_Rule_*`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`), loaded for any skill row naming
   one the pack lacks; a test per rule from its text.
@@ -96,7 +97,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   end.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `SkillResult` with its
   `DamageDetail`s, `NoDamageSkillResult` for an attach that reacted, `CardHenshin` with the new
-  id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller,
+  id's skills, `SelectOnStageByEffect` for an effect's switch, `CharacterOrder` for a place swap,
+  `CharDie` with its controller,
   `PveIntentionInfo` and `PveIntentionChange`),
   `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,

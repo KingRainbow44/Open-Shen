@@ -12991,13 +12991,15 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
 - [x] **GCG-64** An element attached without damage reacts: `NoDamageSkillResult` first, then the reaction's own hit.
   - unit-tested: gcg-engine `attach_element_applies_without_damage_and_reacts_with_an_aura`, `an_attach_that_reacts_reports_a_no_damage_result_the_reaction_hit_follows`
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage; the client shows Melt on that character and the reaction's damage.
-- [ ] **GCG-65** Rule 3's reaction skills (121 to 137).
-  - partial: rule 3 duels are refused at setup
-  - partial: the rule text is recovered (076 "Rule 3 reactions (7.2)": `GCGRuleTextExcelConfigData` row 11, details 11001 to 11017) / not built
-  - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game: Elemental Mastery, Frostbite, Perpetual Burn and automatic turns)
-  - see also: GCG-106 (Heated Battle Mode, whose `ABC` schedules 5230001 to 5230009 open Automatic Artistry)
+- [x] **GCG-65** Rule 3's reaction skills (121 to 137).
+  - partial: the reactions and their created cards (Catalyzing Field, Perpetual Burn, Shields, Frostbite, Dendro Core) run as built-ins read from the rule text, with Elemental Mastery from the character's tokens 1001 and 1002 (076 "Rule 3 reactions (7.2)") / Automatic Artistry's automatic turns, ATK stat and EM sources are not built, so multi refuses every `PVE_ABC` game at create; Frostbite's stacks sit in `LIFE`, not its shown `GCG_TOKEN_ABC_ATK_DOWN`
+  - see also: GCG-106 (Heated Battle Mode, whose `ABC` schedules 5230001 to 5230009 open Automatic Artistry), GCG-30
+  - unit-tested: gcg-engine `rule_3_melt_and_vaporize_double_the_hit_and_add_it_again_per_8_mastery`, `rule_3_overloaded_adds_one_swaps_the_target_with_its_previous_character_and_pierces_both`, `rule_3_overloaded_on_a_standby_target_only_adds_its_bonus`, `rule_3_superconduct_frostbites_the_targets_side_and_frozen_the_target_four_times`, `rule_3_frostbite_adds_its_stacks_to_the_next_physical_hit_then_leaves`, `rule_3_frostbite_leaves_once_its_holder_uses_a_skill`, `rule_3_electro_charged_and_swirl_hit_the_whole_side_and_grow_with_mastery`, `rule_3_crystallize_shields_the_attackers_side_three_points_a_mastery_without_a_limit`, `rule_3_burning_stacks_a_perpetual_burn_that_burns_after_each_skill_and_halves_at_the_end`, `rule_3_bloom_stacks_a_dendro_core_and_pierces_a_random_foe_for_a_third_of_it`, `rule_3_a_dendro_core_burgeons_on_pyro_and_hyperblooms_on_electro_then_leaves`, `rule_3_quicken_makes_two_catalyzing_stacks_each_adding_one_to_an_electro_or_dendro_hit`, `every_reaction_of_rule_3_runs_and_its_duel_starts`; multi `an_automatic_artistry_game_is_refused_whatever_its_mode`, `a_character_order_maps_to_the_change_character_index_message`
   - [ ] **In-game:** challenge a rule 3 level; the start answers 12114 and no table loads.
 
+  - [ ] **In-game:** in an Automatic Artistry duel, trigger Overloaded on the opposing active character; the two characters swap places on the table and each takes 1 Piercing. blocked: prerequisite (Automatic Artistry)
+  - [ ] **In-game:** in an Automatic Artistry duel, trigger Superconduct, then Frozen; every opposing character shows a Frostbite status, the frozen one with 5 stacks, and its next Physical hit takes 5 more. blocked: prerequisite (Automatic Artistry); client recovery (Frostbite's shown token)
+  - [ ] **In-game:** in an Automatic Artistry duel, trigger Bloom three times; the Dendro Core status counts 3 and one random opposing character takes 1 Piercing. blocked: prerequisite (Automatic Artistry)
 ### 12.12 NPC opponents and the AI
 Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M8.
 

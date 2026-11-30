@@ -2110,6 +2110,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   characters, 36 talents, 10 supports, 1 event) still name 215 unwritten skills; official 3.4 to
   4.0 configs exist for only one of them (`Char_Skill_15032_Talent_1`), so the packets above or
   the text maps remain the source for the rest.
+- `[11-30-2026]` 076, `feat/gcg-engine-reactions-pve` (GCG-65): rule 3's reaction skills 121 to
+  137 and the skills of the cards they create (1311, 1331, 1391, 1442, 1501, 1511, 1512) run as
+  built-ins read from the 7.2 rule text; their official configs would settle the agent picks
+  listed under 076 "Rule 3 reactions (7.2)" (which numbers Elemental Mastery scales, when
+  Frostbite leaves, how Catalyzing Field and Dendro Core spend their stacks). The packets above
+  apply, from Automatic Artistry duels.
 
 ### GCG AI trees and timing
 
