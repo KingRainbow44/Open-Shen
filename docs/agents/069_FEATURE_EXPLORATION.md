@@ -1012,8 +1012,9 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   the login's open state changes from sending. The 7.2 client shows its daily page (UI 1020) and
   acks once the page is shown, or acks at once when the page is not available. Unit tests: the
   notify waits for a scene, repeats until read, a refresh asks again, a refresh before the first
-  scene asks at once but the login's own does not, a same-scene transfer sends it; the save round
-  trip. In-game: the notify and its ack after a scene entry.
+  scene asks at once but the login's own does not, a refresh still queued for a player who left
+  sends nothing, a same-scene transfer sends it; the save round trip. In-game: the notify and its
+  ack after a scene entry.
 
 ### `routine` (stage 3)
 

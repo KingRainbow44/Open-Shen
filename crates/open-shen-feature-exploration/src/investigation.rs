@@ -242,9 +242,8 @@ fn on_daily_refresh(world: &mut World, player: Entity) {
     }
 
     let at_login = world
-        .entity_mut(player)
-        .take::<LoginRefreshQueued>()
-        .is_some();
+        .get_entity_mut(player)
+        .is_ok_and(|mut entity| entity.take::<LoginRefreshQueued>().is_some());
     if !at_login {
         send_to(world, player, InvestigationQuestDailyNotify::default());
     }
@@ -702,6 +701,17 @@ mod tests {
         harness.settle();
 
         assert_eq!((at_login, daily_notifies(&mut harness)), (0, 1));
+    }
+
+    #[test]
+    fn a_login_refresh_still_queued_when_the_player_leaves_sends_nothing() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest(Uid(2));
+        harness.world.despawn(guest);
+
+        on_daily_refresh(&mut harness.world, guest);
+
+        assert_eq!(daily_notifies(&mut harness), 0);
     }
 
     #[test]
