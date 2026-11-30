@@ -11408,8 +11408,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - see also: FEA-345, QST-181
   - [x] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
   - [x] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
-- [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
-  - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
+- [x] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
+  - unit-tested: resources `the_gear_rows_read_their_scrambled_keys`, `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_stage_exec_opens_a_reached_level_after_the_finished_one`, `a_finished_level_keeps_its_best_opens_the_next_and_moves_its_watcher`, `finishing_a_level_is_refused_by_officials_checks`, `the_last_level_opens_the_picture_and_its_first_finish_counts_the_quest_content`, `the_picture_is_refused_closed_or_unstarted`, `the_detail_lists_every_level_and_the_picture`, `the_picture_request_answers_with_the_outcome`; player-watcher `the_gear_kinds_are_leaves_the_gear_reports`
+  - plan: 062 ("Gear")
+  - see also: PRO-181
+  - [ ] **In-game:** with a calendar entry for activity 5082 begun before yesterday's 04:00 reset,
+    log in; the gate trace's `ActivityInfoNotify` for 5082 carries `gear_info` with level 1 open
+    (exec 5082102) and every level's `open_time`.
+  - [ ] **In-game:** with the same entry, finish gear levels 1 to 6 and then the jigsaw picture;
+    each level's watcher finishes, the picture opens after level 6, and its first finish counts
+    activity trigger key 101, which moves quest 7051502.
+    - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq` and the gear level requests)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
   - blocked: client recovery (`GachaActivityCreateRobotReq` has no 7.2 message)
 - [x] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).

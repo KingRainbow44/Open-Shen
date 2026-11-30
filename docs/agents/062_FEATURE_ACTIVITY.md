@@ -3719,6 +3719,101 @@ pub fn best_kept(world: &mut World, player: Entity); // resends the opening GCG_
   `a_new_record_s_detail_reaches_the_client_before_its_settle`. The page itself is an in-game
   check (GCG-103).
 
+### Gear (`gear.rs`, agent, FEA-286)
+
+Official 3.4 `GearActivity` (`NEW_ACTIVITY_GEAR`, activity 5082 in 7.2): gear levels and the
+jigsaw picture that counts the quest content. Only `GearActivityFinishPlayPictureReq` and its
+reply carry a base command id; `GearActivityStartPlayGearReq` and
+`GearActivityStartPlayPictureReq` carry none, and `GearActivityFinishPlayGearReq` has no reply
+command, so those three are functions a handler will call once the 7.2 client's ids are
+recovered (it has none: 009's 11-27 entry). The picture reply is handled on the base schema.
+
+```rust
+// open-shen-resources, excel/gear.rs: ActivityTables::gear
+pub struct GearTables { pub levels: Table<GearLevelRow>, pub jigsaws: Table<GearJigsawRow>,
+    pub gears: Table<GearGadgetRow> }
+/// `ActivityGearLevelExcelConfigData`; 3.4 names placed by value against the 3.4 table.
+pub struct GearLevelRow { pub id: u32, #[serde(rename = "OBCPKHGLCPF")] pub gear_ids: Vec<u32>,
+    #[serde(rename = "EFNAEIDIBLM")] pub open_day_index: u32 }
+/// `ActivityGearJigsawExcelConfigData`.
+pub struct GearJigsawRow { pub id: u32, #[serde(rename = "AMOFJLKKIAC")] pub main_quest_id: u32,
+    #[serde(rename = "IKOPGAFOPDK")] pub quest_state_trigger_id: u32 }
+/// `ActivityGearGadgetGearExcelConfigData`, read for its ids.
+pub struct GearGadgetRow { pub id: u32 }
+impl GearTables {
+    /// Official `findGearCntByLevelIdAndGearId`.
+    pub fn gear_count(&self, level_id: u32, gear_id: u32) -> u32;
+    /// Official `getJigsawQuestStateTriggerId`: the jigsaw row's; 0 without one.
+    pub fn quest_state_trigger_id(&self) -> u32;
+}
+// cond_exec.rs: CondAction gains
+OpenGearStages(Vec<u32>),
+// gear.rs
+pub(crate) const KIND: ActivityKind; // on_daily_refresh, detail
+pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]);
+pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode>;
+pub fn finish_play_gear(world: &mut World, player: Entity, finish: &GearFinish) -> Result<(), Retcode>;
+pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retcode>;
+pub fn finish_play_picture(world: &mut World, player: Entity, is_success: bool)
+    -> Result<(), Retcode>;
+pub(crate) fn on_finish_play_picture(world: &mut World, ctx: &HandlerCtx,
+    req: GearActivityFinishPlayPictureReq) -> GearActivityFinishPlayPictureRsp;
+pub struct GearFinish { pub level_id: u32, pub is_success: bool,
+    /// Each column of the request's `gear_column_info_list`, its gear when `has_gear` holds.
+    pub columns: Vec<Option<u32>> }
+```
+
+```proto
+// ActivityRecordBin.detail of a gear, official `GearScheduleBin`.
+message GearDetailBin { repeated GearLevelBin levels = 1; uint32 finished_level = 2;
+  GearPlayBin picture = 3; }
+message GearLevelBin { uint32 level_id = 1; bool is_open = 2; bool is_finished = 3;
+  uint32 shortest_time = 4; uint32 last_duration = 5; } // ascending level id
+message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_time = 3;
+  uint32 last_duration = 4; }
+```
+
+- Levels: every level row starts closed (official `onPreStart`); the saved list holds the
+  levels with state. The play's start and last finish times are runtime only, as official's
+  `play_start_time_` and `last_finish_time_` (a `GearPlay` component, one per player).
+- `open_stages`, the overlay's `NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE` (conds 5082102 to 5082107,
+  levels 1 to 6), official `tryopenStage` per level: no row `FAIL` and the exec stops there; an
+  open level stays; a level opens once the schedule day reaches its `open_day_index` and the
+  finished level is the one before it, otherwise it stays closed. Then the info goes out. A
+  param that does not read is refused at parse.
+- `start_play_gear`: no opening gear `FAIL` (official answers -1 for a closed activity), no row
+  or a closed level `FAIL`; else the play starts now.
+- `finish_play_gear`, official `onGearActivityFinishPlayGearReq`: the same activity and level
+  checks; no play started `FAIL`; more than 15 columns `FAIL`; a placed gear with no gear row,
+  or more of a gear than the level's list holds, `FAIL`; a start after now or a finish in the
+  same second as the last `FAIL`. Then the level keeps the play's duration as `last_duration`;
+  a success keeps the shortest time (the first finish always), finishes the level, reports
+  `TRIGGER_GEAR_FINISH_LEVEL_ID` (official `GearFinishStageWatcher`: `param[0]` the level), opens
+  the picture once every level is finished, raises the finished level to the highest, tries
+  the next level, and sends the info. Success or not, the play ends and the finish time is kept.
+- `start_play_picture`: no opening gear or the picture not open `FAIL`; else the play starts.
+- `finish_play_picture`, official `onGearActivityFinishPlayPictureReq`: no opening gear, the
+  picture not open, no play started or a start after now `FAIL`. The picture keeps the duration;
+  a success with no trigger id `FAIL`; else it keeps the shortest time, counts the jigsaw row's
+  `quest_state_trigger_id` with `update_quest_content` on its first finish (7.2: key 101, which
+  quest 7051502 waits on), reports `TRIGGER_GEAR_FINISH_JIGSAW_PICTURE`, finishes and sends the
+  info. The play ends either way. The reply echoes `is_success`.
+- `detail`: `GearActivityDetailInfo` with every level row in id order (open, finished, shortest
+  time, last duration, `open_time` the begin of its open day as official
+  `getBeginTimeByOpenDay`) and the picture. `on_daily_refresh` sends the info, as official.
+- 061's table gains `TRIGGER_GEAR_FINISH_LEVEL_ID` and `TRIGGER_GEAR_FINISH_JIGSAW_PICTURE` as
+  leaves.
+- Tests (each against a `todo!()` first): resources `the_gear_rows_read_their_scrambled_keys`;
+  `gear.rs` `the_open_stage_exec_opens_a_reached_level_after_the_finished_one`,
+  `a_finished_level_keeps_its_best_opens_the_next_and_moves_its_watcher`,
+  `finishing_a_level_is_refused_by_officials_checks`,
+  `the_last_level_opens_the_picture_and_its_first_finish_counts_the_quest_content`,
+  `the_picture_is_refused_closed_or_unstarted`, `the_detail_lists_every_level_and_the_picture`,
+  `the_picture_request_answers_with_the_outcome`; player-watcher
+  `the_gear_kinds_are_leaves_the_gear_reports`.
+- In-game, unticked under FEA-286 with `blocked: prerequisite`: the 7.2 client lacks the gear
+  and picture requests.
+
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
 Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
@@ -3750,8 +3845,8 @@ Saved as `ActivityRecordBin.quest_contents` (17, `map<uint32, uint32>`). 032 rou
 
 Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation, the gear and
 gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
-(official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
-not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
+(official `cultivateByGm` counts the same task as `fungusCultivate`). The gear kind is built
+under "Gear", its picture reply on the base schema; the gacha and vintage hunting kinds are not. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds. Each of the other three counts only from a client request that has
 no 7.2 command id, so none can be reached from the 7.2 client: gear from
 `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
@@ -4440,9 +4535,12 @@ most need an operator calendar entry, set through admin:
     watchers"; tests first.
   - [x] The delivery's finished quests, their day and the detail's finished indexes, as designed
     under "Delivery finished quests"; tests first.
-  - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
-  - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
-    7.2 command ids are recovered (009); the 7.2 client lacks the gear request.
+  - [x] The runtime cultivation's cultivate row `taskId`, as designed under "Fungus cultivation
+    and renaming".
+  - [x] The gear caller with its kind, as designed under "Gear"; tests first. The 7.2 client
+    lacks its requests (009).
+  - [ ] The gacha and vintage hunting callers, each with its kind, once their requests'
+    7.2 command ids are recovered (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
@@ -5704,3 +5802,8 @@ most need an operator calendar entry, set through admin:
   the `VINTAGE_DECORATION_COMPLETE` leaf. The request's world half (the custom gadget tree) and
   the camp notifies stay unbuilt. Tests seen failing on a `todo!()` stub, then passing. In-game
   check under FEA-263, not run.
+- [11-30-2026] (03:24:44) The gear kind on `feat/activity-kinds-a` (FEA-286), as designed under
+  "Gear": the level table, the open stage exec, the level and picture plays with official's
+  checks and times, both watcher leaves, the picture's first finish counting the jigsaw row's
+  `quest_state_trigger_id`, the picture reply on the base schema and the detail. Tests seen
+  failing on `todo!()` stubs, then passing. In-game checks under FEA-286, not run.
