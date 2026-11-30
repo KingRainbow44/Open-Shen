@@ -59,7 +59,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   starts the duel, as the 7.2 client leaves `START` while loading only through an asked
   snapshot; before any start, `START` allows each player seat still loading, as official), back,
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (its deck's AI tree
-  after the think time drawn for the wait), heartbeats, settles and the operation log; the side
+  after the think time drawn when the wait opens), heartbeats, settles and the operation log; the side
   whose turn opens gets the engine's skill preview as `GCGSkillPreviewNotify` after its packs
   (nothing when its active character cannot attack). An operation's die
   indices are client slots, turned into engine positions before `apply`.
