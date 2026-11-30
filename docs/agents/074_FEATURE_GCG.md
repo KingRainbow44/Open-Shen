@@ -1406,8 +1406,9 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
   - In-duel challenges (built 11-30-2026, official 3.4 `fillGCGChallengeData`,
     `GCGPlayerController::attachChallenge`, `GCGChallengeRoundNum`): a start's challenge affix
     rows go to multi as `GcgPlayerData.challenges` (id, type, progress); multi lists them in the
-    seat's `GCGDuel.challenge_list` and, each time a round begins, sends a round challenge's
-    `GCGChallengeUpdateNotify` with the round as its progress, after the packs of that
+    seat's `GCGDuel.challenge_list` and, at each round change (official `onRoundChange` as the
+    End Phase exits, so round 1 shows only in the list), sends a round challenge's
+    `GCGChallengeUpdateNotify` with the new round as its progress, after the packs of that
     broadcast, each notify taking the seat's next server sequence (official `genServerSeq`).
     Other challenge types show 0 until the settle judges them; only PvE starts send a list, as
     level duels' own challenge list (official: the level's unfinished challenges with a
@@ -3378,3 +3379,9 @@ proves:
   `GCGChallengeUpdateNotify` as each round begins. GCG-103 counts as built: the skill affix's
   side stays a recorded data gap (079), and `GCGPVEStartGameRsp`'s 7.2 id stays unrecovered.
   Tests seen failing first. Two in-game checks under GCG-103, not run.
+- [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: the first
+  `GCGChallengeUpdateNotify` goes out at the first round change, as official, not with the start
+  broadcast. GCG-103 is unticked: the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds are not
+  built (official 3.4 has neither) and `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`
+  stay unrecovered. GCG-30 and GCG-65 are unticked too, as no duel reaches them until Automatic
+  Artistry is built (q372). Tests seen failing first.

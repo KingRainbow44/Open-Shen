@@ -2583,7 +2583,8 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Data: `Server/Gcg/PveIntention.json` (017, `GcgTables::pve_intentions`), one row per game,
   round and character slot: `{"gameId": 60111, "round": 1, "characterIndex": 0, "skillIds":
   [3302001]}`, keyed by all three. `characterIndex` is the slot in the side's character zone at
-  the start, so two copies of one monster stay apart. Server data: `079#gcg-pve-intentions`.
+  the start, so two copies of one monster stay apart; a row follows its character when a swap
+  (rule 3's Overloaded, op 3) moves it. Server data: `079#gcg-pve-intentions`.
 - Setup: `SeatSetup.intentions: Vec<PlannedIntention { round, character, skills }>`, filled by
   multi for the AI seat of a game with rows (037) and stored in `SeatSetupBin` field 8. A player
   seat's list is always empty.
@@ -2598,7 +2599,7 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Newcomers, as official `genOperation(false)`: `Field.round_planned` holds the characters that
   had their turn at an intention this round, the living ones at the roll. Each time the planned
   side's `Main` turn opens (`hand_turn`, after the cost notify), every living character outside
-  it joins it and takes its slot's row for the round, if one exists (the recording keeps a
+  it joins it and takes its starting slot's row for the round, if one exists (the recording keeps a
   revived monster's intention under the same round and slot); when one joined, a `SendMessage`
   pack carries `PveIntentionInfo` with every current intention of that side, as official sends
   the whole map again even when the newcomer got nothing.
@@ -3736,3 +3737,6 @@ proves; 037 (duel play) and 074 (player side) have their own:
   from the character's tokens; multi refuses `PVE_ABC` games at create, as Automatic Artistry's
   turns, ATK and EM sources stay unbuilt. Tests seen failing first. In-game checks under GCG-65,
   not run.
+- [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a PvE intention row follows the
+  character of its starting slot after a swap moves it ("PvE intentions (stage 5)"), and a
+  discover refresh drops the old offer's cards. Tests seen failing first.

@@ -858,8 +858,9 @@ schema (GCG-30, 11-30-2026): `Operation::DiscoverRefresh` is taken in a `Discove
 side while the side's `Field.discover_refreshes` is above 0, and the detail's `is_can_refresh`
 (2) is set from that count; it takes one off the count, draws a new offer of the same size from
 the whole pool and sends `discover_refresh` (the new guids for the picker, the count only for the
-opponent, as the client keeps only the count) then `discover_refresh_count`. With no count left,
-or outside a discover, it is refused (`GCG_OP_NOT_ALLOW`). Nothing grants a count yet, as no
+opponent, as the client keeps only the count) then `discover_refresh_count`, and the old offer's
+cards leave the duel. With no count left, or outside a discover, it is refused
+(`GCG_OP_NOT_ALLOW`). Nothing grants a count yet, as no
 duel the engine runs is Automatic Artistry's. `Operation::ChangeCharacterIndex` is parsed and
 stored but refused in every phase, as no recovered phase takes it; the engine sends
 `change_character_index` (the side's guids in their new order) when an effect swaps places
@@ -1609,3 +1610,6 @@ each proves:
   as `GCG_OP_NOT_ALLOW`), op 3 is parsed, stored and refused in every phase, and a place swap
   goes out as `change_character_index`. Tests seen failing first. In-game checks under GCG-30,
   not run.
+- [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a room's first round challenge
+  update waits for the first round change, as official `onRoundChange`, instead of riding the
+  start broadcast (074 "In-duel challenges"). Test seen failing first.
