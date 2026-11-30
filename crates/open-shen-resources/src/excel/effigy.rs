@@ -405,7 +405,7 @@ pub struct SlabBuffRow {
     pub id: u32,
     #[serde(rename = "buffQualityType")]
     pub quality: QualityType,
-    /// An ability group name; official reads a server-only `abilityGroupName` the 7.2 rows lack.
+    /// Official's server `abilityGroupName`; the 7.2 rows carry the same names.
     #[serde(rename = "abilityName")]
     pub ability_name: String,
 }
