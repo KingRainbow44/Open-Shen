@@ -658,6 +658,22 @@ mod tests {
     }
 
     #[test]
+    fn a_flagged_card_the_engine_refuses_to_play_is_not_listed() {
+        let even_rounds_only =
+            r#""play_when": {"type": "CheckParity", "of": "Round", "parity": "Even"}"#;
+        let body = format!("{even_rounds_only}, {PHYSICAL_2}");
+        let catalog = with_card(CardCatalog::for_tests(), FLAGGED, GcgCardType::Event, &body)
+            .card_preview(FLAGGED)
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        add_to_hand(&mut duel, Controller::A, FLAGGED);
+
+        let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
+
+        assert!(preview.cards.is_empty(), "{:?}", preview.cards);
+    }
+
+    #[test]
     fn a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
