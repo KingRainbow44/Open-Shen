@@ -1141,7 +1141,10 @@ fn fetter_rows() -> Vec<FetterRow> {
         ),
         fetter(
             POSE_FETTER,
-            vec![cond(FetterCondType::UnlockPhotographPose, vec![POSE_FETTER])],
+            vec![cond(
+                FetterCondType::UnlockPhotographPose,
+                vec![POSE_FETTER],
+            )],
             vec![],
         ),
     ]
