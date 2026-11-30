@@ -19,8 +19,8 @@ use open_shen_world_scene::info::InfoHooks;
 pub use error::PlayError;
 pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, GallerySettled,
-    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled, SealBattleEnded,
-    SettledPlayer,
+    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled,
+    ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;

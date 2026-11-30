@@ -17,7 +17,8 @@ mechanicus kinds.
   receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
   index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it),
   `ScenePlayBattleSettled` with its `SettledPlayer`s (every world player and its battle uid
-  values; the game seam routes it to the watchers).
+  values; the game seam routes it to the watchers), `ScenePlayBattleToggled` (a battle enabled or
+  cleared; the game seam refreshes the match facts).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its

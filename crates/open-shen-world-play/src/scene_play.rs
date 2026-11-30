@@ -25,7 +25,7 @@ use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
 use crate::error::PlayError;
-use crate::events::{ScenePlayBattleSettled, SettledPlayer};
+use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
 
 /// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
 const COUNT_PERIOD: Duration = Duration::from_secs(5);
@@ -277,6 +277,7 @@ pub fn enable(
     let mut battles = world.entity_mut(scene);
     let mut battles = battles.entry::<ScenePlayBattles>().or_default();
     battles.get_mut().0.insert(play.play_id, battle);
+    toggled(world, owner, play.play_id, true);
 
     if kind == BattleKind::Direct && in_area(world, scene, play.entry_id, owner) {
         prepare(world, scene, play.play_id);
@@ -577,7 +578,7 @@ fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
 
 /// Official `onBattleClear`'s reset; the kind, owner and team gadget stay for later reads.
 fn clear(world: &mut World, scene: Entity, play_id: u32) {
-    let timers = with_battle(world, scene, play_id, |held| {
+    let cleared = with_battle(world, scene, play_id, |held| {
         held.state = BattleState::None;
         held.prepare_end_s = 0;
         held.start_s = 0;
@@ -585,10 +586,10 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
         held.param = BattleParam::default();
         held.uid_values.clear();
         held.interrupting = false;
-        std::mem::take(&mut held.timers)
+        (held.owner, std::mem::take(&mut held.timers))
     });
 
-    let Some(timers) = timers else {
+    let Some((owner, timers)) = cleared else {
         return;
     };
     for timer in [timers.count, timers.ready, timers.start, timers.stop] {
@@ -596,6 +597,16 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
             cancel(world, timer);
         }
     }
+    toggled(world, owner, play_id, false);
+}
+
+fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
+    let toggle = ScenePlayBattleToggled {
+        owner,
+        play_id,
+        enabled,
+    };
+    emit(world, toggle);
 }
 
 /// Official `onBattlePrepare`; joining the world's players to the battle is not built.
@@ -1008,6 +1019,10 @@ mod tests {
         let interrupts = harness.sent::<ScenePlayBattleInterruptNotify>();
         assert_eq!(interrupts[0].1.interrupt_state, 2);
         assert!(harness.events::<ScenePlayBattleSettled>().is_empty());
+        let toggles = harness.events::<ScenePlayBattleToggled>();
+        let enabled: Vec<bool> = toggles.iter().map(|toggle| toggle.enabled).collect();
+        assert_eq!(enabled, [true, false]);
+        assert_eq!((toggles[1].owner, toggles[1].play_id), (OWNER, SCENE_PLAY));
     }
 
     #[test]

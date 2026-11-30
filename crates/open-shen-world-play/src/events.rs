@@ -109,6 +109,16 @@ pub struct ScenePlayBattleSettled {
 
 impl Event for ScenePlayBattleSettled {}
 
+/// A scene play battle enabled or cleared, so the seam refreshes the match facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleToggled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub enabled: bool,
+}
+
+impl Event for ScenePlayBattleToggled {}
+
 /// A world player at the settle, with its battle uid values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettledPlayer {
