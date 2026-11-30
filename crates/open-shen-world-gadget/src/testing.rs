@@ -595,6 +595,10 @@ fn const_values() -> ConstValues {
             "CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID",
             &["990000", "990010", "990020", "990030", "", ""],
         ),
+        row(
+            "CONST_VALUE_VEHICLE_CONFIG",
+            &["30", "5", "1", "50", "10", ""],
+        ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }

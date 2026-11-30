@@ -225,6 +225,8 @@ fn init(world: &mut World, _: &WorldInit) {
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
+    let vehicles = vehicle::VehicleLimits::from_const_values(&data.item().const_values);
+    world.insert_resource(vehicles);
     let fishing = fish_pool::FishingRules::from_const_values(&data.item().const_values)
         .unwrap_or_else(|| {
             debug!("no CONST_VALUE_FISHING; a test world, so fish pools take the 7.2 row");

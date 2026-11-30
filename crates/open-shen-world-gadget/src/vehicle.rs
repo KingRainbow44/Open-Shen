@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     VehicleInteractType, VehicleLocationInfo, VehicleMember, VehicleStaminaNotify,
     scene_entity_info,
 };
-use open_shen_resources::{VehicleConfig, VehicleStamina, VehicleType};
+use open_shen_resources::{ConstValues, VehicleConfig, VehicleStamina, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{
@@ -334,16 +334,40 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
     }
 }
 
-/// Official `enterVehicle`, less the distance check: no slot of the vehicle const is recovered.
+const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
+
+/// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
+const ENTER_SLOT: usize = 0;
+
+/// Official `CONST_VALUE_VEHICLE_CONFIG` getters; a getter whose slot is unrecovered stays unread.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct VehicleLimits {
+    pub enter_m: Option<f32>,
+}
+
+impl VehicleLimits {
+    pub fn from_const_values(values: &ConstValues) -> Self {
+        Self {
+            enter_m: values
+                .u32_at(VEHICLE_CONFIG, ENTER_SLOT)
+                .map(|metres| metres as f32),
+        }
+    }
+}
+
+/// Official `enterVehicle`, with the enter distance from the avatar in 3D.
 pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let in_scene = world
         .get::<InScene>(vehicle)
         .copied()
         .ok_or(Retcode::FAIL)?;
-    current_avatar(world, player)
+    let avatar = current_avatar(world, player)
         .filter(|avatar| is_alive(world, *avatar))
         .ok_or(Retcode::AVATAR_NOT_ALIVE)?;
+    if !within_enter_distance(world, avatar, vehicle) {
+        return Err(Retcode::FAIL);
+    }
     let (gadget_id, config) = vehicle_config(world, vehicle).ok_or(Retcode::FAIL)?;
     world
         .get::<Vehicle>(vehicle)
@@ -383,6 +407,23 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     };
     emit(world, entered);
     Ok(())
+}
+
+fn within_enter_distance(world: &World, avatar: Entity, vehicle: Entity) -> bool {
+    let Some(max) = world
+        .get_resource::<VehicleLimits>()
+        .and_then(|limits| limits.enter_m)
+    else {
+        return true;
+    };
+    let pos = |entity| {
+        world
+            .get::<Transform>(entity)
+            .map(|transform| transform.pos)
+    };
+    pos(avatar)
+        .zip(pos(vehicle))
+        .is_some_and(|(avatar, vehicle)| avatar.distance(vehicle) <= max)
 }
 
 /// Official slot 0: the driver takes the authority, locked while seated, and hears the stamina.
@@ -892,6 +933,7 @@ mod tests {
         VisionType, scene_gadget_info,
     };
     use open_shen_protobuf::{Message, Reader};
+    use open_shen_resources::ConstValueRow;
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
@@ -1269,6 +1311,49 @@ mod tests {
 
         let riding = rider_vehicle_type(&harness.world, OWNER);
         assert_eq!(riding, Some(VehicleType::Skiff));
+    }
+
+    #[test]
+    fn a_vehicle_past_the_enter_distance_refuses_the_boarder() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let at = |metres: f32| VehicleSpawn {
+            scene,
+            owner: OWNER,
+            gadget_id: SKIFF,
+            pos: Vec3::new(AT.x + metres, AT.y, AT.z),
+            rot: Vec3::ZERO,
+        };
+        let far = create_player_vehicle(&mut harness.world, at(31.0)).unwrap();
+        harness.sent_kinds();
+
+        board(&mut harness, OWNER, far);
+        let refused = harness.sent::<VehicleInteractRsp>();
+        let still_empty = seats(&harness, far).is_empty();
+        let near = create_player_vehicle(&mut harness.world, at(29.0)).unwrap();
+        board(&mut harness, OWNER, near);
+
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].1.retcode, Retcode::FAIL.0);
+        assert!(still_empty);
+        assert_eq!(seats(&harness, near), [(0, OWNER)]);
+    }
+
+    #[test]
+    fn vehicle_limits_read_only_the_recorded_enter_slot() {
+        let values = ConstValues::from_rows(
+            "ConstValueExcelConfigData.json",
+            vec![ConstValueRow {
+                name: "CONST_VALUE_VEHICLE_CONFIG".into(),
+                value: ["30", "5", "1", "50", "10", ""].map(String::from).to_vec(),
+            }],
+        )
+        .unwrap();
+
+        let limits = VehicleLimits::from_const_values(&values);
+
+        assert_eq!(limits.enter_m, Some(30.0));
     }
 
     #[test]
