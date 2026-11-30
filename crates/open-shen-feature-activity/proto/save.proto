@@ -361,6 +361,45 @@ message MistTrialBestAvatarBin {
   uint32 costume_id = 3;
 }
 
+// `ActivityRecordBin.detail` of a summer time; official `SummerTimeActivity`'s sprint boat data.
+message SummerTimeDetailBin {
+  // By race id.
+  map<uint32, SprintBoatBin> sprint_boats = 1;
+}
+
+message SprintBoatBin {
+  bool is_touched = 1;
+  uint32 best_score = 2;
+  uint32 left_time_s = 3;
+  uint32 gather_points = 4;
+  uint32 gather_limit = 5;
+  uint32 new_score = 6;
+}
+
+// `ActivityRecordBin.detail` of a fleur fair; official `FleurFairActivityBin` without its coins.
+message FleurFairDetailBin {
+  bool dungeon_unlocked = 1;
+  repeated uint32 open_sections = 2;
+  repeated uint32 open_minigames = 3;
+  // By minigame id: a balloon or fall minigame's best single player score.
+  map<uint32, uint32> best_scores = 4;
+}
+
+// `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
+message GravenInnocenceDetailBin {
+  // By open camp stage: its current level and whether that level is finished.
+  map<uint32, GravenCampStageBin> camp_stages = 1;
+  // By open race level: its best score, which nothing raises yet.
+  map<uint32, uint32> race_max_scores = 2;
+  repeated uint32 open_photo_stages = 3;
+  repeated uint32 open_carve_stages = 4;
+}
+
+message GravenCampStageBin {
+  uint32 level_id = 1;
+  bool is_finished = 2;
+}
+
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
 message IrodoriDetailBin {
   // In finish order.

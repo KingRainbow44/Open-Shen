@@ -30,21 +30,24 @@ use open_shen_resources::{
     ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
     ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
     ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow,
-    IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow,
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
-    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
-    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
-    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
+    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow,
+    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
+    GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType,
+    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
+    ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
+    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
+    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
+    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow,
     Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -247,6 +250,20 @@ pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// 7.2's coin collect: level 1 offers skills 3 and 1, level 2 none.
 pub(crate) const COIN_COLLECT: u32 = 5112;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
+pub(crate) const GRAVEN: u32 = 2015;
+/// Camp levels 1, 2 (stage 1) and 3 (stage 2), each bundle on its own group.
+pub(crate) const GRAVEN_CAMP_BUNDLES: [u32; 3] = [20_150_101, 20_150_102, 20_150_103];
+pub(crate) const GRAVEN_CAMP_GROUPS: [GroupId; 3] = [
+    GroupId(133_304_101),
+    GroupId(133_304_102),
+    GroupId(133_304_103),
+];
+pub(crate) const GRAVEN_RACE_BUNDLE: u32 = 20_150_121;
+/// `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` watchers of camp levels 1 and 2, to 1.
+pub(crate) const GRAVEN_CAMP_WATCHERS: [u32; 2] = [12_015_101, 12_015_102];
+pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
+/// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
+pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
 /// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
@@ -620,6 +637,13 @@ pub(crate) const DELIVERY_FINISH_WATCHER: u32 = 5_006_901;
 /// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
+/// Race 1 from day 1 on `RACE_GROUP`: medal watchers to 10000 and 30000, time 150, gold 1500.
+pub(crate) const RACE_GROUP: GroupId = GroupId(144_001_108);
+pub(crate) const RACE_WATCHERS: [u32; 2] = [1_200_501, 1_200_502];
+/// Race 2 from day 3 on `LATE_RACE_GROUP`, one medal watcher.
+pub(crate) const LATE_RACE_GROUP: GroupId = GroupId(144_004_063);
+pub(crate) const LATE_RACE_WATCHER: u32 = 1_200_504;
+const RACE_CONDS: [u32; 2] = [2_005_021, 2_005_022];
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -883,6 +907,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
             COND_ISLAND,
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
+        cond(
+            RACE_CONDS[0],
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+        ),
+        cond(
+            RACE_CONDS[1],
+            vec![
+                cond_item(NewActivityCondType::DaysLess, &["18"]),
+                cond_item(NewActivityCondType::DaysGreatEqual, &["3"]),
+            ],
+        ),
         ActivityCondRow {
             meet_exec: vec![
                 cond_exec(NewActivityActionType::LoadDynamicGroup, VAR_GROUP.0, None),
@@ -1068,6 +1103,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let expedition_finish = WatcherTriggerType::ActivityExpeditionFinish;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let sprint_boat = WatcherTriggerType::GroupSummerTimeSprintBoatReachPoints;
+    let camp_level = WatcherTriggerType::GravenInnocenceCampFinishLevel;
     let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
@@ -1117,6 +1154,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
         exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
+        exhibition_watcher(RACE_WATCHERS[0], sprint_boat, [RACE_GROUP.0, 0], 10_000),
+        exhibition_watcher(RACE_WATCHERS[1], sprint_boat, [RACE_GROUP.0, 0], 30_000),
+        exhibition_watcher(
+            LATE_RACE_WATCHER,
+            sprint_boat,
+            [LATE_RACE_GROUP.0, 0],
+            10_000,
+        ),
+        exhibition_watcher(GRAVEN_CAMP_WATCHERS[0], camp_level, [1, 0], 1),
+        exhibition_watcher(GRAVEN_CAMP_WATCHERS[1], camp_level, [2, 0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
@@ -1278,6 +1325,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
+        with_watchers(
+            GRAVEN,
+            NewActivityType::GravenInnocence,
+            GRAVEN_CAMP_WATCHERS.to_vec(),
+        ),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
             watchers: vec![
@@ -1318,7 +1370,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::TreasureSeelie,
             SEELIE_REGION_WATCHERS.to_vec(),
         ),
-        kind(SUMMER_TIME, NewActivityType::SummerTime),
+        with_watchers(
+            SUMMER_TIME,
+            NewActivityType::SummerTime,
+            vec![RACE_WATCHERS[0], RACE_WATCHERS[1], LATE_RACE_WATCHER],
+        ),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         with_conds(
             WINTER_CAMP,
@@ -1483,6 +1539,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
         find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
+        summer_time_races: Table::from_rows("races", summer_time_races()).unwrap(),
+        summer_time_previews: Table::from_rows("summer previews", vec![summer_time_preview()])
+            .unwrap(),
+        fleur_fair_chapters: fleur_fair_chapters(),
+        fleur_fair_minigames: fleur_fair_minigames(),
+        fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
+        graven_camp_stages: graven_camp_stages(),
+        graven_camp_levels: graven_camp_levels(),
+        graven_race_levels: Table::from_rows("races", vec![graven_race()]).unwrap(),
+        graven_photo_stages: Table::from_rows("photos", vec![graven_photo()]).unwrap(),
+        graven_carve_stages: Table::from_rows("carves", vec![graven_carve()]).unwrap(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
@@ -1992,16 +2059,129 @@ pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     ]
 }
 
+/// Sections 1 and 2 in `FLEUR_FAIR_DUNGEON` from days 1 and 4, 3 in the late one from day 7.
 pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
-    let section = |id, section_id| FleurFairDungeonRow {
+    let section = |id, section_id, dungeon_id, open_day| FleurFairDungeonRow {
         id,
         activity_id: FLEUR_FAIR,
         section_id,
+        dungeon_id,
+        open_day,
         ..FleurFairDungeonRow::default()
     };
-    let rows = vec![section(20031, 1), section(20032, 2)];
+    let rows = vec![
+        section(20031, 1, FLEUR_FAIR_DUNGEON, 1),
+        section(20032, 2, FLEUR_FAIR_DUNGEON, 4),
+        section(20033, 3, FLEUR_FAIR_LATE_DUNGEON, 7),
+    ];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
+/// The summer time's content closes on day 21.
+fn summer_time_preview() -> SummerTimePreviewRow {
+    SummerTimePreviewRow {
+        id: 1,
+        content_duration: 21,
+    }
+}
+
+fn summer_time_races() -> Vec<SummerTimeRaceRow> {
+    let race = |id, activity_cond_id, medal_watcher| SummerTimeRaceRow {
+        id,
+        activity_cond_id,
+        medal_watcher,
+        gold_factor: 1500,
+        time_factor: 150,
+    };
+
+    vec![
+        race(1, RACE_CONDS[0], RACE_WATCHERS.to_vec()),
+        race(2, RACE_CONDS[1], vec![LATE_RACE_WATCHER]),
+    ]
+}
+
+/// Stage 1 plays levels 1 then 2 from day 1, stage 2 level 3 from day 3.
+fn graven_camp_stages() -> Table<GravenInnocenceCampStageRow> {
+    let stage = |id, level_id_list, open_day| GravenInnocenceCampStageRow {
+        id,
+        level_id_list,
+        open_day,
+    };
+    let rows = vec![stage(1, vec![1, 2], 1), stage(2, vec![3], 3)];
+
+    Table::from_rows("camp stages", rows).unwrap()
+}
+
+fn graven_camp_levels() -> Table<GravenInnocenceCampLevelRow> {
+    let level = |id, group_link_id| GravenInnocenceCampLevelRow {
+        id,
+        challenge_index: 99,
+        group_link_id,
+    };
+    let rows = (1..)
+        .zip(GRAVEN_CAMP_BUNDLES)
+        .map(|(id, bundle)| level(id, bundle));
+
+    Table::from_rows("camp levels", rows.collect()).unwrap()
+}
+
+fn graven_race() -> GravenInnocenceRaceLevelRow {
+    GravenInnocenceRaceLevelRow {
+        id: 1,
+        gallery_id: 24_001,
+        group_link_id: GRAVEN_RACE_BUNDLE,
+        open_day: 1,
+    }
+}
+
+fn graven_photo() -> GravenInnocencePhotoStageRow {
+    GravenInnocencePhotoStageRow {
+        id: 1,
+        object_id_list: vec![22, 23],
+        object_limit_num: 4,
+        open_day: 1,
+    }
+}
+
+fn graven_carve() -> GravenInnocenceCarveStageRow {
+    GravenInnocenceCarveStageRow { id: 1, open_day: 1 }
+}
+
+/// 2003's 18 day stay.
+fn fleur_fair_preview() -> FleurFairPreviewRow {
+    FleurFairPreviewRow {
+        activity_id: FLEUR_FAIR,
+        activity_stay_time: 18,
+    }
+}
+
+/// 7.2's first two chapters, from days 1 and 4.
+fn fleur_fair_chapters() -> Table<FleurFairChapterRow> {
+    let chapter = |chapter_id, open_day| FleurFairChapterRow {
+        chapter_id,
+        open_day,
+    };
+
+    Table::from_rows("chapters", vec![chapter(1, 1), chapter(2, 4)]).unwrap()
+}
+
+/// Balloon 1001 (gallery 1001) and 1002 (gallery 1003, day 4), fall 2001 and music 3001.
+fn fleur_fair_minigames() -> Table<FleurFairMiniGameRow> {
+    let minigame = |id, mini_game_type: &str, config_id, open_day| FleurFairMiniGameRow {
+        id,
+        mini_game_type: mini_game_type.to_owned(),
+        config_id,
+        open_day,
+    };
+    let minigames = vec![
+        minigame(1001, "FLEUR_FAIR_MINI_GAME_BALLOON", 1001, 1),
+        minigame(1002, "FLEUR_FAIR_MINI_GAME_BALLOON", 1003, 4),
+        minigame(2001, "FLEUR_FAIR_MINI_GAME_FALL", 2001, 1),
+        minigame(3001, "FLEUR_FAIR_MINI_GAME_MUSIC", 1, 1),
+    ];
+
+    Table::from_rows("minigames", minigames).unwrap()
 }
 
 fn exhibition_tables() -> ExhibitionTables {
@@ -2320,6 +2500,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(CHESS_FIRST_DUNGEON.0, 0, "DUNGEON_CHESS"),
         dungeon(CHESS_LATE_DUNGEON.0, 0, "DUNGEON_CHESS"),
         dungeon(CHESS_UNMAPPED_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        dungeon(FLEUR_FAIR_DUNGEON.0, 0, "DUNGEON_FLEUR_FAIR"),
+        dungeon(FLEUR_FAIR_LATE_DUNGEON.0, 0, "DUNGEON_FLEUR_FAIR"),
         trial_dungeon(TRIAL_DUNGEONS[0]),
         trial_dungeon(TRIAL_DUNGEONS[1]),
         trial_dungeon(TRIAL_OTHER_DUNGEON),
@@ -2530,10 +2712,12 @@ fn exploration_tables() -> ExplorationTables {
         revise_level,
         ..GroupLinksBundleRow::default()
     };
-    let bundles = vec![
+    let mut bundles = vec![
         bundle(20_170_101, CAMP_ONE_GROUP, CAMP_ONE_REVISE),
         bundle(20_170_103, LATE_CAMP_GROUP, 0),
     ];
+    let graven = GRAVEN_CAMP_BUNDLES.into_iter().zip(GRAVEN_CAMP_GROUPS);
+    bundles.extend(graven.map(|(id, group)| bundle(id, group, 0)));
 
     let island = BlossomRefreshRow {
         id: 17,

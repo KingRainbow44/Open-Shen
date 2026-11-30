@@ -113,8 +113,9 @@ pub use excel::activity::{
     FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
-    TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
+    SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
@@ -186,7 +187,9 @@ pub use excel::fireworks::{
 pub use excel::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
-pub use excel::fleur_fair::FleurFairDungeonRow;
+pub use excel::fleur_fair::{
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+};
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
     FungusTables, FungusTrainingDungeonRow,
@@ -219,6 +222,10 @@ pub use excel::gcg::{
 };
 pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::graven_innocence::{
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,

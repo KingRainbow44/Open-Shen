@@ -313,6 +313,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   index, trial loadout, first pass reward, mail by reason, server group Lua, common Lua module,
   chest drop fields, material delete, strengthen point and instable spray gacha entries: what the
   live pack now holds (`docs/wave66-unblocks`).
+- [11-30-2026] (06:52:28) Dated lines under the fleur fair dungeon params and section execs entry (the
+  execs come from the pack's official conds) and the activity group loading execs entry (the
+  fleur fair galleries' groups are client data, loaded at the gallery's start) (051 and 062,
+  `feat/activity-kinds-d`).
+- [11-30-2026] (07:09:26) Dated lines under the summer time sprint boat race groups entry: the
+  groups are client data and their Lua is in the pack, so the entry is closed (062,
+  `feat/activity-kinds-d`).
+- [11-30-2026] (07:22:20) Dated line under the group link bundle server fields entry: the Graven
+  Innocence kind is built, its photo records still wait (062, `feat/activity-kinds-d`).
 
 ## Entries
 
@@ -2767,6 +2776,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] `Server/GroupLinksBundleDefault.json` also sets bundles 53500101 to 53500108 active
   by default: 217 of the 564 7.2 bundles have an entry, 161 of them active, and the other 347 have
   none. `dropID` and `photoGroupVarName` are as before.
+- [11-30-2026] 062's `GRAVEN_INNOCENCE` kind is built (FEA-284) without its photo records:
+  `photoGroupVarName` is still missing, and the 7.2 client has no command id for
+  `GravenInnocencePhotoFinishReq`, which is client recovery, not server data
+  (`feat/activity-kinds-d`).
 
 ### Expedition content duration
 
@@ -3085,6 +3098,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetFleurFairDungeonSectionId` moved to script-feature-activity to answer it; the unlock exec,
   the two columns and `Common/WindFlora_Main` still have no reader, as no fleur fair kind or type
   2 play is built (`feat/resources-home-group-and-fleur-fair-overlays`).
+- [11-30-2026] The exec half is filled: the live pack carries activity 2003's official cond rows,
+  whose meet execs unlock the dungeon (2003401), open the sections (2003301 to 2003304) and the
+  minigames (2003201 to 2003212) and close the content (2003402); 062's `FLEUR_FAIR` kind runs
+  them (FEA-279), the day exec rows still opening sections by their day beside them. The pack's
+  day exec rows for 2003 unlock and open on their day alone, looser than the conds' quest
+  gates, so the next pack can drop them. Still missing: the two dungeon columns (official 3.4
+  data carries them for sections 1 to 4, a pack change) and `Common/WindFlora_Main` (051's type
+  2 play, WLD-349) (`feat/activity-kinds-d`).
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -3205,6 +3226,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   133001591 (fall 2001), are `dynamic_load` and no cond or day exec row of the live pack loads
   them, so the galleries cannot start though their common modules are in. A recording of the
   activity's `SceneEntityAppearNotify` sightings of those groups names the exec that loads them.
+- [11-30-2026] Not server data after all: official `BaseGallery::init` registers the gallery row's
+  `groupId` list (7.2 client data) at the start and unregisters it at the end, which 051 now does
+  (FEA-280); the galleries start from draft gadgets in groups 133003795 and 133001601, which the
+  pack's official 2003 cond rows load (`feat/activity-kinds-d`).
 
 ### Hunting bounty finish type and associated group
 
@@ -3759,6 +3784,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full while a summer time schedule is live; otherwise unknown. The race groups'
   own scripts (all but 133113008) are server Lua as well.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-f`.
+- [11-30-2026] The groups are client data: official `rewriteRaceConfig` takes each race's group
+  from its medal watchers' `param[0]` (144001108, 144004063, 144001127, 144004065, 144001130,
+  144002049 in the 7.2 watcher rows), which 062's `SUMMER_TIME` kind now does (FEA-342)
+  (`feat/activity-kinds-d`).
+- [11-30-2026] Closed, nothing left to record: the six race groups' Lua is in the pack too; each
+  requires the common `V1_6/BoatRace` module, whose start sets both sprint boat marks
+  (`SetChallengeEventMark` 2011 and 2013), and the pack's official 2005 conds load the groups
+  (062, FEA-342, `feat/activity-kinds-d`).
 
 ### Coop point ends and quest coop points
 

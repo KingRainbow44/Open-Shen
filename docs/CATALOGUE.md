@@ -11517,8 +11517,20 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
     `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal order
     is server-only data`.
-- [ ] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
-  - blocked: server data (079 "Summer time sprint boat race groups")
+- [x] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
+  - unit-tested: feature-activity `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`, `a_won_race_raises_its_reach_points_watchers_to_the_score`, `a_lost_race_or_a_group_of_no_race_scores_nothing`, `the_detail_lists_every_race_with_its_group_watchers_and_start_time`, `the_detail_carries_the_content_close_day_and_flag`; resources `a_summer_time_race_reads_its_7_2_shape`, `a_summer_time_preview_reads_its_content_duration`; player-watcher `the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report`
+  - partial: each race's group from its medal watchers' `param[0]` and its start from its cond's open day (official `rewriteRaceConfig`), the marks scored and the best kept, the watchers raised, the detail's sprint boat records, content closed flag and close time / the stages, signals, coins, the race start's score reset (official `onChallengeBeginEvent`) and the settle notify (7.2 has none)
+  - plan: 062 ("Summer time sprint boat races")
+  - crates: feature-activity (`summer_time.rs`), resources, player-watcher (`table.rs`), game (seam `activity.rs`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005 <begin> <end>`,
+    with `<begin>` ten days before now and `<end>` a month later, log in with quest 4001111
+    finished and open the event page; the gate trace shows `summer_time_info.sprint_boat_info`
+    with six records, groups 144001108, 144004063, 144001127, 144004065, 144001130 and 144002049,
+    each with its three medal watchers and a start time from day 4 to day 9, and
+    `content_close_time` at the schedule's day 21.
+  - [ ] **In-game:** with that schedule, finish the sprint boat race of group 144001108 (scene 4)
+    with time left; its medal watchers 1200501 to 1200503 reach the score and the next
+    `summer_time_info` shows the race touched with its best score.
 - [x] **FEA-269** Treasure seelie (5091): each region's chest group registers from its open day (also at login and each daily refresh); `GetTreasureSeelieDayByGroupId` reads the region's day.
   - unit-tested: feature-activity `region_groups_keep_the_schedules_regions_open_by_the_day`, `the_open_regions_register_their_groups_until_settle`; script-feature-activity `treasure_seelie_day_reads_the_row_of_the_group_and_minus_one_for_another`, `treasure_seelie_collect_orbs_notify_returns_nothing`
   - partial: coins, chests, orbs and the detail are not built; the orbs notify has no command
@@ -11658,20 +11670,39 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: script-feature-activity `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`, `create_aster_mid_general_reward_gadget_is_minus_one_for_a_bad_table_difficulty_or_config`, `create_aster_mid_general_reward_gadget_is_zero_for_a_dead_one_off`
 - [x] **FEA-278** Fleur fair: `GetFleurFairDungeonSectionId` reads the dungeon player's latest section opened by a day exec; no 7.2 group script calls it, so there is no in-game check.
   - unit-tested: feature-activity `the_latest_section_is_the_highest_an_exec_opened_by_the_day`, `a_section_without_a_dungeon_row_or_a_bad_param_opens_nothing`, `the_players_section_follows_the_opening_schedules_day`; script-feature-activity `the_section_is_the_dungeon_players_latest_opened_one`, `the_section_is_0_outside_a_dungeon_without_a_player_or_without_the_activity`
-- [ ] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
-  - blocked: server data (079 "Fleur fair dungeon params and section execs")
-- [ ] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
-  - partial: the reports are built, and the live pack carries both galleries' common module bodies / no exec row loads their `dynamic_load` groups (133003788, 133001591)
-  - blocked: server data (079 "Activity group loading execs")
-  - see also: QST-174
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (051's Stage A kinds): with activity
-    2003 scheduled and alone in the world, start
-    balloon gallery 1001 of group 133003788 (scene 3, `tp 2887 260 -1841 3`) and score at least 1000
-    before it ends; watcher 1200311 shows finished on the event page, and a co-op run scores nothing
-    toward it.
-  - [ ] **In-game:** waits on the fall gallery's group loading, as above: with activity
-    2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
-    3`) and land with at least 1000; watcher 1200323 shows finished.
+- [x] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
+  - unit-tested: feature-activity `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`, `a_section_or_minigame_without_a_row_opens_nothing`, `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`, `the_packs_day_rows_open_nothing_the_cond_execs_have_not`, `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`, `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`, `a_settle_notify_marks_only_the_single_owners_new_best`, `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`, `a_co_op_settle_still_resends_the_owners_info`, `cond_exec` parse tests; world-dungeon `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; resources `the_fleur_fair_rows_read_their_7_2_shapes`
+  - partial: the unlock, section and minigame open execs (cond execs only, as official), the entry gate for a lone entry and a candidate team, the detail, the balloon and fall best scores and their settle notifies to every settled player in the world / the settle infos' combo, shoot and catch counts, the notifies' 7.2 command ids (not known, so a 7.2 client gets only the info), credit and tokens, the music game, the section watchers (their triggers are WLD-349's play), the content close's terrain reload and the GM overrides
+  - plan: 062 ("Fleur fair kind")
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2003001 2003 <begin> <end>`,
+    with `<begin>` before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in
+    with quest 7065601 finished (`quest accept 7065601 --force @<uid>`, then `quest finish 7065601
+    @<uid>`) and open the Windblume event page; the
+    gate trace shows `GetActivityInfoRsp` with `fleur_fair_info` (362) listing chapters 1 to 4,
+    minigames 1001 to 3004 and sections 1 to 4, `is_dungeon_unlocked` true and section 1 open.
+  - [ ] **In-game:** with that schedule and before quest 7065601 is finished, enter dungeon 5310
+    from its entry point; the entry is refused with retcode 9117 (`FLEUR_FAIR_DUNGEON_LOCKED`).
+    After finishing the quest the same entry loads dungeon 5310.
+  - [ ] **In-game:** with that schedule and a guest in the host's world, the host runs balloon
+    gallery 1001 (as under FEA-280) to its end; the host's gate trace shows an
+    `ActivityInfoNotify` with `fleur_fair_info` after the settle, and minigame 1001's best score
+    is unchanged by the co-op run.
+- [x] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
+  - unit-tested: world-play `a_world_gallery_registers_its_groups_until_it_stops`, `a_registered_control_group_beyond_the_owners_range_still_hears_the_start`, `the_control_group_hears_the_stop_before_it_unloads`; resources `a_gallery_row_reads_its_named_fields_and_skips_the_scrambled_ones`; game `only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers`
+  - partial: the reports, the gallery's `groupId` list registered from its start to its end (official `BaseGallery::init`; 133003788 for balloon 1001, 133001591 to 133001598 for fall 2001), and the draft gadget groups (133003795, 133001601) the pack's official 2003 conds load; the common module bodies are in the live pack
+  - see also: QST-174, FEA-279
+  - [ ] **In-game:** with activity 2003 scheduled as under FEA-279, quest 7065701 finished and
+    alone in the world, `tp 2875 256 -1831 3` to the draft gadget of group 133003795 and start
+    balloon gallery 1001 from it; group 133003788 loads, the gallery starts, and a score of at
+    least 1000 before it ends shows watcher 1200311 finished on the event page and minigame 1001's
+    best score in the next `fleur_fair_info`. A co-op run scores nothing toward either.
+  - [ ] **In-game:** with that schedule, start balloon gallery 1001 from the draft gadget of group
+    133003795 standing at the draft, away from group 133003788's balloons; the balloon waves start
+    within seconds of the start (its `FleurFair_BalloonShoot` Lua hears `EVENT_GALLERY_START`), and
+    after the gallery ends the draft gadget of 133003795 is back to its idle state.
+  - [ ] **In-game:** with that schedule and quest 7065401 finished, start fall gallery 2001 from
+    the draft gadget of group 133001601 (scene 3) and land with at least 1000; groups 133001591 to
+    133001598 load for the run, watcher 1200323 shows finished, and the groups unload after it.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
   - partial: the bounce conjuring kind (062 "Bounce conjuring chapters") lists its chapters' watchers itself, as official `isContainsWatcher` does, so 1503202 (`BOUNCE_CONJURING_FINISH_COUNT`) and 1503203, 1503204 (`BOUNCE_CONJURING_SCORE` on gallery 7006 at 1600 and 2100, from 051's bounce conjuring gallery total and the chapter's best) count on activity 5032 / the other activities' unlisted watchers are not looked at
   - unit-tested: feature-activity `a_chapter_lists_its_watchers_from_its_open_day`, `a_total_at_the_watchers_score_finishes_it_and_a_lower_one_does_not`, `a_higher_total_becomes_the_chapters_best_and_says_it_is_new`, `a_watcher_added_after_the_best_takes_it_at_once`, `the_detail_opens_each_chapter_by_its_day_and_closes_after_the_stay`, `a_settle_without_an_opening_activity_keeps_no_best`; world-play `each_score_adds_to_its_player_and_the_info_shows_the_totals`, `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`, `a_fractional_score_counts_its_whole_part`, `a_player_outside_the_gallery_or_its_scene_is_refused`, `the_settle_carries_the_total_and_every_players_record`; game `each_players_record_becomes_its_settle_info_by_uid`; player-watcher `bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports`; resources `a_gallery_finds_its_chapter_and_an_activity_its_stay`
@@ -11697,9 +11728,21 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     133); its `RogueDungeon_Gadget` `TriggerTrap` runs and the debug log reads `no roguelike curse
     triggered` or `roguelike trap disabled by SGV_ROGUE_TRAPBLOCK`, with no
     `ScriptLib.TriggerRoguelikeCurseByLua` or `DisableRoguelikeTrapBySgv` failure.
-- [ ] **FEA-284** Graven Innocence and its photo records; `InvaildGravenPhotoBundleMark` answers official's no-activity path meanwhile.
-  - unit-tested: script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
-  - blocked: server data (079 "Group link bundle server fields")
+- [x] **FEA-284** Graven Innocence and its photo records; `InvaildGravenPhotoBundleMark` answers official's no-activity path meanwhile.
+  - unit-tested: feature-activity `the_execs_open_each_stage_once_and_register_its_bundle`, `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`, `a_finished_camp_level_moves_its_own_watcher_only`, `a_closed_content_still_finishes_a_won_camp_level`, `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`, `the_detail_lists_every_stage_with_its_state`, `cond_exec` parse tests; resources `the_graven_innocence_rows_read_their_7_2_shapes`; player-watcher `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`; script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
+  - partial: the `GRAVEN_INNOCENCE` kind (2015), the pack's official stage open and close execs, the camp stages' bundles, challenges and level watchers, the detail / the photo records (the 7.2 client has no `GravenInnocencePhotoFinishReq` command id, and official's photo tracking marks read the server-only `photoGroupVarName`), the race scores (no race gallery settle in world-play), the carve edits (no 7.2 request), the coins and the photo watchers
+  - plan: 062 ("Graven Innocence")
+  - crates: feature-activity (`graven_innocence.rs`), resources, game (seam `activity.rs`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2015001 2015 <begin> <end>`,
+    with `<begin>` before now and `<end>` a month later, and log in with quest 7350014 finished
+    (`quest accept 7350014 --force @<uid>`, then `quest finish 7350014 @<uid>`; conds 2015002,
+    2015101 and 2015201 wait on it); the gate trace shows `GetActivityInfoRsp` with
+    `graven_innocence_info` listing camp stages 1 to 4 (stage 1 open on level 1), race levels 1 to
+    7, photo stages 1 to 4 and carve stages 1 to 4.
+  - [ ] **In-game:** with that schedule and quest 7350014 finished, go to camp level 1's group
+    133302136 (scene 3, its bundle 20150101) and win its challenge; the next
+    `graven_innocence_info` shows camp stage 1 on level 2, bundle 20150102's group 133302137
+    loads, and watcher 12015101 shows finished on the event page with reward 3053401 to take.
 - [x] **FEA-362** Character trials (`TRIAL_AVATAR`, 5002): the detail lists each index of the schedule's row with its reward, passed and taken flags; `EnterTrialAvatarActivityDungeonReq` enters the index's trial dungeon with its battle trial avatars lent as the team (reason 2, its `trialAvatarId` leading), recalled on leaving; a won trial dungeon marks its index passed once and the settle notify carries the first pass; `ReceivedTrialAvatarActivityRewardReq` pays a passed index's reward once (official `TrialAvatarActivity`).
   - unit-tested: feature-activity `the_detail_lists_each_index_with_its_reward_and_state`, `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`, `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`, `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`, `the_lent_team_leads_with_the_rows_trial_avatar`, `a_start_refuses_an_index_whose_lent_team_cannot_be_read`, `a_start_refuses_an_opening_activity_of_another_type`; resources `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`, `a_trial_row_reads_its_dungeon_and_battle_avatars`, `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`, `a_saved_trial_avatar_activity_grant_is_dropped_on_load`, `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`, `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`, `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`, `a_quest_trial_of_a_lent_avatar_refuses_the_start`, `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`, `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`, `a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing`
   - partial: the detail, entry, lending, first pass, reward and `TrialAvatarInDungeonIndexNotify` at a relogin in the dungeon / the full revive in it and the post-3.4 training steps

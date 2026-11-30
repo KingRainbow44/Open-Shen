@@ -1839,6 +1839,22 @@ character's stats at level 1 and after a level and ascension).
 - [11-30-2026] (02:27:27) `Server/QuestVideoKey.json` rows take an optional `aesKey`, written onto
   the new `MainQuestRow::aes_key` (empty when absent, so older packs load unchanged) for 059's
   7.2 AES key text, on `fix/quest-video-aes-key-clean`. Test seen failing first.
+- [11-30-2026] (06:53:10) For 062's fleur fair kind and 051's gallery groups on
+  `feat/activity-kinds-d`: `FleurFairDungeonRow` reads `dungeonId`, `openDay` and
+  `watcherIdList`; the optional `FleurFairChapterExcelConfigData`, `FleurFairMiniGameExcelConfigData`
+  and `FleurFairPreviewExcelConfigData` load as `fleur_fair_chapters`, `fleur_fair_minigames` and
+  `fleur_fair_previews`; `NewActivityActionType` names `FLEUR_FAIR_OPEN_MINIGAME` and
+  `CLOSE_FLEUR_FAIR_CONTENT`; `GalleryRow` reads `groupId` and
+  `isDisableGroupDefaultReviseLevel`.
+- [11-30-2026] (07:09:26) For 062's summer time sprint boat races on `feat/activity-kinds-d`: the
+  optional `ActivitySummerTimeRaceExcelConfigData` loads as `summer_time_races`,
+  `SummerTimeRaceRow` reading `Id`, `activityCondId`, `medalWatcher`, `goldFactor` and
+  `timeFactor`.
+- [11-30-2026] (07:22:20) For 062's Graven Innocence on `feat/activity-kinds-d`: the optional
+  Graven Innocence camp stage, camp level, race level, photo stage and carve stage excels load as
+  `graven_camp_stages`, `graven_camp_levels`, `graven_race_levels`, `graven_photo_stages` and
+  `graven_carve_stages`; `NewActivityActionType` names the four `OPEN_GRAVEN_INNOCENCE_*`
+  actions and `CLOSE_GRAVEN_INNOCENCE_CONTENT`.
 - [11-30-2026] (06:56:23) `BounceConjuringTables` under `ActivityTables::bounce_conjuring`, on
   `feat/activity-requests-rest` for 062's bounce conjuring kind (FEA-281): the optional
   `BounceConjuringChapterExcelConfigData` (chapter, gallery, `openDay`, `watcherIdList`) and
@@ -1851,4 +1867,7 @@ character's stats at level 1 and after a level and ascension).
   count, type and param) loads as `ExplorationTables::region_search_regions`;
   `NewActivityActionType` names `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH`. Tests written
   with the rows.
-
+- [11-30-2026] (10:40:12) For 062's summer time content close on `feat/activity-kinds-d`: the
+  optional `ActivitySummerTimeExcelConfigData` loads as `summer_time_previews`,
+  `SummerTimePreviewRow` reading `Id` and `contentDuration`. Test
+  `a_summer_time_preview_reads_its_content_duration`.

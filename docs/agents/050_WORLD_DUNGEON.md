@@ -336,7 +336,10 @@ dungeons are refused by type while the world has more than one player
 (`isInMyPlayerWorld`, `RETCODE_MP_IN_MP_MODE`; the 7.2 client never asks for a guest, since it
 offers a domain entrance in co-op only to the scene owner); a plan of several players needs
 `isCanMulEnter` (`SingleMultiple`), else `RETCODE_FAIL`; one player may enter any involve type
-(`isCanSingleEnter`). Refusing `OnlySingle` to a host with guests is stricter than official and
+(`isCanSingleEnter`). Then official `checkEnterSpecialDungeon`: for a kind that
+`runs_candidate_activity_check`, every planned player passes `CandidateChecks::activity` (062's
+`check_enter_activity_dungeon` through the seam; a lone entry checks its one player, a candidate
+team each member), its refusal the answer. Refusing `OnlySingle` to a host with guests is stricter than official and
 sits behind `[game.dungeon] single_only_in_co_op`, off by default (`DungeonConfig`); so does the
 7.2 `forbidMpType` column, which 3.4 lacks: with the switch on a co-op world refuses a
 `DUNGEON_FORBID_MP_ACTIVITY` dungeon with `RETCODE_MP_IN_MP_MODE` and a `DUNGEON_FORBID_MP_PLOT`
@@ -801,8 +804,9 @@ The gallery and activity checks live in crates above this one, so they come in a
 pub struct CandidateChecks {
     /// Official `isAnyGalleryStarted` on a scene: 051 pushes `gallery::any_running`.
     pub gallery_started: Vec<fn(&World, Entity) -> bool>,
-    /// Official `checkEnterActivityDungeon` for a player: the seam pushes 062's
-    /// `check_enter_activity_dungeon` when the game is built with `feature-activity`.
+    /// Official `checkEnterActivityDungeon` for a player, asked by the candidate team and by
+    /// `check_enter_led`: the seam pushes 062's `check_enter_activity_dungeon` when the game is
+    /// built with `feature-activity`.
     pub activity: Vec<fn(&World, Entity, DungeonId) -> Result<(), Retcode>>,
 }
 
@@ -2563,3 +2567,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
     `a_relogin_back_into_the_same_dungeon_keeps_the_player_on_its_list` (seen failing with the
     skip switched off); each seen failing first. The test pack gains challenge row 1.
   - Still open: `TowerEnterLevelReq.is_restart_floor` stays unread (official has none).
+- [11-30-2026] (10:40:12) `check_enter_led` runs `CandidateChecks::activity` for every planned
+  player of a kind that `runs_candidate_activity_check` (official
+  `PlayerDungeonComp::checkEnterSpecialDungeon` in `enterDungeon`), so a lone entry into a fleur
+  fair dungeon meets 062's gate too (FEA-279, `feat/activity-kinds-d`). Test
+  `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`, seen failing first.

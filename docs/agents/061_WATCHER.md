@@ -2805,3 +2805,12 @@ achievements) under the feature each proves:
   with the same count as its refresh (official `ActivityExpeditionFinishWatcher`). The two 7.2
   battle pass missions on it move only from the console's path start, as the 7.2 client has no
   path request.
+- [11-30-2026] `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (FEA-342) on `feat/activity-kinds-d`:
+  a leaf, reported by 062's summer time races ("Summer time sprint boat races") with the race's
+  score as `Step::Max` when `param[0]` is the race's group. The medal watchers' groups are in the
+  7.2 watcher rows after all, and the race groups' Lua sets the marks. Not run.
+- [11-30-2026] `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` (FEA-284) on `feat/activity-kinds-d`: a leaf,
+  reported by 062's Graven Innocence camps ("Graven Innocence") as one step when `param[0]` is the
+  finished camp level (official `GravenInnocenceCampFinishLevelWatcher`), so 12015101 to 12015120
+  pay their rewards. Test `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`, seen
+  failing first. Not run.

@@ -10,9 +10,16 @@ use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
-use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
+use crate::excel::fleur_fair::{
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    check_fleur_fair_dungeons,
+};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gear::GearTables;
+use crate::excel::graven_innocence::{
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+};
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::irodori::IrodoriPoetryTables;
 use crate::excel::ley_line::LeyLineTables;
@@ -68,6 +75,8 @@ const MIST_TRIAL_AVATAR_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialAvatarDataExcelConfigData.json";
 const MIST_TRIAL_STAT_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialStatisticsListExcelConfigData.json";
+const SUMMER_TIME_RACE_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeRaceExcelConfigData.json";
+const SUMMER_TIME_PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
@@ -77,6 +86,16 @@ const FIND_HILICHURL_ASSIGNMENT_EXCEL: &str =
     "ExcelBinOutput/FindHilichurlAssignmentExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
+const FLEUR_FAIR_CHAPTER_EXCEL: &str = "ExcelBinOutput/FleurFairChapterExcelConfigData.json";
+const FLEUR_FAIR_MINIGAME_EXCEL: &str = "ExcelBinOutput/FleurFairMiniGameExcelConfigData.json";
+const FLEUR_FAIR_PREVIEW_EXCEL: &str = "ExcelBinOutput/FleurFairPreviewExcelConfigData.json";
+const GRAVEN_CAMP_STAGE_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampStageExcelConfigData.json";
+const GRAVEN_CAMP_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampLevelExcelConfigData.json";
+const GRAVEN_RACE_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceRaceLevelExcelConfigData.json";
+const GRAVEN_PHOTO_STAGE_EXCEL: &str =
+    "ExcelBinOutput/GravenInnocencePhotoStageExcelConfigData.json";
+const GRAVEN_CARVE_STAGE_EXCEL: &str =
+    "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
@@ -946,6 +965,44 @@ impl Row for SummerTimeFloatSignalRow {
     }
 }
 
+/// `ActivitySummerTimeRaceExcelConfigData`; official reads the group off the medal watchers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummerTimeRaceRow {
+    #[serde(rename = "Id")]
+    pub id: u32,
+    pub activity_cond_id: u32,
+    pub medal_watcher: Vec<u32>,
+    pub gold_factor: u32,
+    pub time_factor: u32,
+}
+
+impl Row for SummerTimeRaceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivitySummerTimeExcelConfigData`, official's summer time preview data.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummerTimePreviewRow {
+    #[serde(rename = "Id")]
+    pub id: u32,
+    /// The open day the content closes on.
+    pub content_duration: u32,
+}
+
+impl Row for SummerTimePreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `FindHilichurlExcelConfigData`, one row per activity.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1125,6 +1182,8 @@ pub struct ActivityTables {
     pub mist_trial_avatars: Table<ActivityMistTrialAvatarRow>,
     pub mist_trial_stats: Table<ActivityMistTrialStatRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
+    pub summer_time_races: Table<SummerTimeRaceRow>,
+    pub summer_time_previews: Table<SummerTimePreviewRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub find_hilichurl_assignments: Table<FindHilichurlAssignmentRow>,
@@ -1137,6 +1196,14 @@ pub struct ActivityTables {
     /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
     pub item_limits: ActivityItemLimits,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
+    pub fleur_fair_chapters: Table<FleurFairChapterRow>,
+    pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
+    pub fleur_fair_previews: Table<FleurFairPreviewRow>,
+    pub graven_camp_stages: Table<GravenInnocenceCampStageRow>,
+    pub graven_camp_levels: Table<GravenInnocenceCampLevelRow>,
+    pub graven_race_levels: Table<GravenInnocenceRaceLevelRow>,
+    pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
+    pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub irodori_poetry: IrodoriPoetryTables,
     pub sales: Table<ActivitySaleRow>,
@@ -1219,6 +1286,8 @@ impl ActivityTables {
             mist_trial_avatars: table(pack, MIST_TRIAL_AVATAR_EXCEL, &mut errors),
             mist_trial_stats: table(pack, MIST_TRIAL_STAT_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
+            summer_time_races: table(pack, SUMMER_TIME_RACE_EXCEL, &mut errors),
+            summer_time_previews: table(pack, SUMMER_TIME_PREVIEW_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             find_hilichurl_assignments: table(pack, FIND_HILICHURL_ASSIGNMENT_EXCEL, &mut errors),
@@ -1228,6 +1297,14 @@ impl ActivityTables {
             schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
             item_limits,
             fleur_fair_dungeons,
+            fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
+            fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),
+            fleur_fair_previews: table(pack, FLEUR_FAIR_PREVIEW_EXCEL, &mut errors),
+            graven_camp_stages: table(pack, GRAVEN_CAMP_STAGE_EXCEL, &mut errors),
+            graven_camp_levels: table(pack, GRAVEN_CAMP_LEVEL_EXCEL, &mut errors),
+            graven_race_levels: table(pack, GRAVEN_RACE_LEVEL_EXCEL, &mut errors),
+            graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
+            graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             sales,
@@ -1287,6 +1364,8 @@ impl ActivityTables {
             self.mist_trial_avatars.len(),
             self.mist_trial_stats.len(),
             self.summer_time_float_signals.len(),
+            self.summer_time_races.len(),
+            self.summer_time_previews.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
             self.find_hilichurl_assignments.len(),
@@ -1295,6 +1374,14 @@ impl ActivityTables {
             self.day_execs.len(),
             self.schedules.len(),
             self.fleur_fair_dungeons.len(),
+            self.fleur_fair_chapters.len(),
+            self.fleur_fair_minigames.len(),
+            self.fleur_fair_previews.len(),
+            self.graven_camp_stages.len(),
+            self.graven_camp_levels.len(),
+            self.graven_race_levels.len(),
+            self.graven_photo_stages.len(),
+            self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),
             self.arena_challenges.len(),
@@ -1567,6 +1654,36 @@ mod tests {
         let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.group_id), (1, GroupId(144004071)));
+    }
+
+    #[test]
+    fn a_summer_time_race_reads_its_7_2_shape() {
+        let json = r#"{"Id": 1, "activityCondId": 2005021, "boatPointConfigId": 108096,
+            "goldFactor": 1500, "levelTitleTextMapHash": 1443788822,
+            "medalPoint": [10000, 20000, 30000], "medalWatcher": [1200501, 1200502, 1200503],
+            "playerPointConfigId": 108100, "timeFactor": 150, "worldCoord": [604.0, 120.0, 233.0]}"#;
+
+        let row: SummerTimeRaceRow = serde_json::from_str(json).unwrap();
+
+        let expected = SummerTimeRaceRow {
+            id: 1,
+            activity_cond_id: 2005021,
+            medal_watcher: vec![1200501, 1200502, 1200503],
+            gold_factor: 1500,
+            time_factor: 150,
+        };
+        assert_eq!(row, expected);
+    }
+
+    #[test]
+    fn a_summer_time_preview_reads_its_content_duration() {
+        let json = r#"{"Id": 1, "contentDuration": 21, "personalPreQuest": 1020204,
+            "questIdList": [10200, 10201, 10202], "rewardPreview": 31703,
+            "unlockPlayerLevel": 21, "unlockQuestID": 39604}"#;
+
+        let row: SummerTimePreviewRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.content_duration), (1, 21));
     }
 
     #[test]

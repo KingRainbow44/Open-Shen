@@ -14,6 +14,9 @@ pub struct GalleryRow {
     /// 0 on four 7.2 rows, three of them home galleries; official has no wildcard scene.
     pub scene_id: SceneId,
     pub control_group_id: GroupId,
+    /// Registered as dynamic groups on a world scene while the gallery runs.
+    pub group_id: Vec<GroupId>,
+    pub is_disable_group_default_revise_level: bool,
     /// A home gallery's group piece, whose group config names the gallery's group per scene.
     pub group_furniture_id: ItemId,
     pub can_interrupt_by_client: bool,
@@ -48,7 +51,8 @@ mod tests {
     #[test]
     fn a_gallery_row_reads_its_named_fields_and_skips_the_scrambled_ones() {
         let json = r#"{"canInterruptByClient": true, "controlGroupId": 133003788,
-            "duration": 150, "EBMLBCOOLME": "SINGLE", "id": 1001, "isEnableMpPrepare": true,
+            "duration": 150, "EBMLBCOOLME": "SINGLE", "groupId": [133003788], "id": 1001,
+            "isDisableGroupDefaultReviseLevel": true, "isEnableMpPrepare": true,
             "param": ["70350172:0", "3", "", ""],
             "isEnableSinglePrepare": true, "revivePointConfigId": 795002,
             "revivePointGroupId": 133003795, "sceneId": 3, "singlePrepareTime": 10,
@@ -60,6 +64,8 @@ mod tests {
         assert_eq!(row.gallery_type, "GALLERY_TYPE_BALLOON");
         assert_eq!(row.scene_id, SceneId(3));
         assert_eq!(row.control_group_id, GroupId(133003788));
+        assert_eq!(row.group_id, [GroupId(133003788)]);
+        assert!(row.is_disable_group_default_revise_level);
         assert!(row.can_interrupt_by_client);
         assert_eq!(row.duration_secs, 150);
         assert!(row.is_enable_single_prepare);

@@ -83,7 +83,8 @@ mechanicus kinds.
   leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
   every gallery of the host's scene, interrupted, reason `None`), the kinds' avatar death and
   player enter calls and the despawning hook; the row's ability groups go on at the start,
-  before the kind's `on_start`, and come off at the stop and on leaving.
+  before the kind's `on_start`, and come off at the stop and on leaving; on a world scene the
+  row's `groupId` list is registered as dynamic groups from the start until the gallery goes.
 - `src/gallery/param.rs`: `row_param` (the gallery row's `param`) and `split_map` for its
   `"key:value"` lists.
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp
@@ -152,14 +153,15 @@ mechanicus kinds.
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
   moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
-- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage
-  and back to revive point event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
+  back to revive point and will unload event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
   map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
-  default skills, a variant with
-  group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
+  default skills, variants with
+  group 9 `dynamic_load`, at the born point or out of its load range, players entering through
+  the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

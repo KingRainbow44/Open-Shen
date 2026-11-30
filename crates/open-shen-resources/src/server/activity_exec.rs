@@ -10,6 +10,13 @@ use crate::table::{MultiTable, Row, Table};
 pub enum NewActivityActionType {
     UnlockFleurFairDungeon,
     FleurFairOpenDungeonSection,
+    FleurFairOpenMinigame,
+    CloseFleurFairContent,
+    OpenGravenInnocenceCampStage,
+    OpenGravenInnocencePhotoStage,
+    OpenGravenInnocenceRaceLevel,
+    OpenGravenInnocenceCarveStage,
+    CloseGravenInnocenceContent,
     AcceptQuest,
     CancelQuest,
     LoadDynamicGroup,
@@ -49,6 +56,23 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON" => Self::UnlockFleurFairDungeon,
             "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION" => {
                 Self::FleurFairOpenDungeonSection
+            }
+            "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_MINIGAME" => Self::FleurFairOpenMinigame,
+            "NEW_ACTIVITY_ACTION_CLOSE_FLEUR_FAIR_CONTENT" => Self::CloseFleurFairContent,
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_CAMP_STAGE" => {
+                Self::OpenGravenInnocenceCampStage
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_PHOTO_STAGE" => {
+                Self::OpenGravenInnocencePhotoStage
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_RACE_LEVEL" => {
+                Self::OpenGravenInnocenceRaceLevel
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_CARVE_STAGE" => {
+                Self::OpenGravenInnocenceCarveStage
+            }
+            "NEW_ACTIVITY_ACTION_CLOSE_GRAVEN_INNOCENCE_CONTENT" => {
+                Self::CloseGravenInnocenceContent
             }
             "NEW_ACTIVITY_ACTION_ACCEPT_QUEST" => Self::AcceptQuest,
             "NEW_ACTIVITY_ACTION_CANCEL_QUEST" => Self::CancelQuest,
@@ -231,6 +255,22 @@ mod tests {
             Some(NewActivityActionType::CommonCloseContent)
         );
         assert_eq!(
+            read("NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_MINIGAME"),
+            Some(NewActivityActionType::FleurFairOpenMinigame)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_FLEUR_FAIR_CONTENT"),
+            Some(NewActivityActionType::CloseFleurFairContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_GRAVEN_INNOCENCE_RACE_LEVEL"),
+            Some(NewActivityActionType::OpenGravenInnocenceRaceLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_GRAVEN_INNOCENCE_CONTENT"),
+            Some(NewActivityActionType::CloseGravenInnocenceContent)
+        );
+        assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
             None
         );
@@ -239,11 +279,11 @@ mod tests {
     #[test]
     fn an_action_no_reader_runs_keeps_its_name() {
         let json = r#"[{"activityId": 2003, "openDay": 2,
-            "type": "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_MINIGAME", "param": ["1"]}]"#;
+            "type": "NEW_ACTIVITY_ACTION_OPEN_SUMMER_TIME_STAGE", "param": ["1"]}]"#;
 
         let execs = execs(json).unwrap();
 
-        let name = TypeName::Unknown("NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_MINIGAME".into());
+        let name = TypeName::Unknown("NEW_ACTIVITY_ACTION_OPEN_SUMMER_TIME_STAGE".into());
         assert_eq!(execs.get(2003)[0].exec_type, name);
     }
 

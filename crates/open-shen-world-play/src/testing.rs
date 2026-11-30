@@ -125,7 +125,8 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 /// Group 9 records gallery, seal and multistage events with params; holds the seal gadget and the
-/// chess escape limit variable.
+/// chess escape limit variable. Its `will_unload` trigger joins the suite only in the
+/// `dynamic_load` variants.
 const CONTROL_SCRIPT: &str = r#"
 variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
 gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
@@ -149,6 +150,7 @@ triggers = {
     { config_id = 11, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 12, name = "all_enter", event = EventType.EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 13, name = "back", event = EventType.EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT, source = "", action = "action_back", trigger_count = 0 },
+    { config_id = 14, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_record", trigger_count = 0 },
 }
 init_config = { suite = 1 }
 suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "back" }, rand_weight = 100 } }
@@ -288,6 +290,7 @@ fn galleries() -> Vec<GalleryRow> {
             team_ability_group_list: vec![TEAM_START_GROUP.to_owned()],
             selectable_ability_groups: PICKS.map(str::to_owned).to_vec(),
             selectable_team_ability_group_list: vec![TEAM_PICK.to_owned()],
+            group_id: vec![CONTROL_GROUP],
             ..row(TIMED, "GALLERY_TYPE_GENERAL", BIG_WORLD)
         },
         GalleryRow {
@@ -590,11 +593,32 @@ fn pack() -> ResourcePack {
     pack
 }
 
-/// `dynamic` marks group 9 `dynamic_load`, so it loads only while registered.
-fn sources(dynamic: bool) -> Vec<(String, Vec<u8>)> {
+/// How block 1 lists group 9; a `dynamic_load` group loads only while registered.
+#[derive(Clone, Copy)]
+enum ControlGroupEntry {
+    Static,
+    Dynamic,
+    /// `dynamic_load`, and beyond the load range of the born point.
+    DistantDynamic,
+}
+
+fn control_script(entry: ControlGroupEntry) -> String {
+    match entry {
+        ControlGroupEntry::Static => CONTROL_SCRIPT.to_owned(),
+        ControlGroupEntry::Dynamic | ControlGroupEntry::DistantDynamic => {
+            CONTROL_SCRIPT.replace(r#""back" }"#, r#""back", "will_unload" }"#)
+        }
+    }
+}
+
+fn sources(entry: ControlGroupEntry) -> Vec<(String, Vec<u8>)> {
     let scene = BIG_WORLD.0;
     let group = CONTROL_GROUP.0;
-    let dynamic_load = if dynamic { ", dynamic_load = true" } else { "" };
+    let (pos, dynamic_load) = match entry {
+        ControlGroupEntry::Static => ("x = 10, y = 0, z = 10", ""),
+        ControlGroupEntry::Dynamic => ("x = 10, y = 0, z = 10", ", dynamic_load = true"),
+        ControlGroupEntry::DistantDynamic => ("x = 1900, y = 0, z = 1900", ", dynamic_load = true"),
+    };
     let files = [
         (
             format!("Scene/{scene}/scene{scene}.lua"),
@@ -602,13 +626,11 @@ fn sources(dynamic: bool) -> Vec<(String, Vec<u8>)> {
         ),
         (
             format!("Scene/{scene}/scene{scene}_block1.lua"),
-            format!(
-                "groups = {{ {{ id = {group}, pos = {{ x = 10, y = 0, z = 10 }}{dynamic_load} }} }}"
-            ),
+            format!("groups = {{ {{ id = {group}, pos = {{ {pos} }}{dynamic_load} }} }}"),
         ),
         (
             format!("Scene/{scene}/scene{scene}_group{group}.lua"),
-            CONTROL_SCRIPT.to_owned(),
+            control_script(entry),
         ),
         (
             "Scene/groups_replacement.lua".to_owned(),
@@ -641,16 +663,21 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner logged in at scene 3's born point, (10, 0, 10), with one avatar.
     pub fn new() -> Self {
-        Self::build(false)
+        Self::build(ControlGroupEntry::Static)
     }
 
     /// As `new`, with group 9 `dynamic_load`.
     pub fn with_dynamic_control_group() -> Self {
-        Self::build(true)
+        Self::build(ControlGroupEntry::Dynamic)
     }
 
-    fn build(dynamic: bool) -> Self {
-        let cache = ScriptCache::preload(sources(dynamic));
+    /// As `with_dynamic_control_group`, with group 9 too far for a reload to load it.
+    pub fn with_distant_dynamic_control_group() -> Self {
+        Self::build(ControlGroupEntry::DistantDynamic)
+    }
+
+    fn build(entry: ControlGroupEntry) -> Self {
+        let cache = ScriptCache::preload(sources(entry));
         let sandbox = SandboxSpec {
             constants: [
                 open_shen_world_group::consts::SANDBOX_TABLES,

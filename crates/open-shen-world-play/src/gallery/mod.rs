@@ -31,8 +31,10 @@ use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::find_group;
+use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
+use open_shen_world_group::error::GroupError;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::find_or_load_group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::kind::SceneKind;
@@ -359,6 +361,10 @@ fn launch(
         .or_default()
         .into_mut();
     galleries.0.insert(id, gallery);
+    if register_groups(world, scene, row, owner).is_err() {
+        remove(world, gallery);
+        return Err(refused(Retcode::FAIL));
+    }
 
     let def = kinds::def_or_warn(world, kind, &row.gallery_type);
     if let Some(def) = def
@@ -416,6 +422,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
     };
+    // Heard now, as official: `remove` below force-unloads the group.
     raise_on_control_group(world, gallery, EventType::GalleryStop, evt);
     let notify = GalleryStopNotify {
         gallery_id: id.0,
@@ -823,7 +830,7 @@ fn schedule_timer(
     }
 }
 
-/// Official `notifyGroupEvent`: the row's control group only, when it is loaded.
+/// Official `notifyGroupEvent`: the row's control group, loaded if registered, hears it now.
 pub fn raise_on_control_group(
     world: &mut World,
     gallery: Entity,
@@ -833,10 +840,13 @@ pub fn raise_on_control_group(
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
-    let Some(group) = find_group(world, held.scene, held.control_group) else {
+    let (scene, control_group) = (held.scene, held.control_group);
+    // Official `Scene::findGroup` loads a registered group the players' range has not reached.
+    let Some(group) = find_or_load_group(world, scene, control_group) else {
         return;
     };
-    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 fn change_progress(
@@ -940,11 +950,56 @@ fn remove(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
-    let (id, scene) = (held.id, held.scene);
+    let (id, scene, owner) = (held.id, held.scene, held.owner);
     if let Some(mut galleries) = world.get_mut::<SceneGalleries>(scene) {
         galleries.0.remove(&id);
     }
     world.despawn(gallery);
+
+    unregister_groups(world, scene, id, owner);
+}
+
+/// Official `BaseGallery::init`'s `registerGroups` of the row's groups, on a world scene only.
+fn register_groups(
+    world: &mut World,
+    scene: Entity,
+    row: &GalleryRow,
+    owner: Uid,
+) -> Result<(), GroupError> {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return Ok(());
+    };
+    if root.kind != SceneKind::BigWorld {
+        return Ok(());
+    }
+
+    let revise_level = u32::from(!row.is_disable_group_default_revise_level);
+    for &group in &row.group_id {
+        if let Err(error) = register_dynamic_group(world, owner, root.id, group, revise_level) {
+            warn!("gallery {} group {group} not registered: {error}", row.id);
+            return Err(error);
+        }
+    }
+
+    Ok(())
+}
+
+/// Official `BaseGallery::clear`'s forced `unregisterGroups`.
+fn unregister_groups(world: &mut World, scene: Entity, id: GalleryId, owner: Uid) {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return;
+    };
+    if root.kind != SceneKind::BigWorld {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.dungeon().galleries.get(id.0) else {
+        return;
+    };
+
+    for &group in &row.group_id {
+        unregister_dynamic_group(world, owner, root.id, group, Unload::Now);
+    }
 }
 
 /// Official `onPlayerLeaveScene`: the leave event for any gallery player, a stop for the owner.
@@ -1053,6 +1108,7 @@ mod tests {
     use open_shen_proto::game::{
         GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify, SceneGalleryInfoNotify,
     };
+    use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_scene::enter::ReviveOverride;
 
     use super::*;
@@ -1066,6 +1122,62 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         gallery
+    }
+
+    #[test]
+    fn a_world_gallery_registers_its_groups_until_it_stops() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let scene = harness.scene();
+        let held = |harness: &Harness| {
+            let dynamic = harness.world.resource::<DynamicGroups>();
+            dynamic.holds(BIG_WORLD, CONTROL_GROUP)
+        };
+        let before = held(&harness);
+
+        let gallery = start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+        let running = held(&harness);
+        stop(
+            &mut harness.world,
+            gallery,
+            StopReason::ClientInterrupt,
+            true,
+        );
+        harness.settle();
+
+        assert_eq!((before, running, held(&harness)), (false, true, false));
+    }
+
+    #[test]
+    fn a_registered_control_group_beyond_the_owners_range_still_hears_the_start() {
+        let mut harness = Harness::with_distant_dynamic_control_group();
+        let scene = harness.scene();
+
+        start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.sequence(), ["9 70 1001 0"]);
+    }
+
+    #[test]
+    fn the_control_group_hears_the_stop_before_it_unloads() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let scene = harness.scene();
+        let gallery = start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+        harness.sequence();
+
+        stop(
+            &mut harness.world,
+            gallery,
+            StopReason::ClientInterrupt,
+            true,
+        );
+        harness.settle();
+
+        let lines = harness.sequence();
+        let events: Vec<_> = lines.iter().map(|line| &line[..4]).collect();
+        assert_eq!(events, ["9 71", "9 30"]);
     }
 
     #[test]

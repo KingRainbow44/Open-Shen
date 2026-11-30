@@ -172,9 +172,11 @@ Then: spawn the gallery entity, record it in `SceneGalleries`, and either enter
 time from the row) with `GalleryPreStartNotify`, or start at once.
 
 Entering `Started`: send `GalleryStartNotify { gallery_id, player_count, start_time, end_time,
-owner_uid }` to the scene, `raise(world, GroupEvent { kind: EventType::GalleryStart, target:
+owner_uid }` to the scene, `raise_now(world, GroupEvent { kind: EventType::GalleryStart, target:
 GroupTarget::Group(g), evt })` with `param1` = gallery id on every control group `g` (found with
-`find_group`), run
+`find_or_load_group`, official `Scene::findGroup`, so a registered group the players' range has
+not loaded yet loads for it; `raise_now`, as official `Group::handleEvent` runs every gallery
+event at once, queued only while a Lua call runs), run
 `on_start`, schedule the duration timer when `duration` is set, emit `GalleryStarted { scene,
 gallery, gallery_id, owner, players }`.
 
@@ -184,7 +186,8 @@ gallery, gallery_id, owner, players }`.
 2. The row's ability group lists come off the players in the scene ("Ability groups" below).
 3. Send `GalleryStopNotify { gallery_id, reason }` to the scene.
 4. Raise `EventType::GalleryStop` on the control groups, `param1` = gallery id, `param2` = the
-   reason's code.
+   reason's code, heard at once like every gallery event, so before step 6's removal
+   force-unloads the gallery's groups ("Gallery groups" below).
 5. For each player still in the world, emit `GallerySettled { scene, gallery, gallery_id, uid,
    result }` (032 consumes it for feature-activity).
 6. Despawn the gallery entity and drop it from `SceneGalleries`.
@@ -1623,6 +1626,26 @@ pub struct ScoreUpdate { ..., pub floats: BTreeMap<String, f64> }
   info, the settle time on success and on time up, level 0's `None`; the binding's float; 061's
   leaf; the seam's in-scene report and its step.
 
+### Gallery groups (agent, FEA-280)
+
+Official 3.4 `BaseGallery::init` registers the row's `groupId` list on a world scene before the
+kind's init, revise level 1 unless `isDisableGroupDefaultReviseLevel`, and refuses the start when
+that fails; `BaseGallery::clear` unregisters them with a forced unload. 7.2's balloon and fall
+galleries keep their groups (133003788, 133001591 to 133001598 and the others) `dynamic_load`,
+so without this a draft-started gallery runs with its control group never loaded.
+
+- 017: `GalleryRow` gains `group_id` (`groupId`) and `is_disable_group_default_revise_level`.
+- `launch` registers each listed group through 058's `register_dynamic_group` for the gallery's
+  owner, a `BigWorld` scene only, and refuses with `FAIL` on an error; `remove`, which every stop
+  and refused start ends in, unregisters them with `Unload::Now`. The transfer pre-register list
+  (3.4's `transfer_pre_register_group_id_list`) has no named 7.2 field and is not built.
+- The control group events load it on demand and the stop event runs before the unload, as the
+  start and stop paragraphs above say.
+- Tests: `a_world_gallery_registers_its_groups_until_it_stops`,
+  `a_registered_control_group_beyond_the_owners_range_still_hears_the_start`,
+  `the_control_group_hears_the_stop_before_it_unloads`; 017's gallery row test reads the two
+  fields. In-game: FEA-280.
+
 ### Effigy challenge V2 kind (agent, M8 sweep)
 
 Read against official 3.4 `EffigyChallengeV2Gallery` (`onStart`, `updatePlayerScore`, `toClient`,
@@ -1944,6 +1967,8 @@ feature each proves:
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 - [x] M8 coin collect result, as designed under "Coin collect result": the kind's start, score,
   info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
+- [x] The row's groups registered at a gallery's start and unregistered at its end, as designed
+  under "Gallery groups"; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
@@ -2245,3 +2270,16 @@ None.
   one has no setter, the init refuses a play uid outside the dungeon team, the settle skips a
   player without an opening chess, and the co-op factor and `chess_info` wording match official
   and the 7.2 schema. Tests seen failing first. In-game check under WLD-388 reworded, not run.
+- [11-30-2026] (06:53:10) Gallery groups on `feat/activity-kinds-d` (FEA-280), as designed under
+  "Gallery groups", official 3.4 `BaseGallery::init` and `clear`: 017's `groupId` and revise level
+  flag, registered for the owner on a world scene at the start and unregistered when the gallery
+  goes. Test seen failing before the change, then passing; in-game checks under FEA-280, not run.
+- [11-30-2026] (10:40:12) Gallery group review fixes on `feat/activity-kinds-d` (FEA-280),
+  against official 3.4 `BaseGallery::notifyGroupEvent` and `stop`: the control group events find
+  their group with `find_or_load_group` (official `Scene::findGroup`), so a registered group the
+  players' range has not loaded still hears `EVENT_GALLERY_START`, and every gallery event runs
+  at once (`raise_now`, official `Group::handleEvent`), so the stop runs before `remove`
+  force-unloads the gallery's groups and after a leave event raised ahead of it. Tests
+  `a_registered_control_group_beyond_the_owners_range_still_hears_the_start` and
+  `the_control_group_hears_the_stop_before_it_unloads`, seen failing first; new in-game check
+  under FEA-280, not run.

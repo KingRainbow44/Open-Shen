@@ -90,7 +90,7 @@ pub type ActivityCheck = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 pub struct CandidateChecks {
     /// Official `isAnyGalleryStarted`, asked of the creator's scene.
     pub gallery_started: Vec<fn(&World, Entity) -> bool>,
-    /// Asked only for `runs_candidate_activity_check` kinds.
+    /// Asked only for `runs_candidate_activity_check` kinds, by the team and by a lone entry.
     pub activity: Vec<ActivityCheck>,
 }
 
@@ -326,7 +326,8 @@ fn gallery_started(world: &World, player: Entity) -> bool {
     hooks.iter().any(|started| started(world, presence.scene))
 }
 
-fn check_activity(
+/// Official `checkEnterSpecialDungeon`'s activity check, for the team and a lone entry alike.
+pub(crate) fn check_activity(
     world: &World,
     player: Entity,
     dungeon_id: DungeonId,

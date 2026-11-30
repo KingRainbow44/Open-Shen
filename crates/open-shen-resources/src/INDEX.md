@@ -178,14 +178,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
-  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow` (with its assignments and end quest),
+  and final gallery), `SummerTimeFloatSignalRow`, `SummerTimeRaceRow` (medal watchers, gold and time factors),
+  `SummerTimePreviewRow` (the content close day),
+  `FindHilichurlRow` (with its assignments and end quest),
   `FindHilichurlLevelRow`, `FindHilichurlAssignmentRow`, `AsterMidDifficultyRow`,
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -275,9 +277,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `fish`, `fish_stocks`, `fish_baits`, every file optional): `FishPoolRow` with `FishStockLimit`,
   `FishRow` (`is_furniture`), `FishStockRow`, `FishStockType` (`code`, official 3.4's values) and
   `FishBaitRow` with `feature_for` (official `findFishBaitFeature`).
-- `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity, with
-  official's two server columns when a pack carries them (`galleryWeights` per room,
-  `abilityGroups` per energy grade); pools that do not match the grades fail the load.
+- `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity (dungeon,
+  open day, watchers), with official's two server columns when a pack carries them
+  (`galleryWeights` per room, `abilityGroups` per energy grade); pools that do not match the
+  grades fail the load. `FleurFairChapterRow`, `FleurFairMiniGameRow` (a balloon or fall
+  minigame's `configId` is its gallery) and `FleurFairPreviewRow` (the stay in days).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
   with its min step and quest task, base, training dungeon and plot dungeon rows, every file optional) and
   `by_capture_monster`.
@@ -296,7 +300,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   base gadget and point offsets, padding points kept so indexes match official), and `TreeDropRow`
   keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
-  client interrupt, duration, single prepare, revive point, `param`, the four ability group
+  its groups and their revise level flag, client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
   `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
@@ -334,6 +338,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   placed by value), `gear_count` and `quest_state_trigger_id`.
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/graven_innocence.rs`: 062's Graven Innocence rows: `GravenInnocenceCampStageRow` (its
+  levels in play order), `GravenInnocenceCampLevelRow` (challenge index, bundle),
+  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow` and `GravenInnocenceCarveStageRow`.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
