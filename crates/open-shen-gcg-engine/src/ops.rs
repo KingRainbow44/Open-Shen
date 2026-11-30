@@ -649,7 +649,16 @@ impl Duel {
 
         self.open_pack(ActionKind::PlayCard, Some(who));
         self.spend(who, &payment, payer);
-        self.put_into_play(catalog, who, card, def, placement, consumed(revised.used));
+
+        let used = consumed(revised.used);
+        let mut actions = self.put_into_play(catalog, who, card, def, placement, used);
+        actions.push(Action::Fire(Event {
+            card: Some(card),
+            created_before: Some(self.next_guid),
+            ..Event::at(TriggerPoint::AfterPlayCard, who)
+        }));
+        self.resolve(catalog, actions);
+
         *self.fields[who.index()].played.entry(def.id).or_default() += 1;
         if def.tags.iter().any(|tag| tag.0 == SLOWLY) {
             self.after_combat_action(catalog, who);
@@ -660,7 +669,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Official `GCGActionPlayCard` as a preview runs it: no dice, no energy, no turn end.
+    /// Official `GCGActionPlayCard` as a preview runs it: no dice, energy, after-play or turn end.
     pub(crate) fn preview_play(
         &mut self,
         catalog: &CardCatalog,
@@ -673,7 +682,9 @@ impl Duel {
         };
 
         self.open_pack(ActionKind::PlayCard, Some(who));
-        self.put_into_play(catalog, who, card, def, placement, Vec::new());
+
+        let actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
+        self.resolve(catalog, actions);
 
         true
     }
@@ -701,7 +712,7 @@ impl Duel {
         Ok((def, cost, placement))
     }
 
-    /// The card out of the hand into play, its entry skills and play triggers resolved.
+    /// The card out of the hand into play; returns its entry skills and `EnterPlay`, unresolved.
     fn put_into_play(
         &mut self,
         catalog: &CardCatalog,
@@ -710,7 +721,7 @@ impl Duel {
         def: &CardDef,
         placement: Placement,
         mut actions: Vec<Action>,
-    ) {
+    ) -> Vec<Action> {
         let invalidated = self.cards[&card].invalidated;
         let placement = match invalidated {
             true => Placement::Event {
@@ -748,18 +759,14 @@ impl Duel {
             reacted: None,
             targets: targets.clone(),
         }));
-        let event = |point| Event {
-            card: Some(card),
-            ..Event::at(point, who)
-        };
         if stays {
-            actions.push(Action::Fire(event(TriggerPoint::EnterPlay)));
+            actions.push(Action::Fire(Event {
+                card: Some(card),
+                ..Event::at(TriggerPoint::EnterPlay, who)
+            }));
         }
-        actions.push(Action::Fire(Event {
-            created_before: Some(self.next_guid),
-            ..event(TriggerPoint::AfterPlayCard)
-        }));
-        self.resolve(catalog, actions);
+
+        actions
     }
 
     /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.

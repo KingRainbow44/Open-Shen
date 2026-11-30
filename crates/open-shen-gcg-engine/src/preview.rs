@@ -510,12 +510,18 @@ mod tests {
             .collect()
     }
 
+    const PHYSICAL_2: &str = r#""on_use": [
+        {"type": "Damage", "element": "Physical", "amount": 2, "target": "OpponentActive"}]"#;
+
     /// Physical 2 to the opposing active character, flagged for a preview.
     fn flagged_catalog(choose: Option<GcgChooseRow>) -> CardCatalog {
-        let body = r#""on_use": [
-            {"type": "Damage", "element": "Physical", "amount": 2, "target": "OpponentActive"}]"#;
-        let catalog = with_card(CardCatalog::for_tests(), FLAGGED, GcgCardType::Event, body)
-            .card_preview(FLAGGED);
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FLAGGED,
+            GcgCardType::Event,
+            PHYSICAL_2,
+        )
+        .card_preview(FLAGGED);
 
         match choose {
             Some(row) => catalog.choose(FLAGGED, &[row.id]).choose_row(row).build(),
@@ -612,6 +618,43 @@ mod tests {
         assert!(duel.field(Controller::A).hand.contains(&card));
         assert_eq!(duel.field(Controller::A).dice.len(), 3);
         assert_eq!(duel.character(b).unwrap().hp, hp);
+    }
+
+    #[test]
+    fn a_card_preview_fires_no_after_play_trigger_the_real_play_does() {
+        let reacting = r#""triggers": [{"point": "AfterPlayCard", "then": [{"type": "Damage",
+            "element": "Piercing", "amount": 1, "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::State,
+            reacting,
+        );
+        let catalog = with_card(catalog, FLAGGED, GcgCardType::Event, PHYSICAL_2)
+            .card_preview(FLAGGED)
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, STATUS, combat);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, FLAGGED);
+        let b = duel.active(Controller::B).unwrap();
+        let hp = duel.character(b).unwrap().hp;
+
+        let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        assert!(!preview.cards.is_empty());
+        for option in &preview.cards {
+            assert_eq!(option.result.hp[&b].sum, -2, "{:?}", option.result.hp);
+        }
+        assert_eq!(duel.character(b).unwrap().hp, hp - 3);
     }
 
     #[test]

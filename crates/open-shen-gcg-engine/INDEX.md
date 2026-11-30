@@ -92,7 +92,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
   A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
-  `preview_play` plays a hand card for a preview: no dice, no energy, no turn end.
+  `preview_play` plays a hand card for a preview: no dice, no energy, no `AfterPlayCard`, no turn
+  end.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `SkillResult` with its
   `DamageDetail`s, `NoDamageSkillResult` for an attach that reacted, `CardHenshin` with the new
   id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller,
