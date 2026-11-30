@@ -2407,6 +2407,9 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
             .level_suppress_damage_co,
         1.0
     );
+    let level_90 = ability.element_coeffs.get(90).unwrap();
+    assert_eq!(level_90.element_level_co, 1202.8137);
+    assert!(ability.element_coeffs.get(0).is_some());
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);
