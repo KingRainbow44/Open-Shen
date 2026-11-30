@@ -11986,8 +11986,14 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - unit-tested: world-home `a_scene_point_update_is_refused_in_official_order`, `a_scene_point_update_needs_the_fish_of_every_pond_and_other_point`, `an_applied_scene_point_update_is_stored_and_notified`, `the_pond_check_counts_the_scene_point_fish`
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, put owned fish in the scene's own fishpond; they swim in it, stay listed after a relog, and a visiting friend sees them too.
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, fill the scene's own fishpond with fish held in a pond as well, more than owned in total; the request is refused and the scene pond keeps its earlier fish.
-- [ ] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
-  - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read)
+- [x] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
+  - partial: a tank update reads its capacity from `BinOutput/HomeFurniture/Fishtank/Fishtank.json` (official `ConfigHomeFishtank`; 373602 holds 3 in official 3.4, 373604 3 by the Fandom wiki), a tank without an entry answers `FAIL` as before / no live pack carries the file yet, and no tank fish spawn (official `fillHomeFishtankMonsterInfo` and the monster's `FishtankFishInfo`)
+  - unit-tested: resources `the_fishtank_file_reads_each_tanks_capacity_by_furniture_id`; world-home `a_tank_holds_fish_up_to_its_own_capacity`, `a_fish_update_is_refused_in_official_order`
+  - [ ] **In-game:** in your realm's room, place Shaded Clarity (373602), save, and put three owned fish in it; they stay listed after leaving and re-entering the realm, and a fourth is refused by the client or with `HOME_FISH_FARMING_LIMIT`.
+    - blocked: prerequisite (a pack carrying `BinOutput/HomeFurniture/Fishtank/Fishtank.json`)
+  - [ ] **In-game:** in your realm's room, place Ripples in Miniature (373604), save, and put three owned fish in it; they stay listed after a relog, and a fourth is refused by the client or with `HOME_FISH_FARMING_LIMIT`.
+    - blocked: prerequisite (a pack carrying `BinOutput/HomeFurniture/Fishtank/Fishtank.json`)
+    - blocked: client recovery (the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump)
 - [x] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - partial: `HomeUpdateFishFarmingInfoRsp` is 7.2 21303, the reply the fish page itself listens for, and is sent (009 11-28) / `HomeGetFishFarmingInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (9614 is in none of its dispatchers) and reads the ponds from `HomeFishFarmingInfoNotify`
   - [ ] **In-game:** in the own realm, put a fish in a pond from the fish page and confirm; the gate trace shows `HomeUpdateFishFarmingInfoReq` (7256) answered on `HomeUpdateFishFarmingInfoRsp` (21303) with retcode 0, and the fish page closes or refreshes without an error toast.
