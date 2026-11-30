@@ -4995,6 +4995,21 @@ fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_custom_slot_rows_read_their_init_part() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Home]).unwrap();
+
+    let slots = &resources.home().custom_slots;
+    assert_eq!(slots.get(41).unwrap().init_parts_id, 10_092);
+    assert_eq!(slots.get(1000).unwrap().init_parts_id, 373_702);
+    let without = slots.iter().filter(|slot| slot.init_parts_id == 0).count();
+    assert_eq!(without, slots.len() - 5);
+}
+
+#[test]
 fn the_real_pack_vintage_market_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
