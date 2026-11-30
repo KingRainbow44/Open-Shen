@@ -422,8 +422,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
   `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
   `genRandTaskIdByContentType` (`task_of_content`).
-- `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
-  optional.
+- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level),
+  `RegionSearchCondRow` (regions, conds and their logic, reward, total progress) and
+  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule), all three files optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
@@ -554,7 +555,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
-  score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+  score limit, vintage booth and region search ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
   reward, drop and avatar limit types by activity type (`reward` and `drop_limit`, official
   `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row, and

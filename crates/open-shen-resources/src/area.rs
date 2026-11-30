@@ -81,7 +81,7 @@ use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
 };
-use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRegionRow, RegionSearchRow};
 use crate::excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{
@@ -241,6 +241,7 @@ const GROUP_LINK_BUNDLE_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleExcelConfi
 const GROUP_LINK_REWARD_EXCEL: &str = "ExcelBinOutput/GroupLinksBundleRewardExcelConfigData.json";
 const REGION_SEARCH_EXCEL: &str = "ExcelBinOutput/RegionSearchExcelConfigData.json";
 const REGION_SEARCH_COND_EXCEL: &str = "ExcelBinOutput/RegionSearchCondExcelConfigData.json";
+const REGION_SEARCH_REGION_EXCEL: &str = "ExcelBinOutput/RegionSearchRegionExcelConfigData.json";
 const HUNTING_CLUE_GATHER_EXCEL: &str = "ExcelBinOutput/HuntingClueGatherExcelConfigData.json";
 const HUNTING_CLUE_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingClueMonsterExcelConfigData.json";
 const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
@@ -718,6 +719,7 @@ pub struct ExplorationTables {
     /// Optional, as no other table needs it.
     pub region_searches: Table<RegionSearchRow>,
     pub region_search_conds: Table<RegionSearchCondRow>,
+    pub region_search_regions: Table<RegionSearchRegionRow>,
     pub routine_details: Table<RoutineDetailRow>,
     pub routine_types: Table<RoutineTypeRow>,
     pub investigations: Table<InvestigationRow>,
@@ -1652,6 +1654,7 @@ impl ExplorationTables {
             reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
             region_searches: load.optional_table(REGION_SEARCH_EXCEL),
             region_search_conds: load.optional_table(REGION_SEARCH_COND_EXCEL),
+            region_search_regions: load.optional_table(REGION_SEARCH_REGION_EXCEL),
             routine_details: load.read_table(ROUTINE_DETAIL_EXCEL),
             routine_types: load.read_table(ROUTINE_TYPE_EXCEL),
             investigations: load.read_table(INVESTIGATION_EXCEL),
@@ -1705,6 +1708,7 @@ impl ExplorationTables {
             self.reputation_entrances.len(),
             self.region_searches.len(),
             self.region_search_conds.len(),
+            self.region_search_regions.len(),
             self.routine_details.len(),
             self.routine_types.len(),
             self.investigations.len(),
