@@ -48,7 +48,14 @@ mod tests {
     use crate::testing::*;
 
     fn festival_pack(open_day: u32, mode_type: GcgFestivalMode) -> ResourcePack {
-        festival_pack_with_matches(open_day, mode_type, vec![GcgMatchRow { id: 101 }])
+        festival_pack_with_matches(
+            open_day,
+            mode_type,
+            vec![GcgMatchRow {
+                id: 101,
+                ..GcgMatchRow::default()
+            }],
+        )
     }
 
     fn festival_pack_with_matches(
