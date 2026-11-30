@@ -86,6 +86,23 @@ pub struct GatherRow {
     pub point_location: String,
     /// Official `triggerMpAreaGatherTimes`'s area, 0 for most rows.
     pub area_id: u32,
+    pub save_type: GatherSaveType,
+}
+
+/// Official `GatherSaveType`; 7.2 leaves it off 604 of its 763 rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GatherSaveType {
+    #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
+    Low,
+    #[serde(rename = "GATHER_SAVE_TYPE_MID")]
+    Mid,
+    #[serde(rename = "GATHER_SAVE_TYPE_HIGH")]
+    High,
+    #[serde(rename = "GATHER_SAVE_TYPE_OWN")]
+    Own,
+    #[default]
+    #[serde(rename = "GATHER_SAVE_TYPE_NONE", other)]
+    None,
 }
 
 /// `GatherBundleExcelConfigData`: a base gadget and the gather points hanging off it.
@@ -396,6 +413,25 @@ mod tests {
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
         assert_eq!((rows[0].area_id, rows[1].area_id), (998, 0));
+    }
+
+    #[test]
+    fn a_gather_row_reads_its_save_type_and_none_when_absent_or_unknown() {
+        let rows: Vec<GatherRow> = serde_json::from_str(
+            r#"[{"pointType": 1, "saveType": "GATHER_SAVE_TYPE_OWN"}, {"pointType": 2},
+                {"pointType": 3, "saveType": "GATHER_SAVE_TYPE_LATER"}]"#,
+        )
+        .unwrap();
+
+        let types: Vec<GatherSaveType> = rows.iter().map(|row| row.save_type).collect();
+        assert_eq!(
+            types,
+            [
+                GatherSaveType::Own,
+                GatherSaveType::None,
+                GatherSaveType::None
+            ]
+        );
     }
 
     #[test]

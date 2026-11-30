@@ -3,11 +3,12 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
 use open_shen_proto::game::{DropHintNotify, GadgetBornType, Retcode};
-use open_shen_resources::{GatherRow, ResourcePack};
-use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, Uid, UnixMillis};
+use open_shen_resources::{GatherRow, GatherSaveType, RefreshPolicyRow, ResourcePack};
+use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, TimeZone, Uid, UnixMillis};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
+use open_shen_world_group::load::RefreshZone;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn_by_config;
 use open_shen_world_group::suite::{SuiteState, suite_script};
@@ -48,7 +49,7 @@ impl Gather {
 
 const POINT_AIR: &str = "POINT_AIR";
 
-/// `[game.world.gather]`: one flat period until the save type refresh policies are built.
+/// `[game.world.gather]`: the period of a point whose row has no save type.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct GatherConfig {
     pub respawn_after: Duration,
@@ -199,16 +200,26 @@ pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
 }
 
 fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: Duration) {
+    let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let rule = Respawn {
+        pack: &data,
+        script: &script,
+        respawn_after,
+        zone: refresh_zone(world),
+        now,
+    };
+
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
-    let respawn = clear_due(&mut records, now, respawn_after);
-    let (Some(held), Some(state)) = (world.get::<Group>(group), world.get::<SuiteState>(group))
-    else {
+    let respawn = clear_due(&mut records, |config, picked| rule.is_due(config, picked));
+
+    let Some(state) = world.get::<SuiteState>(group).cloned() else {
         return;
     };
-    let script = held.script.clone();
-    let state = state.clone();
     for config in respawn {
         if !in_main_suite(&script, &state, config) {
             continue;
@@ -222,18 +233,90 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
 
 /// `GroupLoadHooks::restored`, official `refreshDeletedGatherInfo`: due points spawn with the load.
 pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
-    let now = world.resource::<WallClock>().now();
-    let respawn_after = world.resource::<GatherConfig>().respawn_after;
-    let data = world.resource::<GameData>().0.clone();
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let rule = Respawn {
+        pack: &data,
+        script: &script,
+        respawn_after: world.resource::<GatherConfig>().respawn_after,
+        zone: refresh_zone(world),
+        now: world.resource::<WallClock>().now(),
     };
 
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
-    clear_due(&mut records, now, respawn_after);
+    clear_due(&mut records, |config, picked| rule.is_due(config, picked));
     revive_unrecorded(&mut records, &script, &data);
+}
+
+fn refresh_zone(world: &World) -> TimeZone {
+    world
+        .get_resource::<RefreshZone>()
+        .copied()
+        .unwrap_or_default()
+        .timezone
+}
+
+/// When a picked point is due: by its row's save type policy, else the flat `respawn_after`.
+struct Respawn<'a> {
+    pack: &'a ResourcePack,
+    script: &'a GroupScript,
+    respawn_after: Duration,
+    zone: TimeZone,
+    now: UnixMillis,
+}
+
+impl Respawn<'_> {
+    fn is_due(&self, config: ConfigId, picked: UnixMillis) -> bool {
+        let policy = self
+            .script
+            .gadgets
+            .iter()
+            .find(|gadget| gadget.config_id == config)
+            .and_then(|gadget| gather_row_for(self.pack, gadget.gadget_id, gadget.point_type))
+            .and_then(|row| save_type_policy(self.pack, row.save_type));
+        is_due(policy, picked, self.now, self.respawn_after, self.zone)
+    }
+}
+
+const SAVE_TYPE_REFRESH: &str = "CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID";
+
+/// Its slot of the const row: 3.4 rows plus the wiki's respawn times (ore 1 to 3 days, OWN 48 h).
+const fn save_type_slot(save_type: GatherSaveType) -> Option<usize> {
+    match save_type {
+        GatherSaveType::Own => Some(0),
+        GatherSaveType::Low => Some(1),
+        GatherSaveType::Mid => Some(2),
+        GatherSaveType::High => Some(3),
+        GatherSaveType::None => None,
+    }
+}
+
+/// Official `rewriteGatherExcelConfig`'s policy for a save type; none without a save type.
+fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&RefreshPolicyRow> {
+    let slot = save_type_slot(save_type)?;
+    let id = pack.item().const_values.u32_at(SAVE_TYPE_REFRESH, slot)?;
+    pack.scene().refresh_policies.get(id)
+}
+
+/// Official `isTimeToRefresh` from the pick under a policy, else the flat period since it.
+fn is_due(
+    policy: Option<&RefreshPolicyRow>,
+    picked: UnixMillis,
+    now: UnixMillis,
+    respawn_after: Duration,
+    zone: TimeZone,
+) -> bool {
+    let Some(policy) = policy else {
+        return now.saturating_since(picked) >= respawn_after;
+    };
+    let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
+    policy
+        .next_refresh(secs(picked), zone)
+        .is_some_and(|next| secs(now) >= next)
 }
 
 /// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
@@ -263,16 +346,15 @@ fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) 
         .is_some_and(|point_type| pack.gadget().gathers.get(point_type).is_some())
 }
 
-/// Drops the records of points due by `now`; the ones a one-off record keeps dead are not returned.
+/// Drops the records of due points; the ones a one-off record keeps dead are not returned.
 fn clear_due(
     records: &mut GroupRecords,
-    now: UnixMillis,
-    respawn_after: Duration,
+    is_due: impl Fn(ConfigId, UnixMillis) -> bool,
 ) -> Vec<ConfigId> {
     let due: Vec<ConfigId> = records
         .gather_refresh
         .iter()
-        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
+        .filter(|(config, picked)| is_due(**config, **picked))
         .map(|(config, _)| *config)
         .collect();
 
@@ -331,6 +413,7 @@ mod tests {
     use open_shen_lua::Replaceable;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_resources::RefreshType;
     use open_shen_types::Vec3;
 
     use open_shen_world_group::load::{UnloadReason, unload_group};
@@ -340,7 +423,7 @@ mod tests {
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
-    use crate::testing::{FLOWER, FLOWER_ITEM, GUEST, Harness, OWNER};
+    use crate::testing::{FLOWER, FLOWER_ITEM, GUEST, Harness, LOW_POINT, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -408,6 +491,67 @@ mod tests {
             limit: ItemLimit::Gather,
         };
         assert_eq!(planned.reward, expected);
+    }
+
+    /// 2026-11-30 12:00 UTC.
+    const NOON: UnixMillis = UnixMillis(1_795_003_200_000);
+
+    #[test]
+    fn a_point_is_due_by_its_policy_else_after_the_flat_period() {
+        let policy = |refresh_type, time| RefreshPolicyRow {
+            id: 1,
+            refresh_type,
+            time: vec![time],
+        };
+        let hours = |count: u64| NOON.saturating_add(Duration::from_secs(count * 3600));
+        let flat = Duration::from_secs(90);
+        let zone = TimeZone::default();
+        let due = |policy: Option<&RefreshPolicyRow>, now| is_due(policy, NOON, now, flat, zone);
+        let interval = policy(RefreshType::Interval, 172_800);
+        let two_days = policy(RefreshType::DayBeginInterval, 2);
+
+        assert!(!due(None, NOON.saturating_add(Duration::from_secs(89))));
+        assert!(due(None, NOON.saturating_add(flat)));
+        assert!(!due(Some(&interval), hours(47)));
+        assert!(due(Some(&interval), hours(48)));
+        assert!(!due(Some(&two_days), hours(35)));
+        assert!(due(Some(&two_days), hours(36)));
+    }
+
+    #[test]
+    fn save_types_take_their_const_slots_and_none_takes_no_policy() {
+        let harness = Harness::new(&[]);
+        let pack = harness.world.resource::<GameData>().0.clone();
+        let id = |save_type| save_type_policy(&pack, save_type).map(|policy| policy.id);
+
+        assert_eq!(id(GatherSaveType::Own), Some(990000));
+        assert_eq!(id(GatherSaveType::Low), Some(990010));
+        assert_eq!(id(GatherSaveType::Mid), Some(990020));
+        assert_eq!(id(GatherSaveType::High), Some(990030));
+        assert_eq!(id(GatherSaveType::None), None);
+    }
+
+    #[test]
+    fn a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin() {
+        let (mut harness, group, flower) = harness(LOW_POINT);
+        harness.world.resource_mut::<WallClock>().set(NOON);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(3600),
+        });
+        pick(&mut harness, OWNER, flower).unwrap();
+        let reload_at = |harness: &mut Harness, group: Entity, hours: u64| {
+            let later = NOON.saturating_add(Duration::from_secs(hours * 3600));
+            harness.world.resource_mut::<WallClock>().set(later);
+            reload(harness, group)
+        };
+
+        let group = reload_at(&mut harness, group, 1);
+        let early = harness.gadget(group, 1).is_some();
+        let group = reload_at(&mut harness, group, 12);
+
+        assert!(!early);
+        assert!(harness.gadget(group, 1).is_some());
     }
 
     #[test]

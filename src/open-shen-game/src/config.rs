@@ -150,7 +150,7 @@ impl Default for DropSection {
     }
 }
 
-/// One flat respawn period until the gather save types are recovered.
+/// The respawn period of a gather row with no save type.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GatherSection {

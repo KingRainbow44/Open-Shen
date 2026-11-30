@@ -194,8 +194,8 @@ pub use excel::gacha::{
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond, TREE_TYPES,
-    TreeDropRow,
+    GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType, InteractAction, InteractCond,
+    TREE_TYPES, TreeDropRow,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
