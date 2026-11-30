@@ -88,6 +88,12 @@ pub struct CardGameCheck {
 /// The player and the match id; `Err` refuses the start.
 pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 
+/// Set by the game, so 062's `checkMatchDungeon` answers a chess dungeon start; none is closed.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct ChessMatchCheck {
+    pub check: Option<fn(&World, Entity, DungeonId) -> Result<(), Retcode>>,
+}
+
 /// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchPlayer {
@@ -258,8 +264,15 @@ fn check_dungeon(world: &World, player: Entity, dungeon: DungeonId) -> Result<()
 
     match row.dungeon_type.as_str() {
         "DUNGEON_WIND_FIELD" => Err(Retcode::FAIL),
-        "DUNGEON_FLEUR_FAIR" | "DUNGEON_BLITZ_RUSH" | "DUNGEON_SUMMER_V2" | "DUNGEON_CHESS" => {
+        "DUNGEON_FLEUR_FAIR" | "DUNGEON_BLITZ_RUSH" | "DUNGEON_SUMMER_V2" => {
             Err(Retcode::ACTIVITY_CLOSE)
+        }
+        "DUNGEON_CHESS" => {
+            let hook = world.get_resource::<ChessMatchCheck>();
+            let check = hook.and_then(|hook| hook.check);
+            check.map_or(Err(Retcode::ACTIVITY_CLOSE), |check| {
+                check(world, player, dungeon)
+            })
         }
         _ => Ok(()),
     }
@@ -612,6 +625,25 @@ mod tests {
         harness.pass_dungeon(DYNAMIC_DUNGEON);
         req.dungeon_id = DYNAMIC_DUNGEON.0;
         assert!(check_start(&harness.world, harness.host, &req).is_ok());
+    }
+
+    #[test]
+    fn a_chess_dungeon_start_asks_the_chess_check() {
+        let mut harness = Harness::alone();
+        let mut req = start_req(MatchType::DUNGEON);
+        req.dungeon_id = CHESS_DUNGEON.0;
+        harness.world.insert_resource(ChessMatchCheck {
+            check: Some(|_, _, _| Err(Retcode::CHESS_IN_PUNISH_TIME)),
+        });
+
+        let punished = check_start(&harness.world, harness.host, &req);
+        harness.world.insert_resource(ChessMatchCheck {
+            check: Some(|_, _, _| Ok(())),
+        });
+        let passed = check_start(&harness.world, harness.host, &req);
+
+        assert_eq!(punished, Err(Retcode::CHESS_IN_PUNISH_TIME.into()));
+        assert_eq!(passed, Ok(MatchTarget::Dungeon(CHESS_DUNGEON)));
     }
 
     #[test]

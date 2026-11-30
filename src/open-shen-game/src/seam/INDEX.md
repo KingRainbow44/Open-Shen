@@ -98,7 +98,9 @@ and info hooks, and the moderation callout.
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
 - `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
-  `chess::opening_level`, and `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`.
+  `chess::opening_level`, `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`,
+  `ChessPlayLeft` to `chess::deal_punish`, and 071's `ChessMatchCheck` as
+  `chess::check_match_dungeon`.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the

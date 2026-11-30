@@ -52,6 +52,14 @@ pub struct ChessDungeonSettled {
 
 impl Event for ChessDungeonSettled {}
 
+/// Official `ChessMultistagePlay::onLeaveScene` before its dungeon settles: 062 punishes the uid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChessPlayLeft {
+    pub uid: Uid,
+}
+
+impl Event for ChessPlayLeft {}
+
 /// `switch_team` past its checks: the game seam lends each uid's slot of the scene's context.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharAmusementTeamSwitch {

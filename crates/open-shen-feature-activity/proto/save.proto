@@ -394,6 +394,10 @@ message ChessDetailBin {
   uint32 exp = 5;
   // Day index from 1 to the exp obtained that day.
   map<uint32, uint32> daily_obtained_exp = 6;
+  // Official `coin_`, virtual item 130.
+  uint32 coin = 7;
+  // Unix seconds until which a chess dungeon match is refused.
+  uint32 punish_over_time = 8;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.

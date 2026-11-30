@@ -47,6 +47,8 @@ message ChessDetailBin
   field 4 is_content_closed bool implicit
   field 5 exp uint32 implicit
   field 6 daily_obtained_exp map<uint32,uint32> repeated
+  field 7 coin uint32 implicit
+  field 8 punish_over_time uint32 implicit
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit

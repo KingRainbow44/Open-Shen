@@ -23,18 +23,19 @@ use open_shen_resources::{
     BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
     BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
-    ChessMapRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues,
-    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
-    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
-    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
-    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
-    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
-    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow,
-    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
+    ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow,
+    ConstValueRow, ConstValues, CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow,
+    CrystalLinkTables, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
+    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionBonusRow,
+    ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow,
+    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
+    GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
     GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, IrodoriChessLevelRow, IrodoriChessMapRow,
@@ -397,6 +398,8 @@ pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
+/// The chess preview row's `punishTime`.
+pub(crate) const CHESS_PUNISH_S: u64 = 600;
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
 pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
 /// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
@@ -2592,11 +2595,16 @@ fn chess_tables() -> ChessTables {
         schedule(2, second_day),
         schedule(CHESS_LAST_DAY, last_day),
     ];
+    let preview = ChessPreviewRow {
+        activity_id: CHESS,
+        punish_time: CHESS_PUNISH_S as u32,
+    };
 
     ChessTables {
         maps: Table::from_rows("chess maps", maps).unwrap(),
         levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
         schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
+        previews: Table::from_rows("chess previews", vec![preview]).unwrap(),
     }
 }
 

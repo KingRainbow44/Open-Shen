@@ -88,7 +88,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
   and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
-  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
+  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers;
+  chess coins (item 130) kept as the activity coin, `deal_punish` (the preview's `punishTime`)
+  and `check_match_dungeon` (9187 inside the punish window).
 - `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
   level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over

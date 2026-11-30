@@ -209,8 +209,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with
-  `expUpLimit` rows), `map_of_dungeon`,
+- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext`, schedule with
+  `expUpLimit` and preview with `punishTime` rows), `map_of_dungeon`,
   `max_level` and `max_day`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and

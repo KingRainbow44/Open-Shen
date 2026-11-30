@@ -137,7 +137,9 @@ pub use excel::bounce_conjuring::{
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
-pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
+pub use excel::chess::{
+    ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables,
+};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
     LevelSuppressRow,

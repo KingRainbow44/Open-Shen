@@ -10,15 +10,16 @@ use open_shen_proto::game::{
     MultistagePlayInfo, MultistagePlaySettleNotify,
 };
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled};
 use open_shen_world_group::find_group;
 use open_shen_world_group::variable::set_variable;
-use open_shen_world_scene::scene::players_in_scene;
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use tracing::warn;
 
 use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
-use crate::events::ChessDungeonSettled;
+use crate::events::{ChessDungeonSettled, ChessPlayLeft};
 use crate::gallery::scene_s;
 
 /// Official `data::MultistageStageType` codes of the chess stages.
@@ -394,6 +395,25 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     }
 }
 
+/// Official `onLeaveScene`: leaving a running chess play before the dungeon settles punishes.
+pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    let unsettled = world.get::<DungeonScene>(scene).is_some_and(|dungeon| {
+        matches!(dungeon.phase, DungeonPhase::Created | DungeonPhase::Running)
+    });
+    let plays = world.get::<SceneMultistagePlays>(scene);
+    let running = plays
+        .into_iter()
+        .flat_map(|plays| plays.0.values())
+        .any(|play| world.get::<ChessPlay>(*play).is_some());
+
+    if unsettled && running {
+        emit(world, ChessPlayLeft { uid: event.uid });
+    }
+}
+
 /// The scene's running chess play, else the one that ended on it.
 fn settled_chess(world: &World, scene: Entity) -> Option<ChessPlay> {
     let plays = world.get::<SceneMultistagePlays>(scene);
@@ -707,6 +727,46 @@ mod tests {
         assert!(info.is_success);
         assert!(cancelled.events::<ChessDungeonSettled>().is_empty());
         assert_eq!(find(&won.world, won_scene, CONTROL_GROUP, 1), None);
+    }
+
+    fn leave(harness: &mut Harness, uid: Uid) {
+        let left = LeftScene {
+            uid,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, left);
+        harness.settle();
+    }
+
+    #[test]
+    fn leaving_a_running_chess_play_before_the_settle_punishes_the_leaver() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        play(&mut harness, &[OWNER, GUEST]);
+
+        leave(&mut harness, GUEST);
+
+        let left = ChessPlayLeft { uid: GUEST };
+        assert_eq!(harness.events::<ChessPlayLeft>(), vec![left]);
+    }
+
+    #[test]
+    fn leaving_after_the_settle_or_without_a_chess_play_punishes_nobody() {
+        let mut settled = Harness::new();
+        let play = play(&mut settled, &[OWNER]);
+        let mut no_play = Harness::new();
+        no_play.load_control_group();
+        make_dungeon(&mut no_play, &[OWNER]);
+
+        multistage::end(&mut settled.world, play, true);
+        let scene = settled.scene();
+        settle(&mut settled.world, scene, DungeonOutcome::Success);
+        settled.settle();
+        leave(&mut settled, OWNER);
+        leave(&mut no_play, OWNER);
+
+        assert!(settled.events::<ChessPlayLeft>().is_empty());
+        assert!(no_play.events::<ChessPlayLeft>().is_empty());
     }
 
     #[test]
