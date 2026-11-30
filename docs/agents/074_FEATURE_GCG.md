@@ -1668,7 +1668,7 @@ many cards that select must carry.
     seat map, so a seat already in a draft or a duel refuses the draft with
     `GCG_ALREADY_IN_DUEL` and no uid is in two drafts (agent: the simplest rule multi's
     cross-shard seat map supports). Each seat's game gets `GcgPickStart` with that `draft_id`,
-    links the player (`GcgPickLink`, runtime only) and only then asks multi for the detail (a
+    links the player (`GcgPickLink`, saved since q364) and only then asks multi for the detail (a
     `GCGPickDetailReq` call), so the detail reaches the client after the match result, as in the
     lone flow (agent).
   - A linked seat's `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and
@@ -1684,8 +1684,16 @@ many cards that select must carry.
     end push whose `duel_id` is the linked draft, a `GCG_PICK_BACK_NO_GAME` reply or a successful
     give up reply; any other draft's end push is dropped (agent). Other duel starts are refused
     while linked, as during a local draft.
-  - Agent picks: the link is runtime only, so a relog loses the seat (no rejoin prompt) and the
-    other seat waits until it gives up or multi restarts (open question 6); multi drops a draft
+  - Rejoin (q364 assumed, open question 6): the link is the save part `feature-gcg/pick-link`
+    (`GcgPickLinkCompBin`, the draft id), so a relogged seat gets the rejoin prompt
+    (`GCGPickInfoNotify` 2783) at login as a lone draft's player does; its yes sends
+    `GCGPickDetailReq`, forwarded to multi, which re-sends the draft's detail to that seat, and
+    its no gives the draft up for both. Every seat's call names the server it comes from, and
+    multi moves the seat there (`DraftRoom::seat_on`), so a relog on another node hears the
+    draft on its new node. A link whose draft multi no longer holds is dropped on the first
+    call's `GCG_PICK_BACK_NO_GAME`, the prompt's yes or no included (agent pick: no lookup at
+    login, as multi finds a draft only by its id's partition).
+  - Agent picks: the other seat waits while one seat is away (open question 6); multi drops a draft
     once both seats are offline (node's offline notice, `Shard::offline`), freeing both seats and
     the id, while one seat gone keeps it open (as built, open question 6); multi drops its
     drafts on a restart, and the next call answers `GCG_PICK_BACK_NO_GAME` and frees the seat.
@@ -1701,9 +1709,11 @@ many cards that select must carry.
   pool seats the AI for a pick unit without an AI deck, the AI drafting its own, and the formed
   lone team opens the draft against the AI as built above. Plain festival modes keep no AI
   fallback (their AI deck is server data too).
-- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game; open
-  question 5); a relog's rejoin into a two-player draft (open question 6, no assumed answer);
-  the detail and give up replies (25599 and 21488 unpaired).
+- Not built: a 7.2 request that opens a journey draft (open question 5, q364 assumed "the match
+  start request naming the pick match": no journey stage has a match row, no 7.2 journey page
+  sending a match start was found statically, and the draft would need multi's playable groups,
+  which only a formed match carries; a recording of a 7.2 journey stage's start settles it); the
+  detail and give up replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
 A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
@@ -2319,7 +2329,10 @@ proves:
    a draft at logout (the rejoin prompt then only serves drafts with a round time), close it a
    grace time after logout (how long?), or keep it as built? The same holds for a two-player
    draft in multi (11-29-2026): a relog loses the seat's link, and the other seat waits; multi
-   drops the draft once both seats are offline (agent, 11-29-2026).
+   drops the draft once both seats are offline (agent, 11-29-2026). Built on the assumed answer
+   (q364, 11-30-2026): the two-player seat's link is saved, so a relog gets the rejoin prompt
+   and its yes re-sends the draft state to the returning seat, on whichever node it is now
+   (see "Pick duels"). The lone draft's room still stays until a restart.
 
 ## Progress
 
@@ -3326,3 +3339,9 @@ proves:
   `gcg_pick::add_random_cards` takes the shown groups; feature-gcg and multi pass the draft's
   candidate list. Tests seen failing on `todo!()` first. In-game checks under GCG-104 and
   GCG-111, not run.
+- [11-30-2026] (10:55:00) q364 on `feat/endgame-runs-and-picks`, built on the assumed answer: a
+  two-player draft's seat link is saved (`feature-gcg/pick-link`), so a relog gets the rejoin
+  prompt and its yes re-sends the draft's detail; multi moves a seat to the server its call
+  comes from (`DraftRoom::seat_on`). Not built: the journey draft's opener (open question 5:
+  no journey stage has a match row or a 7.2 start found statically). Tests seen failing on
+  `todo!()` first. In-game check under GCG-104, not run.
