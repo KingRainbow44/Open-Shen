@@ -23,7 +23,7 @@ pub struct ChessMapRow {
     pub is_teach_map: bool,
     #[serde(rename = "prevMapID")]
     pub prev_map_id: u32,
-    /// The dungeon scene point `EnterChessDungeonReq` enters at.
+    /// The return point, in the scene left, that `EnterChessDungeonReq` hands the dungeon entry.
     pub entry_point_id: u32,
 }
 

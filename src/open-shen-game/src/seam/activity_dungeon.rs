@@ -168,7 +168,7 @@ fn channeller_slab_enter_loop_dungeon(
     }
 }
 
-/// Official enters at the map's `entryPointId`; 7.2 has no command id for the request yet.
+/// 7.2 has no command id for the request yet.
 fn enter_chess_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -176,7 +176,9 @@ fn enter_chess_dungeon(
 ) -> EnterChessDungeonRsp {
     let data = world.resource::<GameData>().0.clone();
     let map = data.activity().chess.maps.get(req.map_id);
-    let point_id = map.map_or(0, |map| map.entry_point_id);
+    let entry_point_id = map.map_or(0, |map| map.entry_point_id);
+    let entry = entry_point(world, ctx.player, PointId(entry_point_id));
+    let point_id = chess_return_point(entry, entry_point_id);
     let start = start_chess(world, ctx.player, req.map_id);
 
     EnterChessDungeonRsp {
@@ -238,6 +240,11 @@ fn check_loop_entry(point: Option<&ScenePoint>, dungeon_id: DungeonId) -> Result
     Ok(())
 }
 
+/// Official's `entryPointId` names a 3.4 scene 3 point; point 0 where the scene lacks it.
+fn chess_return_point(point: Option<&ScenePoint>, entry_point_id: u32) -> u32 {
+    point.map_or(0, |_| entry_point_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,5 +266,14 @@ mod tests {
         let not_found = Err(Retcode::NOT_FOUND_CONFIG);
         assert_eq!(check_loop_entry(Some(&trans), dungeon), not_found);
         assert_eq!(check_loop_entry(None, dungeon), not_found);
+    }
+
+    #[test]
+    fn a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood() {
+        let point = ScenePoint::default();
+
+        assert_eq!(chess_return_point(Some(&point), 376), 376);
+        assert_eq!(chess_return_point(None, 376), 0);
+        assert_eq!(chess_return_point(None, 0), 0);
     }
 }

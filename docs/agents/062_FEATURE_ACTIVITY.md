@@ -3651,12 +3651,15 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
   `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
   dungeon, no revise level, context `ActivityDungeon::Chess { map_id }`: official sets no dungeon
-  extra data, the variant only carries 034's request (agent). Official enters at the map's
-  `entryPointId`; 034's `actdungeon` enters every kind at point 0, so it is not read.
+  extra data, the variant only carries 034's request (agent). Official hands the map's
+  `entryPointId` to `enterDungeon` as the return point of the scene the player leaves; 034's
+  `actdungeon` enters every kind at point 0, so it is not read.
 - 034: `actdungeon chess <map_id>`, the stand-in for `EnterChessDungeonReq` while its command id
   is unrecovered. The request itself is handled on its base schema shape (7.2 types it with no
-  command id): 032's `activity_dungeon.rs` runs `start_chess` and enters at the map's
-  `entryPointId` (017's `ChessMapRow::entry_point_id`), answering the map id and the retcode;
+  command id): 032's `activity_dungeon.rs` runs `start_chess` and enters with the map's
+  `entryPointId` (017's `ChessMapRow::entry_point_id`) as the return point, or point 0 (where
+  the player stands) when the current scene has no such point, answering the map id and the
+  retcode;
   its stub row is gone (FEA-285). Stock `chess finishmap <map_id> | chess clearmap |
   chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
   `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
