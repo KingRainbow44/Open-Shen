@@ -1,9 +1,15 @@
 //! Snezhnaya's frigid bar and Kresnik energy, shown as the team entity's two `SGV_` values.
 
+use std::cmp::Ordering;
+use std::time::Duration;
+
 use open_shen_ecs::ids::owner_of;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
-use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, ResourcePack, key_hash};
+use open_shen_resources::{
+    ConfigMixin, FrigidCostType, FrigidPriority, MixinParams, ResourcePack, key_hash,
+};
+use open_shen_types::UnixMillis;
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -20,6 +26,8 @@ const ENERGY_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT";
 const INIT_ENERGY: &str = "CONST_VALUE_SNEZHNAYA_INIT_ENERGY";
 const FRIGID_GV: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_GV";
 const ENERGY_GV: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_GV";
+/// Every 7.2 site that ticks sends once a second.
+const TICK_WINDOW: Duration = Duration::from_secs(1);
 
 pub(super) const CHANGE: MixinHooks = MixinHooks {
     on_invoke: Some(tick),
@@ -90,6 +98,40 @@ impl FrigidMeter {
                 frigid: frigid(self.frigid + speed * resist),
                 ..self
             },
+        }
+    }
+}
+
+/// On the player, runtime only: the open tick window, the priority acting in it, the meter before.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+struct FrigidWindow {
+    opened: UnixMillis,
+    priority: FrigidPriority,
+    before: FrigidMeter,
+}
+
+impl FrigidWindow {
+    /// The meter a tick acts on and the window after it; a lower priority than the window's drops.
+    fn admit(
+        window: Option<Self>,
+        now: UnixMillis,
+        priority: FrigidPriority,
+        held: FrigidMeter,
+    ) -> Option<(FrigidMeter, Self)> {
+        let open = window.filter(|window| now.saturating_since(window.opened) < TICK_WINDOW);
+        let Some(window) = open else {
+            let window = Self {
+                opened: now,
+                priority,
+                before: held,
+            };
+            return Some((held, window));
+        };
+
+        match priority.cmp(&window.priority) {
+            Ordering::Less => None,
+            Ordering::Equal => Some((held, window)),
+            Ordering::Greater => Some((window.before, Self { priority, ..window })),
         }
     }
 }
@@ -206,14 +248,21 @@ fn tick(
         return Ok(());
     };
 
+    let now = world.resource::<WallClock>().now();
+    let held = held_meter(world, player, consts.limits);
+    let window = world.get::<FrigidWindow>(player).copied();
+    let Some((base, window)) = FrigidWindow::admit(window, now, params.priority, held) else {
+        debug!(
+            "{}: frigid tick under a higher priority, dropped",
+            ctx.entity
+        );
+        return Ok(());
+    };
+    world.entity_mut(player).insert(window);
+
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
     let resist = resist_factor(world, player);
-    let meter = held_meter(world, player, consts.limits).tick(
-        params.cost_type,
-        speed,
-        resist,
-        consts.limits,
-    );
+    let meter = base.tick(params.cost_type, speed, resist, consts.limits);
     show(world, player, meter, &consts);
 
     Ok(())
@@ -426,6 +475,31 @@ mod tests {
         assert_eq!(consts(&bare), None);
     }
 
+    #[test]
+    fn a_tick_window_lets_only_its_highest_priority_act() {
+        let start = UnixMillis(10_000);
+        let later = UnixMillis(10_400);
+        let next = UnixMillis(11_000);
+        let (low, high) = (FrigidPriority::Level0, FrigidPriority::Level1);
+
+        let (base, window) = FrigidWindow::admit(None, start, low, meter(10.0, 0.0)).unwrap();
+        assert_eq!(base, meter(10.0, 0.0));
+        let (base, window) =
+            FrigidWindow::admit(Some(window), later, high, meter(11.0, 0.0)).unwrap();
+        assert_eq!(base, meter(10.0, 0.0));
+        assert_eq!(window.opened, start);
+        let (base, _) = FrigidWindow::admit(Some(window), later, high, meter(13.0, 0.0)).unwrap();
+        assert_eq!(base, meter(13.0, 0.0));
+        assert_eq!(
+            FrigidWindow::admit(Some(window), later, low, meter(13.0, 0.0)),
+            None
+        );
+        let (base, window) =
+            FrigidWindow::admit(Some(window), next, low, meter(13.0, 0.0)).unwrap();
+        assert_eq!(base, meter(13.0, 0.0));
+        assert_eq!((window.opened, window.priority), (next, low));
+    }
+
     fn team(stage: &mut Stage) -> Entity {
         let scene = stage.harness.big_world();
         let team = stage.harness.team_entity(OWNER, scene);
@@ -434,10 +508,14 @@ mod tests {
     }
 
     fn change(speed: f32) -> Site {
+        ranked_change(speed, FrigidPriority::Level0)
+    }
+
+    fn ranked_change(speed: f32, priority: FrigidPriority) -> Site {
         let params = ChangeFrigidParams {
             speed: DynamicFloat::Const(speed),
             cost_type: FrigidCostType::Cost,
-            ..ChangeFrigidParams::default()
+            priority,
         };
         mixin(
             MixinKind::ChangeSnezhnayaFrigidVar,
@@ -543,5 +621,47 @@ mod tests {
         let held = stage.harness.world.get::<FrigidMeter>(player).copied();
         assert_eq!(held, Some(meter(0.0, 0.0)));
         assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
+    }
+
+    const OTHER_SITE: LocalId = LocalId::AbilityMixin {
+        mixin: 1,
+        config: 0,
+        action: 0,
+    };
+
+    fn hold(stage: &mut Stage, player: Entity, held: FrigidMeter) {
+        stage.harness.world.entity_mut(player).insert(held);
+    }
+
+    fn held(stage: &Stage, player: Entity) -> Option<FrigidMeter> {
+        stage.harness.world.get::<FrigidMeter>(player).copied()
+    }
+
+    fn advance(stage: &mut Stage, by: Duration) {
+        let mut clock = stage.harness.world.resource_mut::<WallClock>();
+        let now = clock.now();
+        clock.set(now.saturating_add(by));
+    }
+
+    #[test]
+    fn only_the_highest_priority_site_acts_in_one_tick_window() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let sites = vec![
+            (SITE, change(1.0)),
+            (OTHER_SITE, ranked_change(3.0, FrigidPriority::Level1)),
+        ];
+        let id = stage.ability(team, sites, &[]);
+        let player = player(&mut stage);
+        hold(&mut stage, player, meter(0.0, 0.0));
+
+        stage.invoke(team, id, SITE, None, Default::default());
+        stage.invoke(team, id, OTHER_SITE, None, Default::default());
+        stage.invoke(team, id, SITE, None, Default::default());
+        assert_eq!(held(&stage, player), Some(meter(3.0, 0.0)));
+
+        advance(&mut stage, TICK_WINDOW);
+        stage.invoke(team, id, SITE, None, Default::default());
+        assert_eq!(held(&stage, player), Some(meter(4.0, 0.0)));
     }
 }
