@@ -776,6 +776,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
+    leaf(T::GravenInnocenceCampFinishLevel),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageDecorationComplete),
     leaf(T::VintageCollectDecorationNum),
@@ -1152,6 +1153,13 @@ mod tests {
     #[test]
     fn the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report() {
         let mode = handler(T::GroupSummerTimeSprintBoatReachPoints).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
+        let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
