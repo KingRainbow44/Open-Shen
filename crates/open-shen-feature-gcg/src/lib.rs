@@ -82,8 +82,8 @@ fn build(r: &mut Registrar) {
     r.on_request(arena::on_history);
     r.on_request(arena::on_history_deck);
     r.on_request(arena::on_honor);
-    r.on_request(pick::on_select);
-    r.on_request(pick::on_confirm);
+    r.on_notify(pick::on_select);
+    r.on_notify(pick::on_confirm);
     r.on_notify(pick::on_detail);
     r.on_notify(pick::on_give_up);
     r.login_notify(login::RANK, pick::on_login);

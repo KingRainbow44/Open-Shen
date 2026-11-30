@@ -1,5 +1,6 @@
 pub mod accept_cycle;
 pub mod drop;
+pub mod gcg_pick;
 mod prop;
 pub mod reward;
 

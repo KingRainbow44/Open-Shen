@@ -177,6 +177,36 @@ mod tests {
     }
 
     #[test]
+    fn gcg_pick_call_and_ended_push_encodings_match_their_golden_bytes() {
+        let call = GcgPickCallReq {
+            draft_id: 3,
+            uid: 7,
+            action: GcgPickAction::CONFIRM,
+            list: vec![11, 12],
+            ..GcgPickCallReq::default()
+        };
+        let reply = GcgPickCallRsp {
+            list: vec![11],
+            ..GcgPickCallRsp::default()
+        };
+        let ended = GcgPushNotify {
+            uid: 7,
+            pick_ended: true,
+            ..GcgPushNotify::default()
+        };
+        let call_golden = [0x08, 0x03, 0x10, 0x07, 0x18, 0x02, 0x22, 0x02, 0x0B, 0x0C];
+        let reply_golden = [0x12, 0x01, 0x0B];
+        let ended_golden = [0x08, 0x07, 0x28, 0x01];
+
+        assert_eq!(call.encode_to_vec(), call_golden);
+        assert_eq!(GcgPickCallReq::decode(&call_golden[..]).unwrap(), call);
+        assert_eq!(reply.encode_to_vec(), reply_golden);
+        assert_eq!(GcgPickCallRsp::decode(&reply_golden[..]).unwrap(), reply);
+        assert_eq!(ended.encode_to_vec(), ended_golden);
+        assert_eq!(GcgPushNotify::decode(&ended_golden[..]).unwrap(), ended);
+    }
+
+    #[test]
     fn a_gcg_settle_op_encoding_matches_the_golden_bytes() {
         let stats = GcgDuelStats {
             damage_taken: 3,

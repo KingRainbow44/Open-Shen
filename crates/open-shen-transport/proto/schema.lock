@@ -373,10 +373,19 @@ message GcgOperateNotify
 message GcgOperationAnswer
   field 1 op_seq uint32 implicit
   field 2 retcode int32 implicit
+message GcgPickCallReq
+  field 1 draft_id uint32 implicit
+  field 2 uid uint32 implicit
+  field 3 action GcgPickAction implicit
+  field 4 list uint32 repeated
+message GcgPickCallRsp
+  field 1 retcode int32 implicit
+  field 2 list uint32 repeated
 message GcgPickStart
   field 1 match_id uint32 implicit
   field 2 game_id uint32 implicit
   field 3 groups uint32 repeated
+  field 4 draft_id uint32 implicit
 message GcgPlayerData
   field 1 uid uint32 implicit
   field 2 nickname string implicit
@@ -395,6 +404,8 @@ message GcgPushNotify
   field 2 duel_id uint32 implicit
   field 3 packets GamePayload repeated
   field 4 answer GcgOperationAnswer implicit
+  field 5 pick_ended bool implicit
+  field 6 duel CreateGcgDuelRsp implicit
 message GcgSettle
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit
@@ -1257,6 +1268,12 @@ enum CommitOutcome
   value 1 COMMIT_OUTCOME_COMMITTED
   value 2 COMMIT_OUTCOME_SUPERSEDED
   value 3 COMMIT_OUTCOME_NOT_PENDING
+enum GcgPickAction
+  value 0 GCG_PICK_ACTION_NONE
+  value 1 GCG_PICK_ACTION_SELECT
+  value 2 GCG_PICK_ACTION_CONFIRM
+  value 3 GCG_PICK_ACTION_DETAIL
+  value 4 GCG_PICK_ACTION_GIVE_UP
 enum HeartbeatResult
   value 0 HEARTBEAT_RESULT_NONE
   value 1 HEARTBEAT_RESULT_KNOWN

@@ -75,8 +75,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
-  verify code, executed by the game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats`,
-  `BroadcastTavernNpcs` and `BroadcastTavernInfo`, executed by the seam.
+  verify code, executed by the game against multi), `ForwardPickCall` (a two-player draft seat's
+  call), `LeaveDungeon`, and the tavern's `RefreshTavernCats`, `BroadcastTavernNpcs` and
+  `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
   open state, self, host enter checks, guest in the host's own world, guest open state, guest
@@ -112,16 +113,16 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`,
   `PveActivity` and `ActivityJourney`) and its proto number.
 - `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
-- `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode): `DraftKey`
-  (match id or game id), `find_rule` over `Server/GCGPickDraft.json` (a match without a row
-  takes `wiki_draft`, the Fandom wiki's Heated Battle Mode draft; a journey draws from its
-  stage's list; only groups multi's engine runs; anything else without one is closed),
-  `draw_candidates` (one group per character), `PickDraft` (rounds, select, confirm, the AI
-  seat's and expiry's picks, an update per round), `picked_deck`, `open`, `on_match_formed`
-  (a formed pick team's `PickStart`), `in_draft` (every other duel start waits), the select
-  and confirm requests with their replies (a refused select gets the requester's held list),
-  the detail and give up handlers, the rejoin prompt at login, and the finish's duel with the
-  AI's picks (`duel::start_picked`); runtime only.
+- `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode) over
+  resources' `gcg_pick` (rules, draw and `PickDraft`): `DraftKey`, `PickError` (a rule refusal, a
+  business type with no duel kind, a running duel or draft, a seat's refusal), `open`,
+  `on_match_formed` (a formed pick team's `PickStart`), `in_draft` (every other duel start
+  waits), the select and confirm requests with their replies (a refused select gets the
+  requester's held list), the detail and give up handlers, the rejoin prompt at login, and the
+  finish's duel with the AI's picks (`duel::start_picked`); a seat of multi's two-player draft
+  (`GcgPickLink`) asks for the detail once linked, forwards its calls (`PickCall`) and is
+  answered by multi's reply (`on_call_reply`), unlinked only for its own draft id
+  (`on_remote_ended`); runtime only.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
@@ -158,11 +159,11 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   owner's entry into the duel dungeon until they leave it, `is_last_duel_win` from the last
   tavern settle, kept by a new invite, cleared by `dismiss`).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
-  tavern broadcasts captured, the tavern unlock item 107020, a tavern of three regulars on
-  two seatings with their invite points, two arena schedules with 7.2's value row, and one PvE
-  challenge playing game 1 with a challenge and a skill affix and the round limit challenge;
-  `advance_to` moves the wall clock and fires the timers due.
+  `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `ForwardPickCall`, `RefreshTavernCats`
+  and the two tavern broadcasts captured, the tavern unlock item 107020, a tavern of three
+  regulars on two seatings with their invite points, two arena schedules with 7.2's value row, and
+  one PvE challenge playing game 1 with a challenge and a skill affix and the round limit
+  challenge; `advance_to` moves the wall clock and fires the timers due.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when

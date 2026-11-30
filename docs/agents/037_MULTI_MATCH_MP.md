@@ -886,6 +886,7 @@ of the first player for a create). Every multi route is built with 011's `Partit
   R.multi.{part}.gcg.duel.back        rpc    Q  game -> multi   GcgBackToDuelReq
   R.multi.{part}.gcg.duel.give_up     rpc    Q  game -> multi   GcgGiveUpReq
   R.multi.{part}.gcg.duel.preview     topic  Q  game -> multi   GcgPreviewAskNotify
+  R.multi.{part}.gcg.pick.call        rpc    Q  game -> multi   GcgPickCallReq
   R.game.{id}.match.result     topic  F  multi -> game   MatchResultNotify
 + R.game.{id}.push.gcg         topic  F  multi -> game   GcgPushNotify
 ```
@@ -1275,12 +1276,25 @@ each proves:
     else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
     is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create
     for its team's draft instead (`pick_match_id`, the match id): one player gets `GcgPickStart`
-    (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room, two
-    players `FEATURE_CLOSED`. Any game row becomes the setup's `DuelMode` (`duel_mode`): its
-    Heated Battle Mode's cards (Omnipotent Guide's 510101, Practice's 510201 and 510202 on every
-    character, Reinforcements' 510301, Sprinting Stratagems' 510401, none for Tactical Formation)
-    and its `isIgnoreDicePhase` as no reroll; a mode with no rules answers
-    `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
+    (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room; two
+    players draft here (`draft.rs`, `DraftRoom` over resources' `PickDraft`, 074 "Pick duels"):
+    the create keeps the duel id it allocated as the draft id, claims both seats in
+    `Shared.seated` (a seat already in a draft or a duel refuses it with `GCG_ALREADY_IN_DUEL`,
+    agent), sends nothing yet and answers each seat `GcgPickStart` with that `draft_id`, whose
+    game links the seat and then asks for the detail; each seat's select, confirm, detail and
+    give up arrive on `gcg.pick.call` (`GcgPickCallReq`, routed by the draft id as a duel's),
+    the round updates, the other seat's select notify and the finish go out as `GcgPushNotify`
+    packets, and a round's expiry is checked on the shard tick. At the finish the duel of both
+    seats' picks (fixed decks, `MATCH`, the draft's game) is built under the same id and pushed
+    to both games as `GcgPushNotify.duel` with `pick_ended`; a duel that cannot start pushes
+    both seats the force stop and `pick_ended` alone (logged at warn, agent); a give up pushes
+    `pick_ended` alone and frees the id. `Shard::offline` drops a draft once both seats are
+    offline (agent, 074 open question 6). Drafts are runtime only: a restart drops them, and a
+    call for an unknown draft answers `GCG_PICK_BACK_NO_GAME` (agent). Any game row becomes the
+    setup's `DuelMode` (`duel_mode`): its Heated Battle Mode's cards (Omnipotent Guide's 510101,
+    Practice's 510201 and 510202 on every character, Reinforcements' 510301, Sprinting Stratagems'
+    510401, none for Tactical Formation) and its `isIgnoreDicePhase` as no reroll; a mode with no
+    rules answers `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
   - The AI seat is a stand-in until 076's stage 4: after `gcg.ai_think_ms` it plays the engine's
     timeout default for its wait (keep the hand, first living character, keep the dice, pass).
   - A give-up, a disconnect and the init timeout end the duel through `Duel::end`, which is not
@@ -1537,6 +1551,14 @@ each proves:
   `a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing`, seen failing
   first. The cause of the bounce itself is 071's (same date). In-game: GCG-45 and a new GCG-26
   check, not run.
+- [11-29-2026] (22:13:28) `feat/gcg-engine-sprinting-stratagems` (074 "Pick duels", GCG-104,
+  GCG-110): a formed pick team of two drafts in multi (`gcg/draft.rs`, beside the duel rooms
+  under the duel id its duel later takes) instead of answering `FEATURE_CLOSED`, with
+  `gcg.pick.call` (`GcgPickCallReq`, `GcgPickCallRsp`), `GcgPickStart.draft_id` and
+  `GcgPushNotify.pick_ended` and `duel`; the pick state machine moved to resources'
+  `gcg_pick` so multi and feature-gcg share it. Sprinting Stratagems' 510401 now runs, so
+  `duel_mode`'s game 25 starts. Tests seen failing first. In-game: GCG-104, GCG-110 and GCG-111
+  two-client checks, not run.
 - [11-29-2026] (22:25:21) rv854 fixes on `fix/multi-gcg-match-accept`: the ask that starts a duel
   no longer pushes the start to the asker, whose snapshot holds it, so a seat that turned `Ready`
   before any ask (an init finish, or a rejoin through an operation) cannot get the duplicate
@@ -1544,3 +1566,10 @@ each proves:
   `an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker`, seen failing first. GCG-26's
   loading screen check is reworded to reach the unstarted room: relog before the VS page shows,
   with no `GCGAskDuelReq` from that uid before the relog in the gate trace. In-game: not run.
+- [11-29-2026] (23:43:08) rv857 review fixes on `feat/gcg-engine-sprinting-stratagems` (074 "Pick
+  duels", GCG-104): a draft sends nothing at open, each seat's game asks for the detail once
+  linked; `open_draft` claims both seats in `Shared.seated`, so a seat in a draft or a duel
+  refuses another with `GCG_ALREADY_IN_DUEL`; `Shard::offline` drops a draft once both seats
+  are offline; a finished draft whose duel is refused force stops both seats (logged at warn).
+  Tests seen failing first; expiry on the tick and the wiki draft's order gained tests.
+  In-game: GCG-104's two-client checks, not run.

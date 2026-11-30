@@ -293,7 +293,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
-  rows (074; a match row's optional `aiGameId`), the optional arena schedule and value rows
+  rows (074; a match row's optional `aiGameId`, an id-only row for each festival match the
+  table lacks, agent), the optional arena schedule and value rows
   (`GcgArenaScheduleRow` with its wall clock times, `GcgArenaValueRow` with the run limits
   through their scrambled 7.2 keys, a row without them failing the load), the optional PvE
   activity challenge rows
@@ -493,6 +494,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
   lines: an item once, else `max_drop_item_map`, the most of each item one roll gives), and
   `cycles`, the ids that close a loop, walked through chest materials like official.
+- `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
+  (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
+  Heated Battle Mode draft, a journey its stage's list, only the playable groups),
+  `draw_candidates` (one group per character, by weight), `picked_deck`, and `PickDraft` (two
+  seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
+  round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows, `monster_base_props` from the monster curves (a base without a grow curve stays
   flat, as official: story Dvalin 29010101 and 29010103).

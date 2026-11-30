@@ -1,6 +1,7 @@
 //! Card duel hosting: rooms around the engine, sharded per partition, snapshotted for restarts.
 
 mod create;
+mod draft;
 mod room;
 mod service;
 mod snapshot;
@@ -22,6 +23,7 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GcgAskDuelReq, GcgAskDuelRsp, GcgBackToDuelReq,
     GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify, GcgOperateNotify,
+    GcgPickCallReq, GcgPickCallRsp,
 };
 use open_shen_transport::{Broker, ClockOffset, FailStatus, Sender, ServerId};
 use open_shen_types::Uid;
@@ -66,6 +68,10 @@ enum Command {
     GiveUp {
         request: GcgGiveUpReq,
         reply: oneshot::Sender<GcgGiveUpRsp>,
+    },
+    PickCall {
+        request: GcgPickCallReq,
+        reply: oneshot::Sender<GcgPickCallRsp>,
     },
     Offline(Vec<Uid>),
 }
@@ -293,6 +299,17 @@ async fn serve(
     .await?;
 
     let to = served.clone();
+    let pick_call = move |request: GcgPickCallReq, _| {
+        let to = to.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            let shard = to.of(request.draft_id)?;
+            ask(shard, Command::PickCall { request, reply }, answer).await
+        }
+    };
+    serve_rpc(broker, &multi::GCG_PICK_CALL, tag, &limit, tasks, pick_call).await?;
+
+    let to = served.clone();
     let init = move |notify: GcgInitFinishNotify| {
         let to = to.clone();
         async move { send(to.of(notify.duel_id)?, Command::Init(notify)).await }
@@ -360,7 +377,7 @@ async fn handle(shard: &mut Shard, command: Command) {
             sender,
             reply,
         } => {
-            let _ = reply.send(shard.create(id, request, sender));
+            let _ = reply.send(shard.create(id, request, sender).await);
         }
         Command::Init(notify) => shard.init(notify).await,
         Command::Operate(notify) => shard.operate(notify).await,
@@ -377,6 +394,9 @@ async fn handle(shard: &mut Shard, command: Command) {
         Command::GiveUp { request, reply } => {
             let answered = shard.give_up(&request).await;
             let _ = reply.send(answered);
+        }
+        Command::PickCall { request, reply } => {
+            let _ = reply.send(shard.pick_call(request).await);
         }
         Command::Offline(uids) => shard.offline(&uids),
     }

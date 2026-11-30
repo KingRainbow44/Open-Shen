@@ -1,0 +1,21 @@
+{
+  "modifiers": [
+    {
+      "face": "DifferentBasic",
+      "type": "FixRerollDice"
+    },
+    {
+      "face": "DifferentBasic",
+      "type": "FixRerollDice"
+    },
+    {
+      "face": "DifferentBasic",
+      "type": "FixRerollDice"
+    },
+    {
+      "face": "DifferentBasic",
+      "type": "FixRerollDice"
+    }
+  ],
+  "name": "Effect_Fix_Random_4"
+}

@@ -1,0 +1,10 @@
+{
+  "modifiers": [
+    {
+      "delta": -2,
+      "type": "PlayCardCostRevise"
+    }
+  ],
+  "name": "Card_Rule_5104011",
+  "per_round": 1
+}
