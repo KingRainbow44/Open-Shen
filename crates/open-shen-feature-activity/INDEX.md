@@ -220,9 +220,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   detail);
   the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in the login burst
   (`notify_page_lists`), on opening, on a calendar landing after the login and at the daily
-  refresh, and every domain as open (5027) the same but for the daily refresh, plus after a
-  `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`, the client's
-  auto-pick).
+  refresh, and every domain as open (5027) the same but for the daily refresh; past the burst
+  it follows an info carrying the detail, which the client's auto-pick needs: a
+  `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
+  `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
@@ -236,7 +237,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
-  each opening record's cond dynamic groups first;
+  each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
+  its `ActivityInfoNotify`;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official

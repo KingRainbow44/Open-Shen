@@ -17,6 +17,7 @@ use crate::event::{ActivitySettled, ActivityStarted};
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
 use crate::kind::{ActivityKind, kind_of};
+use crate::ley_line;
 use crate::record::{Activities, ActivityPhase, ActivityRecord};
 use crate::send_to;
 use crate::watcher::restore_finished;
@@ -512,7 +513,7 @@ fn recheck(world: &mut World, uid: Uid) {
     run_opening_hooks(world, player, &[], |kind| kind.on_conds_rechecked);
 }
 
-/// Each settled record's info, the schedule once, then each opened or moved, by activity id.
+/// Each settled record's info, the schedule, each opened or moved, then an opened ley line's 5027.
 fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
     let mut settled = refreshed.settled.clone();
     settled.sort_unstable();
@@ -548,6 +549,8 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
             send_to(world, player, notify);
         }
     }
+
+    ley_line::notify_reliquaries_after_info(world, player, &refreshed.opened);
 }
 
 #[cfg(test)]
