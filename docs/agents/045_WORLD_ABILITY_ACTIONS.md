@@ -3046,3 +3046,37 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   none). The Columbina pack test pins modifier 7, mixin 2 and the enter action at config 0; both
   actions load as a `SendEffectTrigger` with no parsed params, so telling enter from exit rests
   on the unit test's member order. The candidate list drops three predicate lists.
+- [11-30-2026] (04:20:00) CMB-109 design, `feat/ability-runtime-gaps`, build-first sprint, from
+  official 3.4 `setSystemValueToOverrideMapHandler` and `setCrystalShieldHpToOverrideMapHandler`
+  and the 11-28-2026 16:55:00 entry's 7.2 reading.
+  - Resources: `ElementCoeffRow` (`level`, `elementLevelCo`, `playerElementLevelCo`,
+    `playerShieldLevelCo`; `crashCo` unread) in `ElementCoeffs` by level, on `AbilityTables`;
+    `ElementCoeffRow::system_value(type, mastery_add_hurt)` gives official's value per
+    `SystemValueType` (`None` 0, `ElementLevelCo`, `PlayerElementLevelCo`, `PlayerShieldLevelCo`,
+    `PlayerElementLevelCoWithMastery` as `(add_hurt + 1) * playerElementLevelCo`). Action kinds
+    `SetSystemValueToOverrideMap` (`key`, `type`, 7.2's `KKFCNNHEPEL` read as `level`, default -1
+    as 3.4 has none) and `SetCrystalShieldHpToOverrideMap` (`overrideMapKey`).
+  - World-combat: `MasteryCurve` (`AddHurt` reads the mastery const's slots 2 and 3, as
+    `calcElemMasteryAddHurt`; `CrystalShieldHp` slots 4 and 5, as `calcCrystalShieldHpDelta`)
+    and `mastery_bonus` on an entity's elemental mastery.
+  - World-gadget `system_value.rs`, beside the dungeon revise level it reads: a `level` at or above
+    0 is used as given (7.2); below it, `ElementLevelCo` takes the dungeon revise level in a
+    dungeon, nothing off any scene, and elsewhere the area level, which the pack lacks (its level
+    layout areas are client recovery): the target's own level stands in, a documented guess, as
+    an open-world monster's level is its area's lifted by the same world level; the player types
+    take the target's own level. The value goes into the running ability's server override map
+    (world-ability's `set_server_override`, now public). The crystal shield writes
+    `(crystal_delta + 1) * playerShieldLevelCo` at the target's level. A level without a row
+    writes nothing, as official.
+  - Tests: resources `element_coeff_rows_load_by_level`,
+    `a_system_value_reads_its_coeff_column_by_type`, `the_system_value_actions_read_their_keys`;
+    world-combat `the_crystal_shield_curve_reads_mastery_slots_four_and_five`; world-gadget
+    `a_level_at_or_above_zero_is_used_as_given`,
+    `an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon`,
+    `an_element_level_co_elsewhere_takes_the_targets_level`,
+    `an_element_level_co_off_any_scene_has_no_level`,
+    `a_player_type_takes_the_targets_level`. Writing into the map is wiring: in-game check
+    under CMB-109.
+  - Not built: `SetOvergrowDamgeToGlobalValue`, which needs 043's server reaction damage
+    formulas (`getElementLevelCoForOvergrow`'s reaction add hurt and criticals); a Bloom core's
+    attack keeps the client number anyway (CMB-165), so nothing reads its values yet.
