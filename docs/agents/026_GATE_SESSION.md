@@ -1191,7 +1191,7 @@ under the feature each proves:
     under ACC-1 runs through it.
   - BLOCKED, kept open: outbound chunking, on client recovery of the chunk reassembly (what the
     chunk class carries, how `chunk_id` orders the parts, the split size).
-- [11-30-2026] (04:39:40) `feat/account-items-mail-gaps` (PLT-77): per-command limits built as
+- [11-30-2026] (04:39:40) `feat/account-items-mail` (PLT-77): per-command limits built as
   official `checkSinglePacketFreqLimit` (design step 4): `session/cmd_frequency.rs`'s
   `CmdWindows`, fed from `[gate.limits.cmd_frequency.<Command>]` rows that name a command of
   `MessageKind` (an unknown name or a negative rate is refused at load), judged in `deliver` on the

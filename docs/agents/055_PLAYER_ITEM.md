@@ -2257,7 +2257,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `GM` roll still counts; the console and offline admin gives grant under `ItemLimitType::GM`;
   the total skips currencies and applied virtual items before any table lookup. Tests were seen
   failing first. In-game checks under ACC-101, not run.
-- [11-30-2026] (05:35:58) `feat/account-items-mail-gaps` (ACC-101): the source type match built
+- [11-30-2026] (05:35:58) `feat/account-items-mail` (ACC-101): the source type match built
   (Design, "Source type match"): `DropRow` keeps `sourceType`, and `drop_count::check_and_record`
   refuses a roll under another limit type, GM and none excepted. Test seen failing first:
   player-core `a_roll_under_another_limit_type_than_its_row_s_source_type_is_refused`. Still not

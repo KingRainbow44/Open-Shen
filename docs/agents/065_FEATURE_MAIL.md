@@ -635,7 +635,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   it never refetches or relists, so the flag stays the red dot, set while a count is nonzero.
   Tests seen failing on a `todo!()` stub first. FEA-74's check stays unticked, with the fail and
   the fix nested under it for a rerun.
-- [11-30-2026] (03:58:19) ACC-98 on `feat/account-items-mail-gaps`: official 3.4 has two callers of
+- [11-30-2026] (03:58:19) ACC-98 on `feat/account-items-mail`: official 3.4 has two callers of
   `grantRewardsOrSendMail`, each naming its mail: the Spiral Abyss first pass reward
   (`CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS`, mail 3) and the battle pass Chorus delivery (the
   schedule's server column `overLimitMailId`, 6 in 3.4). `SendOverflowMail` carries the caller's
@@ -647,7 +647,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`, feature-mail
   `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`, feature-shop
   `a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail`.
-- [11-30-2026] (05:19:59) `feat/account-items-mail-gaps` (FEA-77): the birthday mail built as
+- [11-30-2026] (05:19:59) `feat/account-items-mail` (FEA-77): the birthday mail built as
   official `tryGrantBirthdayBenefit` (System mails), from the client birthday mail rows the
   resources crate now loads; every other official `addMailById` caller is built or has nothing to
   send here (System mails). Tests seen failing first: player-core

@@ -2051,7 +2051,7 @@ each proves:
   `announce_refresh` with it. Test
   `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`, seen failing first.
   In-game check under ACC-294, not run.
-- [11-30-2026] (05:19:59) `feat/account-items-mail-gaps` (FEA-77): `basic/birthday.rs` sends the
+- [11-30-2026] (05:19:59) `feat/account-items-mail` (FEA-77): `basic/birthday.rs` sends the
   birthday mail as official `tryGrantBirthdayBenefit` (065 System mails); `BirthdayBenefit`, the
   calendar year last mailed, saves in `BasicCompBin.birthday_benefit_year` (20, lock blessed), and
   `daily.rs` gains `local_date`, the local calendar date at midnight.

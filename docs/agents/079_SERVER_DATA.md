@@ -1887,7 +1887,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `BattlePassScheduleExcelConfigData` (6 on the 3.4 ids and, as the equal fallback, on the 7.2-only
   ones). No other 3.4 overflow is mailed, so the reason map stays empty and recording overflows
   is no longer needed. Still open: the first-login mails (`firstLogin`).
-- `[11-30-2026]` `feat/account-items-mail-gaps`: the mails by reason (FEA-77) need nothing more from
+- `[11-30-2026]` `feat/account-items-mail`: the mails by reason (FEA-77) need nothing more from
   the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
   other mail senders are built or have nothing to send here (065 System mails).
 
@@ -2118,7 +2118,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** guess only, and against a live official server, which this project does not
   probe.
 - **Recorded:** `[11-20-2026]` `fix/gate-openstate-burst`.
-- `[11-30-2026]` `feat/account-items-mail-gaps`: the check is built and reads the rows from the
+- `[11-30-2026]` `feat/account-items-mail`: the check is built and reads the rows from the
   gate config; neither official 3.4 data nor the 7.2 client data holds them, so the default stays
   empty.
 
@@ -3246,7 +3246,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the traveler); repeat per version, since the statistics move.
 - **Recoverable:** full for the avatars recorded, as of the recording date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
-- `[11-30-2026]` `feat/account-items-mail-gaps`: the 3.4 config is read from the optional
+- `[11-30-2026]` `feat/account-items-mail`: the 3.4 config is read from the optional
   `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
   (`skillDepotId`, `skillIdList`), `reliquaries` and `elementReliquaries` (`elementType`,
   `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
@@ -3953,7 +3953,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
 - **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.
-- `[11-30-2026]` `feat/account-items-mail-gaps`: still missing; neither official 3.4 data nor
+- `[11-30-2026]` `feat/account-items-mail`: still missing; neither official 3.4 data nor
   the recorded rows hold the table, so ACC-17 stays unbuilt.
 
 ### Forge and combine unlock methods

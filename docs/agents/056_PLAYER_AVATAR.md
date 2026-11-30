@@ -2449,7 +2449,7 @@ feature each proves:
   Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
   again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
   (the window is under the design).
-- [11-30-2026] (04:21:31) ACC-285 on `feat/account-items-mail-gaps`: official `ExclusiveRuleExcelConfig`
+- [11-30-2026] (04:21:31) ACC-285 on `feat/account-items-mail`: official `ExclusiveRuleExcelConfig`
   ported as the optional `Server/ExclusiveRule.json` (resources `ExclusiveRuleRow`,
   `AvatarTables::exclusive_object_can_use`, official `isExclusiveObjectCanUse`: an unnamed object
   is usable everywhere, an `EXCLUSIVE_PSN` one only on a PS4 or PS5 login). The game writes the
@@ -2463,7 +2463,7 @@ feature each proves:
   `a_login_off_playstation_puts_the_default_glider_back_on_silently`; resources
   `only_a_ps4_or_ps5_login_is_admitted_to_a_psn_object`,
   `a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere`.
-- [11-30-2026] (04:28:39) ACC-172 on `feat/account-items-mail-gaps`: the trial loadout follows official
+- [11-30-2026] (04:28:39) ACC-172 on `feat/account-items-mail`: the trial loadout follows official
   `initTrialConfig` over the trial row's server columns (resources `TrialAvatarRow`'s
   `trialWeaponParamList` and the rest, `TrialAvatarRow::weapon`): the row's own weapon at the
   dynamic level and promote of that level, and per flag its own or the level template's
@@ -2473,21 +2473,21 @@ feature each proves:
   (079#trial-avatar-loadouts). Tests seen failing first: player-core
   `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`,
   `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`.
-- [11-30-2026] (04:48:41) `feat/account-items-mail-gaps` (ACC-156): a worn weapon skin refreshes
+- [11-30-2026] (04:48:41) `feat/account-items-mail` (ACC-156): a worn weapon skin refreshes
   the field weapon on a guess, the client path being unrecovered: `AvatarChangeWeaponSkinReq`
   emits `WeaponSkinChanged` per avatar, and the game's equip seam, deferred past the response,
   renews each field avatar's weapon entity id and sends the weapon slot's
   `AvatarEquipChangeNotify` to the world, as a weapon swap does. Tests seen failing first:
   player-core `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all`, game
   `a_worn_skin_respawns_the_field_weapon_after_the_response`.
-- [11-30-2026] (05:25:02) `feat/account-items-mail-gaps` (ACC-158): photograph poses built on the
+- [11-30-2026] (05:25:02) `feat/account-items-mail` (ACC-158): photograph poses built on the
   human answer of 11-21, the 11-28 live trace having shown no pose notify is needed: the
   `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE` use op (now an on-gain op, so the 212 pose items classify)
   adds the pose to `Wardrobe.photograph_poses`, saved in `AvatarCompBin` (10, lock blessed), and
   rechecks the avatars whose entries name it, so the entry goes to `FETTER_STATE_FINISH` in one
   `AvatarFetterDataNotify`; `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` is true for an owned pose. Test
   seen failing first: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`.
-- [11-30-2026] (05:30:14) `feat/account-items-mail-gaps` (ACC-177): official 3.4
+- [11-30-2026] (05:30:14) `feat/account-items-mail` (ACC-177): official 3.4
   `onGetGameplayRecommendationReq` ported over the optional `Server/GameplayRecommendation.json`
   (079#gameplay-recommendation-config): a skill request answers the depot's skill order (empty
   for a depot without one), a reliquary request a slot's main stats, an element reliquary
