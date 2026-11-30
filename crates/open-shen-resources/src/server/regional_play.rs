@@ -149,7 +149,10 @@ fn claimed_twice(checked: &[RegionalPlayConfig], play: &RegionalPlayConfig) -> O
         .find(|held| scene != SceneId(0) && held.bind_scene == scene);
     if let Some(held) = binding {
         let (first, second) = (&held.name, &play.name);
-        return Some(format!("scene {} is bound by plays {first} and {second}", scene.0));
+        return Some(format!(
+            "scene {} is bound by plays {first} and {second}",
+            scene.0
+        ));
     }
 
     for row in &play.var_list {
@@ -221,10 +224,7 @@ mod tests {
         );
         assert!(michiae.is_team);
         let crystal = &michiae.var_list[1];
-        assert_eq!(
-            (crystal.var_type.id(), crystal.init_value),
-            (2501, 300.0)
-        );
+        assert_eq!((crystal.var_type.id(), crystal.init_value), (2501, 300.0));
         assert_eq!(plays.of_scene(SceneId(6)).unwrap().name, "LightStone");
         assert!(plays.of_scene(SceneId(0)).is_none());
     }
