@@ -358,6 +358,19 @@ mod tests {
         battles.0.get_mut(&SCENE_PLAY).unwrap().state = state;
     }
 
+    /// Started, with thresholds 0, 100 and 200.
+    fn start(harness: &mut Harness) {
+        let scene = harness.scene();
+        let mut battles = harness.world.get_mut::<ScenePlayBattles>(scene).unwrap();
+        let battle = battles.0.get_mut(&SCENE_PLAY).unwrap();
+        battle.state = BattleState::Start;
+        battle.param.progress_stages = vec![0, 100, 200];
+    }
+
+    fn held(harness: &Harness) -> &ScenePlayBattle {
+        scene_play::battle(&harness.world, harness.scene(), SCENE_PLAY).unwrap()
+    }
+
     #[test]
     fn every_scene_play_battle_name_is_bound_before_its_first_call() {
         let mut body = String::from(
@@ -470,16 +483,47 @@ mod tests {
              Record(context, ScriptLib.FailScenePlayBattle(context, 0))\n\
              Record(context, ScriptLib.GetScenePlayBattleType(context, 0))";
         let mut harness = with_battle(body);
-        let scene = harness.scene();
-        let mut battles = harness.world.get_mut::<ScenePlayBattles>(scene).unwrap();
-        let battle = battles.0.get_mut(&SCENE_PLAY).unwrap();
-        battle.state = BattleState::Start;
-        battle.param.progress_stages = vec![0, 100, 200];
+        start(&mut harness);
 
         assert_eq!(
             harness.call(),
-            ["0", "150", "1", "100", "0", "90", "0", "-1", "1"]
+            [
+                "0",
+                "150",
+                "1",
+                "100",
+                "0",
+                "90",
+                "0",
+                "-1",
+                "1",
+                "result 0 0"
+            ]
         );
+    }
+
+    #[test]
+    fn a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear() {
+        let body = "ScriptLib.SetScenePlayBattleUidValue(context, 0, 1, 'circle_ptr', 4)\n\
+             Record(context, ScriptLib.AddScenePlayBattleProgress(context, 0, 200))";
+        let mut harness = with_battle(body);
+        start(&mut harness);
+
+        assert_eq!(harness.call(), ["0", "result 1 4"]);
+        assert_eq!(held(&harness).state, BattleState::None);
+        assert_eq!(held(&harness).uid_value(OWNER, "circle_ptr"), 0);
+    }
+
+    #[test]
+    fn an_interrupt_handler_failing_the_battle_settles_it_once() {
+        let mut harness = with_battle("");
+        start(&mut harness);
+        let scene = harness.scene();
+
+        scene_play::interrupt(&mut harness.world, scene, SCENE_PLAY).unwrap();
+
+        assert_eq!(harness.call(), ["interrupt 0", "result 0 0"]);
+        assert_eq!(held(&harness).state, BattleState::None);
     }
 
     #[test]

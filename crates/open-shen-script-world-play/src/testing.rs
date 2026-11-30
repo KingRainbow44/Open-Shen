@@ -79,7 +79,7 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`; gallery stops and stages are recorded.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record; a battle interrupt fails it.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
@@ -92,11 +92,20 @@ triggers = {
     { config_id = 2, name = "stop", event = EventType.EVENT_GALLERY_STOP, source = "", action = "action_stop", trigger_count = 0 },
     { config_id = 3, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 4, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 5, name = "result", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_RESULT, source = "", action = "action_result", trigger_count = 0 },
+    { config_id = 6, name = "interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_interrupt", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop", "stage_start", "stage_end" }, rand_weight = 100 } }
+suites = { { gadgets = { 91, 92 }, triggers = { "call", "stop", "stage_start", "stage_end", "result", "interrupt" }, rand_weight = 100 } }
 function action_stop(context, evt)
     Record(context, "stop " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
+function action_result(context, evt)
+    local host = ScriptLib.GetScenePlayBattleHostUid(context, 0)
+    Record(context, "result " .. evt.param3 .. " " .. ScriptLib.GetScenePlayBattleUidValue(context, 0, host, "circle_ptr"))
+end
+function action_interrupt(context, evt)
+    Record(context, "interrupt " .. ScriptLib.FailScenePlayBattle(context, 0))
 end
 function action_stage(context, evt)
     Record(context, "stage " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name)
