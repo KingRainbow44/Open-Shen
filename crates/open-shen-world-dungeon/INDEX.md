@@ -134,12 +134,14 @@ settle and its countdown.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel` and the instance the
-  monthly and floor level config ids; a refusal, or an
-  entry during a transfer, emits `TowerEnterFailed` with the level still live, and a retry refused
-  after its scene was reset cancels the old level), `StarCond` and the pure `star_met`, `TowerRun`
+  monthly and floor level config ids; a retry retires the scene the player stands in for a fresh
+  instance, reinstated with its tags and dead groups on a refusal; a refusal, or an
+  entry during a transfer, emits `TowerEnterFailed` with the level still live), `StarCond` and
+  the pure `star_met`, `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced
   `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
-  change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
+  change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel of the level the player heads into,
+  else stands in), `add_buff` (a
   lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
   settle, with the hurt marks and the level's world-combat `DungeonFightStatistic`); the hurt
   marks (official `is_hurt_` and `gadget_hurt_set_`: `AvatarBeaten` of the run's player and every

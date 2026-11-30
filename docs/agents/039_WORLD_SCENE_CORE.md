@@ -303,10 +303,19 @@ pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity>;
 pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity, SceneError>;
 pub fn despawn_scene(world: &mut World, scene: Entity);
 pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid>;   // 030's flush
+/// Off the index, its transient tag ops kept aside; a `WithWorld` kind is refused.
+pub fn retire_scene(world: &mut World, scene: Entity);
+pub fn is_retired(world: &World, scene: Entity) -> bool;
+/// Back on the index with its tag ops, unless a fresh instance took the id.
+pub fn reinstate_scene(world: &mut World, scene: Entity);
 ```
 
 - One scene entity per `SceneId` per world (agent). A restarted dungeon keeps its scene entity:
-  050 resets its state and groups in place (`050_WORLD_DUNGEON`, restart).
+  050 resets its state and groups in place (`050_WORLD_DUNGEON`, restart). The exception is 050's
+  tower retry (official `enterDungeon` makes a new scene): `retire_scene` takes the old entity off
+  the index, the next `get_or_spawn_scene` makes a fresh one, and the two share the id until the
+  old one's last player leaves. world-group raises no challenge or group-cleared event from a
+  retired scene, since its id finds the fresh one.
 - `get_or_spawn_scene` checks the table row, `SceneKind::from_type`, and that `kind.world_kind()`
   equals `WorldOwner::kind` (`OtherWorld` otherwise; 041 turns that into a cross-world transfer). It
   inserts `SceneRoot`, the kind marker, the 040 sight component, the scene's `EntityIdAlloc` and a
@@ -2863,3 +2872,11 @@ the feature each proves:
   relog): the meter and its timer were fine; a warmth modifier the 7.2 client dropped at its
   revival re-init stayed on the server with its -999 resist, so `update_by_area` saw a zero rise
   ratio. Fixed in 044's client init (11-29 L31-3 entry); nothing changed here.
+- [11-30-2026] (02:29:35) Review fixes for the tower retry's retired scenes on
+  `fix/tower-retry-restart-floor` (050 has the tower half): `retire_scene` refuses a `WithWorld`
+  kind (big world, home), which `despawn_if_unused` never drops, with a warning; it keeps a
+  transient dungeon's tag ops on the retired entity, and `reinstate_scene` puts them back with
+  the index entry. The scene section names the retry exception to one entity per id and lists
+  the three functions. Tests: `a_reinstated_scene_takes_its_id_and_its_tags_back` (was
+  `a_reinstated_scene_takes_its_id_back`) and `a_scene_that_lives_with_the_world_is_never_retired`,
+  both seen failing first.

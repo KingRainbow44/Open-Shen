@@ -6993,3 +6993,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_tower_level_end_choice_takes_21034_with_the_restart_at_12_and_the_show_end_at_3`, each
     seen failing first. The generator's output otherwise differs only by `RoleCombatData`'s
     field order (from 2a89e16), left as it is.
+- [11-30-2026] (01:52:10) `fix/tower-retry-restart-floor` (protocol 98e52a8 to b7f3c34):
+  `TowerEnterLevelReq` gains base `is_restart_floor` (2), mapped at 11 by an AstaPS override
+  (AstaPS and Starlight-Protocol's 7.0 dump name it; the 7.2 class holds a bool at 11 beside the
+  enter point, and its sender takes (uint, bool)). Official 3.4 has no such field and the server
+  reads it nowhere (070, same date). Golden
+  `v72_tower_enter_level_carries_the_restart_floor_flag_at_11`, seen failing first.

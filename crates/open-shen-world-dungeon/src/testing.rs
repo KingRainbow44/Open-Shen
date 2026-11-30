@@ -15,10 +15,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
-    ConstValues, DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables,
-    GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable,
-    WeaponTables,
+    ConstValues, DropTables, DungeonChallengeRow, DungeonPassCond, DungeonPassRow, DungeonRow,
+    DungeonTables, GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack,
+    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType,
+    Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
@@ -397,9 +397,16 @@ fn dungeon_tables() -> DungeonTables {
             )
         },
     ];
+    let timed = DungeonChallengeRow {
+        id: 1,
+        challenge_type: "CHALLENGE_KILL_COUNT_IN_TIME".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![timed])
+            .unwrap(),
         ..DungeonTables::default()
     }
 }

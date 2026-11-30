@@ -12,7 +12,7 @@ use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
-use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
@@ -387,6 +387,15 @@ fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinish
 
 /// A logout or a move away without `quit`; the scene itself goes with its last player.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    // Left a retired instance of the scene it heads into: the fresh one keeps the player.
+    let heading_back = world
+        .resource::<PlayerIndex>()
+        .get(left.uid)
+        .and_then(|player| world.get::<Entering>(player))
+        .is_some_and(|entering| entering.dest.scene_id == left.scene_id);
+    if heading_back {
+        return;
+    }
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
@@ -416,7 +425,10 @@ mod tests {
     use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
     use open_shen_world_scene::area::{scene_forces, unlock_instance_force};
-    use open_shen_world_scene::enter::{TransferDest, begin_transfer};
+    use open_shen_world_scene::enter::{
+        LoginEnter, LoginEnterKind, TransferDest, begin_login_enter, begin_transfer,
+    };
+    use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
@@ -568,6 +580,28 @@ mod tests {
         assert_eq!(outcomes(&harness), [DungeonOutcome::Cancel]);
         assert_eq!(harness.events::<DungeonSettled>()[0].players[0].uid, OWNER);
         assert_eq!(harness.dungeon_scene(), None);
+    }
+
+    #[test]
+    fn a_relogin_back_into_the_same_dungeon_keeps_the_player_on_its_list() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let saved = SavedPresence {
+            cur_scene: Some(DUNGEON_SCENE),
+            ..SavedPresence::default()
+        };
+        harness.world.entity_mut(player).insert(saved);
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+
+        begin_login_enter(&mut harness.world, player, relogin).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert_eq!(dungeon_of(&harness.world, player), Some(scene));
+        assert_eq!(harness.instance().players, [OWNER]);
     }
 
     #[test]

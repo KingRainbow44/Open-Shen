@@ -21,7 +21,9 @@ use crate::location::{PlayerLocation, SavedPresence};
 use crate::movement::place_player;
 use crate::peer::release_peer;
 use crate::players::{scene_player_info, world_player_info};
-use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity};
+use crate::scene::{
+    SceneRoot, despawn_scene, get_or_spawn_scene, is_retired, players_in_scene, scene_entity,
+};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{
     CurrentAvatar, OnField, Unentered, allowed_avatars_now, entry_field, field_in_mp,
@@ -370,11 +372,13 @@ pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
     {
         return;
     }
+    // Nobody heads into a retired instance: an entry of its id goes to the fresh one.
+    let retired = is_retired(world, scene);
     let mut entering = world.query::<&Entering>();
-    if entering
+    let heading = entering
         .iter(world)
-        .any(|entering| entering.dest.scene_id == root.id)
-    {
+        .any(|entering| entering.dest.scene_id == root.id);
+    if heading && !retired {
         return;
     }
     despawn_scene(world, scene);
