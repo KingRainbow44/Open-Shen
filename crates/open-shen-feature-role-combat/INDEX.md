@@ -54,3 +54,6 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   `count_reaction` for the game's seam, and `settled_targets` (677's target list with each
   target's entry coin).
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
+- `src/wave.rs`: `ActWaves`, an act row's monster waves in order (summons left out), each
+  cleared by its last spawned monster's death, and `act_waves` (the fight's row's waves for the
+  game's seam).
