@@ -1,6 +1,7 @@
-//! The activity dungeon starts (effigy, effigy V2, slab loop, mist and avatar trials) and settles.
+//! Activity dungeon starts (effigy, effigy V2, slab loop, chess, mist and avatar trials), settles.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::chess::start_chess;
 use open_shen_feature_activity::dungeon_context::{
     ChallengeEnd, DungeonEnd, challenge_settle_detail, check_enter_activity_dungeon,
     dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
@@ -13,8 +14,8 @@ use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDeta
 use open_shen_proto::game::dungeon_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
-    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
-    EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
+    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp, EnterChessDungeonReq,
+    EnterChessDungeonRsp, EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
@@ -39,6 +40,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(start_effigy_challenge);
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
+    r.on_request(enter_chess_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
     r.on_request(enter_trial_avatar_activity_dungeon);
     r.on_event(loop_scheme_on_scene_init_finished);
@@ -229,6 +231,26 @@ fn drop_loop_scheme_groups(world: &mut World, player: Entity) {
     detach_ability_groups(world, player, AbilityTarget::Avatars, names);
 }
 
+/// 7.2 has no command id for the request yet.
+fn enter_chess_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterChessDungeonReq,
+) -> EnterChessDungeonRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let map = data.activity().chess.maps.get(req.map_id);
+    let entry_point_id = map.map_or(0, |map| map.entry_point_id);
+    let entry = entry_point(world, ctx.player, PointId(entry_point_id));
+    let point_id = chess_return_point(entry, entry_point_id);
+    let start = start_chess(world, ctx.player, req.map_id);
+
+    EnterChessDungeonRsp {
+        retcode: enter(world, ctx, start, point_id),
+        map_id: req.map_id,
+        ..EnterChessDungeonRsp::default()
+    }
+}
+
 /// The lending happens on joining the dungeon, in `mist_trial.rs`.
 fn mist_trial_select_avatar_and_enter_dungeon(
     world: &mut World,
@@ -281,6 +303,11 @@ fn check_loop_entry(point: Option<&ScenePoint>, dungeon_id: DungeonId) -> Result
     Ok(())
 }
 
+/// Official's `entryPointId` names a 3.4 scene 3 point; point 0 where the scene lacks it.
+fn chess_return_point(point: Option<&ScenePoint>, entry_point_id: u32) -> u32 {
+    point.map_or(0, |_| entry_point_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +329,14 @@ mod tests {
         let not_found = Err(Retcode::NOT_FOUND_CONFIG);
         assert_eq!(check_loop_entry(Some(&trans), dungeon), not_found);
         assert_eq!(check_loop_entry(None, dungeon), not_found);
+    }
+
+    #[test]
+    fn a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood() {
+        let point = ScenePoint::default();
+
+        assert_eq!(chess_return_point(Some(&point), 376), 376);
+        assert_eq!(chess_return_point(None, 376), 0);
+        assert_eq!(chess_return_point(None, 0), 0);
     }
 }

@@ -13,12 +13,13 @@ use open_shen_world_dungeon::{DungeonLeft, DungeonScene, dungeon_of};
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
-use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.on_event(on_left_scene);
     r.on_event(on_entered_scene);
     r.on_event(brief_running_duel);
     r.on_event(on_dungeon_left);
@@ -32,6 +33,22 @@ pub(super) fn register(r: &mut Registrar) {
 /// Official `getLastDungeonId` names the duel dungeon: the scene left last was a duel table.
 #[derive(Component, Clone, Copy, Debug)]
 struct LeftDuelLast;
+
+/// The owner left their own tavern; official `onLeaveScene` reads the destination at once.
+#[derive(Component, Clone, Copy, Debug)]
+struct LeftTavernLast;
+
+fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let Some(ids) = tavern_ids(world) else {
+        return;
+    };
+    if left.scene_id != ids.scene_id || world.resource::<WorldState>().owner != left.uid {
+        return;
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
+        world.entity_mut(player).insert(LeftTavernLast);
+    }
+}
 
 fn on_dungeon_left(world: &mut World, left: &DungeonLeft) {
     if left.dungeon_id != DUEL_DUNGEON {
@@ -50,6 +67,10 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         return;
     };
     let after_duel = world.entity_mut(player).take::<LeftDuelLast>().is_some();
+    let left_tavern = world.entity_mut(player).take::<LeftTavernLast>().is_some();
+    if left_tavern && !in_duel_dungeon(world, player) {
+        tavern::on_owner_leave_tavern(world, player, entered.uid);
+    }
 
     if entered.uid == entered.owner_uid && in_duel_dungeon(world, player) {
         tavern::on_owner_enter_duel(world, player, entered.uid);

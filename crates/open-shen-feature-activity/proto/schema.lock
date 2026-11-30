@@ -24,6 +24,8 @@ message ActivityRecordBin
   field 20 score_limit uint32 implicit
   field 21 finished_watchers uint32 repeated
   field 22 content_closed bool implicit
+message BounceConjuringDetailBin
+  field 1 best_scores map<uint32,uint32> repeated
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
   field 2 loop_scores map<uint32,uint32> repeated
@@ -145,6 +147,11 @@ message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin
   field 1 satisfied_themes uint32 repeated
+  field 2 poetry_themes IrodoriPoetryThemeBin repeated
+message IrodoriPoetryThemeBin
+  field 1 theme_id uint32 implicit
+  field 2 scanned_indexes uint32 repeated
+  field 3 selected_line uint32 implicit
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated
@@ -246,6 +253,8 @@ message VintageDetailBin
   field 10 bargains map<uint32,VintageBargainBin> repeated
   field 11 booth_gadget_id uint32 implicit
   field 12 open_hunting_stages uint32 repeated
+message WaterSpiritDetailBin
+  field 1 region_search_play_id uint32 implicit
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

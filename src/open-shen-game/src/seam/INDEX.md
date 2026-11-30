@@ -20,7 +20,8 @@ and info hooks, and the moderation callout.
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
-  `IrodoriFlowerThemeFinished` as the `IRODORI_FINISH_FLOWER_COMBINATION` trigger,
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
+  `IRODORI_*` triggers,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
@@ -32,7 +33,8 @@ and info hooks, and the moderation callout.
   record.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
-  `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
+  `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
+  else point 0; no 7.2 command id yet), `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
@@ -80,6 +82,9 @@ and info hooks, and the moderation callout.
   (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
   `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
   refusal is logged.
+- `bounce_conjuring.rs`: With world-play and feature-activity, a bounce conjuring
+  `GallerySettled` for a player still in the gallery's scene: 062's `report_score`, then
+  `gallery_settled` with each player's settle info.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -88,6 +93,8 @@ and info hooks, and the moderation callout.
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
+- `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
+  `chess::opening_level`, and `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
@@ -187,7 +194,10 @@ and info hooks, and the moderation callout.
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
-  the player's own blossoms, 062's `UnregisterGroupBundle` executor, the winter camp's
+  the player's own blossoms, 062's `UnregisterGroupBundle` executor, 062's `OpenRegionSearch`
+  and `CloseRegionSearch` as 069's region search `change` (with `RegionSearchReads`: the
+  activity cond, group places, the avatar and the relogin flag), 062's `RegionSearchFinishReads`
+  and `RegionSearchFinished` to 062's cond refresh, the winter camp's
   `WinterCampReads` (a group's gadget count from its script) and a successful
   `ChallengeFinished` to the scene owner's winter camp battle stage with the group's bundle; `PlayerJoinedWorld` sends the guest
   the host's `WorldOwnerDailyTaskNotify` (player-quest's `daily::world_notify`),
@@ -398,7 +408,8 @@ and info hooks, and the moderation callout.
   (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, or without a drop row
   the domain statue's drop through `interact.rs`'s `reward_items` (`roll_statue_drop`), priced as
   the domain's statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`),
-  answered by 9785.
+  answered by 9785; the claim's resin (`claim_rolls` times the statue's) to `claim_paid`; the
+  claim ended on every scene leave and on a confirmed fight (`end_reliquary_claim`).
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
@@ -550,12 +561,21 @@ and info hooks, and the moderation callout.
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
-  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `PlayerPhase::Leaving` hook before a logout's save), on joining a `DUNGEON_ROLE_COMBAT_REST`
+  scene feature-role-combat's `clear_finished_run`, `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
+- `role_combat_stage.rs`: With feature-role-combat, a Theater act scene fought from its row's
+  `act_waves`: on arrival (from `role_combat.rs`'s joining hook, a rejoin of the same fight
+  keeping it) the first wave spawned from its group's config entry with the row's monster, level
+  and affixes and, once anything spawned, the scene's group monsters removed (a
+  `GroupLoadHooks::created` hook for groups loading later, a reload respawning the wave's
+  monsters it held, a reset's reload left to the arrival that restages); the next wave once the last one's monsters
+  died or left (an `InfoHooks::leaving` hook), world-dungeon's `settle` as won only after a death
+  ends the last wave, and any `DungeonSettled` dropping the stage.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its
@@ -590,7 +610,9 @@ and info hooks, and the moderation callout.
   loaded tavern group, `BroadcastTavernNpcs` and `BroadcastTavernInfo` send to everyone in the
   owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
-  `onPostEnterSceneEvent`). The owner entering dungeon 2162 and leaving it call
+  `onPostEnterSceneEvent`). The owner's next entry after leaving their own tavern
+  (`LeftScene`) calls `tavern::on_owner_leave_tavern` unless it is into dungeon 2162. The owner
+  entering dungeon 2162 and leaving it call
   `tavern::on_owner_enter_duel` and `on_owner_leave_duel`. `GCGSettleOptionReq` goes to
   `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).

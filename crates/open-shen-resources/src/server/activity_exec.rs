@@ -40,6 +40,8 @@ pub enum NewActivityActionType {
     OpenVintageHuntingStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
+    OpenRegionSearch,
+    CloseRegionSearch,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -81,6 +83,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
+            "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
+            "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             _ => return None,
         };
 

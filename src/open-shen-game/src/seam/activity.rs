@@ -11,7 +11,8 @@ use open_shen_feature_activity::treasure_map::{self, TreasureReads};
 use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, set_cond_state,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
+    IrodoriPoetryMinReached, set_cond_state,
 };
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
@@ -148,6 +149,8 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(activity_trigger_updated);
     r.on_event(activity_trigger_failed);
     r.on_event(irodori_flower_theme_finished);
+    r.on_event(irodori_poetry_min_reached);
+    r.on_event(irodori_poetry_filled);
     r.on_intent(set_activity_cond_state);
     r.init_world(|world, _| install_quest_reads(world));
 }
@@ -252,6 +255,26 @@ fn irodori_flower_theme_finished(world: &mut World, event: &IrodoriFlowerThemeFi
         theme_id: event.theme_id,
     };
     trigger(world, player, finished);
+}
+
+fn irodori_poetry_min_reached(world: &mut World, event: &IrodoriPoetryMinReached) {
+    irodori_poetry(
+        world,
+        event.uid,
+        IrodoriKind::PoetryMinProgress,
+        event.theme_id,
+    );
+}
+
+fn irodori_poetry_filled(world: &mut World, event: &IrodoriPoetryFilled) {
+    irodori_poetry(world, event.uid, IrodoriKind::PoetryFilled, event.theme_id);
+}
+
+fn irodori_poetry(world: &mut World, uid: Uid, kind: IrodoriKind, theme_id: u32) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::Irodori { kind, theme_id });
 }
 
 /// Official `onQuestChangeCondState` and `setCondDefaultState`: an opening activity listing it.

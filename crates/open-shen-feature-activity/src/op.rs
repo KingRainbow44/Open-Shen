@@ -9,8 +9,8 @@ use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
     BonusActivityInfoReq, BonusActivityInfoRsp, BonusOpActivityInfo, GetBonusActivityRewardReq,
-    GetBonusActivityRewardRsp, OpActivityDataNotify, OpActivityInfo, OpActivityUpdateNotify,
-    op_activity_info,
+    GetBonusActivityRewardRsp, GetOpActivityInfoReq, GetOpActivityInfoRsp, OpActivityDataNotify,
+    OpActivityInfo, OpActivityUpdateNotify, op_activity_info,
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{ActivityTables, OpActivityBonusRow, OpActivityTables};
@@ -67,6 +67,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(on_bonus_activity_info);
     r.on_request(on_get_bonus_activity_reward);
+    r.on_request(on_get_op_activity_info);
     r.login_notify(RANK_OP_ACTIVITY, notify_op_activities);
 }
 
@@ -352,6 +353,24 @@ fn on_get_bonus_activity_reward(
     GetBonusActivityRewardRsp {
         retcode: Retcode::OP_ACTIVITY_NOT_OPEN.0,
         ..GetBonusActivityRewardRsp::default()
+    }
+}
+
+/// Official `onGetOpActivityInfoReq`: the data notify's list, with no refresh first.
+fn on_get_op_activity_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetOpActivityInfoReq,
+) -> GetOpActivityInfoRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let records = world
+        .get::<OpActivities>(ctx.player)
+        .cloned()
+        .unwrap_or_default();
+
+    GetOpActivityInfoRsp {
+        op_activity_info_list: op_activity_infos(&data.activity().op, &records),
+        ..GetOpActivityInfoRsp::default()
     }
 }
 
@@ -687,6 +706,19 @@ mod tests {
 
         let data: Vec<OpActivityDataNotify> = harness.sent_of();
         assert!(data.is_empty());
+    }
+
+    #[test]
+    fn the_op_activity_request_answers_the_data_notifys_list() {
+        let mut harness = Harness::with_op(op_tables(Vec::new(), vec![week(201_001, 201)]));
+
+        let rsp: GetOpActivityInfoRsp = harness.request(GetOpActivityInfoReq::default().into());
+
+        let data = harness.world.resource::<GameData>().0.clone();
+        let listed = op_activity_infos(&data.activity().op, &op_records(&harness));
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.op_activity_info_list, listed);
+        assert_eq!(listed[0].schedule_id, 201_001);
     }
 
     #[test]

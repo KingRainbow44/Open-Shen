@@ -307,11 +307,13 @@ fn exploration() -> ExplorationTables {
     let play = RegionSearchRow {
         id: 1001,
         search_group_id: 100_101,
+        ..RegionSearchRow::default()
     };
     let search = RegionSearchCondRow {
         id: 1,
         group_id: 100_101,
         region_list: vec![SEARCHED_REGION],
+        ..RegionSearchCondRow::default()
     };
     let zone = |id, is_default_open, group_list| DeathZoneConfig {
         id,

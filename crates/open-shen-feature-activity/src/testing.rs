@@ -20,7 +20,8 @@ use open_shen_resources::{
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
     ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
-    BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
+    BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
+    BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
     ChessMapRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues,
     CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
@@ -34,14 +35,16 @@ use open_shen_resources::{
     FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
     GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp, LeyLineDifficultyRow, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    IrodoriFlowerThemeRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow,
+    IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow,
+    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
+    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
     Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
@@ -61,14 +64,16 @@ use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
+    IrodoriPoetryMinReached,
 };
 use crate::expedition_path::SendExpeditionAssist;
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
-use crate::lifecycle::on_group_bundle_finished;
+use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
 use crate::record::{Activities, ActivityRecord};
+use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
 use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
@@ -439,7 +444,25 @@ pub(crate) const CRYSTAL_EFFECT_GROUP: &str = "CrystalLink_Action_A";
 /// `CRYSTAL_LEVEL` at 500.
 pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
 pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
+/// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
+pub(crate) const BOUNCE: u32 = 5032;
+/// Chapter 1's, open from day 1.
+pub(crate) const BOUNCE_GALLERY: u32 = 7006;
+/// Chapter 2's, open from day 3.
+pub(crate) const LATE_BOUNCE_GALLERY: u32 = 7013;
+/// Chapter 1's `BOUNCE_CONJURING_SCORE` of 1600 on `BOUNCE_GALLERY`.
+pub(crate) const BOUNCE_SCORE_WATCHER: u32 = 1_503_203;
+/// Chapter 2's `BOUNCE_CONJURING_SCORE` of 2100 on `LATE_BOUNCE_GALLERY`.
+pub(crate) const LATE_BOUNCE_WATCHER: u32 = 1_503_212;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
+/// A `WATER_SPIRIT_CHALLENGE` with 7.2's two region search conds on `REGION_PLAY`.
+pub(crate) const WATER_SPIRIT: u32 = 5020;
+pub(crate) const REGION_PLAY: u32 = 1001;
+pub(crate) const REGION_SEARCH: u32 = 10_010_101;
+/// `FINISH_REGION_SEARCH_LOGIC` of `REGION_PLAY`'s `REGION_SEARCH`.
+pub(crate) const COND_SEARCH_FINISHED: u32 = 5_020_003;
+/// `FINISH_REGION_SEARCH` of `REGION_PLAY`.
+pub(crate) const COND_PLAY_FINISHED: u32 = 5_020_008;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
@@ -447,6 +470,14 @@ pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
 /// Difficulty 1's own dungeon; difficulty 6 names none.
 pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
+/// The artifact claim's player level.
+pub(crate) const LEY_LINE_CLAIM_LEVEL: u32 = 45;
+/// Hard (3) or harder cleared.
+pub(crate) const LEY_LINE_HARD_WATCHER: u32 = 1_526_903;
+/// Dire (6) cleared within 180 s.
+pub(crate) const LEY_LINE_TIMED_WATCHER: u32 = 1_526_907;
+/// 1200 resin spent on artifact claims.
+pub(crate) const LEY_LINE_RESIN_WATCHER: u32 = 1_526_911;
 /// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -487,8 +518,10 @@ pub(crate) const ARENA_GROUP: GroupId = GroupId(133_209_011);
 pub(crate) const ARENA_INDEXES: [u32; 2] = [111, 112];
 /// Finishes arena 1's level 3 of schedule 2.
 pub(crate) const ARENA_OTHER_SCHEDULE_INDEX: u32 = 113;
-/// An `IRODORI`, with flower themes 1 to 4.
+/// An `IRODORI`, with flower themes 1 to 4 and `poetry_themes`.
 pub(crate) const IRODORI: u32 = 2012;
+/// Poetry theme 1's parent quest; theme 2's is the next one.
+pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
@@ -999,6 +1032,20 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         ),
         cond(
+            COND_SEARCH_FINISHED,
+            vec![cond_item(
+                NewActivityCondType::FinishRegionSearchLogic,
+                &[&REGION_PLAY.to_string(), &REGION_SEARCH.to_string()],
+            )],
+        ),
+        cond(
+            COND_PLAY_FINISHED,
+            vec![cond_item(
+                NewActivityCondType::FinishRegionSearch,
+                &[&REGION_PLAY.to_string()],
+            )],
+        ),
+        cond(
             SALVAGE_UNLOCK_CONDS[0],
             vec![cond_item(
                 NewActivityCondType::QuestGlobalVarEqual,
@@ -1032,6 +1079,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
+    let bounce = WatcherTriggerType::BounceConjuringScore;
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
@@ -1052,6 +1100,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let expedition_finish = WatcherTriggerType::ActivityExpeditionFinish;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
         params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
@@ -1076,6 +1125,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..watcher_row(ZERO_AUTO_WATCHER, "", true)
         },
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
+        exhibition_watcher(BOUNCE_SCORE_WATCHER, bounce, [BOUNCE_GALLERY, 1600], 1),
+        exhibition_watcher(LATE_BOUNCE_WATCHER, bounce, [LATE_BOUNCE_GALLERY, 2100], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
         exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
@@ -1125,6 +1176,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
+        exhibition_watcher(LEY_LINE_HARD_WATCHER, finish_difficulty, [3, 0], 1),
+        exhibition_watcher(LEY_LINE_TIMED_WATCHER, finish_difficulty, [6, 180], 1),
+        ActivityWatcherRow {
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::LeyLineChallengeConsumeResin),
+                params: Default::default(),
+            },
+            progress: 1200,
+            ..watcher_row(LEY_LINE_RESIN_WATCHER, "", false)
+        },
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -1245,9 +1306,23 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::CrystalLink,
             vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
         ),
+        kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
+        with_conds(
+            WATER_SPIRIT,
+            NewActivityType::WaterSpiritChallenge,
+            vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
+        ),
         kind(GCG_PVE, NewActivityType::GcgPve),
-        kind(LEY_LINE, NewActivityType::LeyLineChallenge),
+        with_watchers(
+            LEY_LINE,
+            NewActivityType::LeyLineChallenge,
+            vec![
+                LEY_LINE_HARD_WATCHER,
+                LEY_LINE_TIMED_WATCHER,
+                LEY_LINE_RESIN_WATCHER,
+            ],
+        ),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),
@@ -1447,6 +1522,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         summer_time_float_signals: Table::from_rows("float signals", signals).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
+        bounce_conjuring: bounce_conjuring_tables(),
         char_amusement: char_amusement_tables(),
         crystal_link: crystal_link_tables(),
         chess: chess_tables(),
@@ -1466,6 +1542,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
+        irodori_poetry: poetry_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
@@ -1481,6 +1558,29 @@ fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {
         ..CoinCollectLevelRow::default()
     };
     vec![level(1, vec![3, 1]), level(2, Vec::new())]
+}
+
+fn bounce_conjuring_tables() -> BounceConjuringTables {
+    let chapter = |chapter_id, gallery_id, open_day, watcher| BounceConjuringChapterRow {
+        chapter_id,
+        gallery_id,
+        open_day,
+        watcher_id_list: vec![watcher],
+    };
+    let chapters = vec![
+        chapter(1, BOUNCE_GALLERY, 1, BOUNCE_SCORE_WATCHER),
+        chapter(2, LATE_BOUNCE_GALLERY, 3, LATE_BOUNCE_WATCHER),
+    ];
+    let preview = BounceConjuringPreviewRow {
+        id: 1,
+        activity_id: BOUNCE,
+        activity_stay_time: 10,
+    };
+
+    BounceConjuringTables {
+        chapters: Table::from_rows("bounce chapters", chapters).unwrap(),
+        previews: Table::from_rows("bounce previews", vec![preview]).unwrap(),
+    }
 }
 
 /// Schedule 1 lists `TRIAL_INDEXES`, schedule 2 `TRIAL_OTHER_INDEX`.
@@ -1629,6 +1729,39 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     let theme = |theme_id| IrodoriFlowerThemeRow { theme_id };
     (1..=4).map(theme).collect()
+}
+
+/// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);
+/// line 212 has no row.
+fn poetry_tables() -> IrodoriPoetryTables {
+    let scan = |index_id_list: Vec<u32>, line_id| IrodoriPoetryScanConfig {
+        index_id_list,
+        line_id,
+    };
+    let gadgets = IrodoriPoetryRow {
+        id: 1,
+        unlock_day: 1,
+        entity_type: IrodoriPoetryEntityType::Gather,
+        scan_config_list: vec![scan(vec![701, 702], 111), scan(vec![703], 112)],
+        main_quest_id: POETRY_MAIN,
+        min_inspiration: 2,
+        inspiration_limit: 3,
+    };
+    let monsters = IrodoriPoetryRow {
+        id: 2,
+        unlock_day: 2,
+        entity_type: IrodoriPoetryEntityType::Monster,
+        scan_config_list: vec![scan(vec![801], 211), scan(vec![802], 212)],
+        main_quest_id: MainQuestId(POETRY_MAIN.0 + 1),
+        min_inspiration: 1,
+        inspiration_limit: 2,
+    };
+    let line = |id, var| IrodoriPoetryLineRow { id, var };
+    let lines = vec![line(111, 2), line(112, 1), line(211, 4)];
+    IrodoriPoetryTables {
+        themes: Table::from_rows("poetry themes", vec![gadgets, monsters]).unwrap(),
+        lines: Table::from_rows("poetry lines", lines).unwrap(),
+    }
 }
 
 fn sales() -> Vec<ActivitySaleRow> {
@@ -2115,17 +2248,25 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
         level_id_list: vec![101_301, 101_304, 101_306],
         dungeon_list: vec![1, 2],
+        outbreak_days: 10,
     };
     let level = |id, difficulty, revise_level| LeyLineLevelRow {
         id,
         difficulty,
         revise_level,
+        level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
     };
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
     let difficulty = |id, dungeon_id, unlock_threshold| LeyLineDifficultyRow {
         id,
         dungeon_id,
         unlock_threshold,
+        exclusive_avatars: id >= 4,
+        pays_reliquary: id >= 3,
+    };
+    let consts = LeyLineConstRow {
+        activity_id: LEY_LINE,
+        reliquary_player_level: LEY_LINE_CLAIM_LEVEL,
     };
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
     LeyLineTables {
@@ -2158,6 +2299,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
             vec![reliquary(1, DungeonId(5006)), reliquary(3, DungeonId(5123))],
         )
         .unwrap(),
+        consts: Table::from_rows("ley line consts", vec![consts]).unwrap(),
         ..LeyLineTables::default()
     }
 }
@@ -2205,6 +2347,7 @@ fn chess_tables() -> ChessTables {
         unlock_day,
         is_teach_map: chess_map_id == CHESS_TEACH_MAP,
         prev_map_id,
+        ..ChessMapRow::default()
     };
     let maps = vec![
         map(CHESS_TEACH_MAP, CHESS_DUNGEON, 1, 0),
@@ -2214,6 +2357,7 @@ fn chess_tables() -> ChessTables {
     let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow {
         level,
         exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
+        ..ChessLevelRow::default()
     });
     let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
     let [first_day, second_day, last_day] = CHESS_DAY_EXP;
@@ -2815,6 +2959,8 @@ pub(crate) struct Caught {
     pub trigger_updates: Vec<ActivityTriggerUpdated>,
     pub trigger_failures: Vec<ActivityTriggerFailed>,
     pub flower_themes: Vec<IrodoriFlowerThemeFinished>,
+    pub poetry_minimums: Vec<IrodoriPoetryMinReached>,
+    pub poetry_fills: Vec<IrodoriPoetryFilled>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
@@ -2823,9 +2969,14 @@ pub(crate) struct Caught {
     pub mails: Vec<SendMail>,
     pub friend_briefs: Vec<FetchFriendBriefs>,
     pub expedition_assists: Vec<SendExpeditionAssist>,
+    pub region_opens: Vec<OpenRegionSearch>,
+    pub region_closes: Vec<CloseRegionSearch>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
+    /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
+    pub finished_plays: BTreeSet<u32>,
+    pub finished_searches: BTreeSet<(u32, u32)>,
 }
 
 fn group_bundle_reads() -> GroupBundleReads {
@@ -2838,6 +2989,16 @@ fn group_bundle_reads() -> GroupBundleReads {
     }
 }
 
+fn region_search_finish_reads() -> RegionSearchFinishReads {
+    RegionSearchFinishReads {
+        play: |world, _, play_id| world.resource::<Caught>().finished_plays.contains(&play_id),
+        search: |world, _, play_id, search_id| {
+            let finished = &world.resource::<Caught>().finished_searches;
+            finished.contains(&(play_id, search_id))
+        },
+    }
+}
+
 const CATCHER: Plugin = Plugin {
     name: "test-activity-catcher",
     api: 1,
@@ -2845,6 +3006,7 @@ const CATCHER: Plugin = Plugin {
         r.init_world(|world, _| {
             world.insert_resource(Caught::default());
             world.insert_resource(group_bundle_reads());
+            world.insert_resource(region_search_finish_reads());
             world.insert_resource(WinterCampReads {
                 group_gadgets: |_, group| {
                     (group == WINTER_DRIFT_GROUP).then_some(WINTER_DRIFT_GADGETS)
@@ -2872,6 +3034,12 @@ const CATCHER: Plugin = Plugin {
         r.on_event::<IrodoriFlowerThemeFinished>(|world, event| {
             world.resource_mut::<Caught>().flower_themes.push(*event)
         });
+        r.on_event::<IrodoriPoetryMinReached>(|world, event| {
+            world.resource_mut::<Caught>().poetry_minimums.push(*event)
+        });
+        r.on_event::<IrodoriPoetryFilled>(|world, event| {
+            world.resource_mut::<Caught>().poetry_fills.push(*event)
+        });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)
         });
@@ -2890,6 +3058,12 @@ const CATCHER: Plugin = Plugin {
                 .resource_mut::<Caught>()
                 .expedition_assists
                 .push(intent)
+        });
+        r.on_intent(|world, intent: OpenRegionSearch| {
+            world.resource_mut::<Caught>().region_opens.push(intent)
+        });
+        r.on_intent(|world, intent: CloseRegionSearch| {
+            world.resource_mut::<Caught>().region_closes.push(intent)
         });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
@@ -3250,6 +3424,18 @@ impl Harness {
         caught.finished.insert((activity, bundle_id));
 
         on_group_bundle_finished(&mut self.world, UID, bundle_id);
+        self.settle();
+    }
+
+    /// What 069's progress leaves: the search finished, the play too when `play_done`, announced.
+    pub(crate) fn finish_region_search(&mut self, play_id: u32, search_id: u32, play_done: bool) {
+        let mut caught = self.world.resource_mut::<Caught>();
+        caught.finished_searches.insert((play_id, search_id));
+        if play_done {
+            caught.finished_plays.insert(play_id);
+        }
+
+        on_region_search_finished(&mut self.world, UID);
         self.settle();
     }
 

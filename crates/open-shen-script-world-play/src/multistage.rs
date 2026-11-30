@@ -164,10 +164,10 @@ fn end_play(cx: &mut ScriptCx, (play_index, success): (u32, bool)) -> Result<i64
 
 fn set_value(
     cx: &mut ScriptCx,
-    (play_index, name, _value, _notify): (u32, String, u32, Option<bool>),
+    (play_index, name, value, _notify): (u32, String, u32, Option<bool>),
 ) -> Result<i64, ScriptError> {
     let play = frame_play(cx, play_index)?;
-    multistage::set_value(cx.world, play, &name).map_err(refused)?;
+    multistage::set_value(cx.world, play, &name, value).map_err(refused)?;
     Ok(0)
 }
 

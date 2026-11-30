@@ -36,19 +36,21 @@ use open_shen_resources::{
     HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType, HuntingGroupRow,
     HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
     HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, MapMarkConditionType,
+    InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, LogicType, MapMarkConditionType,
     MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
     MichiaeErosionAreaRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
     OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
     OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow,
-    RefreshType, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
-    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
-    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneTables, SubQuestRow, Table, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
+    RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
+    RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
+    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+    ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
+    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
@@ -60,12 +62,13 @@ use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
     HuntingSettled, NotifyHuntingFinal, NotifyOfferingGroup, OfferingLevelChanged,
-    ReputationRequestFinished, RoutineFinished,
+    RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
 use crate::offering::{OfferingRecord, Offerings};
+use crate::region_search::RegionSearchReads;
 use crate::regional_play::DARK_PRESSURE_MAX;
 use crate::{city, investigation, offering, reputation};
 
@@ -956,6 +959,114 @@ fn group_link_drop_limit() -> ItemLimits {
     ItemLimits([(GROUP_LINK_DROP_LIMIT, limit)].into())
 }
 
+/// Endora's play 1001 cut down: a first search open on an activity cond, a second after it.
+pub(crate) const RS_PLAY: u32 = 1001;
+/// A play whose search group has no searches.
+pub(crate) const RS_EMPTY_PLAY: u32 = 1002;
+pub(crate) const RS_ACTIVITY: u32 = 5020;
+pub(crate) const RS_SCHEDULE: u32 = 5_020_001;
+pub(crate) const RS_COND: u32 = 5_020_002;
+pub(crate) const RS_FIRST: u32 = 10_010_101;
+pub(crate) const RS_SECOND: u32 = 10_010_102;
+pub(crate) const RS_FIRST_REGION: u32 = 3_102_001;
+pub(crate) const RS_SECOND_REGION: u32 = 3_002_001;
+pub(crate) const RS_ONEOFF: [GroupId; 2] = [GroupId(133_102_111), GroupId(133_102_113)];
+pub(crate) const RS_SECOND_ONEOFF: GroupId = GroupId(133_002_483);
+pub(crate) const RS_RECYCLE: [GroupId; 3] = [
+    GroupId(133_102_107),
+    GroupId(133_102_096),
+    GroupId(133_102_110),
+];
+pub(crate) const RS_RECYCLE_PARAM: u32 = 8;
+pub(crate) const RS_TOTAL: u32 = 15;
+pub(crate) const RS_REWARD: RewardId = RewardId(3_010_101);
+pub(crate) const RS_GEMS: u32 = 12;
+/// Every recycle group stands here, for the draw's 40 m check.
+pub(crate) const RS_RECYCLE_POS: Vec3 = Vec3::new(1756.8, 183.8, 21.8);
+
+fn region_search_tables(tables: &mut ExplorationTables) {
+    let play = RegionSearchRow {
+        id: RS_PLAY,
+        search_group_id: 100_101,
+        revise_level: 1,
+    };
+    let empty_play = RegionSearchRow {
+        id: RS_EMPTY_PLAY,
+        search_group_id: 100_102,
+        revise_level: 1,
+    };
+    let cond = |cond_type, param: &[u32]| RegionSearchCond {
+        cond_type,
+        param: param.to_vec(),
+    };
+    let activity_cond = cond(RegionSearchCondType::ActivityCond, &[RS_ACTIVITY, RS_COND]);
+    let first = RegionSearchCondRow {
+        id: RS_FIRST,
+        group_id: 100_101,
+        region_list: vec![RS_FIRST_REGION],
+        cond: vec![
+            activity_cond.clone(),
+            cond(RegionSearchCondType::None, &[0, 0]),
+        ],
+        reward_id: RS_REWARD,
+        total_progress: RS_TOTAL,
+        ..RegionSearchCondRow::default()
+    };
+    let second = RegionSearchCondRow {
+        id: RS_SECOND,
+        group_id: 100_101,
+        region_list: vec![RS_SECOND_REGION],
+        cond: vec![
+            activity_cond,
+            cond(RegionSearchCondType::FinishSearch, &[RS_FIRST, 0]),
+        ],
+        logic_type: LogicType::And,
+        total_progress: RS_TOTAL,
+        ..RegionSearchCondRow::default()
+    };
+    let first_region = RegionSearchRegionRow {
+        id: RS_FIRST_REGION,
+        oneoff_group_list: RS_ONEOFF.to_vec(),
+        recycle_group_list: RS_RECYCLE.to_vec(),
+        recycle_group_num: 2,
+        recycle_type: RegionSearchRecycleType::Progress,
+        recycle_param: RS_RECYCLE_PARAM,
+    };
+    let second_region = RegionSearchRegionRow {
+        id: RS_SECOND_REGION,
+        oneoff_group_list: vec![RS_SECOND_ONEOFF],
+        ..RegionSearchRegionRow::default()
+    };
+    tables.region_searches = Table::from_rows("plays", vec![play, empty_play]).unwrap();
+    tables.region_search_conds = Table::from_rows("searches", vec![first, second]).unwrap();
+    let regions = vec![first_region, second_region];
+    tables.region_search_regions = Table::from_rows("regions", regions).unwrap();
+}
+
+/// Activity conds `RegionSearchReads` answers as met.
+#[derive(Resource, Default)]
+struct MetActivityConds(BTreeSet<(u32, u32)>);
+
+fn region_search_reads() -> RegionSearchReads {
+    RegionSearchReads {
+        activity_cond: |world, _, activity, cond| {
+            let met = world.get_resource::<MetActivityConds>();
+            met.is_some_and(|met| met.0.contains(&(activity, cond)))
+        },
+        group_place: |_, group| {
+            RS_RECYCLE
+                .contains(&group)
+                .then_some((SceneId(3), RS_RECYCLE_POS))
+        },
+        avatar_pos: |world, _| {
+            world
+                .get_resource::<TestAvatar>()
+                .and_then(|avatar| avatar.0)
+        },
+        is_relogin: |_, _| false,
+    }
+}
+
 /// An open zone over one group and a closed one over none, after 7.2's Sumeru death zones.
 pub(crate) const OPEN_ZONE: u32 = 330101;
 pub(crate) const CLOSED_ZONE: u32 = 330111;
@@ -1346,6 +1457,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     group_link_tables(&mut tables);
     death_zone_tables(&mut tables);
     regional_play_tables(&mut tables);
+    region_search_tables(&mut tables);
     tables
 }
 
@@ -1433,6 +1545,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
         reward(HUNT_REWARD, &[(GEM, HUNT_GEMS)]),
         reward(ROUTINE_REWARD, &[(GEM, ROUTINE_GEMS)]),
+        reward(RS_REWARD, &[(GEM, RS_GEMS)]),
         reward(REQUEST_REWARD, &[(CITY_EXP_ITEM, REQUEST_EXP)]),
         reward(
             TRIBE_EXPLORE_REWARD,
@@ -1480,7 +1593,7 @@ fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
 
 /// Every event and intent of type `T` this test saw, in order.
 #[derive(Resource)]
-struct Recorded<T>(Vec<T>);
+pub(crate) struct Recorded<T>(Vec<T>);
 
 fn record_event<T: Clone + Send + Sync + 'static>(world: &mut World, event: &T) {
     record_intent(world, event.clone());
@@ -1502,6 +1615,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             world.insert_resource(test_reads());
             world.insert_resource(hunting_reads());
             world.insert_resource(group_link_reads());
+            world.insert_resource(region_search_reads());
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
@@ -1520,6 +1634,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<HuntingAbilityGroup>);
         registrar.on_intent(record_intent::<NotifyHuntingFinal>);
         registrar.on_event(record_event::<GroupBundleFinished>);
+        registrar.on_event(record_event::<RegionSearchFinished>);
         registrar.on_intent(record_intent::<DropBundleReward>);
     },
 };
@@ -1760,6 +1875,13 @@ impl Harness {
 
     pub fn cond_holds(&self, kind: CondKind, params: [u32; 2]) -> bool {
         cond::eval(&self.world, self.player, CondKey { kind, params })
+    }
+
+    pub fn meet_activity_cond(&mut self, activity_id: u32, cond_id: u32) {
+        let mut met = self
+            .world
+            .get_resource_or_insert_with(MetActivityConds::default);
+        met.0.insert((activity_id, cond_id));
     }
 
     pub fn open_activity(&mut self, activity_id: u32, schedule_id: u32) {

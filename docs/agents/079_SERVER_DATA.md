@@ -308,6 +308,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/home-gaps`).
 - [11-30-2026] (05:34:56) A dated line under the home group follow members entry: the follow map
   is built on the candidate key `follow_entity` (052, `feat/home-gaps`).
+- [11-30-2026] (09:22:15) Dated lines under the Lua key server messages, platform exclusive
+  gliders and weapon affixes, GCG AI trees, GCG card preview, quest accept, hide and seek gallery
+  index, trial loadout, first pass reward, mail by reason, server group Lua, common Lua module,
+  chest drop fields, material delete, strengthen point and instable spray gacha entries: what the
+  live pack now holds (`docs/wave66-unblocks`).
 
 ## Entries
 
@@ -424,6 +429,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   has all its triggers; 6 official groups are absent (scene 1019's 201019001 to 201019004, scene
   20136's 220136003 and 220136008), and none of the 1,374 listed but absent block scripts exists
   in 3.4. What PLT-164 still lacks is post-3.4 only: the recordings above.
+- [11-30-2026] PLT-164: the pack holds the official 3.4 groups 201019001 to 201019004, 220136003
+  and 220136008, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51
+  block files; the 265 carry members and suites only. Scene 1019's four are in no block list (its
+  7.2 block lists only 201019005), so they never load.
 
 ### Common Lua module bodies
 
@@ -455,6 +464,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-122, DUN-92: the two left are misspelt copies no script requires; the 356
   modules the pack's scripts require (`BlackBoxPlay/LightSquare_V2`, `V2_2/SelfLoopSeelie` among
   them) all have their official 3.4 body, so no module body is missing.
+- [11-30-2026] The pack no longer carries the misspelt copies `BlackBoxPlay/LightSquareV2.lua` and
+  `V2_2/SelfLoopSeeli.lua`.
 
 ### Scene environment zones
 
@@ -683,6 +694,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3), each a `dropTag` the `ChestDrop` table holds: 362 give a chest whose script has no drop its
   tag, and 83 name a chest its group script lacks, so they do nothing. No entry overrides a script
   drop. The other chests without a drop still answer `FAIL`.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,538 entries in 1,283 groups
+  (1,173 in scene 3): 811 give a chest whose script has no drop its tag, and 727 name a chest its
+  group script lacks or a group with no script. No entry overrides a script drop. The other chests
+  without a drop still answer `FAIL`.
 
 ### Monster drop tags
 
@@ -1345,6 +1360,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     while a hinted step runs shows which steps are live together.
   - The finish and fail combs B7 leaves open (35 lists) and B8 assumes (q253), and every comb of
     a step with no row.
+- [11-30-2026] The pack holds accept data for 32,984 of the 34,249 sub quests, on every step of
+  3,408 of the 4,507 mains; 7417902 (main 74179) has its row. 1,265 sub quests in 1,099 mains
+  still have none, so those mains stay `NoAcceptData`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1630,6 +1648,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GUEST_CHALLENGING` to 9 `HOMEOWRLD_DUPLICATE_GALLERY`, the same texts as 7.2's rows), so no
   recording is needed. The server reads them from a `luaKeys` column on
   `ServerMessageExcelConfigData`, which the next pack seeds; until then the call answers -1.
+- [11-30-2026] WLD-174: the pack seeds the `luaKeys` column on every message row, so the call
+  sends its message.
 
 ### Post-3.4 ScriptLib and region behaviour
 
@@ -2038,6 +2058,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` `feat/account-items-mail`: the mails by reason (FEA-77) need nothing more from
   the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
   other mail senders are built or have nothing to send here (065 System mails).
+- [11-30-2026] `overLimitMailId` 6 is on every pack battle pass schedule, the 7.2-only ones by the
+  equal fallback.
 
 ### GCG skill configs
 
@@ -2118,6 +2140,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   new optional `Server/Gcg/SkillAi.json`, built on the assumed rows; the pack needs that file and
   `RuleAi.json`'s `monsterThinkMs` 3000 for rules 1 and 2. Still missing: every row for decks,
   cards, skills and rules newer than 4.0; such a deck plays the `default` tree (equal fallback).
+- [11-30-2026] GCG-67: the pack carries `Server/Gcg/SkillAi.json` (the 3.4 and 4.0 rows) and
+  `RuleAi.json`'s `monsterThinkMs` 3000 on rules 1 and 2. Still missing: every row newer than 4.0.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -2211,6 +2235,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   add 3.4's 73 `TrialReliquaryExcelConfigData` rows the pack lacks (1441 to 10005), which the
   seeded lists name; a missing one fails the grant. The 7.2-only trial ids still need the
   recordings above.
+- [11-30-2026] ACC-172: the pack's trial rows carry official 3.4's loadout columns, and its
+  `TrialReliquaryExcelConfigData` holds the 3.4 rows 1441 to 10005 they name. Trial ids newer than
+  3.4 take the template and still need the recordings above.
 
 ### Trial avatar combat force
 
@@ -2334,6 +2361,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   4064 (previews 10317 to 10320) and 7201 to 7203 (preview 31301), newer than 3.4: for those, a
   first clear's `ItemAddHintNotify` with `ACTION_REASON_DUNGEON_FIRST_PASS` gives the reward row,
   as the packets above say.
+- [11-30-2026] ACC-204: the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4
+  dungeon with a first pass reward, and rewards 10100, 10101, 10301, 10302, 10305, 10310, 10315
+  and 10320 exist, the last 4064's preview. Still missing: 4061 to 4063 (previews 10317 to 10319)
+  and 7201 to 7203 (preview 31301).
 
 ### Dungeon previous difficulty gates
 
@@ -2628,6 +2659,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
+- [11-30-2026] WLD-343: official 3.4 data holds the table: stage 1 ends at 40 s (weights 80, 20,
+  0, 0), stage 2 at 80 s (40, 60, 0, 0), stage 3 at 120 s (0, 40, 60, 0). The pack carries it as
+  `Server/InstableSprayGacha.json` (`stage`, `stageEndTime`, `buffCountWeightList`), which nothing
+  reads yet. `weight_down_percent` stays as above.
 
 ### Gadget play configs
 
@@ -2949,6 +2984,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-386, q207: the six v4-only skill ids are 20532, 20533, 20534, 20538, 20539 and
   20541; a player who picks one gets the slot default's ability group, not the card's, until q207
   is confirmed and a recording of such a pick gives its index.
+- [11-30-2026] The pack seeds `galleryAbilityGroupIndex` on the 3.4 table's 14 skills. Still
+  missing: the six v4-only skill ids.
 
 ### Tower defense controller scripts
 
@@ -2991,6 +3028,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
   activity's `chess_info` before and after a settle: the map joining the finished list, the teach
   flag and the exp (the settle's reward items, virtual 129 and 130).
+- `[11-30-2026]` 051's chess play (type 5) and 062's settle are built on the assumed module
+  (WLD-388, FEA-345, `feat/activity-kinds-b`): a recording also checks the play's
+  `chess_info` (round, total round, escapes, each player's building points) against the level's
+  `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
+  settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
+  displays").
 
 ### Fleur fair dungeon params and section execs
 
@@ -3400,6 +3443,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack's `Server/StrengthenBasePoint.json` also gives Abyss chambers 3689 and 3694
   and daily domains 4662, 4686 and 4690 their base scores (374 dungeons); the other dungeons newer
   than 3.4 still have none.
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 155 and
+  Abyss chambers 3665, 3692 and 3693 their base scores (379 dungeons).
 
 ### Encounter point amounts
 
@@ -3480,6 +3525,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: official 3.4's rules over both columns are
+  built; the official 3.4 and 4.0 server rows carry neither column for any character, so a 7.2
+  recording is the only source left, and an empty one would confirm the built behaviour.
 
 ### Snezhnaya frigid
 
@@ -3598,6 +3646,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
 - **Recoverable:** partial: the condition is inferred from progress, not read.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Built on an equal fallback: a
+  value no quest row holds reads as no gate, as official 4.0's rows of 108, 205 and 212 carry no
+  open quest; a recording that pins a value to a quest or region replaces it.
 
 ### Home block auto-gen configs
 
@@ -3640,7 +3691,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reseats on every lone entry 12 real seconds after the last one, unless a duel or an invite
   holds it.
 - **Why server-side:** the 7.2 client's `ConstValueExcelConfigData` has no row of that name (3.4
-  type 518); the client never reseats the tavern itself.
+  type 517); the client never reseats the tavern itself.
 - **Packets:**
   - `GCGTavernNpcInfoNotify` (down, 28275): each entry into scene 1076 alone; the seats of its
     week guests (5) and regulars (9), each `GCGTavernNpcInfo` `id` (2) and `scene_point_id` (15).
@@ -3651,6 +3702,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   game hours narrow it, one recording.
 - **Recoverable:** full, to the precision of the gaps recorded.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the constant is type 517, not 518 (518 is
+  `CONST_VALUE_GCG_DUNGEON_SETTLE_DOWN_COUNT_TIME`, 600), and no official 3.4 to 4.0 server
+  constant table carries 517, so official 3.4 reads 0 and never refuses, as built. A 7.2 server
+  value is still wanted; a recording that bounds it turns the gate on.
 
 ### Mist trial exhibition server keys
 
@@ -3853,6 +3908,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on weapons 11412 and 15415. The server reads it as `Server/ExclusiveRule.json`
   (`{"id", "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType", "objectId"}`). Next pack: write the
   three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a recording shows one refused.
+- [11-30-2026] ACC-285: the pack's `Server/ExclusiveRule.json` holds the three 3.4 rows. Still
+  missing: a rule for any glider newer than 3.4.
 
 ### GCG card preview flags
 
@@ -3881,6 +3938,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/Gcg/CardPreview.json`, which the pack needs: the 3.4 and 4.0 flags, and every talent
   newer than 4.0 by the same rule (equal fallback), 158 talent cards in all. The packets above
   still confirm a post-4.0 talent's flag.
+- [11-30-2026] GCG-68: the pack carries `Server/Gcg/CardPreview.json` with the 3.4 and 4.0 flags
+  and the later talents by the same rule.
 
 ### Platform exclusive weapon affixes
 
@@ -3908,6 +3967,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
+- [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
 
 ### Vehicle const slot order
 
@@ -3984,6 +4044,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The overlay holds the 98 3.4 entries plus 132026 (`CountDown`, 86400 s) and 220139
   (`DateTime`, `2026-12-07 03:59:59`), both `Inferred`; the other materials newer than 3.4 still
   have none.
+- [11-30-2026] ACC-124: the overlay also holds 108903 and 108930 (`CountDown`, 86400 s), both
+  `Inferred`.
 
 ### Access card upgrades
 
@@ -4409,8 +4471,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", PvE activity affixes).
 - **Missing:** the skills a `GCG_AFFIX_SKILL` affix of `ActivityGCGPVEAffixExcelConfigData` names
   in `param` (102001 to 102006 and 102008 to 102012). Their text reads "+1 HP" to "+30 HP"; which
-  side's characters gain it, and whether every character or only some, is in no 7.2 table. The
-  PvE activity start is built but carries the chosen affixes nowhere, so nothing applies them.
+  side's characters gain it, and whether every character or only some, is in no 7.2 table.
 - **Why server-side:** no 7.2 excel row, `BinOutput/GCG` file or declared value set holds those
   skill ids; the client only shows the affix text and the resulting card HP.
 - **Packets:** `GCGPVEStartGameReq` (up, 330) with its `affix_list`, then `GCGAskDuelRsp` (down,
@@ -4421,14 +4482,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the Fandom wiki ("the health of opponents")
+  and an equal fallback: every AI character gains the affix text's amount on HP and max HP.
+  Which characters and whether max HP rises stay to be confirmed.
 
 ### GCG arena match pool
 
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Arena; `matching.rs`).
 - **Missing:** the card game arena's match row: `GCGArenaValueExcelConfigData` names `matchId`
   201, which `GCGMatchExcelConfigData` lacks, so the arena pool's size, level band and punish
-  times are unknown. `check_can_match` refuses 201 for want of its row, so no arena run reaches a
-  duel today.
+  times are unknown.
 - **Why server-side:** the 7.2 client's match table holds rows 1, 101 and 102 with only `id`;
   the pool's rules only ever ran on the official server.
 - **Packets:**
@@ -4447,6 +4510,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the neutral fallback. Match 201 reads as an
+  id-only match row and queues like any card game match (two players, no level band, the shared
+  `game.gcg.match_punish_secs`, no AI fallback, so a lone player waits until multi's host
+  timeout or cancels); the queueing request is assumed to be
+  `PlayerStartMatchReq` naming 201. The in-game check keeps this entry as its blocker.
 
 ### Imaginarium Theater acts and scenes
 
@@ -4516,6 +4584,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   fortune teller 70350505 and the phonograph 70350504, nor their positions, states and the
   group's triggers. Without it nothing in the lounge opens the Theater's enter page (082
   "Reaching the enter page").
+- `[11-30-2026]` 082 round 8 (`feat/role-combat-theater`): the live pack holds the groups of scenes
+  48000 to 48003 (248000001 with the book, 248001001 to 248003001), but each act group holds all
+  its acts' monsters in its one suite, so the server spawns an act's monsters from its row's
+  `waves` and removes the suite's. Still missing: each act's place in the run (`actIndex`) and
+  its level (`levelId`). A wave's entry with group 0 is a summon and is not spawned.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -4624,6 +4697,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   clears are in a past season (14 is 0 under this season's rule, their hardest under every
   season's) and right after a first clear of 3 this season (3 either way); a 20391 at a locked
   difficulty sent by hand and its 28510 retcode give the official refusal.
+- `[11-30-2026]` 083 (`feat/stygian-onslaught`): official counts past seasons' hardest clear at
+  14, so the unlock value counts past seasons, this season's clears from the next season. Whether
+  this season's clears count at once is open. Packets: the same `GetActivityInfoRsp` and
+  `ActivityInfoNotify` (field 90, 13, 14) plus the resident info notify (down, 28464, the resident
+  info at 5), right after a first clear of 3 this season and again on the next login: 3 at once,
+  after the login, or only next season gives the timing.
+- `[11-30-2026]` 083 (`feat/stygian-onslaught`): the artifact claim now follows the Fandom
+  wiki: open only through the season's outbreak (the client's `DIJKAKEPGPK`, 10 days), once per
+  stage cleared on Hard or harder, from the const table's level (45). Still server-side: the
+  extra artifact every 120 resin spent (its pool), what 22026's uint32 at 4 holds, the trial
+  character refusal (14287) and which domains count as visited for 5027. Packets: 22026 and 9785
+  with `ItemAddHintNotify` under 1202 and 1203 across a claim that crosses 120, and 5027 from a
+  player who never entered some domains.
 
 ### Hide and seek reply command ids
 
@@ -4719,6 +4805,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   pick groups' weights are not all 100: 196 of 682
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
   recording sees also say which blocks a draft draws from.
+- `[11-30-2026]` 074 (`feat/gcg-modes-tavern`): the six random action cards per character are
+  built as an agent pick, drawn from the seat's own groups' cards with no talent of a character
+  outside the deck; a recording's decks (the duel
+  snapshot after a draft) would show the real pool.
 - `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
   Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
   every group of the newest edition offered, no round time); the official round time, candidate
@@ -4834,6 +4924,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
 
+### Irodori poetry inspiration
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Irodori poetry", `irodori.rs`, 017's
+  `IrodoriPoetryRow::inspiration`).
+- **Missing:** `minInspiration` and `inspirationLimit` of `IrodoriPoetryExcelConfigData`: the
+  scans a poetry theme needs before its poem can be filled (and its quest step moves), and the
+  most it takes. Official 3.4's rows hold 4 on every theme and limits 9, 17 and 8, each the
+  theme's index count, so a row without the columns reads those; the next pack should carry the
+  3.4 values.
+- **Why server-side:** the 7.2 client's poetry rows drop both columns; only the server checks
+  them.
+- **Packets:** `ActivityInfoNotify` (down, mapped) or `GetActivityInfoRsp` for an Irodori
+  activity: `irodori_info.poetry_data.theme_data_list[].min_progress` and `max_progress`, sent
+  on login while the activity is open; `IrodoriScanEntityRsp` (down, unmapped) carries the same
+  pair for the current theme.
+- **Derivation:** `min_progress` to `minInspiration` and `max_progress` to `inspirationLimit` by
+  `theme_id`; one recording of an open Irodori covers every theme.
+- **Recoverable:** full: official 3.4's rows already hold them; a recording only confirms a later
+  version kept them.
+- **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/activity-kinds-b`.
+
 ### Slab buff ability names
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `slab_loop.rs`, the slab's
@@ -4855,6 +4966,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` The live pack's buff rows carry the names as `abilityName`, each a group of the
   7.2 activity ability groups; 062's `slab_buff.rs` wears the buffs and adds the names
   (`feat/activity-kinds-c-rest`, FEA-248).
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the pick matches' AI fallback is built on an
+  equal fallback, multi's `gcg_pick_ai_ms` defaulting to official 3.4's longest card game rank
+  AI wait (120 s); the festival rows' own `match_ai_time_limit`, `ai_game_id` and AI decks are
+  still wanted.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Omnipotent Guide, Practice and
+  Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
+  left out (neutral: no text says what they do); a recording of each mode's start snapshot and
+  packs replaces them.
 
 ### Crystal link level opens and difficulties
 

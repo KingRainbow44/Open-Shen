@@ -21,6 +21,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
+use crate::region_search;
 use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::vintage;
@@ -68,6 +69,9 @@ pub(crate) enum CondAction {
     OpenVintageHuntingStages(Vec<u32>),
     /// Official `commonCloseContent`.
     CloseContent,
+    /// A `RegionSearchExcelConfigData` id.
+    OpenRegionSearch(u32),
+    CloseRegionSearch(u32),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -140,6 +144,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
         Action::CommonCloseContent => CondAction::CloseContent,
+        Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
+        Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
     };
 
     Ok(parsed)
@@ -338,6 +344,8 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             vintage_hunting::open_stages(world, player, activity, &stages)
         }
         CondAction::CloseContent => close_content(world, player, activity),
+        CondAction::OpenRegionSearch(play) => region_search::open(world, player, activity, play),
+        CondAction::CloseRegionSearch(play) => region_search::close(world, player, activity, play),
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -592,6 +600,14 @@ mod tests {
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
             ),
+            (
+                exec(Action::OpenRegionSearch, &["1001"]),
+                CondAction::OpenRegionSearch(1001),
+            ),
+            (
+                exec(Action::CloseRegionSearch, &["1001"]),
+                CondAction::CloseRegionSearch(1001),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),
@@ -636,6 +652,7 @@ mod tests {
             (exec(Action::LoadDynamicGroup, &[]), ExecError::BadParams),
             (exec(Action::UnlockPoint, &[]), ExecError::BadParams),
             (exec(Action::AddSceneTag, &["4"]), ExecError::BadParams),
+            (exec(Action::OpenRegionSearch, &[]), ExecError::BadParams),
         ];
         for (exec, expected) in refusals {
             assert_eq!(parse(&exec), Err(expected), "{exec:?}");

@@ -251,6 +251,15 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
+/// For the game's seam on entering the lounge, where official drops a finished run.
+pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
+    if !run(world, player).is_some_and(Run::is_finished) {
+        return false;
+    }
+
+    reset_run(world, player)
+}
+
 /// 8423 and 20463 for the game's seam: 20120 with the run-end summary, then the run dropped.
 pub fn surrender(world: &mut World, player: Entity) -> bool {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -860,6 +869,50 @@ mod tests {
         assert_eq!(sent[0].data, Some(RoleCombatData::default()));
         let coin = prop(&harness.world, player, PlayerProp::RoleCombatCoin);
         assert_eq!(coin, 0);
+    }
+
+    fn finished() -> Harness {
+        let mut harness = started();
+        let player = harness.player;
+        for dungeon in [ACT_DUNGEON, SECOND_ACT_DUNGEON] {
+            harness.fight_in(dungeon);
+            crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+        }
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn the_lounge_clears_a_finished_run_with_an_empty_312() {
+        let mut harness = finished();
+        let player = harness.player;
+
+        let cleared = clear_finished_run(&mut harness.world, player);
+        harness.settle();
+
+        assert!(cleared);
+        assert_eq!(run(&harness), None);
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].data, Some(RoleCombatData::default()));
+    }
+
+    #[test]
+    fn the_lounge_keeps_a_run_still_going_and_sends_nothing() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.fight_in(ACT_DUNGEON);
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+        harness.settle();
+        harness.sent();
+
+        let cleared = clear_finished_run(&mut harness.world, player);
+        harness.settle();
+
+        assert!(!cleared);
+        assert_eq!(run(&harness).map(|run| run.act), Some(2));
+        assert!(harness.sent().is_empty());
     }
 
     fn set_team(harness: &mut Harness, team: Vec<u32>) -> i32 {

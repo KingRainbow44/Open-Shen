@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    ActivityTables, BlossomRefreshCondType, ExplorationTables, NewActivityRow, ResourcePack,
+    ActivityTables, BlossomRefreshCondType, ExplorationTables, NewActivityRow, NewActivityType,
+    ResourcePack, TypeName,
 };
 use open_shen_types::DungeonId;
 
@@ -28,6 +29,9 @@ impl ActivityIndex {
         for row in tables.activities.iter() {
             let activity = ActivityId(row.activity_id);
             for &watcher in &row.watchers {
+                index.watchers.insert(watcher, activity);
+            }
+            for watcher in kind_watchers(tables, row) {
                 index.watchers.insert(watcher, activity);
             }
             for &dungeon in &row.dungeons {
@@ -79,6 +83,17 @@ impl ActivityIndex {
     pub fn score_rewards(&self, activity: ActivityId) -> &[u32] {
         self.score_rewards.get(&activity).map_or(&[], Vec::as_slice)
     }
+}
+
+/// Official `BounceConjuringActivity::isContainsWatcher`: every chapter's, listed by no row.
+fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
+    if row.activity_type != TypeName::Known(NewActivityType::BounceConjuring) {
+        return Vec::new();
+    }
+    let chapters = tables.bounce_conjuring.chapters.iter();
+    chapters
+        .flat_map(|chapter| chapter.watcher_id_list.iter().copied())
+        .collect()
 }
 
 /// Official `rewriteNewActivityExcelConfig`; a group the table lacks reads as a cond id.

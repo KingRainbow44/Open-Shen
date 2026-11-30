@@ -23,6 +23,8 @@ pub struct ChessMapRow {
     pub is_teach_map: bool,
     #[serde(rename = "prevMapID")]
     pub prev_map_id: u32,
+    /// The return point, in the scene left, that `EnterChessDungeonReq` hands the dungeon entry.
+    pub entry_point_id: u32,
 }
 
 impl Row for ChessMapRow {
@@ -39,6 +41,11 @@ impl Row for ChessMapRow {
 pub struct ChessLevelRow {
     pub level: u32,
     pub exp_to_next: u32,
+    /// The building points each player of a chess play starts with.
+    pub initial_build: u32,
+    /// The monsters a chess play lets escape, official `max_escapable_monsters_`.
+    #[serde(rename = "homeHP")]
+    pub home_hp: u32,
 }
 
 impl Row for ChessLevelRow {
@@ -133,7 +140,8 @@ mod tests {
             "entrancePointIDList": [5], "entryPointId": 376, "exitPointIDList": [6],
             "isTeachMap": true, "show": true, "unlockDay": 1}"#;
         let later = r#"{"chessMapID": 2, "dungeonID": 7402, "prevMapID": 1, "unlockDay": 3}"#;
-        let level = r#"{"KCBONHGLMJD": true, "cardCost": 50, "expToNext": 500, "level": 2}"#;
+        let level = r#"{"KCBONHGLMJD": true, "cardCost": 50, "expToNext": 500, "homeHP": 20,
+            "initialBuild": 3500, "level": 2}"#;
         let schedule = r#"{"day": 2, "expUpLimit": 2000, "openMapList": [1, 2, 3, 4, 5, 6]}"#;
 
         let teach: ChessMapRow = serde_json::from_str(teach).unwrap();
@@ -148,11 +156,18 @@ mod tests {
                 map.unlock_day,
                 map.is_teach_map,
                 map.prev_map_id,
+                map.entry_point_id,
             )
         };
-        assert_eq!(read(&teach), (9999, 7400, 1, true, 0));
-        assert_eq!(read(&later), (2, 7402, 3, false, 1));
-        assert_eq!((level.level, level.exp_to_next), (2, 500));
+        assert_eq!(read(&teach), (9999, 7400, 1, true, 0, 376));
+        assert_eq!(read(&later), (2, 7402, 3, false, 1, 0));
+        let level = (
+            level.level,
+            level.exp_to_next,
+            level.initial_build,
+            level.home_hp,
+        );
+        assert_eq!(level, (2, 500, 3500, 20));
         assert_eq!((schedule.day, schedule.exp_up_limit), (2, 2000));
     }
 

@@ -91,12 +91,15 @@ pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &Gallery
 #[cfg(test)]
 mod tests {
     use open_shen_world_ability::AbilityGroups;
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::events::LeftScene;
 
     use super::*;
     use crate::Gallery;
     use crate::gallery::{self, GalleryStage, StopReason};
     use crate::testing::{
-        GUEST, Harness, OTHER_SCENE, OWNER, PICKS, START_GROUP, TEAM_PICK, TEAM_START_GROUP, TIMED,
+        BIG_WORLD, GUEST, Harness, OTHER_SCENE, OWNER, PICKS, START_GROUP, TEAM_PICK,
+        TEAM_START_GROUP, TIMED,
     };
 
     fn held(harness: &Harness, uid: Uid, target: GroupTarget) -> Vec<String> {
@@ -208,5 +211,25 @@ mod tests {
             held(&harness, OWNER, GroupTarget::Avatars),
             [PICKS[0], START_GROUP]
         );
+    }
+
+    #[test]
+    fn a_stop_before_a_leavers_queued_leave_event_still_takes_its_groups() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let gallery = start(&mut harness);
+        let guest = harness.player(GUEST);
+
+        harness.world.entity_mut(guest).remove::<ScenePresence>();
+        let left = LeftScene {
+            uid: GUEST,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, left);
+        gallery::stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+
+        assert!(held(&harness, GUEST, GroupTarget::Avatars).is_empty());
+        assert!(held(&harness, GUEST, GroupTarget::Team).is_empty());
     }
 }

@@ -363,9 +363,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `render_json` for `quest-report --shape`.
 - `shape/begin.rs`: Talk begin conds read over quest vars, quest global vars and gender for D12
   (`VarBranchAnd`): `BeginConds::never_together`, `feeding_pairs`.
-- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
-  `ParentQuest` (the 7.2 client's 40 quest vars, the time vars, the unlocked deduction words and
-  conclusions), `WordState`, `Done`, `Chapter`, `Notified`, `DungeonSettle`.
+- `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`with_parents`, hidden
+  test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
+  the unlocked deduction words and conclusions), `WordState`, `Done`, `Chapter`, `Notified`,
+  `DungeonSettle`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,

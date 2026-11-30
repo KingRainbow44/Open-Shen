@@ -206,6 +206,7 @@ message CreateGcgDuelReq
   field 6 pick_match_id uint32 implicit
   field 7 ai_seat GcgPlayerData implicit
   field 8 ai_match_id uint32 implicit
+  field 9 ai_hp_bonus uint32 implicit
 message CreateGcgDuelRsp
   field 1 retcode int32 implicit
   field 2 duel_id uint32 implicit
@@ -370,6 +371,7 @@ message GcgMatchDeck
   field 2 ai_deck_id uint32 implicit
   field 3 game_id uint32 implicit
   field 4 pick bool implicit
+  field 5 business_type uint32 implicit
 message GcgOperateNotify
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit
