@@ -115,7 +115,6 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             refreshed.removed.push(activity);
         }
     }
-    // `DAYS_*` and `TIME_*` conds count from the record's begin.
     let notify = if sends == Sends::Nothing {
         Notify::Silent
     } else {
@@ -145,6 +144,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
+    // `DAYS_*` and `TIME_*` conds count from the record's begin.
     // Official `processIsOngoingActivity` runs `updateAllConds` on every ongoing record too.
     for &activity in refreshed.moved.iter().chain(&ongoing) {
         update_record_conds(world, player, activity, notify);
