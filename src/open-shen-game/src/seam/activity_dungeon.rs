@@ -6,6 +6,7 @@ use open_shen_feature_activity::dungeon_context::{
     dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
 };
 use open_shen_feature_activity::mist_trial::start_mist_trial;
+use open_shen_feature_activity::slab_buff::{loop_scheme, on_loop_scene_entered};
 use open_shen_feature_activity::trial_avatar::start_trial_avatar;
 use open_shen_feature_activity::{ActivityDungeon, ActivityId, DungeonStart};
 use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDetail;
@@ -19,10 +20,15 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ScenePoint, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
-use open_shen_world_dungeon::{CandidateChecks, DungeonOutcome, DungeonSettled};
+use open_shen_world_ability::{
+    GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
+};
+use open_shen_world_dungeon::{CandidateChecks, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_group::challenge::{ChallengeSettle, ChallengeSettleHook};
 use open_shen_world_group::variable;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::{LeftScene, SceneInitFinished};
+use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
@@ -35,6 +41,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(channeller_slab_enter_loop_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
     r.on_request(enter_trial_avatar_activity_dungeon);
+    r.on_event(loop_scheme_on_scene_init_finished);
+    r.on_event(loop_scheme_on_left_scene);
+    r.on_player(PlayerPhase::Leaving, drop_loop_scheme_groups);
     r.init_world(|world, _| {
         let mut checks = world.resource_mut::<CandidateChecks>();
         checks.activity.push(candidate_activity_check);
@@ -156,14 +165,64 @@ fn channeller_slab_enter_loop_dungeon(
             check_loop_entry(point, start.dungeon_id).map(|()| start)
         },
     );
+    let entered = start
+        .and_then(|start| enter_activity_dungeon(world, ctx.player, start, point_id))
+        .map(|scene| keep_loop_scheme(world, ctx.player, scene));
     ChannellerSlabEnterLoopDungeonRsp {
-        retcode: enter(world, ctx, start, req.point_id),
+        retcode: retcode_of(ctx, entered),
         condition_id_list: req.condition_id_list,
         point_id: req.point_id,
         dungeon_index: index,
         difficulty_id: req.difficulty_id,
         ..ChannellerSlabEnterLoopDungeonRsp::default()
     }
+}
+
+/// Official keeps the entering player's scheme of the made dungeon's mode on its context.
+fn keep_loop_scheme(world: &mut World, player: Entity, scene: Entity) {
+    let instance = world.get::<DungeonScene>(scene);
+    let multi_player = instance.is_some_and(|instance| instance.multi_player);
+    let scheme = loop_scheme(world, player, multi_player);
+    world.entity_mut(scene).insert(scheme);
+}
+
+/// The slab scheme's ability groups a loop dungeon added, runtime only, for their removal.
+#[derive(Component)]
+struct LoopSchemeGroups(Vec<String>);
+
+/// Official `ChannellerSlabActivity::onPostEnterSceneEvent`.
+fn loop_scheme_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+
+    let groups = on_loop_scene_entered(world, player, scene);
+    if groups.is_empty() {
+        return;
+    }
+    let names = groups.iter().map(String::as_str);
+    attach_ability_groups(world, player, AbilityTarget::Avatars, names);
+    world.entity_mut(player).insert(LoopSchemeGroups(groups));
+}
+
+/// Official `onLeaveSceneEvent` of a loop dungeon.
+fn loop_scheme_on_left_scene(world: &mut World, event: &LeftScene) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        drop_loop_scheme_groups(world, player);
+    }
+}
+
+/// Also a `Leaving` hook: a logout despawns the player before `LeftScene` drains.
+fn drop_loop_scheme_groups(world: &mut World, player: Entity) {
+    let Some(LoopSchemeGroups(groups)) = world.entity_mut(player).take::<LoopSchemeGroups>() else {
+        return;
+    };
+
+    let names = groups.iter().map(String::as_str);
+    detach_ability_groups(world, player, AbilityTarget::Avatars, names);
 }
 
 /// The lending happens on joining the dungeon, in `mist_trial.rs`.

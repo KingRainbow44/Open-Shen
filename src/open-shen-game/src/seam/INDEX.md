@@ -27,7 +27,9 @@ and info hooks, and the moderation callout.
   block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
-  `on_chest_opened`.
+  `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
+  `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
+  record.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
@@ -35,7 +37,11 @@ and info hooks, and the moderation callout.
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
   dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
-  check after the entry); each answer echoes the request with the retcode. The 7.2 client has
+  check after the entry); a slab loop entry keeps the entering player's buff scheme of the
+  made dungeon's mode (`DungeonScene.multi_player`) on the scene as feature-activity's
+  `SlabLoopScheme`, and each player's `SceneInitFinished` there adds its ability groups once
+  (none-filter avatar groups, taken off on `LeftScene` or `Leaving`); each answer echoes the
+  request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle

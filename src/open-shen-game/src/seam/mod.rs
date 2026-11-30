@@ -3,7 +3,7 @@
 #[cfg(feature = "feature-achievement")]
 mod achievement;
 #[cfg(feature = "feature-activity")]
-mod activity;
+pub(crate) mod activity;
 #[cfg(feature = "feature-activity")]
 mod activity_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]

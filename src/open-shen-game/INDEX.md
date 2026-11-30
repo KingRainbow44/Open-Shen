@@ -83,7 +83,8 @@ The game server: world tasks, login and save, offline operations.
   candidate team routes (`matching.rs`),
   the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
   subscriptions (`push.rs`), and with `feature-social` the
-  `SocialCall` executor,
+  `SocialCall` executor (with `feature-activity` also feature-activity's `FetchFriendBriefs`,
+  friends' briefs only),
   the brief publish (once per react pass, stamped with the login epoch and `StatusVersion`'s
   count, carrying `mp_mode_available` as `mp_available`, the showcase's `ShowAvatarInfo` list and
   with `feature-home` the friend entry option as `home`, again when the stored
