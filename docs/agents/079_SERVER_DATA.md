@@ -2029,6 +2029,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   login. For
   `trialAvatarList`, also note when `AvatarDelNotify` (down, unmapped) arrives without a
   `REMOVE_TRIAL_AVATAR` step: the step that ended is the last one in the list.
+- [11-30-2026] Official 3.4 data holds the loadout columns for 189 trial ids, every one in the
+  7.2.0 pack with the same avatar: weapon `id;level`, the reliquary list, talents, inherent proud
+  skills and skill level, each column either a list or the template marker, and no core proud
+  skill level. The server now reads them as the trial row's `trialWeaponParamList` (`[id,
+  level]`), `trialReliquaryList`, `trialTalentList`, `trialInherentProudSkillList`,
+  `trialAvatarSkillLevel` and `isTrialReliquaryListUseTemplate`,
+  `isTrialTalentListUseTemplate`, `isTrialInherentProudSkillListUseTemplate`,
+  `isTrialAvatarSkillLevelUseTemplate` (a template marker sets the flag and leaves the list
+  empty). Next pack: seed those columns into `TrialAvatarExcelConfigData` for the 189 ids, and
+  add 3.4's 73 `TrialReliquaryExcelConfigData` rows the pack lacks (1441 to 10005), which the
+  seeded lists name; a missing one fails the grant. The 7.2-only trial ids still need the
+  recordings above.
 
 ### Trial avatar combat force
 

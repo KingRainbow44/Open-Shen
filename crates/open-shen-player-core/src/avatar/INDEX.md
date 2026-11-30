@@ -175,5 +175,8 @@ the avatar save part and the avatar login notifies.
   `remove` and `remove_by_grant` (off the team at
   once, a removed lead handing `last_current` to the new one, despawned with its gear and
   `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
-  trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the
-  avatar's initial weapon, and the `Spawned` rebuild of saved trial avatars.
+  trial), `promote_at`, the loadout from the trial, template and trial reliquary rows (official
+  `initTrialConfig`: a row with the seeded server columns takes its own weapon at the dynamic
+  level, artifacts, talents, inherent proud skills and skill level, each list its template's when
+  flagged; a row without them the template's and the avatar's initial weapon), and the `Spawned`
+  rebuild of saved trial avatars.

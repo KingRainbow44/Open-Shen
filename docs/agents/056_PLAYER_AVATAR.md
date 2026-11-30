@@ -2454,3 +2454,13 @@ feature each proves:
   `a_login_off_playstation_puts_the_default_glider_back_on_silently`; resources
   `only_a_ps4_or_ps5_login_is_admitted_to_a_psn_object`,
   `a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere`.
+- [11-30-2026] (04:28:39) ACC-172 on `feat/account-items-mail-gaps`: the trial loadout follows official
+  `initTrialConfig` over the trial row's server columns (resources `TrialAvatarRow`'s
+  `trialWeaponParamList` and the rest, `TrialAvatarRow::weapon`): the row's own weapon at the
+  dynamic level and promote of that level, and per flag its own or the level template's
+  artifacts, talents, inherent proud skills (depot open positions, `findProudSkillId(group, 1)`)
+  and skill level. A row without the seeded weapon keeps the template path. Not read:
+  `trialCoreProudSkillLevel`, which no 3.4 row sets. The seed waits on the next pack
+  (079#trial-avatar-loadouts). Tests seen failing first: player-core
+  `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`,
+  `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`.

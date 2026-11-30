@@ -839,7 +839,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387, WLD-388, WLD-389, FEA-345
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150, CMB-99
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
-- [ ] server data (079 "Trial avatar loadouts"): ACC-172
+- [ ] server data (079 "Trial avatar loadouts", the server column and trial reliquary pack seed): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
 - [ ] server data (079 "Vehicle const slot order"): WLD-294
