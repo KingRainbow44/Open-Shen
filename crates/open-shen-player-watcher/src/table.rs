@@ -482,6 +482,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishRoutine),
     leaf(T::ActivityChannellerSlabFinishAllCamp),
     leaf(T::ActivityChannellerSlabLoopDungeonTotalScore),
+    leaf(T::GroupSummerTimeSprintBoatReachPoints),
     server(
         T::WeeklyBossKill,
         On::WeeklyBossKilled,
@@ -1121,6 +1122,13 @@ mod tests {
         assert_eq!(id_set(&config, 0), [101, 102]);
         assert_eq!(id_set(&config, 1), [7, 8]);
         assert!(id_set(&config, 2).is_empty());
+    }
+
+    #[test]
+    fn the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report() {
+        let mode = handler(T::GroupSummerTimeSprintBoatReachPoints).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
