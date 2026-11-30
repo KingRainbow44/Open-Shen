@@ -119,7 +119,7 @@ message VintageDetailBin {
   map<uint32, VintageBargainBin> bargains = 10;
   // Official `booth_data_.gadget_id`: the config id of the last decorated booth gadget.
   uint32 booth_gadget_id = 11;
-  // Official `hunting_stage_map_`'s open stages, by the `OPEN_VINTAGE_HUNTING_STAGE` exec; ascending.
+  // Ascending; official `hunting_stage_map_`'s stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
   repeated uint32 open_hunting_stages = 12;
 }
 
