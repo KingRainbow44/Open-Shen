@@ -84,12 +84,16 @@ message FungusFighterDetailBin {
   // Ascending fungus id.
   repeated FungusBin fungus = 1;
   uint32 capture_order = 2;
+  // Ascending; official `unlock_cultivate_id_set_`.
+  repeated uint32 unlocked_cultivates = 3;
 }
 
 message FungusBin {
   uint32 id = 1;
   bool is_cultivate = 2;
   uint32 capture_order = 3;
+  uint32 name_id = 4;
+  uint32 min_cultivate_step = 5;
 }
 
 // `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present and camp halves.

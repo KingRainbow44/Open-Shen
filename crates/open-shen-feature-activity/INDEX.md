@@ -154,7 +154,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
   row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers, every
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
-  Cultivation by request, the training runtime and round settle are not built.
+  `FungusCultivateReq` and `FungusRenameReq` (official `fungusCultivate`, `fungusRename`), with
+  `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus. The
+  training runtime and round settle are not built.
 - `src/gcg_festival.rs`: The `GCG_FESTIVAL` kind's detail (Heated Battle Mode,
   `GCGFestivalDetailInfo`): the mode open while the schedule names a festival row from its
   `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.

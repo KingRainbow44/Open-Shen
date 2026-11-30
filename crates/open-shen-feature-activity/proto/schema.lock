@@ -68,9 +68,12 @@ message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
   field 3 capture_order uint32 implicit
+  field 4 name_id uint32 implicit
+  field 5 min_cultivate_step uint32 implicit
 message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
+  field 3 unlocked_cultivates uint32 repeated
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin

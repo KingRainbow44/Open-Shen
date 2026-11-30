@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::fungus_fighter;
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::kind::kind_of;
@@ -56,6 +57,8 @@ pub(crate) enum CondAction {
     /// Run by the activity's kind, official's per-kind `execAction` override.
     Kind(NewActivityActionType),
     OpenVintageBooth,
+    /// A `FungusCultivateExcelConfigData` id.
+    OpenFungusCultivate(u32),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -120,6 +123,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
+        Action::OpenFungusFighterFungusCaltivate => {
+            CondAction::OpenFungusCultivate(nth(params, 0)?)
+        }
     };
 
     Ok(parsed)
@@ -301,6 +307,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SetScoreLimit(row) => score::set_score_limit(world, player, activity, row),
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
+        CondAction::OpenFungusCultivate(cultivate_id) => {
+            fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
+        }
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -518,6 +527,10 @@ mod tests {
                 exec(Action::OpenVintageOpenBooth, &["1"]),
                 CondAction::OpenVintageBooth,
             ),
+            (
+                exec(Action::OpenFungusFighterFungusCaltivate, &["3"]),
+                CondAction::OpenFungusCultivate(3),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),
@@ -542,6 +555,10 @@ mod tests {
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
             (exec(Action::SendMail, &["mail"]), ExecError::BadParams),
             (exec(Action::SetScoreLimit, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenFungusFighterFungusCaltivate, &[]),
+                ExecError::BadParams,
+            ),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,

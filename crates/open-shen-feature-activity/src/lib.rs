@@ -146,6 +146,8 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);
     r.on_request(ley_line::on_set_reliquary);
+    r.on_request(fungus_fighter::on_cultivate);
+    r.on_request(fungus_fighter::on_rename);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
     sign_in::register(r);
