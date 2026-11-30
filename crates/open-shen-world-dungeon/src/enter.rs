@@ -317,6 +317,26 @@ fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     }
 }
 
+/// A scene point, its `tranPos` when set, becomes the way out of the player's dungeon run.
+pub fn set_exit_point(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    exit: (SceneId, PointId),
+) -> Result<(), DungeonError> {
+    let running = dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .map(|instance| instance.def.id);
+    if running != Some(dungeon_id) {
+        return Err(DungeonError::NotInDungeon);
+    }
+
+    let back = return_point(world, player, Some(exit))
+        .map_err(|retcode| DungeonError::Refused(dungeon_id, retcode))?;
+    world.entity_mut(player).insert(back);
+    Ok(())
+}
+
 /// The entrance's `tranPos` when given, else where the player stands.
 fn return_point(
     world: &World,
@@ -801,6 +821,43 @@ mod tests {
 
         let kind = harness.world.get::<SceneDungeonType>(scene).cloned();
         assert_eq!(kind, Some(SceneDungeonType("DUNGEON_DAILY_FIGHT".into())));
+    }
+
+    #[test]
+    fn a_set_exit_point_is_where_the_quit_goes() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        set_exit_point(
+            &mut harness.world,
+            player,
+            FIGHT,
+            (DUNGEON_SCENE, SLIP_POINT),
+        )
+        .unwrap();
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (DUNGEON_SCENE, SLIP_TRAN_POS));
+    }
+
+    #[test]
+    fn an_exit_point_for_another_dungeon_or_an_unknown_point_is_refused() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        let other = set_exit_point(&mut harness.world, player, DAILY, (BIG_WORLD, ENTRANCE));
+        let unknown = set_exit_point(&mut harness.world, player, FIGHT, (BIG_WORLD, WAY_POINT));
+
+        assert!(matches!(other, Err(DungeonError::NotInDungeon)));
+        assert!(matches!(
+            unknown,
+            Err(DungeonError::Refused(FIGHT, Retcode::NOT_FOUND_CONFIG))
+        ));
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
     }
 
     #[test]
