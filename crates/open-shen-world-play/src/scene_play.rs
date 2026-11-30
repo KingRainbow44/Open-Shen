@@ -592,10 +592,11 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
     let Some((owner, timers)) = cleared else {
         return;
     };
-    for timer in [timers.count, timers.ready, timers.start, timers.stop] {
-        if let Some(timer) = timer {
-            cancel(world, timer);
-        }
+    for timer in [timers.count, timers.ready, timers.start, timers.stop]
+        .into_iter()
+        .flatten()
+    {
+        cancel(world, timer);
     }
     toggled(world, owner, play_id, false);
 }
