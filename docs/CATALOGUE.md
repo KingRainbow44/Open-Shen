@@ -12132,6 +12132,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** with a pick draft running, close its page without giving up and press start on a tavern or world card game level; the start answers `GCG_FESTIVAL_MODE_IN_PICK` (12156), no duel loads, and a relog still shows the rejoin prompt.
     - blocked: prerequisite (a pick match that forms against the AI, as above)
   - [x] **In-game:** in a pick draft, fill a slot and confirm your pick; the gate trace shows each `GCGPickSelectReq` 23608 answered by `GCGPickSelectRsp` 6993 and the `GCGPickConfirmReq` 8159 by `GCGPickConfirmRsp` 24510, each with retcode 0, and no error toast or dialog shows.
+    - blocked: prerequisite (a pick match that forms against the AI, as above)
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,
