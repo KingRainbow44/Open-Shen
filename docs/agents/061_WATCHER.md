@@ -1173,13 +1173,16 @@ achievements) under the feature each proves:
    lists the type first, as `PREDICATE_CURRENT_AVATAR`'s params do, but the parser has no body and
    no 3.4 or 7.2 row uses the kind. Recommended: p0 the type, p1 the value.
    Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
-   element filter reads the avatar's current element.
+   element filter reads the avatar's current element. Built on the assumed answer (2026-11-30):
+   QST-234 and QST-254 are ticked, the human decision stays on QST-254's in-game check.
 2. `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`: which params hold the least level, the avatar ids and the
    dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
    `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
    listed; the param struct holds the level first, but the parser has no body and no 3.4 or 7.2
    row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons.
-   Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order.
+   Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order. Built
+   on the assumed answer (2026-11-30): QST-237 is ticked, the human decision stays on its in-game
+   check.
 
 ## Progress
 
@@ -2784,3 +2787,9 @@ achievements) under the feature each proves:
   7.2 row; a monster with no row then never counts, as official's -1). Official checks run in
   order: material, monsters, tags, describe ids. Tests written first and seen failing on a
   `todo!()` stub. In-game checks recorded under FEA-195, not run.
+- [11-30-2026] (03:10:00) On `feat/watcher-kinds-assumed-answers`, QST-234 and QST-237 are
+  ticked as built on the assumed answers to open questions 1 and 2: every kind they list already
+  had its entry on main (`OBTAIN_AVATAR` with p0 the filter type and p1 the value,
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` with p0 the least level, p1 the avatars, p2 the dungeons),
+  so no code changed. The human decision moved to the in-game checks of QST-254 and QST-237, and
+  QST-237's unit tests and in-game check, filed under QST-262, moved back under it. Not run.
