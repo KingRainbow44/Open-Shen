@@ -99,7 +99,7 @@ the avatar save part and the avatar login notifies.
   gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
   the source and kind only once the copy exists), `mirror_of`, `mirrors`, `by_guid`, `remove_kind`
   (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
-  of loaded mirrors. The mist trial (062) lends them.
+  of loaded mirrors. The mist trial and the crystal link (062) lend them.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
   `by_guid_with_trials` (trial avatars and mirrors too), `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
@@ -172,7 +172,7 @@ the avatar save part and the avatar login notifies.
   weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
   `strengthen_point_data` (official `getDungeonStrengthenPointData` over a chosen team).
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, or `RoleCombat`, reason 0, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `RoleCombat`, reason 0, or `CrystalLink`, reason 7, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s
