@@ -7,7 +7,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CrystalLinkDungeonTeamSetUp", dungeon_team_set_up)
 }
 
-/// Official `forceSetUpDungeonTeam`'s reads; the game fields the team, refusing an all-dead one.
+/// Official `forceSetUpDungeonTeam`'s reads, -1 for an all-dead team; the game fields it.
 fn dungeon_team_set_up(
     cx: &mut ScriptCx,
     (team_id, params): (u32, Table),
@@ -37,33 +37,54 @@ fn dungeon_team_set_up(
 #[cfg(test)]
 mod tests {
     use open_shen_feature_activity::ActivityDungeon;
-    use open_shen_feature_activity::crystal_link::{CrystalLinkRun, CrystalLinkTeam};
+    use open_shen_feature_activity::crystal_link::{
+        CrystalLinkMember, CrystalLinkRun, CrystalLinkTeam,
+    };
+    use open_shen_types::Guid;
 
-    use crate::testing::{CRYSTAL_LINK, Harness, OTHER_DUNGEON};
+    use crate::testing::{CRYSTAL_LINK, Harness, OTHER_DUNGEON, TeamSetUps};
 
     const SET_UP: &str = "Record(context, ScriptLib.CrystalLinkDungeonTeamSetUp(context, 2,
         { init_gallery_progress = 50 }))";
 
-    fn run(level_id: u32) -> ActivityDungeon {
+    fn run(level_id: u32, copy: Guid) -> ActivityDungeon {
+        let member = CrystalLinkMember {
+            in_dungeon_guid: copy,
+            ..CrystalLinkMember::default()
+        };
+        let team = CrystalLinkTeam {
+            avatars: vec![member],
+            ..CrystalLinkTeam::default()
+        };
         ActivityDungeon::CrystalLink(CrystalLinkRun {
             level_id,
             upper_part: true,
-            teams: vec![CrystalLinkTeam::default(), CrystalLinkTeam::default()],
+            teams: vec![CrystalLinkTeam::default(), team],
             ..CrystalLinkRun::default()
         })
     }
 
     #[test]
-    fn team_set_up_needs_the_owners_open_level_run_and_the_team() {
+    fn team_set_up_needs_the_owners_open_level_run_and_a_live_team() {
         let mut harness = Harness::new(SET_UP);
+        let copy = harness.avatar_guid();
         harness.put_dungeon(OTHER_DUNGEON);
         assert_eq!(harness.call(), ["-1"]);
 
-        harness.put_context(run(1));
+        harness.put_context(run(1, copy));
         assert_eq!(harness.call(), ["-1"]);
         harness.open(CRYSTAL_LINK);
         assert_eq!(harness.call(), ["0"]);
-        harness.put_context(run(2));
+        harness.put_context(run(1, Guid(0)));
         assert_eq!(harness.call(), ["-1"]);
+        harness.put_context(run(2, copy));
+        assert_eq!(harness.call(), ["-1"]);
+
+        let set_ups = &harness.world.resource::<TeamSetUps>().0;
+        let asked: Vec<(u32, u32)> = set_ups
+            .iter()
+            .map(|set_up| (set_up.team_id, set_up.init_gallery_progress))
+            .collect();
+        assert_eq!(asked, [(2, 50)]);
     }
 }

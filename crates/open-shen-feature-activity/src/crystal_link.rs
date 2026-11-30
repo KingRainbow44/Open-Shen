@@ -16,7 +16,7 @@ use open_shen_resources::{
     ActivityDayExec, CrystalLinkLevelRow, CrystalLinkTables, NewActivityActionType,
     NewActivityType, ResourcePack, TypeName, WatcherTriggerType,
 };
-use open_shen_types::{AvatarId, DungeonId, Guid, Retcode};
+use open_shen_types::{AvatarId, DungeonId, Guid, LifeState, Retcode};
 use tracing::debug;
 
 use crate::calendar::schedule_day_index;
@@ -447,6 +447,17 @@ pub fn team_ability_groups(tables: &CrystalLinkTables, team: &CrystalLinkTeam) -
     groups
 }
 
+/// The team's made copies that are alive, a copy not yet on the field counting as alive.
+pub fn alive_guids(world: &World, player: Entity, team: &CrystalLinkTeam) -> Vec<Guid> {
+    let alive = |guid: &Guid| {
+        let copy = avatar::by_guid_with_trials(world, player, *guid);
+        copy.is_some_and(|copy| avatar::life_state(world, copy) == LifeState::Alive)
+    };
+    let guids = team.avatars.iter().map(|member| member.in_dungeon_guid);
+
+    guids.filter(alive).collect()
+}
+
 /// Official `onMonsterKilled`'s lookup: the normal map, then the elite one, times the ratio.
 pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)> {
     let score_in = |slot: usize| {
@@ -575,7 +586,7 @@ pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
     }
 }
 
-/// Official `forceSetUpDungeonTeam`'s reads before the switch: the owner's open level's run.
+/// Official `forceSetUpDungeonTeam`'s reads before the switch: the open level's run, a live copy.
 pub fn team_set_up_check(
     world: &World,
     owner: Entity,
@@ -594,10 +605,12 @@ pub fn team_set_up_check(
     }
 
     let mut probe = run.clone();
-    probe
-        .switch_team(team_id, 0)
-        .map(|_| ())
-        .ok_or(Retcode::FAIL)
+    let index = probe.switch_team(team_id, 0).ok_or(Retcode::FAIL)?;
+    if alive_guids(world, owner, &probe.teams[index]).is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
 }
 
 fn sum(values: &[u32]) -> u32 {
@@ -608,6 +621,7 @@ fn sum(values: &[u32]) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::avatar::WorldAvatarView;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_types::UnixMillis;
 
@@ -713,6 +727,60 @@ mod tests {
                 CRYSTAL_COND_GROUPS[1]
             ]
         );
+    }
+
+    /// Dead while it carries `Dead`, as the game's life read.
+    #[derive(Component)]
+    struct Dead;
+
+    fn copy_team(harness: &mut Harness) -> (CrystalLinkTeam, Entity) {
+        harness.obtain_avatar(EXPEDITION_AVATARS[0], 1);
+        let world = &mut harness.world;
+        let avatar = avatar::by_id(world, harness.player, EXPEDITION_AVATARS[0]).unwrap();
+        let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+        world.insert_resource(WorldAvatarView {
+            life_state: Some(|world, avatar| world.get::<Dead>(avatar).map(|_| LifeState::Dead)),
+            ..WorldAvatarView::default()
+        });
+        let copy = CrystalLinkMember {
+            in_dungeon_guid: guid,
+            ..member(guid.0, false)
+        };
+        let unmade = member(0, true);
+
+        (team(&[copy, unmade], &[]), avatar)
+    }
+
+    #[test]
+    fn only_a_made_living_copy_counts_as_alive() {
+        let mut harness = Harness::open(CRYSTAL_LINK);
+        let (team, avatar) = copy_team(&mut harness);
+        let copy = team.avatars[0].in_dungeon_guid;
+
+        assert_eq!(alive_guids(&harness.world, harness.player, &team), [copy]);
+        harness.world.entity_mut(avatar).insert(Dead);
+        assert!(alive_guids(&harness.world, harness.player, &team).is_empty());
+    }
+
+    #[test]
+    fn a_team_set_up_refuses_an_all_dead_team() {
+        let mut harness = Harness::open(CRYSTAL_LINK);
+        let (alive, avatar) = copy_team(&mut harness);
+        let run = CrystalLinkRun {
+            level_id: CRYSTAL_LEVEL,
+            upper_part: true,
+            teams: vec![CrystalLinkTeam::default(), alive],
+            ..CrystalLinkRun::default()
+        };
+        let scene = harness.world.spawn(ActivityDungeon::CrystalLink(run)).id();
+        let check = |harness: &Harness, team_id| {
+            team_set_up_check(&harness.world, harness.player, scene, team_id)
+        };
+
+        assert_eq!(check(&harness, 2), Ok(()));
+        assert_eq!(check(&harness, 1), Err(Retcode::FAIL));
+        harness.world.entity_mut(avatar).insert(Dead);
+        assert_eq!(check(&harness, 2), Err(Retcode::FAIL));
     }
 
     #[test]

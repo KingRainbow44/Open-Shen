@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::crystal_link::{
-    self as activity, CrystalLinkRun, SetUpCrystalLinkTeam, dungeon_info, start_crystal_link,
-    team_ability_groups,
+    self as activity, CrystalLinkRun, SetUpCrystalLinkTeam, alive_guids, dungeon_info,
+    start_crystal_link, team_ability_groups,
 };
 use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
@@ -16,11 +16,10 @@ use open_shen_proto::game::{
     GalleryCrystalLinkKillMonsterNotify, SceneGalleryCrystalLinkInfo, SceneGalleryInfo,
     scene_gallery_info,
 };
-use open_shen_types::{Guid, LifeState, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
 };
-use open_shen_world_combat::life::Life;
 use open_shen_world_dungeon::tower::field_team;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_play::{
@@ -162,18 +161,6 @@ fn make_copies(world: &mut World, player: Entity, run: &mut CrystalLinkRun) -> b
     }
 
     true
-}
-
-/// The team's made copies that are alive, a copy not yet on the field counting as alive.
-fn alive_guids(world: &World, player: Entity, team: &activity::CrystalLinkTeam) -> Vec<Guid> {
-    let alive = |guid: &Guid| {
-        let avatar = by_guid_with_trials(world, player, *guid);
-        let life = avatar.and_then(|avatar| world.get::<Life>(avatar));
-        avatar.is_some() && life.is_none_or(|life| life.state == LifeState::Alive)
-    };
-    let guids = team.avatars.iter().map(|member| member.in_dungeon_guid);
-
-    guids.filter(alive).collect()
 }
 
 /// Official `onPostEnterSceneEvent`: the fighting team's notify.

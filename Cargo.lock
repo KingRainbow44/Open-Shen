@@ -3624,6 +3624,7 @@ dependencies = [
  "open-shen-feature-activity",
  "open-shen-feature-exploration",
  "open-shen-lua",
+ "open-shen-player-core",
  "open-shen-proto",
  "open-shen-resources",
  "open-shen-script",
