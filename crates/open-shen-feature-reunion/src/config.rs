@@ -85,9 +85,13 @@ pub(crate) fn watcher_set(tables: &ReunionTables, group: u32, level: u32) -> BTr
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ConstValueRow, ReunionWatcherRow, Table};
+    use open_shen_resources::{
+        Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionWatcherRow, Table,
+    };
 
     use super::*;
+
+    const MAX_LEVEL: u32 = 60;
 
     fn watcher(id: u32, group: u32, range: &str, disused: bool) -> ReunionWatcherRow {
         ReunionWatcherRow {
@@ -168,5 +172,29 @@ mod tests {
         assert_eq!(current_schedule(&one).map(|row| row.id), Some(1005));
         assert_eq!(current_schedule(&two), None);
         assert_eq!(current_schedule(&ReunionTables::default()), None);
+    }
+
+    /// Official 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
+    #[test]
+    fn the_real_packs_schedule_mission_can_reach_its_last_breakpoint() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+        let tables = &pack.activity().reunion;
+
+        let schedule = current_schedule(tables).unwrap();
+        let mission = tables.missions.get(schedule.reunion_mission_id).unwrap();
+        let last = *mission.target_score_list.last().unwrap();
+        let reachable = |level| {
+            let watchers = watcher_set(tables, mission.watcher_group_id, level);
+            let rows = watchers.iter().filter_map(|id| tables.watchers.get(*id));
+            rows.map(|row| row.score).sum::<u32>()
+        };
+        let best = (1..=MAX_LEVEL).map(reachable).max().unwrap_or(0);
+
+        assert!(best >= last, "mission {}: {best} of {last}", mission.id);
     }
 }
