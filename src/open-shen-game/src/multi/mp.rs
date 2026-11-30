@@ -25,6 +25,8 @@ use open_shen_types::{Retcode, SceneId, Uid};
 use open_shen_world_play::gallery::{SceneGalleries, any_running};
 #[cfg(feature = "world-play")]
 use open_shen_world_play::multistage::{MultistageKind, MultistagePlay, SceneMultistagePlays};
+#[cfg(feature = "world-play")]
+use open_shen_world_play::scene_play;
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::scene::scene_entity;
@@ -188,6 +190,18 @@ fn gallery_running(_: &World) -> bool {
     false
 }
 
+/// Official `checkHasBattleWithDirectType`: the owner's battles all run on its main world scene.
+#[cfg(feature = "world-play")]
+fn direct_battle_running(world: &World) -> bool {
+    scene_entity(world, SceneId(3))
+        .is_some_and(|scene| scene_play::direct_battle_running(world, scene))
+}
+
+#[cfg(not(feature = "world-play"))]
+fn direct_battle_running(_: &World) -> bool {
+    false
+}
+
 /// Official `checkMpSceneEnterable`'s reads of the current and the destination scene.
 pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let current = world
@@ -217,7 +231,7 @@ fn single_player(world: &World, scene_id: SceneId) -> bool {
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
-/// Official `checkMyWorldEnterable`; the mp block and the direct battle have no fact here.
+/// Official `checkMyWorldEnterable`; the mp block (1226) has no fact here.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world
@@ -246,6 +260,9 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let leaving = world.get::<LeavingWorld>(player).is_some();
     if leaving && bound_for.is_some_and(|dest| dest != owner.uid) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
+    }
+    if direct_battle_running(world) {
+        return Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_MP_PLAY);
     }
     if world.get::<ActiveInvite>(player).is_some() {
         return Err(Retcode::MP_HAS_ACTIVE_DRAFT);
@@ -778,6 +795,48 @@ mod tests {
         assert_eq!(enterable(&world, host), Err(Retcode::MP_HAS_ACTIVE_DRAFT));
         world.entity_mut(host).remove::<ActiveInvite>();
         assert_eq!(enterable(&world, host), Ok(()));
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts() {
+        use open_shen_resources::{DungeonTables, MpPlayGroupRow};
+        use open_shen_world_play::scene_play::{BattleKind, ScenePlayRef, enable, interrupt};
+
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let entry = MpPlayGroupRow {
+            entry_id: 2,
+            play_id: 2,
+            center_pos_list: vec![0.0, 0.0, 0.0],
+            ..MpPlayGroupRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_dungeon(DungeonTables {
+            mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
+            ..DungeonTables::default()
+        });
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+        let play = ScenePlayRef {
+            play_id: 2,
+            play_type: 2,
+            entry_id: 2,
+        };
+        let scene = scene_entity(&world, SceneId(3)).unwrap();
+        let invite = ActiveInvite {
+            id: 1001,
+            stage: Stage::Invite,
+            flow: InviteFlow::new(HOST, [GUEST], testing::NOW),
+        };
+        world.entity_mut(host).insert(invite);
+
+        enable(&mut world, scene, play, BattleKind::Direct).unwrap();
+        let running = enterable(&world, host);
+        interrupt(&mut world, scene, 2).unwrap();
+
+        assert_eq!(running, Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_MP_PLAY));
+        assert_eq!(enterable(&world, host), Err(Retcode::MP_HAS_ACTIVE_DRAFT));
     }
 
     /// The host starting a move into `kind` of `owner`, as world-scene's `other_world` does.

@@ -66,8 +66,9 @@ The game server: world tasks, login and save, offline operations.
   `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
   unrefreshed on `NO_ENTER` whatever fails after,
   unlisted on any other failure (1210 while held for reconnect with no session, 1215 only when
-  bound for another owner's world, 1235 while a draft invite is out, and with world-play 1240 for
-  a hide and seek or char amusement play in its scene, 1233 while a gallery runs in the world),
+  bound for another owner's world, 1235 while a draft invite is out, and with world-play 1227
+  while the owner's direct scene play battle runs, 1240 for a hide and seek or char amusement
+  play in its scene, 1233 while a gallery runs in the world),
   each world's
   publishes in order, every update and removal stamped `MpStatusVersion` (the login epoch, then
   `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
