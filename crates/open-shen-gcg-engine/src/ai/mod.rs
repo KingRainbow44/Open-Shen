@@ -3,6 +3,7 @@
 mod monster;
 mod nodes;
 mod plans;
+mod targets;
 mod tree;
 mod xml;
 

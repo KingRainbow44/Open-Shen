@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
-    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue,
-    GcgElement, GcgLimits, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseCamp, GcgChooseCond, GcgChooseRow,
+    GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgRuleRow,
+    GcgSkillRow, GcgSkillTag, GcgTables, Table,
 };
 use serde::Deserialize;
 
@@ -177,6 +178,27 @@ pub struct CardAi {
     pub max_dice: usize,
     /// Not planned while its owner has one of these in play.
     pub blocking: Vec<CardId>,
+    /// `GCGTagType` values; a character already holding a card with one is no target.
+    pub target_exclude: Vec<u32>,
+}
+
+/// One `chooseTargetList` entry of a card, as official `getPlayCardTarget` reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ChooseConfig {
+    pub(crate) camp: GcgChooseCamp,
+    /// `Unknown` for an id the table lacks, which no target choice supports.
+    pub(crate) kind: GcgCardType,
+    pub(crate) tags: Vec<CardTag>,
+    pub(crate) conds: Vec<GcgChooseCond>,
+    pub(crate) sorts: Vec<ChooseSort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ChooseSort {
+    pub(crate) kind: GcgChooseSortType,
+    pub(crate) larger: bool,
+    /// `None` for `GCG_TAG_NONE`, which official skips.
+    pub(crate) tag: Option<CardTag>,
 }
 
 /// Everything a duel reads from the pack, by id.
@@ -192,8 +214,10 @@ pub struct CardCatalog {
     scripts: BTreeMap<String, SkillScript>,
     script_bytes: BTreeMap<String, Box<[u8]>>,
     declared: BTreeMap<String, DeclaredValues>,
-    /// Left out of `fingerprint`: AI moves are replayed from the log, never re-decided.
+    /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
+    /// Each card's `chooseTargetList` resolved; a card without one has no entry.
+    choose: BTreeMap<CardId, Vec<ChooseConfig>>,
 }
 
 impl CardCatalog {
@@ -287,6 +311,12 @@ impl CardCatalog {
             script_bytes: files,
             declared,
             card_ai: tables.card_ais.iter().map(card_ai).collect(),
+            choose: tables
+                .cards
+                .iter()
+                .filter(|row| !row.choose_target_list.is_empty())
+                .map(|row| (CardId(row.id), choose_configs(row, &tables.chooses)))
+                .collect(),
         };
 
         Ok(catalog)
@@ -424,6 +454,11 @@ impl CardCatalog {
 
     pub fn card_ai(&self, id: CardId) -> Option<&CardAi> {
         self.card_ai.get(&id)
+    }
+
+    /// The card's target choices in `chooseTargetList` order; empty for a card that picks none.
+    pub(crate) fn choose_configs(&self, id: CardId) -> &[ChooseConfig] {
+        self.choose.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub fn reactions(&self) -> &ReactionTable {
@@ -759,9 +794,35 @@ fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
         min_dice: usize::try_from(row.min_dice).unwrap_or(usize::MAX),
         max_dice: usize::try_from(row.max_dice).unwrap_or(usize::MAX),
         blocking: row.blocking_card_ids.iter().copied().map(CardId).collect(),
+        target_exclude: row.target_exclude_tags.clone(),
     };
 
     (CardId(row.card_id), ai)
+}
+
+fn choose_configs(card: &GcgCardRow, chooses: &Table<GcgChooseRow>) -> Vec<ChooseConfig> {
+    card.choose_target_list
+        .iter()
+        .map(|id| chooses.get(*id).map(choose_config).unwrap_or_default())
+        .collect()
+}
+
+fn choose_config(row: &GcgChooseRow) -> ChooseConfig {
+    let sorts = row.sort_list.iter().filter_map(|sort| {
+        Some(ChooseSort {
+            kind: sort.kind?,
+            larger: sort.larger,
+            tag: Some(CardTag(sort.tag.clone())).filter(|tag| tag.wire().is_some()),
+        })
+    });
+
+    ChooseConfig {
+        camp: row.target_camp,
+        kind: row.card_type,
+        tags: row.tag_list.iter().cloned().map(CardTag).collect(),
+        conds: row.cond_list.clone(),
+        sorts: sorts.collect(),
+    }
 }
 
 fn deck_list(characters: &[u32], cards: &[u32]) -> DeckList {

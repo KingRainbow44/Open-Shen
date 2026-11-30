@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_resources::{
-    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue,
-    GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row,
-    Table,
+    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseRow, GcgCost, GcgCostType,
+    GcgDeclaredValue, GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag,
+    GcgTables, Row, Table,
 };
 
 use crate::catalog::{CardCatalog, SkillTag};
@@ -21,6 +21,7 @@ pub struct TestCatalog {
     reactions: Vec<GcgReactionRow>,
     rules: Vec<GcgRuleRow>,
     card_ais: Vec<GcgCardAiRow>,
+    chooses: Vec<GcgChooseRow>,
     scripts: BTreeMap<String, Box<[u8]>>,
     declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
@@ -283,6 +284,26 @@ impl TestCatalog {
         self
     }
 
+    /// Adds to the `tagList` of character `id`.
+    pub fn character_tags(mut self, id: u32, tags: &[&str]) -> Self {
+        for row in &mut self.characters {
+            if row.id == id {
+                row.tag_list
+                    .extend(tags.iter().map(|tag| (*tag).to_owned()));
+            }
+        }
+
+        self
+    }
+
+    /// A `GCGChooseExcelConfigData` row.
+    pub fn choose_row(mut self, row: GcgChooseRow) -> Self {
+        self.chooses.retain(|old| old.id != row.id);
+        self.chooses.push(row);
+
+        self
+    }
+
     /// A `Server/Gcg/CardAi.json` row.
     pub fn card_ai(mut self, row: GcgCardAiRow) -> Self {
         self.card_ais.retain(|old| old.card_id != row.card_id);
@@ -322,6 +343,7 @@ impl TestCatalog {
             reactions: table(self.reactions),
             rules: table(self.rules),
             card_ais: table(self.card_ais),
+            chooses: table(self.chooses),
             limits: GcgLimits {
                 deck_size: 30,
                 character_count: 3,

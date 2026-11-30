@@ -26,7 +26,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HandDiceParams`, `HandCardParams`).
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
-  card plans checked against the `CardAi` row and the per-tag round limit.
+  card plans checked against the `CardAi` row and the per-tag round limit, switches priced for
+  their target.
+- `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
+  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list).
 - `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
   (`DeckAi` rows over the official XML trees, `default` fallback), `PhaseKind`; include inlining
   with the official depth limit and a node limit, and the node runtime.
@@ -40,7 +43,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
-  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` rows; `script`, `declared`,
+  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` rows, each card's
+  resolved `chooseTargetList` (`ChooseConfig`); `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
@@ -127,8 +131,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.
-- `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts and card tags
-  (tests and the `test-catalog` feature).
+- `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts, card and
+  character tags, AI and choose rows (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.

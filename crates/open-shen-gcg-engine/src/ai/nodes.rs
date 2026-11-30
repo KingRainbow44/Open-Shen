@@ -57,7 +57,7 @@ pub struct SkillPlanParams {
     pub max_skills_per_round: u32,
 }
 
-/// Untargeted hand cards; an empty tag list allows every card.
+/// Hand card plans; an empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
