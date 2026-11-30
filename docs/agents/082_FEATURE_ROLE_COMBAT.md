@@ -95,7 +95,7 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 9294 | `PMHNJCAEGFL` | 6 [] {11 []`Uint32Pair`, 7 `FriendBrief`}, 11 retcode | rent record reply |
 | 9452 | `OOOANFBLBOE` | 11 retcode | reply |
 | 9870 | `JCHNEKGOGIN` | 3/4/8/14 []uint32, 12 retcode | |
-| 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32, 13 retcode | run-end summary for the surrender page; its request is not found |
+| 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32, 13 retcode | run-end summary for the surrender page; Open Shen sends it for 8423 (agent pick) |
 | 20617 | `MLNOGCFDKNE` | 14 retcode | reply |
 | 21192 | `NHFNNNLMHIL` | 10 retcode | reply |
 | 21673 | `ODJEFJCNHKD` | 11 retcode | stage quit reply (23111) |
@@ -194,11 +194,24 @@ support character): every Theater character is a mirror of a source, like the to
 - **Act list and current act.** The apply rebuilds the module's act list from field 10 and keeps
   a copy of field 14 as the current act, cleared when the field is absent. Its new act flag (a
   larger list than the module held) and every other "new" compare sit behind the run's field 7
-  being non-zero; Open Shen sends 7 from L31-2 on, so they fire from a run's second 312. It counts the acts
+  being non-zero in the module's old copy (and its bytes 0x20 and 0x39 clear). Open Shen sends 7
+  from L31-2 on, so they fire on every 312 after the first one a session applied with a non-zero
+  7: a run's later 312s, the `NONE` 312 after `rolecombat reset`, an ended season's drop or an
+  End Challenge, and a new run's first 312 after a finished one. It counts the acts
   whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both
   (0x149D7E4F0, 0x149D7D750) have no native caller, but IL2CPP inlines getters: page code reads
   the act list (instance 0xE0) directly, to find the act whose id matches the run's field 2
   (0x148ED5F00).
+- **What the "new" compares switch on** (L31-2 review, static; none breaks a page). The round
+  grew (byte 0x22): `OnNotify` (0x149D70290) on `LevelLoadFinish` (case 0x149D7047F), on a
+  lounge load with a run going (0x149D70DD0), calls 0x149D70E90, which finds an entity through
+  the manager at [g+41696], resolves its component 86016 and calls its vfunc +688 with no
+  arguments, a lounge effect after a won act, then clears the byte. The cast was cleared (byte
+  0x25, set when the module held a cast and the new 312's list at 4 is empty): read only by
+  1524's card handler (0x15087ED20, then 0x149D727F0) and the getter 0x149D7D770. The act list
+  grew (byte 0x38): Open Shen sends the full list from the cast pick, so it never grows. At the
+  end of the apply, 0x149D72C50 (open state 4844) marks a HUD dirty when its cached round differs
+  from 0x200, a refresh. Performance Prep: see "The enter page's buttons".
 - **Season.** `RoleCombatScheduleExcelConfigData` holds every season's open and close times, its
   difficulties, cast config, reward group and shop goods; the client can show the season from its
   own table. The server picks the row whose window holds the server time, as official does for
@@ -395,7 +408,12 @@ red points 474000, 474001 and 474002 on the view's 0x60 (perform), 0x68 (preview
   `SetupView`, cleared while a sub page is open, set again by the sub page's close callback). The close (0x14B6A52C0) closes the page only while the lock is
   free. A button that sends a request takes the lock first, so a request the server leaves
   unanswered silences every button, the close too, until a relog (L29-3 saw the same).
-- **Performance Prep** (0x14B6A55B0): while the module's 0x200 is 0, with the module's trial
+- **Performance Prep** (0x14B6A55B0): does nothing while the module's 0x200 (the run's field 7)
+  is not 0 (`cmp [rcx+200h], 0` at 0x14B6A55F7, the only 0x200 read in 0x14B690000 to
+  0x14B6B0000). The enter page opens only on a 28867 whose run is in state `NONE`, and Open Shen
+  keeps 0 there only by sending 0 at 7 for every run in state `NONE`: no run at all
+  (`RoleCombatData::default()`) and a saved run whose state reads as `NONE` (`cur_round`, L31-2
+  review). While the module's 0x200 is 0, with the module's trial
   avatar list (0xC8) empty it takes the lock and sends 29957 with its bool at 15 set (sender
   0x149D83270); with the list filled it opens the prep page at once (0x14B6A5670). The answer is
   25789: its handler (0x149D7ACD0) clears the lock, shows a non-zero retcode, else rebuilds the
@@ -489,7 +507,7 @@ Challenge seemed to do nothing. Its game state group (view
   `btnContinueBattle` to `<>c.DHKKBCBEOIF` (0x14D3D1B80). Continue Combat calls the module's
   `LJAFICLPHAD` (0x149D83CB0), which sends the empty 25643 (`IGFHAMIJEDG`, cmd id getter
   0x1521EED40) at once; the same sender serves the act end page's `btnResetStage` and two more
-  callers, one of them on the act's in-dungeon page (`BFIFKIIDFKN`). End Performance opens a
+  callers, one of them on the act's in-dungeon page (`BFIFKIIDFKN`). End Challenge opens a
   confirm dialog whose text reads the module's 0x210 (the run's field 1: "You have not completed
   any performances" while 0) and whose confirm (`HKLECALJIJK.<>c.MKCJGGAKOFB`, 0x152164DD0)
   calls `GOMKILOMEDP` (0x149D768A0), which sends the empty 8423 (`CNKLJJGOFJC`, cmd id getter
@@ -501,8 +519,9 @@ Challenge seemed to do nothing. Its game state group (view
   does on them, is not on the client (open question 35).
 
 Built (L31-2): every 312 carries the current act's level at 2 (`cur_level`'s level, 0 without a
-row or once the run is finished) and the round at 7 (`cur_round`: the run's act, and for a
-finished run its last act, agent pick), so the page reads "Act 1" after the cast pick and lists
+row or once the run is finished) and the round at 7 (`cur_round`: the run's act, for a
+finished run its last act, agent pick, and 0 for a saved run whose state reads as `NONE`, so
+Performance Prep still opens for it), so the page reads "Act 1" after the cast pick and lists
 the act's opponents on a pack whose `Server/RoleCombatAct.json` has the run's acts.
 
 ```rust
@@ -511,10 +530,64 @@ pub(crate) fn cur_round(run: &Run) -> u32;
 ```
 
 - Protocol: base `RoleCombatData.cur_round` (7), v72 at 7; golden for 312 with 2 and 7.
-- Tests: `cur_round` for a new run, a run on act 3 and a finished one; the cast pick's 312
-  carries round 1 and the rolled act's level at 2; a won act's 312 carries round 2 and act 2's
-  level. In-game: FUT-11.
-- Not built: 25643 and 8423 (open question 35).
+- Tests: `cur_round` for a new run, a run on act 3, a finished one and one in state `NONE`; the
+  cast pick's 312 carries round 1 and the rolled act's level at 2; a won act's 312 carries round
+  2 and act 2's level. In-game: FUT-11.
+
+Built (L31-2 buttons, agent picks, open question 35): End Challenge (8423) and Continue Combat
+(25643), each a request with no reply, handled by the game's seam.
+
+- **The summary, 20120.** Its parser (0x14CC42460) reads the retcode at 13 (tag 104, 0x28), the
+  act list at 7 (tag 58, `CPDAPFOIFLG` entries, 0x18), a uint32 list at 8 (tags 64 and 66,
+  0x20), a uint32 at 10 (tag 80, 0x30) and one at 11 (tag 88, 0x2C). The handler (0x149D78030)
+  clears the shared lock, shows a non-zero retcode and stops, else sets the pending flag (0x148),
+  keeps 10 at 0x14C and 11 at 0x150, keeps 8's list at 0x158, and, when 10 names a row of a
+  client table (0x14CAEBFA0), counts the acts with `is_finish` (the act's 0x29, field 15) into
+  0x154 and lists the indices of those with the bool at 11 (0x28) at 0x160. `OnNotify` hands
+  0x14C, 0x150, 0x154, 0x158 and 0x160 to the surrender page (ctor 0x14C8000C0, its 0x248,
+  0x250, 0x24C, 0x240 and 0x230). 10 carries the dump's `difficulty_id`; what 8 and 11 hold is not recovered,
+  so they stay unmapped and unsent.
+
+```rust
+/// 8423 for the game's seam: 20120 with the run-end summary, then the run dropped with its 312.
+pub fn surrender(world: &mut World, player: Entity) -> bool;
+// game seam
+/// 8423, no reply: 20120's summary opens only on the level load into the lounge that follows.
+fn surrender_run(world: &mut World, ctx: &HandlerCtx, req: RoleCombatSurrenderReq);
+/// 25643, no reply: in the run's current act it restarts it, elsewhere it heads into the lounge.
+fn continue_fight(world: &mut World, ctx: &HandlerCtx, req: RoleCombatContinueFightReq);
+```
+
+- Protocol: base `RoleCombatSurrenderReq` (command 1921), `RoleCombatSurrenderRsp` (1922,
+  `retcode`, `difficulty_id`, `level_list` of `RoleCombatLevel`) and `RoleCombatContinueFightReq`
+  (1923); v72 on 8423 (empty), 20120 (`retcode` 13, `difficulty_id` 10, `level_list` 7) and
+  25643 (empty). Goldens for all three.
+- End Challenge with a run going (any state but `ALL_FINISH`): 20120 with retcode 0, the run's
+  difficulty and its act list as 312 lists it (`is_finish` on each act before the current one),
+  then the run is dropped as `rolecombat reset` drops it (the coin prop to 0, 312 with the empty
+  run), then the player moves into the lounge (156, the first `DUNGEON_ROLE_COMBAT_REST` row):
+  from inside the lounge the lounge restarts in place (050's `restart`, `Reenter`), from another
+  dungeon `enter_from` with the lounge's `quit_to` cleared, so its quits keep the first way out,
+  and from outside any dungeon a plain entry. The level load into type 84 then opens the
+  summary. Dropping the run, rather than leaving it in `ALL_FINISH`, keeps the enter page
+  reachable for a new cast pick (see "Reaching the enter page"). Without a run going (none, or a
+  finished one): 20120 with `FAIL` alone, nothing moved.
+- Continue Combat: standing in the dungeon of the run's current act (`act_dungeon`), the fight is
+  entered again (`begin_act`) and the act restarts in place, so the fight starts again on arrival,
+  with its targets recounted and no coin paid. Anywhere else (the lounge, the big world, an act
+  already won) the player moves into the lounge as End Challenge moves them, and the run is kept.
+  Nothing is sent: the sender waits on nothing.
+- Tests: the feature's `surrender` sends 20120 before the empty run's 312 and drops the run, the
+  summary carries the difficulty and the acts with `is_finish` before the current one, and a
+  surrender with no run or a finished one answers `FAIL` alone and keeps the finished run. The
+  seam: End Challenge in the lounge and from the big world heads into the lounge with the run
+  dropped, and moves nothing without a run; Continue Combat in the lounge and from the big world
+  heads into the lounge with the run kept, in the run's act restarts it and the fight starts
+  again on arrival, and in a won act heads into the lounge with its way out kept. In-game: FUT-11.
+- Risks, not checked against a client: whether the `NONE` 312 that follows 20120 leaves the
+  module's pending flag (0x148) alone (no byte write to 0x148 was found in the module's code, but
+  a wider store was not ruled out); a lounge restart reloads the lounge's scene, which official
+  may not do.
 
 ## Client tables
 
@@ -1182,7 +1255,7 @@ reads act 2.
    while the module's byte at 0x39 is set, the byte 4666's sender sets (0x149D81910).
    Answered for 7 and 2 (L31-2, static): the event page shows 7 as the act it is battling in and
    builds the act's opponents from the level 2 names (see "The event page after the cast pick"),
-   so 7 is the current round and 2 the current act's level; both are filled. The End Performance
+   so 7 is the current round and 2 the current act's level; both are filled. The End Challenge
    dialog reads 1 (its text while 1 is 0: "You have not completed any performances", another
    text formatting 1 otherwise), which fits 1 being the highest difficulty performed; 1, 8 and
    446 stay unset.
@@ -1240,7 +1313,7 @@ reads act 2.
     `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end on an
     official server and see whether 20120 follows 20463 and whether the lounge loads next.
     L31-2 (static, and the client's own send in the server log): the event page's End
-    Performance confirm sends the empty 8423 (`KNHOHKIKNEC.GOMKILOMEDP`, 0x149D768A0), the
+    Challenge confirm sends the empty 8423 (`KNHOHKIKNEC.GOMKILOMEDP`, 0x149D768A0), the
     give-up a run in progress has; its reply and what follows are open question 35.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
@@ -1397,15 +1470,22 @@ reads act 2.
     row's own coin (`IIMMOBMABBK`) when no entry names it, the value the page shows by default;
     the act's pay withholds the entry coin of a reaction target 677 reports unfinished. A
     finished reaction target with no entry adds nothing to the pay: its row coin is shown only.
-35. Open (L31-2): what the server does on the event page's Continue Combat (25643, also the act
-    end page's reset stage and a button of the act's in-dungeon page) and End Challenge (8423),
-    and which reply answers each. Both requests are empty and their senders wait on nothing
+35. Agent picks (L31-2 buttons), the live trace still wanted: what the server does on the event
+    page's Continue Combat (25643, also the act end page's reset stage and a button of the act's
+    in-dungeon page) and End Challenge (8423), and which reply answers each. Both requests are empty and their senders wait on nothing
     (see "The event page after the cast pick"). Readings, unproven: 25643 asks to fight the
     current act (again), and 8423 gives up the run, likely followed by 20120 and a move into the
     lounge (question 10). The notify enum's `RoleCombatSurrender` (1795) has no poster in the
-    Theater module. Not built, and both stay unmapped. Live trace wanted: on an official server,
-    press Continue Combat and End Challenge on the event page with a run going and record the
-    server packets after each.
+    Theater module. Picked and built (see "The event page after the cast pick"): both mapped as
+    requests with no reply; End Challenge with a run going answers 20120 (retcode 0, the
+    difficulty and the act list), drops the run with its 312 and moves the player into the
+    lounge, even from inside it, since the summary opens only on a level load into type 84; with
+    no run going, 20120 with `FAIL` alone. Continue Combat restarts the run's current act when the
+    player stands in its dungeon and otherwise moves the player into the lounge with the run kept;
+    nothing is sent for it. Whether official drops the run or keeps it in `ALL_FINISH`, sends
+    20120's 8 and 11, or sends another reply to either request is not on the client. Live trace
+    wanted: on an official server, press Continue Combat and End Challenge on the event page with
+    a run going and record the server packets after each.
 36. Agent pick (L31-2): the round at 7 of a finished run is its last act (the run's act minus
     one), since `AllFinish` moves the act past the last one; official's value then is not on the
     client.
@@ -1629,3 +1709,14 @@ reads act 2.
   Combat and End Challenge are not gated: they sent 25643 and 8423, which the server cannot
   decode (both in the run's server log); what answers them is open question 35, not built. Tests
   first, seen failing.
+- [11-29-2026] (20:11:27) L31-2 review fixes and buttons on
+  `fix/feature-role-combat-act-after-pick`: the "new" compares' scope and what they switch on,
+  and Performance Prep's 0x200 gate, recorded (see "What the client does with it" and "The
+  enter page's buttons"); one name for the button, End Challenge; `cur_round` sends 0 for a
+  saved run whose state reads as `NONE`, so Performance Prep still opens for it. Built as agent
+  picks (open question 35, see "The event page after the cast pick"): 8423, 20120 and 25643
+  mapped (protocol 07a0d09, commands 1921 to 1923); End Challenge with a run going sends 20120
+  with the run's difficulty and acts, drops the run with its 312 and moves the player into the
+  lounge, even from inside it; Continue Combat restarts the run's current act when the player
+  stands in it, else moves the player into the lounge with the run kept. Tests first, seen
+  failing (the protocol goldens were written with the mapping). In-game: FUT-11, not run.

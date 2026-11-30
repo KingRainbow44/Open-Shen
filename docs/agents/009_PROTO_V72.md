@@ -6947,3 +6947,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `v72_role_combat_data_carries_the_round_at_7`, seen failing first. Found unmapped, both empty:
   25643 (`IGFHAMIJEDG`, Continue Combat) and 8423 (`CNKLJJGOFJC`, End Challenge), whose replies
   are not paired (082 open question 35).
+- [11-29-2026] (20:11:27) L31-2 buttons (protocol 07a0d09): base `RoleCombatSurrenderReq`,
+  `RoleCombatSurrenderRsp` and `RoleCombatContinueFightReq` take commands 1921 to 1923 and map to
+  8423 (`CNKLJJGOFJC`, empty, End Challenge), 20120 (`JLIFGIDPJLM`: `retcode` 13, `difficulty_id`
+  10, `level_list` 7 of `RoleCombatLevel`) and 25643 (`IGFHAMIJEDG`, empty, Continue Combat); cmd
+  ids from their getters (0x14EAA4240, 0x14CC42130, 0x1521EED40), 20120's fields from its parser
+  (0x14CC42460: tag 104 into 0x28, 80 into 0x30, 58 into the list at 0x18) and handler
+  (0x149D78030). 20120's uint32 list at 8 (0x20) and uint32 at 11 (0x2C) stay unmapped: the
+  surrender page gets both, what they hold is not recovered. Pairing 20120 with 8423 is an agent
+  pick (082 open question 35). Overrides, `names.toml`, the base lock and goldens
+  `v72_role_combat_surrender_takes_8423_empty`,
+  `v72_role_combat_surrender_rsp_is_20120_with_the_acts_at_7_and_the_difficulty_at_10` and
+  `v72_role_combat_continue_fight_takes_25643_empty`, written with the mapping (not seen
+  failing first).
