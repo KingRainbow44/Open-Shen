@@ -44,8 +44,12 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
-/// Official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none.
-fn parent_video_key(world: &World, player: Entity, main: MainQuestId) -> Result<u64, Retcode> {
+/// Official `getVideoKeyByParentQuestId`: a running parent's keys, 0 and empty when it has none.
+fn parent_video_keys(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+) -> Result<(u64, String), Retcode> {
     let running = world
         .get::<QuestBook>(player)
         .and_then(|book| book.parent(main))
@@ -57,7 +61,7 @@ fn parent_video_key(world: &World, player: Entity, main: MainQuestId) -> Result<
     let data = tables(world);
     let row = data.quest().mains.get(main).ok_or(Retcode::FAIL)?;
 
-    Ok(row.video_key)
+    Ok((row.video_key, row.aes_key.to_string()))
 }
 
 pub(crate) fn on_get_video_key(
@@ -66,15 +70,16 @@ pub(crate) fn on_get_video_key(
     req: wire::GetParentQuestVideoKeyReq,
 ) -> wire::GetParentQuestVideoKeyRsp {
     let main = MainQuestId(req.parent_quest_id);
-    let (retcode, video_key) = match parent_video_key(world, ctx.player, main) {
-        Ok(key) => (Retcode::SUCC, key),
-        Err(retcode) => (retcode, 0),
+    let (retcode, (video_key, aes_key_text)) = match parent_video_keys(world, ctx.player, main) {
+        Ok(keys) => (Retcode::SUCC, keys),
+        Err(retcode) => (retcode, (0, String::new())),
     };
     wire::GetParentQuestVideoKeyRsp {
         retcode: retcode.0,
         parent_quest_id: req.parent_quest_id,
         video_key,
         video_key_text: video_key_text(video_key),
+        aes_key_text,
         ..Default::default()
     }
 }
@@ -98,7 +103,7 @@ mod tests {
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{Harness, MAIN, QUEST, TIME_MAIN, TIME_QUEST, VIDEO_KEY, plot};
+    use crate::testing::{AES_KEY, Harness, MAIN, QUEST, TIME_MAIN, TIME_QUEST, VIDEO_KEY, plot};
 
     fn req(kind: QuestContentType) -> wire::AddQuestContentProgressReq {
         wire::AddQuestContentProgressReq {
@@ -160,6 +165,7 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!((rsp.parent_quest_id, rsp.video_key), (MAIN.0, VIDEO_KEY));
         assert_eq!(rsp.video_key_text, VIDEO_KEY.to_string());
+        assert_eq!(rsp.aes_key_text, AES_KEY);
     }
 
     #[test]
@@ -173,6 +179,7 @@ mod tests {
         let rsp = ask(&mut harness, TIME_MAIN);
         assert_eq!((rsp.retcode, rsp.video_key), (Retcode::SUCC.0, 0));
         assert_eq!(rsp.video_key_text, "");
+        assert_eq!(rsp.aes_key_text, "");
     }
 
     #[test]
@@ -184,6 +191,7 @@ mod tests {
         let unknown = ask(&mut harness, never_accepted);
 
         assert_eq!((finished.retcode, finished.video_key), (Retcode::FAIL.0, 0));
+        assert_eq!(finished.aes_key_text, "");
         assert_eq!(
             (unknown.retcode, unknown.parent_quest_id),
             (Retcode::FAIL.0, never_accepted.0)

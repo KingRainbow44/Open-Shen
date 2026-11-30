@@ -243,9 +243,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
-  (official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none, -1
-  for a parent not running or a main without a row); 7.2's `GetGameTimeLockedQuestListReq`,
-  always an empty list, so the Paimon menu clock opens.
+  (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
+  when its main has none, -1 for a parent not running or a main without a row); 7.2's
+  `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -279,7 +279,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
   to its last live rewind step, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list);
