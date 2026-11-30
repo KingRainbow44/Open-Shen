@@ -2,6 +2,7 @@
 
 pub mod ability;
 pub mod balloon;
+pub mod bounce_conjuring;
 pub mod char_amusement;
 pub mod coin_collect;
 pub mod counts;
@@ -41,6 +42,7 @@ use tracing::warn;
 
 use crate::error::PlayError;
 use crate::events::{GallerySettled, GalleryStarted};
+use crate::gallery::bounce_conjuring::BounceConjuringSettle;
 use crate::gallery::coin_collect::CoinCollectResult;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
@@ -188,6 +190,7 @@ pub enum SettleDetail {
     Balloon(PlayerScores),
     Fall(PlayerScores),
     CoinCollect(CoinCollectResult),
+    BounceConjuring(BounceConjuringSettle),
 }
 
 impl SettleDetail {
@@ -196,6 +199,7 @@ impl SettleDetail {
         match self {
             Self::None | Self::Balloon(_) | Self::Fall(_) | Self::CoinCollect(_) => 0,
             Self::LuminanceStone(info) => info.final_score,
+            Self::BounceConjuring(settle) => settle.total_score,
         }
     }
 }

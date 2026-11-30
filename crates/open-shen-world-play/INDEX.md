@@ -26,6 +26,10 @@ mechanicus kinds.
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
   `GalleryBalloonScoreNotify` to the players, `balloon_info`, and the settle's
   `SettleDetail::Balloon` (every player's score, the owner, single player at the launch).
+- `src/gallery/bounce_conjuring.rs`: Official `BounceConjuringGallery`: `BounceConjuring` and
+  `BounceConjuringPlayer` (score, machines, damage, hits, fevers, caught gadgets), the score keys,
+  `GalleryBounceConjuringHitNotify` to the scorer, `bounce_conjuring_info` totals and the
+  settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into

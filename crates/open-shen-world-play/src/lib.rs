@@ -20,6 +20,7 @@ pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
     HideAndSeekEntered, SealBattleEnded,
 };
+pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
@@ -63,6 +64,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);
+    register_gallery_kind(world, gallery::bounce_conjuring::DEF);
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }
