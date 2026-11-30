@@ -244,6 +244,7 @@ pub struct SlabLoopDungeonRow {
     pub open_day: u32,
     #[serde(rename = "limitingConditionVec")]
     pub conditions: Vec<u32>,
+    pub first_pass_reward_id: RewardId,
 }
 
 impl Row for SlabLoopDungeonRow {
@@ -708,6 +709,18 @@ mod tests {
         assert_eq!((slab.base_score, slab.score_ratio), (300, 3.0));
         assert_eq!(slab.finish_challenge_id, 101);
         assert_eq!((effigy_pick.score, slab_pick.score), (-100, -150));
+    }
+
+    #[test]
+    fn a_slab_loop_dungeon_reads_its_first_pass_reward() {
+        let dungeons: Table<SlabLoopDungeonRow> = rows(
+            r#"[{"firstPassRewardId": 3015201, "id": 1, "limitingConditionVec": [1, 2],
+                "openDay": 1}]"#,
+        );
+
+        let dungeon = dungeons.get(1).unwrap();
+        assert_eq!(dungeon.first_pass_reward_id, RewardId(3015201));
+        assert_eq!(dungeon.conditions, [1, 2]);
     }
 
     #[test]
