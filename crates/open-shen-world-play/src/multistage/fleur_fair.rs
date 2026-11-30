@@ -7,7 +7,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
 use open_shen_proto::game::{FleurFairBuffEnergyNotify, InBattleFleurFairInfo, MultistagePlayInfo};
 use open_shen_resources::FleurFairDungeonRow;
-use open_shen_types::Uid;
+use open_shen_types::{RewardId, Uid};
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_group::consts::EventType;
@@ -380,7 +380,7 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     for settle in &settled.players {
         let won = FleurFairDungeonWon {
             uid: settle.uid,
-            reward_id,
+            reward_id: RewardId(reward_id),
         };
         emit(world, won);
     }
@@ -961,7 +961,7 @@ mod tests {
 
         let reward = FleurFairDungeonWon {
             uid: OWNER,
-            reward_id: FLEUR_FAIR_REWARD,
+            reward_id: RewardId(FLEUR_FAIR_REWARD),
         };
         assert_eq!(won.events::<FleurFairDungeonWon>(), [reward]);
         assert!(lost.events::<FleurFairDungeonWon>().is_empty());

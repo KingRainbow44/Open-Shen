@@ -6,7 +6,7 @@ use open_shen_feature_activity::fleur_fair::{
     DungeonFinish, dungeon_finished, dungeon_won, latest_dungeon_section,
 };
 use open_shen_resources::NewActivityType;
-use open_shen_types::{RewardId, Uid};
+use open_shen_types::Uid;
 use open_shen_world_play::multistage::fleur_fair::FleurFairReads;
 use open_shen_world_play::{FleurFairDungeonFinished, FleurFairDungeonWon};
 
@@ -47,5 +47,5 @@ fn on_won(world: &mut World, event: &FleurFairDungeonWon) {
         return;
     };
 
-    dungeon_won(world, player, RewardId(event.reward_id));
+    dungeon_won(world, player, event.reward_id);
 }

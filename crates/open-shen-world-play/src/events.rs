@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
-use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid};
+use open_shen_types::{ConfigId, DungeonId, GroupId, RewardId, SceneId, Uid};
 
 use crate::gallery::{GalleryId, GalleryResult};
 
@@ -75,7 +75,7 @@ impl Event for FleurFairDungeonFinished {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FleurFairDungeonWon {
     pub uid: Uid,
-    pub reward_id: u32,
+    pub reward_id: RewardId,
 }
 
 impl Event for FleurFairDungeonWon {}
