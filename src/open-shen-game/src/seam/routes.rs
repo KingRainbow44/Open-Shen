@@ -158,7 +158,7 @@ mod tests {
         let mut parts = registry.new_world(&init, &|_| {});
         let paused = PlayerEvent {
             uid: UID,
-            player: Entity::PLACEHOLDER,
+            player: parts.world.spawn_empty().id(),
             kind: PlayerEventKind::PauseChanged {
                 state: ClockState::Paused,
             },
