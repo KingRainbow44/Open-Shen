@@ -1,5 +1,6 @@
 //! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
 
+mod area;
 pub mod error;
 pub mod exec;
 pub mod grant;
@@ -86,6 +87,7 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
+        schedule.add_systems(area::sync_area_groups.in_set(Phase::World));
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
