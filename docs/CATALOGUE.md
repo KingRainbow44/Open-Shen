@@ -10171,7 +10171,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - unit-tested: feature-exploration `a_switch_tells_the_world_once_and_a_repeat_changes_nothing`, `a_zone_the_config_or_the_owners_map_lacks_is_refused`, `zone_of_group_reads_the_group_lists`; script-feature-exploration `death_zone_status_reads_the_owners_map_by_id_or_by_the_groups_zone`, `death_zone_status_is_minus_one_for_a_zone_the_owners_map_lacks`, `change_death_zone_is_0_only_for_an_id_without_is_open`, `change_death_zone_switches_once_telling_the_world_and_the_zones_groups`, `change_death_zone_is_minus_one_without_the_scene_owner`, `regional_play_vars_read_a_float_0_and_refuse_every_write`, `set_dark_pressure_level_is_minus_one`
   - partial: regional play vars answer as an empty config / the configs are server-only
   - blocked: server data (079 "Death zone and regional play configs")
-  - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142, `V3_0/DeathFieldStandard`); the
+  - [x] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142, `V3_0/DeathFieldStandard`); the
     group loads in its empty suite 3 (its monsters wait on quest 7303510) and no Lua error follows.
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
     GroupLoad` line with death zone state 1 (its zone from the `ConfigDeathZone` overlay), then its
