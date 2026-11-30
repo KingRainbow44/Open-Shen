@@ -16,7 +16,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
 - `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait (a PvE monster's from its
   intentions, else the tree's), with the default operation whenever the choice would be refused
-  (logged); the property tests that the tree's own choice is never refused, with and without free
+  (logged), and `tree_choice`, the tree's own choice before that; the property tests that the tree's own choice is never refused, with and without free
   switches.
 - `src/ai/monster.rs`: The PvE monster's choice, as official `GCGMonsterController::onTick`: the
   first intended skill it has energy for, else a switch to a backstage character with one (also
@@ -146,4 +146,5 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   Durin, Ineffa, Aino, Flins, Lauma, Nefer, Jahoda, Iansan, Varesa, Gaming, Mika and Varka) set
   up with no unplayable
   card, and the starter deck plays four rounds against each, and against itself, over three
-  seeds.
+  seeds; each deck's official AI tree plays alone with no refused choice, and each `ai_easy_1`
+  deck holding equipment plays some.

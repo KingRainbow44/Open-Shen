@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use open_shen_gcg_engine::ai::{self, AiTree, AiTrees};
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardId, Controller, DeckId, DeckList, Duel, DuelMode, DuelSetup,
-    DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
+    CardCatalog, CardGuid, CardId, CardKind, Controller, DeckId, DeckList, Duel, DuelMode,
+    DuelSetup, DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
 };
 use open_shen_resources::{GcgTables, PackDir, ResourcesConfig};
 
@@ -392,8 +392,71 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
     }
 }
 
+/// Plays `ROUNDS` rounds of `game`, its enemy seat on `tree` alone; returns the equipment played.
+fn play_tree(
+    catalog: &CardCatalog,
+    tables: &GcgTables,
+    game: u32,
+    seed: u64,
+    tree: &AiTree,
+) -> u32 {
+    let mut duel = Duel::new(catalog, against(catalog, tables, game), seed).unwrap();
+    duel.start(catalog, T0);
+
+    let mut equipped = 0;
+    for _ in 0..STEP_CAP {
+        if duel.outcome().is_some() || duel.round() > ROUNDS {
+            return equipped;
+        }
+        for who in Controller::ALL {
+            if !duel.awaiting().waits_for(who) {
+                continue;
+            }
+            let op = match who {
+                Controller::A => player_op(&duel, catalog, who),
+                Controller::B => match ai::tree_choice(&duel, catalog, tree, who) {
+                    Some(op) => op,
+                    None => ai::decide(&duel, catalog, tree, who),
+                },
+            };
+            if who == Controller::B && is_equipment(&duel, catalog, &op) {
+                equipped += 1;
+            }
+            if let Err(error) = duel.apply(catalog, who, op.clone(), T0) {
+                let round = duel.round();
+                panic!("game {game} seed {seed} round {round}: {op:?} by {who:?} refused: {error}");
+            }
+        }
+    }
+
+    panic!(
+        "game {game} seed {seed}: the duel stalled in round {}",
+        duel.round()
+    );
+}
+
+/// The starter seat: every hand card the duel takes first, else the default tree.
+fn player_op(duel: &Duel, catalog: &CardCatalog, who: Controller) -> Operation {
+    let acting = duel.awaiting() == &open_shen_gcg_engine::Awaiting::Action { who };
+
+    acting
+        .then(|| play_any(duel, catalog, who))
+        .flatten()
+        .unwrap_or_else(|| ai::decide(duel, catalog, AiTree::reconstructed(), who))
+}
+
+fn is_equipment(duel: &Duel, catalog: &CardCatalog, op: &Operation) -> bool {
+    let Operation::PlayCard { card, .. } = op else {
+        return false;
+    };
+    let id = duel.card(*card).map(|state| state.id);
+
+    id.and_then(|id| catalog.card(id))
+        .is_some_and(|def| def.kind == CardKind::Modify)
+}
+
 #[test]
-fn every_deck_ai_row_loads_and_its_official_tree_plays_the_scripted_decks() {
+fn every_deck_ai_row_loads_and_no_tree_choice_against_the_scripted_decks_is_refused() {
     let Some((catalog, tables)) = catalog() else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
@@ -404,12 +467,42 @@ fn every_deck_ai_row_loads_and_its_official_tree_plays_the_scripted_decks() {
     for game in scripted_games() {
         let deck = DeckId(tables.games.get(game).unwrap().enemy_card_group_id);
         for seed in SEEDS {
-            let setup = against(&catalog, &tables, game);
-            let duel = play_out(&catalog, setup, seed, trees.for_deck(deck));
-            assert!(
-                duel.outcome().is_some() || duel.round() > ROUNDS,
-                "game {game} seed {seed}"
-            );
+            play_tree(&catalog, &tables, game, seed, trees.for_deck(deck));
         }
     }
+}
+
+#[test]
+fn each_easy_one_deck_holding_equipment_plays_some() {
+    let Some((catalog, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let (trees, _) = AiTrees::load(&tables, &catalog);
+    let easy_one = |deck: DeckId| {
+        let row = tables.deck_ais.get(deck.0);
+        row.is_some_and(|row| row.behavior_tree == "ai_easy_1")
+    };
+    let holds_equipment = |deck: DeckId| {
+        let cards = catalog
+            .deck(deck)
+            .map_or(&[][..], |list| list.cards.as_slice());
+        let kind = |id: &CardId| catalog.card(*id).map(|def| def.kind);
+        cards.iter().any(|id| kind(id) == Some(CardKind::Modify))
+    };
+
+    let mut decks = 0;
+    for game in scripted_games() {
+        let deck = DeckId(tables.games.get(game).unwrap().enemy_card_group_id);
+        if !easy_one(deck) || !holds_equipment(deck) {
+            continue;
+        }
+        decks += 1;
+        let equipped: u32 = SEEDS
+            .into_iter()
+            .map(|seed| play_tree(&catalog, &tables, game, seed, trees.for_deck(deck)))
+            .sum();
+        assert!(equipped > 0, "game {game} deck {deck:?}");
+    }
+    assert!(decks > 0, "no scripted ai_easy_1 deck holds equipment");
 }

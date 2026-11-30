@@ -53,8 +53,8 @@ pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller
     }
 }
 
-/// The tree's own choice, before `decide` tries it on a copy of the duel.
-fn tree_choice(
+/// The tree's own choice, before `decide` tries it on a copy; `None` when no node picks one.
+pub fn tree_choice(
     duel: &Duel,
     catalog: &CardCatalog,
     tree: &AiTree,
