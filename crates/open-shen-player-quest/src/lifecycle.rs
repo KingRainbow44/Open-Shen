@@ -764,6 +764,7 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
         refresh_all(world, player);
         clear_last_dungeon_settle(world, player);
     });
+    coop::repair_point(world, player);
     rollback_all(world, player);
     accept_by_cond(world, player);
     crate::cond_meet::check_all(world, player);

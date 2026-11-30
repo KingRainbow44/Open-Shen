@@ -23,7 +23,7 @@ use crate::exec::{ExecCx, ExecError};
 use crate::gate::Gate;
 use crate::notify::{audience, uid};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
-use crate::state::QuestBook;
+use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 
@@ -737,6 +737,70 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
 
     enter_point(world, player, point);
     remove_point_quests(world, player, &coop.quests_of_point(current));
+}
+
+/// Moves a save's current point along the edges whose start quests already ran.
+pub(crate) fn repair_point(world: &mut World, player: Entity) {
+    let Some(saved) = book(world, player)
+        .filter(|book| book.main.is_some())
+        .map(|book| book.point)
+    else {
+        return;
+    };
+
+    let mut path = vec![saved];
+    let mut point = saved;
+    while let Some(next) = ran_post_point(world, player, point) {
+        if path.contains(&next) {
+            break;
+        }
+        path.push(next);
+        point = next;
+    }
+    if point == saved {
+        return;
+    }
+
+    let data = tables(world);
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let running = book.main.clone().unwrap_or_default();
+    for &step in &path[1..] {
+        let chapter = point_chapter(&data.quest().coop, step);
+        let state = book
+            .chapters
+            .get_mut(&chapter)
+            .and_then(|chapter| chapter.points.get_mut(&step));
+        if let Some(state) = state.filter(|state| state.state == PointState::Unstarted) {
+            state.state = PointState::Started;
+            state.start = running.clone();
+        }
+    }
+    book.point = point;
+
+    warn!("coop point {saved} was saved behind its quests, moved to {point}");
+}
+
+/// The post point whose start quest has run, the move official made when it started.
+fn ran_post_point(world: &World, player: Entity, point: u32) -> Option<u32> {
+    let data = tables(world);
+    let quests = data.quest();
+    let book = world.get::<QuestBook>(player)?;
+    let posts = &quests.coop.points.get(point)?.post_point_list;
+    let ran = |next: &u32| {
+        let start = quests.coop.points.get(*next).map(|row| row.accept_quest);
+        let moves = start.filter(|&quest| {
+            let rewind = quests.subs.get(quest).is_some_and(|row| row.is_rewind);
+            rewind && quests.coop.quest_points.contains_key(&quest)
+        });
+        let started = moves
+            .and_then(|quest| book.quest(quest))
+            .is_some_and(|live| live.state != QuestState::Unstarted);
+        started && find_point(world, player, *next).is_some()
+    };
+
+    posts.iter().copied().find(ran)
 }
 
 /// Starts the point with the running coop as its resume state, then makes it current.
@@ -1762,6 +1826,30 @@ mod tests {
             quest_state(&harness, COOP_FOLLOW),
             Some(QuestState::Unfinished)
         );
+    }
+
+    #[test]
+    fn login_moves_a_saved_point_left_behind_to_the_point_its_quests_run_under() {
+        let mut harness = started();
+        let accept = QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        };
+        harness.push(accept);
+        coop_book_mut(&mut harness).point = COOP_POINT;
+        set_point(&mut harness, COOP_MIDDLE, PointState::Unstarted);
+
+        harness.login();
+
+        assert_eq!(
+            quest_state(&harness, COOP_FOLLOW),
+            Some(QuestState::Unfinished)
+        );
+        let book = coop_book(&harness);
+        assert_eq!(book.point, COOP_MIDDLE);
+        let middle = &book.chapters[&COOP_CHAPTER].points[&COOP_MIDDLE];
+        assert_eq!(middle.state, PointState::Started);
     }
 
     #[test]
