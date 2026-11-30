@@ -251,13 +251,20 @@ pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 struct LeyLineClears(Vec<LeyLineClearBin>);
 
-/// A save from before `LeyLineClears` keeps them on its records' details until the next clear.
 pub(crate) fn kept_clears(world: &World, player: Entity) -> Vec<LeyLineClearBin> {
-    if let Some(kept) = world.get::<LeyLineClears>(player) {
-        return kept.0.clone();
+    world
+        .get::<LeyLineClears>(player)
+        .map(|kept| kept.0.clone())
+        .unwrap_or_default()
+}
+
+/// A save from before `LeyLineClears` keeps them on its records, which a handover drops.
+pub(crate) fn migrate_clears(world: &mut World, player: Entity) {
+    if world.get::<LeyLineClears>(player).is_some() {
+        return;
     }
     let Some(activities) = world.get::<Activities>(player) else {
-        return Vec::new();
+        return;
     };
     let rows = &world.resource::<GameData>().0.activity().activities;
     let ley_line = TypeName::Known(NewActivityType::LeyLineChallenge);
@@ -272,7 +279,9 @@ pub(crate) fn kept_clears(world: &World, player: Entity) -> Vec<LeyLineClearBin>
         }
     }
 
-    clears
+    if !clears.is_empty() {
+        world.entity_mut(player).insert(LeyLineClears(clears));
+    }
 }
 
 /// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
@@ -800,7 +809,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     Ok(())
 }
 
-/// No clear kept here leaves the store out, so a save's older details still count.
+/// No clear kept here leaves the store out, so the spawn moves a save's older details in.
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = LeyLineClearsCompBin::decode(bytes)?;
@@ -2222,7 +2231,7 @@ mod tests {
     }
 
     #[test]
-    fn clears_kept_on_an_older_detail_still_count_and_move_on_the_next_clear() {
+    fn clears_kept_on_an_older_detail_move_over_on_spawn_and_count_with_the_next_clear() {
         let mut harness = Harness::open(LEY_LINE);
         let player = harness.player;
         let legacy = LeyLineDetailBin {
@@ -2230,17 +2239,41 @@ mod tests {
             ..LeyLineDetailBin::default()
         };
         write_detail(&mut harness.world, player, ActivityId(LEY_LINE), &legacy);
+        harness.relog();
         let fourth =
             |harness: &Harness| start(harness, &confirm(4, &[], &[])).map(|start| start.dungeon_id);
 
         assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
         won(&mut harness, 1, 90);
 
-        let kept = kept_clears(&harness.world, player);
+        let kept = kept_clears(&harness.world, harness.player);
         assert_eq!(
             best(&kept),
             [(LEY_LINE_SEASON - 1, 3, 60), (LEY_LINE_SEASON, 1, 90)]
         );
+    }
+
+    #[test]
+    fn an_older_detail_s_clears_survive_a_handover_before_any_new_clear() {
+        let mut harness = handing_over();
+        let player = harness.player;
+        let legacy = LeyLineDetailBin {
+            best_clears: vec![clear(LEY_LINE_SEASON - 1, 3, 60)],
+            ..LeyLineDetailBin::default()
+        };
+        write_detail(&mut harness.world, player, ActivityId(LEY_LINE), &legacy);
+        harness.relog();
+        let handover = at("2026-11-19 10:00:00");
+        let next = entry(2, LEY_LINE, handover, UnixMillis(handover.0 + 30 * DAY_MS));
+        harness.apply_next(vec![next]);
+
+        harness.advance_to(handover);
+        harness.relog();
+
+        let resident = detail_info(&harness).resident_info.unwrap_or_default();
+        assert_eq!(resident.unlock_value, 3);
+        let profile = ley_line_profile(&harness.world, harness.player);
+        assert_eq!(profile.map(|profile| profile.difficulty), Some(3));
     }
 
     #[test]
