@@ -10163,9 +10163,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - see also: PLT-311
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify / the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers, the light stone's energy (FEA-204)
   - blocked: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the client gets one
-    `RegionalPlayInfoNotify` for `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at
-    300, and the team gets `DynamicAbility_MichiaeMatsuri_Pressure`. Note whether the dark
+  - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
+    an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
+    `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
+    the team gets `DynamicAbility_MichiaeMatsuri_Pressure`. Note whether the dark
     pressure and crystal meters show those values: 7.2's mapping puts `value` on field 2, which
     3.4 named `base_value`, so a wrong field shows here as a wrong or empty meter. Teleport to
     another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
@@ -10202,8 +10203,8 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** with group 177007001 (scene 7, `dynamic_load`, registered by an exec of quest
     4004714 under activity 2011) loaded, `tp 373 302 312 7` and walk into region 1008;
     `AddRegionalPlayVarValue` answers 0 and a `RegionalPlayInfoNotify` follows with var 2501 at
-    300 (full on entry below offering level 3, so the add of 100 only clamps), and template
-    reminder 155 still shows.
+    300 on an account that never lowered it (its `initValue` and the limit below offering level 3,
+    so the add of 100 only clamps), and template reminder 155 still shows.
     - blocked: server data (079 "Quest accept data")
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
