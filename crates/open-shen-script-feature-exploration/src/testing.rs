@@ -9,6 +9,7 @@ use open_shen_feature_exploration::blossom::{Blossoms, Camp, RefreshRecord, STAT
 use open_shen_feature_exploration::death_zone::DeathZones;
 use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
 use open_shen_feature_exploration::hunting::{HuntingPair, OngoingHunt};
+use open_shen_feature_exploration::regional_play;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
@@ -20,9 +21,10 @@ use open_shen_resources::{
     BlossomChestRow, BlossomDrop, BlossomRefreshRow, BlossomRefreshType, ConstValueRow,
     ConstValues, DeathZoneConfig, DropTables, ExplorationTables, GadgetRow, GadgetTables,
     GatherRow, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
-    HuntingMonsterRow, HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables,
-    RegionSearchCondRow, RegionSearchRow, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WatcherTables, WeaponTables,
+    HuntingMonsterRow, HuntingPointType, ItemTables, MichiaeAntiErosionRow, MichiaeErosionAreaRow,
+    MonsterRow, MonsterTables, NpcTables, RegionSearchCondRow, RegionSearchRow, RegionalPlayConfig,
+    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, WatcherTables, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DropId, FightProp, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -321,8 +323,12 @@ fn exploration() -> ExplorationTables {
         zone(OPEN_ZONE, true, vec![CAMP_GROUP, OTHER_GROUP]),
         zone(CLOSED_ZONE, false, Vec::new()),
     ];
+    let (regional_plays, michiae_anti_erosions, michiae_erosion_areas) = michiae();
     ExplorationTables {
         death_zones: ResourceTable::from_rows("death zones", zones).unwrap(),
+        regional_plays,
+        michiae_anti_erosions,
+        michiae_erosion_areas,
         region_searches: ResourceTable::from_rows("region searches", vec![play]).unwrap(),
         region_search_conds: ResourceTable::from_rows("searches", vec![search]).unwrap(),
         group_link_bundles: ResourceTable::from_rows("bundles", bundles).unwrap(),
@@ -395,6 +401,48 @@ fn hunting() -> ExplorationTables {
     }
 }
 
+const MICHIAE_SCENE: SceneId = SceneId(7);
+const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
+
+type MichiaeTables = (
+    RegionalPlayConfigs,
+    ResourceTable<MichiaeAntiErosionRow>,
+    ResourceTable<MichiaeErosionAreaRow>,
+);
+
+/// Official 3.4's Michiae Matsuri play over scene 7, a 300 crystal and dark pressure areas 0 and 1.
+fn michiae() -> MichiaeTables {
+    let var = |var_type, init_value| RegionalPlayVar {
+        var_type,
+        init_value,
+        is_can_be_reset_after_respawn: false,
+    };
+    let play = RegionalPlayConfig {
+        name: String::new(),
+        play_type: RegionalPlayType::MichiaeMatsuri,
+        bind_scene: MICHIAE_SCENE,
+        ability_group_name_list: vec!["DynamicAbility_MichiaeMatsuri_Pressure".into()],
+        is_team: true,
+        var_list: vec![
+            var(RegionalPlayVarType::MichiaeMatsuriDarkPressure, 0.0),
+            var(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy, 300.0),
+        ],
+        offering_id: 4,
+    };
+    let plays = [("MichiaeMatsuri".to_owned(), play)].into();
+    let anti = MichiaeAntiErosionRow {
+        foundation_level: 0,
+        crystal_energy_max_limit: 300.0,
+    };
+    let area = |area_id| MichiaeErosionAreaRow { area_id };
+
+    (
+        RegionalPlayConfigs::new("plays", plays).unwrap(),
+        ResourceTable::from_rows("anti erosions", vec![anti]).unwrap(),
+        ResourceTable::from_rows("areas", vec![area(0), area(1)]).unwrap(),
+    )
+}
+
 fn pack() -> ResourcePack {
     let gadget = |id, kind: &str| GadgetRow {
         id,
@@ -421,12 +469,16 @@ fn pack() -> ResourcePack {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
         value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
     };
+    let dark_pressure = ConstValueRow {
+        name: DARK_PRESSURE_MAX.into(),
+        value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
+    };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("consts", vec![reputation]).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![reputation, dark_pressure]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_gadget(GadgetTables {
@@ -690,6 +742,12 @@ impl Harness {
     }
 
     /// The owner's map as the login seeds it: `OPEN_ZONE` open, `CLOSED_ZONE` closed.
+    /// The owner holds the Michiae Matsuri play, as on entering scene 7.
+    pub fn put_michiae(&mut self) {
+        let owner = self.owner();
+        regional_play::enter_scene(&mut self.world, owner, MICHIAE_SCENE);
+    }
+
     pub fn put_death_zones(&mut self) {
         let zones = DeathZones(BTreeMap::from([(OPEN_ZONE, true), (CLOSED_ZONE, false)]));
         let owner = self.owner();
