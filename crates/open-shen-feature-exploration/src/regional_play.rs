@@ -97,6 +97,11 @@ pub fn leave_scene(
     player: Entity,
     mut detach: impl FnMut(&mut World, PlayGroups),
 ) {
+    let plays = world.get::<RegionalPlays>(player);
+    if plays.is_none_or(|plays| plays.plays.is_empty()) {
+        return;
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let held = world
         .get_mut::<RegionalPlays>(player)
@@ -391,6 +396,22 @@ mod tests {
         assert_eq!(groups, None);
         assert!(harness.sent_of::<RegionalPlayInfoNotify>().is_empty());
         assert_eq!(var_value(&harness.world, guest, DARK_PRESSURE), 5.0);
+    }
+
+    #[test]
+    fn leaving_with_no_play_held_leaves_the_saved_part_unchanged() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        leave(&mut harness.world, harness.player);
+        harness.world.clear_trackers();
+
+        leave(&mut harness.world, harness.player);
+
+        let plays = harness
+            .world
+            .entity(harness.player)
+            .get_ref::<RegionalPlays>();
+        assert!(!plays.unwrap().is_changed());
     }
 
     #[test]
