@@ -1262,7 +1262,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   none now have it, all `Inferred` or `Curated` (843 sub quests, every step of 77681 among them),
   and main 75024's first step 7502401 has a `Curated` entry. 1,847 sub quests in 1,529 mains still
   have none, so those mains stay `NoAcceptData`.
-- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry. 328 are for steps
+- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Captured`
+  (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). 328 are for steps
   that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
   1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
   does not hold (249 `FanSeed`, 60 of 080's `Inferred` rows). They agree with official 3.4's own
@@ -1271,7 +1272,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
   steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
   7727603).
-- [11-30-2026] plan 080 C1, the open list. Still missing after C2, recoverable per main as for B3:
+- [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Captured` rows, recoverable
+  per main as for B3:
   - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
     `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the
     official schedule no longer runs, so they can no longer be recorded: 40090, 40097 to 40105,
