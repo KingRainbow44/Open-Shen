@@ -68,6 +68,11 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     let open: Vec<ActivityEntry> = calendar.open_at(now).cloned().collect();
     let mut refreshed = Refreshed::default();
     let mut ongoing = Vec::new();
+    let notify = if sends == Sends::Nothing {
+        Notify::Silent
+    } else {
+        Notify::Send
+    };
 
     for entry in &open {
         // A settled record opens afresh when a removal cut it short or its begin moved past it.
@@ -86,7 +91,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             Some(record) if record.is_open() => ongoing.push(entry.activity_id),
             Some(_) => {}
             None if open_conds_hold(world, player, entry) => {
-                open_activity(world, player, entry);
+                open_activity(world, player, entry, now, notify);
                 refreshed.opened.push(entry.activity_id);
             }
             None => {}
@@ -115,11 +120,6 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
             refreshed.removed.push(activity);
         }
     }
-    let notify = if sends == Sends::Nothing {
-        Notify::Silent
-    } else {
-        Notify::Send
-    };
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity, notify);
     }
@@ -226,9 +226,15 @@ fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool
 }
 
 /// Official `createActivity`: a fresh record, its watchers, its conds, the kind's start.
-pub(crate) fn open_activity(world: &mut World, player: Entity, entry: &ActivityEntry) {
+pub(crate) fn open_activity(
+    world: &mut World,
+    player: Entity,
+    entry: &ActivityEntry,
+    now: UnixMillis,
+    notify: Notify,
+) {
     let activity = entry.activity_id;
-    drop_record(world, player, activity);
+    drop_record(world, player, activity, now, notify);
     exhibition::on_activity_started(world, player, activity);
 
     let mut record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
@@ -292,17 +298,24 @@ pub(crate) fn settle_activity(
 }
 
 /// An earlier schedule's record makes way for a new one: no settle event, nothing left behind.
-fn drop_record(world: &mut World, player: Entity, activity: ActivityId) {
+fn drop_record(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    now: UnixMillis,
+    notify: Notify,
+) {
     let held = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
-        .map(ActivityRecord::is_open);
-    let Some(open) = held else {
+        .map(|record| (record.is_open(), record.end <= now));
+    let Some((open, ended)) = held else {
         return;
     };
 
-    if open {
-        expire_record_conds(world, player, activity, Notify::Silent);
+    // Official `settle` expires them only on a finished schedule; a live one keeps its conds.
+    if open && ended {
+        expire_record_conds(world, player, activity, notify);
     }
     let data = world.resource::<GameData>().0.clone();
     if open && let Some(row) = data.activity().activities.get(activity.0) {
@@ -718,12 +731,7 @@ mod tests {
             state: CondState::Expired,
         };
         assert_eq!(harness.caught().conds, [expired]);
-        let unloaded = harness.caught().unregistered.iter();
-        assert!(
-            unloaded
-                .flat_map(|unload| &unload.groups)
-                .any(|group| *group == VAR_GROUP)
-        );
+        assert!(var_group_unloaded(&harness));
         let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].expire_cond_list, [COND_VAR]);
@@ -741,6 +749,50 @@ mod tests {
         let expired = harness.record(BANNER).conds_in(CondState::Expired);
         assert!(expired.contains(&COND_DAY_ONE));
         assert!(!expired.contains(&COND_WATCHER));
+    }
+
+    fn var_changes(harness: &Harness) -> Vec<CondState> {
+        let conds = harness.caught().conds.iter();
+        conds
+            .filter(|changed| changed.cond_id == ActivityCondId(COND_VAR))
+            .map(|changed| changed.state)
+            .collect()
+    }
+
+    fn var_group_unloaded(harness: &Harness) -> bool {
+        let unloaded = harness.caught().unregistered.iter();
+        unloaded
+            .flat_map(|unload| &unload.groups)
+            .any(|group| *group == VAR_GROUP)
+    }
+
+    #[test]
+    fn a_newer_schedule_after_the_old_one_ended_expires_its_conds_before_they_meet_again() {
+        let mut harness = var_met();
+        let end = UnixMillis(BEGIN.0 + 30 * DAY_MS);
+        harness.world.resource_mut::<WallClock>().set(end);
+
+        harness.apply_next(vec![entry(2, OTHER, end, UnixMillis(end.0 + 30 * DAY_MS))]);
+
+        assert_eq!(harness.record(OTHER).schedule_id, ActivityScheduleId(2));
+        assert_eq!(var_changes(&harness), [CondState::Expired, CondState::Met]);
+        assert!(var_group_unloaded(&harness));
+        let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].expire_cond_list, [COND_VAR]);
+    }
+
+    #[test]
+    fn a_newer_schedule_inside_the_old_window_leaves_the_old_conds_alone() {
+        let mut harness = var_met();
+
+        harness.apply_next(vec![month(2, OTHER)]);
+
+        assert_eq!(harness.record(OTHER).schedule_id, ActivityScheduleId(2));
+        assert_eq!(var_changes(&harness), [CondState::Met]);
+        assert!(!var_group_unloaded(&harness));
+        let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
+        assert!(notifies.is_empty());
     }
 
     #[test]
