@@ -4122,16 +4122,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so one recording of each check names its slot.
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m).
-  Recorded boardings succeeded from up to 12.5 m between avatar and boat and failed from 33.9 m,
-  a range only slot 0 falls in; `enter` checks it. The other four stay open: no recorded summon
-  was refused, by distance or cooldown, and official measures the summon from the request
-  position to the scene point, not from the avatar; the recorded rides and teleports hold no
-  current rider position. To settle them, record the refusals the entry lists, with the scene
-  point position for the summons.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m);
+  `enter` checks it. The other four stay open; official measures the summon from the request
+  position to the scene point, not from the avatar. To settle them, record the refusals the
+  entry lists, with the scene point position for the summons.
 - `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the create distance is slot 3
-  (50 m): recorded summons and the summon points' born points need more than the three smaller
-  slots allow. The other three are built on a guess (`VehicleLimits`): the vehicle distance
+  (50 m): the summon points' born points need more than the three smaller slots allow. The other three are built on a guess (`VehicleLimits`): the vehicle distance
   takes slot 4 and the create cooldown slot 2, the most lenient values left, and the transfer
   distance the slot left over, slot 1, which refuses more than official if official's is slot 4.
   Still missing: which slot each of those three reads; a recording of each refusal the entry
