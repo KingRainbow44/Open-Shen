@@ -1848,13 +1848,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/*.xml`,
   `Server/Gcg/DeckAi.json`, `Server/Gcg/CardAi.json`, `Server/Gcg/RuleAi.json`; 076 "Official
   trees and AI rows").
-- **Missing:** nothing for decks, cards and rules official 3.4 knew: the pack carries its tree
-  files, each deck's `behavior_tree_file_name` and `protected_priority_list`, each card's
-  `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num`, `revise_priority`
-  and target exclude tags, and the rules' five `ai_*_think_time` lists, all read since GCG-67.
-  Still missing: the same rows for decks, cards and rules added after 3.4 (deck 14206 and the
-  later NPC decks play the reconstructed `default` tree with no protected priorities; later cards
-  have no AI row; a rule without a `RuleAi` row waits `gcg.ai_think_ms`).
+- **Missing:** the pack carries official 3.4's tree files, each deck's
+  `behavior_tree_file_name` and `protected_priority_list`, each card's `block_ai_card_id`,
+  `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num`, `revise_priority` and target exclude
+  tags, and the rules' five `ai_*_think_time` lists, all read since GCG-67. Still missing:
+  - the same rows for decks, cards and rules added after 3.4: the later NPC decks play the
+    reconstructed `default` tree with no protected priorities, later cards have no AI row, and a
+    rule without a `RuleAi` row waits `gcg.ai_think_ms`;
+  - the skill AI columns of 3.4's `GCGSkillData` (`block_ai_card_id`, `block_ai_card_list`,
+    `block_ai_card_sum_num`, `block_ai_summon_num`, `is_not_add_ai_direct_use_skill_num`):
+    official `checkAICanUseSkill` holds a skill back while those cards or that many summons are
+    out, and `getAIDirectUseSkillTotalNum` leaves the flagged skills out of the trees' per-round
+    skill limit. Without them the AI re-casts statuses and summons it would hold, and every skill
+    counts toward the limit;
+  - each rule's `monster_think_time_ms`, the flat delay of a PvE intention seat, as
+    `RuleAi.json`'s optional `monsterThinkMs`; without it a monster seat thinks by the AI ranges.
 - **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
   protected priority or a think time.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
@@ -1872,7 +1880,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
   column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
 - `[11-29-2026]` 076, `feat/gcg-engine-official-ai` (GCG-67): the official 3.4 trees, deck,
-  card and rule AI rows in the live pack are read; the entry now covers post-3.4 rows only.
+  card and rule AI rows in the live pack are read; the entry now covers post-3.4 rows, the skill
+  AI columns and the monster think time. Same packets: a skill the AI never uses while one of its
+  own cards or that many summons are out, over many duels, marks its block; the delay between a
+  PvE monster's turn opening and its operation, in a PvE duel, gives the monster think time.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 

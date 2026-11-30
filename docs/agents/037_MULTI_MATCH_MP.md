@@ -636,7 +636,9 @@ Room life:
    same way, with the tree of its deck's `DeckAi` row (076 "Official trees and AI rows"). The
    think time is drawn per wait from the rule's `Server/Gcg/RuleAi.json` row, official 3.4's five
    `ai_*_think_time` lists (`think.rs`, official `getThinkTime`); a rule without a row waits
-   `gcg.ai_think_ms` (1 s, `079#gcg-ai-trees-and-timing`). `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
+   `gcg.ai_think_ms` (1 s, `079#gcg-ai-trees-and-timing`) in every tree phase, and a wait no tree
+   phase covers is answered at once under either. A PvE intention seat waits the row's flat
+   `monsterThinkMs` (official `monster_think_time_ms`) when the row carries it. `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
 6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
    running and timeouts play its default operations. Not back within the rule's
    `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
@@ -972,8 +974,8 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
   and `EGFNJPBJFGM` as `disconnectTimeOut`, matched by value against AstaPS-Resource's rule 1.
   The think time is not in the 7.2 client: its rule class holds two lists (`elementReactionList`
   and `PAIFIHPOAHB`, 1 to 10 on rule 1) and seventeen scalars, every one matched by value to a
-  3.4 or client column, none a think time; `gcg.ai_think_ms` stands in
-  (`079#gcg-ai-trees-and-timing`).
+  3.4 or client column, none a think time; the pack's `Server/Gcg/RuleAi.json` carries 3.4's
+  (`079#gcg-ai-trees-and-timing`), and `gcg.ai_think_ms` stands in for a rule without a row.
 - `GCGGameExcelConfigData` (`cardGroupId`, `enemyCardGroupId`, `ruleId`), `GCGDeckExcelConfigData`
   and every table 076 lists: exist; the skill logic does not (076).
 
