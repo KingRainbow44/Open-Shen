@@ -573,7 +573,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 
-- [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
+- [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389 (test)
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
@@ -823,7 +823,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summon drop and elite flags"): WLD-265 (test)
-- [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387 (test), WLD-388, WLD-389, FEA-345
+- [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387 (test), WLD-388, WLD-389 (test), FEA-345
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
 - [ ] server data (079 "Trial avatar loadouts", trial ids newer than 3.4): ACC-172

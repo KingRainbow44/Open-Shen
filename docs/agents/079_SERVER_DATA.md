@@ -3054,6 +3054,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `CreateFoundations` under a chess play, are built on the assumed module (WLD-387,
   `feat/world-play-multistage-kinds`): a recording also shows which value keys the module sets
   per stage (rounds, monsters, map points, `can_use_skill`) and the foundations it creates.
+- `[11-30-2026]` 051's Irodori chess play (type 6) is built on the assumed modules (WLD-389,
+  `feat/world-play-multistage-kinds`): the build and kill stages, `left_monsters`, the building
+  points, cards, map points and tower server global values. A recording also shows the stage
+  order, the value keys the modules set and the towers they destroy.
 
 ### Fleur fair dungeon params and section execs
 

@@ -6355,13 +6355,36 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `chess_info` with round 1 and the player's uid in `player_info_map`, and winning the dungeon
     sends `MultistagePlaySettleNotify` with `chess_settle_info.is_success` set.
     - blocked: server data (079 "Tower defense controller scripts")
-- [ ] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
+- [x] **WLD-389** The Irodori chess play kind (type 6) (`AddIrodoriChessBuildingPoints`,
   `GetIrodoriChessBuildingPoints`, `AddIrodoriChessTowerServerGlobalValue`,
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
-  - partial: the Irodori chess calls answer official's no-play failure (051 task)
-  - unit-tested: script-world-play `the_irodori_chess_calls_answer_officials_failure`
-  - blocked: server data (079 "Tower defense controller scripts")
-  - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
+  - partial: init on a one-player Irodori chess dungeon with the entry context, the build and
+    kill stages, `left_monsters`, building points, the selected cards, tower kills, kept tower
+    server global values, `irodori_chess_info` and the `actdungeon irodori` console entry / the
+    cards and their effects, the settle, the kill stage time, the player info and left monster
+    notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers` and applying the tower values
+    (048's foundation part), the entry's level open check and card points cap
+  - unit-tested: world-play
+    `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
+    `building_points_add_subtract_and_answer_officials_codes`,
+    `only_the_build_and_kill_stages_run`,
+    `left_monsters_is_its_only_value_and_the_most_held_is_kept`,
+    `the_stage_info_carries_the_points_cards_and_map_points`,
+    `tower_values_add_up_for_a_tower_gadget_only`,
+    `destroying_a_gadget_outside_the_tower_gears_is_refused`; script-world-play
+    `the_irodori_chess_calls_answer_officials_failure_without_the_play`,
+    `irodori_chess_points_cards_and_tower_values_read_the_play`; resources
+    `the_irodori_chess_rows_read_their_7_2_shapes`,
+    `a_dungeon_finds_its_map_and_a_gear_gadget_is_a_tower`; feature-activity
+    `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`; game
+    `actdungeon_parses_each_kind_and_refuses_a_bad_line`
+  - [ ] **In-game:** with the Irodori activity open, `actdungeon irodori 1 <card_id...>`; the
+    dungeon 7500 loads, and once its main group starts the play the build stage's
+    `MultistagePlayInfoNotify` carries `irodori_chess_info` with 800 building points, the cards
+    and the map's entrance and exit points.
+    - blocked: server data (079 "Tower defense controller scripts")
+  - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
+    - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
 - [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,

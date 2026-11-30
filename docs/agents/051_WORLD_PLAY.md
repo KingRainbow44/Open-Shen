@@ -1418,12 +1418,13 @@ pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
   `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play` and
   `create_foundations_skips_a_gadget_without_its_point`. In-game: WLD-387.
 
-### Fleur fair and Irodori chess kinds (not built, 053 batch 20)
+### Fleur fair and Irodori chess kinds (053 batch 20)
 
 Read for 053's fleur fair and Irodori chess names against official 3.4
 `FleurFairMultistagePlay` and `IrodoriChessMultistagePlay` with its `IrodoriTowerDefensePlay`.
-Neither kind is built (agent, pending review): `MultistageKind::from_code` keeps refusing types 2
-and 6, so no play of either exists and the bindings answer official's failure.
+The fleur fair kind is not built (agent, pending review): `MultistageKind::from_lua_code` keeps
+refusing type 2, so no play of it exists and its bindings answer official's failure. The Irodori
+chess kind is built (WLD-389, "Irodori chess play" below).
 
 - Fleur fair (type 2): official `initByParamTable` takes the scene owner's opening
   `FleurFairActivity` and its `initDungeonParam`, which draws the room galleries
@@ -1440,11 +1441,71 @@ and 6, so no play of either exists and the bindings answer official's failure.
   one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
   `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq` (no 7.2 command: the
   22129 once taken for it is a puzzle fighter request, 009 11-27 third pass), and its controller
-  modules are empty (079#tower-defense-controller-scripts). The building points, selected cards,
-  tower kills, forced foundation towers and tower server global values need that play and 048's
-  unbuilt `FoundationComp`.
-- The client excels both kinds read (`IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
-  `isIrodoriTowerGadget`, the card tables) stay unloaded until a kind reads them (017).
+  modules are empty (079#tower-defense-controller-scripts).
+
+### Irodori chess play (WLD-389)
+
+Built from official 3.4 `IrodoriChessMultistagePlay` and `IrodoriTowerDefensePlay`, in
+`multistage/irodori_chess.rs`, on the assumed controller modules (079 "Tower defense controller
+scripts").
+
+```rust
+// multistage/irodori_chess.rs
+pub const BUILD: u32 = 9;
+pub const KILL: u32 = 10;
+/// On the dungeon scene; the console entry sets it.
+pub struct IrodoriChessContext { pub card_ids: BTreeSet<u32>, pub level_id: u32, pub is_hard_map: bool }
+pub struct IrodoriChessPlay { pub player: Uid, pub building_points: u32, pub map_id: u32,
+    pub entrances: Vec<u32>, pub exits: Vec<u32>, pub context: IrodoriChessContext,
+    pub left_monsters: u32, pub max_monsters: u32,
+    pub tower_values: BTreeMap<u32, BTreeMap<String, f32>> }
+pub fn building_points(world: &World, play: Entity) -> u32;
+pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Result<(), Retcode>;
+pub fn selected_cards(world: &World, play: Entity) -> Vec<u32>;
+pub fn destroy_tower(world: &mut World, gadget: Entity) -> Result<(), PlayError>;
+pub fn add_tower_values(world: &mut World, play: Entity, gadget_id: u32,
+    values: BTreeMap<String, f32>) -> Result<(), PlayError>;
+
+// open-shen-resources excel/irodori_chess.rs (017)
+pub struct IrodoriChessTables { pub maps, pub levels, pub gears }
+impl IrodoriChessTables {
+    pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&IrodoriChessMapRow>;
+    pub fn is_tower_gadget(&self, gadget_id: u32) -> bool;
+}
+```
+
+- Init: a dungeon scene with an Irodori chess map row, a dungeon team of exactly one uid and the
+  scene's `IrodoriChessContext`, else refused. The play takes the map's initial building points
+  and its entrance and exit lists (official's mystery info).
+- Stages: only build (9) and kill (10) run; any other type is refused. Nothing runs at a stage's
+  start or end. The end passes the dungeon's end multistage condition, as mechanicus.
+- Value setter: only `left_monsters`, which also keeps the most ever held (official
+  `max_monsters_`). Its notify has no 7.2 command.
+- Building points: a negative delta subtracts. Too few answers 9254; an add past `u32::MAX`
+  answers -1. When the player is out of the scene, nothing changes and the call passes.
+- `DestroyIrodoriChessTower` kills the entity with `HpReason::SubScript` only when its gadget id
+  is a gear's gadget (official `isIrodoriTowerGadget`).
+- `AddIrodoriChessTowerServerGlobalValue` adds each value per tower gadget id, refusing a gadget
+  outside the gears. Official applies them to the towers through the gadget's foundation part
+  (048's unbuilt `FoundationComp`), so they are only kept. `ForceSetIrodoriFoundationTowers`
+  needs that part and still answers -1.
+- `irodori_chess_info`: the building points, left monsters, the context's cards in order and the
+  mystery's entrance and exit lists. The settle score and entrance details are not filled.
+- Console entry: `actdungeon irodori <level_id> [--hard] [card_id...]` stands in for
+  `EnterIrodoriChessDungeonReq`. 062's `start_irodori_chess` needs the opening Irodori activity
+  and the level's normal or hard map; the game seam puts the cards on the scene as
+  `IrodoriChessContext`. Official's level open check, equipped card set and card points cap are
+  not made: the level scores and card picks have no 7.2 command.
+- Not built: the cards and their effects, the settle (`onDungeonSettle`,
+  `InBattleIrodoriChessSettleInfo`), the kill stage time, the player info and left monster
+  notifies (no 7.2 command) and the foundation towers.
+- Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
+  `building_points_add_subtract_and_answer_officials_codes`,
+  `only_the_build_and_kill_stages_run`,
+  `left_monsters_is_its_only_value_and_the_most_held_is_kept`,
+  `the_stage_info_carries_the_points_cards_and_map_points`,
+  `tower_values_add_up_for_a_tower_gadget_only`,
+  `destroying_a_gadget_outside_the_tower_gears_is_refused`. In-game: WLD-389.
 ### M8 sweep fixes (agent)
 
 Three official 3.4 calls the M8 coverage sweep found missing, read against `SceneGalleryComp`,
@@ -2381,3 +2442,8 @@ None.
   values" above, built on the assumed controller module. The `CreateFoundations` tests were seen
   failing first; the mechanicus tests first ran against the implementation (the stubs did not
   compile alongside a renamed enum constant). In-game check under WLD-387, not run.
+- [11-30-2026] WLD-389 on `feat/world-play-multistage-kinds`: the Irodori chess play (type 6),
+  its six calls and the `actdungeon irodori` console entry as "Irodori chess play" above, built
+  on the assumed controller modules. Tests seen failing on `todo!()` first, except
+  `destroying_a_gadget_outside_the_tower_gears_is_refused`, written after. In-game checks under
+  WLD-389, not run.
