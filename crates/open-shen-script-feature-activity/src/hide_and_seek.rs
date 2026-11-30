@@ -6,7 +6,6 @@ use open_shen_feature_activity::hide_and_seek::{
     opening_hide_and_seek, skill_gallery_indexes, state,
 };
 use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_resources::HideAndSeekCamp;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::Uid;
 use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekPlay};
@@ -50,11 +49,9 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
     let picked = play
         .skills
         .get(&uid)
-        .map_or([None; 3], |skills| match camp {
-            HideAndSeekCamp::Hunter => skills.hunter,
-            HideAndSeekCamp::Prey => skills.prey,
-            _ => [None; 3],
-        });
+        .and_then(|skills| skills.camp(camp))
+        .copied()
+        .unwrap_or_default();
     let data = cx.world.resource::<GameData>().0.clone();
     skill_gallery_indexes(&data, activity, camp, &picked)
         .ok_or_else(|| refused("a skill without a gallery index (079)".to_owned()))
