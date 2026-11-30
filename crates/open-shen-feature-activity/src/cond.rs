@@ -309,6 +309,7 @@ fn evaluate(
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
     let live = reading == Reading::Live;
+    let away = !in_own_world(world, player);
 
     with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
@@ -316,6 +317,9 @@ fn evaluate(
             let Some(cond_row) = tables.conds.get(id.0) else {
                 continue;
             };
+            if live && away && reads_own_world(cond_row) {
+                continue;
+            }
             let holds = live && eval_group(cond_row, ctx, &hook);
             let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
             let new = next_state(old, holds, cond_row.is_only_meet_once);
@@ -324,6 +328,30 @@ fn evaluate(
             }
         }
         changes
+    })
+}
+
+/// 069's world-owner parts, which these items read, load only in the player's own world.
+fn in_own_world(world: &World, player: Entity) -> bool {
+    let owner = world.resource::<WorldOwner>().uid;
+    world
+        .get::<PlayerUid>(player)
+        .is_some_and(|uid| uid.0 == owner)
+}
+
+/// Official reads these from the player's own components wherever the player is.
+fn reads_own_world(row: &ActivityCondRow) -> bool {
+    use NewActivityCondType as Cond;
+
+    row.items.iter().any(|item| {
+        matches!(
+            item.cond_type,
+            TypeName::Known(
+                Cond::GroupBundleFinished
+                    | Cond::FinishRegionSearch
+                    | Cond::FinishRegionSearchLogic
+            )
+        )
     })
 }
 
@@ -396,13 +424,20 @@ fn unknown(item: &ActivityCondItem) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::world::{WorldKind, WorldOwner};
     use open_shen_resources::LogicType;
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
     use crate::ids::ActivityScheduleId;
     use crate::record::ActivityPhase;
-    use crate::testing::{COND_ISLAND, Harness, SUMMER};
+    use crate::testing::{
+        COND_DIG_BUNDLE, COND_ISLAND, COND_SEARCH_FINISHED, Caught, DIG_BUNDLE, GROUPED_DIG,
+        Harness, REGION_PLAY, REGION_SEARCH, SUMMER, UID, WATER_SPIRIT,
+    };
+
+    /// The world a guest visits.
+    const HOST: Uid = Uid(UID.0 + 1);
 
     /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -730,6 +765,66 @@ mod tests {
         settled.phase = ActivityPhase::Settled;
 
         assert!(!group(&row(Vec::new(), LogicType::None), &settled));
+    }
+
+    fn visit(harness: &mut Harness, owner: Uid) {
+        let kind = WorldKind::Big;
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: owner, kind });
+    }
+
+    fn recheck(harness: &mut Harness) {
+        crate::lifecycle::on_region_search_finished(&mut harness.world, UID);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_guests_recheck_keeps_a_met_bundle_cond_that_home_expires() {
+        let mut harness = Harness::open(GROUPED_DIG);
+        let met = |harness: &Harness| harness.record(GROUPED_DIG).conds_in(CondState::Met);
+        harness.finish_bundle(GROUPED_DIG, DIG_BUNDLE);
+        harness.world.resource_mut::<Caught>().finished.clear();
+
+        visit(&mut harness, HOST);
+        recheck(&mut harness);
+        assert_eq!(met(&harness), [COND_DIG_BUNDLE]);
+
+        visit(&mut harness, UID);
+        recheck(&mut harness);
+        assert!(met(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_guests_recheck_keeps_a_met_region_search_cond_that_home_expires() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        let met = |harness: &Harness| harness.record(WATER_SPIRIT).conds_in(CondState::Met);
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH, false);
+        harness
+            .world
+            .resource_mut::<Caught>()
+            .finished_searches
+            .clear();
+
+        visit(&mut harness, HOST);
+        recheck(&mut harness);
+        assert_eq!(met(&harness), [COND_SEARCH_FINISHED]);
+
+        visit(&mut harness, UID);
+        recheck(&mut harness);
+        assert!(met(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_guests_settle_still_expires_a_met_region_search_cond() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH, false);
+        visit(&mut harness, HOST);
+
+        harness.apply_next(Vec::new());
+
+        let expired = harness.record(WATER_SPIRIT).conds_in(CondState::Expired);
+        assert_eq!(expired, [COND_SEARCH_FINISHED]);
     }
 
     #[test]
