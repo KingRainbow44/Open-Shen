@@ -297,23 +297,31 @@ fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 
 /// `["100001"]`, an `AnecdoteExcelConfigData` id, recorded finished.
 fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    let anecdote = ExecParams::new(&exec.params).u32(0)?;
-
-    exec_state(cx.world, cx.player)
-        .finished_anecdotes
-        .insert(anecdote);
+    let anecdote = ExecParams::new(&exec.params).u32(0);
+    if let Some(anecdote) = or_skip(cx.talk, exec, anecdote) {
+        exec_state(cx.world, cx.player)
+            .finished_anecdotes
+            .insert(anecdote);
+    }
     Ok(())
 }
 
 /// `["4001", "10105"]`, as the quest exec of the same name.
 fn unlock_events_item(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    unlock_events_item_of(cx.world, cx.player, ExecParams::new(&exec.params))
+    let unlocked = unlock_events_item_of(cx.world, cx.player, ExecParams::new(&exec.params));
+    or_skip(cx.talk, exec, unlocked);
+    Ok(())
 }
 
 /// `["11428", "1"]`: a weapon id and its mode, 0 the default.
 fn change_weapon_mode(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
-    let (weapon, mode) = (params.u32(0)?, params.u32(1)?);
+    let parsed = params
+        .u32(0)
+        .and_then(|weapon| params.u32(1).map(|mode| (weapon, mode)));
+    let Some((weapon, mode)) = or_skip(cx.talk, exec, parsed) else {
+        return Ok(());
+    };
 
     let mut state = exec_state(cx.world, cx.player);
     if mode == 0 {
@@ -321,7 +329,15 @@ fn change_weapon_mode(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError>
     } else {
         state.weapon_modes.insert(weapon, mode);
     }
+
     Ok(())
+}
+
+/// The record-only execs log a bad row and let the talk finish, as nothing reads what they keep.
+fn or_skip<T>(talk: TalkId, exec: &TalkExec, parsed: Result<T, ExecError>) -> Option<T> {
+    parsed
+        .inspect_err(|error| warn!("talk {talk}: {:?} skipped: {error}", exec.kind))
+        .ok()
 }
 
 fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
@@ -1173,7 +1189,7 @@ mod tests {
     }
 
     #[test]
-    fn finish_anecdote_records_the_anecdote_finished() {
+    fn finish_anecdote_records_the_anecdote_finished_and_skips_a_bad_one() {
         let mut harness = Harness::new();
 
         run(&mut harness, finish_anecdote, &["100001", "", ""]).unwrap();
@@ -1182,11 +1198,11 @@ mod tests {
 
         let finished = exec_state_of(&harness).finished_anecdotes;
         assert_eq!(finished, BTreeSet::from([100001, 100101]));
-        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(bad.is_ok());
     }
 
     #[test]
-    fn the_talk_unlock_events_item_records_the_event_and_entry() {
+    fn the_talk_unlock_events_item_records_the_pair_and_skips_a_short_one() {
         let mut harness = Harness::new();
 
         run(
@@ -1199,11 +1215,11 @@ mod tests {
 
         let items = exec_state_of(&harness).events_items;
         assert_eq!(items, BTreeSet::from([(4001, 10105)]));
-        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(short.is_ok());
     }
 
     #[test]
-    fn change_weapon_mode_keeps_a_non_default_mode_per_weapon() {
+    fn change_weapon_mode_keeps_a_non_default_mode_and_skips_a_short_one() {
         let mut harness = Harness::new();
 
         run(
@@ -1218,7 +1234,7 @@ mod tests {
 
         let modes = exec_state_of(&harness).weapon_modes;
         assert_eq!(modes, BTreeMap::from([(11428, 1)]));
-        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(short.is_ok());
     }
 
     #[test]
