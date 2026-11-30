@@ -55,7 +55,8 @@ settle and its countdown.
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `check_restart` (those checks alone),
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
-  into the dungeon the player is in, which checks only the base rules).
+  into the dungeon the player is in, which checks only the base rules and refuses a special
+  replay dungeon).
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the

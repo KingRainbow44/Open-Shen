@@ -4054,7 +4054,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 }
 
 #[test]
-fn the_real_pack_vision_rows_match_the_seed() {
+fn the_real_pack_vision_rows_match_the_pack() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -4062,15 +4062,15 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 
     let vision = &resources.scene().vision;
-    let seed = [
+    let rows = [
         ("VISION_LEVEL_NORMAL", 20, 80),
         ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
-        ("VISION_LEVEL_SUPER", 1000, 4000),
+        ("VISION_LEVEL_SUPER", 400, 4400),
         ("VISION_LEVEL_NEARBY", 20, 40),
         ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
     ];
-    for (level, grid_width_m, range_m) in seed {
+    for (level, grid_width_m, range_m) in rows {
         let row = vision.get(level).unwrap();
         assert_eq!(
             (row.grid_width_m, row.range_m),
@@ -4523,8 +4523,11 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             slab.previews.len(),
             slab.loop_previews.len(),
             slab.buffs.len(),
+            slab.buff_energies.len(),
+            slab.buff_costs.len(),
+            slab.loop_rewards.len(),
         ],
-        [7, 12, 85, 9, 3, 4, 2, 2, 22]
+        [7, 12, 85, 9, 3, 4, 2, 2, 22, 7, 4, 12]
     );
     assert_eq!(
         effigy.challenges.get(1).unwrap().dungeon_id,
@@ -4571,6 +4574,54 @@ fn the_real_pack_char_amusement_rows_match_the_7_2_data() {
     assert_eq!(tables.stages.get(1).unwrap().level_list, [9, 11, 13]);
     assert!(tables.stages.get(5).unwrap().level_list.is_empty());
     assert!(tables.overall.get(5099001).is_some());
+}
+
+#[test]
+fn the_real_pack_crystal_link_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().crystal_link;
+    let counts = [
+        tables.levels.len(),
+        tables.difficulties.len(),
+        tables.cond_buffs.len(),
+        tables.effect_buffs.len(),
+    ];
+    assert_eq!(counts, [18, 3, 54, 54]);
+    let level = tables.levels.get(13).unwrap();
+    assert_eq!((level.schedule_id, level.dungeon_id), (5189001, 8606));
+    assert_eq!(level.trial_avatar_list, [6058, 6000, 6050, 6059]);
+    assert_eq!(tables.schedule_levels(5067001).count(), 6);
+    let hard = tables.difficulty(5189001, 3).unwrap();
+    assert_eq!((hard.dungeon_level, hard.score_ratio), (89, 10.0));
+    let effect = tables.effect_buffs.get(1).unwrap();
+    assert_eq!(
+        effect.ability_group_name,
+        "ActivityAbility_CrystalLink_Action_UltimateSkillDamageUp"
+    );
+    // 5189001's V3 buffs name an ability config but no group of the pack.
+    let resources = ResourcePack::load(&config, &[Area::Activity, Area::Avatar]).unwrap();
+    let v3 = resources
+        .activity()
+        .crystal_link
+        .effect_buffs
+        .get(54)
+        .unwrap();
+    assert_eq!(
+        v3.ability_name,
+        "ActivityAbility_CrystalLink_V3_Buff_Stage_06_03"
+    );
+    assert!(
+        resources
+            .avatar()
+            .ability_groups
+            .get(&v3.ability_name)
+            .is_none()
+    );
 }
 
 #[test]

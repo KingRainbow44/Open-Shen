@@ -43,7 +43,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use super::calls;
-use super::mp::in_turn;
+use super::mp::{in_turn, login_epoch};
 use crate::runtime::RuntimeEnv;
 use crate::save::offline::OfflineOpRejected;
 
@@ -362,12 +362,14 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
         PickCall::Confirm(list) => (GcgPickAction::CONFIRM, list.clone()),
         PickCall::Detail => (GcgPickAction::DETAIL, Vec::new()),
         PickCall::GiveUp => (GcgPickAction::GIVE_UP, Vec::new()),
+        PickCall::Rejoin => (GcgPickAction::REJOIN, Vec::new()),
     };
     let request = GcgPickCallReq {
         draft_id,
         uid: ctx.uid.0,
         action,
         list,
+        login_epoch: login_epoch(world, ctx.player),
         ..GcgPickCallReq::default()
     };
 

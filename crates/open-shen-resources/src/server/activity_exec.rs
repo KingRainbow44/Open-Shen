@@ -46,6 +46,7 @@ pub enum NewActivityActionType {
     OpenGearStage,
     OpenVintageHuntingStage,
     CommonCloseContent,
+    OpenCrystalLinkLevel,
     OpenRegionSearch,
     CloseRegionSearch,
 }
@@ -105,6 +106,7 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
+            "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             _ => return None,
@@ -269,6 +271,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_GRAVEN_INNOCENCE_CONTENT"),
             Some(NewActivityActionType::CloseGravenInnocenceContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL"),
+            Some(NewActivityActionType::OpenCrystalLinkLevel)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

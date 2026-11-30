@@ -150,6 +150,9 @@ pub use excel::craft::{
     CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUnlockMethod,
     ForgeUpdateRow, RecipeType, ReliquaryDecomposeRow,
 };
+pub use excel::crystal_link::{
+    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
+};
 pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,
@@ -164,9 +167,9 @@ pub use excel::dungeon::{
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, EffigyV2OverallRow,
-    EffigyV2SkillRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    EffigyV2SkillRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
@@ -298,6 +301,10 @@ pub use excel::region_search::{
     RegionSearchRegionRow, RegionSearchRow,
 };
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
+pub use excel::reunion::{
+    ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
+    ReunionSignInRow, ReunionTables, ReunionWatcherRow,
+};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

@@ -34,6 +34,10 @@ message ChannellerSlabDetailBin
   field 5 first_pass_taken uint32 repeated
   field 6 last_picks SlabLoopPicksBin repeated
   field 7 last_difficulty uint32 implicit
+  field 8 single_slots map<uint32,uint32> repeated
+  field 9 mp_slots map<uint32,uint32> repeated
+  field 10 assists SlabAssistBin repeated
+  field 11 taken_score_rewards uint32 repeated
 message CharAmusementDetailBin
   field 1 finish_times map<uint32,uint32> repeated
 message ChessDetailBin
@@ -49,6 +53,23 @@ message CondOverrideBin
 message CondStateBin
   field 1 cond_id uint32 implicit
   field 2 state uint32 implicit
+message CrystalLinkAvatarBin
+  field 1 avatar_id uint64 implicit
+  field 2 is_trial bool implicit
+message CrystalLinkBuffBin
+  field 1 cond_buff_id uint32 implicit
+  field 2 effect_buff_id uint32 implicit
+message CrystalLinkDetailBin
+  field 1 levels CrystalLinkLevelBin repeated
+  field 2 difficulty_id uint32 implicit
+message CrystalLinkLevelBin
+  field 1 level_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 best_score uint32 implicit
+  field 4 teams CrystalLinkTeamBin repeated
+message CrystalLinkTeamBin
+  field 1 avatars CrystalLinkAvatarBin repeated
+  field 2 buffs CrystalLinkBuffBin repeated
 message DeliveryDetailBin
   field 1 day_index uint32 implicit
   field 2 finished_quest_indexes uint32 repeated
@@ -60,6 +81,12 @@ message ExhibitionBin
   field 3 accumulable uint32 implicit
 message ExhibitionsCompBin
   field 1 exhibitions ExhibitionBin repeated
+message ExpeditionAssistRecordBin
+  field 1 avatar_id uint32 implicit
+  field 2 assist_time uint32 implicit
+  field 3 target_uid uint32 implicit
+  field 4 target_nick_name string implicit
+  field 5 online_id string implicit
 message ExpeditionChallengeBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit
@@ -75,6 +102,7 @@ message ExpeditionDetailBin
   field 8 expedition_count uint32 implicit
   field 9 history uint32 repeated
   field 10 finish_count uint32 implicit
+  field 11 assist_records ExpeditionAssistRecordBin repeated
 message ExpeditionPathBin
   field 1 path_id uint32 implicit
   field 2 mark_id uint32 implicit
@@ -84,6 +112,9 @@ message ExpeditionPathBin
   field 6 avatar_ids uint32 repeated
   field 7 bonus_probability float implicit
   field 8 challenge_id uint32 implicit
+  field 9 assist_uid uint32 implicit
+  field 10 assist_avatar_id uint32 implicit
+  field 11 assist_costume_id uint32 implicit
 message FindHilichurlDetailBin
   field 1 finished_day_index uint32 implicit
   field 2 is_content_closed bool implicit
@@ -143,6 +174,8 @@ message LeyLineClearBin
   field 3 cost_time_s uint32 implicit
   field 4 teams LeyLineTeamBin repeated
   field 5 cleared_at_ms uint64 implicit
+message LeyLineClearsCompBin
+  field 1 clears LeyLineClearBin repeated
 message LeyLineDetailBin
   field 1 best_clears LeyLineClearBin repeated
   field 2 reliquary_id uint32 implicit
@@ -181,6 +214,10 @@ message SignInRecordBin
   field 4 reward_days uint32 repeated
 message SignInsCompBin
   field 1 records SignInRecordBin repeated
+message SlabAssistBin
+  field 1 uid uint32 implicit
+  field 2 avatar_id uint32 implicit
+  field 3 avatar_level uint32 implicit
 message SlabLoopPicksBin
   field 1 dungeon_index uint32 implicit
   field 2 condition_ids uint32 repeated

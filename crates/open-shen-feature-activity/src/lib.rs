@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod arena_challenge;
+pub mod assist;
 pub mod bounce_conjuring;
 pub mod calendar;
 mod channeller_slab;
@@ -9,6 +10,7 @@ pub mod chess;
 pub mod coin_collect;
 pub mod cond;
 mod cond_exec;
+pub mod crystal_link;
 mod delivery;
 pub mod dig;
 pub mod dungeon_context;
@@ -50,6 +52,7 @@ mod sale;
 mod save;
 pub mod score;
 mod sign_in;
+pub mod slab_buff;
 mod slab_loop;
 mod stubs;
 pub mod summer_time;
@@ -71,7 +74,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::{SlabTokenCheck, WeaponSaleRatio};
+use open_shen_player_core::item::{SlabTokenCheck, SlabTokenSpend, WeaponSaleRatio};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -127,8 +130,10 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
     r.persist(ACTIVITIES);
     r.persist(exhibition::EXHIBITIONS);
+    r.persist(ley_line::LEY_LINE_CLEARS);
     r.init_world(init);
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
+    r.on_player(PlayerPhase::Spawned, ley_line::migrate_clears);
     r.on_player(PlayerPhase::Spawned, ley_line::watch_season);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_player(PlayerPhase::Leaving, ley_line::on_leaving);
@@ -164,7 +169,14 @@ fn build(r: &mut Registrar) {
     r.on_request(gear::on_finish_play_picture);
     r.on_request(slab_loop::on_select_condition);
     r.on_request(slab_loop::on_take_first_pass_reward);
-    r.on_request(expedition_path::on_start_req);
+    r.on_request(slab_loop::on_take_score_reward);
+    r.on_request(slab_buff::on_wear);
+    r.on_request(slab_buff::on_takeoff);
+    r.on_notify(slab_buff::on_save_assist);
+    r.on_notify(expedition_path::on_start_req);
+    r.on_request(expedition_path::on_recall_req);
+    r.on_request(expedition_path::on_take_reward_req);
+    r.on_request(expedition_path::on_assist_list_req);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
@@ -185,6 +197,13 @@ fn init(world: &mut World, init: &WorldInit) {
         let checked = slab_loop::check_tokens(world, player, count);
         checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
     }));
+    world.insert_resource(SlabTokenSpend {
+        check: |world, player, count| {
+            let checked = slab_loop::check_spend(world, player, count);
+            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        },
+        pay: slab_loop::spend_tokens,
+    });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
