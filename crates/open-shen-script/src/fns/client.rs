@@ -668,7 +668,7 @@ fn show_reminder_by_uid(
     Ok(0)
 }
 
-/// Official's 0, sent nowhere: no 7.2 command carries `StopReminderNotify`.
+/// Official's 0, sent nowhere: the 7.2 client's 4838 handler shows a reminder, never stops one.
 fn stop_reminder(_: &mut ScriptCx, _reminder_id: u32) -> Result<i64, ScriptError> {
     Ok(0)
 }
