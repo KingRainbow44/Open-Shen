@@ -3322,10 +3322,15 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
-- [ ] **WLD-160** `StopReminder` stops the reminder it names (`StopReminderNotify`).
-  - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
-- [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
-  - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
+- [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: no 7.2 command reaches `StopReminderNotify` (009 11-29). Built on the assumed answer to 053's open question.
+  - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
+  - see also: PRO-45
+  - [ ] **In-game:** in scene 9, walk into and back out of the conch region of group 199001081 (`EchoConch.lua`); the server log holds no `StopReminder` stub line, the gate trace shows nothing on 4838, and the conch's reminder ends on its own.
+    - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
+- [x] **WLD-365** `SetLimitOptimization` is bound and answers official's -1 for a uid not in the scene, else 0, sending nothing: the 7.2 client has no command for `SetLimitOptimizationNotify` (009 11-29). Built on the assumed answer to 053's open question.
+  - unit-tested: script `set_limit_optimization_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
+  - [ ] **In-game:** `tp 1882 196 -1551 3`, walk into region 111022 of group 133001111 (`SetPerformanceOptimizationWithRegion_V3.0`) and back out; the server log holds no `SetLimitOptimization` stub line or script error, and the group plays on.
+    - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
 - [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-367** The reference-only name `SetVariableValue` is bound as Grasscutter and AstaPS do:

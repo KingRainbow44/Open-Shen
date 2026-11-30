@@ -1595,7 +1595,9 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   present `uid_vec` that is not a list of uids is -1; else one send per listed uid in the scene,
   others logged and skipped. 0 otherwise. The 7.2 client closes the reminder on `is_revoke`
   (009, field 15).
-- `StopReminder(reminder_id)` and `SetLimitOptimization(uid, is_active)`: not built. Official
+- `StopReminder(reminder_id)` and `SetLimitOptimization(uid, is_active)`: bound in
+  `fns/client.rs` with nothing sent, on the assumed answer to Open questions (2026-11-30):
+  `StopReminder` is 0, `SetLimitOptimization` -1 for a uid not in the scene, else 0. Official
   sends `StopReminderNotify { reminder_id }` to the scene and `SetLimitOptimizationNotify {
   is_active }` to the uid in the scene (-1 without one). From the 7.2 client (009):
   `StopReminderNotify` is mapped to 4838 on the maintainer's 2026-11-21 ruling, but the 7.2
@@ -1605,8 +1607,7 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   21715 with `is_active` at 10.
   Neither message has a 7.2 command at all (009, 11-29 entry), so nothing could carry either to
   a 7.2 client (Open questions).
-  Their catalogue fallback is -1 (2026-11-21), official's failure, so a call reads no success
-  that nothing delivered.
+  Their catalogue fallback stays -1 (2026-11-21), official's failure, for a bad argument.
 
 Tests, each seen failing on a `todo!()` stub first:
 
@@ -3022,10 +3023,8 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
-| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
-| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009 maps `StopReminderNotify` to 4838 (ruling 2026-11-21), whose 7.2 handler shows a reminder, so nothing may send it to 7.2 until 009's 4838 question is settled, and no 7.2 command carries `SetLimitOptimizationNotify` (7.0 sent it at 21715). Their stubs answer -1, official's failure, not a success nothing delivered | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
@@ -3322,7 +3321,9 @@ the feature each proves:
   left both unbound while a stop notify might still turn up. Bind them now as official's return
   values with nothing sent on 7.2 (0, and -1 for `SetLimitOptimization` without the uid in the
   scene), or keep them unbound with their -1 stubs? Agent recommendation: bind them, since no 7.2
-  message exists to wait for. Nothing changes until answered.
+  message exists to wait for. Built on the assumed answer (2026-11-30): both bound as official's
+  return values with nothing sent (WLD-160, WLD-365); the human decision stays on their in-game
+  checks.
 - Answered (human, 11-19-2026): `CreateMonster` truncates a fractional `delay_time` toward zero,
   as built (47 call sites in 7.1-era scripts, such as 0.5 and 1.5 in group 133002115).
 - Answered (human, 11-26-2026): `GetConfigIdByEntityId` answers 0 for a missing entity, as
@@ -4399,3 +4400,10 @@ the feature each proves:
   regional play var calls and `SetDarkPressureLevel` follow 069's `regional_play` over the live
   pack's official 3.4 `Server/ConfigRegionalPlay.json`, as designed under "Regional plays over
   the config". In-game checks under FEA-176, not run.
+- [11-30-2026] (03:00:00) `feat/watcher-kinds-assumed-answers` (WLD-160, WLD-365): `StopReminder`
+  and `SetLimitOptimization` bound in `fns/client.rs`, built on the assumed answer to the open
+  question: official's return values with nothing sent, as no 7.2 command reaches
+  `StopReminderNotify` or `SetLimitOptimizationNotify` (009, 11-29). `StopReminder` is 0;
+  `SetLimitOptimization` is -1 for a uid not in the scene (official's missing player), else 0.
+  Tests written first and seen failing on `todo!()` stubs. In-game checks under WLD-160 and
+  WLD-365, not run.
