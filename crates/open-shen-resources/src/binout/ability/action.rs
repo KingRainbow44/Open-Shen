@@ -1068,6 +1068,7 @@ fn typed<T: serde::de::DeserializeOwned>(object: &Value) -> Option<T> {
 /// One variant per mixin kind the server runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MixinKind {
+    AreaLevelOverride,
     AvatarCombat,
     AvatarSteerByCamera,
     ChangeSnezhnayaFrigidVar,
@@ -1102,7 +1103,8 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 28] = [
+    pub const SERVER: [Self; 29] = [
+        Self::AreaLevelOverride,
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ChangeSnezhnayaFrigidVar,
@@ -1142,6 +1144,7 @@ impl MixinKind {
 
     pub const fn type_name(self) -> &'static str {
         match self {
+            Self::AreaLevelOverride => "AreaLevelOverrideMixin",
             Self::AvatarCombat => "AvatarCombatMixin",
             Self::AvatarSteerByCamera => "AvatarSteerByCameraMixin",
             Self::ChangeSnezhnayaFrigidVar => "ChangeSnezhnayaFrigidVarMixin",
@@ -1205,6 +1208,7 @@ pub enum MixinParams {
     ModifySkillCdByModifierCount(ModifySkillCdByModifierCountParams),
     ChangeFrigid(ChangeFrigidParams),
     ResistFrigid(ResistFrigidParams),
+    AreaLevelOverride(AreaLevelOverrideParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1367,6 +1371,17 @@ pub struct ResistFrigidParams {
     pub ratio: DynamicFloat,
 }
 
+/// 7.2 only: the area level its holder's scene reads while it is held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct AreaLevelOverrideParams {
+    #[serde(rename = "DIBHNMPHEKA")]
+    pub level: u32,
+    /// The 7.2 client lists the override in its level manager only when this is set.
+    #[serde(rename = "IAMCMEKCMII")]
+    pub listed: bool,
+}
+
 /// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ClimateSourceType {
@@ -1416,6 +1431,7 @@ impl MixinParams {
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
             MixinKind::ChangeSnezhnayaFrigidVar => typed(object).map(Self::ChangeFrigid),
             MixinKind::ResistSnezhnayaFrigid => typed(object).map(Self::ResistFrigid),
+            MixinKind::AreaLevelOverride => typed(object).map(Self::AreaLevelOverride),
             MixinKind::ModifySkillCdByModifierCount => {
                 typed(object).map(Self::ModifySkillCdByModifierCount)
             }
@@ -2506,6 +2522,34 @@ mod tests {
             )
         );
         assert_eq!(frigid, (MixinKind::SnezhnayaFrigid, MixinParams::None));
+    }
+
+    #[test]
+    fn the_area_level_override_mixin_reads_its_7_2_level_and_list_flag() {
+        let object = object(
+            r#"{ "$type": "AreaLevelOverrideMixin", "DIBHNMPHEKA": 20, "IAMCMEKCMII": true,
+                 "JJGNJAJMCOL": true }"#,
+        );
+        let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+        let unlisted = self::object(r#"{ "$type": "AreaLevelOverrideMixin", "DIBHNMPHEKA": 7 }"#);
+
+        let listed = AreaLevelOverrideParams {
+            level: 20,
+            listed: true,
+        };
+        assert_eq!(kind, MixinKind::AreaLevelOverride);
+        assert_eq!(
+            MixinParams::parse(kind, &object),
+            MixinParams::AreaLevelOverride(listed)
+        );
+        let unlisted_params = AreaLevelOverrideParams {
+            level: 7,
+            listed: false,
+        };
+        assert_eq!(
+            MixinParams::parse(kind, &unlisted),
+            MixinParams::AreaLevelOverride(unlisted_params)
+        );
     }
 
     #[test]

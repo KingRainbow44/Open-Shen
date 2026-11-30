@@ -45,10 +45,10 @@ unbound name.
   `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
   `AssignPlayerUidOpNotify` (`NormalUidOpNotify` to each `target_uid_list` uid in the scene; all
   five keys required, as official's one `getTableValue`),
-  `SendServerMessageByLuaKey` (always -1, no lua key map), `StopReminder` (0) and
-  `SetLimitOptimization` (-1 for a uid not in the scene, else 0), both sending nothing, as the
-  7.2 client's 4838 handler shows a reminder rather than stopping one and 7.2 has no command for
-  `SetLimitOptimizationNotify`, `ScenePlaySound`,
+  `SendServerMessageByLuaKey` (always -1, no lua key map), `StopReminder` (0),
+  `SetLimitOptimization` and `EnterCurve` (-1 for a uid not in the scene, else 0), all sending
+  nothing, as the 7.2 client's 4838 handler shows a reminder rather than stopping one and 7.2 has
+  no command for `SetLimitOptimizationNotify` or for entering a curve, `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the

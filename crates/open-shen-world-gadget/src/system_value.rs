@@ -9,7 +9,8 @@ use open_shen_resources::{
 };
 use open_shen_world_ability::exec::try_eval;
 use open_shen_world_ability::{
-    ExecCtx, ExecError, key_hash, modifier_applier, set_server_dynamic_value, set_server_override,
+    ExecCtx, ExecError, area_level_override, key_hash, modifier_applier, set_server_dynamic_value,
+    set_server_override,
 };
 use open_shen_world_combat::{
     DamageProps, MasteryCurve, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, ReactionType,
@@ -29,7 +30,13 @@ use crate::vehicle::top_owner;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
     OffScene,
-    Dungeon { revise_level: u32 },
+    Dungeon {
+        revise_level: u32,
+    },
+    /// A scene an `AreaLevelOverrideMixin` holder stands in, outside a dungeon.
+    Overridden {
+        level: u32,
+    },
     OpenWorldMonster,
     OpenWorld,
 }
@@ -224,9 +231,16 @@ fn place(world: &World, target: Entity) -> Place {
         return Place::OffScene;
     };
 
-    match dungeon_revise_level(world, at.scene) {
-        Some(revise_level) => Place::Dungeon { revise_level },
-        None if world.get::<Monster>(target).is_some() => Place::OpenWorldMonster,
+    // The 7.2 client's level getter checks the dungeon first, then the override list.
+    if let Some(revise_level) = dungeon_revise_level(world, at.scene) {
+        return Place::Dungeon { revise_level };
+    }
+    if let Some(level) = area_level_override(world, at.scene) {
+        return Place::Overridden { level };
+    }
+
+    match world.get::<Monster>(target) {
+        Some(_) => Place::OpenWorldMonster,
         None => Place::OpenWorld,
     }
 }
@@ -249,6 +263,7 @@ fn system_value_level(
     match place {
         Place::OffScene => None,
         Place::Dungeon { revise_level } => Some(revise_level),
+        Place::Overridden { level } => Some(level),
         // The pack lacks official's area level; a monster's own level is the fallback.
         Place::OpenWorldMonster => own,
         // A gadget's or avatar's own level is far off its area's; writing none keeps the client's.
@@ -393,6 +408,34 @@ mod tests {
             system_value_level(element, Some(-1.0), Place::OpenWorld, Some(1)),
             None
         );
+    }
+
+    #[test]
+    fn an_element_level_co_reads_the_scene_s_area_level_override() {
+        let element = SystemValueType::ElementLevelCo;
+        let overridden = Place::Overridden { level: 20 };
+
+        assert_eq!(
+            system_value_level(element, Some(-1.0), overridden, Some(72)),
+            Some(20)
+        );
+        assert_eq!(
+            system_value_level(element, Some(-1.0), overridden, None),
+            Some(20)
+        );
+        assert_eq!(overgrow_level(false, overridden, Some(72)), Some(20));
+    }
+
+    #[test]
+    fn a_player_level_type_ignores_the_area_level_override() {
+        let shield = SystemValueType::PlayerShieldLevelCo;
+        let overridden = Place::Overridden { level: 20 };
+
+        assert_eq!(
+            system_value_level(shield, Some(-1.0), overridden, Some(72)),
+            Some(72)
+        );
+        assert_eq!(overgrow_level(true, overridden, Some(90)), Some(90));
     }
 
     #[test]

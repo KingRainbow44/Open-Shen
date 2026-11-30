@@ -1751,6 +1751,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
+- [11-30-2026] WLD-159: `EnterCurve` is bound to a neutral fallback (-1 for a uid not in the
+  scene, else 0, nothing sent); what official's native call does on top stays missing. A recording
+  of an ocean current entrance, with what follows its `SLC_EnterOceanCurrent` call, would settle
+  it.
 - [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
   in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
   small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
