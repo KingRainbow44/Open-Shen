@@ -11,6 +11,7 @@ use open_shen_resources::{
 };
 use open_shen_types::UnixMillis;
 use open_shen_world_combat::CreatureDied;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::debug;
@@ -19,6 +20,7 @@ use crate::exec::mixins::{MixinSlot, hook_eval};
 use crate::exec::{ExecCtx, ExecError, MixinHooks, eval};
 use crate::group::teams_of;
 use crate::instance::Abilities;
+use crate::invoke::resolve;
 use crate::modifier::Modifiers;
 use crate::values::{ServerGlobalValues, set_server_global_value};
 
@@ -186,6 +188,29 @@ fn player_of(world: &World, entity: Entity) -> Option<Entity> {
     owner_of(world, entity).map(|(player, _)| player)
 }
 
+/// The ticking entity's player, else the player whose avatar or team applied its modifier.
+fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
+    if let Some(player) = player_of(world, ctx.entity) {
+        return Some(player);
+    }
+    if let Some(player) = applier(world, ctx).and_then(|applier| player_of(world, applier)) {
+        return Some(player);
+    }
+
+    // A scene gadget's invokes come from its authority, so in co-op this can be the host.
+    let sender = ctx.sender?;
+    world.resource::<PlayerIndex>().get(sender)
+}
+
+fn applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
+    let applied = world.get::<Modifiers>(ctx.entity)?.get(ctx.modifier?)?;
+    let scene = world.get::<InScene>(ctx.entity)?.scene;
+    match applied.apply_entity_id {
+        0 => None,
+        id => resolve(world, scene, id),
+    }
+}
+
 /// Whether the site sits in one of the 7.2 energy cost modifiers, which never raise the bar.
 fn spends_energy_only(world: &World, ctx: &ExecCtx) -> bool {
     let Some(key) = ctx.modifier else {
@@ -264,10 +289,7 @@ fn tick(
     let MixinParams::ChangeFrigid(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
-    let sender = ctx
-        .sender
-        .and_then(|uid| world.resource::<PlayerIndex>().get(uid));
-    let Some(player) = player_of(world, ctx.entity).or(sender) else {
+    let Some(player) = meter_owner(world, ctx) else {
         return Ok(());
     };
     let data = world.resource::<GameData>().0.clone();
@@ -422,7 +444,7 @@ mod tests {
     use open_shen_resources::{
         ChangeFrigidParams, DynamicFloat, ItemTables, LocalId, MixinKind, ResistFrigidParams, Site,
     };
-    use open_shen_types::FightProp;
+    use open_shen_types::{FightProp, Vec3};
     use open_shen_world_scene::info::ServerEntity;
 
     use super::*;
@@ -431,7 +453,7 @@ mod tests {
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::team::init_server_entity_abilities;
-    use crate::testing::OWNER;
+    use crate::testing::{GUEST, OWNER};
 
     const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";
     const ENERGY_KEY: &str = "SGV_SnezhnayaEnergy";
@@ -765,5 +787,24 @@ mod tests {
         stage.invoke_head(team, head, AbilityData::default());
 
         assert_eq!(held(&stage, player), Some(meter(10.0, 0.0)));
+    }
+
+    #[test]
+    fn a_tick_on_a_playerless_entity_moves_the_meter_of_its_modifiers_applier() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let scene = stage.harness.big_world();
+        let guest_avatar = stage.harness.enter(GUEST, scene, Vec3::ZERO);
+        let applier = stage.harness.entity_id(guest_avatar);
+        let monster = stage.monster;
+        let head = in_modifier(&mut stage, monster, change(-5.0), "Warm_Team", applier);
+        let guest = stage.harness.player(GUEST);
+        let owner = player(&mut stage);
+        hold(&mut stage, guest, meter(20.0, 0.0));
+        hold(&mut stage, owner, meter(20.0, 0.0));
+
+        stage.invoke_head(monster, head, AbilityData::default());
+
+        assert_eq!(held(&stage, guest), Some(meter(15.0, 0.0)));
+        assert_eq!(held(&stage, owner), Some(meter(20.0, 0.0)));
     }
 }
