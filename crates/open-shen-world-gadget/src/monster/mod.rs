@@ -137,6 +137,8 @@ pub struct MonsterSpawn<'a> {
     pub script: Option<&'a MonsterScript>,
     /// Official GM `-X` or `Summon` affixes, joining the script's.
     pub affixes: &'a [u32],
+    /// Official `MonsterParam.is_elite` of a `Summon`; a script's own flag also makes it elite.
+    pub is_elite: bool,
 }
 
 /// Official `affix_set_`, a sorted set of the excel, script and GM affixes; 0 is padding.
@@ -228,6 +230,7 @@ pub(crate) fn spawn_monster_as(
     let pose_id = script.and_then(|script| script.pose_id).unwrap_or(0);
     let script_affix = script.map_or(&[][..], |script| script.affix.as_slice());
     let affixes = affix_list(&row.affix, &[script_affix, spawn.affixes].concat());
+    let is_elite = spawn.is_elite || script.is_some_and(|script| script.is_elite);
     let names = match script {
         Some(script) => {
             let pick = |len| world.resource_mut::<WorldRng>().below(len);
@@ -269,7 +272,7 @@ pub(crate) fn spawn_monster_as(
         pose_id,
         init_pose_id: pose_id,
         affixes: affixes.clone(),
-        is_elite: script.is_some_and(|script| script.is_elite),
+        is_elite,
         title_id: names.title_id,
         special_name_id: names.special_name_id,
         ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
@@ -294,7 +297,7 @@ pub(crate) fn spawn_monster_as(
     let embryos = MonsterEmbryos {
         monster_id: spawn.monster_id,
         affixes: &affixes,
-        is_elite: script.is_some_and(|script| script.is_elite),
+        is_elite,
         is_light_config: script.is_some_and(|script| script.is_light_config),
     };
     init_monster_abilities(world, monster, &embryos);
@@ -401,6 +404,7 @@ pub(crate) fn build_member(
         born,
         script: Some(script),
         affixes: &[],
+        is_elite: false,
     };
     let monster = spawn_monster(world, spawn)?;
     let saved = world
@@ -895,6 +899,7 @@ mod tests {
             born: MonsterBornType::DEFAULT,
             script: None,
             affixes: &[],
+            is_elite: false,
         };
         let error = spawn_monster(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownMonster(MonsterId(1))));
