@@ -1990,3 +1990,7 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
   - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under ACC-1 to ACC-40, where their state lives (ACC-12's two and ACC-40's are open
     there; none was run in this task). The list now names the catalogue features.
+- [11-30-2026] `feat/player-core-limits-and-vehicles` (build-first sprint): ACC-17 was in the
+  batch and stays unbuilt. Official `verifySecurityChannelReportOnPingReq` first opens the report
+  with the white-box table of `SCSimpleWBDecrypt`, which official 3.4 data does not hold (079
+  "Security channel decrypt tables"), so there is no report to check and nothing to build on.

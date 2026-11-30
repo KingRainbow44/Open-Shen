@@ -37,16 +37,17 @@ use open_shen_resources::{
     GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
     GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType,
-    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
-    ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriChessLevelRow, IrodoriChessMapRow,
+    IrodoriChessTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
+    IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
+    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
+    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
     SummerTimePreviewRow, SummerTimeRaceRow, Table, TreasureMapBonusRegionRow,
@@ -545,6 +546,8 @@ pub(crate) const IRODORI: u32 = 2012;
 pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
+pub(crate) const IRODORI_DUNGEON: DungeonId = DungeonId(7500);
+pub(crate) const IRODORI_HARD_DUNGEON: DungeonId = DungeonId(7504);
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
@@ -1631,11 +1634,32 @@ pub(crate) fn activity_tables() -> ActivityTables {
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         irodori_poetry: poetry_tables(),
+        irodori_chess: irodori_chess_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
         ..ActivityTables::default()
+    }
+}
+
+/// Level 1 plays map 1 on `IRODORI_DUNGEON` and hard map 5 on `IRODORI_HARD_DUNGEON`.
+fn irodori_chess_tables() -> IrodoriChessTables {
+    let map = |map_id, dungeon_id: DungeonId| IrodoriChessMapRow {
+        map_id,
+        dungeon_id: dungeon_id.0,
+        ..IrodoriChessMapRow::default()
+    };
+    let level = IrodoriChessLevelRow {
+        level_id: 1,
+        normal_map_id: 1,
+        hard_map_id: 5,
+    };
+    let maps = vec![map(1, IRODORI_DUNGEON), map(5, IRODORI_HARD_DUNGEON)];
+    IrodoriChessTables {
+        maps: Table::from_rows("irodori chess maps", maps).unwrap(),
+        levels: Table::from_rows("irodori chess levels", vec![level]).unwrap(),
+        ..IrodoriChessTables::default()
     }
 }
 

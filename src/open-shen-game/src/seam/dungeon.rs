@@ -218,6 +218,21 @@ pub(crate) fn enter_activity_dungeon(
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
+    #[cfg(feature = "world-play")]
+    if let open_shen_feature_activity::ActivityDungeon::IrodoriChess {
+        level_id,
+        is_hard_map,
+        card_ids,
+    } = &start.context
+    {
+        use open_shen_world_play::multistage::irodori_chess::IrodoriChessContext;
+        let context = IrodoriChessContext {
+            card_ids: card_ids.clone(),
+            level_id: *level_id,
+            is_hard_map: *is_hard_map,
+        };
+        world.entity_mut(scene).insert(context);
+    }
     open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
     let mut held = world.entity_mut(scene);
     held.insert(start.context);

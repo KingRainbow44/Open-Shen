@@ -1,4 +1,4 @@
-//! Official `IrodoriActivity`'s flower themes and poetry; their requests lack 7.2 ids.
+//! Official `IrodoriActivity`'s flower themes, poetry and chess entry; their requests lack 7.2 ids.
 
 use std::collections::BTreeSet;
 
@@ -13,9 +13,9 @@ use open_shen_resources::{
     IrodoriPoetryEntityType, IrodoriPoetryRow, IrodoriPoetryTables, NewActivityType,
     WatcherTriggerType,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{DungeonId, Retcode};
 
-use crate::dungeon_context::opening_of_type;
+use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::event::{IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached};
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -28,6 +28,36 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::Irodori)
 };
+
+/// Official `enterChessDungeon` for the console; the level open check and card points cap are not made.
+pub fn start_irodori_chess(
+    world: &World,
+    player: Entity,
+    level_id: u32,
+    is_hard_map: bool,
+    card_ids: BTreeSet<u32>,
+) -> Result<DungeonStart, Retcode> {
+    opening_of_type(world, player, NewActivityType::Irodori).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = &world.resource::<GameData>().0;
+    let tables = &data.activity().irodori_chess;
+    let level = tables.levels.get(level_id).ok_or(Retcode::FAIL)?;
+    let map_id = if is_hard_map {
+        level.hard_map_id
+    } else {
+        level.normal_map_id
+    };
+    let map = tables.maps.get(map_id).ok_or(Retcode::FAIL)?;
+
+    Ok(DungeonStart {
+        dungeon_id: DungeonId(map.dungeon_id),
+        context: ActivityDungeon::IrodoriChess {
+            level_id,
+            is_hard_map,
+            card_ids,
+        },
+        revise_level: None,
+    })
+}
 
 /// Official GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row, where official is silent.
 pub fn finish_flower_theme_by_gm(
@@ -270,6 +300,33 @@ mod tests {
 
     use super::*;
     use crate::testing::*;
+
+    #[test]
+    fn start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map() {
+        let closed = Harness::new();
+        let cards = BTreeSet::from([7, 9]);
+        let closed_start = start_irodori_chess(&closed.world, closed.player, 1, false, cards);
+        let harness = Harness::open(IRODORI);
+        let start = |level_id, is_hard_map| {
+            let cards = BTreeSet::from([7, 9]);
+            start_irodori_chess(&harness.world, harness.player, level_id, is_hard_map, cards)
+        };
+
+        assert_eq!(closed_start, Err(Retcode::ACTIVITY_CLOSE));
+        let expected = DungeonStart {
+            dungeon_id: IRODORI_DUNGEON,
+            context: ActivityDungeon::IrodoriChess {
+                level_id: 1,
+                is_hard_map: false,
+                card_ids: BTreeSet::from([7, 9]),
+            },
+            revise_level: None,
+        };
+        assert_eq!(start(1, false), Ok(expected));
+        let hard = start(1, true).map(|start| start.dungeon_id);
+        assert_eq!(hard, Ok(IRODORI_HARD_DUNGEON));
+        assert_eq!(start(404, false), Err(Retcode::FAIL));
+    }
 
     fn finish(harness: &mut Harness, theme_id: u32) -> Result<(), Retcode> {
         let player = harness.player;

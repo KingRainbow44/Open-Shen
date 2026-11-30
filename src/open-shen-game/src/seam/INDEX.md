@@ -141,7 +141,8 @@ and info hooks, and the moderation callout.
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
   feature-activity's `entered`; with world-play
-  too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
+  too, a char amusement start's `CharAmusementContext` for the instance's team and an Irodori
+  chess start's cards as world-play's `IrodoriChessContext`), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
@@ -249,6 +250,8 @@ and info hooks, and the moderation callout.
   plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the fish's
   Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
   reports) and `ExitFishingReq`.
+- `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
+  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
@@ -608,7 +611,7 @@ and info hooks, and the moderation callout.
   `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official
   `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
-  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  `check_create`, `create_player_vehicle` and `start_create_cooldown`).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity

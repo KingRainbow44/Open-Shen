@@ -158,7 +158,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
   element, a mixin it does not model (`HitCalc.unresolved`), an overdose hit, a reaction tag
   without attacker props and an amplified gadget hit, each with a `debug!`; `MasteryCurve` and
-  `mastery_bonus` (the mastery const's add hurt and crystal shield curves).
+  `mastery_bonus` (the mastery const's add hurt, crystal shield and reaction add hurt curves).
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first

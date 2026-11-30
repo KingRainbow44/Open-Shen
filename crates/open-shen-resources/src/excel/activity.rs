@@ -23,6 +23,7 @@ use crate::excel::graven_innocence::{
 };
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::irodori::IrodoriPoetryTables;
+use crate::excel::irodori_chess::IrodoriChessTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
@@ -56,6 +57,9 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
 const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
+const INSTABLE_SPRAY_GACHA_OVERLAY: &str = "Server/InstableSprayGacha.json";
+const INSTABLE_SPRAY_LEVEL_EXCEL: &str = "ExcelBinOutput/InstableSprayLevelExcelConfigData.json";
+const MECHANICUS_MAP_POINT_EXCEL: &str = "ExcelBinOutput/MechanicusMapPointExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const EXPEDITION_PATH_EXCEL: &str = "ExcelBinOutput/ExpeditionPathExcelConfigData.json";
 const EXPEDITION_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/ExpeditionDifficultyExcelConfigData.json";
@@ -99,6 +103,7 @@ const GRAVEN_PHOTO_STAGE_EXCEL: &str =
 const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
+const ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/ActivityAbilityGroupExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
 const ARENA_CHALLENGE_PREVIEW_EXCEL: &str =
@@ -566,6 +571,59 @@ pub struct InstableSprayBuffRow {
 }
 
 impl Row for InstableSprayBuffRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `InstableSprayLevelExcelConfigData`; each level runs its own gallery.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayLevelRow {
+    pub level_id: u32,
+    pub gallery_id: u32,
+    pub buff_id_list: Vec<u32>,
+    /// One weight per `buff_id_list` entry.
+    pub buff_weight_list: Vec<u32>,
+}
+
+impl Row for InstableSprayLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+/// Official 3.4's server-only `InstableSprayGachaData`, stages numbered from 1.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayGachaRow {
+    pub stage: u32,
+    /// Seconds since the gallery started.
+    pub stage_end_time: u32,
+    /// Slot `n` weighs a draw of `n + 1` buffs.
+    pub buff_count_weight_list: Vec<u32>,
+}
+
+impl Row for InstableSprayGachaRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.stage
+    }
+}
+
+/// `MechanicusMapPointExcelConfigData`; a mechanicus entrance or exit must name a row.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MechanicusMapPointRow {
+    pub id: u32,
+}
+
+impl Row for MechanicusMapPointRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -1064,6 +1122,23 @@ impl Row for FindHilichurlAssignmentRow {
     }
 }
 
+/// `ActivityAbilityGroupExcelConfigData`; `abilityGroup` is a server column the 7.2 rows lack.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityAbilityGroupRow {
+    pub index: u32,
+    pub activity_id: u32,
+    pub ability_group: String,
+}
+
+impl Row for ActivityAbilityGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.index
+    }
+}
+
 /// `IrodoriFlowerThemeExcelConfigData`, official `findIrodoriFlowerThemeExcelConfig`'s rows.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1167,6 +1242,10 @@ pub struct ActivityTables {
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
+    /// Empty when the pack has no `Server/InstableSprayGacha.json`.
+    pub instable_spray_gacha: Table<InstableSprayGachaRow>,
+    pub instable_spray_levels: Table<InstableSprayLevelRow>,
+    pub mechanicus_map_points: Table<MechanicusMapPointRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
     pub expedition_paths: Table<ExpeditionPathRow>,
     pub expedition_difficulties: Table<ExpeditionDifficultyRow>,
@@ -1207,7 +1286,10 @@ pub struct ActivityTables {
     pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
+    /// Official `findAbilityGroupRuleConfigByIndex`'s rows.
+    pub ability_groups: Table<ActivityAbilityGroupRow>,
     pub irodori_poetry: IrodoriPoetryTables,
+    pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
@@ -1273,6 +1355,9 @@ impl ActivityTables {
             coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
+            instable_spray_gacha: table(pack, INSTABLE_SPRAY_GACHA_OVERLAY, &mut errors),
+            instable_spray_levels: table(pack, INSTABLE_SPRAY_LEVEL_EXCEL, &mut errors),
+            mechanicus_map_points: table(pack, MECHANICUS_MAP_POINT_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
             expedition_paths: table(pack, EXPEDITION_PATH_EXCEL, &mut errors),
             expedition_difficulties: table(pack, EXPEDITION_DIFFICULTY_EXCEL, &mut errors),
@@ -1310,7 +1395,9 @@ impl ActivityTables {
             graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
+            ability_groups: table(pack, ABILITY_GROUP_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
+            irodori_chess: IrodoriChessTables::load(pack, &mut errors),
             sales,
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
             arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
@@ -1353,6 +1440,9 @@ impl ActivityTables {
             self.coin_collect_levels.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
+            self.instable_spray_gacha.len(),
+            self.instable_spray_levels.len(),
+            self.mechanicus_map_points.len(),
             self.expedition_challenges.len(),
             self.expedition_paths.len(),
             self.expedition_difficulties.len(),
@@ -1389,6 +1479,7 @@ impl ActivityTables {
             self.graven_photo_stages.len(),
             self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
+            self.ability_groups.len(),
             self.sales.len(),
             self.arena_challenges.len(),
             self.arena_challenge_previews.len(),
@@ -1400,6 +1491,7 @@ impl ActivityTables {
         counts.extend(self.crystal_link.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.irodori_poetry.row_counts());
+        counts.extend(self.irodori_chess.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());
@@ -1730,6 +1822,33 @@ mod tests {
         let row: InstableSprayBuffRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.sgv.as_str()), (22, "SGV_ELEC_BUFF"));
+    }
+
+    #[test]
+    fn an_instable_spray_level_and_gacha_stage_read_their_weights() {
+        let level = r#"{"buffIdList": [22, 23, 40, 33], "buffWeightList": [40, 40, 10, 10],
+            "galleryId": 46001, "levelId": 101, "trailAvatarList": [6053, 6047]}"#;
+        let gacha = r#"{"buffCountWeightList": [80, 20, 0, 0], "stage": 1, "stageEndTime": 40}"#;
+
+        let level: InstableSprayLevelRow = serde_json::from_str(level).unwrap();
+        let gacha: InstableSprayGachaRow = serde_json::from_str(gacha).unwrap();
+
+        assert_eq!((level.level_id, level.gallery_id), (101, 46001));
+        assert_eq!(level.buff_id_list, [22, 23, 40, 33]);
+        assert_eq!(level.buff_weight_list, [40, 40, 10, 10]);
+        assert_eq!((gacha.stage, gacha.stage_end_time), (1, 40));
+        assert_eq!(gacha.buff_count_weight_list, [80, 20, 0, 0]);
+    }
+
+    #[test]
+    fn an_activity_ability_group_reads_its_index_and_server_name() {
+        let json = r#"{"abilityGroup": "ActivityAbility_FleurFair_FireSubHurtUp",
+            "activityId": 2003, "index": 13, "nameTextMapHash": 3273341469}"#;
+
+        let row: ActivityAbilityGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.index, row.activity_id), (13, 2003));
+        assert_eq!(row.ability_group, "ActivityAbility_FleurFair_FireSubHurtUp");
     }
 
     #[test]

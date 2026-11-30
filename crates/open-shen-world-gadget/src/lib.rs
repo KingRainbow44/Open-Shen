@@ -196,6 +196,7 @@ fn init(world: &mut World, _: &WorldInit) {
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
     info_hooks.avatar_hidden.push(client::on_avatar_hidden);
+    info_hooks.avatar_hidden.push(vehicle::exit_on_far_transfer);
     info_hooks.player_leaving.push(vehicle::on_leaving);
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
@@ -223,6 +224,10 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, riders::carry_riders);
+    routes.add(
+        CombatTypeArgument::ENTITY_MOVE,
+        vehicle::check_ride_distance,
+    );
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
@@ -285,6 +290,12 @@ fn init(world: &mut World, _: &WorldInit) {
         .action(
             ActionKind::SetCrystalShieldHpToOverrideMap,
             system_value::set_crystal_shield_hp_to_override_map,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::SetOvergrowDamgeToGlobalValue,
+            system_value::set_overgrow_damage_to_global_value,
         )
         .expect("one executor per ability action kind");
     executors

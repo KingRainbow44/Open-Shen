@@ -55,6 +55,12 @@ pub enum ActivityDungeon {
     Chess {
         map_id: u32,
     },
+    /// World-play's `IrodoriChessContext` holds it on the scene; the cards stand in for the equipped.
+    IrodoriChess {
+        level_id: u32,
+        is_hard_map: bool,
+        card_ids: BTreeSet<u32>,
+    },
     /// Official `TrialAvatarActivityContext`: the `TrialAvatarActivityDataExcelConfigData` index.
     TrialAvatar {
         index: u32,

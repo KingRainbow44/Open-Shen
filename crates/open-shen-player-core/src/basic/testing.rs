@@ -84,6 +84,8 @@ pub(crate) const PERSISTENT_LIMIT: ItemLimitType = ItemLimitType(7);
 pub(crate) const DAILY_LIMIT: ItemLimitType = ItemLimitType(22);
 /// Refreshed daily and capping nothing, as gathering's 3.4 type.
 pub(crate) const UNCAPPED_LIMIT: ItemLimitType = ItemLimitType(40);
+/// Made up: capping no item, but handing out once a day (twice before it refuses), 3 in all.
+pub(crate) const OUTPUT_COUNTED_LIMIT: ItemLimitType = ItemLimitType(28);
 /// The 7.2 Sanctifying Unction: `ITEM_USE_ADD_RELIQUARY_EXP` 2500.
 pub(crate) const UNCTION: ItemId = ItemId(105_003);
 /// Made-up promote materials of the Aquila Favonia's first ascension.
@@ -552,11 +554,22 @@ fn item_limits() -> ItemLimits {
             (rank_1_weapon, 1),
         ]),
         forbiddable: HashSet::from([material(ORE), rank_1_weapon]),
+        ..OutputLimit::default()
     };
     let daily = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         caps: HashMap::from([(material(ORE), 10)]),
         forbiddable: HashSet::from([material(ORE)]),
+        ..OutputLimit::default()
+    };
+    let counted = OutputLimit {
+        refresh: ItemLimitRefresh::Daily,
+        output_counts: DropCountLimits {
+            everyday: Some(1),
+            history: Some(3),
+            activity: None,
+        },
+        ..OutputLimit::default()
     };
 
     let uncapped = OutputLimit {
@@ -568,6 +581,7 @@ fn item_limits() -> ItemLimits {
         (PERSISTENT_LIMIT, persistent),
         (DAILY_LIMIT, daily),
         (UNCAPPED_LIMIT, uncapped),
+        (OUTPUT_COUNTED_LIMIT, counted),
     ]))
 }
 
@@ -1888,11 +1902,29 @@ fn const_values() -> ConstValues {
 }
 
 pub(crate) fn const_values_without(skipped: &str) -> ConstValues {
+    let rows = const_rows()
+        .into_iter()
+        .filter(|row| row.name != skipped)
+        .collect();
+    ConstValues::from_rows("consts", rows).unwrap()
+}
+
+/// The shared const values plus `name`'s row.
+pub(crate) fn const_values_and(name: &str, values: &[&str]) -> ConstValues {
+    let mut rows = const_rows();
+    rows.push(ConstValueRow {
+        name: name.to_owned(),
+        value: values.iter().map(|value| (*value).to_owned()).collect(),
+    });
+    ConstValues::from_rows("consts", rows).unwrap()
+}
+
+fn const_rows() -> Vec<ConstValueRow> {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
     };
-    let rows = vec![
+    vec![
         row("CONST_VALUE_MATERIAL_ITEM_LIMIT", &["2600", "3000", "2400"]),
         row("CONST_VALUE_WEAPON_ITEM_LIMIT", &["2000", "2400"]),
         row("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
@@ -1944,9 +1976,7 @@ pub(crate) fn const_values_without(skipped: &str) -> ConstValues {
             "CONST_VALUE_AVATAR_RENAME_COOL_DOWM",
             &["1", "1440", "3", "10080", "", ""],
         ),
-    ];
-    let rows = rows.into_iter().filter(|row| row.name != skipped).collect();
-    ConstValues::from_rows("consts", rows).unwrap()
+    ]
 }
 
 /// A world with player-core's plugin, its rules at their 7.2 defaults, and one player.

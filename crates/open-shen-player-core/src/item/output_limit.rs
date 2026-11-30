@@ -35,10 +35,11 @@ pub(super) fn check_output_limit(
         return Ok(());
     };
 
+    let forbid_all = forbids_all(&data);
     let refused = with_record(world, player, reason.item_limit, limit.refresh, |record| {
         let forbidden = |line: &ItemCount| {
             capped(&data, limit, line.item)
-                .is_some_and(|key| forbids(limit, record, key, line.count))
+                .is_some_and(|key| forbids(limit, record, key, line.count, forbid_all))
         };
         items.iter().any(forbidden)
     });
@@ -62,6 +63,7 @@ pub(super) fn limit_output(
         return (items, lost);
     };
 
+    let forbid_all = forbids_all(&data);
     with_record(world, player, reason.item_limit, limit.refresh, |record| {
         let mut kept = Vec::new();
         for line in items {
@@ -69,13 +71,19 @@ pub(super) fn limit_output(
                 kept.push(line);
                 continue;
             };
-            if forbids(limit, record, key, line.count) {
+            if forbids(limit, record, key, line.count, forbid_all) {
                 debug!(
                     "{} of item {} past twice its output cap",
                     line.count, line.item
                 );
                 lost.push(line);
                 continue;
+            }
+            if alerts(limit, record, key, line.count) {
+                debug!(
+                    "output alert: {} of item {} pass its cap under {}",
+                    line.count, line.item, reason.item_limit
+                );
             }
 
             let counted = record.counts.entry(key).or_default();
@@ -147,10 +155,11 @@ pub fn limit_drop(
         return items;
     };
 
+    let forbid_all = forbids_all(&data);
     with_record(world, player, limit, output.refresh, |record| {
         let allowed = |line: &&ItemCount| {
             capped(&data, output, line.item)
-                .is_none_or(|key| !forbids(output, record, key, line.count))
+                .is_none_or(|key| !forbids(output, record, key, line.count, forbid_all))
         };
         items.iter().filter(allowed).copied().collect()
     })
@@ -189,12 +198,46 @@ fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<Item
 }
 
 /// Official `checkIsItemLimitValid` then `isCanForbidItemOutput`: past the cap alone only alerts.
-fn forbids(limit: &OutputLimit, record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> bool {
-    let cap = limit.caps.get(&key).copied().unwrap_or(u32::MAX);
-    let held = record.counts.get(&key).copied().unwrap_or(0);
-    let past = count > 0 && held.saturating_add(count) > cap.saturating_mul(2);
-    past && limit.forbiddable.contains(&key)
+fn forbids(
+    limit: &OutputLimit,
+    record: &ItemLimitRecord,
+    key: ItemLimitKey,
+    count: u32,
+    forbid_all: bool,
+) -> bool {
+    let past = count > 0 && held_after(record, key, count) > cap(limit, key).saturating_mul(2);
+    past && (forbid_all || limit.forbiddable.contains(&key))
 }
+
+/// Official `checkIsItemLimitValid`'s grant alarm: past the cap but not twice it, row not quiet.
+fn alerts(limit: &OutputLimit, record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> bool {
+    let cap = cap(limit, key);
+    let held = held_after(record, key, count);
+    count > 0 && held > cap && held <= cap.saturating_mul(2) && !limit.alert_free.contains(&key)
+}
+
+fn cap(limit: &OutputLimit, key: ItemLimitKey) -> u32 {
+    limit.caps.get(&key).copied().unwrap_or(u32::MAX)
+}
+
+fn held_after(record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> u32 {
+    record
+        .counts
+        .get(&key)
+        .copied()
+        .unwrap_or(0)
+        .saturating_add(count)
+}
+
+/// Official `getIsOutputLimitCanForbid`: `CONST_VALUE_OUTPUT_LIMIT_SWITCH`, empty (off) in 7.2.
+fn forbids_all(data: &ResourcePack) -> bool {
+    data.item()
+        .const_values
+        .u32_at(OUTPUT_LIMIT_SWITCH, 0)
+        .is_some_and(|on| on != 0)
+}
+
+const OUTPUT_LIMIT_SWITCH: &str = "CONST_VALUE_OUTPUT_LIMIT_SWITCH";
 
 /// Runs `f` on the player's record for `limit_type`, refreshed first as official does on each use.
 fn with_record<R>(
@@ -246,7 +289,7 @@ mod tests {
     use super::*;
     use crate::basic::testing::{
         DAILY_LIMIT, DULL_BLADE, FINE_ORE, HUNTERS_BOW, Harness, LOOT_CHEST_DROP, MYSTIC_ORE, NOW,
-        ORE, PERSISTENT_LIMIT, UID, UNCAPPED_LIMIT,
+        ORE, PERSISTENT_LIMIT, UID, UNCAPPED_LIMIT, const_values_and, test_pack_with,
     };
     use crate::intent::SendOverflowMail;
     use crate::item::{GrantOrMail, check_grant, count, count_output, grant, grant_or_mail};
@@ -292,6 +335,21 @@ mod tests {
             counted(&harness, PERSISTENT_LIMIT, material(ORE)),
             Some(200)
         );
+    }
+
+    #[test]
+    fn the_forbid_all_switch_makes_a_cap_whose_row_does_not_forbid_forbid() {
+        let values = const_values_and(OUTPUT_LIMIT_SWITCH, &["1"]);
+        let mut harness =
+            Harness::restored_on(test_pack_with(values), &Default::default(), NOW, true);
+        let player = harness.player;
+        let reason = limited(PERSISTENT_LIMIT);
+
+        let report = grant(&mut harness.world, player, &[line(FINE_ORE, 3)], reason);
+        let refused = check_grant(&mut harness.world, player, &[line(FINE_ORE, 3)], reason);
+
+        assert_eq!(report.lost, [line(FINE_ORE, 3)]);
+        assert_eq!(refused, Err(Retcode::ITEM_EXCEED_OUTPUT_LIMIT));
     }
 
     #[test]
