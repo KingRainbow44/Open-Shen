@@ -136,13 +136,14 @@ mod tests {
         "ActivityTakeScoreRewardReq",
         "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",
+        "ChannellerSlabLoopDungeonSelectConditionReq",
+        "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
+        "ExpeditionStartReq",
         "FungusCultivateReq",
         "FungusRenameReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "LeyLineChallengeSetReliquaryReq",
-        "ChannellerSlabLoopDungeonSelectConditionReq",
-        "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
         "MistTrialSelectAvatarAndEnterDungeonReq",
@@ -154,7 +155,6 @@ mod tests {
         "ReceivedTrialAvatarActivityRewardReq",
         "LeyLineChallengeConfirmTeamReq",
         "LeyLineChallengeTakeReliquaryRewardReq",
-        "ExpeditionStartReq",
     ];
 
     /// Names of the schema's messages that carry a command id.
