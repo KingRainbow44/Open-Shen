@@ -274,7 +274,8 @@ pub use excel::ley_line::{
 };
 pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
 pub use excel::matching::{
-    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
+    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow,
+    MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EnvAnimalGatherRow,
@@ -348,8 +349,9 @@ pub use excel::trial_avatar_activity::{
     TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
 };
 pub use excel::tribal::{
-    CityTotalRewardRow, NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow,
+    CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,

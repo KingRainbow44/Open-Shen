@@ -26,7 +26,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
   `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
-  `home`, `actdungeon`, `fungus`, `expedition`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`, `fungus`, `expedition`, `sceneplay`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
@@ -55,7 +55,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
   `capture_by_gm` and `cultivate_by_gm`; `expedition start <path_id> <avatar_id...> | recall
   <path_id> | reward <path_id>`, with feature-activity, is custom, feature-activity's path
-  `start`, `recall` and `take_reward`, which no 7.2 request reaches; `hideandseek start <map_id>|endstage|end`, with world-play
+  `start`, `recall` and `take_reward`, which no 7.2 request reaches; `sceneplay open <play_id> |
+  close <play_id> | battle <play_id> <1|2|3|4> [progress]`, with world-play, is custom, official
+  GM `SCENEPLAY` (`open` its `CREATE`, `ACTIVATE` and `OPEN` together) over the seam's
+  `open_by_gm`, `close_by_gm` and `battle_by_gm`; `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
   `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone; `irodori
   flowerfinish <theme_id>`, with feature-activity, is custom, official GM `IRODORI FLOWER_FINISH`

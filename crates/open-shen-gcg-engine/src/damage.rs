@@ -65,10 +65,8 @@ impl Duel {
             self.stats[source_side].reactions += 1;
             self.skill_reactions.push(reaction.skill);
 
-            (
-                reaction.skill,
-                self.reaction_revise(catalog, &damage, reaction.skill),
-            )
+            let (delta, times) = self.reaction_revise(catalog, &damage, reaction.skill);
+            (reaction.skill, delta, times)
         });
         let mut actions = Vec::new();
         let mut details = Vec::new();
@@ -78,7 +76,7 @@ impl Duel {
         } else {
             let revision = self.revise_damage(catalog, &damage, bonus, &aura);
             details.extend(used.iter().chain(&revision.added).map(Used::detail));
-            details.extend(bonus.map(|(skill, _)| DamageDetail { card: None, skill }));
+            details.extend(bonus.map(|(skill, ..)| DamageDetail { card: None, skill }));
             details.extend(revision.scaled.iter().map(Used::detail));
             used.extend(revision.added);
             used.extend(revision.scaled);
@@ -188,24 +186,31 @@ impl Duel {
         actions
     }
 
-    /// The reaction skill's `DamageRevise` bonus to this hit (official `getSkillDamageRevise`).
-    fn reaction_revise(&self, catalog: &CardCatalog, damage: &Damage, skill: SkillId) -> i32 {
+    /// The reaction skill's `DamageRevise` (official `getSkillDamageRevise`) and `DamageBonus`.
+    fn reaction_revise(
+        &self,
+        catalog: &CardCatalog,
+        damage: &Damage,
+        skill: SkillId,
+    ) -> (i32, i32) {
         let Some(script) = catalog.script(skill) else {
-            return 0;
+            return (0, 0);
         };
         let ctx = ScriptCtx {
             from_seq: damage.from_seq,
             ..ScriptCtx::new(damage.source, skill)
         };
 
-        script
-            .on_use
-            .iter()
-            .map(|effect| match effect {
-                Effect::DamageRevise { delta } => self.value(catalog, &ctx, *delta),
-                _ => 0,
-            })
-            .sum()
+        let mut revise = (0, 0);
+        for effect in &script.on_use {
+            match effect {
+                Effect::DamageRevise { delta } => revise.0 += self.value(catalog, &ctx, *delta),
+                Effect::DamageBonus { times } => revise.1 += self.value(catalog, &ctx, *times),
+                _ => {}
+            }
+        }
+
+        revise
     }
 
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.

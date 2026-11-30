@@ -47,7 +47,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
   0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows
   and starts `ai_hp_bonus` above its cards' HP;
-  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules;
+  `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules and
+  Automatic Artistry's `PVE_ABC` games;
   `first_hand` from the game's `initHand`; `match_ai_game`, the match row's `aiGameId` a lone
   player's `ai_match_id` plays),
   `playable_pick_groups` (the pick groups the engine runs), `room_times` from the rule's init and
@@ -71,7 +72,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (its deck's AI tree
   after the think time drawn when the wait opens), heartbeats, settles and the operation log; the side
   whose turn opens gets the engine's skill preview as `GCGSkillPreviewNotify` after its packs
-  (nothing when its active character cannot attack). An operation's die
+  (nothing when its active character cannot attack); as a round begins each seat's round
+  challenge gets a `GCGChallengeUpdateNotify` on a sequence of its own. An operation's die
   indices are client slots, turned into engine positions before `apply`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
@@ -105,7 +107,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GCGTagType` values, ascending); a skill preview as
   official `GCGSkillPreviewInfo::toClient` fills it, hand card previews in `play_card_list`;
   PvE intentions as `GCGMsgPVEIntentionInfo`, `GCGMsgPVEIntentionChange` (`RM`) and the snapshot's
-  `intention_list`.
+  `intention_list`; a seat's challenges as the snapshot's `challenge_list`, a round challenge
+  at the round (`challenge_progress`), any other at 0; a discover refresh, its count and a
+  character order as the 7.2 `GCGMessage` cases the base schema names.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item,
   dungeon, gacha and activity areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match

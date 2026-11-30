@@ -1,0 +1,17 @@
+{
+  "name": "Reaction_1501",
+  "triggers": [
+    {
+      "point": "AfterSkill",
+      "then": [
+        {
+          "type": "DestroyCard",
+          "target": "This"
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "count": 1
+  }
+}

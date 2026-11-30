@@ -59,6 +59,23 @@ pub enum GadgetError {
     Started(Entity),
 }
 
+/// Why a gadget play call did nothing, official's -1.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PlayError {
+    #[error("{0:?} has no gadget play")]
+    NoPlay(Entity),
+    #[error("{0:?}'s gadget play is already started")]
+    Started(Entity),
+    #[error("{0:?}'s gadget play is not started")]
+    NotStarted(Entity),
+    #[error("the scene owner has no open mp play {0}")]
+    MpPlayClosed(u32),
+    #[error("value {0} is above the int32 range")]
+    ValueTooLarge(u32),
+    #[error("the uid list is empty")]
+    NoUids,
+}
+
 /// Why `create_player_vehicle` made no vehicle, official's null gadget.
 #[derive(Debug, thiserror::Error)]
 pub enum VehicleError {

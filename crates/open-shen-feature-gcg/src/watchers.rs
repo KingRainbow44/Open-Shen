@@ -177,6 +177,20 @@ fn challenge_progress(config: &WatcherConfig, settle: &Settle, tables: &GcgTable
     (total > 0).then_some(Step::Add(total))
 }
 
+/// A won PvE duel's challenge and that challenge's kept best, for its score watchers.
+pub(crate) fn report_pve_best(world: &mut World, player: Entity, challenge: u32, best: u32) {
+    let (kind, reached) = (T::GcgPveModeScroeReach, (challenge, best));
+    report_with(world, player, kind, &reached, pve_score_reach);
+}
+
+/// Agent pick, as `CrystalLinkLevelScoreReach`: param 0 the PvE challenge, param 1 the score.
+fn pve_score_reach(config: &WatcherConfig, &(challenge, best): &(u32, u32)) -> Option<Step> {
+    let reached =
+        config.param(0) == Some(challenge) && config.param(1).is_some_and(|target| best >= target);
+
+    reached.then_some(Step::Add(1))
+}
+
 /// The event's step is the refresh itself, as each official GCG watcher calls it.
 fn recount(world: &mut World, player: Entity, kind: WatcherTriggerType, refresh: RefreshFn) {
     report_with_cx(world, player, kind, &refresh, run_refresh);
@@ -484,6 +498,18 @@ mod tests {
         assert_eq!(progress(&both, false), None);
         assert_eq!(progress(&any, false), Some(Step::Add(4)));
         assert_eq!(progress(&unknown, true), None);
+    }
+
+    #[test]
+    fn a_pve_best_reaches_only_the_score_watchers_of_its_challenge_at_or_below_it() {
+        let low = watcher(T::GcgPveModeScroeReach, ["1001", "1000"]);
+        let high = watcher(T::GcgPveModeScroeReach, ["1001", "2000"]);
+        let other = watcher(T::GcgPveModeScroeReach, ["1002", "1000"]);
+
+        assert_eq!(pve_score_reach(&low, &(1001, 1500)), Some(Step::Add(1)));
+        assert_eq!(pve_score_reach(&low, &(1001, 1000)), Some(Step::Add(1)));
+        assert_eq!(pve_score_reach(&high, &(1001, 1500)), None);
+        assert_eq!(pve_score_reach(&other, &(1001, 1500)), None);
     }
 
     #[test]

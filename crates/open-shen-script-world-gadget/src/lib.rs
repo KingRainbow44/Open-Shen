@@ -32,6 +32,7 @@ fn build(r: &mut Registrar) {
     r.on_request(controller::on_execute_gadget_lua_req);
     r.on_event(controller::on_creature_hurt);
     r.on_event(controller::on_gear_ticked);
+    r.on_event(play::on_stage_changed);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.

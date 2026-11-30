@@ -24,7 +24,10 @@ use crate::consts::GadgetState;
 use crate::error::BlossomChestError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
-use crate::reward::{CONDENSED_ROLLS, ClaimCost, claim_times, stand_in_cost};
+use crate::reward::{
+    CONDENSED_ROLLS, ClaimCost, PRIVILEGE_ROLLS, PrivilegeClaim, claim_times,
+    reunion_privilege_valid, stand_in_cost,
+};
 use crate::reward_point::RewardPoints;
 use crate::state::{set_state, write_interactable};
 
@@ -169,13 +172,6 @@ pub fn plan(
 ) -> Result<BlossomChestPlan, Retcode> {
     check(world, player, gadget)?;
 
-    // Official `isReunionPrivilegeValid`; no seam reads the reunion privilege yet.
-    if cost_type == ResinCostType::REUNION_PRIVILEGE {
-        return Err(Retcode::FAIL);
-    }
-
-    let times = claim_times(cost_type, times)?;
-
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
 
@@ -185,10 +181,19 @@ pub fn plan(
         .blossom_chests
         .get(chest.blossom_chest_id)
         .ok_or(Retcode::FAIL)?;
+    if cost_type == ResinCostType::REUNION_PRIVILEGE {
+        let claim = PrivilegeClaim::Blossom(row.refresh_type.name().unwrap_or_default());
+        if !reunion_privilege_valid(world, player, claim) {
+            return Err(Retcode::FAIL);
+        }
+    }
+
+    let times = claim_times(cost_type, times)?;
     let original = original_cost(row, times);
     let (cost, drop_count) = match cost_type {
         // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
         ResinCostType::OP_ACTIVITY => (original.map(ClaimCost::Items), 0),
+        ResinCostType::REUNION_PRIVILEGE => (original.map(ClaimCost::Items), PRIVILEGE_ROLLS),
         _ => match stand_in_cost(world, cost_type, original) {
             Some(stand_in) => (Some(stand_in?), CONDENSED_ROLLS),
             None => (original.map(ClaimCost::Items), times),
@@ -455,6 +460,7 @@ mod tests {
     use crate::consts::GadgetState;
     use crate::gadget::Gadget;
     use crate::gadget::GadgetStateComp;
+    use crate::reward::ReunionPrivilegeRead;
     use crate::state::set_state;
     use crate::testing::{
         BLOSSOM_CHEST, BLOSSOM_CHEST_GADGET, CHEST, CONDENSED_RESIN, DRAGON_SPINE_REFRESH,
@@ -640,8 +646,6 @@ mod tests {
         };
         let condensed_cost = Some(ClaimCost::Items(one));
         assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
-        let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
-        assert_eq!(reunion, Err(Retcode::FAIL));
     }
 
     #[test]
@@ -665,6 +669,45 @@ mod tests {
 
         let reunion = ResinCostType::REUNION_PRIVILEGE;
         let refused = plan(&harness.world, player, gadget, reunion, 2);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    /// Valid only for the Mora blossom, as 7.2's privilege row lists it.
+    fn mora_privilege(_: &World, _: Entity, claim: PrivilegeClaim<'_>) -> bool {
+        claim == PrivilegeClaim::Blossom("BLOSSOM_REFRESH_SCOIN")
+    }
+
+    #[test]
+    fn a_reunion_privilege_claim_pays_one_claims_resin_for_two_rolls() {
+        let (mut harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+        harness
+            .world
+            .insert_resource(ReunionPrivilegeRead(mora_privilege));
+
+        let reunion = ResinCostType::REUNION_PRIVILEGE;
+        let planned = try_plan(&harness, OWNER, gadget, reunion).unwrap();
+        let twice = plan(&harness.world, harness.player(OWNER), gadget, reunion, 2);
+
+        let resin = ItemCount {
+            item: ItemId(106),
+            count: 20,
+        };
+        assert_eq!(
+            (planned.cost, planned.drop_count),
+            (Some(ClaimCost::Items(resin)), 2)
+        );
+        assert_eq!(twice, Err(Retcode::GADGET_INTERACT_PARAM_ERROR));
+    }
+
+    #[test]
+    fn a_reunion_privilege_claim_is_refused_for_a_refresh_type_it_does_not_cover() {
+        let (mut harness, gadget) = created(&[OWNER], FREE_BLOSSOM_CHEST);
+        harness
+            .world
+            .insert_resource(ReunionPrivilegeRead(mora_privilege));
+
+        let refused = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
 
         assert_eq!(refused, Err(Retcode::FAIL));
     }

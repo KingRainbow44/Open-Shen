@@ -52,6 +52,8 @@ message OperationBin {
     PassBin pass = 7;
     SurrenderBin surrender = 8;
     DiscoverBin discover = 9;
+    DiscoverRefreshBin discover_refresh = 10;
+    ChangeCharacterIndexBin change_character_index = 11;
   }
 }
 
@@ -92,4 +94,10 @@ message SurrenderBin {}
 
 message DiscoverBin {
   uint32 card = 1;
+}
+
+message DiscoverRefreshBin {}
+
+message ChangeCharacterIndexBin {
+  repeated uint32 characters = 1;
 }

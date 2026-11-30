@@ -5,6 +5,7 @@ pub mod events;
 pub mod gallery;
 mod handlers;
 pub mod multistage;
+pub mod scene_play;
 pub mod seal;
 mod team;
 
@@ -18,7 +19,8 @@ use open_shen_world_scene::info::InfoHooks;
 pub use error::PlayError;
 pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, GallerySettled,
-    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, SealBattleEnded,
+    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled,
+    ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
@@ -54,6 +56,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::chess::on_dungeon_settled);
     r.on_event(multistage::fleur_fair::on_transfer_finished);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
+    r.on_event(scene_play::on_clear_queued);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_clock_rewound);
     r.on_event(seal::on_left_scene);

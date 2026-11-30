@@ -463,6 +463,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(role_combat),
     });
+    #[cfg(feature = "world-play")]
+    specs.push(CommandSpec {
+        name: "sceneplay",
+        aliases: &[],
+        usage: SCENEPLAY_USAGE,
+        summary: "open or close one of the player's scene plays, or drive its battle",
+        node: Some("command.sceneplay"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(scene_play),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -1189,6 +1199,71 @@ fn role_combat_arg(args: &[String]) -> Result<RoleCombatAction, String> {
         [action] if action.eq_ignore_ascii_case("reset") => Ok(RoleCombatAction::Reset),
         _ => Err(format!("usage: {ROLECOMBAT_USAGE}")),
     }
+}
+
+#[cfg(feature = "world-play")]
+const SCENEPLAY_USAGE: &str = "sceneplay open <play_id> | sceneplay close <play_id> | \
+     sceneplay battle <play_id> <1 direct | 2 lose | 3 win | 4 <progress>>";
+
+#[cfg(feature = "world-play")]
+#[derive(Debug, PartialEq, Eq)]
+enum ScenePlayAction {
+    Open(u32),
+    Close(u32),
+    Battle(u32, crate::seam::scene_play::GmBattle),
+}
+
+/// Official GM `SCENEPLAY`; `open` runs its `CREATE`, `ACTIVATE` and `OPEN` together.
+#[cfg(feature = "world-play")]
+fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use crate::seam::scene_play::{battle_by_gm, close_by_gm, open_by_gm};
+
+    let line = match scene_play_arg(args)? {
+        ScenePlayAction::Open(play_id) => {
+            open_by_gm(world, player, play_id)?;
+            format!("opened scene play {play_id}")
+        }
+        ScenePlayAction::Close(play_id) => {
+            close_by_gm(world, player, play_id)?;
+            format!("closed scene play {play_id}")
+        }
+        ScenePlayAction::Battle(play_id, op) => {
+            battle_by_gm(world, player, play_id, op)?;
+            format!("scene play {play_id} battle: {op:?}")
+        }
+    };
+    Ok(vec![line])
+}
+
+#[cfg(feature = "world-play")]
+fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
+    use crate::seam::scene_play::GmBattle;
+
+    let usage = || format!("usage: {SCENEPLAY_USAGE}");
+    let Some((action, rest)) = args.split_first() else {
+        return Err(usage());
+    };
+    if rest.is_empty() || rest.len() > 3 {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(rest);
+    let play_id = reader.u32("play_id").map_err(|error| error.to_string())?;
+    let numbers: Vec<&str> = rest[1..].iter().map(String::as_str).collect();
+
+    let action = match (action.to_ascii_lowercase().as_str(), numbers.as_slice()) {
+        ("open", []) => ScenePlayAction::Open(play_id),
+        ("close", []) => ScenePlayAction::Close(play_id),
+        ("battle", ["1"]) => ScenePlayAction::Battle(play_id, GmBattle::Direct),
+        ("battle", ["2"]) => ScenePlayAction::Battle(play_id, GmBattle::Lose),
+        ("battle", ["3"]) => ScenePlayAction::Battle(play_id, GmBattle::Win),
+        ("battle", ["4", progress]) => {
+            let progress = progress.parse().map_err(|_| usage())?;
+            ScenePlayAction::Battle(play_id, GmBattle::Progress(progress))
+        }
+        _ => return Err(usage()),
+    };
+    Ok(action)
 }
 
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -2451,6 +2526,47 @@ mod tests {
         for refused in ["", "lose", "win 1", "reset 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn sceneplay_parses_each_action_and_refuses_a_bad_line() {
+        use crate::seam::scene_play::GmBattle;
+
+        let parse = |line: &str| scene_play_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("open 2"), Ok(ScenePlayAction::Open(2)));
+        assert_eq!(parse("CLOSE 2"), Ok(ScenePlayAction::Close(2)));
+        assert_eq!(
+            parse("battle 2 1"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Direct))
+        );
+        assert_eq!(
+            parse("battle 2 2"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Lose))
+        );
+        assert_eq!(
+            parse("battle 2 3"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Win))
+        );
+        assert_eq!(
+            parse("battle 2 4 300"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Progress(300)))
+        );
+        let usage = Err(format!("usage: {SCENEPLAY_USAGE}"));
+        for refused in [
+            "",
+            "open",
+            "open 2 3",
+            "battle 2",
+            "battle 2 5",
+            "battle 2 4",
+            "battle 2 1 9",
+            "create 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("open x").is_err());
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]

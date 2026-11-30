@@ -243,6 +243,7 @@ fn claim_blossom_chest(
     grant(world, player, &items, reason);
     flush_item_notifies(world, player);
     spend_op_bonus(world, player, rolls);
+    spend_reunion_privilege(world, player, cost_type);
     blossom_chest::apply(world, &plan);
 
     Ok(())
@@ -596,6 +597,7 @@ fn claim_statue(
     let report = grant(world, player, &items, reason);
     flush_item_notifies(world, player);
     spend_op_bonus(world, player, rolls);
+    spend_reunion_privilege(world, player, cost_type);
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), shown);
@@ -685,6 +687,24 @@ fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
 #[cfg(not(feature = "feature-activity"))]
 fn spend_op_bonus(_: &mut World, _: Entity, rolls: Rolls) {
     debug_assert!(rolls.op_schedule.is_none());
+}
+
+/// Official `addPrivilegeCount`, right after the claim's `addItemBatch`.
+#[cfg(feature = "feature-reunion")]
+fn spend_reunion_privilege(world: &mut World, player: Entity, cost_type: ResinCostType) {
+    if cost_type != ResinCostType::REUNION_PRIVILEGE {
+        return;
+    }
+
+    if !open_shen_feature_reunion::use_privilege(world, player) {
+        warn!("reunion privilege claimed by {player} with no reunion running");
+    }
+}
+
+/// Without feature-reunion no privilege read is installed, so no privilege claim gets here.
+#[cfg(not(feature = "feature-reunion"))]
+fn spend_reunion_privilege(_: &mut World, _: Entity, cost_type: ResinCostType) {
+    debug_assert_ne!(cost_type, ResinCostType::REUNION_PRIVILEGE);
 }
 
 /// A checked claim cost; a primogem claim also spends today's resin purchase.

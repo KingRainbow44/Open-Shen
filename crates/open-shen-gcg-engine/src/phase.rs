@@ -400,6 +400,7 @@ impl Duel {
                 after: Phase::Discover,
                 allowed: vec![who],
                 offered: offered.clone(),
+                can_refresh: self.fields[who.index()].discover_refreshes > 0,
             });
             self.wait(Awaiting::Discover { who, offered });
             return;
@@ -758,6 +759,7 @@ impl Duel {
             after,
             allowed,
             offered: Vec::new(),
+            can_refresh: false,
         });
     }
 }
@@ -1061,6 +1063,7 @@ mod tests {
             after: Phase::Draw,
             allowed: Vec::new(),
             offered: Vec::new(),
+            can_refresh: false,
         };
         assert_eq!(packs[0].action, ActionKind::NextPhase);
         assert_eq!(packs[0].msgs, [first_hand, to_draw], "{packs:?}");

@@ -353,6 +353,13 @@ message GcgPlayerData {
   bool fixed_deck = 10;            // the game row's cardGroupId deck, played without the deck limits
   uint32 game = 11;                // the game server the player is on; 0: the request's sender
   repeated uint32 forbid_finish_challenges = 12;  // level challenges the player's bag cannot take
+  repeated GcgDuelChallenge challenges = 13;      // shown in the duel and updated through it
+}
+// Official GCGChallengeData: a GCGChallengeExcelConfigData row as the duel tracks it.
+message GcgDuelChallenge {
+  uint32 id = 1;
+  string challenge_type = 2;       // the row's challengeType
+  uint32 progress = 3;             // the row's progress, the duel's total progress
 }
 message CreateGcgDuelReq {
   uint32 business_type = 1;        // GCGGameBusinessType

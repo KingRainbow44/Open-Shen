@@ -101,6 +101,20 @@ pub enum WatcherEvent {
     GalleryTimeUp {
         gallery_id: u32,
     },
+    /// Official `ScenePlayBattleSettleEvent`, to each world player; `values` its battle uid values.
+    ScenePlayBattleSettled {
+        play_id: u32,
+        play_type: u32,
+        is_win: bool,
+        values: BTreeMap<String, i64>,
+    },
+    /// Official `ScenePlayBattleSettleResultEvent`, to each world player of a won battle.
+    ScenePlayBattleSettleResult {
+        is_win: bool,
+        score: u32,
+        battle_world_level: u32,
+        finished_watchers: BTreeSet<u32>,
+    },
     /// Official `UnlockAreaEvent`, which names no scene.
     AreaUnlocked {
         area_id: u32,
@@ -358,6 +372,8 @@ pub enum EventKind {
     SceneEntered,
     PointUnlocked,
     GalleryTimeUp,
+    ScenePlayBattleSettled,
+    ScenePlayBattleSettleResult,
     AreaUnlocked,
     WeaponUpgraded,
     WeaponPromoted,
@@ -430,6 +446,8 @@ impl WatcherEvent {
             Self::SceneEntered { .. } => EventKind::SceneEntered,
             Self::PointUnlocked { .. } => EventKind::PointUnlocked,
             Self::GalleryTimeUp { .. } => EventKind::GalleryTimeUp,
+            Self::ScenePlayBattleSettled { .. } => EventKind::ScenePlayBattleSettled,
+            Self::ScenePlayBattleSettleResult { .. } => EventKind::ScenePlayBattleSettleResult,
             Self::AreaUnlocked { .. } => EventKind::AreaUnlocked,
             Self::WeaponUpgraded { .. } => EventKind::WeaponUpgraded,
             Self::WeaponPromoted { .. } => EventKind::WeaponPromoted,

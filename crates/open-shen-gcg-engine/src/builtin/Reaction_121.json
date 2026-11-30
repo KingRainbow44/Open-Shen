@@ -1,0 +1,12 @@
+{
+  "name": "Reaction_121",
+  "on_use": [
+    {
+      "type": "DamageBonus",
+      "times": {
+        "mastery": 1,
+        "every": 8
+      }
+    }
+  ]
+}

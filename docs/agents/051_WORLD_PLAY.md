@@ -359,12 +359,67 @@ counts time while a player stays inside the radius. Win at `max_progress`, loss 
 or every player leaves the radius or dies; `SealBattleEndNotify { is_win }`, raise
 `SealBattleEnd`, emit `SealBattleEnded`. Milestone 5 (world quest content, agent).
 
-### Scene play battles
+### Scene play battles (agent, WLD-352, build-first sprint)
 
-Listed, not designed: scene play battles (official `PlayerScenePlayComp`, `ScenePlayBattle*`)
-are limited-time activity content, stub-only per 062's stub rule. Their `ScriptLib` calls are
-053 stubs and their requests answer per 062; no play team entity is spawned (041's burst sends an
-empty `SyncScenePlayTeamEntityNotify`).
+Official 3.4 `BaseScenePlayBattle` in `scene_play.rs`, on the owner's main world scene (scene 3,
+official `getMainWorldScene`), one `ScenePlayBattle` per play id in the scene's
+`ScenePlayBattles`; a cleared battle stays at state `None` with its play and owner, as official
+keeps its battle object.
+
+- `enable(scene, play, Direct | Match)`: refused until the play's last battle is cleared (official
+  `onBattleInit` needs state `None`). Each enable builds a new battle, as official `enableBattle`
+  does, so uid values and the team gadget start empty; before the first enable the calls answer
+  official's no-battle failure. Init starts the
+  5 s player count: a direct battle with more than one world player is interrupted; in Init the
+  battle prepares once its minimum (direct 1, match the `MpPlayMatchExcelConfigData` row's
+  `minPlayers`) stands inside the entry's centre and radius. A direct battle with its owner inside
+  prepares at once. The prepare lasts `prepareTime`, or a direct battle's non-zero
+  `singlePrepareTime`, then Ready.
+- Lua's `prestart` (Ready only) reads `duration`, `start_cd`, the stage thresholds and `mode`;
+  Prestart, then Start after `start_cd`, then a Lose stop after `duration`.
+- `add_progress` only in Start and not while interrupting; a stage change raises
+  `EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE` (old, new, last stage) and the last threshold wins.
+  `sub_progress` in any state, floored at 0.
+- `stop`: the settle event (`ScenePlayBattleSettled`, every world player with its uid values),
+  the score (a win of a play type whose `MpPlayScoreExcelConfigData` row has `isCalcScore` and
+  type 1 or 3: `param[0]` minus the cost time, floored at 0), the group result event, the result
+  notify to the scene, then the clear. `interrupt` raises its event and notify, then reads the
+  state again, as official: stops as Interrupt from Ready, Prestart or Start, else clears, so a
+  handler that failed the battle leaves one settle.
+- Group events go to the entry's activate, open, born, reborn and reward groups (each found or
+  loaded, official `Scene::findGroup`), with the owner as `uid`. Outside Lua they run at once
+  (`Group::handleEvent`); under a Lua call they queue, and the clear that follows queues behind
+  them, so a result handler of a win from Lua (Aster's `UpdateAsterProgress`) still reads the uid
+  values, as official runs it before `onBattleClear`. Every state change also sends
+  `ScenePlayBattleInfoNotify` to the scene.
+- `ScenePlayBattleToggled` on each enable and clear lets the seam refresh 071's `MatchFacts`.
+- `direct_battle_running` answers 033's listing check 1227.
+
+The game seam (`seam/scene_play.rs`) is official `PlayerScenePlayComp` around it, acting only for
+a player in its own world (official `isInMyPlayerWorld`; every play and battle lives on the own
+world's scene 3) and reading a play's entry from its record's `entry_id`: the skipped match's
+`EnableDirectBattle` (071, an open play only, as `enableBattle`), `onMatchSucc` from
+`StartMatchedPlay` (an open play of the host with no battle gets a Match battle; an mp play's
+skip is official `jumpMpPlay`, 071's `JumpMpPlay`, and never reaches it), the login reload of an
+activated or open play's groups (`loadDynamicGroups` with the entry's `reviseId`; a relogin and a
+disabled entry skip it, as official `onLogin`), the logout interrupt, and the GM opener
+`sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` (record, both group
+lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the activate groups) and resends
+`ScenePlayInfoListNotify` for the GM (official sends it only at login), `close` interrupts and
+unloads, `battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
+`enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
+settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
+
+Not built: the play team entity and `SyncScenePlayTeamEntityNotify` (only its gadget id is
+kept), moving the players to the born point at the prepare, the reborn point and the safe point
+on an interrupt, joining players to the battle, its combat statistics, the direct-to-bag reward at
+the settle (`tryGrantReward`), cancelling the owner's match at the clear, the all-avatar-die and
+mp-mode observers, official's immediate interrupt of a direct battle when a player joins the
+world (here the 5 s count finds it), and the `MpPlayWatcherConfigData` watchers whose finished set
+`REACH_MP_PLAY_RECORD` reads (the set is empty). The logout interrupt's settle reaches no watcher
+of the leaving owner: the `Leaving` hooks only queue, and the queue drains after the extract
+(official feeds it before the save); no owned watcher counts an interrupt today. No activity
+action opens a scene play yet; only `sceneplay open` does.
 
 ### As built against official 3.4 (agent)
 
@@ -1953,6 +2008,48 @@ normal, perfect and fever hits, caught gadget counts).
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
 - Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
 
+### Gadget plays (agent, WLD-202, build-first sprint)
+
+Official 3.4 `GadgetPlayComp` with its only play, `GadgetCruciblePlay` (play type 1), in
+world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, not this crate).
+
+- `open-shen-lua` reads a group gadget's `crucible_config = { duration, start_cd,
+  progress_stage, mp_play_id }` as `CrucibleConfig`, only with a non-empty `progress_stage`
+  (official `EntityMgr::addGadgetComp`). A malformed one logs a warning and the gadget gets no
+  play; the group still loads.
+- `GadgetPlay::from_config` is official `initCrucible`: a nonzero duration and two or more stages
+  starting at 0, else no play (official fails the gadget's creation; the gadget still spawns
+  here, with a warning). The appear carries `play_info` (`GadgetPlayInfo` with the crucible
+  info, `prepare_end_time` from the open mp play).
+- `start`: refused while started, and without the scene owner's open mp play of the config's
+  id (official `checkBattleStart`, through `MpPlayRead`, which nothing installs: Open Shen runs
+  no mp play battle, so every start answers -1 as official does with none open). Then the
+  countdown timer (`start_cd`), the stop timer (`start_cd + duration`), `start_time`, progress
+  0, `GadgetPlayStartNotify` to the viewers and `EVENT_GADGET_PLAY_START`.
+- The countdown's end raises `EVENT_GADGET_PLAY_START_CD`; the stop timer stops as a loss.
+- `add_progress` (started only): up to the last stage, which wins; a negative amount takes
+  progress away down to 0, and `AddGadgetPlayProgress` refuses a zero amount first, as official.
+  A stage change emits `GadgetPlayStageChanged`, which script-world-gadget runs as the
+  controller's `OnPlayStageChange(context, old, cur, final)` after the calling script returns
+  (official runs it inline); then `GadgetPlayDataNotify`. On a win the handler so runs after the
+  stop has reset the play, where official runs it at the last stage before stopping; running it
+  inline needs a nested controller call from the binding, not built.
+- Stop (`StopGadgetPlay`, the stop timer, a win, the gadget leaving the scene): cost time since
+  the countdown's end (the whole duration inside it), `GadgetPlayStopNotify` with each world
+  player's uid, then progress, start time, timers and uid values reset and
+  `EVENT_GADGET_PLAY_STOP` with `param3` the win.
+- Every play event carries the play type, the gadget's config id as `param2` and
+  `source_name`, and the gadget as source.
+- Uid values (`Get`/`SetGadgetPlayUidValue`) work on a stopped play too, refused past the int32
+  range; `GadgetPlayUidOp` tells the viewers `GadgetPlayUidOpNotify` (an empty uid list is -1).
+
+Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
+score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
+carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
+server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
+`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
+(client recovery).
+
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
 Official 3.4 `InstableSprayGallery::doBuffGacha`, `doBuffGachaInternal` and
@@ -2220,6 +2317,10 @@ feature each proves:
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
   match punish is not built.
+- [x] Scene play battles and the seam's `PlayerScenePlayComp`, as designed under "Scene play
+  battles" (WLD-352).
+- [ ] The scene play battle's team entity, born and safe point moves, joins, combat statistics,
+  per-player rewards and the mp play watchers, listed as not built under "Scene play battles".
 
 ## Open questions
 
@@ -2559,3 +2660,27 @@ None.
   server data: the pack carries the dungeon params, the section execs and `Common/WindFlora_Main`
   (079 "Fleur fair dungeon params and section execs"), so WLD-349 is unbuilt work; the Irodori
   chess half still waits on `EnterIrodoriChessDungeonReq`'s 7.2 command (`docs/wave68-unblocks`).
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: scene play battles as "Scene play
+  battles" above, official 3.4 `BaseScenePlayBattle` and `PlayerScenePlayComp`, with 017's
+  `MpPlayGroupExcelConfigData` and `MpPlayScoreExcelConfigData` (both optional), 053's thirteen
+  calls answering from the running battle, 071's direct battle and match battle, 061's four
+  `MP_PLAY_*` kinds and 033's 1227. Tests seen failing on `todo!()` first. The control group
+  fixture's dynamic variant lost its unload trigger when the play triggers joined its suite;
+  fixed. In-game checks under WLD-352, not run.
+- [11-30-2026] WLD-352 review fixes on `feat/world-play-scene-play-battles`, against official 3.4
+  `BaseScenePlayBattle`, `BaseScenePlay` and `PlayerScenePlayComp`: a stop or interrupt under a
+  Lua call queues its clear behind the result handlers it queued, so a win from Lua lets the
+  handlers read the uid values; `interrupt` reads the state again after its handlers; `enable`
+  waits for the clear (`onBattleInit` needs `None`); the prepare stores its ready timer before it
+  raises the state; the seam acts only in the own world, enables a direct battle only for an open
+  play, reads the record's `entry_id` and skips the login reload on a relogin or a disabled
+  entry. Checked and left as official: each enable builds a new battle (`enableBattle`), so uid
+  values and the team gadget do not carry over; `addProgress` while interrupting answers -1; the
+  GM win and lose stop with no state check. The logout settle still misses the leaver's
+  watchers (listed above). Tests
+  `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear` and
+  `an_interrupt_handler_failing_the_battle_settles_it_once`, seen failing first; two in-game
+  checks under WLD-352 reworded and one added, not run.
+- [11-30-2026] (17:20:00) WLD-202 built (build-first sprint): world-gadget's `GadgetPlay` and
+  the nine calls over it ("Gadget plays" above); a crucible start waits on an mp play battle no
+  crate runs yet, and the configs stay on 079.
