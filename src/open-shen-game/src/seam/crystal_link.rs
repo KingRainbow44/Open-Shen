@@ -6,6 +6,7 @@ use open_shen_feature_activity::crystal_link::{
     self as activity, CrystalLinkRun, SetUpCrystalLinkTeam, alive_guids, dungeon_info,
     start_crystal_link, team_buffs,
 };
+use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGrant};
@@ -16,6 +17,7 @@ use open_shen_proto::game::{
     GalleryCrystalLinkKillMonsterNotify, SceneGalleryCrystalLinkInfo, SceneGalleryInfo,
     scene_gallery_info,
 };
+use open_shen_resources::NewActivityType;
 use open_shen_types::{AbilityHash, Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
@@ -69,12 +71,19 @@ struct TeamGroups {
     copies: Vec<Guid>,
 }
 
-/// Official `onCrystalLinkEnterDungeonReq`: own single world, outside a dungeon, then the checks.
+/// Official `onCrystalLinkEnterDungeonReq`: the opening activity first, then world and dungeon.
 fn crystal_link_enter_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
     req: CrystalLinkEnterDungeonReq,
 ) -> CrystalLinkEnterDungeonRsp {
+    if opening_of_type(world, ctx.player, NewActivityType::CrystalLink).is_none() {
+        return CrystalLinkEnterDungeonRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..CrystalLinkEnterDungeonRsp::default()
+        };
+    }
+
     let entered = enter(world, ctx, &req);
     if let Err(retcode) = entered {
         debug!(
