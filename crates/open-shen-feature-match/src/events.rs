@@ -391,7 +391,7 @@ fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
     match_state::stop(world, player, reason.match_reason());
 }
 
-/// A team that all agreed: its first member, the confirm's host, starts a general play.
+/// A team that all agreed: a card game team stops; a general team's first member starts play.
 fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, members: Vec<Uid>) {
     // Official card game teams get no agreed result, which the 7.2 client answers with a join.
     if let MatchTarget::Gcg { .. } = target {
