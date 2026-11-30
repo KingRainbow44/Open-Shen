@@ -806,8 +806,11 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
   - [x] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
   - [ ] **In-game:** use the traveler's Anemo elemental skill, resonate with Geo at Liyue's statue while it still cools down, then relog at once; the traveler's `AvatarInfo` in `AvatarDataNotify` lists no `skill_map` cooldown for the Anemo skill.
-- [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
-  - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
+- [x] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
+  - partial: as CMB-99, Cryo built / Pyro and Hydro wait on their groups (079)
+  - see also: CMB-99
+  - [ ] **In-game:** with the gate trace on, resonate the traveler with Cryo at a statue; the traveler's `AbilityChangeNotify` lists `Avatar_Player_ElementalArt_Ice` and the Cryo burst's abilities, and the Cryo skill and burst play.
+    - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
 ### 1.26 Outfits, gliders, weapon skins and trace effects
 Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.rs`). Plans: 056. Milestones: M4, M8.
@@ -4787,7 +4790,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in a group with a non-zero `vision_type`, fight a monster that casts a
     `byServer` `CreateGadget` while holding that type, then walk out of the region that grants it;
     the created gadget hides together with the monster.
-- [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
+- [x] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, alive-by-owner sub creatures leaving with their owner (WLD-304, WLD-317),
   and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`). No 7.2 ability config holds
   `WindSeedSpawnerMixin`, so it is not built.
@@ -4795,10 +4798,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
-    `affixList` joining the summoned monster's affixes built / the summon's `isElite` not built
-  - blocked: server data (079 "Summon drop and elite flags": the 7.2 client never reads
-    `hasDrop` or `isElite`, so only official spawns name their keys; until then a 7.2 summon
-    drops no HP drops and is not elite, as every official 3.4 summon row has it)
+    `affixList` joining the summoned monster's affixes, and an `isElite` summon spawning elite
+    built / the 7.2 keys of `hasDrop` and `isElite` are unknown, so a 7.2 summon drops no HP
+    drops and is not elite, as every official 3.4 summon row has it (079)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
@@ -4808,7 +4810,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `the_summoners_appear_lists_every_configured_tag_with_its_count`,
     `a_full_or_unconfigured_tag_summons_nothing`,
     `summon_needs_a_monster_host_a_payload_and_a_valid_place`,
-    `a_summon_without_drops_is_banned_from_them`,
+    `a_summon_without_drops_is_banned_from_them`, `an_elite_summon_spawns_elite`,
     `a_dying_summon_frees_its_slot_and_tells_the_viewers`,
     `a_created_gadget_alive_by_its_owner_leaves_the_scene_with_it`,
     `a_monster_banned_from_drops_drops_nothing_as_its_hp_falls`; world-ability
@@ -4839,6 +4841,11 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     implemented" line.
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
+  - [ ] **In-game:** with the gate trace on, fight a moon slime (20012301) until it summons, then a
+    Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries the `is_elite`
+    079's recording of its kind gave (a cicin: false), and only a kind recorded dropping HP drops
+    drops them as its HP falls (a cicin: none).
+    - blocked: server data (079 "Summon drop and elite flags")
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action. A client gadget is left to its
   creator's `EvtDestroyGadgetNotify`, as official.
@@ -6519,7 +6526,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
 - [x] **CMB-133** Under recompute, a hit whose team holds `AreaLevelOverrideMixin` keeps the client's number (CMB-33 decides whether that can change).
   - unit-tested: world-ability `a_team_area_level_override_keeps_the_client_damage`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not modelled" and the HP bar moves by the client's numbers. Waits for a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's `teamAbilityGroupList`.
-- [ ] **CMB-30** Recompute the attacks 7.2 now maps but the server does not model: anim event attacks (`hashed_anim_event_id`), gadget damage actions, `TriggerAttackTargetMapEvent` and `bulletWane`.
+- [x] **CMB-30** Recompute the attacks 7.2 now maps but the server does not model: anim event attacks (`hashed_anim_event_id`), gadget damage actions, `TriggerAttackTargetMapEvent` and `bulletWane`.
   - unit-tested: resources `a_named_bullet_wane_steps_as_official`, `an_unnamed_bullet_wane_is_one_only_before_any_candidate_step`, `trigger_attack_target_map_event_reads_its_attack_by_target_type`, `anim_events_and_gadget_damage_actions_read_their_attack_info`; world-combat `a_bullet_wane_scales_the_normal_hit_before_defense`; world-ability `an_anim_event_attack_resolves_from_the_attacker_config`, `a_gadget_damage_action_resolves_from_the_gadget_pattern`, `a_bullet_wane_applies_only_to_a_bullet_attacker`, `a_target_map_event_resolves_by_the_hit_target_type`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with Kamisato Ayaka's normal attacks (anim events `ATK01` on); the HP bar moves by the numbers the client shows and the log has no "keeps the client damage" line for them.
   - [x] **In-game:** with the same switch and log level, cast Sucrose's skill near a hilichurl; the hilichurl loses the HP the client shows and no "target map" keep line is logged.
@@ -6530,9 +6537,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - partial: element, elite and global main shields built / global sub shield, heal-by-absorb, `ShieldAbsorbed`, resistance actions not built
   - blocked: client recovery (the 7.2 fields of those mixins)
 - [ ] **CMB-33** Model the area level `AreaLevelOverrideMixin` overrides; until then a hit whose team holds it keeps the client's number (CMB-133).
-  - partial: the 7.2 client reads the overridden level for reaction level coefficients and for `SetSystemValueToOverrideMap`'s `ElementLevelCo` values, which the attack damage of 860 7.2 abilities reads (045, 11-28-2026) / its other readers not traced
+  - partial: the 7.2 client reads the overridden level for reaction level coefficients and for `SetSystemValueToOverrideMap`'s `ElementLevelCo` values, which the attack damage of 860 7.2 abilities reads (045, 11-28-2026); that action is built (CMB-109) and reads no override yet / its other readers not traced
   - blocked: client recovery (the overridden area level's untraced readers, 045 11-28-2026)
-  - blocked: prerequisite (CMB-109's `SetSystemValueToOverrideMap`)
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -6902,18 +6908,23 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify` for each one in the scene, its client init finished or not.
   - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`, `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
   - see also: DUN-74
-  - [ ] **In-game:** blocked on CMB-98 (no gallery group the 7.2 pack defines): start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
-    - blocked: prerequisite (CMB-98)
-- [ ] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
-  - blocked: server data (079 "Gallery and activity ability groups")
-- [ ] **CMB-99** The Pyro, Hydro and Cryo traveler depots grant their skill depot ability groups.
-  - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
+  - [ ] **In-game:** start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
+    - blocked: server data (079 "Gallery and activity ability groups")
+- [x] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
+  - partial: every group file in the pack's `BinOutput/AbilityGroup` loads, so a group its server group file defines (42 gallery names, from the next pack) resolves as any other / 364 of the 575 gallery names are still defined nowhere and are skipped with one warning per world (079)
+  - [ ] **In-game:** with the gate trace on, start a ley line challenge's prepare stage (gallery 83301); the team entity's `AbilityChangeNotify` adds `ActivityAbility_LeyLineChallenge_Skill_Forbidden` at the start and drops it at the stop, and the server log has no "ability group ... is not in the pack" warning for `ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility`.
+    - blocked: server data (079 "Gallery and activity ability groups")
+- [x] **CMB-99** The Pyro, Hydro and Cryo traveler depots grant their skill depot ability groups.
+  - partial: a depot grants its `skillDepotAbilityGroup` wherever the pack defines it (Cryo, once the pack carries its server group file) / the Pyro and Hydro groups are defined nowhere, so depots 502, 503, 702 and 703 grant no group abilities (079)
   - [ ] **In-game:** switch the Traveler to Pyro, Hydro and Cryo at their statues (elements unlocked), then use each element's skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
+    - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 - [x] **CMB-100** `SkillLock`: `set_allow_use_skill` sends `CanUseSkillNotify` only on a change; a new player may use skills.
   - unit-tested: world-ability `a_new_player_is_allowed_to_use_skills`, `setting_the_same_skill_lock_value_sends_nothing`
-- [ ] **CMB-101** Resource checks for the ability runtime: the embryo hash golden test against a captured `AbilityControlBlock`, a captured session's local ids against the site numbering, the 3.4 nested list field order transcribed and the 7.2 types recovered, the 7.2 dungeon ability list key identified, and `ConfigEntity` reading `entityTags.initTags` for spawn tags.
-  - partial: `LocalId`, config loading, site numbering, the 3.4 field order table and `initTags` built, and 7.2 found to ship no dungeon list (`DGMMHCBBEJK` is `evaluateGlobalValueAbilities`, 044) / the golden hash and local id comparisons and the 7.2 types' field order not done
-  - blocked: client recovery (a captured `AbilityControlBlock` and a captured session's local ids)
+- [x] **CMB-101** Resource checks for the ability runtime: the embryo hash golden test against a captured `AbilityControlBlock`, a captured session's local ids against the site numbering, the 3.4 nested list field order transcribed and the 7.2 types recovered, the 7.2 dungeon ability list key identified, and `ConfigEntity` reading `entityTags.initTags` for spawn tags.
+  - partial: `LocalId`, config loading, site numbering, the 3.4 field order table, `initTags`, the golden hash test built, the local id comparison checked, and 7.2 found to ship no dungeon list (`DGMMHCBBEJK` is `evaluateGlobalValueAbilities`, 044) / the 7.2 types the 3.4 table lacks number in key order, a documented guess (044)
+  - unit-tested: resources `the_cryo_traveler_embryo_hashes_match_the_config_hashes`
+  - [ ] **In-game:** with the gate trace on, play avatars and gadgets whose abilities hold 7.2-only mixins with several action lists, cycling their skills and bursts; no `AbilityInvocationFailNotify` gives "no invoke site" as its reason.
+    - blocked: client recovery (the field order of the 7.2 config types the 3.4 table lacks)
 - [x] **CMB-166** A mixin or action list key outside the 3.4 field table takes its config id in every config of its type, even one that leaves it out: the load gathers each type's list keys across the pack and renumbers the configs holding one, so Arlecchino's `HPDebtsMixin` list sits at config 3 as the 7.2 client sends it. A 7.2 mixin whose list keys all belong to one 3.4 class (`VehicleButtonHoldChargeMixin` holds `ButtonHoldChargeMixin`'s) takes that class's member order, and a list-of-lists key a config leaves out or leaves empty takes no config id, as a 3.4 list-of-lists member. A 3.4 member the 7.2 pack still spells obfuscated is read under that key (`AvatarCombatMixin`'s `DALABPIBIAE`, its `onExitCombat`, at config 1).
   - unit-tested: resources `a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it`, `a_3_4_member_under_its_7_2_obfuscated_key_takes_the_member_config_id`, `an_obfuscated_member_key_belongs_to_its_own_class_only`, `a_config_holding_both_spellings_numbers_the_obfuscated_list_after_the_members`, `the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke`, `a_7_2_mixin_holding_a_3_4_class_list_keys_takes_that_class_member_order`, `a_7_2_list_of_lists_absent_or_empty_takes_no_config_id`, `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`, `the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes`, `the_hookwalker_hold_charge_lists_take_the_3_4_member_order`
   - [x] **In-game:** with `open_shen_world_ability=debug`, put Arlecchino in the team, take Bond of Life with her elemental skill and a charged attack, then cast her burst while the bond is up; the burst heals the bond off and the server log has no `no invoke site` line for `Avatar_Arlecchino_HealToHpDebts` (3704414032).
@@ -6966,8 +6977,12 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
-  - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; `SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL`, -1 on every use, means "use the area level", 045 11-28-2026)
+  - partial: `SetSystemValueToOverrideMap` (7.2's `KKFCNNHEPEL` level, nothing while that key is unset, the dungeon revise level, an open-world monster's own level standing in for the area level the pack lacks and nothing for any other open-world target, 045 11-30-2026) and `SetCrystalShieldHpToOverrideMap` built / `SetOvergrowDamgeToGlobalValue` not built
   - blocked: prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`)
+  - unit-tested: resources `element_coeff_rows_load_by_level`, `a_system_value_reads_its_coeff_column_by_type`, `the_system_value_actions_read_their_keys`; world-combat `the_crystal_shield_curve_reads_mastery_slots_four_and_five`; world-ability `try_eval_reads_none_only_for_a_lone_key_nothing_holds`; world-gadget `a_level_at_or_above_zero_is_used_as_given`, `an_unset_level_writes_nothing`, `an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon`, `an_open_world_element_level_co_falls_back_to_a_monsters_own_level`, `an_open_world_element_level_co_on_another_target_writes_nothing`, `an_element_level_co_off_any_scene_has_no_level`, `a_player_type_takes_the_targets_level`
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, crystallize a Pyro-affected hilichurl with Geo and pick the shard up; the shield holds the same HP as with the switch off, and the server log has no "no element coeff row" line.
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `[game.combat] recompute_damage = true`, get hit in the open world by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers.
+    - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).

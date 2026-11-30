@@ -33,7 +33,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isLimitedProperties`, `ModifierElement`), `abilitySpecials` defaults and invoke `Sites`,
   `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID`
   packing); `AbilityProps` from `AbilityPropExcelConfigData`, `FeatureTagGroups`, the damage
-  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions` when the pack has them.
+  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions`, and the system value
+  actions' `ElementCoeffs`, when the pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
@@ -201,8 +202,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with
   `expUpLimit` rows), `map_of_dungeon`,
   `max_level` and `max_day`.
-- `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
-  `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
+- `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
+  `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and
+  `ElementCoeffs` (`ElementCoeffExcelConfigData` by level, `ElementCoeffRow::system_value`).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
   cost, `CoopCond`s without padding), `CoopPointRow` (with its accept quest, post points and the
   server-only end quests and end coop, written on from `server/coop_point_end.rs`), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and

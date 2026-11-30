@@ -254,6 +254,7 @@ fn spawn_one(
                 born: MonsterBornType::DEFAULT,
                 script: None,
                 affixes: &op.affixes,
+                is_elite: false,
             };
             spawn_monster(world, monster)
         }

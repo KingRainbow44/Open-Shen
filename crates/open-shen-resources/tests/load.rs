@@ -2368,11 +2368,13 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ServerLuaTriggerEvent", (883, 0)),
         ("ServerMonsterLog", (743, 0)),
         ("SetCrashDamage", (1, 0)),
+        ("SetCrystalShieldHpToOverrideMap", (4, 0)),
         ("SetGlobalValueByTargetDistance", (81, 0)),
         ("SetGlobalValueToOverrideMap", (1_884, 0)),
         ("SetGlobalValueV2", (15_029, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
+        ("SetSystemValueToOverrideMap", (933, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
         ("ShieldBarMixin", (236, 0)),
         ("Summon", (265, 0)),
@@ -2405,6 +2407,9 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
             .level_suppress_damage_co,
         1.0
     );
+    let level_90 = ability.element_coeffs.get(90).unwrap();
+    assert_eq!(level_90.element_level_co, 1202.8137);
+    assert!(ability.element_coeffs.get(0).is_some());
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);

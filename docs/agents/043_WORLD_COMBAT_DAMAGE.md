@@ -1872,3 +1872,7 @@ None.
   - Review fixes: tests `a_dropped_massive_element_op_takes_no_op_index` (seen failing with the
     stamp moved above the finite check) and `each_scene_counts_its_own_massive_element_op_index`;
     CMB-78's check now also asks that A sees its own burn and the trace shows `op_idx` rising.
+- [11-30-2026] (03:45:00) CMB-30 ticked as built on `feat/ability-runtime-gaps`, build-first
+  sprint: the 11-26 design is on main with its tests, and the live pack (7.2.0-wave63) carries the
+  named `bulletWane` keys, so the wane steps as official past `waneDelay`. The Amber charged shot
+  check stays unticked.

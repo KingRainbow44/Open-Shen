@@ -33,8 +33,8 @@ pub use binout::ability::action::{
     AvatarStageType, CampTargetType, ChangeTagParams, ClearShareCdParams, ClimateMeterParams,
     ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName,
     CopyGlobalValueParams, CostStaminaParams, CrashDamageParams, CreateGadgetOnKillParams,
-    CreateGadgetParams, DropElemBallType, DropEquipPartsParams, ElemBallParams,
-    ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
+    CreateGadgetParams, CrystalShieldHpParams, DropElemBallType, DropEquipPartsParams,
+    ElemBallParams, ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
     FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
     KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
@@ -43,8 +43,8 @@ pub use binout::ability::action::{
     ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
     ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
     SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
-    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
-    UseItemParams,
+    SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
+    TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,
@@ -132,7 +132,8 @@ pub use excel::char_amusement::{
 };
 pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
 pub use excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
+    LevelSuppressRow,
 };
 pub use excel::coop::{
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,

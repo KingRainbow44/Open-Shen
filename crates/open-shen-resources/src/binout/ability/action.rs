@@ -69,11 +69,13 @@ pub enum ActionKind {
     ServerLuaTriggerEvent,
     ServerMonsterLog,
     SetCrashDamage,
+    SetCrystalShieldHpToOverrideMap,
     SetGlobalValueByTargetDistance,
     SetGlobalValueToOverrideMap,
     SetGlobalValueV2,
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
+    SetSystemValueToOverrideMap,
     SetTeamFightPropertyToOverrideMapKey,
     Summon,
     TriggerAttackEvent,
@@ -88,7 +90,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 53] = [
+    pub const SERVER: [Self; 55] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -129,11 +131,13 @@ impl ActionKind {
         Self::ServerLuaTriggerEvent,
         Self::ServerMonsterLog,
         Self::SetCrashDamage,
+        Self::SetCrystalShieldHpToOverrideMap,
         Self::SetGlobalValueByTargetDistance,
         Self::SetGlobalValueToOverrideMap,
         Self::SetGlobalValueV2,
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
+        Self::SetSystemValueToOverrideMap,
         Self::SetTeamFightPropertyToOverrideMapKey,
         Self::Summon,
         Self::TriggerAttackEvent,
@@ -193,11 +197,13 @@ impl ActionKind {
             Self::ServerLuaTriggerEvent => "ServerLuaTriggerEvent",
             Self::ServerMonsterLog => "ServerMonsterLog",
             Self::SetCrashDamage => "SetCrashDamage",
+            Self::SetCrystalShieldHpToOverrideMap => "SetCrystalShieldHpToOverrideMap",
             Self::SetGlobalValueByTargetDistance => "SetGlobalValueByTargetDistance",
             Self::SetGlobalValueToOverrideMap => "SetGlobalValueToOverrideMap",
             Self::SetGlobalValueV2 => "SetGlobalValueV2",
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
+            Self::SetSystemValueToOverrideMap => "SetSystemValueToOverrideMap",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
             Self::Summon => "Summon",
             Self::TriggerAttackEvent => "TriggerAttackEvent",
@@ -247,6 +253,8 @@ pub enum ActionParams {
     TeamMaxEnergy(TeamMaxEnergyParams),
     TeamFightProperty(Box<TeamFightPropertyParams>),
     ResetAbilitySpecial(ResetAbilitySpecialParams),
+    SystemValue(Box<SystemValueParams>),
+    CrystalShieldHp(CrystalShieldHpParams),
     CrashDamage(CrashDamageParams),
     FightProperty(FightPropertyParams),
     GlobalValueV2(GlobalValueV2Params),
@@ -557,6 +565,44 @@ pub enum TeamPropPick {
 pub struct ResetAbilitySpecialParams {
     pub key_name: String,
     pub value_name: String,
+}
+
+/// `level` is 7.2's: at or above 0 it is the level, below it the handler derives one as 3.4 did.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SystemValueParams {
+    pub key: String,
+    #[serde(rename = "type")]
+    pub value_type: SystemValueType,
+    #[serde(alias = "KKFCNNHEPEL")]
+    pub level: DynamicFloat,
+}
+
+impl Default for SystemValueParams {
+    fn default() -> Self {
+        Self {
+            key: String::new(),
+            value_type: SystemValueType::None,
+            level: DynamicFloat::Const(-1.0),
+        }
+    }
+}
+
+/// Official `SystemValuerType`: which `ElementCoeffExcelConfigData` column the value takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum SystemValueType {
+    #[default]
+    None,
+    ElementLevelCo,
+    PlayerElementLevelCo,
+    PlayerShieldLevelCo,
+    PlayerElementLevelCoWithMastery,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CrystalShieldHpParams {
+    pub override_map_key: String,
 }
 
 /// `SetCrashDamage`: `key` takes the damage, `key_0` to `key_2` the hit position.
@@ -927,6 +973,10 @@ impl ActionParams {
             }
             ActionKind::ResetAbilitySpecial => typed(object).map(Self::ResetAbilitySpecial),
             ActionKind::SetCrashDamage => typed(object).map(Self::CrashDamage),
+            ActionKind::SetSystemValueToOverrideMap => {
+                typed(object).map(|params| Self::SystemValue(Box::new(params)))
+            }
+            ActionKind::SetCrystalShieldHpToOverrideMap => typed(object).map(Self::CrystalShieldHp),
             ActionKind::GetFightProperty => typed(object).map(Self::FightProperty),
             ActionKind::SetGlobalValueV2 => typed(object).map(Self::GlobalValueV2),
             ActionKind::AttackByEnergy => {
@@ -1532,6 +1582,41 @@ mod tests {
             &object(r#"{ "costStaminaDelta": [1, {}] }"#),
         );
         assert_eq!(mixin, MixinParams::Invalid);
+    }
+
+    #[test]
+    fn the_system_value_actions_read_their_keys() {
+        let parse = |name: &str, json: &str| {
+            ActionParams::parse(ActionKind::from_type(name), &object(json))
+        };
+
+        let level_co = parse(
+            "SetSystemValueToOverrideMap",
+            r#"{ "KKFCNNHEPEL": 30.0, "doOffStage": true, "key": "DamageSystemValue",
+                 "type": "ElementLevelCo" }"#,
+        );
+        let expected = SystemValueParams {
+            key: "DamageSystemValue".to_owned(),
+            value_type: SystemValueType::ElementLevelCo,
+            level: DynamicFloat::Const(30.0),
+        };
+        assert_eq!(level_co, ActionParams::SystemValue(Box::new(expected)));
+        let derived = parse(
+            "SetSystemValueToOverrideMap",
+            r#"{ "key": "Shield", "type": "PlayerShieldLevelCo" }"#,
+        );
+        let ActionParams::SystemValue(derived) = derived else {
+            panic!("{derived:?}");
+        };
+        assert_eq!(derived.level, DynamicFloat::Const(-1.0));
+        let crystal = parse(
+            "SetCrystalShieldHpToOverrideMap",
+            r#"{ "overrideMapKey": "Player_Fire_Shield_Level_Ratio" }"#,
+        );
+        let expected = CrystalShieldHpParams {
+            override_map_key: "Player_Fire_Shield_Level_Ratio".to_owned(),
+        };
+        assert_eq!(crystal, ActionParams::CrystalShieldHp(expected));
     }
 
     #[test]

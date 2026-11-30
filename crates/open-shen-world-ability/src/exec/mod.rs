@@ -414,6 +414,24 @@ pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &Dynamic
     eval_with(world, ctx.caster, None, instance, specials, kind, value)
 }
 
+/// `eval`, but `None` for a lone key nothing holds, which `eval` reads as 0.
+pub fn try_eval(
+    world: &World,
+    ctx: &ExecCtx,
+    kind: &ConfigTypeName,
+    value: &DynamicFloat,
+) -> Option<f32> {
+    let DynamicFloat::Key(key) = value else {
+        return Some(eval(world, ctx, kind, value));
+    };
+    let instance = world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability));
+    let specials = instance.map(|instance| &instance.config.specials);
+
+    KeySources::new(world, ctx.caster, None, instance, specials).get(*key)
+}
+
 /// `eval` for `caster`: `instance` overrides, `global_source`'s global values, then `specials`.
 pub(crate) fn eval_with(
     world: &World,
@@ -426,52 +444,8 @@ pub(crate) fn eval_with(
 ) -> f32 {
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
-    let server_dynamic = world
-        .get_resource::<AbilitySwitches>()
-        .is_some_and(|switches| switches.use_server_dynamic_value);
-    let server_first = world
-        .get_resource::<AbilityConfig>()
-        .is_some_and(|config| config.use_server_override_map);
-    let dynamic = |entity: Entity, key: AbilityKey| {
-        let server_copies = world
-            .get::<ServerDynamicValues>(entity)
-            .filter(|_| server_dynamic);
-        if let Some(value) = server_copies.and_then(|values| values.get(key)) {
-            return Some(value);
-        }
-
-        let client = world
-            .get::<GlobalValues>(entity)
-            .and_then(|values| values.get(key));
-        let server = world
-            .get::<ServerGlobalValues>(entity)
-            .and_then(|values| values.get(key));
-        (client.is_some() || server.is_some())
-            .then(|| server.filter(|_| server_dynamic).or(client).unwrap_or(0.0))
-    };
-    let lookup = |key: AbilityKey| {
-        let server = instance.filter(|_| server_first);
-        if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
-            return value;
-        }
-        if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
-            return value;
-        }
-        if let Some(value) = global_source.and_then(|source| dynamic(source, key)) {
-            return value;
-        }
-        if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
-            return *value;
-        }
-        if let Some(value) = dynamic(caster, key) {
-            return value;
-        }
-        FightProp::ALL
-            .iter()
-            .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
-            .map_or(0.0, |fight_prop| prop(world, caster, *fight_prop))
-    };
-    if let Some(value) = value.eval(lookup) {
+    let sources = KeySources::new(world, caster, global_source, instance, specials);
+    if let Some(value) = value.eval(|key| sources.get(key).unwrap_or(0.0)) {
         return value;
     }
 
@@ -480,6 +454,104 @@ pub(crate) fn eval_with(
         debug!("{what}: malformed config expression read as 0 ({count} so far)");
     }
     0.0
+}
+
+/// Where `eval_with` reads a key, in its order.
+struct KeySources<'a> {
+    world: &'a World,
+    caster: Entity,
+    global_source: Option<Entity>,
+    instance: Option<&'a AbilityInstance>,
+    specials: Option<&'a BTreeMap<AbilityKey, f32>>,
+    server_dynamic: bool,
+    server_first: bool,
+}
+
+impl<'a> KeySources<'a> {
+    fn new(
+        world: &'a World,
+        caster: Entity,
+        global_source: Option<Entity>,
+        instance: Option<&'a AbilityInstance>,
+        specials: Option<&'a BTreeMap<AbilityKey, f32>>,
+    ) -> Self {
+        let server_dynamic = world
+            .get_resource::<AbilitySwitches>()
+            .is_some_and(|switches| switches.use_server_dynamic_value);
+        let server_first = world
+            .get_resource::<AbilityConfig>()
+            .is_some_and(|config| config.use_server_override_map);
+
+        Self {
+            world,
+            caster,
+            global_source,
+            instance,
+            specials,
+            server_dynamic,
+            server_first,
+        }
+    }
+
+    /// `None` for a key no source holds.
+    fn get(&self, key: AbilityKey) -> Option<f32> {
+        let Self {
+            world,
+            caster,
+            global_source,
+            instance,
+            specials,
+            server_first,
+            ..
+        } = *self;
+
+        let server = instance.filter(|_| server_first);
+        if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
+            return Some(value);
+        }
+        if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
+            return Some(value);
+        }
+        if let Some(value) = global_source.and_then(|source| self.dynamic(source, key)) {
+            return Some(value);
+        }
+        if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
+            return Some(*value);
+        }
+        if let Some(value) = self.dynamic(caster, key) {
+            return Some(value);
+        }
+
+        FightProp::ALL
+            .iter()
+            .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
+            .map(|fight_prop| prop(world, caster, *fight_prop))
+    }
+
+    fn dynamic(&self, entity: Entity, key: AbilityKey) -> Option<f32> {
+        let server_copies = self
+            .world
+            .get::<ServerDynamicValues>(entity)
+            .filter(|_| self.server_dynamic);
+        if let Some(value) = server_copies.and_then(|values| values.get(key)) {
+            return Some(value);
+        }
+
+        let client = self
+            .world
+            .get::<GlobalValues>(entity)
+            .and_then(|values| values.get(key));
+        let server = self
+            .world
+            .get::<ServerGlobalValues>(entity)
+            .and_then(|values| values.get(key));
+        (client.is_some() || server.is_some()).then(|| {
+            server
+                .filter(|_| self.server_dynamic)
+                .or(client)
+                .unwrap_or(0.0)
+        })
+    }
 }
 
 /// With the ability layer, 0 for an entity without fight props.
@@ -947,6 +1019,39 @@ mod tests {
         crate::values::write_server_global_value(world, avatar, key_hash(max_hp), 3.0);
 
         assert_eq!(eval_out(&mut stage, max_hp), Some(0.0));
+    }
+
+    #[test]
+    fn try_eval_reads_none_only_for_a_lone_key_nothing_holds() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, Vec::new(), &[("Special", 4.0)]);
+        let world = &mut stage.harness.world;
+        set_server_global_value(world, avatar, "SGV_Level", 3.0);
+        world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: true,
+            ..AbilitySwitches::default()
+        });
+
+        let payload = AbilityData::default();
+        let ctx = ExecCtx {
+            entity: avatar,
+            caster: avatar,
+            target: avatar,
+            ability: id,
+            modifier: None,
+            payload: &payload,
+            sender: None,
+        };
+        let kind = ConfigTypeName("Test".into());
+        let read = |value: DynamicFloat| try_eval(&stage.harness.world, &ctx, &kind, &value);
+        let key = |name: &str| DynamicFloat::Key(key_hash(name));
+
+        assert_eq!(read(key("SGV_Unset")), None);
+        assert_eq!(read(key("SGV_Level")), Some(3.0));
+        assert_eq!(read(key("Special")), Some(4.0));
+        assert_eq!(read(key("FIGHT_PROP_MAX_HP")), Some(1000.0));
+        assert_eq!(read(DynamicFloat::Const(-1.0)), Some(-1.0));
     }
 
     fn lose_hp_site(stage: &mut Stage, site: Site) -> LocalId {

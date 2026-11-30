@@ -267,9 +267,9 @@ monster weapons and the monster death pipeline.
   `summon_map_` from the config's `summonTags`) spawns the monster at the payload's pose with
   `VISION_MEET`, at its level plus `levelDelta`, held by its authority peer, `Summoned` (tag, alive
   by owner, master and born slot) and `BanAllDrop` without `hasDrop`, in the summoner's sight group
-  under `sightGroupWithOwner` and with its group vision type; `MonsterSummonTagNotify` on
-  each add and death (`on_summon_died`), and the appear's `owner_entity_id`, `summoned_tag`,
-  `summon_tag_map` and `servant_info` (`summon_info`).
+  under `sightGroupWithOwner` and with its group vision type, elite under `isElite`;
+  `MonsterSummonTagNotify` on each add and death (`on_summon_died`), and the appear's
+  `owner_entity_id`, `summoned_tag`, `summon_tag_map` and `servant_info` (`summon_info`).
 - `src/monster/watcher.rs`: `ServerFinishWatcherMixin`'s kill hook, official
   `AbilityServerFinishWatcherMixin::onKill`: a monster's non-`Disappear` death, its predicates on
   the killer with the kill's attack tag, then `WatcherProgressAdded` (one step) for the engaged
@@ -370,6 +370,11 @@ monster weapons and the monster death pipeline.
   `DropSubfield` ability action on a gadget or monster target. The guest ban through
   `guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player
   daily count. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
+- `src/system_value.rs`: The `SetSystemValueToOverrideMap` and `SetCrystalShieldHpToOverrideMap`
+  ability actions registered in `lib.rs`: a level's `ElementCoeffExcelConfigData` value into the
+  running ability's server override map. The level is 7.2's configured one (none while its key
+  is unset), the dungeon revise level, or an open-world monster's own level (standing in for the
+  area level the pack lacks; other open-world targets get none).
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

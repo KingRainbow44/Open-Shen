@@ -24,6 +24,7 @@ pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
 pub use tag::EntityTags;
 pub(crate) use tag::entity_info;
+pub use values::set_server_override;
 pub(crate) use values::top_owner;
 
 use open_shen_resources::ActionKind;

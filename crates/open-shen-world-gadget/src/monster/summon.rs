@@ -75,7 +75,7 @@ pub struct Summoned {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanAllDrop;
 
-/// Official `summonHandler`; 7.2 hides `isElite`, so it is not applied.
+/// Official `summonHandler`; 7.2 hides `hasDrop` and `isElite`, so both read false there.
 pub(crate) fn summon(
     world: &mut World,
     ctx: &ExecCtx,
@@ -128,6 +128,7 @@ pub(crate) fn summon(
         born: MonsterBornType::DEFAULT,
         script: None,
         affixes: &params.affix_list,
+        is_elite: params.is_elite,
     };
     let sight_owner = params.sight_group_with_owner.then_some(summoner);
     let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {
@@ -583,6 +584,21 @@ mod tests {
         let world = &fixture.harness.world;
         assert!(world.get::<BanAllDrop>(dropless).is_some());
         assert!(world.get::<BanAllDrop>(*dropping).is_none());
+    }
+
+    #[test]
+    fn an_elite_summon_spawns_elite() {
+        let mut fixture = fixture(2);
+
+        fixture.summon(&action(|params| params.is_elite = true));
+        let elite = fixture.summons()[0];
+        fixture.summon(&action(|_| {}));
+
+        let summons = fixture.summons();
+        let plain = summons.iter().find(|summon| **summon != elite).unwrap();
+        let world = &fixture.harness.world;
+        assert!(world.get::<Monster>(elite).unwrap().is_elite);
+        assert!(!world.get::<Monster>(*plain).unwrap().is_elite);
     }
 
     #[test]

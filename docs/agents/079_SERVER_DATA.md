@@ -300,6 +300,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (04:31:44) A dated line under the activity schedules and conditions entry: the
   gear stage and common content close execs run, and the gear plays are unreachable from the 7.2
   client (062, `feat/activity-kinds-a`).
+- [11-30-2026] (03:55:00) Dated lines under the traveler Pyro, Hydro and Cryo groups, gallery and
+  activity groups and summon flags entries: what the next pack's server group file defines and
+  the fallbacks CMB-98, CMB-99, ACC-150 and WLD-265 are built on (`feat/ability-runtime-gaps`).
 
 ## Entries
 
@@ -2114,6 +2117,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
   hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
 - **Recorded:** `[11-20-2026]` plan 056, `fix/player-core-answer-batch`.
+- `[11-30-2026]` Cryo found: the next pack's server group file
+  (`BinOutput/AbilityGroup/AbilityGroup_Other_Server.json`) defines
+  `Avatar_Player_AbilityGroup_{Boy,Girl}_Ice`, 15 abilities each, every hash resolved. Pyro and
+  Hydro are still defined nowhere; depots 502, 503, 702 and 703 grant no group abilities until
+  they are (neutral fallback, CMB-99 and ACC-150 built on it). A switch into those depots
+  also changes the depot's talents and proud skills, so the abilities it adds must be split from
+  theirs (`Player_Fire_PermanentSkill_2`, `Avatar_Player_Fire_Constellation_*`) before the
+  remainder is taken as the group.
 
 ### Trial avatar loadouts
 
@@ -2745,6 +2756,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a guess.
 - **Recoverable:** partial (target abilities whose hashes resolve; talents guess only).
 - **Recorded:** `[11-22-2026]` plans 044 and 051, `feat/script-gallery-ability-bindings`.
+- `[11-30-2026]` The next pack's server group file defines 44 groups the pack lacked, 42 of them
+  gallery names (the ley line challenge, Teyvat dispatch and rescue, Imaginarium Theater and
+  The Grey ones among them); 364 of the 575 gallery names stay undefined and are skipped as
+  before (CMB-98 built on it). A gallery listing two missing names (93002 to 93008:
+  `DynamicAbility_Team_AbilityGroup_ForbidIdle` with `AbilityGroup_PhotoGraphV72_WarmSource_Team`)
+  needs a second gallery naming one of them alone to split its three abilities.
 
 ### Char amusement overall server fields
 
@@ -4534,6 +4551,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
+- `[11-30-2026]` Both flags are applied when read: `isElite` spawns the summon elite (its
+  elite abilities included) and `hasDrop` false bans its HP drops. The pack names neither 7.2
+  key, so the 3.4 fallback (no drops, not elite) stays; naming `KKIEMHEJMHG` as either one is a
+  pack rename, no code change (WLD-265 built on it).
 
 ### GCG pick draft rules
 
