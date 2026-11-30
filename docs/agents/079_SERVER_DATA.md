@@ -842,7 +842,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-203: official 3.4 group scripts carry no point list key; a tree's fruit gather
   (point type 3011) names the tree as `owner`, which the pack's scripts keep (8,219 `owner`
   entries). `GetGatherConfigIdList` now reads the list as those `owner` gathers (agent); a
-  recording of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit confirms it.
+  recording of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit would confirm it.
+  The list keeps the group script's order, while official's loader order is unrecovered;
+  `ElementFlora02.lua` treats its first and second gather apart, so a recording of one would
+  confirm the order too.
 
 ### Artifact stat weights
 
@@ -2755,7 +2758,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording is needed for the 3.4 table. The v4 table's skills (q207 picks) have none: a pick
   takes the index of the 3.4 row with its `skillID` and camp, else its slot's default (agent),
   so the six v4-only skill ids stay unrecovered.
-
+- [11-30-2026] WLD-386, q207: the six v4-only skill ids are 20532, 20533, 20534, 20538, 20539 and
+  20541; a player who picks one gets the slot default's ability group, not the card's, until q207
+  is confirmed and a recording of such a pick gives its index.
 
 ### Tower defense controller scripts
 
