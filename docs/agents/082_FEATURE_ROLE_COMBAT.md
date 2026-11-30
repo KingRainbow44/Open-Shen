@@ -619,6 +619,36 @@ fn continue_fight(world: &mut World, ctx: &HandlerCtx, req: RoleCombatContinueFi
   it. If no summary opens, the fallback is a real scene change: quit the lounge to the big world
   and enter it again.
 
+### The act team page (L34-3)
+
+L34-3 (2026-11-30): with a run in `READY_ENTER_FIGHT`, its 8-strong cast at 4 and act 1 listed,
+the act team page (`MonoRoleCombatTeamSelectPage`, opened from the lounge's team gadget) showed
+the act's opponents and four empty slots but an empty Principal Cast, and the client sent
+nothing on opening it. Recovered statically:
+
+- **The page never reads the cast at 4.** Its context (`AMNLKCFFIOL`, list builder 0x149A56C80)
+  fills its avatar list (0x258) from the module's list at 0xE8 through `ODCHGGKACNF`
+  (0x14EF20D20). The 312 apply (0x149D7F5A0) rebuilds that list from the run's field 12
+  (`MDFKGEOFAPD`, instance 0x38): `avatar_guid` 1, `avatar_type` 4, `use_time` 11. The cast at 4
+  goes to the module's 0x140 and the guid list at 11 to its 0x58, neither of which the page reads.
+- **Filter.** `ODCHGGKACNF` keeps an entry only while its `use_time` is below
+  `CONST_VALUE_ROLE_COMBAT_AVATAR_USE_COUNT_LIMIT` (`ConstValueExcelConfigData`, 2 in 7.2), read by
+  0x14EF1F7B0. So an entry with `use_time` 0 is listed.
+- **The guid must be a client avatar.** Each entry (`FOLABPBHIHN`) keeps only the guid, the type
+  and the use count, and resolves the rest by the guid through the client's guid to avatar entity
+  registry (0x14E9BB2B0, its class checked against the avatar entity's): the level at 4001
+  (0x14B218C60), the icon and the avatar id the start button sends at 24372. The trial preview
+  (25789) only stores its `AvatarInfo` list on the module (0xC8) and registers no avatar, so a
+  guest's guid has to belong to an avatar the client already holds (an `AvatarAddNotify`).
+- **Why ours is empty.** Open Shen's 312 never carries field 12: neither the base
+  `RoleCombatData` nor the v72 mapping has it.
+
+Fix, not built (protocol change out of this task's scope, open question 37): a base message for
+the entry (`avatar_guid`, `avatar_type`, `use_time`), a repeated field of it on `RoleCombatData`,
+v72 at 12 with 1, 4 and 11 plus a golden; then every 312 lists one entry per cast slot, an own
+character by its own guid as `FORMAL_MIRROR` with `use_time` 0. The use count stays 0 until the
+acts count uses.
+
 ## Client tables
 
 Every table below is in the 7.2 pack. Most columns are obfuscated; the reading is from values.
@@ -1524,6 +1554,17 @@ reads act 2.
 36. Agent pick (L31-2): the round at 7 of a finished run is its last act (the run's act minus
     one), since `AllFinish` moves the act past the last one; official's value then is not on the
     client.
+37. Open (L34-3): which guid each team page entry (the run's field 12) carries, and so when the
+    season's trial guests become client avatars. The page resolves every entry's guid to an avatar
+    the client holds (see "The act team page"), while Open Shen lends a guest only on entering
+    the act. Either official lends the guests (or mirrors of every cast member) at the cast pick,
+    or it lists something else for them; neither is on the client. Not built: until it is
+    answered a guest cannot be listed, since an unknown guid leaves its entry without an avatar.
+    An own character listed by its own guid is safe either way: the page shows it and the start
+    button sends its avatar id, which the act team check (24372) already accepts. The field 12
+    mapping itself needs a protocol change, which this task could not make. Live trace wanted:
+    on an official server, pick a cast holding a trial guest and record the 312 and every
+    `AvatarAddNotify` up to the team page.
 
 ## Follow-ups
 
@@ -1762,3 +1803,8 @@ reads act 2.
   nothing; the lounge restart risk reworded (a same-scene `ENTER_GOTO` and 474), the pending flag
   risk closed, the refused lounge entry recorded. Tests first, seen failing. In-game: FUT-11,
   not run.
+- [11-30-2026] (05:18:46) L34-3 on `fix/role-combat-principal-cast-and-2182-spawn`: the act team
+  page's Principal Cast was empty because the page lists the run's field 12, which 312 never
+  carried (see "The act team page"); the cast at 4 is not what it reads. Not built: the field
+  needs a protocol change outside this task, and a trial guest's entry needs a guid the client
+  holds (open question 37). In-game: FUT-11's enter act 1 check stays unticked.
