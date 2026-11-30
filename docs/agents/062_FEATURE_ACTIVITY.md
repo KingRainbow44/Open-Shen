@@ -3593,6 +3593,82 @@ fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
   its flower theme watcher once); 017's row; 059's three contents; 034's parser. In-game: QST-58,
   FEA-357.
 
+### Irodori poetry (`irodori.rs`, agent, FEA-358, build-first sprint)
+
+Official `onScanEntityReq` and `onFillPoetryReq` over `IrodoriPoetryExcelConfigData` and
+`IrodoriPoetryLineExcelConfigData`. Neither request has a command id in the base schema or the
+7.2 client (client recovery), so the game seam has no handler yet; the two calls, the detail's
+poetry half and both quest events are built for it.
+
+```rust
+// 017: excel/irodori.rs, `ActivityTables::irodori_poetry`
+pub enum IrodoriPoetryEntityType { None, Gather, Monster, Unknown }
+pub struct IrodoriPoetryScanConfig { pub index_id_list: Vec<u32>, pub line_id: u32 }
+pub struct IrodoriPoetryRow {
+    pub id: u32,
+    pub unlock_day: u32,
+    pub entity_type: IrodoriPoetryEntityType,
+    pub scan_config_list: Vec<IrodoriPoetryScanConfig>,
+    pub main_quest_id: u32,
+    pub min_inspiration: u32,
+    pub inspiration_limit: u32,
+}
+impl IrodoriPoetryRow {
+    /// Official `isIndexIdInThemeIndexIdList`.
+    pub fn lists_index(&self, index_id: u32) -> bool;
+    /// `(minInspiration, inspirationLimit)`, official 3.4's values where the pack lacks them.
+    pub fn inspiration(&self) -> (u32, u32);
+}
+pub struct IrodoriPoetryLineRow { pub id: u32, pub var: i32 }
+pub struct IrodoriPoetryTables { pub themes: Table<..>, pub lines: Table<..> }
+
+// irodori.rs
+/// What the scanned entity is, official `findIndexIdByEntityInCurTheme`'s casts.
+pub enum PoetryEntity { Gadget(u32), Monster(u32), Other }
+pub fn scan_entity(world: &mut World, player: Entity, entity: PoetryEntity)
+    -> Result<IrodoriPoetryThemeData, Retcode>;
+pub fn fill_poetry(world: &mut World, player: Entity, theme_id: u32, line_id: u32)
+    -> Result<IrodoriPoetryThemeData, Retcode>;
+
+// event.rs: official `IrodoriPoetryReachMinProgressEvent` and `IrodoriFinishPoetryThemeEvent`
+pub struct IrodoriPoetryMinReached { pub uid: Uid, pub theme_id: u32 }
+pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
+```
+
+- No opening `IRODORI` record: `ACTIVITY_CLOSE`.
+- The current theme: official's `cur_theme_id` is 1 from `onPreStart`, one up per fill and 0
+  past the row count. Fills only land on the current theme, so it is one past the filled themes
+  and the save keeps no field for it (agent).
+- Progress is the theme's scanned index count. Available lines are the line of each scan config
+  one of whose index ids is scanned (official `updateAvaliablePoetryLineIdSet`), derived on read.
+- Scan, in official order: no row for the current theme -1; the record's day index below its
+  `unlockDay` -1; progress at the limit 10123; the entity's index (gadget id for a `GATHER`
+  theme, monster id for a `MONSTER` one) on none of the theme's scan configs -1; already scanned
+  10124. Else the index is recorded, progress reaching the minimum raises
+  `IrodoriPoetryMinReached`, an `ActivityInfoNotify` goes out and the theme's data comes back
+  (the reply's `is_get_inspiration` set).
+- Fill, in official order: a theme other than the current 10121; no row 10121; day index below
+  `unlockDay` -1; progress under the minimum 10122; a line already chosen -1; a line not available
+  10120; no line row 10120; player-quest's `write_quest_vars` of var 1 of the theme's
+  `mainQuestID` to the line's `var` refused (official `updateQuestVarByServer`) -1. Else the line is
+  chosen, `IrodoriPoetryFilled`, an `ActivityInfoNotify` and the theme's data.
+- Theme data (official `poetryThemeToClient`): id, the progress bounds, the scanned indexes in
+  order, progress, the chosen line and the available lines. The detail's `poetry_data` carries
+  the current theme and one entry per row by id; a theme with no record shows only its id and
+  bounds, as official (official's order is its hash map's; agent).
+- Save: `IrodoriDetailBin.poetry_themes`, each an `IrodoriPoetryThemeBin { theme_id,
+  scanned_indexes, selected_line }` (official `IrodoriPoetryThemeBin`).
+- The 7.2 pack lacks `minInspiration` and `inspirationLimit`. Official 3.4 has 4 and the theme's
+  index count on all three rows, so a row without them reads those (079 "Irodori poetry
+  inspiration").
+- 032 seam: `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` to 059's
+  `QuestTrigger::Irodori` with `PoetryMinProgress` and `PoetryFilled`. The request handlers wait
+  on the command ids; they run official's scene checks first: no scene -1, a scene the player
+  does not own 512, MP mode 1202, an entity not in the scene 504.
+- Tests: `irodori.rs` (a scan records its index once and raises the minimum once; each scan and
+  fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; the
+  detail's themes), 017's rows and fallback.
+
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
 Three of the stubbed request groups, each read against official 3.4 and the 7.2 schema. None gets
@@ -4620,6 +4696,8 @@ most need an operator calendar entry, set through admin:
 - [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
   7.2 command ids first. Only the edit's reply, `IrodoriEditFlowerCombinationRsp` (27629), has
   one.
+  - [x] The poetry scan and fill calls, the detail's poetry and both quest events, as designed
+    under "Irodori poetry"; tests first. Their request handlers wait on the command ids.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -5929,3 +6007,9 @@ most need an operator calendar entry, set through admin:
   `EnterChessDungeonReq`), as "Chess" above, with 051's type 5 play (WLD-388), built on the
   assumed controller module (079 "Tower defense controller scripts"). Tests seen failing on
   `todo!()` first. In-game checks under FEA-345 and WLD-388, not run.
+- [11-30-2026] Irodori poetry on `feat/activity-kinds-b` (FEA-358), as "Irodori poetry" above:
+  the scan and fill calls, the detail's `poetry_data`, both quest events and 017's rows, with
+  official 3.4's inspiration values where the 7.2 pack lacks them (079 "Irodori poetry
+  inspiration"). Tests seen failing on `todo!()` first. The flower edit, the chess and master
+  galleries and every Irodori request handler stay unbuilt: no command ids. In-game checks under
+  FEA-358, not run.

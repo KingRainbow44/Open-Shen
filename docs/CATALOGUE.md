@@ -11649,8 +11649,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 1`; it replies `finished flower theme 1` and the gate trace shows `ActivityInfoNotify` for 2012 whose `irodori_info` lists finished theme 1. A second `irodori flowerfinish 1` sends no notify, `irodori flowerfinish 9` replies `flower theme 9 refused: Retcode(-1)`, and the `GetActivityInfoRsp` after a relog still lists theme 1.
   - [x] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 3`; the gate trace shows `ActivityUpdateWatcherNotify` for 2012 with watcher 12012303 at 1 of 1 without a relog, and no update for 12012301, 12012302 or 12012304.
 - [ ] **FEA-358** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
-  - plan: 062 ("Irodori flower themes")
+  - plan: 062 ("Irodori flower themes", "Irodori poetry")
+  - partial: the poetry scan and fill calls (official order and retcodes, the theme's parent quest var 1, the current theme moving on), the detail's `poetry_data` and the two poetry quest events / every request handler (no command ids), the flower edit's combination and used flower checks, the chess equip and enter, and the master galleries
+  - unit-tested: feature-activity `a_scan_records_its_index_once_and_raises_the_minimum_once`, `a_scan_of_another_type_an_unlisted_index_or_past_the_limit_is_refused`, `a_fill_writes_its_quest_var_chooses_the_line_and_moves_to_the_next_theme`, `a_fill_is_refused_in_officials_order`, `the_detail_shows_every_poetry_theme_and_the_current_one`; resources `a_poetry_theme_reads_its_7_2_shape`, `a_theme_lists_every_index_of_its_scan_configs_only`, `inspiration_reads_its_columns_else_official_3_4s_four_and_index_count`
   - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` and log in; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.poetry_data` with `cur_theme_id` 1 and themes 1 to 3, their `min_progress` 4 and `max_progress` 9, 17 and 8.
+    - blocked: server data (079 "Irodori poetry inspiration")
+  - [ ] **In-game:** with the 2012 entry and main 72691 accepted, scan four of theme 1's flowers with the poetry camera; each `IrodoriScanEntityRsp` answers retcode 0 with `is_get_inspiration`, step 7269102 finishes on the fourth, and filling a scanned line answers retcode 0 and finishes 7269104.
+    - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).

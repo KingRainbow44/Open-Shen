@@ -802,6 +802,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343
+- [ ] server data (079 "Irodori poetry inspiration"): FEA-358 (test)
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Lua key server messages"): WLD-174 (test)
 - [ ] server data (079 "Mail by reason"): ACC-98, FEA-77
