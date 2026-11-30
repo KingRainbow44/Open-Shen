@@ -365,6 +365,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
+- `excel/irodori.rs`: 062's `IrodoriPoetryTables` (poetry theme rows with their scan configs,
+  line rows with the quest var a filled line writes), `lists_index` and `inspiration` (official
+  3.4's values where the 7.2 pack lacks the columns).
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use

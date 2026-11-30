@@ -51,6 +51,20 @@ pub struct IrodoriFlowerThemeFinished {
     pub theme_id: u32,
 }
 
+/// Official `IrodoriPoetryReachMinProgressEvent`, once a theme's scans reach its minimum.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrodoriPoetryMinReached {
+    pub uid: Uid,
+    pub theme_id: u32,
+}
+
+/// Official `IrodoriFinishPoetryThemeEvent`, once per filled poem.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrodoriPoetryFilled {
+    pub uid: Uid,
+    pub theme_id: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityPlaySettled {
     pub uid: Uid,
@@ -66,3 +80,5 @@ impl Event for ActivityPlaySettled {}
 impl Event for ActivityTriggerUpdated {}
 impl Event for ActivityTriggerFailed {}
 impl Event for IrodoriFlowerThemeFinished {}
+impl Event for IrodoriPoetryFilled {}
+impl Event for IrodoriPoetryMinReached {}

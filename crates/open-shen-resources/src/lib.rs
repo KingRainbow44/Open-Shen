@@ -242,6 +242,10 @@ pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,
 };
+pub use excel::irodori::{
+    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
+    IrodoriPoetryTables,
+};
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
     FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,

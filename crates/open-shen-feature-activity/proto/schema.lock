@@ -116,6 +116,11 @@ message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin
   field 1 satisfied_themes uint32 repeated
+  field 2 poetry_themes IrodoriPoetryThemeBin repeated
+message IrodoriPoetryThemeBin
+  field 1 theme_id uint32 implicit
+  field 2 scanned_indexes uint32 repeated
+  field 3 selected_line uint32 implicit
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated

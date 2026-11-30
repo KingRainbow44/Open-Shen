@@ -16,12 +16,12 @@ use open_shen_proto::game::{
     CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq, EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
-    ElectroherculesBattleSelectDifficultyRsp, EnterChessDungeonReq, EnterChessDungeonRsp,
-    EnterIrodoriChessDungeonReq, EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq,
-    EquipRoguelikeRuneRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
-    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
-    FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
-    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    ElectroherculesBattleSelectDifficultyRsp, EnterIrodoriChessDungeonReq,
+    EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
+    FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
+    FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
+    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
+    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
@@ -80,7 +80,6 @@ activity_stubs! {
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
-    EnterChessDungeonReq => EnterChessDungeonRsp,
     EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
@@ -128,8 +127,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last eleven are the game seam's: six dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 26] = [
+    /// The last twelve are the game seam's: seven dungeon starts, a play, the arena, two rewards.
+    const HANDLED: [&str; 27] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -147,6 +146,7 @@ mod tests {
         "LeyLineChallengeSetReliquaryReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
+        "EnterChessDungeonReq",
         "MistTrialSelectAvatarAndEnterDungeonReq",
         "StartEffigyChallengeReq",
         "HideAndSeekSelectSkillReq",
