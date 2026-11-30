@@ -1445,7 +1445,6 @@ impl GcgLoad<'_> {
     }
 }
 
-/// A draft whose rounds cannot finish fails the load, as the player would be left on its page.
 /// Agent pick: a festival match the 7.2 table lacks reads as an id-only row, as 101 and 102 are.
 fn with_festival_matches(
     matches: Table<GcgMatchRow>,
@@ -1465,6 +1464,7 @@ fn with_festival_matches(
     Table::from_rows(MATCH_EXCEL, rows).expect("each festival match is added once")
 }
 
+/// A draft whose rounds cannot finish fails the load, as the player would be left on its page.
 fn pick_drafts(load: &mut GcgLoad<'_>) -> Table<GcgPickDraftRow> {
     let drafts: Table<GcgPickDraftRow> = load.optional_table(PICK_DRAFT_OVERLAY);
     for (row, draft) in drafts.iter().enumerate() {
