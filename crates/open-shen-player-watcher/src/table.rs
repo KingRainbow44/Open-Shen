@@ -418,6 +418,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::CaptureAnimal,
+        On::AnimalCaptured,
+        world::capture_animal,
+        None,
+    ),
+    server(
         T::AvatarPromoteExcludingPlayer,
         On::AvatarPromoted,
         avatar::avatar_promote_excluding_player,

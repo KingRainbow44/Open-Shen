@@ -441,8 +441,10 @@ its monster type (official skips `param3`). Each tag's `CaptureTagsExcelConfigDa
 drop and its trifle their item limit type, and a tag without one yields nothing, as official (055). `CaptureSuccEvent`'s codex observer (official `onCaptureSuccEvent`) is the seam's
 `record_catch` after the quest trigger, for a widget whose row sets `isEnterCodex` (017's
 `is_enter_codex`, `WidgetConfig::enters_codex`): 067 unlocks the animal's entry. Its per-monster
-count observer is not built (067's open question 4), nor 061's `CAPTURE_ANIMAL` watcher (Open
-questions). 7.2's capture nets have no kind until the `$type`
+count observer is not built (067's open question 4). 061's `CAPTURE_ANIMAL` watchers then step
+on player-watcher's `AnimalCaptured`, carrying the material, the monster, the monster row's
+`describeId` (none without a row) and `match_tags` (the widget's tags the monster also has),
+read on the assumed layout under Open questions. 7.2's capture nets have no kind until the `$type`
 recovery task names them, so until then every capture answers `FAIL`.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
@@ -1094,8 +1096,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   - [x] The treasure spot answer: the detection answers inside the quick use
     (`TreasureMapDetectorDataNotify` to the world, FEA-205), so no `on_treasure_spots` or
     `WidgetTreasureSpots` event exists.
-  - [ ] 061's `CAPTURE_ANIMAL` watcher: waits on its param layout (Open questions). Blocked:
-    human decision (FEA-195).
+  - [x] 061's `CAPTURE_ANIMAL` watcher, built on the assumed param layout (Open questions):
+    the capture feeds `AnimalCaptured`; tests first. Human decision on the in-game check (FEA-195).
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
   view event (`WidgetSlotsChanged`).
 - [x] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
@@ -1122,6 +1124,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     every listed monster's capture row) and a `;`-joined monster id list in param 4 (wisps 28050101
     to 28050109, birds 28030401 to 28030411, each with a capture row). Param 2 is empty on every
     row, so official's fourth set, `describe_id_set`, has no 7.2 source.
+  - Built on the assumed answer (2026-11-30): the layout above, 0-based p0 the material, p2 the
+    capture tags, p3 the monsters, and p1, the one slot left, read as the describe ids. The human
+    decision stays on FEA-195's in-game checks.
 - Client recovery, partly answered (11-26 entry): the 7.2 client files the hint circle's map mark
   under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
   too. Which map layer an underground hint needs, and what the uint32 at 1 (copied into the mark
@@ -1561,3 +1566,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   - The resend at each scene entry does not suppress it: official 3.4's `onPostEnterSceneEvent`
     calls `notifyAllOneoffGatherPointDetectorData` the same way. No Open Shen code changes;
     FEA-196's check is reworded to walk up to the hinted Geoculus, not run.
+- [11-30-2026] (02:50:00) `CAPTURE_ANIMAL` (FEA-195) built on `feat/watcher-kinds-assumed-answers`
+  on the assumed answer to the first open question (061, 11-30 entry): the capture feeds
+  player-watcher's `AnimalCaptured` after quest's `CaptureSucc`, and achievements 80127 to 80129,
+  81182 and 81183 step on it. Tests written first and seen failing on a `todo!()` stub. In-game
+  checks under FEA-195, not run.

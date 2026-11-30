@@ -626,7 +626,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
 | `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
 | `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
-| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | not built: `CaptureAnimalWatcherParam`'s layout is unrecovered (072 Open questions) | M8+ |
+| `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | server entry on `AnimalCaptured`, fed by the game seam's capture; built on the assumed layout (072 Open questions) | M8+ |
 | `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
 | `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
 | `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report_with`; built | M8+ |
@@ -1091,8 +1091,8 @@ achievements) under the feature each proves:
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main, each waiting on its owner: `MP_PLAY_*` and
   `REACH_MP_PLAY_*` (051 and feature-match: no mp play battle settles), the custom dungeon and
-  music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the miracle ring
-  kinds (072, stub-only widget). Built: the card game, `HOME_DO_PLANT`,
+  music game kinds (073, stubs only) and the miracle ring kinds (072, stub-only widget). Built:
+  `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
@@ -2776,3 +2776,11 @@ achievements) under the feature each proves:
   resolves (one sender, 0x14D63DA10, behind the generic reaction path 0x14D6461A0, no Theater
   gate), with its `ElementReactionType` at 11; 043 decodes it into `ElementReactionTriggered`.
   082 counts an act's reaction targets from it and reports them in 677's target list.
+- [11-30-2026] (02:50:00) On `feat/watcher-kinds-assumed-answers`, `CAPTURE_ANIMAL` (FEA-195)
+  is a server entry on `AnimalCaptured` (official `CaptureSuccEvent`, which the game seam's
+  capture feeds with the widget's match tags and the monster row's describe id), built on the
+  assumed answer to 072's open question: p0 the material (0 any), p2 the capture tags (any one
+  among the match tags), p3 the monsters, p1 the describe ids (the slot left over, empty on every
+  7.2 row; a monster with no row then never counts, as official's -1). Official checks run in
+  order: material, monsters, tags, describe ids. Tests written first and seen failing on a
+  `todo!()` stub. In-game checks recorded under FEA-195, not run.

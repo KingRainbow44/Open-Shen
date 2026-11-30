@@ -328,6 +328,37 @@ pub(super) fn capture_env_animal_reach_num(
         .then_some(Step::Add(1))
 }
 
+/// Official `CaptureAnimalWatcher`: p0 material, p2 tags, p3 monsters, p1 describe ids (assumed).
+pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::AnimalCaptured {
+        material_id,
+        monster_id,
+        describe_id,
+        match_tags,
+    } = event
+    else {
+        return None;
+    };
+    let material = config.param(0).unwrap_or(0);
+    if material != 0 && material != material_id.0 {
+        return None;
+    }
+
+    let monsters = id_set(config, 3);
+    if !monsters.is_empty() && !monsters.contains(&monster_id.0) {
+        return None;
+    }
+    let tags = id_set(config, 2);
+    if !tags.is_empty() && !tags.iter().any(|tag| match_tags.contains(tag)) {
+        return None;
+    }
+
+    let describes = id_set(config, 1);
+    let described = describes.is_empty() || describe_id.is_some_and(|id| describes.contains(&id));
+
+    described.then_some(Step::Add(1))
+}
+
 /// Official `KillMonsterByTagWatcher`: p0 the areas, p1 the describe ids.
 pub(super) fn kill_monster_in_area(
     _: &Cx,
@@ -385,9 +416,11 @@ pub(super) fn kill_monsters_without_vehicle(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_player_core::dungeon_records::RunMode;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{GadgetId, GroupId, MonsterId, SceneId};
+    use open_shen_types::{GadgetId, GroupId, ItemId, MonsterId, SceneId};
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherConfig, WatcherId, WatcherKind};
@@ -398,6 +431,9 @@ mod tests {
     /// In no city of the test pack.
     const LONE_AREA: u32 = 600;
     const SHRINE: GadgetId = GadgetId(70_360_041);
+    const CAPTURE_NET: u32 = 220_043;
+    const WISP: u32 = 28_050_101;
+    const WISP_TAG: u32 = 1002;
 
     fn marked(harness: &mut Harness, area_id: u32, params: [u32; 3]) {
         harness.feed(WatcherEvent::GroupActionMarked { area_id, params });
@@ -629,6 +665,70 @@ mod tests {
         for animal_id in [28_010_201, 28_050_105, 70_590_006] {
             harness.feed(WatcherEvent::EnvAnimalCaught { animal_id });
         }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn captured(harness: &mut Harness, material: u32, monster: u32, describe_id: Option<u32>) {
+        harness.feed(WatcherEvent::AnimalCaptured {
+            material_id: ItemId(material),
+            monster_id: MonsterId(monster),
+            describe_id,
+            match_tags: BTreeSet::from([WISP_TAG]),
+        });
+    }
+
+    #[test]
+    fn capture_animal_counts_a_capture_with_its_net_and_a_matching_tag() {
+        let mut harness = Harness::new();
+        let with_tag = WatcherId::new(WatcherKind::Achievement, 2);
+        let other_tag = WatcherId::new(WatcherKind::Achievement, 3);
+        let row = |tag| {
+            config(
+                WatcherTriggerType::CaptureAnimal,
+                ["220043", "", tag, "", ""],
+                9,
+            )
+        };
+        harness.add(with_tag, &row("1002"));
+        harness.add(other_tag, &row("1003"));
+
+        captured(&mut harness, CAPTURE_NET, WISP, None);
+        captured(&mut harness, 220_046, WISP, None);
+
+        assert_eq!(harness.progress(with_tag).unwrap().cur, 1);
+        assert_eq!(harness.progress(other_tag).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn capture_animal_counts_only_a_listed_monster() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::CaptureAnimal,
+            ["220043", "", "", "28050101;28050102", ""],
+            9,
+        );
+        harness.add(ID, &watcher);
+
+        captured(&mut harness, CAPTURE_NET, WISP, None);
+        captured(&mut harness, CAPTURE_NET, 28_030_401, None);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn capture_animal_reads_p1_as_describe_ids_and_skips_a_monster_with_none() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::CaptureAnimal,
+            ["", "28050", "", "", ""],
+            9,
+        );
+        harness.add(ID, &watcher);
+
+        captured(&mut harness, CAPTURE_NET, WISP, Some(28_050));
+        captured(&mut harness, CAPTURE_NET, WISP, Some(28_030));
+        captured(&mut harness, CAPTURE_NET, WISP, None);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

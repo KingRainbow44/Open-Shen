@@ -712,7 +712,8 @@ and info hooks, and the moderation callout.
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
   rolled (each drop under its tag's limit type, the batch granted under the last one's, as
   official reuses one reason) and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
-  trifles at the monster (each under its tag's limit type), quest's `CaptureSucc`, the Archive entry with feature-achievement when
+  trifles at the monster (each under its tag's limit type), quest's `CaptureSucc`, the watchers' `AnimalCaptured` (with the
+  match tags and the monster row's describe id), the Archive entry with feature-achievement when
   the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
 - `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's

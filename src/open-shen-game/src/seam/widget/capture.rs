@@ -7,6 +7,7 @@ use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken};
 use open_shen_player_quest::QuestTrigger;
+use open_shen_player_watcher::{WatcherEvent, feed};
 use open_shen_proto::game::{
     ActionReasonType, VisionType, WidgetCaptureAnimalReq, WidgetCaptureAnimalRsp,
 };
@@ -171,6 +172,19 @@ fn catch(
         material_id: material,
     };
     super::super::quest::raise(world, ctx.player, trigger);
+
+    let captured = WatcherEvent::AnimalCaptured {
+        material_id: material,
+        monster_id: prey.monster,
+        describe_id: data
+            .monster()
+            .monsters
+            .get(prey.monster)
+            .map(|row| row.describe_id),
+        match_tags: capture::match_tags(&data, material, prey.monster),
+    };
+    feed(world, ctx.player, &captured);
+
     #[cfg(feature = "feature-achievement")]
     if config.enters_codex {
         super::super::achievement::record_catch(world, ctx.player, prey.monster);
