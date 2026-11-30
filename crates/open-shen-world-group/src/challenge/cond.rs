@@ -671,7 +671,7 @@ impl Cond {
         effects
     }
 
-    /// Official `ChallengeCondSheildAbsorbDamageCount::onShieldAbsorbDamage`; avatars' shields only.
+    /// Official `onShieldAbsorbDamage`; the caller passes only absorbs on an avatar.
     pub fn on_shield_absorb(&mut self, absorbed: f32) -> Vec<Effect> {
         let Body::SheildAbsorbDamageCount {
             target,
