@@ -886,6 +886,7 @@ R.multi.{part}.gcg.duel.ask             rpc    Q  game -> multi        GcgAskDue
 R.multi.{part}.gcg.duel.back            rpc    Q  game -> multi        GcgBackToDuelReq         037
 R.multi.{part}.gcg.duel.give_up         rpc    Q  game -> multi        GcgGiveUpReq             037
 R.multi.{part}.gcg.duel.preview         topic  Q  game -> multi        GcgPreviewAskNotify      037
+R.multi.{part}.gcg.pick.call            rpc    Q  game -> multi        GcgPickCallReq           037
 ```
 
 Notes on the catalogue:

@@ -1586,17 +1586,16 @@ many cards that select must carry.
     (`GcgMatchDeck.pick`). Multi's matching asks the duel create of such a formed team for its
     draft (`CreateGcgDuelReq.pick_match_id`); the create answers a lone player with
     `GcgPickStart` (match id, game, the pick groups its engine runs) and creates nothing, and
-    two players with `FEATURE_CLOSED` (no draft room in multi). The game hands `GcgPickStart` to
-    `pick::on_match_formed`, which opens the draft by `DraftKey::Match`.
+    two players with a draft in multi (below). The game hands `GcgPickStart` to
+    `pick::on_match_formed`, which opens the draft by `DraftKey::Match`, or links the seat to
+    multi's draft when `draft_id` is set.
   - Multi's `duel_mode` plays `PICK` with no mode status and `RUSH_PICK` with its hidden card
-    510401, which the catalog refuses until its skills other than the built-in `5103011` are
-    scripted (`079#gcg-heated-battle-mode-rules`).
-  - `GcgFestivalMode::is_built` keeps both pick modes out, so the festival flag stays off and the
-    match check answers 12151, until a pick match can form on the 7.2 pack: the match rows 104
-    and 108 to 125 and the AI fallback (official `match_ai_time_limit` and the match row's
-    `ai_game_id`, without which no team forms with the AI seat) are server data
-    (`079#gcg-heated-battle-mode-rules`), and a team of two players needs the draft room in
-    multi. Once a fallback forms, multi creates its duel on the match row's `aiGameId` as
+    510401, whose skills are built-ins ("Heated Battle Mode", Sprinting Stratagems).
+  - `GcgFestivalMode::is_built` holds both pick modes (11-29-2026): their match rows read as
+    id-only rows (agent, "Heated Battle Mode") and two players draft in multi. The AI fallback
+    (official `match_ai_time_limit` and the match row's `ai_game_id`, without which no team
+    forms with the AI seat) is server data (`079#gcg-heated-battle-mode-rules`), so a lone
+    player waits in the queue until a second one joins. Once a fallback forms, multi creates its duel on the match row's `aiGameId` as
     official `getAIGameIdByMatchId` does (`CreateGcgDuelReq.ai_match_id`, 037), else on the
     match's own game.
   - The duel's first hand is the game row's `initHand` for every game, as official
@@ -1609,11 +1608,34 @@ many cards that select must carry.
     one is known (above), else the match's game, a coin flip. A draft always seats the player
     first, so it agrees with `SELF`; a pick game of `RANDOM` or `OPPONENT` would start the duel
     against its draft's order (none on 7.2).
-- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a draft
-  of two matched players (the same `PickDraft` hosted beside the duel rooms in multi, its
-  notifies sent to both seats and the select notify to the other); the AI fallback of a pick
-  match; the wiki's six random action cards per picked character; the detail and give up
-  replies (25599 and 21488 unpaired).
+- Built (11-29-2026), the draft of two matched players:
+  - `PickDraft`, its rules lookup, the candidate draw and the picked deck moved to resources'
+    `gcg_pick`, the one crate both feature-gcg and multi may use; feature-gcg keeps the player
+    side, multi hosts the two-player draft (`gcg/draft.rs`, 037).
+  - A formed pick team of two: multi's create finds the match's rules (only a `MATCH` row, as
+    multi starts only match duels from a draft; agent), draws the candidates over the groups its
+    engine runs and opens the draft under the duel id it allocated, the team's first player as
+    the first seat and first picker (agent), and sends both games the detail. Each seat's game
+    gets `GcgPickStart` with that `draft_id` and links the player (`GcgPickLink`, runtime only).
+  - A linked seat's `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and
+    `GCGPickGiveUpReq` go to multi as one `gcg.pick.call`; select and confirm are answered with
+    multi's retcode and list once it replies, so the reply may come after the pushes it set off
+    (agent). The other seat's `GCGPickSelectNotify`, every round update, the finish and the
+    detail reach the games as `GcgPushNotify` packets.
+  - At the finish multi creates the `MATCH` duel of both seats' picks as fixed decks on the
+    draft's game under the same id and pushes it to both games, which take it as a formed
+    match duel (`duel::on_match_formed`); a give up sends both the force stop and frees the id.
+    Either end drops the link. Other duel starts are refused while linked, as during a local
+    draft.
+  - Agent picks: the link is runtime only, so a relog loses the seat (no rejoin prompt) and the
+    other seat waits until it gives up or multi restarts (open question 6); multi drops its
+    drafts on a restart, and the next call answers `GCG_PICK_BACK_NO_GAME` and frees the seat.
+  - Tests: the draft room (open, turns, select notify, finish decks, give up, detail) and the
+    region flow in multi, the seat's link and forwarding in feature-gcg, the call codec golden
+    bytes in transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
+- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a
+  relog's rejoin into a two-player draft; the AI fallback of a pick match; the wiki's six random
+  action cards per picked character; the detail and give up replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
 A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
@@ -1693,10 +1715,12 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     later pack adds (`Unknown`), is refused with `GCG_GAME_ID_INVALID`. Which cards official
     puts in play for a mode, and what the hidden ones do, is server data
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
-  - The match row stays required as official `getMatchData`, so only 101 and 102 can queue on
-    the 7.2 pack; the rows for 103 to 125 are server data (same 079 entry), so every other
-    schedule's page stays closed until its row lands, Reinforcements' 5119003 (103) and the
-    built modes' 5119005 to 5119007 (105 to 107) included.
+  - The match row stays required as official `getMatchData`. The 7.2 table holds 101 and 102
+    with only their id; agent pick (11-29-2026): every festival row's `matchId` the table lacks
+    reads as such an id-only row too (`GcgTables` load, `with_festival_matches`), so 103 to 125
+    queue and their schedules' pages open once their mode is built. Their server columns
+    (`ai_game_id`, the punish times, the scores) stay server data (same 079 entry), and a
+    recorded row replaces the id-only one.
   - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
     for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
     come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text
@@ -1738,12 +1762,31 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Tests: each rule in a duel against the test catalog with the built-in scripts (gcg-engine),
     the real pack's three cards playable, multi's `duel_mode` for games 22 and 23, and the
     festival check and open flag for both modes. In-game: GCG-108 and GCG-109.
+- Design, Sprinting Stratagems (agent, 11-29-2026; human ruling 11-30-2026: "each Roll Phase
+  only four dice are rolled, with no rerolls, and 4 Omni dice are created; switching characters
+  is a Fast Action; once per round a player can play a card for 2 fewer Elemental dice"; the
+  card text reads "During the Roll Phase: Receive 4 Omni Dice and 4 different random Elemental
+  Dice. The first Action Card played each Round will cost 2 fewer Elemental Dice. Switching
+  Character Cards is always a Fast Action"):
+  - Game 25 places 510401 in each side's combat statuses; its four skills are built-ins written
+    from the text: `Effect_Fix_Paimon_4` (four `FixRerollDice` Omni), `Effect_Fix_Random_4`
+    (four `FixRerollDice` `DifferentBasic`: four distinct elements drawn from the seven each
+    roll), Reinforcements' `Card_Rule_5103011` (every switch quick) and `Card_Rule_5104011` (a
+    `PlayCardCostRevise` of 2 with `per_round` 1, Practice's 5102011 shape).
+  - Agent picks: all eight dice come from one roll of fixed faces, so the Roll Phase shows four
+    Omni and four elements at once and no die is left random; the reroll is skipped through
+    game 25's `isIgnoreDicePhase`, as Omnipotent Guide's. The cut follows Practice's rules: a
+    revision that changes no cost takes no round use, so a free first card leaves it for the
+    next. The mode's fixed faces come first, as Omnipotent Guide's, so an elemental artifact's
+    own fixed dice are not added on top.
+  - Tests: each rule in a duel against the test catalog with the built-in scripts (gcg-engine)
+    and the real pack's card playable. In-game: GCG-110.
+- Built (11-29-2026): Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111) are in
+  `GcgFestivalMode::is_built`: their match rows read as id-only rows (above), 510401 runs on its
+  built-ins, and two matched players draft in multi ("Pick duels", two players).
 - Not built:
-  - Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111): the draft and its hook-up are
-    built ("Pick duels"); both stay out of `is_built` until a pick match can form on the 7.2
-    pack (its match rows and AI fallback are server data), and Sprinting Stratagems' card 510401
-    waits on `5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` ("4 different random
-    Elemental Dice"); its `5103011` is Reinforcements' built-in.
+  - The pick modes' AI fallback (server data), so a pick match forms only between two players,
+    and the wiki's six random action cards per character ("Pick duels").
   - Automatic Artistry: GCG-65.
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
     Mode matches") is not reported; an invite with `festival_mode_type`
@@ -2143,17 +2186,21 @@ proves:
   distinct characters, journey candidates from the stage list, the AI's picks in the duel, an
   update per round, other duel starts refused during a draft, no proficiency, and a formed
   Heated Battle Mode pick team opening the draft (GCG-104, GCG-110, GCG-111).
-- [ ] Pick duels, rest: a journey opener on the 7.2 client, a draft of two matched players in
-  multi, the AI fallback of a pick match, the replies. Blocked: server data
+- [x] Pick duels, two players: the draft of two matched players in multi, the seat's link and
+  its calls on `gcg.pick.call` (GCG-104, GCG-110, GCG-111).
+- [ ] Pick duels, rest: a journey opener on the 7.2 client, a relog's rejoin into a two-player
+  draft, the AI fallback of a pick match, the replies. Blocked: server data
   (`079#gcg-pick-draft-rules`, `079#gcg-heated-battle-mode-rules`), client recovery and open
   questions 5 and 6 (GCG-104).
 - [x] Heated Battle Mode: the `GCG_FESTIVAL` open flag, the festival match check and its game
   through multi, and Omnipotent Guide (see "Heated Battle Mode"; GCG-106, GCG-107).
 - [x] Heated Battle Mode: The Profound Purpose of Practice and Reinforcements from their cards'
   text (see "Heated Battle Mode"; GCG-108, GCG-109).
-- [ ] Heated Battle Mode's pick rule sets: Sprinting Stratagems and Tactical Formation wait on
-  their match rows and AI fallback, Sprinting Stratagems also on 510401's scripts. Blocked:
-  server data (GCG-110, GCG-111).
+- [x] Heated Battle Mode's pick rule sets: Sprinting Stratagems' 510401 from its card text,
+  the missing festival match rows as id-only rows, both pick modes in `is_built` (GCG-109,
+  GCG-110, GCG-111).
+- [ ] Heated Battle Mode's pick rule sets, rest: the AI fallback of a pick match and the six
+  random action cards. Blocked: server data (GCG-110, GCG-111).
 
 ## Open questions
 
@@ -2186,7 +2233,8 @@ proves:
 6. A pick draft with no round time (the wiki draft) whose player logs out and never comes back
    keeps its room until a restart, and a relog on another node can open a second one. Close such
    a draft at logout (the rejoin prompt then only serves drafts with a round time), close it a
-   grace time after logout (how long?), or keep it as built?
+   grace time after logout (how long?), or keep it as built? The same holds for a two-player
+   draft in multi (11-29-2026): a relog loses the seat's link, and the other seat waits.
 
 ## Progress
 
@@ -3090,3 +3138,16 @@ proves:
   first, seen failing; the already-built rules' new tests (a free first card, the Talent order,
   the fast action defeat) were seen failing against a broken copy. In-game: GCG-108 gained a
   standby Talent check, not run.
+- [11-29-2026] (22:13:28) `feat/gcg-engine-sprinting-stratagems`, GCG-110 and GCG-104's
+  two-player draft (see "Heated Battle Mode", Sprinting Stratagems, and "Pick duels", two
+  players):
+  - Sprinting Stratagems' 510401 from its card text and the human ruling of 11-30-2026:
+    built-ins `Card_Rule_5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` and the reused
+    `Card_Rule_5103011` (076).
+  - Every festival match id the 7.2 match table lacks reads as an id-only row (agent, as 101 and
+    102 are), so Reinforcements' 103 (GCG-109) and the pick modes' 104 and 108 to 125 queue.
+  - Two matched players draft in multi (037); `PickDraft` and its rules moved to resources'
+    `gcg_pick`. Both pick modes are in `GcgFestivalMode::is_built`.
+  - Tests seen failing first. In-game: GCG-104, GCG-110 and GCG-111 gained two-client checks,
+    GCG-109's check lost its match row block and GCG-106's not-built page checks now expect the
+    pages open; none run.

@@ -279,6 +279,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (20:11:37) Dated lines under the exhibition keys, series and displays entry and
   the mist trial exhibition server keys entry: the 3.4 rows are read, and what 3.4 still lacks
   (062, 053, `feat/feature-activity-exhibition-tables`).
+- [11-29-2026] (22:13:28) Dated lines under the GCG Heated Battle Mode rules entry: the festival
+  match ids the 7.2 table lacks read as id-only rows, and Sprinting Stratagems' 510401 is built
+  from its card text (074, `feat/gcg-engine-sprinting-stratagems`).
 
 ## Entries
 
@@ -4374,6 +4377,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `game_id`, `ai_game_id`, `punish_time_list`, the score columns): the 7.2 table holds 101 and
     102 with only their id and lacks 103 to 125, so `check_can_match` refuses those with `FAIL`,
     and Open Shen picks the game as the one whose `modeType` is the festival row's.
+    `[11-29-2026]` Agent pick: every festival `matchId` the match table lacks reads as a row with
+    only its id, as 101 and 102 are, so 103 (Reinforcements), 104 and 108 to 125 (the pick modes)
+    queue; a recorded row replaces it (074, `feat/gcg-engine-sprinting-stratagems`).
   - The AI fallback of a festival match: official forms a team with the AI seat once a unit has
     waited the rank config's `match_ai_time_limit` (or its lose streak reached
     `match_ai_lose_streak`) on the match row's `ai_game_id`; neither is in a 7.2 table, so no
@@ -4389,6 +4395,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `Card_Rule_5102011` and `5102021`, 510301 with `5103011` and `5103012`; the hidden 510203 and
     510302 are not placed, as no text says what they do. A revived character gets a fresh 510202
     (agent); whether official restores it, and through 510203 or otherwise, is not recovered.
+    `[11-29-2026]` Sprinting Stratagems is built from its card text too: 510401 with
+    `Card_Rule_5104011` (a card costs 2 less, once per round, as 5102011), Reinforcements'
+    `5103011`, and `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4` fixing the roll to 4 Omni and
+    4 different random elements; how official places 510401 and its scripts' real triggers are
+    not recovered (074, `feat/gcg-engine-sprinting-stratagems`).
 - **Why server-side:** the client's match table carries only ids, and card scripts are the
   server's (`079#gcg-skill-configs`); the client shows whatever cards the duel snapshot holds.
 - **Packets:**

@@ -2056,7 +2056,11 @@ Omnipotent Guide's skill 77, read from card 510101's text (074 "Heated Battle Mo
 Practice's `Card_Rule_5102011` and `Card_Rule_5102021` and Reinforcements' `Card_Rule_5103011`
 and `Card_Rule_5103012` are built-ins read from cards 510201, 510202 and 510301's text with the
 existing cost, quick switch and `ActAgain` vocabulary; the official scripts are server data
-(`079#gcg-heated-battle-mode-rules`). A play cost's event carries the character a card is
+(`079#gcg-heated-battle-mode-rules`). Sprinting Stratagems' 510401 runs four built-ins read from
+its text the same way: `Effect_Fix_Paimon_4` (four `FixRerollDice` Omni), `Effect_Fix_Random_4`
+(four `FixRerollDice` `DifferentBasic`, the roll drawing that many distinct elements from the
+seven, agent), Reinforcements' `Card_Rule_5103011` and `Card_Rule_5104011` (a
+`PlayCardCostRevise` of 2 with `per_round` 1, as `5102011`). A play cost's event carries the character a card is
 equipped to, so a `PlayCardCostRevise` can ask `EventAboutHolder`; the hand's cost preview
 uses the active character. A mode card's `FixRerollDice` faces come before every other card's,
 so the Guide's eight Omni replace the roll whatever the active character wears. With
@@ -3603,3 +3607,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   deck holding equipment plays some. GCG-66's check unticked (the code behind it changed); GCG-67
   gains an equipment check and its protected-priority check names a reachable `ai_hard` duel.
   Open question 6 records the XML reader against a pack tool conversion. Tests seen failing first.
+- [11-29-2026] (22:13:28) GCG-110 on `feat/gcg-engine-sprinting-stratagems`: Sprinting
+  Stratagems' 510401 built from its card text and the human ruling of 11-30-2026 (four rolled
+  dice and four Omni, no reroll; switching fast; once per round a card 2 Elemental dice less):
+  built-ins `Card_Rule_5104011`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`, the reused
+  `Card_Rule_5103011`, and `DifferentBasic` fixed faces in the Roll Phase (`fixed_faces`, one
+  shuffle of the seven elements per roll). A cut that changes no cost takes no round use, as
+  Practice's. Tests seen failing first. In-game: GCG-110, not run.
