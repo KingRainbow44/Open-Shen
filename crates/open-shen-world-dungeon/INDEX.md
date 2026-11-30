@@ -140,7 +140,8 @@ settle and its countdown.
   the pure `star_met`, `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced
   `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
-  change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (a
+  change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel of the level the player heads into,
+  else stands in), `add_buff` (a
   lasting pick kept for every arrival, an immediate one put on once) and `outcome` (stars at
   settle, with the hurt marks and the level's world-combat `DungeonFightStatistic`); the hurt
   marks (official `is_hurt_` and `gadget_hurt_set_`: `AvatarBeaten` of the run's player and every

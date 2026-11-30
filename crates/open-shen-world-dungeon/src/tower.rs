@@ -453,15 +453,20 @@ fn retire(world: &mut World, left: Left) {
     }
 }
 
-/// The scene of the running tower level the player stands in.
+/// Official `getCurDungeonScene`: a retry's fresh level from its entry on, not the one left.
 fn running_level(world: &World, player: Entity) -> Result<Entity, DungeonError> {
-    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let uid = world
+        .get::<PlayerUid>(player)
+        .ok_or(DungeonError::NotInDungeon)?
+        .0;
+    let scene = live_level(world, player, uid).ok_or(DungeonError::NotInDungeon)?;
     let running = world
         .get::<DungeonScene>(scene)
         .is_some_and(|instance| instance.phase == DungeonPhase::Running);
-    if world.get::<TowerRun>(scene).is_none() || !running {
+    if !running {
         return Err(DungeonError::NotInDungeon);
     }
+
     Ok(scene)
 }
 
@@ -1664,6 +1669,27 @@ mod tests {
         assert_eq!(dungeon_of(&harness.world, player), Some(scene));
         let tower_scene = scene_of(&harness.world, TOWER).unwrap();
         assert_eq!(scene_entity(&harness.world, tower_scene), Some(scene));
+    }
+
+    #[test]
+    fn a_surrender_during_the_retry_transfer_cancels_the_fresh_level() {
+        let mut harness = Harness::new();
+        let first = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+        let retry = TowerLevelPlan {
+            attempt: 2,
+            entry_point: None,
+            ..plan(TOWER, vec![LEFT_TIME])
+        };
+        let again = enter_level(&mut harness.world, player, retry).unwrap();
+        harness.settle();
+
+        surrender(&mut harness.world, player).unwrap();
+
+        assert_ne!(first, again);
+        let instance = harness.world.get::<DungeonScene>(again).unwrap();
+        let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
+        assert_eq!(instance.phase, cancelled);
     }
 
     #[test]
