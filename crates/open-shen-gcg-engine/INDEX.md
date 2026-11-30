@@ -31,8 +31,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   runtime.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
-  Omnipotent Guide's `Effect_Fix_Paimon_8`, loaded for any skill row naming one the pack lacks; a
-  test per reaction from the rule text.
+  the Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's and Reinforcements'
+  `Card_Rule_*`), loaded for any skill row naming one the pack lacks; a test per rule from its text.
 - `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
@@ -57,7 +57,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
   hits name that result as their origin; `Henshin` turns cards in play into their pair's other id
   in place, one `CardHenshin` each; a Nightsoul point change raises `NightsoulSpent` or
-  `NightsoulGained`.
+  `NightsoulGained`; a `Revive` puts the mode's character statuses back on the character.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
   characters' skills after both rolls (`PveIntentionInfo`), a character living since then given
@@ -114,13 +114,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's recorded intentions), `DuelMode` (the game row's Heated Battle Mode combat statuses and
-  `isIgnoreDicePhase`).
+  seat's recorded intentions), `DuelMode` (the game row's Heated Battle Mode combat and character
+  statuses and `isIgnoreDicePhase`).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks and the mode's cards, places characters,
-  shuffles, then puts the mode's cards in both sides' combat statuses; draws stop at
-  the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
-  `Draw` pack, an effect's draws join the open one.
+  shuffles, then puts the mode's cards in both sides' combat statuses and on every character;
+  draws stop at the rule's hand limit and the rest leave play; only a phase draw or a redraw
+  opens its own `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.

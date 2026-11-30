@@ -264,8 +264,10 @@ pub struct Duel {
     pub(crate) attaches: Option<Vec<Attach>>,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
-    /// The game mode's combat statuses, both sides'.
+    /// The game mode's combat and character statuses, both sides'.
     pub(crate) mode_cards: Vec<CardGuid>,
+    /// The game mode's character statuses, placed again on a revived character.
+    pub(crate) mode_character_statuses: Vec<CardId>,
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -333,6 +335,7 @@ impl Duel {
             attaches: None,
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
+            mode_character_statuses: setup.mode.character_statuses.clone(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
@@ -352,8 +355,26 @@ impl Duel {
                 duel.mode_cards.push(guid);
             }
         }
+        for controller in Controller::ALL {
+            let characters = duel.fields[controller.index()].characters.clone();
+            for character in characters {
+                for id in &setup.mode.character_statuses {
+                    let guid = duel.add_card(*id, controller, Zone::Modify);
+                    duel.attach_mode_card(guid, character);
+                }
+            }
+        }
 
         Ok(duel)
+    }
+
+    fn attach_mode_card(&mut self, card: CardGuid, character: CardGuid) {
+        self.cards.get_mut(&card).expect("just added").attached_to = Some(character);
+        self.character_mut(character)
+            .expect("placed before the mode cards")
+            .attachments
+            .push(card);
+        self.mode_cards.push(card);
     }
 
     pub fn awaiting(&self) -> &Awaiting {
@@ -672,6 +693,7 @@ fn check_mode(catalog: &CardCatalog, mode: &DuelMode) -> Result<(), SetupError> 
     let mut unplayable: Vec<CardId> = mode
         .combat_statuses
         .iter()
+        .chain(&mode.character_statuses)
         .copied()
         .filter(|id| !catalog.is_playable(*id))
         .collect();

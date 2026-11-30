@@ -11,6 +11,7 @@ message DuelSetupBin
   field 4 timers PhaseTimersBin implicit
   field 5 mode_combat_statuses uint32 repeated
   field 6 mode_skip_reroll bool implicit
+  field 7 mode_character_statuses uint32 repeated
 message OperationBin
   field 1 redraw RedrawBin implicit oneof op
   field 2 select_on_stage SelectOnStageBin implicit oneof op

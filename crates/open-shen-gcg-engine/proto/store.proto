@@ -13,6 +13,7 @@ message DuelSetupBin {
   // The game's Heated Battle Mode: cards both sides start with, and no reroll.
   repeated uint32 mode_combat_statuses = 5;
   bool mode_skip_reroll = 6;
+  repeated uint32 mode_character_statuses = 7;
 }
 
 message SeatSetupBin {

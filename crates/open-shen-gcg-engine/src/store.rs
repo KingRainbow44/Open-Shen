@@ -27,6 +27,7 @@ impl DuelSetup {
             timers,
             mode_combat_statuses: self.mode.combat_statuses.iter().map(|id| id.0).collect(),
             mode_skip_reroll: self.mode.skip_reroll,
+            mode_character_statuses: self.mode.character_statuses.iter().map(|id| id.0).collect(),
             ..Default::default()
         }
     }
@@ -59,6 +60,11 @@ impl DuelSetup {
             timers,
             mode: DuelMode {
                 combat_statuses: bin.mode_combat_statuses.into_iter().map(CardId).collect(),
+                character_statuses: bin
+                    .mode_character_statuses
+                    .into_iter()
+                    .map(CardId)
+                    .collect(),
                 skip_reroll: bin.mode_skip_reroll,
             },
         })
@@ -320,6 +326,7 @@ mod tests {
         let mut setup = golden_setup();
         setup.mode = DuelMode {
             combat_statuses: vec![CardId(510_101)],
+            character_statuses: vec![CardId(510_202)],
             skip_reroll: true,
         };
 
