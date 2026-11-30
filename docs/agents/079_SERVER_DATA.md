@@ -3375,6 +3375,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the pack and read (series 10701, activity 5054, dungeons 7106 to 7112; 062 "Exhibitions"); the
   settle's writes over them (`settleExhibitonData`) are FEA-253, not built. Still missing:
   `battleStatisticsData` and the rows of mist trials after 3.4.
+- [11-29-2026] The settle's writes over the 3.4 rows are built (FEA-253, 062 "Mist trial settle
+  exhibitions"); series 11801 (activity 5114, dungeons 8301 to 8307) is keyed too. A mist trial
+  after 3.4 writes nothing until its rows are recovered.
 
 ### Summer time sprint boat race groups
 

@@ -354,7 +354,7 @@ pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
 pub use server::exhibition::{
     ExhibitionDisplayCond, ExhibitionDisplayParam, ExhibitionDisplayParamType,
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
-    ExhibitionSeriesType, ExhibitionTables, PlayerExhibitionRow,
+    ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};

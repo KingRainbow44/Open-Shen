@@ -10952,8 +10952,18 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - [ ] **In-game:** with the mist trial schedule whose watchers name dungeon 7100 open, clear 7100
     with more than 360 seconds left on its challenge 999; that watcher's line on the event page
     completes.
-- [ ] **FEA-253** The mist trial settle's exhibition keys (official `settleExhibitonData`'s server-keyed writes: shortest time, strongest blow, least damage, bursts, reactions and successes per dungeon).
-  - partial: the 3.4 server key rows (series 10701, dungeons 7106 to 7112) are read (FEA-287) / the settle's writes are not built
+- [x] **FEA-253** The mist trial settle's exhibition keys (official `settleExhibitonData`'s server-keyed writes: shortest time, strongest blow, least damage, bursts, reactions and successes per dungeon).
+  - unit-tested: resources `each_mist_trial_trigger_reads_its_excel_name_and_no_other`, `a_server_key_names_the_ids_of_its_dungeon_and_trigger_with_their_reactions`, `a_mist_trial_key_without_a_numeric_dungeon_or_reaction_set_fails_the_load`, `the_real_pack_exhibition_rows_are_official_3_4s`; feature-activity `a_server_set_replaces_the_value_and_a_set_max_keeps_the_higher`, `a_server_read_is_zero_for_several_ids_and_none_for_no_id`, `a_server_write_lands_only_while_the_series_activity_opens`, `a_server_success_adds_to_the_accumulable_value`, `the_reaction_count_sums_its_reactions_and_keeps_the_higher_sum`, `a_reaction_count_write_moves_no_watcher`, `a_server_set_reports_each_crossing_to_the_watchers`, `a_won_gallery_writes_the_dungeons_server_keys_as_official`, `a_lost_gallery_writes_no_exhibition`, `a_first_win_in_no_time_stays_the_fastest`, `the_team_follows_the_held_exhibition_and_the_best_hit_the_record_without_rows`, `a_record_older_than_its_exhibitions_counts_the_next_win_first`
+  - partial: the 3.4 rows (series 10701 for 5054, 11801 for 5114) are written / a mist trial after 3.4 (5167) has no rows
+  - blocked: server data (079 "Mist trial exhibition server keys")
+  - see also: FEA-252, FEA-287
+  - [ ] **In-game:** with `RUST_LOG=open_shen_feature_activity=debug`, run `open-shen-cli
+    activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then
+    clear level 14 (dungeon 8301) twice, the second clear slower; the server log shows, after
+    the first, `exhibition 11801001 replaceable 0 -> <its seconds> by server key` and lines for
+    11801002 (the strongest blow), 11801003 (the damage taken) and 11801004 (the reaction sum),
+    and `exhibition 11801029 accumulable +1 by server key` after each clear, with no 11801001
+    line after the second (7.2's settle screen shows no exhibition value).
 - [x] **FEA-254** Fungus fighter training and plot dungeons (`actdungeon fungus`, `fungusplot`): `start_training` takes the held cultivated fungus as candidates and `start_plot` the picks, with official's checks; the dungeon scripts read and set the training params and plot config ids.
   - unit-tested: feature-activity `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`, `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`, `start_plot_keeps_the_picked_fungus_and_their_config_ids`, `start_plot_refuses_each_bad_pick_with_officials_retcode`; script-feature-activity `plot_config_ids_read_the_plot_context_only`, `training_params_read_the_context_and_fail_as_three_zeros`, `set_training_params_writes_the_index_and_appends_the_pool`, `set_training_params_takes_an_empty_pool`, `set_training_params_refuses_a_missing_key_or_a_bad_pool`, `valid_backup_fungus_is_empty_with_or_without_the_context`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
