@@ -189,8 +189,10 @@ mod tests {
     use open_shen_player_core::avatar::{
         AddNotify, WeaponSkinId, add_exp, by_id, obtain, unlock_weapon_skins,
     };
-    use open_shen_proto::game::{ActionReasonType, AvatarChangeWeaponSkinReq, ItemParam};
-    use open_shen_proto::{MessageKind, Packet};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{
+        ActionReasonType, AvatarChangeWeaponSkinReq, AvatarEquipChangeNotify, ItemParam,
+    };
     use open_shen_types::{AvatarId, FightProp};
     use open_shen_world_scene::kind::SceneKind;
 
@@ -304,8 +306,53 @@ mod tests {
         assert_eq!(max_hp, Some(HERO_LEVEL_2_HP));
     }
 
+    /// Sends the skin request; the equip change after its response, if one comes within a second.
+    async fn equip_change_after_skin(
+        coop: &mut Coop,
+        guid: Guid,
+        skin: WeaponSkinId,
+    ) -> Option<AvatarEquipChangeNotify> {
+        let req = AvatarChangeWeaponSkinReq {
+            avatar_guid_list: vec![guid.0],
+            weapon_skin_id: skin.0,
+            ..AvatarChangeWeaponSkinReq::default()
+        };
+        coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
+
+        let gate = coop.gate(SESSION);
+        let response = async {
+            loop {
+                let Sent::Packet(_, packet, _) = gate.next_sent().await else {
+                    continue;
+                };
+                match packet {
+                    Packet::AvatarChangeWeaponSkinRsp(rsp) => break rsp.retcode,
+                    Packet::AvatarEquipChangeNotify(_) => {
+                        panic!("equip change before the response")
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let retcode = tokio::time::timeout(Duration::from_secs(5), response).await;
+        assert_eq!(retcode.expect("no skin response"), Retcode::SUCC.0);
+
+        let change = async {
+            loop {
+                if let Sent::Packet(_, Packet::AvatarEquipChangeNotify(notify), _) =
+                    gate.next_sent().await
+                {
+                    return *notify;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(1), change)
+            .await
+            .ok()
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn a_worn_skin_respawns_the_field_weapon_after_the_response() {
+    async fn a_worn_skin_respawns_the_field_weapon_after_the_response_and_not_off_the_field() {
         let mut coop = Coop::start().await;
         coop.born(SESSION, HOST).await;
         let (guid, old_weapon) = coop
@@ -318,32 +365,18 @@ mod tests {
             })
             .await;
 
-        let req = AvatarChangeWeaponSkinReq {
-            avatar_guid_list: vec![guid.0],
-            weapon_skin_id: SWORD_SKIN.0,
-            ..AvatarChangeWeaponSkinReq::default()
-        };
-        coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
-
-        let mut seen = Vec::new();
-        let mut change = None;
-        let collect = async {
-            while change.is_none() {
-                let Sent::Packet(_, packet, _) = coop.gate(SESSION).next_sent().await else {
-                    continue;
-                };
-                match packet {
-                    Packet::AvatarChangeWeaponSkinRsp(_) => seen.push(packet.kind()),
-                    Packet::AvatarEquipChangeNotify(notify) => change = Some(*notify),
-                    _ => {}
-                }
-            }
-        };
-        let finished = tokio::time::timeout(Duration::from_secs(5), collect).await;
-        assert!(finished.is_ok(), "no equip change after {seen:?}");
-        assert_eq!(seen, [MessageKind::AvatarChangeWeaponSkinRsp]);
-        let weapon = change.unwrap().weapon.unwrap();
+        let change = equip_change_after_skin(&mut coop, guid, SWORD_SKIN).await;
+        let weapon = change.expect("an equip change").weapon.unwrap();
         assert_eq!(weapon.weapon_skin_id, SWORD_SKIN.0);
         assert_ne!(weapon.entity_id, old_weapon);
+
+        coop.on(HOST, |world| {
+            let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
+            let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
+            world.entity_mut(avatar).remove::<OnField>();
+        })
+        .await;
+        let off_field = equip_change_after_skin(&mut coop, guid, WeaponSkinId(0)).await;
+        assert_eq!(off_field, None);
     }
 }
