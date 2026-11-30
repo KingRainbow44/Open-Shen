@@ -138,6 +138,8 @@ pub struct DuelPlan {
     pub pve: Option<PveChoice>,
     /// A pick draft's AI picks, a fixed deck in place of the game's enemy deck.
     pub opponent: Option<GcgDeck>,
+    /// HP and max HP every AI character starts with on top of its card's.
+    pub ai_hp_bonus: u32,
 }
 
 /// What multi shows of the player on the duel table.
@@ -261,6 +263,7 @@ pub fn plan_start(
         forbid_finish_challenges: Vec::new(),
         pve: None,
         opponent: None,
+        ai_hp_bonus: 0,
     })
 }
 
@@ -1872,6 +1875,7 @@ pub(crate) mod tests {
             forbid_finish_challenges: Vec::new(),
             pve: None,
             opponent: None,
+            ai_hp_bonus: 0,
         }
     }
 
@@ -2143,6 +2147,7 @@ pub(crate) mod tests {
             forbid_finish_challenges: Vec::new(),
             pve: None,
             opponent: None,
+            ai_hp_bonus: 0,
         };
         let refused = Created {
             retcode: Retcode::GCG_CUR_DECK_INVALID,

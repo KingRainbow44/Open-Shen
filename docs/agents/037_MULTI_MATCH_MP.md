@@ -1273,7 +1273,8 @@ each proves:
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
     lone player, whose `ai_match_id` (a match AI fallback's match) plays the match row's
     `aiGameId` instead of `game_id` when the row has one (official `getAIGameIdByMatchId`),
-    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck;
+    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck,
+    whose characters start `ai_hp_bonus` (074's PvE skill affixes) above their cards' HP;
     `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's festival game,
     else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
     is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create

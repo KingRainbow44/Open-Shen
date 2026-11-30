@@ -45,7 +45,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `[resources]` as `resources`.
 - `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
   against a pick draft's `ai_seat`, else the match's AI deck, else the game row's enemy deck, game
-  0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows;
+  0 as the default PvP game; the AI seat carries the game's `Server/Gcg/PveIntention.json` rows
+  and starts `ai_hp_bonus` above its cards' HP;
   `duel_mode`, any game row's `DuelMode`, refusing a Heated Battle Mode with no rules;
   `first_hand` from the game's `initHand`; `match_ai_game`, the match row's `aiGameId` a lone
   player's `ai_match_id` plays),

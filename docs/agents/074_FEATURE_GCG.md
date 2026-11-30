@@ -1323,8 +1323,9 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
     affixes, one from each of the row's lists, 0 for none chosen. That `level_id` is the row's
     `id` and the entry field its game id are read from offsets, not names; the in-game check
     settles them.
-  - Not built: the affixes' effects (the challenge affix's extra challenge and the skill affix
-    wait, see below). The chosen challenge and affixes ride on the plan to the settle (below).
+  - The skill affixes' HP is built (11-30-2026, see Affixes below); the challenge affix's
+    in-duel challenge is not, as no duel shows in-duel challenges yet. The chosen challenge and
+    affixes ride on the plan to the settle (below).
   - A 7.2 pack whose challenge rows lack `DBHGLFOFDIE` fails the load, as the arena value row's
     scrambled keys do; a 3.4 pack has no PvE table and loads it empty.
 - The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
@@ -1404,6 +1405,13 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
   `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) names a skill in no 7.2 table, client or
   `BinOutput/GCG`, with the text "+1 HP" to "+30 HP"; which side's characters gain the HP is
   server data (`079#gcg-pve-affix-skills`).
+- Skill affix HP (built 11-30-2026, wiki and equal fallback): the Fandom wiki's PvE event pages
+  let the player set "the health of opponents", so the AI side gains it; every AI character
+  gains it on HP and max HP alike (agent: equal fallback). `pve::SKILL_HP` maps each skill to
+  its text's amount (102001 to 102006: 1 to 6, 102008 to 102012: 10 to 30 in steps of 5), and
+  `plan_start` sums the chosen skill affixes into `DuelPlan::ai_hp_bonus`. The game seam sends
+  it as `CreateGcgDuelReq.ai_hp_bonus`, and multi sets the AI seat's `hp_override` to each
+  character card's HP plus the bonus.
 - Client recovery of `GCGPVEStartGameRsp` (static, 11-28-2026), not settled. 330's one sender is
   the activity module's start method (0x14ED4DF20: level, game and affix list); it sets no
   waiting state a reply would clear. Every retcode-only reply the card game module dispatches
@@ -3284,6 +3292,9 @@ proves:
   the rejoin of a two-seat draft stay open questions 5 and 6. Tests seen failing first. In-game:
   the AI draft checks of GCG-104, GCG-110 and GCG-111 lose their AI fallback prerequisite;
   none run.
+- [11-30-2026] GCG-103 on `feat/gcg-modes-tavern`: the skill affixes' HP on every AI character
+  (Affixes, "Skill affix HP"). The challenge affix stays judged at the settle only. Tests seen
+  failing first. In-game: the affix HP check, blocked on 079 "GCG PvE affix skills"; not run.
 - [11-30-2026] GCG-102 on `feat/gcg-modes-tavern`: the run's duels (Arena, "The run's duels"):
   match 201 seats the running run's deck and forms an `ARENA` duel through multi. Tests seen
   failing first. In-game: the arena duel check stays blocked on 079 "GCG arena match pool";

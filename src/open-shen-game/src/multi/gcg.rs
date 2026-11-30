@@ -476,6 +476,7 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
         custom_params: plan.custom_params.clone(),
         players: vec![player],
         ai_seat,
+        ai_hp_bonus: plan.ai_hp_bonus,
         ..CreateGcgDuelReq::default()
     }
 }
@@ -765,6 +766,7 @@ mod tests {
             forbid_finish_challenges: vec![ChallengeId(13)],
             pve: None,
             opponent: None,
+            ai_hp_bonus: 4,
         }
     }
 
@@ -786,6 +788,7 @@ mod tests {
         assert_eq!(request.game_id, 30101);
         assert_eq!(request.custom_params, [5]);
         assert_eq!(request.ai_deck, 0);
+        assert_eq!(request.ai_hp_bonus, 4);
         let [seat] = request.players.as_slice() else {
             panic!("one seat expected, got {}", request.players.len());
         };
@@ -813,6 +816,7 @@ mod tests {
             uid: Uid(100),
             plan: DuelPlan {
                 opponent: Some(opponent),
+                ai_hp_bonus: 0,
                 ..plan()
             },
             player: DuelProfile::default(),

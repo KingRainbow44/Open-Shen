@@ -140,7 +140,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
   affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
-  carrying its `PveChoice`. `on_created` keeps the choice, `on_settle` scores a win (the level's
+  carrying its `PveChoice` and its skill affixes' `ai_hp_bonus` (`SKILL_HP`). `on_created` keeps the choice, `on_settle` scores a win (the level's
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
   keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one;
   `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.

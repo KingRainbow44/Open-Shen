@@ -4312,8 +4312,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", PvE activity affixes).
 - **Missing:** the skills a `GCG_AFFIX_SKILL` affix of `ActivityGCGPVEAffixExcelConfigData` names
   in `param` (102001 to 102006 and 102008 to 102012). Their text reads "+1 HP" to "+30 HP"; which
-  side's characters gain it, and whether every character or only some, is in no 7.2 table. The
-  PvE activity start is built but carries the chosen affixes nowhere, so nothing applies them.
+  side's characters gain it, and whether every character or only some, is in no 7.2 table.
 - **Why server-side:** no 7.2 excel row, `BinOutput/GCG` file or declared value set holds those
   skill ids; the client only shows the affix text and the resulting card HP.
 - **Packets:** `GCGPVEStartGameReq` (up, 330) with its `affix_list`, then `GCGAskDuelRsp` (down,
@@ -4324,6 +4323,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
+- `[11-30-2026]` `feat/gcg-modes-tavern`: built on the Fandom wiki ("the health of opponents")
+  and an equal fallback: every AI character gains the affix text's amount on HP and max HP.
+  Which characters and whether max HP rises stay to be confirmed.
 
 ### GCG arena match pool
 
