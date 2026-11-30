@@ -1606,8 +1606,9 @@ many cards that select must carry.
   - "Each deck contains an additional 6 random action cards", so a side's deck is three
     characters with their four cards and six random ones each, 30 cards. Built (11-30-2026,
     agent): which cards the six are drawn from is not given, so each is drawn uniformly from the
-    action cards of the seat's own picked groups, leaving out a talent whose character
-    (`GCGDeckCardExcelConfigData.relatedCharacterId`) is not in the deck, as some groups list
+    action cards of every group the draft showed (the candidate list; the seat's own groups
+    alone could not fill 30 within the copy limit, 11-30-2026), leaving out a talent whose
+    character (`GCGDeckCardExcelConfigData.relatedCharacterId`) is not in the deck, as some groups list
     another character's talent, never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
     stopping early once every such card is at it, so a deck can stay short of 30
     (`gcg_pick::add_random_cards`, review fix 11-30-2026); every `MATCH` draft gets them, lone
@@ -3318,3 +3319,10 @@ proves:
   new test failed before its fix, multi's draft test excepted. In-game: GCG-41's invite and settle
   checks back on the invite point (unticked), GCG-102's queue check (blocked on 079 "GCG arena
   match pool") and GCG-106's invite check, none run.
+- [11-30-2026] Endgame batch on `feat/endgame-runs-and-picks`, pick decks: a `MATCH` draft's six
+  random action cards per character are drawn from the cards of every group the draft showed,
+  not only the seat's own picked groups, still leaving out another character's talent and
+  capped by the copy limit, so three picks of four cards reach 30 ("Pick duels", agent).
+  `gcg_pick::add_random_cards` takes the shown groups; feature-gcg and multi pass the draft's
+  candidate list. Tests seen failing on `todo!()` first. In-game checks under GCG-104 and
+  GCG-111, not run.
