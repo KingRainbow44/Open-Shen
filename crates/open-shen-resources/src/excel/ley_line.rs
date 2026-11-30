@@ -2,6 +2,7 @@
 
 use open_shen_types::DungeonId;
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::error::PackError;
 use crate::excel::tower::{LocalTime, local_time};
@@ -162,7 +163,7 @@ pub struct LeyLineTables {
 
 impl LeyLineTables {
     pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
-        Self {
+        let tables = Self {
             schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             dungeons: super::activity::table(pack, DUNGEON_EXCEL, errors),
@@ -172,6 +173,24 @@ impl LeyLineTables {
             fights: super::activity::table(pack, FIGHT_OVERLAY, errors),
             popular_avatars: super::activity::table(pack, POPULAR_AVATAR_OVERLAY, errors),
             reliquary_drops: super::activity::table(pack, RELIQUARY_DROP_OVERLAY, errors),
+        };
+        tables.warn_missing_columns();
+        tables
+    }
+
+    /// Serde reads a column the pack lost as empty, which quietly shuts what it feeds.
+    fn warn_missing_columns(&self) {
+        let bossless = self
+            .levels
+            .iter()
+            .any(|row| row.level_config_ids.is_empty());
+        if bossless {
+            warn!("a Stygian Onslaught level has no DIBOJPCFGLL; its team confirms are refused");
+        }
+
+        let no_outbreak = self.schedules.iter().any(|row| row.outbreak_days == 0);
+        if no_outbreak {
+            warn!("a Stygian Onslaught season has no DIJKAKEPGPK; its artifact claim stays shut");
         }
     }
 
