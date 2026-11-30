@@ -278,6 +278,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   warmth under a new id, never removing the old one, whose -999 resist kept the rise at 0; that
   re-init now drops the avatar's client modifiers first (044, 11-29 L31-3 entry). Tests: WLD-83,
   CMB-95.
+- [ ] **L33-1** A random card game match never reaches the duel table: on accepting, both 7.2
+  clients answer `PlayerMatchAgreedResultNotify` (both naming one player as target) with
+  `JoinPlayerSceneReq`, which the server refuses with 509 while cancelling the duel scene, so both
+  land back in the Cat's Tail with the unfinished duel prompt (11-30 L33-1). Tests: GCG-45.
 
 ## 2. Unbuilt work
 
