@@ -95,6 +95,8 @@ mod trial_avatar;
     expect(dead_code)
 )]
 mod txn;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod vintage;
 mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
