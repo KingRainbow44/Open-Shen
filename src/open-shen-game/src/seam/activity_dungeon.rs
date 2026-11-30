@@ -22,7 +22,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{ScenePoint, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
 use open_shen_world_ability::{
-    GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
+    AbilityGroups, GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
 };
 use open_shen_world_dungeon::{CandidateChecks, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_group::challenge::{ChallengeSettle, ChallengeSettleHook};
@@ -205,7 +205,10 @@ fn loop_scheme_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
         return;
     };
 
-    let groups = on_loop_scene_entered(world, player, scene);
+    // A group already held from elsewhere stays out, so leaving cannot strip it.
+    let mut groups = on_loop_scene_entered(world, player, scene);
+    let held = world.get::<AbilityGroups>(player);
+    groups.retain(|name| held.is_none_or(|held| !held.held(AbilityTarget::Avatars).contains(name)));
     if groups.is_empty() {
         return;
     }
