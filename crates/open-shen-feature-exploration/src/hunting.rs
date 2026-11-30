@@ -2358,4 +2358,17 @@ mod tests {
 
         assert_eq!(refused, Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT.0);
     }
+
+    #[test]
+    fn a_daily_refresh_queued_before_the_player_despawned_is_dropped() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        open_shen_player_core::event::emit_player(&mut harness.world, player, refresh);
+        harness.world.despawn(player);
+
+        harness.settle();
+
+        assert!(harness.sent().is_empty());
+    }
 }

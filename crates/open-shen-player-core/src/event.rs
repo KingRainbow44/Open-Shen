@@ -23,7 +23,11 @@ pub struct PlayerEvent {
     pub kind: PlayerEventKind,
 }
 
-impl Event for PlayerEvent {}
+impl Event for PlayerEvent {
+    fn subject(&self) -> Option<Entity> {
+        Some(self.player)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlayerEventKind {
