@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_proto::game::player_eye_point_state_notify::RegionSize;
 use open_shen_proto::game::{CylinderRegionSize, PolygonRegionSize, VectorPlane};
-use open_shen_types::{ConfigId, Uid};
+use open_shen_types::{ConfigId, Uid, Vec3};
 use open_shen_world_group::consts::RegionShape;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
@@ -18,13 +18,20 @@ use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use super::player::scene_player;
-use super::status;
+use super::region::avatar_pos;
+use super::{bad, status};
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 /// Official `SetPlayerEyePointImpl`'s `fix_lod_level` when the script names none.
 const NO_LOD: i32 = -1;
+
+/// `TrySetPlayerEyePoint`'s `opt_type` that also sets the player's group vision types.
+const SETS_VISION_TYPE: i64 = 1;
+
+/// The Lua helper's reset set, `{1}`.
+const RESET_VISION_TYPE: u32 = 1;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetPlayerEyePoint", set_player_eye_point)?;
@@ -71,7 +78,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "RevertPlayerRegionVision",
         revert_player_region_vision,
-    )
+    )?;
+    bind(lua, lib, "TrySetPlayerEyePoint", try_set_player_eye_point)
 }
 
 fn set_player_eye_point(cx: &mut ScriptCx, (small, big): (u32, u32)) -> Result<i64, ScriptError> {
@@ -132,6 +140,53 @@ fn clear_player_eye_point(cx: &mut ScriptCx, region: u32) -> Result<i64, ScriptE
     clear_eye_point(cx.world, player, entity);
 
     Ok(0)
+}
+
+/// The pack's `Common/TD_Lib.lua` helper of this name: set inside `small`, clear outside `big`.
+fn try_set_player_eye_point(
+    cx: &mut ScriptCx,
+    (small, big, opt_type, vision_types): (Table, Table, Option<i64>, Option<Vec<u32>>),
+) -> Result<i64, ScriptError> {
+    let small: u32 = small
+        .get("config_id")
+        .map_err(|error| bad("small_region", &error))?;
+    let big: u32 = big
+        .get("config_id")
+        .map_err(|error| bad("big_region", &error))?;
+
+    let group = cx.group()?;
+    let shape = |config| {
+        dummy_region(cx.world, group, ConfigId(config)).ok_or_else(|| no_region(cx, config))
+    };
+    let (small_shape, big_shape) = (shape(small)?, shape(big)?);
+
+    let uid = cx.frame.uid.unwrap_or(Uid(0));
+    let pos = avatar_pos(cx.world, cx.frame.scene, uid).ok_or(ScriptError::NoPlayer(uid))?;
+
+    // The twin ignores what the set and clear answer and sets the vision types regardless.
+    let types = if helper_contains(&small_shape, pos) == Some(true) {
+        if let Err(error) = eye_point_impl(cx, small, big, EyeStream::Stream, NO_LOD) {
+            debug!("eye point of region {small} not set: {error}");
+        }
+        vision_types
+    } else if helper_contains(&big_shape, pos) == Some(false) {
+        if let Err(error) = clear_player_eye_point(cx, small) {
+            debug!("eye point of region {small} not cleared: {error}");
+        }
+        Some(vec![RESET_VISION_TYPE])
+    } else {
+        return Ok(0);
+    };
+    if let (Some(SETS_VISION_TYPE), Some(types)) = (opt_type, types) {
+        set_player_group_vision_type(cx, (vec![uid.0], types))?;
+    }
+
+    Ok(0)
+}
+
+/// The Lua helper's `Is_In_Region`: a sphere or a cube only, any other shape is neither.
+fn helper_contains(region: &ScriptRegion, pos: Vec3) -> Option<bool> {
+    matches!(region.shape, RegionShape::Sphere | RegionShape::Cubic).then(|| region.contains(pos))
 }
 
 fn set_player_group_vision_type(
@@ -288,7 +343,7 @@ fn region_size(region: &ScriptRegion) -> Option<RegionSize> {
 mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_proto::game::PlayerEyePointStateNotify;
-    use open_shen_types::Vec3;
+    use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::eye_point;
 
     use crate::testing::{Harness, OWNER};
@@ -298,12 +353,16 @@ regions = {
     { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 150, y = 0, z = 150 } },
     { config_id = 2, shape = RegionShape.CYLINDER, radius = 5, height = 4, pos = { x = 300, y = 0, z = 300 } },
     { config_id = 3, shape = RegionShape.SPHERE, radius = 400, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 4, shape = RegionShape.SPHERE, radius = 5, pos = { x = 1000, y = 0, z = 1000 } },
+    { config_id = 5, shape = RegionShape.SPHERE, radius = 8, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 6, shape = RegionShape.CYLINDER, radius = 8, height = 8, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 7, shape = RegionShape.SPHERE, radius = 5, pos = { x = 900, y = 0, z = 900 } },
 }
 triggers = {
     { config_id = 100, name = "enter", event = EventType.EVENT_ENTER_REGION, source = "", action = "action_enter", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
+suites = { { regions = { 1, 2, 4 }, triggers = { "enter" }, rand_weight = 100 } }
 "#;
 
     /// The owner's avatar walks into region 1; `body` runs in its enter action.
@@ -391,6 +450,105 @@ suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
             .map(|notify| notify.is_use_eye_point)
             .collect();
         assert_eq!(used, [true, false]);
+    }
+
+    #[test]
+    fn try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 4"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(
+            (held.spec.region.config_id, held.spec.big_region),
+            (ConfigId(1), ConfigId(3))
+        );
+    }
+
+    #[test]
+    fn try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.SetPlayerEyePoint(context, 4, 4))\n\
+             Record(context, ScriptLib.SetPlayerGroupVisionType(context, {{{owner}}}, {{4}}))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[4], regions[4], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 0", "7 1"]);
+        let player = owner(&harness);
+        assert!(eye_point(&harness.world, player).is_none());
+    }
+
+    #[test]
+    fn try_set_between_the_regions_keeps_the_point_and_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.SetPlayerEyePoint(context, 4, 3))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[4], regions[3], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 1"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(held.spec.region.config_id, ConfigId(4));
+    }
+
+    #[test]
+    fn try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3], 0, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 1"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(held.spec.region.config_id, ConfigId(1));
+    }
+
+    #[test]
+    fn try_set_applies_the_vision_types_even_when_the_set_or_clear_fails() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[5], regions[3], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[7], regions[7], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 4", "7 0", "7 1"]);
+        let player = owner(&harness);
+        assert!(eye_point(&harness.world, player).is_none());
+    }
+
+    #[test]
+    fn try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3]))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3], 1))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 1"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(held.spec.region.config_id, ConfigId(1));
+    }
+
+    #[test]
+    fn try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.SetPlayerGroupVisionType(context, {{{owner}}}, {{5}}))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[6], regions[3], 1, {{4}}))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[2], regions[2], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 0", "7 5"]);
+        let player = owner(&harness);
+        assert!(eye_point(&harness.world, player).is_none());
     }
 
     #[test]

@@ -1681,6 +1681,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
+- [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
+  in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
+  small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
+  player's vision types (`{1}` on a clear) whatever the set or clear answered; only spheres and
+  cubes are tested. A recording of a group that calls it would settle whether official's native
+  call does more than its Lua twin.
 
 ### Gear start and stop values
 
@@ -3331,6 +3337,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The 3808 reply holds 0 at 3 (no plan echoed), an empty tier list for a plan
   already held and the changed tiers (1 to 5) for a switch. The bools at 12 and 15 are unknown:
   they need reading beside the request (FEA-53), and Open Shen maps neither yet.
+- [11-30-2026] The 3808 reply's bools are mapped as base `unknown_02` (12, the same 7.2 field as
+  the notifies' 10 and 8) and `unknown_03` (15) (009, same date); the recording still says when
+  official sets each.
 
 ### Parent quest video keys
 
@@ -4167,6 +4176,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   missing: difficulties 1 and 3, every other region, the fail
   reasons and the weekly cap. Not built (FEA-352): the difficulty pick (26913, 8205) and the fight
   notifies (1078, 5171, 20770, 25214, 23694) have no protocol mapping yet.
+- [11-30-2026] The difficulty pick (26913, 8205), the fight notifies (1078, 25214, 5171, 20770) and
+  the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so the
+  messages decode by name.
 
 ### Natlan donation rules
 
@@ -4198,6 +4210,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the draw of the two drawn rows, the limit (the data holds no 7206 reply) and what 1 at the
   info's field 1 means. Not built (FEA-353): 5202, 20272, 9391 and 21715 have no
   protocol mapping yet.
+- [11-30-2026] The donation info (5202, 20272) and the donation (9391, 21715) are mapped as base
+  `GetCityReputationDonationInfo*` and `CityReputationDonate*` (009, same date); 20272 also
+  carries `total_accept_request_num` at 1 and an unnamed uint32 at 11, the one the tribe info's
+  member at 213 holds.
 
 ### Gallery transfer points and timeout
 
@@ -4266,6 +4282,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   or 7203 refusal. The level rule for 213's 12 fits an open flag; 15 and 1336's 4 look like
   counts that need the week's bounties beside them. Not built (FEA-315): the fields have no
   protocol mapping yet.
+- [11-30-2026] The info's uint32 at 15 is `total_accept_request_num` by its 7.2 name and is mapped
+  (009, same date); what the server counts in it, and the member at 213 and the hunt info's 4, stay
+  for the recording.
 
 ### Distance check const slot order
 
@@ -4896,6 +4915,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `region_config_id`, the one equal to the group id `region_group_id`; one recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
+- [11-30-2026] Built on an agent guess until a recording: 13 is mapped as `region_config_id`, 14
+  as `region_group_id` (009, same date); the recording above settles or swaps them.
 
 ### GCG Heated Battle Mode rules
 

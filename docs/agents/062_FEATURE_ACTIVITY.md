@@ -6881,3 +6881,7 @@ most need an operator calendar entry, set through admin:
   official; the guest hold is written down as a deviation held until home; the settle expiry
   tests fail without it. In-game check for a login after an activity ended offline under
   FEA-334, not run.
+- [11-30-2026] `feat/proto-v72-gaps` (PRO-308): the trial reward detail's `passed_dungeon` and
+  `received_reward` stay unmapped for 7.2: the detail has five bools with no recovered reader
+  (readers unknown), and a guess was dropped in review (009, same date). No bool of the five
+  carries `is_can_take_reward`'s 7.2 name. In-game check under PRO-308, not run.

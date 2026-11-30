@@ -104,7 +104,7 @@ fn not_a_region(eid: i64) -> ScriptError {
     }
 }
 
-fn avatar_pos(world: &World, scene: Entity, uid: Uid) -> Option<Vec3> {
+pub(super) fn avatar_pos(world: &World, scene: Entity, uid: Uid) -> Option<Vec3> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let present = world
         .get::<ScenePresence>(player)
