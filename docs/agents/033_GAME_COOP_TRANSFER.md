@@ -950,9 +950,10 @@ four now") are feature-match's (071, FEA-215), which answers them as official 3.
 and `is_skip_match` echoed, `RET_MP_PLAY_NOT_ACTIVE` (1219) naming the requester while it holds
 no open mp play. The co-op plugin registers neither; a second handler fails the build.
 
-`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` get no handler: no client version
-here has their ids (009 open question 5). Official answers both with `RET_MP_NOT_PS_PLAYER`
-(1218) for every non-PlayStation player, so that is their handler once an id is recovered.
+`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` (`playstation.rs`) answer on base
+commands 1991 and 1992 alone: the 7.2 client builds neither (009 open question 5). Official
+answers both with `RET_MP_NOT_PS_PLAYER` (1218) for every non-PlayStation player, the target id or
+the flag echoed first, and no player here is one.
 
 ### Searching and listing online players (`search.rs`, `multi/mp.rs`)
 
@@ -2504,4 +2505,9 @@ the feature each proves:
     starts no guard.
   - 1226: still no operator feature block (`FeatureBlockInfo` type 2, `ServerBlockPlayerMpNotify`).
   - 1227: scene play battles still cannot start on 7.2 (051 Progress 11-22, client recovery).
-
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (PRO-81): `coop/playstation.rs`
+  answers `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` on base commands 1991 and
+  1992 (`PlayerSetOnlyMPWithPSPlayerRsp` 1993) with 1218 and the id or flag echoed, as official
+  `onPSPlayerApplyEnterMpReq` and `onPlayerSetOnlyMPWithPSPlayerReq` answer a non-PlayStation
+  player. No 7.2 command reaches them (009, same date); built on the assumed answer of q368, with
+  the in-game check kept on its client recovery blocker. Tests seen failing on `todo!()` stubs.

@@ -3032,3 +3032,9 @@ None.
   (`CityReputationDonateReq` 9391, `Rsp` 21715); and `TribalReputationInfo.total_accept_request_num`
   at 15. Nothing here handles or sends them yet; the features stay on their 079 entries. The info's
   member at 213 and the hunt info's 4 stay unmapped.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (FEA-315), static reading of the
+  7.2 client: of the unused `TribalReputation` fields, `HLJNNCJBMMA` (0x98) is a map key: the map's
+  mark builder finds a tribe's row by a mark's two ids, the second matched against that column,
+  so the client reads it on its own and the server needs nothing. No reader of `CADGKKNAGKF`
+  (0x30, a list of ids) or `OAOIJDKDCHM` (0x9C) was found among the table's lookups and the
+  classes that hold a row; their meaning stays a recovery item.

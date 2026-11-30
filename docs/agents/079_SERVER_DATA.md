@@ -3601,6 +3601,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
   recorded rows hold it, so the next pack ships none and every avatar stays refused until
   recordings fill it as Derivation says.
+- `[11-30-2026]` `feat/client-recovery-protocol-readers`: the main stats now also reach the 7.2
+  character screen's `GetReliquaryRecommendationRsp` (9326), an entry per slot (per slot of the
+  asked element for the travelers), from the same rows. Still missing: the artifact sets and
+  weapons (7.2 recommends both; official 3.4 holds neither), and the reliquary responses'
+  7.2-only list of two uint32s per entry; a recording of 9326 per avatar would settle all three.
 
 ### GCG tavern character quests
 

@@ -6891,3 +6891,12 @@ most need an operator calendar entry, set through admin:
   `received_reward` stay unmapped for 7.2: the detail has five bools with no recovered reader
   (readers unknown), and a guess was dropped in review (009, same date). No bool of the five
   carries `is_can_take_reward`'s 7.2 name. In-game check under PRO-308, not run.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (PRO-308, FEA-228):
+  - The trial detail's rows carry `is_can_take_reward`, true for a passed index whose reward is
+    not received; the 7.2 trial pages read only it and `received_reward` (009, same date; 3.4 has
+    no such field, the 7.0 client's helper reads the same pair). `passed_dungeon` is still filled
+    but has no 7.2 number. Test `the_detail_lists_each_index_with_its_reward_and_state` extended,
+    seen failing first.
+  - FEA-228: no 7.2 code builds `GetOpActivityInfoReq`'s counterpart in the op activity module,
+    though its reply (8609) has a live handler; the display days const official reads through
+    `getActivityDisplayDays` is in no 3.4 source here, so the filter stays unbuilt.

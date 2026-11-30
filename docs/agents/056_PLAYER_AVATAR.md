@@ -1166,8 +1166,8 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `AvatarWearFlycloakReq`, `AvatarFetterLevelRewardReq`, `AvatarExpeditionAllDataReq`,
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
 `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`,
-`ItemRenameAvatarReq`, and the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
-(answered empty), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
+`ItemRenameAvatarReq`, and the 7.2 character screen's `GetAvatarRecommendationReq` (answered
+empty) and `GetReliquaryRecommendationReq` (each slot's recommended main stats, below), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
 entry refused, below).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
 
@@ -2522,3 +2522,16 @@ feature each proves:
   `initial_promote_level` reach the 7.2 client at 12 and 2, an agent guess (009, same date); the
   card handler is unchanged and ACC-129 stays open, since the 7.2 card popup reads neither.
   In-game check under PRO-60, not run.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (ACC-177): the 7.2 character
+  screen's `GetReliquaryRecommendationReq` (4111) is answered from the avatar's
+  `Server/GameplayRecommendation.json` row: with no element, an entry per plain slot in
+  `reliquary_response_list` (5 on 9326), each with its main props in config order; with an
+  element (the two travelers), an entry per slot of that element in
+  `element_reliquary_response_list` (14). An avatar without a row gets the echo alone, `SUCC`, as
+  before. The wire numbers are 009's static read of the same date, which also maps the main
+  props of 28383's reliquary responses (12 and 13, `main_prop_id` at 9), so the single request's
+  answer now carries them too. Sets and weapons stay empty: official 3.4 holds no data for them
+  and their 7.2 fields are partly unread (079 "Gameplay recommendation config"). Tests
+  `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element` and
+  `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, seen failing on a
+  `todo!()` stub. In-game check under ACC-177, not run.
