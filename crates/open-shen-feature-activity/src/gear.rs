@@ -151,36 +151,35 @@ pub fn finish_play_picture(
     }
 
     let duration = now - started;
-    picture.last_duration = duration;
     let trigger = rows(world).quest_state_trigger_id();
-    let outcome = if !is_success {
-        Ok(None)
-    } else if trigger == 0 {
-        debug!("gear {activity:?}: the jigsaw row has no quest state trigger");
-        Err(Retcode::FAIL)
-    } else {
-        let first = !picture.is_finished;
+    let first = !picture.is_finished;
+    let counted = is_success && trigger != 0;
+    picture.last_duration = duration;
+    if counted {
         if first || duration < picture.shortest_time {
             picture.shortest_time = duration;
         }
         picture.is_finished = true;
-        Ok(first.then_some(trigger))
-    };
+    }
     detail.picture = Some(picture);
     write_detail(world, player, activity, &detail);
 
-    if let Ok(trigger) = outcome {
-        if let Some(trigger) = trigger {
+    // Official returns here before clearing `play_start_time_`, so the play keeps running.
+    if is_success && trigger == 0 {
+        debug!("gear {activity:?}: the jigsaw row has no quest state trigger");
+        return Err(Retcode::FAIL);
+    }
+
+    if counted {
+        if first {
             update_quest_content(world, player, activity, trigger);
         }
-        if is_success {
-            let kind = WatcherTriggerType::GearFinishJigsawPicture;
-            watcher::report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
-            send_info(world, player, activity);
-        }
+        let kind = WatcherTriggerType::GearFinishJigsawPicture;
+        watcher::report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
+        send_info(world, player, activity);
     }
     start_play(world, player, 0);
-    outcome.map(|_| ())
+    Ok(())
 }
 
 pub(crate) fn on_finish_play_picture(
@@ -189,10 +188,12 @@ pub(crate) fn on_finish_play_picture(
     req: GearActivityFinishPlayPictureReq,
 ) -> GearActivityFinishPlayPictureRsp {
     let outcome = finish_play_picture(world, ctx.player, req.is_success);
+    let retcode = outcome.err().unwrap_or(Retcode::SUCC);
 
     GearActivityFinishPlayPictureRsp {
-        is_success: req.is_success,
-        retcode: outcome.err().unwrap_or(Retcode::SUCC).0,
+        // Official echoes it only once it found an opening gear.
+        is_success: req.is_success && retcode != Retcode::ACTIVITY_CLOSE,
+        retcode: retcode.0,
         ..GearActivityFinishPlayPictureRsp::default()
     }
 }
@@ -303,10 +304,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official answers -1 outside an opening, unsettled gear.
+/// Official's handlers answer `ACTIVITY_CLOSE` (860) when no gear is opening.
 fn opening(world: &World, player: Entity) -> Result<(ActivityId, GearDetailBin), Retcode> {
-    let (activity, _) =
-        opening_of_type(world, player, NewActivityType::Gear).ok_or(Retcode::FAIL)?;
+    let opening = opening_of_type(world, player, NewActivityType::Gear);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let detail = read_detail::<GearDetailBin>(world, player, activity).unwrap_or_default();
     Ok((activity, detail))
 }
@@ -367,6 +368,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_resources::{GearJigsawRow, Table};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -492,7 +494,7 @@ mod tests {
         let mut closed = Harness::new();
         let player = closed.player;
         let refused = start_play_gear(&mut closed.world, player, 1);
-        assert_eq!(refused, Err(Retcode::FAIL));
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
 
         let mut harness = at_day(1);
         open_levels(&mut harness, &[1]);
@@ -554,7 +556,8 @@ mod tests {
     #[test]
     fn the_picture_is_refused_closed_or_unstarted() {
         let mut closed = Harness::new();
-        assert_eq!(play_picture(&mut closed, 1, true), Err(Retcode::FAIL));
+        let refused = play_picture(&mut closed, 1, true);
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
 
         let mut harness = at_day(2);
         let player = harness.player;
@@ -617,6 +620,7 @@ mod tests {
             ..GearActivityFinishPlayPictureReq::default()
         };
 
+        let closed: GearActivityFinishPlayPictureRsp = Harness::new().request(req(true).into());
         let refused: GearActivityFinishPlayPictureRsp = harness.request(req(true).into());
         open_levels(&mut harness, &[1]);
         play_level(&mut harness, 1, 30, true).unwrap();
@@ -626,7 +630,32 @@ mod tests {
         wait(&mut harness, 3);
         let failed: GearActivityFinishPlayPictureRsp = harness.request(req(false).into());
 
-        let answers = [refused, failed].map(|rsp| (rsp.is_success, rsp.retcode));
-        assert_eq!(answers, [(true, Retcode::FAIL.0), (false, 0)]);
+        let answers = [closed, refused, failed].map(|rsp| (rsp.is_success, rsp.retcode));
+        let (close, fail) = (Retcode::ACTIVITY_CLOSE.0, Retcode::FAIL.0);
+        assert_eq!(answers, [(false, close), (true, fail), (false, 0)]);
+    }
+
+    #[test]
+    fn a_picture_finish_without_a_trigger_id_fails_and_keeps_the_play_running() {
+        let mut activity = activity_tables();
+        let jigsaw = GearJigsawRow {
+            id: 1,
+            main_quest_id: 70_515,
+            quest_state_trigger_id: 0,
+        };
+        activity.gear.jigsaws = Table::from_rows("gear jigsaws", vec![jigsaw]).unwrap();
+        let mut pack = test_pack();
+        pack.set_activity(activity);
+        let mut harness = Harness::open_in(GEAR, pack);
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
+        open_levels(&mut harness, &[1]);
+        play_level(&mut harness, 1, 30, true).unwrap();
+        play_level(&mut harness, 2, 30, true).unwrap();
+
+        assert_eq!(play_picture(&mut harness, 20, true), Err(Retcode::FAIL));
+
+        assert_ne!(play(&harness.world, harness.player).start_secs, 0);
+        assert!(!saved(&harness).picture.unwrap_or_default().is_finished);
+        assert!(harness.record(GEAR).quest_contents.is_empty());
     }
 }
