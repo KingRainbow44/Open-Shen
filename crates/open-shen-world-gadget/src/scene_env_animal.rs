@@ -276,6 +276,7 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
                 born: MonsterBornType::DEFAULT,
                 script: None,
                 affixes: &[],
+                is_elite: false,
             },
         )
         .map(Some),
@@ -838,6 +839,7 @@ mod tests {
             born: MonsterBornType::DEFAULT,
             script: None,
             affixes: &[],
+            is_elite: false,
         };
         spawn_monster(&mut harness.world, spawn).unwrap()
     }

@@ -294,6 +294,7 @@ fn spawn_fish(
         born: MonsterBornType::DEFAULT,
         script: Some(&script),
         affixes: &[],
+        is_elite: false,
     };
     match spawn_monster(world, spawn) {
         Ok(_) => {

@@ -6,7 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::ley_line::{
-    LeyLineFight, fight_lost, fight_won, reliquary_claim, roll_reliquary_items, start_ley_line,
+    LeyLineFight, claim_paid, end_reliquary_claim, fight_lost, fight_won, reliquary_claim,
+    roll_reliquary_items, start_ley_line,
 };
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{
@@ -38,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
         // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.despawning.insert(0, keep_despawned_fight);
+        hooks.player_leaving.push(end_reliquary_claim);
     });
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
@@ -64,7 +66,10 @@ fn confirm_team(
     let entered =
         start.and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(0)));
     let retcode = match entered {
-        Ok(_) => Retcode::SUCC,
+        Ok(_) => {
+            end_reliquary_claim(world, ctx.player);
+            Retcode::SUCC
+        }
         Err(retcode) => {
             debug!(
                 "{} cannot start the ley line challenge: {retcode:?}",
@@ -139,6 +144,7 @@ fn claim_reliquary(
     pay_claim(world, player, payment);
     grant(world, player, &items, reason);
     flush_item_notifies(world, player);
+    claim_paid(world, player, statue.cost_count * claim_rolls(cost_type));
 
     Ok(items)
 }
@@ -170,17 +176,21 @@ fn roll_statue_drop(
     drop: DropId,
     cost_type: ResinCostType,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    let count = if cost_type == ResinCostType::NORMAL {
-        1
-    } else {
-        CONDENSED_ROLLS
-    };
     let roll = InteractReward::Drop {
         drop,
-        count,
+        count: claim_rolls(cost_type),
         owner_items: ItemLimit::None,
     };
     reward_items(world, player, &roll).map_err(|code| Retcode(code.0))
+}
+
+/// A stand-in pays `CONDENSED_ROLLS` claims, so it counts that many claims' resin too.
+fn claim_rolls(cost_type: ResinCostType) -> u32 {
+    if cost_type == ResinCostType::NORMAL {
+        1
+    } else {
+        CONDENSED_ROLLS
+    }
 }
 
 fn domain_statue(world: &World, dungeon_id: DungeonId) -> Result<StatueDef, Retcode> {
@@ -304,15 +314,15 @@ mod tests {
     };
     use open_shen_resources::{
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
-        DungeonRow, DungeonTables, ItemTables, LeyLineDropItem, LeyLineReliquaryDropRow,
-        LeyLineReliquaryRow, LeyLineTables, MaterialRow, NewActivityRow, NewActivityType,
-        ResourcePack, Table, TypeName,
+        DungeonRow, DungeonTables, ItemTables, LeyLineDifficultyRow, LeyLineDropItem,
+        LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
+        MaterialRow, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_dungeon::{
         DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
     };
-    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::enter::{ScenePresence, leave_world};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -420,8 +430,20 @@ mod tests {
         }
     }
 
-    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore.
+    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore; `NOW` in the outbreak.
     fn ley_line_tables() -> LeyLineTables {
+        let schedule = LeyLineScheduleRow {
+            schedule_id: SEASON,
+            begin_time: LocalTime::parse("2026-11-11 10:00:00").unwrap(),
+            end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
+            outbreak_days: 10,
+            ..LeyLineScheduleRow::default()
+        };
+        let hard = LeyLineDifficultyRow {
+            id: 3,
+            pays_reliquary: true,
+            ..LeyLineDifficultyRow::default()
+        };
         let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
         let reliquaries = vec![
             reliquary(RELIQUARY, DOMAIN),
@@ -441,6 +463,8 @@ mod tests {
             items: vec![ore],
         };
         LeyLineTables {
+            schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
+            difficulties: Table::from_rows("difficulties", vec![hard]).unwrap(),
             reliquaries: Table::from_rows("reliquaries", reliquaries).unwrap(),
             reliquary_drops: Table::from_rows("reliquary drops", vec![drops]).unwrap(),
             ..LeyLineTables::default()
@@ -594,12 +618,18 @@ mod tests {
         item::count(&fixture.world, fixture.owner, item)
     }
 
+    /// `count` original resin and a won Hard fight, whose blossom pays artifacts.
     fn with_resin(count: u32) -> Fixture {
         let mut fixture = fixture();
         let reason = ActionReason::new(ActionReasonType::GM);
         let resin = ItemCount { item: RESIN, count };
         grant(&mut fixture.world, fixture.owner, &[resin], reason);
 
+        let hard = LeyLineFight {
+            difficulty: 3,
+            ..fight()
+        };
+        fight_won(&mut fixture.world, fixture.owner, &hard, 90);
         fixture
     }
 
@@ -675,13 +705,27 @@ mod tests {
 
         let short = take(&mut poor, ResinCostType::NORMAL);
 
-        let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+        let no_pick = Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR;
         assert_eq!(unpicked.retcode, no_pick.0);
         assert_eq!(material.retcode, Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR.0);
         assert_ne!(short.retcode, 0);
         assert!(short.item_list.is_empty());
         assert_eq!(held(&fixture, RESIN), 30);
         assert_eq!(held(&poor, RESIN), 19);
+    }
+
+    #[test]
+    fn a_second_claim_of_one_clear_is_refused_and_charges_nothing() {
+        let mut fixture = with_resin(50);
+        pick(&mut fixture, RELIQUARY);
+
+        let first = take(&mut fixture, ResinCostType::NORMAL);
+        let second = take(&mut fixture, ResinCostType::NORMAL);
+
+        assert_eq!(first.retcode, 0);
+        let taken = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN;
+        assert_eq!(second.retcode, taken.0);
+        assert_eq!(held(&fixture, RESIN), 30);
     }
 
     #[test]
@@ -786,10 +830,7 @@ mod tests {
         assert_eq!(settles(&mut fixture), [(to_owner(), true, true, 90)]);
     }
 
-    #[test]
-    fn a_confirm_from_inside_the_fight_or_a_co_op_world_is_refused_with_the_mode_codes() {
-        let mut fixture = fixture();
-        let alone = refuse_from_here(&fixture.world, fixture.owner);
+    fn stand_in_fight(fixture: &mut Fixture) {
         let scene_id = fixture
             .world
             .get::<DungeonScene>(fixture.scene)
@@ -802,6 +843,26 @@ mod tests {
             kind: SceneKind::Dungeon,
         };
         fixture.world.entity_mut(fixture.owner).insert(presence);
+    }
+
+    #[test]
+    fn a_claim_after_leaving_the_fight_is_refused_as_outside_the_challenge() {
+        let mut fixture = with_resin(30);
+        pick(&mut fixture, RELIQUARY);
+        stand_in_fight(&mut fixture);
+
+        leave_world(&mut fixture.world, fixture.owner);
+        let rsp = take(&mut fixture, ResinCostType::NORMAL);
+
+        assert_eq!(rsp.retcode, Retcode::NOT_IN_LEY_LINE_CHALLENGE.0);
+        assert_eq!(held(&fixture, RESIN), 30);
+    }
+
+    #[test]
+    fn a_confirm_from_inside_the_fight_or_a_co_op_world_is_refused_with_the_mode_codes() {
+        let mut fixture = fixture();
+        let alone = refuse_from_here(&fixture.world, fixture.owner);
+        stand_in_fight(&mut fixture);
         let inside = refuse_from_here(&fixture.world, fixture.owner);
         fixture
             .world

@@ -77,7 +77,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
   it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
-  `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
+  `ShieldAbsorbed` (world-ability's shields emit it under recompute, world-group's challenges
+  count it), `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
   anim event hit, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
   hit's attack tag for the kill).
@@ -156,7 +157,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
   element, a mixin it does not model (`HitCalc.unresolved`), an overdose hit, a reaction tag
-  without attacker props and an amplified gadget hit, each with a `debug!`.
+  without attacker props and an amplified gadget hit, each with a `debug!`; `MasteryCurve` and
+  `mastery_bonus` (the mastery const's add hurt and crystal shield curves).
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first

@@ -54,6 +54,38 @@ fn festival_game(
         .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
 }
 
+/// The game an invite naming festival mode `mode` plays: 0, the default PvP game, for no mode.
+pub fn invite_game(world: &World, player: Entity, mode: u32) -> Result<GameId, Retcode> {
+    let reads = world
+        .get_resource::<GcgFestivalReads>()
+        .copied()
+        .unwrap_or_default();
+    let open = (reads.open_schedule)(world, player);
+    let data = &world.resource::<GameData>().0;
+
+    mode_game(data.gcg(), open, mode)
+}
+
+/// Agent: only the host's open schedule's mode, and never a pick mode, which needs a draft.
+fn mode_game(
+    tables: &GcgTables,
+    open: Option<ActivityScheduleId>,
+    mode: u32,
+) -> Result<GameId, Retcode> {
+    if mode == 0 {
+        return Ok(GameId(0));
+    }
+
+    let open_row = open.and_then(|schedule| tables.festivals.get(schedule.0));
+    let mode = open_row
+        .map(|row| row.mode_type)
+        .filter(|open| open.number() == mode && open.is_built() && !open.is_pick());
+    let game = mode.and_then(|mode| tables.games.iter().find(|game| game.mode_type == mode));
+
+    game.map(|game| GameId(game.id))
+        .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{GcgFestivalMode, GcgFestivalRow, GcgGameRow, Table};
@@ -155,6 +187,19 @@ mod tests {
         let refused = festival_game(&tables(), Some(ARTISTRY), 116);
 
         assert_eq!(refused, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
+    }
+
+    #[test]
+    fn an_invite_plays_the_open_schedule_s_mode_but_never_a_pick_mode() {
+        let closed = Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN);
+        let guide = GcgFestivalMode::Paimon.number();
+        let sprinting = GcgFestivalMode::RushPick.number();
+
+        assert_eq!(mode_game(&tables(), None, 0), Ok(GameId(0)));
+        assert_eq!(mode_game(&tables(), Some(GUIDE), guide), Ok(GUIDE_GAME));
+        assert_eq!(mode_game(&tables(), Some(PRACTICE), guide), closed);
+        assert_eq!(mode_game(&tables(), None, guide), closed);
+        assert_eq!(mode_game(&tables(), Some(SPRINTING), sprinting), closed);
     }
 
     #[test]

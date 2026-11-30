@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardSnapshot, CardTag, Controller, Cost, CostKind, CostRevise,
-    DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation, Pack, Phase,
-    PreviewCard, PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview,
+    CardCatalog, CardGuid, CardPreview, CardSnapshot, CardTag, Controller, Cost, CostKind,
+    CostRevise, DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation,
+    Pack, Phase, PreviewCard, PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview,
     TokenPreview, Zone,
 };
 use open_shen_proto::game::{
@@ -24,9 +24,9 @@ use open_shen_proto::game::{
     GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
     GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
     GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
-    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
-    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
-    gcg_message, gcg_operation, gcg_phase_detail,
+    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
+    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
+    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -524,7 +524,7 @@ fn op_timer(
     }
 }
 
-/// Official `doSpecificControllerSkillPreview`'s notify; hand card previews are not built.
+/// Official `doSpecificControllerSkillPreview`'s notify.
 pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNotify {
     let skill_preview_list: Vec<GCGSkillPreviewInfo> = preview
         .skills
@@ -547,9 +547,19 @@ pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNot
         skill_preview_list,
         skill_target_preview_list,
         change_onstage_preview_list: preview.switches.iter().map(switch_preview).collect(),
+        play_card_list: preview.cards.iter().map(card_preview).collect(),
         onstage_card_guid: preview.active.get(),
         controller_id: preview.controller.wire(),
         ..GCGSkillPreviewNotify::default()
+    }
+}
+
+fn card_preview(option: &CardPreview) -> GCGSkillPreviewPlayCardInfo {
+    GCGSkillPreviewPlayCardInfo {
+        play_card_info: Some(preview_info(&option.result)),
+        hand_card_guid: option.card.get(),
+        target_card_guid: option.target.get(),
+        ..GCGSkillPreviewPlayCardInfo::default()
     }
 }
 
@@ -1690,6 +1700,7 @@ mod tests {
             active: guid(1),
             skills: vec![(SkillId(11012), skill)],
             switches: vec![switch],
+            cards: Vec::new(),
         };
 
         let notify = skill_preview_notify(&preview);
@@ -1775,6 +1786,7 @@ mod tests {
                 },
             )],
             switches: Vec::new(),
+            cards: Vec::new(),
         };
 
         let notify = skill_preview_notify(&preview);
@@ -1787,5 +1799,46 @@ mod tests {
             targeted.skill_preview_info.as_ref(),
             notify.skill_preview_list.first()
         );
+    }
+
+    #[test]
+    fn a_card_preview_names_its_hand_card_and_target() {
+        let hit = HpChange {
+            sum: -2,
+            damaged: true,
+            healed: false,
+        };
+        let preview = SkillPreview {
+            controller: Controller::A,
+            active: guid(1),
+            skills: Vec::new(),
+            switches: Vec::new(),
+            cards: vec![CardPreview {
+                card: guid(30),
+                target: guid(1),
+                result: PreviewResult {
+                    hp: BTreeMap::from([(guid(4), hit)]),
+                    ..PreviewResult::default()
+                },
+            }],
+        };
+
+        let notify = skill_preview_notify(&preview);
+
+        let [played] = notify.play_card_list.as_slice() else {
+            panic!("{:?}", notify.play_card_list);
+        };
+        assert_eq!((played.hand_card_guid, played.target_card_guid), (30, 1));
+        let hp = &played.play_card_info.as_ref().unwrap().hp_info_map[&4];
+        assert_eq!(
+            (hp.change_type, hp.hp_change_value),
+            (GCGSkillHpChangeType::DAMAGE, 2)
+        );
+
+        let packet = Packet::from(notify);
+        let mut out = Vec::new();
+        let cmd_id = Version::V72.encode(&packet, &mut out).unwrap();
+
+        assert_eq!(Version::V72.decode(cmd_id, &out).unwrap(), packet);
     }
 }

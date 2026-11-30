@@ -5,17 +5,23 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneGalleryCoinCollectInfo, SceneGalleryInfo, scene_gallery_info};
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::scene::scene_entity;
+use tracing::debug;
 
+use crate::gallery::ability::GroupChange;
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
-use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info};
+use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info, recipients, running_with};
 
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::CoinCollect,
     init,
     can_start: None,
     on_start: Some(on_start),
-    on_stop: None,
-    on_player_enter: None,
+    on_stop: Some(on_stop),
+    on_player_enter: Some(on_player_enter),
     fill_info: Some(fill_info),
     settle_detail: Some(settle_detail),
     update_score: Some(update_score),
@@ -25,9 +31,19 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
 const COIN_KEY: &str = "coin_collect_num";
 const LAST_COLLECT_KEY: &str = "last_collect_coin_left_time";
 
-/// Official `uid_2_choose_skill_no_map_`; empty, as no 7.2 id routes `CoinCollectChooseSkillReq`.
+/// Official `uid_2_choose_skill_no_map_`: each player's choice at the start or a first entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoinCollectSkills(pub BTreeMap<Uid, u32>);
+
+/// Official `getChooseSkillNoByLevelId` of the player's opening activity; set by the game.
+#[derive(Resource, Clone, Copy)]
+pub struct CoinCollectChoice(pub fn(&World, Uid, u32) -> Option<u32>);
+
+impl Default for CoinCollectChoice {
+    fn default() -> Self {
+        Self(|_, _, _| None)
+    }
+}
 
 /// Official `coin_total_num_`, `coin_collect_num_` and `last_collect_coin_cost_time_`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
@@ -40,7 +56,7 @@ pub struct CoinCollect {
     pub last_collect_s: f32,
 }
 
-/// Official `CoinCollectGalleryFinishEvent`, without its skill map, which stays empty here.
+/// Official `CoinCollectGalleryFinishEvent` minus the skill map only the unbuilt best reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoinCollectResult {
     pub level_id: u32,
@@ -56,7 +72,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `onStart`: the level naming the gallery, and its coin count.
+/// Official `onStart`: the level naming the gallery, its coin count, then each player's skill.
 fn on_start(world: &mut World, gallery: Entity) {
     let Some(id) = world.get::<Gallery>(gallery).map(|held| held.id) else {
         return;
@@ -71,6 +87,111 @@ fn on_start(world: &mut World, gallery: Entity) {
         coins.level_id = level.id;
         coins.coin_total = level.total_balloons_num;
     }
+
+    let players = recipients(world, gallery);
+    for &uid in &players {
+        choose_skill(world, gallery, uid);
+    }
+    for uid in players {
+        change_skill_groups(world, gallery, uid, GroupChange::Attach);
+    }
+}
+
+/// Official `onPlayerEnter`: only a first entry chooses, so a leaver's return gets nothing back.
+fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return;
+    };
+    let started = world
+        .get::<CoinCollect>(gallery)
+        .is_some_and(|coins| coins.level_id != 0);
+    let chosen = world
+        .get::<CoinCollectSkills>(gallery)
+        .is_some_and(|skills| skills.0.contains_key(&uid));
+    if !started || chosen || !held.players.contains(&uid) {
+        return;
+    }
+
+    choose_skill(world, gallery, uid);
+    change_skill_groups(world, gallery, uid, GroupChange::Attach);
+}
+
+/// Official `delCoinCollectAbilityGroupToAllPlayer`, plus a leaver whose `LeftScene` is queued.
+fn on_stop(world: &mut World, gallery: Entity, _: StopReason) {
+    let (Some(held), Some(skills)) = (
+        world.get::<Gallery>(gallery),
+        world.get::<CoinCollectSkills>(gallery),
+    ) else {
+        return;
+    };
+    let index = world.resource::<PlayerIndex>();
+    let in_scene_or_between: Vec<Uid> = skills
+        .0
+        .keys()
+        .copied()
+        .filter(|uid| {
+            let presence = index
+                .get(*uid)
+                .and_then(|player| world.get::<ScenePresence>(player));
+            presence.is_none_or(|presence| presence.scene == held.scene)
+        })
+        .collect();
+
+    for uid in in_scene_or_between {
+        change_skill_groups(world, gallery, uid, GroupChange::Detach);
+    }
+}
+
+/// Official `onPlayerLeaveScene`: the leaver's skill groups come off.
+pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    for gallery in running_with(world, scene, event.uid) {
+        if world.get::<CoinCollect>(gallery).is_some() {
+            change_skill_groups(world, gallery, event.uid, GroupChange::Detach);
+        }
+    }
+}
+
+/// Official `onStart`'s per-player choice: none without an opening activity.
+fn choose_skill(world: &mut World, gallery: Entity, uid: Uid) {
+    let Some(level_id) = world
+        .get::<CoinCollect>(gallery)
+        .map(|coins| coins.level_id)
+    else {
+        return;
+    };
+    let choice = world.resource::<CoinCollectChoice>().0;
+    let Some(skill_no) = choice(world, uid, level_id) else {
+        return;
+    };
+
+    if let Some(mut skills) = world.get_mut::<CoinCollectSkills>(gallery) {
+        skills.0.insert(uid, skill_no);
+    }
+}
+
+/// Official `addCoinCollectAbilityGroupToPlayer` and its `del` twin, the skill row's groups.
+fn change_skill_groups(world: &mut World, gallery: Entity, uid: Uid, change: GroupChange) {
+    let skills = world.get::<CoinCollectSkills>(gallery);
+    let Some(skill_no) = skills.and_then(|skills| skills.0.get(&uid).copied()) else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().coin_collect_skills.get(skill_no) else {
+        debug!("coin collect skill {skill_no} of {uid:?} has no row, no groups changed");
+        return;
+    };
+
+    let names = row.ability_name.iter().map(String::as_str);
+    match change {
+        GroupChange::Attach => attach_ability_groups(world, player, GroupTarget::Avatars, names),
+        GroupChange::Detach => detach_ability_groups(world, player, GroupTarget::Avatars, names),
+    };
 }
 
 /// Official `updatePlayerScore`: both keys or neither, then the info notify either way.
@@ -135,10 +256,11 @@ fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDe
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::SceneGalleryInfoNotify;
+    use open_shen_world_ability::{AbilityGroups, GroupTarget};
 
     use super::*;
     use crate::GallerySettled;
-    use crate::gallery::{GalleryId, scene_info, start, stop, update_player_score};
+    use crate::gallery::{GalleryId, scene_info, start, start_for, stop, update_player_score};
     use crate::testing::*;
 
     fn picked(coins: i64, last_s: f64) -> ScoreUpdate {
@@ -232,6 +354,125 @@ mod tests {
         };
         assert_eq!(success, SettleDetail::CoinCollect(result(47_500)));
         assert_eq!(time_up, SettleDetail::CoinCollect(result(120_000)));
+    }
+
+    /// The owner chose `COIN_SKILL` for level 1, the guest a skill no row has; others hold none.
+    fn choices() -> CoinCollectChoice {
+        CoinCollectChoice(|_, uid, level_id| match (uid, level_id) {
+            (OWNER, 1) => Some(COIN_SKILL),
+            (GUEST, 1) => Some(9),
+            _ => None,
+        })
+    }
+
+    fn skill_groups(harness: &Harness, uid: Uid) -> Vec<String> {
+        let groups = harness.world.get::<AbilityGroups>(harness.player(uid));
+        let held = groups.map(|groups| groups.held(GroupTarget::Avatars).clone());
+        let held = held.unwrap_or_default();
+        COIN_SKILL_GROUPS
+            .iter()
+            .filter(|name| held.contains(**name))
+            .map(|name| (*name).to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn each_player_choosing_a_skill_gets_its_groups_at_the_start() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(choices());
+        harness.add_guest();
+
+        let gallery = started(&mut harness, COIN_COLLECT);
+
+        let skills = harness.world.get::<CoinCollectSkills>(gallery).unwrap();
+        assert_eq!(skills.0, BTreeMap::from([(OWNER, COIN_SKILL), (GUEST, 9)]));
+        assert_eq!(skill_groups(&harness, OWNER), COIN_SKILL_GROUPS);
+        assert!(skill_groups(&harness, GUEST).is_empty());
+    }
+
+    #[test]
+    fn a_player_without_an_opening_activity_chooses_nothing() {
+        let mut harness = Harness::new();
+
+        let gallery = started(&mut harness, COIN_COLLECT);
+
+        let skills = harness.world.get::<CoinCollectSkills>(gallery).unwrap();
+        assert!(skills.0.is_empty());
+        assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    fn everyone_chooses_the_skill(harness: &mut Harness) {
+        harness
+            .world
+            .insert_resource(CoinCollectChoice(|_, _, _| Some(COIN_SKILL)));
+    }
+
+    #[test]
+    fn the_skill_groups_come_off_a_leaver_stay_off_on_its_return_and_end_with_the_stop() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        harness.add_guest();
+        let gallery = started(&mut harness, COIN_COLLECT);
+
+        harness.transfer(GUEST, OTHER_SCENE);
+        assert!(skill_groups(&harness, GUEST).is_empty());
+        assert_eq!(skill_groups(&harness, OWNER), COIN_SKILL_GROUPS);
+        harness.transfer(GUEST, BIG_WORLD);
+        assert!(skill_groups(&harness, GUEST).is_empty());
+
+        stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+        assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_player_away_at_the_start_gets_the_skill_groups_on_its_first_entry() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        harness.add_guest();
+        harness.transfer(GUEST, OTHER_SCENE);
+        harness.load_control_group();
+        let scene = harness.scene();
+        start_for(&mut harness.world, scene, COIN_COLLECT, vec![OWNER, GUEST]).unwrap();
+        harness.settle();
+        assert!(skill_groups(&harness, GUEST).is_empty());
+
+        harness.transfer(GUEST, BIG_WORLD);
+
+        assert_eq!(skill_groups(&harness, GUEST), COIN_SKILL_GROUPS);
+    }
+
+    #[test]
+    fn the_owners_skill_groups_come_off_when_its_leave_stops_the_gallery() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        let gallery = started(&mut harness, COIN_COLLECT);
+        assert_eq!(skill_groups(&harness, OWNER), COIN_SKILL_GROUPS);
+
+        harness.transfer(OWNER, OTHER_SCENE);
+
+        assert!(harness.world.get_entity(gallery).is_err());
+        assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_stop_before_a_leavers_queued_leave_event_still_takes_its_skill_groups() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        harness.add_guest();
+        let gallery = started(&mut harness, COIN_COLLECT);
+        let guest = harness.player(GUEST);
+
+        harness.world.entity_mut(guest).remove::<ScenePresence>();
+        let left = LeftScene {
+            uid: GUEST,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, left);
+        stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+
+        assert!(skill_groups(&harness, GUEST).is_empty());
     }
 
     #[test]

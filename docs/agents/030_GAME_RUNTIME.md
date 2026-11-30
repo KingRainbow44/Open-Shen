@@ -1473,3 +1473,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   world logged nothing slow. No code changed, and the extended rejoin bench was not run, as this
   run's memory rules allow no ignored load tests; the warm rejoin already gives the in-memory
   cost. Still waits on the swap decision of the 11-27 entry. In-game check under ACC-42, not run.
+- [11-30-2026] (05:54:52) From 068's `feat/features-misc-gaps`: `GameSections` gains `[game.craft]`
+  (`CraftSection`, `escoffier_weekly_cook_cap`, default 0), which the preset hands feature-craft as
+  `CookRules` behind `feature-craft`; the `GameSections` listing above is the owner's to update.

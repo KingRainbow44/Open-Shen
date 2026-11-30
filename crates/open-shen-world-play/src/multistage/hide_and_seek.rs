@@ -172,6 +172,8 @@ pub struct HideAndSeekPlay {
     pub ready: BTreeSet<Uid>,
     /// 7.2 v4 skill ids; custom, official keeps them in each player's activity.
     pub skills: BTreeMap<Uid, PickedSkills>,
+    /// Official `match_id_`: 0, as only a matched start sets one and none is built here.
+    pub match_id: u32,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
     /// Config ids of the map group's born points, the hunter's first.
@@ -284,6 +286,7 @@ fn spawn_play(
         stage: HideAndSeekStage::Game,
         ready: BTreeSet::new(),
         skills: BTreeMap::new(),
+        match_id: 0,
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,

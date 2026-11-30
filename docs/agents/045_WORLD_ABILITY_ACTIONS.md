@@ -413,7 +413,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
-| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
+| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); under recompute, S4's absorbs emit 043's `ShieldAbsorbed { defender, attacker, amount }` |
 | `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
 | `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
@@ -1591,15 +1591,12 @@ side) under the feature each proves:
 - [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
   tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
   Blocked: server data (079 "Snezhnaya frigid").
-- [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
-  resistance actions, the
-  shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says;
-  `ElementShieldMixin`'s side built in R7, the elite and global main shields in R8; the global
-  sub shield, the heal by absorbed damage and `ShieldAbsorbed` left),
-  the damage mixins 7.2 hides a field of (15:20:00). Split: the hidden field mixins are blocked
-  on client recovery of their unnamed keys; the resistance actions change nothing until this
-  server adds a modifier itself; the global sub shield, the heal by absorbed damage and
-  `ShieldAbsorbed` are buildable, each behind `recompute_damage` (off by default).
+- [x] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
+  shield damage side and `ShieldAbsorbed` (`ElementShieldMixin`'s side built in R7, the elite
+  and global main shields in R8, the global sub shield, the heal by absorbed damage and
+  `ShieldAbsorbed` on 11-30-2026). Not built, by design: the resistance actions change nothing
+  until this server adds a modifier itself, and the damage mixins 7.2 hides a field of keep the
+  client number until client recovery names their keys (CMB-32's in-game check).
 - [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
   `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
   not behind `recompute_damage`), and `LoseHP` and `AttackByEnergy` put their ability on
@@ -3046,3 +3043,118 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   none). The Columbina pack test pins modifier 7, mixin 2 and the enter action at config 0; both
   actions load as a `SendEffectTrigger` with no parsed params, so telling enter from exit rests
   on the unit test's member order. The candidate list drops three predicate lists.
+- [11-30-2026] (04:20:00) CMB-109 design, `feat/ability-runtime-gaps`, build-first sprint, from
+  official 3.4 `setSystemValueToOverrideMapHandler` and `setCrystalShieldHpToOverrideMapHandler`
+  and the 11-28-2026 16:55:00 entry's 7.2 reading.
+  - Resources: `ElementCoeffRow` (`level`, `elementLevelCo`, `playerElementLevelCo`,
+    `playerShieldLevelCo`; `crashCo` unread) in `ElementCoeffs` by level, on `AbilityTables`;
+    `ElementCoeffRow::system_value(type, mastery_add_hurt)` gives official's value per
+    `SystemValueType` (`None` 0, `ElementLevelCo`, `PlayerElementLevelCo`, `PlayerShieldLevelCo`,
+    `PlayerElementLevelCoWithMastery` as `(add_hurt + 1) * playerElementLevelCo`). Action kinds
+    `SetSystemValueToOverrideMap` (`key`, `type`, 7.2's `KKFCNNHEPEL` read as `level`, default -1
+    as 3.4 has none) and `SetCrystalShieldHpToOverrideMap` (`overrideMapKey`).
+  - World-combat: `MasteryCurve` (`AddHurt` reads the mastery const's slots 2 and 3, as
+    `calcElemMasteryAddHurt`; `CrystalShieldHp` slots 4 and 5, as `calcCrystalShieldHpDelta`)
+    and `mastery_bonus` on an entity's elemental mastery.
+  - World-gadget `system_value.rs`, beside the dungeon revise level it reads: a `level` at or above
+    0 is used as given (7.2); below it, `ElementLevelCo` takes the dungeon revise level in a
+    dungeon, nothing off any scene, and elsewhere the area level, which the pack lacks (its level
+    layout areas are client recovery): the target's own level stands in, a documented guess, as
+    an open-world monster's level is its area's lifted by the same world level; the player types
+    take the target's own level. The value goes into the running ability's server override map
+    (world-ability's `set_server_override`, now public). The crystal shield writes
+    `(crystal_delta + 1) * playerShieldLevelCo` at the target's level. A level without a row
+    writes nothing, as official.
+  - Tests: resources `element_coeff_rows_load_by_level`,
+    `a_system_value_reads_its_coeff_column_by_type`, `the_system_value_actions_read_their_keys`;
+    world-combat `the_crystal_shield_curve_reads_mastery_slots_four_and_five`; world-gadget
+    `a_level_at_or_above_zero_is_used_as_given`,
+    `an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon`,
+    `an_element_level_co_elsewhere_takes_the_targets_level`,
+    `an_element_level_co_off_any_scene_has_no_level`,
+    `a_player_type_takes_the_targets_level`. Writing into the map is wiring: in-game check
+    under CMB-109.
+  - Not built: `SetOvergrowDamgeToGlobalValue`, which needs 043's server reaction damage
+    formulas (`getElementLevelCoForOvergrow`'s reaction add hurt and criticals); a Bloom core's
+    attack keeps the client number anyway (CMB-165), so nothing reads its values yet.
+- [11-30-2026] (05:16:00) CMB-109 review fixes on `feat/ability-runtime-overrides`, replacing the
+  04:20 entry's open-world guess.
+  - An open-world `ElementLevelCo` with a level below 0 takes the target's own level only for a
+    monster, whose level sits near its area's; any other target (a gadget, which most 7.2 uses
+    aim at, or an avatar) writes nothing, so the client's value stands, as official's area level
+    is missing from the pack. Tests
+    `an_open_world_element_level_co_falls_back_to_a_monsters_own_level` and
+    `an_open_world_element_level_co_on_another_target_writes_nothing`, the second seen failing
+    first, replace `an_element_level_co_elsewhere_takes_the_targets_level`.
+  - A `level` that is a lone key nothing holds (the tower activity's
+    `SGV_ActivityTowerChallenge_MonsterLevel` before it is set) writes nothing instead of the
+    level 0 row: world-ability's `try_eval` reads `None` for it, which `eval` reads as 0. Tests
+    `try_eval_reads_none_only_for_a_lone_key_nothing_holds` (world-ability) and
+    `an_unset_level_writes_nothing`, seen failing first. A key held but read as 0 (a server global
+    value with `use_server_dynamic_value` off) still counts as set.
+  - A pack without `CONST_VALUE_ELEMENT_MASTERY_PARAM` logs it once at debug; both actions then
+    leave the mastery term out. Every 7.2 pack carries the row, so this is a guard only.
+- [11-30-2026] (10:00:00) Design for CMB-32's shield side on `feat/combat-damage-shields-zones`,
+  official 3.4 `AbilityEliteShieldMixin`, `AbilityGlobalMainShieldMixin` and
+  `AbilityGlobalSubShieldMixin::onBeingHit`, all behind `recompute_damage` as the rest of S4.
+  - Resources: `ShieldParams` reads `childShieldModifierName`, `healLimitedByCasterMaxHPRatio`
+    and `healLimitedByLocalCreatureMaxHPRatio` (the first and last named on every 7.2 use; no
+    7.2 shield sets the caster limit, so it reads 0).
+  - `damage.rs`: a `GlobalSubShieldMixin` on an avatar's `onBeingHit` hands the hit to the first
+    `GlobalMainShieldMixin` on the player's team entity whose `childShieldModifierName` is the
+    name of the modifier holding the sub shield (none: nothing happens, as official); that main
+    shield absorbs with its own state and context, the hit avatar as the defender. A sub shield
+    off an avatar or outside a modifier does nothing and no longer keeps the client number.
+  - Heal by absorbed damage, after the absorb: `absorbed * amountByGetDamage`, capped by the
+    caster's max HP times `healLimitedByCasterMaxHPRatio` and, for a main shield only, the
+    defender's max HP times `healLimitedByLocalCreatureMaxHPRatio` (a 0 ratio caps nothing),
+    times `1 + caster HEAL_ADD + defender HEALED_ADD`, floored at 0, healing a living defender
+    whose heal is not locked under `AddAbility` (an avatar through the debt hook, as `HealHP`).
+    A heal of 0 sends nothing; official still calls `changeCurHp(0)`. Official's
+    `EvtBeingHealedNotify` for a main shield is not sent, as `HealHP` sends none either.
+  - `ShieldAbsorbed { defender, attacker, amount }` (043's event, reshaped: official routes it by
+    the attacker's top owner) after every absorb inside the angle, `attacker` the hit attacker's
+    top owner or itself. 047 (DUN-79) counts it.
+  - Not built: the resistance actions (no reader: official reads them only when the server adds
+    a modifier itself, which this server never does) and the damage mixins whose 7.2 fields stay
+    hidden (they keep the client number, the neutral fallback; client recovery).
+  - Tests (`damage.rs`): `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`,
+    `a_shield_heals_its_holder_by_the_absorbed_damage`,
+    `the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp`,
+    `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`; resources
+    `the_s1_mixins_read_their_params` extended.
+- [11-30-2026] (11:10:00) Build-first sprint, CMB-52 and CMB-71, no code changed. Both are built
+  on the assumed answer of their open question and closed as features; the human decision rides
+  on one in-game check each. CMB-52: the server applies each `ReviveSpecialEnergy` delta and
+  echoes `CUR_SPECIAL_ENERGY`. CMB-71: `HealHP` converts alone and a switch holding a heal tag
+  check ignores its invoke; the 11-28 18:12 live trace (no payload for the switch) settles the
+  client recovery half, so CMB-71 keeps no client recovery blocker.
+- [11-30-2026] (11:35:00) Build-first sprint, CMB-33 and CMB-116 on
+  `feat/combat-damage-shields-zones`, not built, no code changed.
+  - CMB-33: its one modelled reader is CMB-109's `SetSystemValueToOverrideMap`, outside this
+    batch and still blocked on the scene level layout areas; holding the override level with no
+    reader would be dead state. The hit whose team holds `AreaLevelOverrideMixin` keeps the
+    client's number (CMB-133).
+  - CMB-116: every frigid piece (the tick, the resists, the HUD values) is reached only through
+    the zone attach, and the zone shape and its owner (039's or 046's region side) are undecided,
+    beside the meter rules 079 still lacks. A tick executor on guessed rules would never run.
+- [11-30-2026] (14:00:00) Review fixes for CMB-32 on `feat/combat-damage-shields-zones`.
+  - `run_mixins` holds each absorb's `ShieldAbsorbed` and heal (`PendingAbsorb`) until the
+    defender's `onBeingHit` mixins end and lands them only if none left the hit unresolved; a
+    team area level override stops the run at once. The drain and `costShieldRatioName` still
+    land at the absorb (043's entry of this time names the gaps).
+  - The absorb heal on an avatar is offered to `SwitchHealToHPDebtsMixin` first, with no heal
+    tag, then pays debts as before: the same order as `HealHP`. 3.4 has no such mixin, and the
+    7.2 shield heal's path is unknown, so this follows `HealHP` for consistency.
+  - Tests: `a_hit_left_unresolved_before_the_defender_runs_leaves_its_shield_alone`,
+    `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits`,
+    `a_team_area_level_override_leaves_the_defender_shield_alone`,
+    `an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt` (each seen failing
+    first); `a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp`,
+    `the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus`,
+    `a_dead_or_heal_locked_defender_takes_no_absorb_heal`,
+    `an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first`,
+    `shield_absorbed_names_the_top_owner_of_a_gadget_attacker` and
+    `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing` cover what the build left
+    untested and passed on the built code. CMB-32's third check moved to CMB-131 with a named
+    weapon.

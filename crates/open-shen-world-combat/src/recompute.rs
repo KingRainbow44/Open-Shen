@@ -281,6 +281,9 @@ pub fn server_damage(
         run(world, attacker, MixinHook::HittingOther, &mut calc);
         run(world, defender, MixinHook::BeHittingOther, &mut calc);
     }
+    if let Some(reason) = calc.unresolved {
+        return kept(&ability, reason);
+    }
 
     let damage_props = |entity: Entity, name: &str| {
         world
@@ -402,7 +405,8 @@ fn amplify(
     if category(world, attacker) == Some(EntityCategory::Gadget) {
         return Err("a gadget's inherited reaction bonus is not modelled");
     }
-    let params = mastery_params(consts).ok_or("the pack lacks the element mastery params")?;
+    let params = mastery_params(consts, MasteryCurve::AddHurt)
+        .ok_or("the pack lacks the element mastery params")?;
 
     let reaction = reaction_add_hurt_prop(ReactionType(attack.addhurt_reaction_type));
     let reaction_bonus = reaction.map_or(0.0, |name| {
@@ -415,9 +419,37 @@ fn amplify(
     Ok(amplify_ratio(rate, reaction_bonus + mastery))
 }
 
-fn mastery_params(consts: &ConstValues) -> Option<(f32, f32)> {
+/// The mastery const's slot pairs: official `calcElemMasteryAddHurt`, `calcCrystalShieldHpDelta`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MasteryCurve {
+    AddHurt,
+    CrystalShieldHp,
+}
+
+impl MasteryCurve {
+    const fn slots(self) -> (usize, usize) {
+        match self {
+            Self::AddHurt => (2, 3),
+            Self::CrystalShieldHp => (4, 5),
+        }
+    }
+}
+
+fn mastery_params(consts: &ConstValues, curve: MasteryCurve) -> Option<(f32, f32)> {
+    let (scale, offset) = curve.slots();
     let slot = |index: usize| consts.get(ELEMENT_MASTERY)?.get(index)?.parse().ok();
-    Some((slot(2)?, slot(3)?))
+    Some((slot(scale)?, slot(offset)?))
+}
+
+/// The curve on the entity's elemental mastery; `None` when the pack lacks the mastery const.
+pub fn mastery_bonus(world: &World, entity: Entity, curve: MasteryCurve) -> Option<f32> {
+    let data = world.get_resource::<GameData>()?.0.clone();
+    let params = mastery_params(&data.item().const_values, curve)?;
+
+    Some(mastery_add_hurt(
+        prop(world, entity, FightProp::ElementMastery),
+        params,
+    ))
 }
 
 /// Official `getElementAmplifyDamage`: the amplify reaction's rate for the hit element, else 0.
@@ -679,7 +711,7 @@ mod tests {
     use std::collections::HashMap;
 
     use open_shen_proto::game::{HitCollision, Vector};
-    use open_shen_resources::LevelSuppressRow;
+    use open_shen_resources::{ConstValueRow, LevelSuppressRow};
 
     use super::*;
     use crate::kill::KillHooks;
@@ -1041,6 +1073,26 @@ mod tests {
         }
         assert_eq!(reaction_add_hurt_prop(ReactionType::WET), None);
         assert_eq!(reaction_add_hurt_prop(ReactionType::default()), None);
+    }
+
+    #[test]
+    fn the_crystal_shield_curve_reads_mastery_slots_four_and_five() {
+        let row = ConstValueRow {
+            name: ELEMENT_MASTERY.to_owned(),
+            value: ["16.00", "2000", "2.78", "1400", "4.44", "1400"]
+                .map(str::to_owned)
+                .to_vec(),
+        };
+        let consts = ConstValues::from_rows("consts", vec![row]).unwrap();
+
+        let add_hurt = mastery_params(&consts, MasteryCurve::AddHurt);
+        assert_eq!(add_hurt, Some((2.78, 1400.0)));
+        let crystal = mastery_params(&consts, MasteryCurve::CrystalShieldHp);
+        assert_eq!(crystal, Some((4.44, 1400.0)));
+        assert_eq!(
+            mastery_params(&ConstValues::default(), MasteryCurve::AddHurt),
+            None
+        );
     }
 
     #[test]

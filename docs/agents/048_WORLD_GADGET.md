@@ -4022,3 +4022,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     the ground and 32 m in 3D; a 2D check fails it.
   - The example config's `max_split_count` is 30; the unreproducible 30-particle check under
     WLD-252 is dropped, WLD-247's check is unblocked into WLD 4.4.
+- [11-30-2026] (04:10:00) WLD-265 ticked as built on `feat/ability-runtime-gaps`, build-first
+  sprint: `MonsterSpawn` gains `is_elite` (official `MonsterParam.is_elite`), which `summon` fills
+  from the action's `isElite`, so an elite summon spawns elite with its elite abilities; a
+  script's own flag still counts. The 7.2 keys of `hasDrop` and `isElite` stay unknown, so 7.2
+  summons keep the 3.4 fallback; the gap stays in `079#summon-drop-and-elite-flags` and on
+  WLD-265's new in-game check. Test `an_elite_summon_spawns_elite`, seen failing with the summon
+  passing false.

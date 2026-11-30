@@ -770,8 +770,9 @@ tips (tutorial tips) are this crate's own and start at M5.
 
 Three of these are raised by core code, not an activity, and are built with their producers:
 `COLLECT_SET_OF_READINGS` (player-core's item adds), `GROUP_VARIABLE_SET_VALUE_TO` (world-group's
-`set_variable`) and `TAKE_GENERAL_REWARD` (048's general reward take). `TREASURE_MAP_DONE_REGION`
-and `IRODORI_FINISH_FLOWER_THEME` are leaves 062 reports (Progress, 11-26 16:25).
+`set_variable`) and `TAKE_GENERAL_REWARD` (048's general reward take). `TREASURE_MAP_DONE_REGION`,
+`IRODORI_FINISH_FLOWER_THEME` and `IRODORI_FINISH_POETRY_THEME` are leaves 062 reports (Progress,
+11-26 16:25 and 11-30).
 
 #### 3.4 triggers with no event found (297 rows, M8+, the owning activity reports them)
 
@@ -1140,6 +1141,9 @@ achievements) under the feature each proves:
   as designed there under "Luminance stone final gallery score"; tests first.
 - [x] Irodori flower theme leaf: `IRODORI_FINISH_FLOWER_THEME` as a `Leaf` entry 062 reports on
   each newly satisfied theme, as designed there under "Irodori flower themes"; tests first.
+- [x] Irodori poetry theme leaf: `IRODORI_FINISH_POETRY_THEME` as a `Leaf` entry 062's
+  `fill_poetry` reports (activity watchers 12012101 to 12012103, p0 the theme), as designed there
+  under "Irodori poetry"; tests first.
 - [x] Delivery finish leaf: `FINISH_DAILY_DELIVERY_NUM` as a `Leaf` entry 062 reports on each
   finished delivery parent quest, as designed there under "Delivery finished quests"; tests first.
 - [x] M8 world leftovers 2 (Progress, 11-24, sweep E): `MONSTER_CATEGORY_DIE`,
@@ -2566,9 +2570,8 @@ achievements) under the feature each proves:
     `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowman edits), `VINTAGE_HUNTING_FINISH_BOSS` (hunting),
     `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime), `IRODORI_FINISH_MASTER_STAGE`
     (the master gallery settle), `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle;
-    GM `setChessScoreByGm` raises nothing), `IRODORI_FINISH_POETRY_THEME` (`onFillPoetryReq`, no
-    7.2 command id) and `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's
-    settle, WLD-388).
+    GM `setChessScoreByGm` raises nothing) and
+    `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's settle, WLD-388).
   - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS` (the
     `FLIGHT` kind's daily records; world-group raises the flight marks), `BOUNCE_CONJURING_SCORE`
     (the bounce conjuring gallery), the two `CRUCIBLE_*` (mp play battles),
@@ -2797,3 +2800,8 @@ achievements) under the feature each proves:
   `GEAR_FINISH_JIGSAW_PICTURE` (FEA-286) on `feat/activity-kinds-a`: leaves, reported by 062's
   booth decoration and gear kind ("Vintage booth decorating, the activity half", "Gear"). None
   moves from the 7.2 client: the requests behind them have no 7.2 command id.
+- [11-30-2026] `ACTIVITY_EXPEDITION_FINISH` on `feat/activity-kinds-c` (FEA-259): a leaf, set by
+  062's expedition paths to the opening expedition's saved finish count when a path finishes,
+  with the same count as its refresh (official `ActivityExpeditionFinishWatcher`). The two 7.2
+  battle pass missions on it move only from the console's path start, as the 7.2 client has no
+  path request.

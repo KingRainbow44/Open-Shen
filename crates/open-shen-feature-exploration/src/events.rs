@@ -153,6 +153,16 @@ pub struct GroupBundleFinished {
 
 impl Event for GroupBundleFinished {}
 
+/// Official `RegionSearchFinishSearchEvent`, once per search reaching its total.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionSearchFinished {
+    pub uid: Uid,
+    pub play_id: u32,
+    pub search_id: u32,
+}
+
+impl Event for RegionSearchFinished {}
+
 /// A finish reward the bag refused; the seam lands it as official `Scene::dropItems`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropBundleReward {

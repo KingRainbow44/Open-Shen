@@ -26,7 +26,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
 - `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
   drop row's rolls today, ever and per activity type since one of its schedules began) against
-  the row's `DropCountLimits`, and `ActivityBeginTimes`, each activity type's calendar begins.
+  the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
+  pass), and `ActivityBeginTimes`, each activity type's calendar begins.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -46,10 +47,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `TakeMaterialDeleteReturnReq` handler (`MaterialDeleteReturnNotify`; seed returns never
   granted), and `delete_info` for the bag.
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
-  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type),
+  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type) and
+  `grant_or_send_mail` (official `grantRewardsOrSendMail`, the caller's mail id on it),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
-  the output caps' check and `grant` their filter (`output_limit.rs`). `grant` loses Genesis;
+  the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
+  `SlabTokenCheck` about item 122. `grant` loses Genesis;
   recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
   the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
   added records its expiry batch, and `grant` checks the added ids for expiry.
@@ -81,11 +84,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex and card
-  game card,
+  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex, slab buff
+  (a `Material` when its buff has no row) and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
-  treasure map token and the chess exp, obtained for their feature to apply),
+  treasure map token, the slab token and the chess exp, obtained for their feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
   message type and item limit type, `limited` official's two-argument constructor) and the
   `BagLimits` (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world

@@ -25,7 +25,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
-use open_shen_resources::{ItemUseOp, ResourcePack};
+use open_shen_resources::{ItemUse, ItemUseOp, ResourcePack};
 use open_shen_types::{ItemId, ItemLimitType, ItemType};
 use tracing::warn;
 
@@ -42,8 +42,9 @@ pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    GrantOrMail, GrantReport, ObtainedItem, add_mcoin, check_grant, check_loose, grant,
-    grant_equipment, grant_or_mail, grant_with_stack_limit, loose_exceeded, room_for,
+    GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, add_mcoin, check_grant, check_loose,
+    grant, grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit,
+    loose_exceeded, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
@@ -118,13 +119,14 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; the codex, card game and dungeon run theirs on `ItemUsed`.
-const ON_GAIN_OPS: [ItemUseOp; 14] = [
+/// The `useOnGain` ops; the codex, card game, dungeon and slab run theirs on `ItemUsed`.
+const ON_GAIN_OPS: [ItemUseOp; 16] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
     ItemUseOp::AddWeaponSkin,
     ItemUseOp::UnlockAvatarTrace,
+    ItemUseOp::UnlockPhotographPose,
     ItemUseOp::GainCostume,
     ItemUseOp::GainFlycloak,
     ItemUseOp::GainAvatarTalentMaterial,
@@ -134,6 +136,7 @@ const ON_GAIN_OPS: [ItemUseOp; 14] = [
     ItemUseOp::GainGcgCardBack,
     ItemUseOp::GainGcgCardField,
     ItemUseOp::AddDungeonCondTime,
+    ItemUseOp::AddChannellerSlabBuff,
 ];
 
 /// Virtual items that are applied on gain and never stored.
@@ -148,13 +151,15 @@ pub enum AppliedVirtual {
     TreasureMapToken,
     /// Official `ChessActivity::addExp`; the chess kind adds it, capped by the day.
     ChessExp,
+    /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
+    SlabToken,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -162,6 +167,7 @@ impl AppliedVirtual {
         Self::GcgExp,
         Self::TreasureMapToken,
         Self::ChessExp,
+        Self::SlabToken,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -174,6 +180,7 @@ impl AppliedVirtual {
             Self::GcgExp => 146,
             Self::TreasureMapToken => 114,
             Self::ChessExp => 129,
+            Self::SlabToken => 122,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -215,7 +222,23 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
         && uses
             .iter()
             .all(|item_use| ON_GAIN_OPS.contains(&item_use.use_op));
+    if runs && uses.iter().any(|item_use| lacks_slab_buff(pack, item_use)) {
+        return Some(ItemClass::Material);
+    }
+
     runs.then_some(ItemClass::UsedOnGain)
+}
+
+/// Official `checkItemUseConfig` fails on a buff with no row, so the material goes to the bag.
+fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
+    if item_use.use_op != ItemUseOp::AddChannellerSlabBuff {
+        return false;
+    }
+
+    let param = item_use.use_param.first();
+    let buff_id = param.and_then(|param| param.trim().parse::<u32>().ok());
+    let buffs = pack.try_activity().map(|tables| &tables.slab.buffs);
+    !buff_id.is_some_and(|buff_id| buffs.is_some_and(|buffs| buffs.contains(buff_id)))
 }
 
 /// Official `addVirtualItem` hands ids 314 to 317 to the reputation; the city table names them.
@@ -279,7 +302,8 @@ fn init_world(world: &mut World, _: &WorldInit) {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        ExplorationTables, ItemTables, ItemUse, MaterialRow, ReputationCityRow, Table, WeaponTables,
+        ActivityTables, ExplorationTables, ItemTables, MaterialRow, ReputationCityRow, SlabBuffRow,
+        SlabTables, Table, WeaponTables,
     };
 
     use super::*;
@@ -355,6 +379,10 @@ mod tests {
             class(129),
             Some(ItemClass::Applied(AppliedVirtual::ChessExp))
         );
+        assert_eq!(
+            class(122),
+            Some(ItemClass::Applied(AppliedVirtual::SlabToken))
+        );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);
@@ -383,6 +411,43 @@ mod tests {
         let applied = ItemClass::Applied(AppliedVirtual::CityReputationExp(ItemId(315)));
         assert_eq!(classify(&pack, ItemId(315)), Some(applied));
         assert_eq!(classify(&pack, ItemId(317)), None);
+    }
+
+    #[test]
+    fn a_slab_buff_material_without_its_buff_row_goes_to_the_bag() {
+        let material = |id, buff: &str| MaterialRow {
+            id: ItemId(id),
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddChannellerSlabBuff,
+                use_param: vec![buff.to_owned()],
+            }],
+            ..MaterialRow::default()
+        };
+        let rows = vec![material(1, "38"), material(2, "1"), material(3, "")];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", rows).unwrap(),
+            ..ItemTables::default()
+        });
+        let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
+        let buff = SlabBuffRow { id: 38 };
+        pack.set_activity(ActivityTables {
+            slab: SlabTables {
+                buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
+                ..SlabTables::default()
+            },
+            ..ActivityTables::default()
+        });
+
+        let classes = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
+
+        let material = Some(ItemClass::Material);
+        assert_eq!(no_activity, [material; 3]);
+        assert_eq!(classes, [Some(ItemClass::UsedOnGain), material, material]);
     }
 
     #[test]

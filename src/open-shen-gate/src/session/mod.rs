@@ -1,6 +1,7 @@
 //! One task per client session: frames, keys, version detection, limits and the encoders.
 
 pub(crate) mod cipher;
+pub(crate) mod cmd_frequency;
 pub(crate) mod detect;
 pub(crate) mod frame;
 pub(crate) mod inbound;
@@ -25,6 +26,7 @@ use crate::config::LimitsConfig;
 use crate::metrics::Peaks;
 use crate::routing::{Routing, TunnelInput, refuse};
 use crate::session::cipher::Cipher;
+use crate::session::cmd_frequency::CmdWindows;
 use crate::session::inbound::{ClientHead, InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
 use crate::session::outbound::Outbound;
@@ -106,6 +108,7 @@ pub(crate) struct SessionCore {
     pub handle: SessionLease,
     pub cipher: Cipher,
     rate: RateWindow,
+    cmd_rate: CmdWindows,
     bad_frames: u32,
     /// Written by `Outbound`, sent by `flush_queued` once the handler that wrote it returns.
     queued: Vec<DriverCmd>,
@@ -120,11 +123,13 @@ impl SessionCore {
         let cipher = Cipher::new(shared.region_pad.clone());
         let window = Duration::from_millis(shared.limits.window_ms);
         let rate = RateWindow::new(window, shared.limits.packets_per_window);
+        let cmd_rate = CmdWindows::new(&shared.limits);
         Self {
             shared,
             handle,
             cipher,
             rate,
+            cmd_rate,
             bad_frames: 0,
             queued: Vec::new(),
             closing: None,

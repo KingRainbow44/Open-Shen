@@ -17,9 +17,10 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
 pub use events::{
-    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
-    HideAndSeekEntered, SealBattleEnded,
+    CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, GallerySettled,
+    GalleryStarted, HideAndSeekEnded, HideAndSeekEntered, SealBattleEnded,
 };
+pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
@@ -45,9 +46,12 @@ fn build(r: &mut Registrar) {
     });
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
+    // Before the base, whose owner stop despawns the gallery the skill groups are read from.
+    r.on_event(gallery::coin_collect::on_left_scene);
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
+    r.on_event(multistage::chess::on_dungeon_settled);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_clock_rewound);
@@ -60,9 +64,11 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
+    world.init_resource::<gallery::coin_collect::CoinCollectChoice>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);
+    register_gallery_kind(world, gallery::bounce_conjuring::DEF);
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }

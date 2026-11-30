@@ -33,8 +33,8 @@ pub use binout::ability::action::{
     AvatarStageType, CampTargetType, ChangeTagParams, ClearShareCdParams, ClimateMeterParams,
     ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName,
     CopyGlobalValueParams, CostStaminaParams, CrashDamageParams, CreateGadgetOnKillParams,
-    CreateGadgetParams, DropElemBallType, DropEquipPartsParams, ElemBallParams,
-    ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
+    CreateGadgetParams, CrystalShieldHpParams, DropElemBallType, DropEquipPartsParams,
+    ElemBallParams, ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
     FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
     KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
@@ -43,8 +43,8 @@ pub use binout::ability::action::{
     ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
     ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
     SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
-    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
-    UseItemParams,
+    SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
+    TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,
@@ -108,7 +108,8 @@ pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
     ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
     ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
-    CoinCollectSkillRow, ExpeditionChallengeRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
+    ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
     FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
@@ -127,12 +128,16 @@ pub use excel::avatar::{
     TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::bounce_conjuring::{
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
+};
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
 pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
 pub use excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
+    LevelSuppressRow,
 };
 pub use excel::coop::{
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
@@ -157,9 +162,9 @@ pub use excel::dungeon::{
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, EffigyV2OverallRow,
-    EffigyV2SkillRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables,
+    EffigyV2SkillRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
@@ -202,8 +207,8 @@ pub use excel::gcg::{
     GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
     GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow,
     GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
-    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow,
-    GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
+    GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCardRow, GcgDeckCosmeticRow,
+    GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
     GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond, GcgLevelLockRow,
     GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow,
     GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow,
@@ -221,11 +226,12 @@ pub use excel::hide_and_seek::{
 };
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
-    DefaultFurniture, FishpondConfig, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow,
-    HomeBgmRow, HomeBlueprintSlotRow, HomeComfortLevelRow, HomeCommonPos, HomeEventRow,
-    HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather,
-    HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
-    HomeTables, HomeWoodRow, LimitShopCond, RaiseFishRow, TransferOffset, WoodMaterial,
+    DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, HomeAnimalRow,
+    HomeAreaComfortRow, HomeBgmRow, HomeBlueprintSlotRow, HomeComfortLevelRow, HomeCommonPos,
+    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow,
+    HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, RaiseFishRow, TransferOffset,
+    WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
@@ -236,6 +242,10 @@ pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,
 };
+pub use excel::irodori::{
+    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
+    IrodoriPoetryTables,
+};
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
     FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
@@ -243,10 +253,10 @@ pub use excel::item::{
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::ley_line::{
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables,
 };
-pub use excel::mail::MailRow;
+pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
 pub use excel::matching::{
     DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
 };
@@ -275,7 +285,10 @@ pub use excel::random_quest::{
     QuestElemSample, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
     RandomQuestElem, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow, RandomTemplateRow,
 };
-pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+pub use excel::region_search::{
+    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
+    RegionSearchRegionRow, RegionSearchRow,
+};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
@@ -353,14 +366,16 @@ pub use server::daily_task_pool::{
 };
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
+pub use server::exclusive_rule::{ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType};
 pub use server::exhibition::{
     ExhibitionDisplayCond, ExhibitionDisplayParam, ExhibitionDisplayParamType,
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
     ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
 pub use server::gadget_controller::GadgetControllerRow;
-pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};
+pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;
+pub use server::gcg_card_preview::GcgCardPreviewRow;
 pub use server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
 };
@@ -375,6 +390,9 @@ pub use server::ley_line::{
 };
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::recommendation::{
+    GameplayRecommendationRow, MainPropShare, RecommendedMainProps, RecommendedSkills,
+};
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };

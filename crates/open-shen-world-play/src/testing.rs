@@ -14,8 +14,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectLevelRow,
-    DropTables, DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
+    ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
+    DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, WeaponTables,
@@ -79,8 +80,14 @@ pub(crate) const BULLET: GalleryId = GalleryId(6005);
 pub(crate) const COIN_COLLECT: GalleryId = GalleryId(33001);
 /// Scene 3, 120 s, a coin collect gallery no level names.
 pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
+/// Scene 3, 180 s, a bounce conjuring row.
+pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
+/// The chess map `DUNGEON` plays in the test pack, a teach map.
+pub(crate) const CHESS_MAP: u32 = 9999;
+/// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
+pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
@@ -108,11 +115,19 @@ pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
 pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
 /// `TIMED`'s only `selectableTeamAbilityGroupList` entry.
 pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
+/// Coin collect skill 1, 7.2's: both groups on every avatar.
+pub(crate) const COIN_SKILL: u32 = 1;
+pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
+    "ActivityAbility_CoinCollect_Range_Eff",
+    "ActivityAbility_CoinCollect_RocketJump",
+];
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records gallery, seal and multistage events with params; holds the seal gadget.
+/// Group 9 records gallery, seal and multistage events with params; holds the seal gadget and the
+/// chess escape limit variable.
 const CONTROL_SCRIPT: &str = r#"
+variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
 gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
 points = {
     { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } },
@@ -179,6 +194,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.add(crate::PLUGIN);
         r.on_event(record::<crate::CharAmusementEnded>);
         r.on_event(record::<crate::CharAmusementTeamSwitch>);
+        r.on_event(record::<crate::ChessDungeonSettled>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::HideAndSeekEnded>);
@@ -339,6 +355,12 @@ fn galleries() -> Vec<GalleryRow> {
             120,
             ["", "", "", ""],
         ),
+        timed(
+            BOUNCE_CONJURING,
+            "GALLERY_TYPE_BOUNCE_CONJURING",
+            180,
+            ["", "", "", ""],
+        ),
     ]
 }
 
@@ -347,8 +369,18 @@ fn coin_collect_levels() -> ResourceTable<CoinCollectLevelRow> {
         id: 1,
         gallery_id: COIN_COLLECT.0,
         total_balloons_num: 40,
+        skill_no_list: vec![COIN_SKILL, 2],
     };
     ResourceTable::from_rows("coin collect levels", vec![level]).unwrap()
+}
+
+fn coin_collect_skills() -> ResourceTable<CoinCollectSkillRow> {
+    let skill = CoinCollectSkillRow {
+        id: COIN_SKILL,
+        ability_name: COIN_SKILL_GROUPS.map(str::to_owned).to_vec(),
+        ..CoinCollectSkillRow::default()
+    };
+    ResourceTable::from_rows("coin collect skills", vec![skill]).unwrap()
 }
 
 /// Trial 6003 lends avatar 10000003, 6044 lends 10000044 and 6035 lends 10000035.
@@ -460,7 +492,15 @@ fn hide_and_seek() -> HideAndSeekTables {
 
 /// Every test group, each with one target ability the test pack has no config for.
 fn ability_groups() -> AbilityGroupTable {
-    let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
+    let names = [
+        START_GROUP,
+        TEAM_START_GROUP,
+        PICKS[0],
+        PICKS[1],
+        TEAM_PICK,
+        COIN_SKILL_GROUPS[0],
+        COIN_SKILL_GROUPS[1],
+    ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
             target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
@@ -472,6 +512,30 @@ fn ability_groups() -> AbilityGroupTable {
         (name.to_owned(), group)
     });
     AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
+}
+
+fn chess() -> ChessTables {
+    let map = ChessMapRow {
+        chess_map_id: CHESS_MAP,
+        dungeon_id: DUNGEON.0,
+        is_teach_map: true,
+        ..ChessMapRow::default()
+    };
+    let level = |level, initial_build, home_hp| ChessLevelRow {
+        level,
+        initial_build,
+        home_hp,
+        ..ChessLevelRow::default()
+    };
+    let levels = vec![
+        level(1, CHESS_INITIAL_BUILD[0], 20),
+        level(2, CHESS_INITIAL_BUILD[1], 25),
+    ];
+    ChessTables {
+        maps: ResourceTable::from_rows("ActivityChessMapExcelConfigData.json", vec![map]).unwrap(),
+        levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", levels).unwrap(),
+        ..ChessTables::default()
+    }
 }
 
 fn pack() -> ResourcePack {
@@ -491,10 +555,19 @@ fn pack() -> ResourcePack {
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
         coin_collect_levels: coin_collect_levels(),
+        chess: chess(),
+        coin_collect_skills: coin_collect_skills(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables::default());
+    let chess_params = ConstValueRow {
+        name: "CONST_VALUE_CHESS_PARAMS".to_owned(),
+        value: vec!["0.6".to_owned()],
+    };
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows("consts", vec![chess_params]).unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_scene(scene_tables());
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", vec![seal]).unwrap(),

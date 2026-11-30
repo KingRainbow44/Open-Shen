@@ -365,6 +365,7 @@ impl Prologue {
             born: MonsterBornType::DEFAULT,
             script: None,
             affixes: &[],
+            is_elite: false,
         };
         let monster = spawn_monster(&mut self.world, spawn).unwrap();
         self.settle();

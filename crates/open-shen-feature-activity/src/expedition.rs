@@ -20,6 +20,7 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, ItemLimitType, SceneId, UnixMillis};
 use tracing::{debug, warn};
 
+use crate::expedition_path;
 use crate::ids::ActivityId;
 use crate::info::activity_info;
 use crate::kind::ActivityKind;
@@ -29,7 +30,7 @@ use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
-    on_settle: close_content,
+    on_settle,
     on_login,
     on_daily_refresh,
     detail,
@@ -129,6 +130,8 @@ pub fn finish_challenge(
         );
         return Ok(());
     }
+    expedition_path::unlock_locked(&mut detail);
+    write(world, player, activity, &detail);
     let items = reward::items(&data, row.reward_id).map_err(|error| {
         warn!(
             "expedition challenge {} finished without its reward: {error}",
@@ -162,6 +165,14 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     };
     write(world, player, activity, &detail);
     refresh_challenge(world, player, activity);
+    expedition_path::refresh(world, player, activity);
+    expedition_path::start_timer(world, player);
+}
+
+/// Official `onSettle`: the path timer stops, then the content closes.
+fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
+    expedition_path::stop_timer(world, player);
+    close_content(world, player, activity);
 }
 
 /// Official `closeExpeditionContent`; the info goes out with whatever ran it, not from here.
@@ -210,15 +221,19 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
             register(world, player, row.group_id);
         }
     }
+    expedition_path::start_timer(world, player);
+    expedition_path::finish_due(world, player, activity);
     refresh_challenge(world, player, activity);
+    expedition_path::refresh(world, player, activity);
 }
 
 fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     refresh_challenge(world, player, activity);
+    expedition_path::refresh(world, player, activity);
     send_info(world, player, activity);
 }
 
-/// The challenges, the current one and the close state; no paths, as none are built.
+/// The challenges, the current one, the close state, the paths and the day's start count.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -237,8 +252,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let close = content_close_time(world, player, activity);
 
     Some(Detail::ExpeditionInfo(ExpeditionActivityDetailInfo {
+        path_info_list: expedition_path::path_infos(&detail),
         challenge_info_list: infos.collect(),
         cur_challenge_id: detail.cur_challenge_id,
+        expedition_count: detail.expedition_count,
         is_content_closed: detail.is_content_closed,
         content_close_time: close.map_or(0, secs),
         ..ExpeditionActivityDetailInfo::default()

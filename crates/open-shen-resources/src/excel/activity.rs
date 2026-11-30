@@ -1,10 +1,11 @@
 use open_shen_types::{
     ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, PointId, RewardId, Vec3,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
+use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
@@ -13,6 +14,7 @@ use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gear::GearTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
+use crate::excel::irodori::IrodoriPoetryTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
@@ -46,6 +48,10 @@ const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigDat
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
+const EXPEDITION_PATH_EXCEL: &str = "ExcelBinOutput/ExpeditionPathExcelConfigData.json";
+const EXPEDITION_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/ExpeditionDifficultyExcelConfigData.json";
+const EXPEDITION_BONUS_EXCEL: &str = "ExcelBinOutput/ExpeditionBonusExcelConfigData.json";
+const EXPEDITION_MARK_EXCEL: &str = "ExcelBinOutput/ExpeditionActivityMarkerExcelConfigData.json";
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
@@ -499,6 +505,7 @@ pub struct CoinCollectLevelRow {
     pub id: u32,
     pub gallery_id: u32,
     pub total_balloons_num: u32,
+    pub skill_no_list: Vec<u32>,
 }
 
 impl Row for CoinCollectLevelRow {
@@ -517,6 +524,8 @@ pub struct CoinCollectSkillRow {
     /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
     pub recharge_speed_faster: bool,
     pub collect_range_bigger: bool,
+    /// A list in 7.2; 3.4 joined the names with commas.
+    pub ability_name: Vec<String>,
 }
 
 impl Row for CoinCollectSkillRow {
@@ -560,6 +569,88 @@ impl Row for ExpeditionChallengeRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// `ExpeditionPathExcelConfigData`, one path of the expedition activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionPathRow {
+    pub id: u32,
+    pub difficulty_id: u32,
+    /// Element type codes; an avatar of one weighs the super element coef.
+    #[serde(deserialize_with = "element_codes")]
+    pub super_element: Vec<u32>,
+    pub level_reward_list: Vec<RewardId>,
+}
+
+impl Row for ExpeditionPathRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionDifficultyExcelConfigData`, a path difficulty's team size, hours and refresh count.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionDifficultyRow {
+    pub id: u32,
+    pub need_hours: u32,
+    pub min_player: u32,
+    pub max_player: u32,
+    pub coef: f32,
+    /// 3.4's `minRefreshCount`; 7.2 scrambles both refresh counts, every row holds them equal.
+    #[serde(rename = "GGFGHDCGOND")]
+    pub refresh_count: u32,
+}
+
+impl Row for ExpeditionDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionBonusExcelConfigData`: the bonus probability from an avatar level on.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionBonusRow {
+    pub id: u32,
+    pub avatar_level: u32,
+    pub probability: f32,
+}
+
+impl Row for ExpeditionBonusRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ExpeditionActivityMarkerExcelConfigData`: one map mark a path can sit on.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExpeditionMarkRow {
+    pub id: u32,
+}
+
+impl Row for ExpeditionMarkRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `"1;4"`; an empty or unreadable part is dropped.
+fn element_codes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let parts = text.split(';').filter_map(|part| part.trim().parse().ok());
+
+    Ok(parts.collect())
 }
 
 /// `ActivityVintagePresentExcelConfigData`, one present of the vintage activity's seek play.
@@ -1018,6 +1109,10 @@ pub struct ActivityTables {
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
+    pub expedition_paths: Table<ExpeditionPathRow>,
+    pub expedition_difficulties: Table<ExpeditionDifficultyRow>,
+    pub expedition_bonuses: Table<ExpeditionBonusRow>,
+    pub expedition_marks: Table<ExpeditionMarkRow>,
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
@@ -1043,11 +1138,13 @@ pub struct ActivityTables {
     pub item_limits: ActivityItemLimits,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
+    pub irodori_poetry: IrodoriPoetryTables,
     pub sales: Table<ActivitySaleRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
+    pub bounce_conjuring: BounceConjuringTables,
     pub char_amusement: CharAmusementTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
@@ -1106,6 +1203,10 @@ impl ActivityTables {
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
+            expedition_paths: table(pack, EXPEDITION_PATH_EXCEL, &mut errors),
+            expedition_difficulties: table(pack, EXPEDITION_DIFFICULTY_EXCEL, &mut errors),
+            expedition_bonuses: table(pack, EXPEDITION_BONUS_EXCEL, &mut errors),
+            expedition_marks: table(pack, EXPEDITION_MARK_EXCEL, &mut errors),
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
@@ -1128,11 +1229,13 @@ impl ActivityTables {
             item_limits,
             fleur_fair_dungeons,
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
+            irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             sales,
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
             arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
+            bounce_conjuring: BounceConjuringTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
@@ -1168,6 +1271,10 @@ impl ActivityTables {
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
+            self.expedition_paths.len(),
+            self.expedition_difficulties.len(),
+            self.expedition_bonuses.len(),
+            self.expedition_marks.len(),
             self.vintage_presents.len(),
             self.vintage_camps.len(),
             self.vintage_decos.len(),
@@ -1195,8 +1302,10 @@ impl ActivityTables {
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
+        counts.extend(self.bounce_conjuring.row_counts());
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.chess.row_counts());
+        counts.extend(self.irodori_poetry.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());
@@ -1275,6 +1384,33 @@ mod tests {
             (row.cond_group, row.watchers),
             (vec![5343001], vec![15343001])
         );
+    }
+
+    #[test]
+    fn expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count() {
+        let path = r#"{"basicRewardId": 3007001, "bonusRewardId": 3007101, "difficultyId": 1,
+            "id": 1, "levelRewardList": [3007101, 3007201, 3007301], "superElement": "1;4"}"#;
+        let difficulty = r#"{"GGFGHDCGOND": 2, "KOBKFAOOHPJ": 2, "coef": 0.4, "id": 2,
+            "maxPlayer": 4, "minPlayer": 2, "needHours": 10}"#;
+        let bonus = r#"{"avatarLevel": 21, "id": 2, "probability": 0.4}"#;
+
+        let path: ExpeditionPathRow = serde_json::from_str(path).unwrap();
+        let difficulty: ExpeditionDifficultyRow = serde_json::from_str(difficulty).unwrap();
+        let bonus: ExpeditionBonusRow = serde_json::from_str(bonus).unwrap();
+
+        assert_eq!(
+            (path.id, path.difficulty_id, path.super_element),
+            (1, 1, vec![1, 4])
+        );
+        let rewards = [3007101, 3007201, 3007301].map(RewardId);
+        assert_eq!(path.level_reward_list, rewards);
+        let team = (difficulty.min_player, difficulty.max_player);
+        assert_eq!(
+            (difficulty.need_hours, team, difficulty.refresh_count),
+            (10, (2, 4), 2)
+        );
+        assert_eq!(difficulty.coef, 0.4);
+        assert_eq!((bonus.avatar_level, bonus.probability), (21, 0.4));
     }
 
     #[test]
@@ -1434,9 +1570,10 @@ mod tests {
     }
 
     #[test]
-    fn a_coin_collect_level_reads_its_gallery_and_coin_count() {
+    fn a_coin_collect_level_reads_its_gallery_coin_count_and_skills() {
         let json = r#"{"cutsceneId": 133004067, "galleryId": 33001, "id": 1,
-            "totalBalloonsNum": 40, "totalTime": 120, "watcherList": [1511201]}"#;
+            "skillNoList": [1, 2, 3], "totalBalloonsNum": 40, "totalTime": 120,
+            "watcherList": [1511201]}"#;
 
         let row: CoinCollectLevelRow = serde_json::from_str(json).unwrap();
 
@@ -1444,16 +1581,18 @@ mod tests {
             (row.id, row.gallery_id, row.total_balloons_num),
             (1, 33001, 40)
         );
+        assert_eq!(row.skill_no_list, [1, 2, 3]);
     }
 
     #[test]
-    fn a_coin_collect_skill_leaves_the_unmapped_recharge_flag_false() {
+    fn a_coin_collect_skill_reads_its_abilities_and_leaves_the_unmapped_recharge_flag_false() {
         let json = r#"{"BBMGMBFLGFE": true, "abilityName": ["ActivityAbility_CoinCollect_Range_Eff"],
             "collectRangeBigger": true, "id": 3, "skillDescTextMapHash": 1}"#;
 
         let row: CoinCollectSkillRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.id, 3);
+        assert_eq!(row.ability_name, ["ActivityAbility_CoinCollect_Range_Eff"]);
         assert!(!row.recharge_speed_faster);
         assert!(row.collect_range_bigger);
     }

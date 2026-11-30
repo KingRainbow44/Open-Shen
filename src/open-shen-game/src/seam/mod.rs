@@ -10,9 +10,15 @@ mod activity_dungeon;
 mod arena_challenge;
 pub mod audit;
 mod avatar;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod bounce_conjuring;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod chess;
 mod climate;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
 mod draft;
@@ -65,6 +71,8 @@ pub(crate) mod rename_audit;
 mod revive;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
+#[cfg(feature = "feature-role-combat")]
+mod role_combat_stage;
 mod routes;
 mod scene;
 #[cfg(feature = "feature-shop")]
@@ -195,7 +203,10 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
+        bounce_conjuring::register(r);
         char_amusement::register_activity(r);
+        chess::register(r);
+        coin_collect::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

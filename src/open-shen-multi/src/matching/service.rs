@@ -9,8 +9,9 @@ use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelReq,
-    CreateGcgDuelRsp, GcgPlayerData, MatchMemberNotify, MatchResultNotify, RemoveMatchUnitReq,
-    RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp, match_result_notify,
+    CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchMemberNotify, MatchResultNotify,
+    RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+    match_result_notify,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
@@ -96,13 +97,8 @@ impl MatchService {
         let now = now();
         let host = players.remove(0);
         let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
-        unit.gcg = request.gcg.map(|deck| GcgUnit {
-            deck: deck.deck,
-            ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
-            game_id: deck.game_id,
-            ai_after: None,
-            pick: deck.pick,
-        });
+        let pick_ai_after = Duration::from_millis(self.config.gcg_pick_ai_ms);
+        unit.gcg = request.gcg.map(|deck| gcg_unit(deck, pick_ai_after));
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
         let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
         let pool = self
@@ -280,7 +276,7 @@ impl MatchService {
         }
     }
 
-    /// A formed card game team's `Match` duel, or its pick draft, in its first player's partition.
+    /// A formed team's `MATCH` or `ARENA` duel, or its pick draft, in its first player's partition.
     async fn create_duel(&self, members: &[Uid], match_id: u32) -> CreateGcgDuelRsp {
         let failed = |retcode: Retcode| CreateGcgDuelRsp {
             retcode: retcode.0,
@@ -341,9 +337,16 @@ impl MatchService {
             _ => (None, 0),
         };
 
+        let business = self
+            .gcg_decks
+            .get(&first)
+            .map_or(0, |unit| unit.business_type);
         let request = CreateGcgDuelReq {
-            business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
-                .expect("business types are positive"),
+            business_type: match business {
+                0 => u32::try_from(GCGGameBusinessType::MATCH.0)
+                    .expect("business types are positive"),
+                business => business,
+            },
             game_id,
             players,
             ai_deck: ai_deck.unwrap_or(0),
@@ -422,6 +425,20 @@ fn now() -> Instant {
 
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// A pick match's lone player meets the AI seat after `pick_ai_after`, 0 never (079 fallback).
+fn gcg_unit(deck: GcgMatchDeck, pick_ai_after: Duration) -> GcgUnit {
+    let ai_after = (deck.pick && !pick_ai_after.is_zero()).then_some(pick_ai_after);
+
+    GcgUnit {
+        deck: deck.deck,
+        ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
+        game_id: deck.game_id,
+        ai_after,
+        pick: deck.pick,
+        business_type: deck.business_type,
+    }
 }
 
 fn refused(retcode: Retcode) -> AddMatchUnitRsp {
@@ -539,6 +556,28 @@ mod tests {
         assert_eq!((gcg.min_players, gcg.max_players), (2, 2));
     }
 
+    #[test]
+    fn only_a_pick_unit_waits_the_configured_time_for_an_ai_seat() {
+        let wait = Duration::from_secs(120);
+        let deck = |pick| GcgMatchDeck {
+            ai_deck_id: 0,
+            game_id: 25,
+            pick,
+            ..GcgMatchDeck::default()
+        };
+
+        let pick = gcg_unit(deck(true), wait);
+        let plain = gcg_unit(deck(false), wait);
+        let never = gcg_unit(deck(true), Duration::ZERO);
+
+        assert_eq!(
+            (pick.ai_after, pick.ai_deck, pick.pick),
+            (Some(wait), None, true)
+        );
+        assert_eq!(plain.ai_after, None);
+        assert_eq!(never.ai_after, None);
+    }
+
     fn card_game_deck(ai_deck: Option<u32>) -> GcgUnit {
         GcgUnit {
             deck: GcgPlayerData::default().encode_to_vec(),
@@ -546,6 +585,7 @@ mod tests {
             game_id: 10,
             ai_after: None,
             pick: false,
+            business_type: 0,
         }
     }
 
@@ -564,6 +604,26 @@ mod tests {
             (10, 9, 3)
         );
         assert_eq!((pair.ai_deck, pair.ai_match_id), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_unit_s_business_names_its_duel_s_and_none_is_a_match() {
+        let business = |wire: GCGGameBusinessType| u32::try_from(wire.0).unwrap();
+        let mut service = service();
+        let arena = GcgMatchDeck {
+            business_type: business(GCGGameBusinessType::ARENA),
+            ..GcgMatchDeck::default()
+        };
+        service.gcg_decks.insert(Uid(1), card_game_deck(None));
+        service
+            .gcg_decks
+            .insert(Uid(2), gcg_unit(arena, Duration::ZERO));
+
+        let (_, plain) = service.duel_request(&[Uid(1)], 3).unwrap();
+        let (_, arena) = service.duel_request(&[Uid(2)], 201).unwrap();
+
+        assert_eq!(plain.business_type, business(GCGGameBusinessType::MATCH));
+        assert_eq!(arena.business_type, business(GCGGameBusinessType::ARENA));
     }
 
     #[tokio::test]

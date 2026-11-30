@@ -86,6 +86,9 @@ pub(crate) fn plan(
             };
             let mut setup = fixed(list);
             setup.intentions = planned_intentions(data.tables, game_id);
+            if request.ai_hp_bonus > 0 {
+                setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
+            }
             let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
             [player_seat(one)?, ai]
         }
@@ -274,6 +277,16 @@ fn fixed(deck: DeckList) -> SeatSetup {
         hp_override: Vec::new(),
         intentions: Vec::new(),
     }
+}
+
+/// Each character's card HP plus `bonus`; `check_seat` refuses an unknown character later.
+fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
+    let hp = |id: &CardId| {
+        catalog
+            .character(*id)
+            .map_or(0, |def| def.hp.saturating_add(bonus))
+    };
+    deck.characters.iter().map(hp).collect()
 }
 
 /// The game's recorded PvE intentions, for its NPC side (076 "PvE intentions").
@@ -533,6 +546,25 @@ mod tests {
         ];
         assert_eq!(planned.setup.seats[1].intentions, expected);
         assert!(planned.setup.seats[0].intentions.is_empty());
+    }
+
+    #[test]
+    fn an_ai_hp_bonus_raises_each_ai_character_s_hp_and_leaves_the_player_s() {
+        let tables = tables();
+        let catalog = CardCatalog::load(&tables).unwrap();
+        let bonused = CreateGcgDuelReq {
+            ai_hp_bonus: 3,
+            ..request(1101, vec![player(1)])
+        };
+
+        let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+        let bonused = planned(&bonused, &GcgConfig::default()).unwrap();
+
+        let hp = |id: &CardId| catalog.character(*id).unwrap().hp + 3;
+        let expected: Vec<u32> = TestCatalog::deck().characters.iter().map(hp).collect();
+        assert!(plain.setup.seats[1].hp_override.is_empty());
+        assert_eq!(bonused.setup.seats[1].hp_override, expected);
+        assert!(bonused.setup.seats[0].hp_override.is_empty());
     }
 
     #[test]

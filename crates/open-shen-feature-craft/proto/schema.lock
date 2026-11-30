@@ -8,6 +8,8 @@ message CookCompBin
   field 2 recipe_proficiency map<uint32,uint32> repeated
   field 3 unlocked_compounds uint32 repeated
   field 4 compound_queues map<uint32,CompoundQueueBin> repeated
+  field 5 escoffier_last_cook_ms fixed64 implicit
+  field 6 escoffier_week_cooks uint32 implicit
 message ForgeCompBin
   reserved 1
   field 2 queues map<uint32,ForgeQueueBin> repeated

@@ -454,6 +454,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(18, "CHALLENGE_FREEZE_ENEMY_IN_TIME"),
         row(19, "CHALLENGE_CRYSTAL_ELEMENT_REACTION_COUNT"),
         row(20, "CHALLENGE_SWIRL_ELEMENT_REACTION_COUNT"),
+        row(21, "CHALLENGE_SHEILD_ABSORB_DAMAGE_COUNT"),
     ]
 }
 

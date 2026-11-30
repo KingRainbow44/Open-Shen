@@ -7,6 +7,7 @@ use open_shen_types::{AvatarId, ItemId, UnixMillis};
 use tracing::warn;
 
 use super::audit::{AuditState, ContentAudit, ContentAudits};
+use super::birthday::BirthdayBenefit;
 use super::daily::DailyReset;
 use super::guid::GuidSeq;
 use super::level::LevelRewardsTaken;
@@ -50,6 +51,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<LevelRewardsTaken>(cx)
         || changed_on_root::<TickPivot>(cx)
         || changed_on_root::<LoginTimes>(cx)
+        || changed_on_root::<BirthdayBenefit>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -112,6 +114,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             last: UnixMillis(bin.last_login_time_ms),
             cur: UnixMillis(bin.cur_login_time_ms),
         },
+        BirthdayBenefit {
+            last_year: bin.birthday_benefit_year,
+        },
     ));
     Ok(())
 }
@@ -156,6 +161,9 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         client_total_tick_secs: pivot.total_tick_secs,
         last_login_time_ms: logins.last.0,
         cur_login_time_ms: logins.cur.0,
+        birthday_benefit_year: root
+            .get::<BirthdayBenefit>()
+            .map_or(0, |benefit| benefit.last_year),
         ..Default::default()
     }
 }
@@ -359,6 +367,7 @@ mod tests {
             LevelRewardsTaken(BTreeSet::from([5, 10])),
             pivot,
             logins,
+            BirthdayBenefit { last_year: 2025 },
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -396,6 +405,8 @@ mod tests {
         assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(3)));
         assert_eq!(world.get::<TickPivot>(player), Some(&pivot));
         assert_eq!(world.get::<LoginTimes>(player), Some(&logins));
+        let benefit = BirthdayBenefit { last_year: 2025 };
+        assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
     }
 
     #[test]

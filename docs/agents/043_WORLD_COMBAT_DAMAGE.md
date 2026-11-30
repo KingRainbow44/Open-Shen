@@ -898,8 +898,9 @@ Published (world-side subscribers register directly; player-side ones through 03
   no official step emits it.
 - `AvatarBeaten { uid, scene: Entity, avatar: Guid, attacker: Option<Entity> }`: an accepted hit
   on an avatar (047 `BeatenLess`).
-- `ShieldAbsorbed { uid, amount: f32 }`: defined here, emitted by 045's shield mixin mirror when a
-  shield's value drops (047). Frozen avatars are 044's `AbilityStateChanged` with
+- `ShieldAbsorbed { defender, attacker, amount: f32 }`: defined here, emitted by 045's shield
+  mixins on each absorb of a hit the recompute resolves, `attacker` the hit attacker's top owner
+  or itself (047). Frozen avatars are 044's `AbilityStateChanged` with
   `AbilityState::ElementFrozen`.
 - `CreatureDamaged { target, attacker: Option<Entity>, attacker_uid: Option<Uid>, amount: f32,
   element: ElementType, critical: bool }` (049 hate lists, 047 challenges, 061's critical damage
@@ -1872,3 +1873,28 @@ None.
   - Review fixes: tests `a_dropped_massive_element_op_takes_no_op_index` (seen failing with the
     stamp moved above the finite check) and `each_scene_counts_its_own_massive_element_op_index`;
     CMB-78's check now also asks that A sees its own burn and the trace shows `op_idx` rising.
+- [11-30-2026] (03:45:00) CMB-30 ticked as built on `feat/ability-runtime-gaps`, build-first
+  sprint: the 11-26 design is on main with its tests, and the live pack (7.2.0-wave63) carries the
+  named `bulletWane` keys, so the wane steps as official past `waneDelay`. The Amber charged shot
+  check stays unticked.
+- [11-30-2026] (11:30:00) CMB-31 on `feat/combat-damage-shields-zones`, build-first sprint: not
+  built. Our server's recompute debug log ("server damage X for the client's Y") shows the server
+  number below the client's for anim event and client gadget hits, so the server formula does not
+  match the 7.2 client yet. Neither side's props are logged beside those hits (the gadget
+  inherits its owner's), so no golden hit can be built from them; the golden test waits for hits
+  logged with both creatures' fight props and levels and the attack site. CMB-31 keeps its
+  client recovery blocker.
+- [11-30-2026] (14:00:00) Review fixes for the shield side on
+  `feat/combat-damage-shields-zones`. `server_damage` keeps the client number before the
+  defender's `onBeingHit` mixins when the hit is already unresolved, and 045 holds each absorb's
+  `ShieldAbsorbed` and heal until the defender's mixins end, dropping both if one of them left
+  the hit unresolved. Known gaps, both under recompute only: a shield that absorbs before a
+  later mixin leaves the hit unresolved still drains, as before this branch; and the heal, like
+  the drain, lands when the hit is invoked, while its damage waits in `PendingHits` for
+  `apply_pending_hits`, so in one batch a heal can land ahead of an earlier hit official would
+  have applied first (official runs `onBeingHit` then `doHurt` per hit). Carrying the heal on
+  the queued hit needs a hook from world-combat back into 045's heal path, not built. Tests
+  `a_hit_left_unresolved_before_the_defender_runs_leaves_its_shield_alone`,
+  `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits` and
+  `a_team_area_level_override_leaves_the_defender_shield_alone`, seen failing first. CMB-28's
+  Zhongli and Noelle checks are unticked for the change.

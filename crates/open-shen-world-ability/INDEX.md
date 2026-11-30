@@ -49,10 +49,13 @@ authorities read.
   `MonsterDefendMixin` and `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin`
   there, which takes a hit inside its `shieldAngle` of the hit's force angle to no damage, and
   `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
-  `tryCostEliteShield` and write `costShieldRatioName`); `ByTargetForwardAndSelfPosition` reads
-  the hit's entity angle. The hit keeps the client number when a listed damage mixin holds an
-  unread key or predicate (`ByHitBoxType`), an attacker holds `ModifyDamageCountMixin`, the
-  defender holds a global sub shield or a shield that heals by absorbed damage, or either holds a
+  `tryCostEliteShield` and write `costShieldRatioName`, then, once the hit's mixins all resolve
+  it, emit world-combat's `ShieldAbsorbed` and heal the hit creature by `amountByGetDamage` of the
+  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first), and an avatar's
+  `GlobalSubShieldMixin`, which hands the hit to the team entity's main shield of its modifier);
+  `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit keeps the client number
+  when a listed damage mixin holds an unread key or predicate (`ByHitBoxType`), an attacker holds
+  `ModifyDamageCountMixin`, either holds a
   7.2 mixin with no 3.4 hook that changes, absorbs or rejects a hit (`DEFENDER_7_2`,
   `ATTACKER_7_2`, audited against the whole 7.2 pack), or the attacker's or defender's team entity
   holds `AreaLevelOverrideMixin` (walked as official `AbilityGlobalSubShieldMixin` walks it).
@@ -89,7 +92,8 @@ authorities read.
   `run_lose_hp` (official `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its
   parent instance or else its named config, where `LoseHP` reads fixed values only) and `eval`
   (or `eval_with` on a given instance and config specials) of a `DynamicFloat` (a malformed one
-  is 0; a server global value is read only under `use_server_dynamic_value`); test `Stage`.
+  is 0; a server global value is read only under `use_server_dynamic_value`), `try_eval` (none
+  for a lone key nothing holds); test `Stage`.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
   `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`
   (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a

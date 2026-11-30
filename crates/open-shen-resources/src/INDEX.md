@@ -13,8 +13,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
-  `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward and mail rows), `CraftTables`,
+  `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
+  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -33,7 +34,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isLimitedProperties`, `ModifierElement`), `abilitySpecials` defaults and invoke `Sites`,
   `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID`
   packing); `AbilityProps` from `AbilityPropExcelConfigData`, `FeatureTagGroups`, the damage
-  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions` when the pack has them.
+  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions`, and the system value
+  actions' `ElementCoeffs`, when the pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
@@ -124,7 +126,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
   `isEnterCodex`, the bonfire's `combatDestroyDistance`, the quick hit tree's `hitRadius`,
-  `hitRadiusTolerance` and `hitNumLimit`),
+  `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
+  optional `quickUseCostEnergy`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows; any file absent loads empty.
@@ -167,6 +170,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
+  `ExpeditionPathRow` (`superElement` as element codes), `ExpeditionDifficultyRow` (the scrambled
+  refresh count), `ExpeditionBonusRow`, `ExpeditionMarkRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
@@ -190,19 +195,22 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
   (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
   level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
-  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns), trial template and trial reliquary rows;
+  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns, then the seeded server loadout columns with `weapon`), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
+  `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
 - `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with
   `expUpLimit` rows), `map_of_dungeon`,
   `max_level` and `max_day`.
-- `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
-  `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
+- `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
+  `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and
+  `ElementCoeffs` (`ElementCoeffExcelConfigData` by level, `ElementCoeffRow::system_value`).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
   cost, `CoopCond`s without padding), `CoopPointRow` (with its accept quest, post points and the
   server-only end quests and end coop, written on from `server/coop_point_end.rs`), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
@@ -239,8 +247,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time) and loop dungeon preview rows), with official's
-  difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
+  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
@@ -307,7 +315,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `is_ignore_dice_phase` and `GcgInitHand`, the first turn, unknown values random), the
   optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
-  keys) and journey pick stages (`GcgPickStageRow`,
+  keys), the optional deck cards (`GcgDeckCardRow`, `GCGDeckCardExcelConfigData`: a talent's
+  character) and journey pick stages (`GcgPickStageRow`,
   `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its
   scrambled 7.2 key), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
@@ -344,8 +353,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
-  (pack format 2.11); `transfer_offsets`, each `TeleportPoint` piece's `TransferOffset` (offset
-  and yaw) from `HomeWorldExtraFurnitureExcelConfigData` (official `rewriteExtraExcelConfig`);
+  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount` from the optional
+  `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
+  piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
+  (official `rewriteExtraExcelConfig`);
   `HomeBgmRow`, the realm music ids, their default unlock and their room and exterior flags.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
@@ -354,6 +365,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
+- `excel/irodori.rs`: 062's `IrodoriPoetryTables` (poetry theme rows with their scan configs,
+  line rows with the quest var a filled line writes), `lists_index` and `inspiration` (official
+  3.4's values where the 7.2 pack lacks the columns).
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use
@@ -367,12 +381,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
-- `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
-  dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
-  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3 and the unlock
-  threshold), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), and the three
+- `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window,
+  dungeon list and outbreak days), `LeyLineLevelRow` (the obfuscated difficulty and bosses,
+  `reviseLevel`), `LeyLineDungeonRow`, `LeyLineDifficultyRow` (the obfuscated dungeon of
+  difficulties 1 to 3, the unlock threshold and the exclusive-character and artifact-claim
+  flags), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), `LeyLineConstRow` (the
+  artifact claim's level), and the three
   `Server/LeyLine*` overlays of `server/ley_line.rs`.
-- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
+- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),
+  `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
   `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key),
@@ -418,8 +435,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
   `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
   `genRandTaskIdByContentType` (`task_of_content`).
-- `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
-  optional.
+- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level),
+  `RegionSearchCondRow` (regions, conds and their logic, reward, total progress) and
+  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule), all three files optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
@@ -505,7 +523,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
   (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
   Heated Battle Mode draft, a journey its stage's list, only the playable groups),
-  `draw_candidates` (one group per character, by weight), `picked_deck`, and `PickDraft` (two
+  `draw_candidates` (one group per character, by weight), `picked_deck`, `add_random_cards`
+  (the wiki's six per character from the seat's own groups, a talent only for a character in
+  the deck), and `PickDraft` (two
   seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
   round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
@@ -550,7 +570,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
-  score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+  score limit, vintage booth and region search ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
   reward, drop and avatar limit types by activity type (`reward` and `drop_limit`, official
   `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row, and
@@ -589,12 +609,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
   zones list, fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry`, `CountRange` and `DropCountLimits` (the row's
-  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none), the `Server/DropTable.json` and
+  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none; its `sourceType`), the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
   item the material excel lacks, or one listed twice, fails the load.
+- `server/exclusive_rule.rs`: `ExclusiveRuleRow` (`id`, `exclusivePlatform`, `ruleType`,
+  `objectId`), a row of the optional `Server/ExclusiveRule.json` (official
+  `ExclusiveRuleExcelConfig`), `ExclusiveRuleType` and `ExclusivePlatform` with `admits` (official
+  `isPsnPlatform`, PS4 and PS5); `AvatarTables::exclusive_object_can_use` reads it.
 - `server/exhibition.rs`: `ExhibitionTables` (`PlayerExhibitionRow`, `ExhibitionSeriesRow`,
   `ExhibitionLuaStorageRow`, `ExhibitionDisplayRow` and their enums), the optional
   `Server/PlayerExhibition.json`, `Server/ExhibitionSeries.json`,
@@ -606,12 +630,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
-- `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, the optional
-  `Server/Gcg/DeckAi.json`, `CardAi.json` and `RuleAi.json` (official 3.4's AI columns, the
-  rule's optional `monsterThinkMs`); an unknown field fails the load.
+- `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, `GcgSkillAiRow`, the
+  optional `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` and `SkillAi.json` (official
+  3.4's AI columns, the rule's optional `monsterThinkMs`); an unknown field fails the load.
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_card_preview.rs`: `GcgCardPreviewRow`, the optional `Server/Gcg/CardPreview.json`
+  (`{"cardId"}`, a card 3.4's server-only `is_need_preview` sets) read as
+  `GcgTables::card_previews`; a repeated card or unknown field fails the load.
 - `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
   game pick draft rules by business type, game id and match id: rounds with picker, pick number
   and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a
@@ -666,6 +693,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CoopTables::quest_points`; a point the excel lacks, a repeated quest or an unknown key fails,
   and `keep_whole_hangouts` keeps only the rows of the coop series' mains (`hangout_mains`)
   whose every step has one.
+- `server/recommendation.rs`: `GameplayRecommendationRow` (`avatarId`, `skills`, `reliquaries`,
+  `elementReliquaries`) with `RecommendedSkills`, `RecommendedMainProps` and `MainPropShare`, a
+  row of the optional `Server/GameplayRecommendation.json` (official 3.4
+  `GameplayRecommendationAvatarConfig`).
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as

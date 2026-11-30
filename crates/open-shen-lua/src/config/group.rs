@@ -26,6 +26,8 @@ pub struct GroupScript {
     pub garbage_gadgets: Vec<GadgetScript>,
     /// Pools of the scene's `monster.pool.lua` this group may spawn from.
     pub monster_pools: Vec<GroupMonsterPool>,
+    /// Official `pos_follow_config_id_map`: a member to the member whose position it takes.
+    pub pos_follow: BTreeMap<ConfigId, ConfigId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -298,6 +300,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         None => Vec::new(),
     };
     let monster_pools = read_list(root, "monster_pools", monster_pool)?;
+    let pos_follow = pos_follow(root)?;
     let init_config = match root.child("init_config")? {
         Some(config) => InitConfig {
             suite: config.opt("suite")?.unwrap_or_default(),
@@ -340,7 +343,23 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         init_config,
         garbage_gadgets,
         monster_pools,
+        pos_follow,
     })
+}
+
+/// `follow_entity` is a guess at the key (079 "Home group follow members"); 3.4 names none.
+fn pos_follow(root: &TableReader) -> Result<BTreeMap<ConfigId, ConfigId>, LuaError> {
+    let mut follow = BTreeMap::new();
+    for kind in ["monsters", "gadgets", "regions"] {
+        for member in root.members(kind)? {
+            if let Some(leader) = member.opt::<u32>("follow_entity")? {
+                let follower = member.req::<u32>("config_id")?;
+                follow.insert(ConfigId(follower), ConfigId(leader));
+            }
+        }
+    }
+
+    Ok(follow)
 }
 
 fn read_list<T>(
@@ -1308,6 +1327,44 @@ gadgets = {
         assert!(group.gadgets[0].is_guest_can_operate);
         assert!(group.gadgets[1].arguments.is_empty());
         assert!(!group.gadgets[1].is_guest_can_operate);
+    }
+
+    #[test]
+    fn follow_entity_on_a_gadget_or_region_fills_the_follow_map() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1001, gadget_id = 77307001, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 1004, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 }, follow_entity = 1001 }
+}
+regions = {
+	{ config_id = 1005, shape = RegionShape.SPHERE, radius = 2, pos = { x = 0, y = 0, z = 0 }, follow_entity = 1002 },
+	{ config_id = 1006, shape = RegionShape.SPHERE, radius = 40, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+
+        let expected = BTreeMap::from([
+            (ConfigId(1004), ConfigId(1001)),
+            (ConfigId(1005), ConfigId(1002)),
+        ]);
+        assert_eq!(group.pos_follow, expected);
+    }
+
+    #[test]
+    fn follow_entity_on_a_monster_fills_the_follow_map() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1007, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, follow_entity = 1001 }
+}
+"#,
+        )
+        .unwrap();
+
+        let expected = BTreeMap::from([(ConfigId(1007), ConfigId(1001))]);
+        assert_eq!(group.pos_follow, expected);
     }
 
     #[test]

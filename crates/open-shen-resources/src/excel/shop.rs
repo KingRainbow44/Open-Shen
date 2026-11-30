@@ -517,6 +517,8 @@ pub struct BattlePassScheduleRow {
     /// Points the extra and upgrade products add; 7.2's other scrambled key, 10000 on every row.
     #[serde(alias = "KMGNKDNHNOM")]
     pub extra_paid_add_point: u32,
+    /// Server-only 3.4 column seeded into the pack, the mail a full bag gets the Chorus by.
+    pub over_limit_mail_id: u32,
     /// Server-only, from `Server/BattlePassRewardPlan.json`; none without a row there.
     #[serde(skip)]
     pub reward_plan: Option<RewardPlan>,

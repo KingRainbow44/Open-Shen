@@ -480,6 +480,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishBlossomGroupVariableGt),
     leaf(T::EffigyChallengeScore),
     leaf(T::FinishRoutine),
+    leaf(T::ActivityExpeditionFinish),
     leaf(T::ActivityChannellerSlabFinishAllCamp),
     leaf(T::ActivityChannellerSlabLoopDungeonTotalScore),
     server(
@@ -494,6 +495,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::gallery_time_up,
         None,
     ),
+    leaf(T::BounceConjuringScore),
     server(
         T::GroupVariableSetValueTo,
         On::GroupVariableSet,
@@ -770,6 +772,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::IrodoriFinishFlowerTheme),
+    leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
@@ -827,6 +830,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::LeyLineChallengeFinishDifficulty),
+    recovered_leaf(T::LeyLineChallengeConsumeResin),
     recovered_client(T::ClientSubscribeBeyondLevel),
     recovered_client(T::ClientOpenEditBeyondPersonal),
 ];
@@ -968,7 +973,11 @@ mod tests {
 
     #[test]
     fn the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report() {
-        for kind in [T::TreasureMapDoneRegion, T::IrodoriFinishFlowerTheme] {
+        for kind in [
+            T::TreasureMapDoneRegion,
+            T::IrodoriFinishFlowerTheme,
+            T::IrodoriFinishPoetryTheme,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
@@ -1070,6 +1079,13 @@ mod tests {
     }
 
     #[test]
+    fn bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports() {
+        let mode = handler(T::BounceConjuringScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
     fn vintage_decoration_complete_is_a_leaf_the_booth_reports() {
         let mode = handler(T::VintageDecorationComplete).map(|entry| &entry.mode);
 
@@ -1106,6 +1122,20 @@ mod tests {
             T::ElementReactionTimelimitDamageNum,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_stygian_onslaught_kinds_are_recovered_leaves() {
+        for kind in [
+            T::LeyLineChallengeFinishDifficulty,
+            T::LeyLineChallengeConsumeResin,
+        ] {
+            let entry = handler(kind);
+            let provenance = entry.map(|entry| entry.provenance);
+            let mode = entry.map(|entry| &entry.mode);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
     }

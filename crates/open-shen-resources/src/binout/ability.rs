@@ -24,7 +24,8 @@ use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
+    LevelSuppressRow,
 };
 use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 use crate::json::{read_dir, read_json};
@@ -38,6 +39,7 @@ const ABILITY_PROP_EXCEL: &str = "ExcelBinOutput/AbilityPropExcelConfigData.json
 const FEATURE_TAG_GROUP_EXCEL: &str = "ExcelBinOutput/FeatureTagGroupExcelConfigData.json";
 const LEVEL_SUPPRESS_EXCEL: &str = "ExcelBinOutput/LevelSuppressExcelConfigData.json";
 const ATTACK_ATTENUATION_EXCEL: &str = "ExcelBinOutput/AttackAttenuationExcelConfigData.json";
+const ELEMENT_COEFF_EXCEL: &str = "ExcelBinOutput/ElementCoeffExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -58,6 +60,7 @@ pub struct AbilityTables {
     pub elite_shield: EliteShieldTable,
     pub level_suppress: LevelSuppress,
     pub attenuations: AttackAttenuations,
+    pub element_coeffs: ElementCoeffs,
 }
 
 impl AbilityTables {
@@ -144,6 +147,15 @@ impl AbilityTables {
             }
         }
 
+        let mut element_coeffs = ElementCoeffs::default();
+        if pack.exists(ELEMENT_COEFF_EXCEL) {
+            let rows = read_json::<Vec<ElementCoeffRow>>(pack, ELEMENT_COEFF_EXCEL);
+            match rows.and_then(|rows| ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)) {
+                Ok(table) => element_coeffs = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -159,6 +171,7 @@ impl AbilityTables {
             elite_shield: global_combat.elite_shield,
             level_suppress,
             attenuations,
+            element_coeffs,
         })
     }
 
@@ -679,6 +692,65 @@ mod tests {
         loaded.add(serde_json::from_str(json).unwrap());
         let configs = loaded.finish();
         configs.into_iter().map(|(_, config)| config).collect()
+    }
+
+    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos; every override hash is `"Default"`'s.
+    const CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack01",
+            62_913_300,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack02",
+            62_913_301,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack03",
+            62_913_302,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack04",
+            62_913_303,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack05",
+            62_913_304,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_ExtraAttack_1",
+            1_298_206_751,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_ExtraAttack_2",
+            1_298_206_752,
+        ),
+        (
+            "Avatar_PlayerBoy_Ice_StarSuperconducted_FallingAnthem",
+            2_144_094_989,
+        ),
+        ("Avatar_PlayerBoy_ExtraAttack_Ice", 3_725_013_646),
+        ("Avatar_Player_ElementalArt_Ice", 566_238_904),
+        ("Avatar_Player_Ice_ElementalBurst_CameraExit", 3_627_337_953),
+        ("Avatar_Player_Ice_ElementalBurst_Initiate", 2_763_782_243),
+        (
+            "Avatar_Player_Ice_ElementalBurst_WeaponDisplay",
+            1_226_944_524,
+        ),
+        ("Avatar_Player_Ice_EmotionControl", 2_050_576_478),
+        (
+            "Avatar_Player_Ice_StarReaction_Damage_Up_By_Attack",
+            3_033_233_204,
+        ),
+    ];
+
+    #[test]
+    fn the_cryo_traveler_embryo_hashes_match_the_config_hashes() {
+        for (name, embryo) in CRYO_TRAVELER_EMBRYOS {
+            let configs = parse(&format!(
+                r#"[{{ "Default": {{ "abilityName": "{name}" }} }}]"#
+            ));
+            assert_eq!(configs[0].hash, AbilityHash(embryo), "{name}");
+        }
     }
 
     #[test]

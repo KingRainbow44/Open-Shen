@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
+use crate::binout::ability::action::SystemValueType;
 use crate::error::PackError;
 
 /// One level difference, attacker minus defender; the player flags say which sides it covers.
@@ -86,9 +87,102 @@ impl AttackAttenuations {
     }
 }
 
+/// One level's reaction and shield coefficients; `crashCo` is not read.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ElementCoeffRow {
+    pub level: u32,
+    pub element_level_co: f32,
+    pub player_element_level_co: f32,
+    pub player_shield_level_co: f32,
+}
+
+impl ElementCoeffRow {
+    /// Official `setSystemValueToOverrideMapHandler`'s value; `None` writes 0 as official does.
+    pub fn system_value(&self, value_type: SystemValueType, mastery_add_hurt: f32) -> f32 {
+        match value_type {
+            SystemValueType::None => 0.0,
+            SystemValueType::ElementLevelCo => self.element_level_co,
+            SystemValueType::PlayerElementLevelCo => self.player_element_level_co,
+            SystemValueType::PlayerShieldLevelCo => self.player_shield_level_co,
+            SystemValueType::PlayerElementLevelCoWithMastery => {
+                (mastery_add_hurt + 1.0) * self.player_element_level_co
+            }
+        }
+    }
+}
+
+/// `ElementCoeffExcelConfigData` by `level`; a level twice fails the table.
+#[derive(Clone, Debug, Default)]
+pub struct ElementCoeffs(HashMap<u32, ElementCoeffRow>);
+
+impl ElementCoeffs {
+    pub fn from_rows(path: &str, rows: Vec<ElementCoeffRow>) -> Result<Self, PackError> {
+        let mut by_level = HashMap::with_capacity(rows.len());
+        for (row, coeff) in rows.into_iter().enumerate() {
+            if by_level.contains_key(&coeff.level) {
+                return Err(PackError::DuplicateKey {
+                    path: path.to_owned(),
+                    row,
+                    key: coeff.level.to_string(),
+                });
+            }
+            by_level.insert(coeff.level, coeff);
+        }
+        Ok(Self(by_level))
+    }
+
+    pub fn get(&self, level: u32) -> Option<&ElementCoeffRow> {
+        self.0.get(&level)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn element_coeff_rows_load_by_level() {
+        let rows = serde_json::from_str(
+            r#"[{ "crashCo": 1.0, "elementLevelCo": 17.165606, "playerShieldLevelCo": 91.1791 },
+                { "level": 90, "elementLevelCo": 1197.0, "playerElementLevelCo": 1446.85,
+                  "playerShieldLevelCo": 1851.06 }]"#,
+        )
+        .unwrap();
+        let table = ElementCoeffs::from_rows("coeff.json", rows).unwrap();
+
+        assert_eq!(table.get(0).unwrap().element_level_co, 17.165606);
+        assert_eq!(table.get(90).unwrap().player_element_level_co, 1446.85);
+        assert!(table.get(91).is_none());
+        let twice = serde_json::from_str(r#"[{ "level": 2 }, { "level": 2 }]"#).unwrap();
+        assert!(ElementCoeffs::from_rows("coeff.json", twice).is_err());
+    }
+
+    #[test]
+    fn a_system_value_reads_its_coeff_column_by_type() {
+        let row = ElementCoeffRow {
+            level: 90,
+            element_level_co: 1197.0,
+            player_element_level_co: 1446.0,
+            player_shield_level_co: 1851.0,
+        };
+
+        assert_eq!(row.system_value(SystemValueType::None, 0.5), 0.0);
+        assert_eq!(
+            row.system_value(SystemValueType::ElementLevelCo, 0.5),
+            1197.0
+        );
+        assert_eq!(
+            row.system_value(SystemValueType::PlayerElementLevelCo, 0.5),
+            1446.0
+        );
+        assert_eq!(
+            row.system_value(SystemValueType::PlayerShieldLevelCo, 0.5),
+            1851.0
+        );
+        let mastery = SystemValueType::PlayerElementLevelCoWithMastery;
+        assert_eq!(row.system_value(mastery, 0.5), 2169.0);
+    }
 
     #[test]
     fn level_suppress_rows_load_by_level_difference() {

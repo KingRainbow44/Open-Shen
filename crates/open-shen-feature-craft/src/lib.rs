@@ -34,6 +34,9 @@ fn build(r: &mut Registrar) {
     r.persist(persist::FORGE);
     r.persist(persist::COMBINE);
     r.init_world(unlock::claim_ops);
+    r.init_world(|world, _| {
+        world.init_resource::<cook::CookRules>();
+    });
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);

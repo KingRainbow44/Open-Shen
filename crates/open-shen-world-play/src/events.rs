@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
-use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
+use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid};
 
 use crate::gallery::{GalleryId, GalleryResult};
 
@@ -41,6 +41,16 @@ pub struct SealBattleEnded {
 }
 
 impl Event for SealBattleEnded {}
+
+/// Official `ChessMultistagePlay::onDungeonSettle`'s `ChessActivity::onDungeonSettle`, per player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChessDungeonSettled {
+    pub uid: Uid,
+    pub dungeon_id: DungeonId,
+    pub success: bool,
+}
+
+impl Event for ChessDungeonSettled {}
 
 /// `switch_team` past its checks: the game seam lends each uid's slot of the scene's context.
 #[derive(Clone, Debug, PartialEq, Eq)]

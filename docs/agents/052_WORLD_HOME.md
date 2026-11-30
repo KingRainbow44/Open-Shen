@@ -543,10 +543,15 @@ pub fn reload(world: &mut World, scene_id: SceneId);
   loaded group of the scene unloads, and each wanted group loads from a copy of its script with
   official `overrideGroupParam` applied: a listed member takes its pose, and with a nonzero
   centre every other monster, NPC, gadget and region moves by `center - entry.pos`, keeping its
-  rotation. Official `pos_follow_config_id_map` (a member following another's pose) is not
-  built: the Lua key that fills it is not in the 3.4 sources (`follow_entity` is the likely one)
-  and the 7.2 client carries no follow field, so it is server data
-  ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)).
+  rotation. Then official `pos_follow_config_id_map`: each follower takes its leader's override
+  position (its own rotation kept): a listed leader's listed position even outside the script,
+  else with a nonzero centre a script leader's moved one, else nothing. The Lua key that fills
+  the map is not in the 3.4 sources and the 7.2 client carries no follow field, so it is server
+  data
+  ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)); built on
+  the candidate key, `follow_entity` on a monster, gadget or region (046's
+  `GroupScript::pos_follow`), which the pack's home group scripts carry (racing group
+  420010001: worktop 1004 on gadget 1001, region 1005 on gadget 1002).
 - `HomeGetGroupRecordRsp.record_type` is the `groupRecordType` of the furniture whose config
   names the group in any scene (official `getRecordTypeByGroupId`), 0 for none.
 
@@ -779,15 +784,19 @@ pub(crate) fn on_arranged(world: &mut World);
 - `notify_after_init` sends `info_notify` after the plant notify.
 - Capacities (client recovery): the 7.2 client's `BinOutput/HomeFurniture/Fishpond/Fishpond.json`,
   the file official reads as `home_furniture/Fishpond/Fishpond.json`, carried by packs of format
-  2.11 (`maxFishCount` 5 for 373601 and 373603). The 7.2 dump decodes `Fishtank.json` with
-  another class's layout, so tanks 373602 and 373604 have no capacity and every update of one
-  answers `FAIL`, as official without the config, until a runtime read of the client's tank
-  config recovers it. Official's tank config is `ConfigHomeFishtank` (`maxFishCount`,
-  `fishMinHeightLimit`, `fishScale`, `fishBornPosMap`); the misread 7.2 file still shows a list
-  of three poses, but no capacity can be read back from a misdecode and no raw copy of the file
-  is at hand, so only a runtime read settles it.
+  2.11 (`maxFishCount` 5 for 373601 and 373603). A tank (`Fishtank`) reads its capacity from
+  `BinOutput/HomeFurniture/Fishtank/Fishtank.json` instead, the file official reads as
+  `home_furniture/Fishtank/Fishtank.json` (`ConfigHomeFishtank`: `maxFishCount`, `waterHeight`,
+  `fishMinHeightLimit`, `fishScale`, `initialPose`, `fishBornPosMap`; 017 reads only
+  `maxFishCount` into `HomeTables::fishtanks`); a tank without an entry answers `FAIL`, as
+  official without the config. The 7.2 dump decodes its `Fishtank.json` with another class's
+  layout, so the pack needs the file from elsewhere: official 3.4's lists only 373602
+  (`maxFishCount` 3, the 7.2 misdecode's three poses match its born map), and 373604, post-3.4,
+  holds three by the Fandom wiki (client recovery: a runtime read of the 7.2 tank config).
 - Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2) and the fish tanks'
-  monsters (official `fillHomeFishtankMonsterInfo` reads `Fishtank.json`, unreadable above).
+  monsters (official `fillHomeFishtankMonsterInfo`: born points per level from `fishBornPosMap`,
+  the height from `waterHeight`, and the monster's `FishtankFishInfo` with `fishScale` and
+  `initialPose`; 373604's born map is not known).
   `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and is sent beside the notify (Progress 11-28-2026
   00:32:02).
 
@@ -1472,6 +1481,7 @@ kept), `HomePlantInfoNotify`,
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` | persistent check (step 3) | present: the blocks of `BinOutput/HomeworldDefaultSave`, the client's copy of official `scene<N>_home_config.json` |
 | `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount`, `fishBornPosList` | pond capacity, fish born points | present from pack format 2.11 (2 ponds, the position named `eulerAngles`); `Fishtank.json` unreadable in the 7.2 dump |
+| `BinOutput/HomeFurniture/Fishtank/Fishtank.json` `maxFishCount` | tank capacity | absent (unreadable in the 7.2 dump); official 3.4's lists 373602, the wiki gives 373604 three |
 | `BinOutput/Scene/Point/scene<N>_point.json` `ConfigFishpondScenePoint` | scene point capacity and fish born points | present (scenes 2005 and 2006, one each) |
 | `HomeWorldRaiseFishExcelConfigData` `HKBEDFHPPID`, `BHGPIELAGNI` | pond type, the fish types it takes | present (3), obfuscated, read by key (post-3.4 table) |
 | `HomeWorldFurnitureExcelConfigData` `furnitureGadgetID` | custom furniture root gadget (the first) | present |
@@ -1759,9 +1769,9 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] `spawn.rs`.
 - [x] `groups.rs`: the configs load (017's `furniture_groups`); world-group loads a home scene's
   groups from the home group set with official's `overrideGroupParam` poses; tests first.
-- [ ] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
-  members): the Lua key that fills it is not in the 3.4 sources; server data (079 "Home group
-  follow members").
+- [x] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
+  members), built on the candidate key `follow_entity` until 079 "Home group follow members"
+  confirms it (Progress 11-30-2026 05:34:56).
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] Integration Q review fixes: a group root index out of range refused before any config
   lookup, and step 5's pose check on every placed piece; tests first.
@@ -1783,12 +1793,13 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] `fish.rs`: ponds, `HomeUpdateFishFarmingInfoReq` through the seam, the notifies, the
   `world-home/fish` save; pond capacities from the pack's `Fishpond.json` (format 2.11).
 - [x] Fish monsters in live ponds (official `refreshHomeFishMonster` with `fishBornPosList`).
-- [ ] Fish tank capacities (373602, 373604): the 7.2 dump's `Fishtank.json` is unreadable; a
-  runtime read of the client's tank config.
+- [x] Fish tank capacities (373602, 373604) from the pack's `Fishtank.json`; the pack still
+  lacks the file (Progress 11-30-2026 05:25:28).
+- [ ] Fish tank monsters (official `fillHomeFishtankMonsterInfo`), needing 373604's born map.
 - [x] Scene point fish: a loader for the fishpond scene points, then
   `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
-- [ ] `HomeGetFishFarmingInfoReq`: its command id from a capture (the base request has none
-  either); the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (HOM-57).
+- [x] `HomeGetFishFarmingInfoReq`: no command id in base or 7.2, and none needed: the 7.2 client
+  handles no `HomeGetFishFarmingInfoRsp` (HOM-57, Progress 11-30-2026 05:17:21).
   `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and sent (Progress 11-28-2026 00:32:02).
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
@@ -1807,7 +1818,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   tests first.
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
-- [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
+- [x] `HomePlantInfoReq`: no 7.2 command id, and none needed: the 7.2 client handles no
+  `HomePlantInfoRsp` (HOM-51, Progress 11-30-2026 05:17:21).
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, answering no record until
   `galleries.rs`.
 - [x] The safe point transfer: the exterior's scene script born pose, as official.
@@ -2506,3 +2518,30 @@ None.
 - [11-29-2026] (07:54:34) L28-2 on `fix/feature-home-blueprint-refusal-reply`: the create seam's
   `CreateHome` no longer reads the owner's nickname off the home root, since a refused friend
   blueprint copy now answers with a create retcode instead of a named 1537 (075, same entry).
+- [11-30-2026] (05:17:21) On `feat/home-gaps`, HOM-51 and HOM-57 closed as built: neither
+  `HomePlantInfoReq` nor `HomeGetFishFarmingInfoReq` has a 7.2 command id, and neither needs one,
+  since the 7.2 client handles no `HomePlantInfoRsp` (26057) or `HomeGetFishFarmingInfoRsp`
+  (9614) and reads the fields and ponds from `HomePlantInfoNotify` and
+  `HomeFishFarmingInfoNotify`, which are sent. No code change.
+- [11-30-2026] (05:25:28) On `feat/home-gaps`, HOM-56: a tank's capacity comes from the optional
+  `BinOutput/HomeFurniture/Fishtank/Fishtank.json` (017's `HomeTables::fishtanks`, official
+  `ConfigHomeFishtank`'s `maxFishCount`), as official `onHomeUpdateFishFarmingInfoReq` reads it
+  for a `Fishtank` piece; every other pond keeps `Fishpond.json`. Official 3.4's file lists
+  373602 (3); 373604 is post-3.4 and takes the Fandom wiki's three (client recovery kept on its
+  in-game check). The next pack needs the file; until then tanks answer `FAIL` as before. Tank
+  fish monsters stay unbuilt. Tests seen failing on `todo!()` stubs first. In-game: two checks,
+  none run.
+- [11-30-2026] (05:34:56) On `feat/home-gaps`, HOM-100: `GroupScript::pos_follow` (046) reads
+  `follow_entity` on a gadget or region as official `pos_follow_config_id_map`, and
+  `overrideGroupParam` puts each follower on its leader's override position after the poses,
+  keeping its rotation, skipped when the leader has none, as official. Built on the candidate
+  key, until a recording for 079 "Home group follow members" confirms it. Tests seen failing on
+  stubs first (the leader-without-override test passes on the stub, as it pins what must not
+  change). In-game: one check, not run.
+- [11-30-2026] (06:07:42) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: `pos_follow`
+  also reads `follow_entity` on a monster, as official `MonsterScriptConfig` carries
+  `pos_follow_config_id` (an NPC does not). One lua test seen failing before the change.
+- [11-30-2026] (06:31:10) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: a leader the
+  override lists takes its listed position for its followers even when the script has no such
+  member, as official copies any `entity_override_param_map` entry. One world-group test seen
+  failing before the change.

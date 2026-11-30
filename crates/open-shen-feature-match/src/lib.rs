@@ -12,6 +12,7 @@ pub mod play;
 pub mod proto;
 pub mod punish;
 pub mod request;
+pub mod scene_play;
 #[cfg(test)]
 mod testing;
 
@@ -33,6 +34,9 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::MATCH);
+    r.init_world(|world, _| {
+        world.init_resource::<punish::HideAndSeekMatch>();
+    });
     r.on_player(PlayerPhase::Leaving, on_leaving);
     r.on_notify::<PlayerStartMatchReq>(request::on_start);
     r.on_request(request::on_cancel);
@@ -44,6 +48,9 @@ fn build(r: &mut Registrar) {
     r.on_request(mp_play::on_owner_check);
     r.on_request(mp_play::on_owner_start_invite);
     r.on_request(mp_play::on_guest_reply);
+    r.on_request(scene_play::on_owner_check);
+    r.on_request(scene_play::on_owner_start_invite);
+    r.on_request(scene_play::on_guest_reply);
     r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 

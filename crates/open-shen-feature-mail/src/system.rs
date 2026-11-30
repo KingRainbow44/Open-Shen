@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::intent::{
-    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail,
+    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SendOverflowMail,
 };
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{ItemCount, ItemLimitType};
+use open_shen_types::ItemCount;
 
 /// Multi's `MailError::TooManyItems` past this.
 pub const MAX_ATTACHMENTS: usize = 50;
@@ -77,25 +77,31 @@ pub(crate) fn split_items(items: &[ItemCount], max: usize) -> Vec<Vec<MailAttach
 }
 
 /// The mails a refused reward batch becomes; the game sends each like an item-carrying `SendMail`.
-pub fn overflow_mails(
-    settings: &MailSettings,
-    items: &[ItemCount],
-    reason: ActionReasonType,
-    item_limit: ItemLimitType,
-) -> Vec<OutgoingMail> {
-    let content = settings
-        .overflow_by_reason
-        .get(&reason)
-        .unwrap_or(&settings.overflow);
+pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> Vec<OutgoingMail> {
+    let (content, expire_days) = match overflow.mail_config_id {
+        0 => {
+            let by_reason = settings.overflow_by_reason.get(&overflow.reason);
+            let content = by_reason.unwrap_or(&settings.overflow).clone();
+            (content, Some(settings.overflow_expire_days))
+        }
+        config_id => {
+            let template = MailContent::Template {
+                config_id,
+                arguments: Vec::new(),
+            };
+            (template, None)
+        }
+    };
     let mail = |items| OutgoingMail {
         content: content.clone(),
         items,
-        expire_days: Some(settings.overflow_expire_days),
+        expire_days,
         importance: MailImportance::Normal,
-        reason,
-        item_limit,
+        reason: overflow.reason,
+        item_limit: overflow.item_limit,
     };
-    split_items(items, MAX_ATTACHMENTS)
+
+    split_items(&overflow.items, MAX_ATTACHMENTS)
         .into_iter()
         .map(mail)
         .collect()
@@ -103,7 +109,7 @@ pub fn overflow_mails(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::ItemId;
+    use open_shen_types::{ItemId, ItemLimitType};
 
     use super::*;
     use crate::testing::{Harness, UID};
@@ -112,6 +118,16 @@ mod tests {
         ItemCount {
             item: ItemId(item),
             count,
+        }
+    }
+
+    fn overflow(items: &[ItemCount], reason: ActionReasonType) -> SendOverflowMail {
+        SendOverflowMail {
+            uid: UID,
+            items: items.to_vec(),
+            reason,
+            item_limit: ItemLimitType::NONE,
+            mail_config_id: 0,
         }
     }
 
@@ -194,9 +210,7 @@ mod tests {
 
         let mails = overflow_mails(
             &MailSettings::default(),
-            &items,
-            ActionReasonType::GM,
-            ItemLimitType::NONE,
+            &overflow(&items, ActionReasonType::GM),
         );
 
         let sizes: Vec<usize> = mails.iter().map(|mail| mail.items.len()).collect();
@@ -213,9 +227,7 @@ mod tests {
 
         let mails = overflow_mails(
             &MailSettings::default(),
-            &items,
-            ActionReasonType::GM,
-            ItemLimitType::NONE,
+            &overflow(&items, ActionReasonType::GM),
         );
 
         let [mail] = &mails[..] else {
@@ -238,19 +250,38 @@ mod tests {
 
         let gacha = overflow_mails(
             &settings,
-            &[line(201, 1)],
-            ActionReasonType::GACHA,
-            ItemLimitType::NONE,
+            &overflow(&[line(201, 1)], ActionReasonType::GACHA),
         );
-        let other = overflow_mails(
-            &settings,
-            &[line(201, 1)],
-            ActionReasonType::GM,
-            ItemLimitType::NONE,
-        );
+        let other = overflow_mails(&settings, &overflow(&[line(201, 1)], ActionReasonType::GM));
 
         assert_eq!(gacha[0].content, template);
         assert_eq!(gacha[0].expire_days, Some(7));
         assert_eq!(other[0].content, settings.overflow);
+    }
+
+    #[test]
+    fn a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s() {
+        let by_reason = MailContent::Template {
+            config_id: 1001,
+            arguments: Vec::new(),
+        };
+        let settings = MailSettings {
+            overflow_by_reason: BTreeMap::from([(ActionReasonType::GACHA, by_reason)]),
+            ..MailSettings::default()
+        };
+        let named = SendOverflowMail {
+            mail_config_id: 6,
+            ..overflow(&[line(201, 1)], ActionReasonType::GACHA)
+        };
+
+        let mails = overflow_mails(&settings, &named);
+
+        let template = MailContent::Template {
+            config_id: 6,
+            arguments: Vec::new(),
+        };
+        assert_eq!(mails[0].content, template);
+        assert_eq!(mails[0].expire_days, None);
+        assert_eq!(mails[0].reason, ActionReasonType::GACHA);
     }
 }

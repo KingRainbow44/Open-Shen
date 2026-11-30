@@ -446,7 +446,8 @@ message MatchPlayerInfo { uint32 uid = 1; string nickname = 2; uint32 level = 3;
                           uint32 name_card_id = 6; string signature = 7;
                           uint32 head_avatar_id = 8; uint32 head_costume_id = 9; }
 message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2;       // 074's duel deck, store form
-                       uint32 game_id = 3; }                         // 0: the default PvP game
+                       uint32 game_id = 3;                           // 0: the default PvP game
+                       bool pick = 4; uint32 business_type = 5; }    // business 0: MATCH
 message AddMatchUnitReq { MatchKindBin kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
                           repeated MatchPlayerInfo players = 3; bool wants_host = 4;
                           GcgMatchDeck gcg = 5; }
@@ -906,6 +907,7 @@ slot_ms = 360000
 host_timeout_ms = 3600000
 sync_timeout_ms = 20000
 gcg_team_confirm_ms = 60000
+gcg_pick_ai_ms = 120000         # a lone pick match player's AI seat; 0 never (074, 079)
 
 [multi.gcg]
 shards = 4
@@ -1271,7 +1273,8 @@ each proves:
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
     lone player, whose `ai_match_id` (a match AI fallback's match) plays the match row's
     `aiGameId` instead of `game_id` when the row has one (official `getAIGameIdByMatchId`),
-    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck;
+    and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a fixed deck,
+    whose characters start `ai_hp_bonus` (074's PvE skill affixes) above their cards' HP;
     `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's festival game,
     else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
     is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create
@@ -1573,6 +1576,20 @@ each proves:
   are offline; a finished draft whose duel is refused force stops both seats (logged at warn).
   Tests seen failing first; expiry on the tick and the wiki draft's order gained tests.
   In-game: GCG-104's two-client checks, not run.
+- [11-30-2026] GCG-30 on `feat/gcg-engine-gaps` (build-first sprint): still not built. Both
+  operations wait on Automatic Artistry, which has no design yet, and the three message cases the
+  recovery located (248, 1137, 1539) are in neither the base nor the 7.2 protocol, so even a
+  mode-gated engine operation could not answer the client. The protocol cases are the first step
+  once the mode is designed.
+- [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-104, GCG-110, GCG-111): a pick match's lone
+  player meets the AI seat after `[multi.match] gcg_pick_ai_ms` (default 120 s, official 3.4's
+  longest card game rank AI wait, as the festival rows' own are server data; 0 never), and the
+  pool seats the AI for a pick unit without an AI deck, as the AI drafts its own; a two-seat
+  draft's decks get the wiki's six random action cards per character from each seat's own
+  groups (`gcg_pick::add_random_cards`). Tests seen failing first. In-game: GCG-111's AI check.
+- [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-102): `GcgMatchDeck.business_type` names the
+  formed team's duel business (0 `MATCH`); the game sends `ARENA` for the arena's match 201.
+  Test seen failing first.
 - [11-30-2026] `feat/proto-v72-gaps` (GCG-30, mapping only): base `GCGMessage` gains
   `change_character_index`, `discover_refresh_count` and `discover_refresh` (7.2 248, 1137 and
   1539, named by the dump), their count as `refresh_count`; nothing sends them until Automatic

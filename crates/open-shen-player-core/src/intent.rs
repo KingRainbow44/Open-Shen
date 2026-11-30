@@ -128,6 +128,8 @@ pub struct SendOverflowMail {
     pub reason: ActionReasonType,
     /// Official `addMailById` keeps it, so the claim counts the items against it.
     pub item_limit: ItemLimitType,
+    /// The `MailExcelConfigData` id official `grantRewardsOrSendMail`'s caller names; 0 for none.
+    pub mail_config_id: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

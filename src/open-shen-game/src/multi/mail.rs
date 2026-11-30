@@ -119,10 +119,23 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
         .get_resource::<MailSettings>()
         .cloned()
         .unwrap_or_default();
-    let mails = overflow_mails(&settings, &intent.items, intent.reason, intent.item_limit);
-    for mail in mails {
+    let data = world.resource::<GameData>().0.clone();
+    for mail in overflow_outgoing(&data, &settings, &intent) {
         queue(world, intent.uid, send_mail_op(mail_body(&mail)), None);
     }
+}
+
+/// Official `grantRewardsOrSendMail` mails by `addExcelMail`, so a named row sets expiry and star.
+fn overflow_outgoing(
+    data: &ResourcePack,
+    settings: &MailSettings,
+    intent: &SendOverflowMail,
+) -> Vec<OutgoingMail> {
+    let mut mails = overflow_mails(settings, intent);
+    for mail in &mut mails {
+        template_expiry_and_star(data, mail);
+    }
+    mails
 }
 
 /// Best effort: a mail without items is logged and dropped when multi can't take it.
@@ -694,6 +707,7 @@ mod tests {
             items,
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::NONE,
+            mail_config_id: 0,
         };
 
         push(&harness, overflow).await;
@@ -723,6 +737,7 @@ mod tests {
             }],
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+            mail_config_id: 0,
         };
 
         push(&harness, overflow).await;
@@ -1069,6 +1084,29 @@ mod tests {
             (starred.expire_days, starred.importance),
             (Some(3), MailImportance::Starred)
         );
+    }
+
+    #[test]
+    fn a_named_overflow_mail_takes_its_rows_expiry_and_star() {
+        let pack = reward_pack(&[(STARRED_TEMPLATE, 0)], &[]);
+        let overflow = SendOverflowMail {
+            uid: Uid(UID),
+            items: vec![ItemCount {
+                item: ItemId(104_001),
+                count: 1,
+            }],
+            reason: ActionReasonType::GM,
+            item_limit: ItemLimitType::NONE,
+            mail_config_id: STARRED_TEMPLATE,
+        };
+
+        let mails = overflow_outgoing(&pack, &MailSettings::default(), &overflow);
+
+        let shape: Vec<_> = mails
+            .iter()
+            .map(|mail| (mail.expire_days, mail.importance))
+            .collect();
+        assert_eq!(shape, [(Some(3), MailImportance::Starred)]);
     }
 
     #[test]

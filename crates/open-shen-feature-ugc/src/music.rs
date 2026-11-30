@@ -1,5 +1,9 @@
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GetUgcReq, GetUgcRsp, SaveUgcReq, SaveUgcRsp, UgcNotify};
+use open_shen_proto::game::{
+    CheckUgcStateReq, CheckUgcStateRsp, CheckUgcUpdateReq, CheckUgcUpdateRsp, DelUgcReq, DelUgcRsp,
+    GetUgcBriefInfoReq, GetUgcBriefInfoRsp, GetUgcReq, GetUgcRsp, PublishUgcReq, PublishUgcRsp,
+    SaveUgcReq, SaveUgcRsp, UgcNotify,
+};
 use open_shen_types::Retcode;
 
 pub(crate) fn get_ugc(_: &mut World, _: &HandlerCtx, req: GetUgcReq) -> GetUgcRsp {
@@ -17,6 +21,53 @@ pub(crate) fn save_ugc(_: &mut World, _: &HandlerCtx, req: SaveUgcReq) -> SaveUg
         retcode: Retcode::UGC_NOT_OPEN.0,
         ugc_type: req.ugc_type,
         ..SaveUgcRsp::default()
+    }
+}
+
+pub(crate) fn check_state(_: &mut World, _: &HandlerCtx, _: CheckUgcStateReq) -> CheckUgcStateRsp {
+    CheckUgcStateRsp::default()
+}
+
+/// No beatmap is ever saved, so none has an update.
+pub(crate) fn check_update(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: CheckUgcUpdateReq,
+) -> CheckUgcUpdateRsp {
+    CheckUgcUpdateRsp {
+        ugc_type: req.ugc_type,
+        ..CheckUgcUpdateRsp::default()
+    }
+}
+
+pub(crate) fn get_brief(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GetUgcBriefInfoReq,
+) -> GetUgcBriefInfoRsp {
+    GetUgcBriefInfoRsp {
+        retcode: Retcode::UGC_BRIEF_NOT_FOUND.0,
+        ugc_type: req.ugc_type,
+        ugc_guid: req.ugc_guid,
+        ..GetUgcBriefInfoRsp::default()
+    }
+}
+
+pub(crate) fn publish_ugc(_: &mut World, _: &HandlerCtx, req: PublishUgcReq) -> PublishUgcRsp {
+    PublishUgcRsp {
+        ugc_guid: req.ugc_guid,
+        retcode: Retcode::UGC_NOT_OPEN.0,
+        ugc_type: req.ugc_type,
+        ..PublishUgcRsp::default()
+    }
+}
+
+pub(crate) fn del_ugc(_: &mut World, _: &HandlerCtx, req: DelUgcReq) -> DelUgcRsp {
+    DelUgcRsp {
+        ugc_type: req.ugc_type,
+        retcode: Retcode::UGC_NOT_OPEN.0,
+        ugc_guid: req.ugc_guid,
+        ..DelUgcRsp::default()
     }
 }
 

@@ -8,7 +8,7 @@ use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::ChessActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_resources::{
-    ChessTables, NewActivityActionType, NewActivityType, TypeName, WatcherTriggerType,
+    ChessMapRow, ChessTables, NewActivityActionType, NewActivityType, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{DungeonId, Retcode};
 use tracing::{debug, warn};
@@ -99,14 +99,7 @@ pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Resul
         .get(map_id)
         .ok_or(Retcode::FAIL)?;
 
-    update(world, player, activity, |detail| {
-        if let Err(at) = detail.finished_maps.binary_search(&map_id) {
-            detail.finished_maps.insert(at, map_id);
-        }
-        if map.is_teach_map {
-            detail.is_teach_dungeon_finished = true;
-        }
-    });
+    update(world, player, activity, |detail| finish_map(detail, map));
     Ok(())
 }
 
@@ -134,6 +127,39 @@ pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<
         detail.exp = 0;
     });
     Ok(())
+}
+
+/// Official `getLevel` of the player's opening chess, for 051's chess play.
+pub fn opening_level(world: &World, player: Entity) -> Option<u32> {
+    let (activity, _) = opening_of_type(world, player, NewActivityType::Chess)?;
+    read_detail::<ChessDetailBin>(world, player, activity).map(|detail| detail.level)
+}
+
+/// Official `ChessActivity::onDungeonSettle`: a won map joins the finished ones; any resends.
+pub fn on_dungeon_settle(world: &mut World, player: Entity, dungeon_id: DungeonId, success: bool) {
+    let Ok(activity) = opening_chess(world, player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(map) = data.activity().chess.map_of_dungeon(dungeon_id.0) else {
+        return warn!("chess dungeon {} has no map row", dungeon_id.0);
+    };
+
+    update(world, player, activity, |detail| {
+        if success {
+            finish_map(detail, map);
+        }
+    });
+}
+
+/// Official's `finished_map_id_set_` insert, and the teach flag for a teach map.
+fn finish_map(detail: &mut ChessDetailBin, map: &ChessMapRow) {
+    if let Err(at) = detail.finished_maps.binary_search(&map.chess_map_id) {
+        detail.finished_maps.insert(at, map.chess_map_id);
+    }
+    if map.is_teach_map {
+        detail.is_teach_dungeon_finished = true;
+    }
 }
 
 /// Official `addVirtualItem`'s item 129: chess exp obtained while a chess is open.
@@ -600,6 +626,37 @@ mod tests {
             set_level_by_gm(&mut other.world, other_player, 1),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends() {
+        let mut harness = Harness::open(CHESS);
+        let player = harness.player;
+        harness.sent();
+
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false);
+        harness.settle();
+        let after_loss = chess_info(&harness);
+        let loss_notifies = harness.sent_of::<ActivityInfoNotify>().len();
+        on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true);
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true);
+        on_dungeon_settle(&mut harness.world, player, CHESS_UNMAPPED_DUNGEON, true);
+        harness.settle();
+
+        assert!(after_loss.finished_map_id_list.is_empty());
+        assert_eq!(loss_notifies, 1);
+        let info = chess_info(&harness);
+        assert_eq!(
+            info.finished_map_id_list,
+            [CHESS_FIRST_MAP, CHESS_TEACH_MAP]
+        );
+        assert!(info.is_teach_dungeon_finished);
+        let mut other = Harness::open(BANNER);
+        let other_player = other.player;
+        other.sent();
+        on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true);
+        other.settle();
+        assert!(other.sent().is_empty(), "no opening chess, nothing resent");
     }
 
     #[test]

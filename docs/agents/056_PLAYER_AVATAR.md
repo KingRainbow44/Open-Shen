@@ -578,8 +578,10 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   Open questions). The worn skin rides in
   `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
   11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
-  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
-  an avatar already on the field when its skin changes (Open questions).
+  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. A success emits
+  `WeaponSkinChanged` per avatar named; for each one on the field the game, after the response,
+  gives the weapon a new entity id and sends the weapon slot's `AvatarEquipChangeNotify` to the
+  world, as a weapon change does (a guess, Open questions).
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -1567,6 +1569,9 @@ feature each proves:
   refresh. Narrowed (11-27-2026, 009): `AvatarEquipChangeNotify`'s handler copies
   `SceneWeaponInfo.weapon_skin_id` (7.2 11) into the client's weapon data and raises its equip
   change event, but that event's listeners are UI pages; the field model path was not reached.
+  Built on a guess (11-30-2026): the weapon change AstaPS fakes, a new weapon entity id named
+  by `AvatarEquipChangeNotify` after the response, which official 3.4 also sends on a weapon
+  swap; still to be seen on the 7.2 client.
 - `AvatarWeaponSkinDataNotify` timestamp: recovered (11-27-2026). It is 7.2 field 7, a uint64 the
   avatar module keeps and reads only to print, as a date in seconds since the epoch, in the
   message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
@@ -1595,6 +1600,10 @@ feature each proves:
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Answered (human, 11-21-2026): recover the 7.2 notify
   first, then build (a `Wardrobe` pose set saved in `AvatarCompBin`, filled by the use op).
+  Built (11-30-2026): the 11-28 live trace showed no pose notify is needed, so
+  `Wardrobe.photograph_poses` (saved as `AvatarCompBin.photograph_poses`, 10) holds each pose by
+  its `fetterId`, the use op fills it and refreshes the entries naming it
+  (`FetterFact::Pose`), and the cond is true for an owned pose.
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
@@ -2440,6 +2449,75 @@ feature each proves:
   Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
   again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
   (the window is under the design).
+- [11-30-2026] (03:55:00) ACC-150 ticked as built on `feat/ability-runtime-gaps` with CMB-99 (044's
+  entry of the same time): `depot_abilities` grants the Cryo groups once the next pack's server
+  group file lands; Pyro and Hydro stay without group abilities until
+  `079#traveler-pyro-hydro-and-cryo-ability-groups` fills them. In-game check under ACC-150.
+- [11-30-2026] (04:21:31) ACC-285 on `feat/account-items-mail`: official `ExclusiveRuleExcelConfig`
+  ported as the optional `Server/ExclusiveRule.json` (resources `ExclusiveRuleRow`,
+  `AvatarTables::exclusive_object_can_use`, official `isExclusiveObjectCanUse`: an unnamed object
+  is usable everywhere, an `EXCLUSIVE_PSN` one only on a PS4 or PS5 login). The game writes the
+  login's `PlayerLoginReq.platform_type` (7.2 field 10) as `basic::LoginPlatform` on every login
+  and relogin. `check_wear_flycloak` refuses a glider the login's platform may not wear with 169
+  after the ownership check, as official `wearFlycloak`, and a `Login` hook puts 140001 back on
+  each avatar wearing one, with no notify, as official `FashionComp::onLogin` (the burst carries
+  it). The 3.4 rows wait on the next pack (079#platform-exclusive-gliders); the weapon affix
+  rows ride along, unread. Tests seen failing first: player-core
+  `a_playstation_glider_is_refused_off_playstation_with_169_and_worn_on_it`,
+  `a_login_off_playstation_puts_the_default_glider_back_on_silently`; resources
+  `only_a_ps4_or_ps5_login_is_admitted_to_a_psn_object`,
+  `a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere`.
+- [11-30-2026] (04:28:39) ACC-172 on `feat/account-items-mail`: the trial loadout follows official
+  `initTrialConfig` over the trial row's server columns (resources `TrialAvatarRow`'s
+  `trialWeaponParamList` and the rest, `TrialAvatarRow::weapon`): the row's own weapon at the
+  dynamic level and promote of that level, and per flag its own or the level template's
+  artifacts, talents, inherent proud skills (depot open positions, `findProudSkillId(group, 1)`)
+  and skill level. A row without the seeded weapon keeps the template path. Not read:
+  `trialCoreProudSkillLevel`, which no 3.4 row sets. The seed waits on the next pack
+  (079#trial-avatar-loadouts). Tests seen failing first: player-core
+  `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`,
+  `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`.
+- [11-30-2026] (04:48:41) `feat/account-items-mail` (ACC-156): a worn weapon skin refreshes
+  the field weapon on a guess, the client path being unrecovered: `AvatarChangeWeaponSkinReq`
+  emits `WeaponSkinChanged` per avatar, and the game's equip seam, deferred past the response,
+  renews each field avatar's weapon entity id and sends the weapon slot's
+  `AvatarEquipChangeNotify` to the world, as a weapon swap does. Tests seen failing first:
+  player-core `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all`, game
+  `a_worn_skin_respawns_the_field_weapon_after_the_response`.
+- [11-30-2026] (05:25:02) `feat/account-items-mail` (ACC-158): photograph poses built on the
+  human answer of 11-21, the 11-28 live trace having shown no pose notify is needed: the
+  `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE` use op (now an on-gain op, so the 212 pose items classify)
+  adds the pose to `Wardrobe.photograph_poses`, saved in `AvatarCompBin` (10, lock blessed), and
+  rechecks the avatars whose entries name it, so the entry goes to `FETTER_STATE_FINISH` in one
+  `AvatarFetterDataNotify`; `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` is true for an owned pose. Test
+  seen failing first: player-core `a_pose_item_unlocks_its_pose_and_finishes_its_entry_once`.
+- [11-30-2026] (05:30:14) `feat/account-items-mail` (ACC-177): official 3.4
+  `onGetGameplayRecommendationReq` ported over the optional `Server/GameplayRecommendation.json`
+  (079#gameplay-recommendation-config): a skill request answers the depot's skill order (empty
+  for a depot without one), a reliquary request a slot's main stats, an element reliquary
+  request the element's slot, an avatar without a row `AVATAR_ID_ERROR` and a request without a
+  detail -1. The single `GetGameplayRecommendationReq` (3515) is now answered as official, and the
+  Training Guide batch answers each entry the same way. Not built: the 7.2-only artifact set and
+  weapon answers, whose response fields are unknown in base (client recovery). Only the skill
+  order reaches the 7.2 client: its reliquary responses map no main stat list, so the encode
+  drops the main stats (client recovery). Tests seen failing
+  first: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`,
+  `a_depot_or_slot_without_config_answers_succ_with_nothing`,
+  `a_slot_answers_its_main_props_plain_or_for_its_element`,
+  `a_request_without_a_detail_is_refused_with_minus_one`.
+- [11-30-2026] `feat/account-items-mail` review fixes (ACC-156, ACC-172, ACC-177): a weapon skin
+  request lists each avatar once, however often its guid repeats; the game test, renamed
+  `a_worn_skin_respawns_the_field_weapon_after_the_response_and_not_off_the_field`, also pins
+  that an avatar off the field gets no `AvatarEquipChangeNotify`. A trial avatar wears its row's
+  `specifiedCostumeId` (7.2 client data), as official `initTrialAvatarDefaultWearCostume`; its
+  `AvatarReplaceCostume` fallback is not built. New tests pin a templated trial above level 1 and
+  a dynamic trial weapon's own level. Known gap: 7.2's traveler depots open two or three inherent
+  proud skills where 3.4's open none, so a traveler trial row naming positions unlocks passives
+  official 3.4 would not; matching 3.4 needs its depot rows, which the pack does not carry. Tests
+  seen failing first: player-core
+  `a_worn_skin_tells_the_world_once_per_avatar_and_a_refusal_not_at_all` (a guid listed twice),
+  `a_trial_wears_its_rows_specified_costume_and_otherwise_the_default`; the templated, dynamic
+  and off-field tests pin code already in and passed at once.
 - [11-30-2026] `feat/proto-v72-gaps` (ACC-129): `AddNoGachaAvatarCardNotify`'s `initial_level` and
   `initial_promote_level` reach the 7.2 client at 12 and 2, an agent guess (009, same date); the
   card handler is unchanged and ACC-129 stays open, since the 7.2 card popup reads neither.

@@ -1,7 +1,7 @@
 # Index of `open-shen-world-play/`
 
 The world side of scene minigames (plan 051): galleries with their progress and kinds, seal
-battles on seal gadgets, and multistage plays with the char amusement, hide and seek and
+battles on seal gadgets, and multistage plays with the char amusement, chess, hide and seek and
 mechanicus kinds.
 
 ## Notes
@@ -26,16 +26,22 @@ mechanicus kinds.
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
   `GalleryBalloonScoreNotify` to the players, `balloon_info`, and the settle's
   `SettleDetail::Balloon` (every player's score, the owner, single player at the launch).
+- `src/gallery/bounce_conjuring.rs`: Official `BounceConjuringGallery`: `BounceConjuring` and
+  `BounceConjuringPlayer` (score, machines, damage, hits, fevers, caught gadgets), the score keys,
+  `GalleryBounceConjuringHitNotify` to the scorer, `bounce_conjuring_info` totals and the
+  settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into
   `char_amusement_info`, the stop reason handed to the scene's char amusement play.
 - `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`: `CoinCollectSkills` by uid,
-  empty until something routes the 7.2 `CoinCollectChooseSkillReq`; `CoinCollect` (the level
-  naming the gallery and its coin total at start, the script's coin count and last coin time,
-  both or neither, with an info notify either way), `coin_collect_info`, and the settle's
+  each player's choice through the game's `CoinCollectChoice` at the start and on a return, the
+  skill row's `abilityName` groups on its avatars until it leaves or the gallery stops;
+  `CoinCollect` (the level naming the gallery and its coin total at start, the script's coin
+  count and last coin time, both or neither, with an info notify either way),
+  `coin_collect_info`, and the settle's
   `CoinCollectResult` (the row's duration, or the last coin's time on a Lua success; none for a
-  gallery no level names). Its abilities stay unbuilt.
+  gallery no level names).
 - `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
   uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
   `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
@@ -100,9 +106,17 @@ mechanicus kinds.
   (official checks, then `CharAmusementTeamSwitch` for the play's team), the end's
   `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
+- `src/multistage/chess.rs`: Official `ChessMultistagePlay` and its `TowerDefensePlay` points,
+  no cards or towers: `ChessReads` (the seam's team chess levels), `ChessPlay` from the dungeon's
+  map row and the team's level rows (a play uid outside the team refused, the escape limit also
+  into the group's variable), building
+  points (out-of-scene no-op, 9254 for too few, the co-op factor from `CONST_VALUE_CHESS_PARAMS`),
+  the six value setters, the mystery and round pools, kill stage seconds, `chess_info`, the play
+  kept on its scene at the end, and the dungeon settle's `MultistagePlaySettleNotify` and
+  `ChessDungeonSettled` per play player with an opening chess.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
-  `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
+  `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
   `find`, `of_gallery`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4
@@ -120,7 +134,7 @@ mechanicus kinds.
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
   `MultistageEnded` to the scene's dungeon; its build, kill and card stages are refused.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
-  `MultistageKind` (Lua builds types 1 and 7, type 3 is `hide_and_seek::start`'s),
+  `MultistageKind` (Lua builds types 1, 5 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock, `rewrite_stage_time`), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
@@ -142,7 +156,8 @@ mechanicus kinds.
   and back to revive point event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
-  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
+  stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
+  map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
   default skills, a variant with
   group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.

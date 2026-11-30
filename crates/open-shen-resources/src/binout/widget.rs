@@ -85,6 +85,14 @@ pub struct WidgetRow {
     pub gadget_chain_id: u32,
     #[serde(rename = "levelSGVKey")]
     pub level_sgv_key: String,
+    /// The light stone's quick use cooldown group, by its gadget chain level.
+    pub level_cd_group_id_array: Vec<u32>,
+    /// The light stone's energy cap, by its gadget chain level.
+    pub level_energy_limit_array: Vec<u32>,
+    pub quick_use_open_level: u32,
+    pub sky_crystal_detector_open_level: u32,
+    /// Absent from every 7.2 row; official reads 1 then.
+    pub quick_use_cost_energy: Option<u32>,
     pub revive_materials: Vec<ItemId>,
     pub capture_tag_array: Vec<u32>,
     /// The quick hit tree's reach from the avatar, widened by `hitRadiusTolerance`.
@@ -466,6 +474,28 @@ mod tests {
         assert_eq!(wizard.shield_max, 3);
         assert_eq!(wizard.gadget_chain_id, 100005);
         assert_eq!(wizard.level_sgv_key, "SGV_Weather_Wizard_Chain_Level");
+    }
+
+    #[test]
+    fn a_widget_row_reads_its_light_stone_fields() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220048": { "$type": "PJONBJIKAPC", "cdGroup": 25,
+                "gadgetChainId": 100003, "gatherPointType": 4012, "hintRadius": 80,
+                "levelCdGroupIdArray": [25, 25, 27], "levelEnergyLimitArray": [1, 3, 4],
+                "quickUseOpenLevel": 2, "skyCrystalDetectorOpenLevel": 8 } } }"#,
+            "{}",
+        );
+
+        let stone = tables.widget(ItemId(220048)).unwrap();
+
+        assert_eq!(stone.level_cd_group_id_array, [25, 25, 27]);
+        assert_eq!(stone.level_energy_limit_array, [1, 3, 4]);
+        let levels = (
+            stone.quick_use_open_level,
+            stone.sky_crystal_detector_open_level,
+        );
+        assert_eq!(levels, (2, 8));
+        assert_eq!(stone.quick_use_cost_energy, None);
     }
 
     #[test]

@@ -11,7 +11,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 
 - `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default),
   `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`, official
-  500 frames per 5000 ms, `close_on_packet_flood` off by default),
+  500 frames per 5000 ms, `close_on_packet_flood` off by default, `cmd_frequency` rows by
+  command name, none by default),
   `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
   `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
@@ -67,6 +68,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
+- `src/session/cmd_frequency.rs`: `CmdWindows` and `Verdict`, official's per-command limits: a
+  window per named command, discard inside it, log, discard or disconnect when the next frame
+  judges it.
 - `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
   `Current` on the session pad, inbound too from the first frame that opens under it.
 - `src/session/detect.rs`: `detect_version`: the first frame under each candidate version, the
@@ -75,6 +79,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `0x89AB`), `FrameError`, golden bytes.
 - `src/session/inbound.rs`: `process_inbound`: size, rate, keys, `PacketHead` (kept as
   `ClientHead`: the seq, `sent_ms` and, on a ping or scene init finish, the rtt), compressed and chunked drops, detection, decode,
+  the outer command's frequency limit,
   `UnionCmdNotify` split, and with `log_packets` every undecodable frame or entry as hex.
 - `src/session/limits.rs`: `RateWindow` and `Judged`, official's per-session receive count: a
   window from its first frame, judged by the first frame past its end, the limit pro-rated.

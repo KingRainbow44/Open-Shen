@@ -918,6 +918,8 @@ Unit tests:
   `a_list_of_lists_numbers_each_inner_list_in_order`, `an_empty_nested_list_numbers_nothing`,
   `a_kind_missing_from_the_3_4_table_uses_its_recovered_order`,
   `a_predicated_action_local_id_matches_the_capture` (golden id from a captured session),
+  `the_cryo_traveler_embryo_hashes_match_the_config_hashes` (the 7.2 Cryo traveler's 15 embryo
+  name hashes),
   `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.
 - `binout/ability/dynamic.rs` (resources): `a_percent_string_is_the_key_without_its_prefix`,
   `a_numeric_string_is_a_constant_as_official`, `an_array_parses_as_a_postfix_expression`.
@@ -1041,8 +1043,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 
 ## Tasks
 
-- [ ] Resources: the embryo hash golden test against 003's `AbilityHash::of` (needs one captured
-  `AbilityControlBlock`). Blocked: no captured block is kept as a fixture.
+- [x] Resources: the embryo hash golden test against 003's `AbilityHash::of`. Built:
+  `the_cryo_traveler_embryo_hashes_match_the_config_hashes` (11-30-2026 entry).
 - [x] Resources: `LocalId` encode and decode tests, then the type. Built:
   `crates/open-shen-resources/src/binout/ability.rs`.
 - [x] Resources: `ConfigAbility`, `ConfigModifier`, site numbering tests on small inline configs,
@@ -1058,8 +1060,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys takes that class's
   order (11-28-2026 19:12 entry). Blocked: client recovery (the 7.2 client binary names no config
   class, so its field order is not readable there).
-- [ ] Bring-up: compare a captured session's local ids against the numbering and fix the table
-  where they disagree. Blocked: no captured session is kept as a fixture.
+- [x] Bring-up: compare a captured session's local ids against the numbering and fix the table
+  where they disagree. Done over the gate traces (11-30-2026 entry); the fixes are CMB-166's,
+  and each logged id is pinned in a real-pack site test.
 - [x] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
   7.2 data and client. None is: `DGMMHCBBEJK` is `evaluateGlobalValueAbilities` (Scene above);
   018's rename table row is pack-repository work.
@@ -2073,3 +2076,24 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     touch the resist list or the meter's tick, so they get no test.
   - In-game: WLD-83 gains a check that revives at waypoint 212's warmth and then leaves it, with
     L31-3's FAIL line, fixed for rerun.
+- [11-30-2026] (03:40:00) CMB-101 on `feat/ability-runtime-gaps`, build-first sprint.
+  - Golden hash test: the 7.2 Cryo traveler's `AbilityControlBlock` embryos (15, every override
+    hash 1178079449, `"Default"`'s) are kept as a fixture; each embryo's name hash is the hash
+    of the config named for it (`the_cryo_traveler_embryo_hashes_match_the_config_hashes`, seen
+    failing on a perturbed hash first). `AbilityHash::of` needed no change.
+  - Local id bring-up: the gate traces' `AbilityInvocationFailNotify` "no invoke site" reasons
+    all fell on `Gadget_Mavuika_BattleWeapon` (local ids 2097188 and 4194340, before CMB-166's
+    renumbering landed); the other fail reasons name a missing instance or modifier, not the
+    numbering. Every local id a trace disagreed on is pinned by a real-pack site test (CMB-166's
+    list).
+  - The 7.2 types the 3.4 table lacks keep numbering in key order with CMB-166's rules, a
+    documented guess built on; the recovery task above stays open, and its in-game check under
+    CMB-101 carries the client recovery blocker.
+- [11-30-2026] (03:55:00) CMB-98 and CMB-99 ticked as built on `feat/ability-runtime-gaps`, no
+  code change: `AbilityGroupTable` already loads every file under `BinOutput/AbilityGroup`, so the
+  next pack's server group file (`AbilityGroup_Other_Server.json`) resolves 42 more gallery names
+  and the Cryo traveler groups through `attach_ability_groups` and `depot_abilities` alike. The
+  names still undefined (364 gallery ones, the Pyro and Hydro traveler groups) keep the neutral
+  fallback: skipped with one warning per world, or no depot group abilities. Data lines in
+  `079#gallery-and-activity-ability-groups` and `079#traveler-pyro-hydro-and-cryo-ability-groups`;
+  in-game checks under CMB-98 and CMB-99, blocked on that data.
