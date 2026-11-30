@@ -171,8 +171,9 @@ mod tests {
 
     use super::*;
     use crate::exec::mixins::MixinSource;
-    use crate::exec::testing::{Stage, mixin};
+    use crate::exec::testing::{Stage, TESTED, mixin};
     use crate::ids::InstancedAbilityId;
+    use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::OWNER;
 
     const COLD: u32 = 1;
@@ -294,6 +295,8 @@ mod tests {
     fn a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let avatar = stage.avatar;
+        let scene = stage.harness.big_world();
+        let level = stage.harness.mp_level(scene);
         let warmth = LocalId::ModifierMixin {
             modifier: 0,
             mixin: 0,
@@ -301,8 +304,12 @@ mod tests {
             action: 0,
         };
         let (_, site) = resist_site(AvatarStageType::Current, -999.0);
-        let id = stage.ability_with(avatar, vec![(warmth, site)], &[], 1);
-        stage.apply(avatar, id, 0, 24);
+        let id = stage.ability_with(level, vec![(warmth, site)], &[], 1);
+        let warm = AppliedModifier {
+            parent_name: TESTED,
+            ..crate::testing::modifier(level, id, 24)
+        };
+        apply_modifier(&mut stage.harness.world, avatar, warm).unwrap();
         assert_eq!(ratio(&mut stage), 0.0);
 
         let entity_id = stage.harness.entity_id(avatar);
