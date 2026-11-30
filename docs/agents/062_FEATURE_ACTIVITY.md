@@ -4104,8 +4104,9 @@ cond 2003401 waits on quest 7065601.
   locked dungeon only logged as official; `FLEUR_FAIR_OPEN_MINIGAME` (param 0) opens a minigame
   with a row; each resends the info. `CLOSE_FLEUR_FAIR_CONTENT` is the base's content close (its
   terrain reload is not built). A missing or unreadable param refuses the exec; an unknown
-  section or minigame is logged. Official also adds the section's `watcherIdList`; not built, as
-  all its `TRIGGER_FLEUR_FAIR_DUNGEON_*` kinds are reported by 051's unbuilt type 2 play.
+  section or minigame is logged. Official also adds the section's `watcherIdList`; that part is
+  `feat/player-watcher-activity-kinds`'s, and its four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*`
+  kinds are fed by the dungeon finish below.
 - `latest_dungeon_section`, the detail and the entry gate read the saved state alone.
 - Entry gate (`check_enter_activity_dungeon`, official `checkEnterDungeon`): not unlocked
   `FLEUR_FAIR_DUNGEON_LOCKED` (9117); the latest section's row names another dungeon, or no
@@ -4126,6 +4127,19 @@ cond 2003401 waits on quest 7065601.
   new best) goes to each settled player still in the world, and the owner's info is resent. The
   settle infos carry no combo, shoot or catch counts (051's settle keeps final scores only), and
   no 7.2 command id is known for either notify, so a 7.2 client receives only the info.
+- Dungeon finish (official `FleurFairDungeonFinishEvent`, from 051's play end through the game
+  seam): `DungeonFinish` and `dungeon_finished` report the four section watcher kinds, all only
+  on a success, each one step: `IN_LIMIT_TIME` (`param[0]` 1 both stages' cost, 2 the boss
+  stage's, at most `param[1]` seconds), `KEEP_ENERGY` (least energy at least `param[0]`),
+  `WITH_BUFF_NUM` (`buff_num` at least `param[0]`) and `WITH_GROUP_VARIABLE` (`param[0]`
+  `name:gallery`, a gallery the run did not draw failing; the uid value of `name`, 0 when unset,
+  against `param[1]` by official `OrderingType` `param[2]`: 0 less, 1 equal, 2 greater, 3 less
+  or equal, 4 greater or equal). The split at the last `:` is read from the pack's rows
+  (`watcher_catch_flora_count:6004`); official's param rewrite was not found.
+- Success reward (official `onDungeonSettle` on a win): `dungeon_won` grants the section's
+  `successRewardId` under `ACTION_REASON_FLEUR_FAIR_DUNGEON_REWARD` with the activity's reward
+  item limit, only with the player's fleur fair open; a failed bag check grants nothing, as
+  official. The stage settle notify and its token count are not built.
 - Tests: `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`,
   `a_section_or_minigame_without_a_row_opens_nothing`,
   `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`,
@@ -4134,7 +4148,10 @@ cond 2003401 waits on quest 7065601.
   `the_packs_day_rows_open_nothing_the_cond_execs_have_not`,
   `a_settle_notify_marks_only_the_single_owners_new_best`,
   `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`,
-  `a_co_op_settle_still_resends_the_owners_info`; 050's
+  `a_co_op_settle_still_resends_the_owners_info`,
+  `a_won_finish_moves_each_section_watcher_whose_params_it_meets`,
+  `a_lost_finish_moves_no_section_watcher`,
+  `a_won_dungeon_pays_the_success_reward_only_with_the_fleur_fair_open`; 050's
   `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; 017's
   `the_fleur_fair_rows_read_their_7_2_shapes`. In-game: FEA-279.
 
@@ -6891,3 +6908,7 @@ most need an operator calendar entry, set through admin:
   `received_reward` stay unmapped for 7.2: the detail has five bools with no recovered reader
   (readers unknown), and a guess was dropped in review (009, same date). No bool of the five
   carries `is_can_take_reward`'s 7.2 name. In-game check under PRO-308, not run.
+- [11-30-2026] FEA-279 on `feat/world-play-fleur-fair-finish-irodori-settle`: the fleur fair
+  dungeon finish and success reward as "Fleur fair kind" above, 061's four
+  `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` leaves and the game seam from 051's two events. Tests
+  seen failing on `todo!()` first. In-game checks under FEA-279 and WLD-349, not run.

@@ -1511,13 +1511,19 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
 - The ability group names are a server column of `ActivityAbilityGroupExcelConfigData`
   (`abilityGroup`), which the 7.2 rows lack. A row without a name gives no group (079 "Fleur fair
   dungeon params and section execs").
+- End (official `onEnd`): per scene player, its groups come off, then
+  `FleurFairDungeonFinished` (official `FleurFairDungeonFinishEvent`: success, gallery and boss
+  cost, least energy, the drawn galleries, the play's uid values of that uid and `buff_num`).
+  `buff_num` is official `ability_group_vec`'s size: every reached grade whose index has an
+  `ActivityAbilityGroupExcelConfigData` row, named or not, so a 7.2 row without its server name
+  still counts while giving no group. The play's success reward id is kept on the scene
+  (`EndedFleurFair`).
+- Dungeon settle (official `onDungeonSettle`): on a won dungeon, each settled player gets
+  `FleurFairDungeonWon` with the section's `successRewardId`, read from the running play or the
+  one kept at its end; a loss or cancel grants nothing. The game seam hands both events to 062
+  (`dungeon_finished`, `dungeon_won`, "Fleur fair kind").
 - Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
-  group stats), the monster hurt stats, the GM overrides, and the end's
-  `FleurFairDungeonFinishEvent` with the dungeon settle's `successRewardId` grant. The event
-  (per scene player: success, gallery and boss cost, least energy, the galleries, the uid values,
-  the group count) is all 062's four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watchers
-  (FEA-279) wait on; both need new event, watcher and reward plumbing across world-play, the
-  game seam and 062.
+  group stats, `reward_token_num`), the monster hurt stats and the GM overrides.
 - Tests (`fleur_fair.rs`):
   `init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene`,
   `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
@@ -1528,7 +1534,11 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
   `the_info_carries_the_galleries_groups_and_stage_indexes`,
   `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`,
   `a_player_leaving_mid_boss_drops_from_the_team_and_loses_its_groups`,
-  `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`; 053's
+  `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`,
+  `the_end_tells_each_scene_player_its_costs_energy_galleries_values_and_buffs`,
+  `a_player_who_missed_the_boss_stage_finishes_with_no_buffs`,
+  `a_won_dungeon_grants_each_settled_player_the_sections_reward_and_a_loss_none`,
+  `a_win_while_the_play_runs_grants_the_reward_too`; 053's
   `the_fleur_fair_calls_read_and_change_the_play`. In-game: WLD-349.
 
 ### Irodori chess play (WLD-389)
@@ -2559,3 +2569,8 @@ None.
   server data: the pack carries the dungeon params, the section execs and `Common/WindFlora_Main`
   (079 "Fleur fair dungeon params and section execs"), so WLD-349 is unbuilt work; the Irodori
   chess half still waits on `EnterIrodoriChessDungeonReq`'s 7.2 command (`docs/wave68-unblocks`).
+- [11-30-2026] WLD-349 on `feat/world-play-fleur-fair-finish-irodori-settle`: the fleur fair
+  play's end raises `FleurFairDungeonFinished` per scene player and a won dungeon settle
+  `FleurFairDungeonWon` with the section's success reward, as "Fleur fair play" above; 062 feeds
+  the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds and pays the reward. Tests seen failing on
+  `todo!()` first. In-game checks under WLD-349, not run.

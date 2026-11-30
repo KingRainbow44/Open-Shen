@@ -2814,3 +2814,9 @@ achievements) under the feature each proves:
   finished camp level (official `GravenInnocenceCampFinishLevelWatcher`), so 12015101 to 12015120
   pay their rewards. Test `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`, seen
   failing first. Not run.
+- [11-30-2026] The four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds (WLD-349) on
+  `feat/world-play-fleur-fair-finish-irodori-settle`: leaves, reported by 062's fleur fair
+  `dungeon_finished` from 051's play end (official `FleurFairDungeonFinishEvent` and its four
+  watchers, "Fleur fair kind"). Test
+  `the_fleur_fair_dungeon_finish_kinds_are_leaves_the_play_end_reports`, written with the
+  entries; 062's watcher tests were seen failing on `todo!()` first. Not run.
