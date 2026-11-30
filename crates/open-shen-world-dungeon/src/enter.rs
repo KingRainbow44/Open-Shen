@@ -8,7 +8,7 @@ use open_shen_world_combat::Life;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
-    begin_transfer_replacing, can_transfer, can_transfer_replacing,
+    begin_transfer_replacing, can_transfer, can_transfer_replacing, set_return_location,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -319,7 +319,7 @@ fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     }
 }
 
-/// A scene point, its `tranPos` when set, becomes the way out of the player's dungeon run.
+/// A scene point, its `tranPos` when set, becomes the way out of the run and of a logout in it.
 pub fn set_exit_point(
     world: &mut World,
     player: Entity,
@@ -336,6 +336,8 @@ pub fn set_exit_point(
     let back = return_point(world, player, Some(exit))
         .map_err(|retcode| DungeonError::Refused(dungeon_id, retcode))?;
     world.entity_mut(player).insert(back);
+    set_return_location(world, player, back.scene_id, back.pos, back.rot);
+
     Ok(())
 }
 
@@ -849,6 +851,40 @@ mod tests {
 
         let dest = harness.entering(OWNER).unwrap().dest;
         assert_eq!((dest.scene_id, dest.pos), (DUNGEON_SCENE, SLIP_TRAN_POS));
+    }
+
+    #[test]
+    fn a_set_exit_point_is_where_a_logout_in_the_run_comes_back() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        set_exit_point(
+            &mut harness.world,
+            player,
+            FIGHT,
+            (DUNGEON_SCENE, SLIP_POINT),
+        )
+        .unwrap();
+
+        let saved = harness.world.get::<SavedPresence>(player).copied().unwrap();
+        assert_eq!(
+            (saved.prev_scene, saved.prev_pos),
+            (Some(DUNGEON_SCENE), SLIP_TRAN_POS)
+        );
+    }
+
+    #[test]
+    fn a_quit_takes_the_set_exit_point_with_it() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let exit = (DUNGEON_SCENE, SLIP_POINT);
+        set_exit_point(&mut harness.world, player, FIGHT, exit).unwrap();
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        assert!(harness.world.get::<ReturnPoint>(player).is_none());
     }
 
     #[test]

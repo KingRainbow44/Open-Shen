@@ -52,7 +52,8 @@ settle and its countdown.
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
   up, which also comes through here),
   a quit from a dungeon scene with no run (a GM teleport) still leaves for the return point,
-  `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out),
+  `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and its logout
+  location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `check_restart` (those checks alone),
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
