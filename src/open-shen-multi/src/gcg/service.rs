@@ -286,7 +286,7 @@ impl Shard {
         }
     }
 
-    /// A seat's select, confirm, detail or give up from `sender`; a draft gone is no game.
+    /// A seat's select, confirm, detail, give up or rejoin from `sender`; a draft gone is no game.
     pub(super) async fn pick_call(
         &mut self,
         request: GcgPickCallReq,

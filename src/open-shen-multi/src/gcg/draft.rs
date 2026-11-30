@@ -119,6 +119,11 @@ impl DraftRoom {
                 self.stop(Some(uid), now_s),
                 DraftState::Stopped,
             ),
+            GcgPickAction::REJOIN => (
+                reply(Retcode::SUCC, Vec::new()),
+                Vec::new(),
+                DraftState::Running,
+            ),
             _ => {
                 let rsp = reply(Retcode::FAIL, request.list.clone());
                 (rsp, Vec::new(), DraftState::Running)
@@ -688,6 +693,18 @@ mod tests {
             cards.sort_unstable();
             assert_eq!(cards, every_shown_card_twice);
         }
+    }
+
+    #[test]
+    fn a_rejoin_answers_success_and_delivers_nothing() {
+        let mut room = opened();
+
+        let (rsp, deliveries, state) =
+            room.call(&call(GcgPickAction::REJOIN, 2, &[]), NOW_S, &mut below);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        assert!(deliveries.is_empty());
+        assert_eq!(state, DraftState::Running);
     }
 
     #[test]

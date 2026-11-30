@@ -384,6 +384,7 @@ enum GcgPickAction {
   GCG_PICK_ACTION_CONFIRM = 2;
   GCG_PICK_ACTION_DETAIL = 3;      // resends the seat's GCGPickDetailNotify
   GCG_PICK_ACTION_GIVE_UP = 4;
+  GCG_PICK_ACTION_REJOIN = 5;      // moves the seat to the caller's game, delivers nothing
 }
 // A seat's request in a draft multi hosts.
 message GcgPickCallReq {
