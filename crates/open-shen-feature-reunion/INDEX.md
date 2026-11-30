@@ -22,7 +22,8 @@ breakpoints, and the daily-limited resin privilege. Off by default: out of `all-
   `ReunionActivateNotify`, the daily refresh, the settle timer, `WatcherProgressed` for `Reunion`
   watchers, the brief, sign-in and mission requests and claims, and `use_privilege`.
 - `src/lib.rs`: `PLUGIN` (`feature-reunion`, burst rank 4500), `ReunionReads` (the seam's relogin
-  read), and `privilege_valid` and `use_privilege` for a game seam crossing not built yet (DUN-96).
+  read), and `privilege_valid` and `use_privilege`, which the game seam's privilege read and the
+  statue and blossom claims call (DUN-96, WLD-397).
 - `src/persist.rs`: The `feature-reunion/reunion` save part.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `Reunion` (the last activation and the `Active` reunion with its `SignIn`,

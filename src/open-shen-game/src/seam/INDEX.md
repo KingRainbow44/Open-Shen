@@ -378,7 +378,8 @@ and info hooks, and the moderation callout.
   `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
   feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, one roll
   and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's item
-  notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's
+  notifies; without feature-activity `FAIL` for an uncovered source, else not open), a Reunion
+  privilege claim's use spent by feature-reunion's `use_privilege` after the same notifies, the statue's
   drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
@@ -386,7 +387,8 @@ and info hooks, and the moderation callout.
   world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`): `reachable`,
   `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official; Primogems
-  as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim, the drop rolled
+  as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim, `use_privilege`
+  for a Reunion privilege claim, the drop rolled
   once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`, then `pay`,
   `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A boss chest takes world-gadget's `boss_chest` path (`OPEN_CHEST`):
@@ -547,7 +549,8 @@ and info hooks, and the moderation callout.
   `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`; an op
   that changed nothing is rejected with why (`verdict_applied`, `reset_applied`).
 - `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
-  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify.
+  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify; and
+  world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
