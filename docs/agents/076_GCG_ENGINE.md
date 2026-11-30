@@ -2498,8 +2498,8 @@ impl Duel {
   entry skills and `EnterPlay` triggers, no turn end. No `AfterPlayCard`: official raises
   `GCG_TRIGGER_ACTION_PAY_CARD_POST` only from `GCGPhaseMain::handleOperation`. A play the engine
   refuses lists nothing (agent pick; official `GCGActionPlayCard::exec` checks none of these and
-  always lists). The per-duel played count is not raised either (agent pick; official
-  `recordPlayCard` runs inside `exec`), so an entry skill reading it sees one play fewer.
+  always lists). The copy raises the per-duel played count after the play resolves, as
+  official `recordPlayCard` does inside `exec` and as a real play does.
   `SkillPreview::cards` holds `CardPreview { card, target, result }`, which multi sends as
   `play_card_list`.
 - The pack needs `Server/Gcg/CardPreview.json`: official 3.4 flags exactly its talent cards
@@ -3683,3 +3683,6 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `AfterPlayCard` (`put_into_play` returns its actions and only `play_card` adds the trigger);
   the refused play and the skipped per-duel played count are recorded as agent picks. Tests seen
   failing first except the refused-play pin, which holds existing behaviour. In-game: none new.
+- [11-30-2026] GCG-68 on `feat/gcg-modes-tavern`: a hand card preview raises the copy's per-duel
+  played count after the play resolves, as a real play does (test seen failing first). In-game:
+  none new.
