@@ -130,12 +130,20 @@ fn on_availability(
     }
 }
 
-/// Official `onJoinPlayerSceneReq`'s other-server branch, as every join here is a transfer.
+/// Official `onJoinPlayerSceneReq`'s other-server branch, as every other join here is a transfer.
 fn on_join_player_scene(
     world: &mut World,
     ctx: &HandlerCtx,
     req: JoinPlayerSceneReq,
 ) -> JoinPlayerSceneRsp {
+    // Official `joinPlayerScene` refuses a self target, which would leave a duel here.
+    if Uid(req.target_uid) == ctx.uid {
+        return JoinPlayerSceneRsp {
+            retcode: Retcode::FAIL.0,
+            ..JoinPlayerSceneRsp::default()
+        };
+    }
+
     let retcode = match current_avatar_alive(world, ctx.player) {
         Ok(()) => {
             let guest = ctx.uid;
@@ -930,6 +938,21 @@ mod tests {
         assert_eq!(retcode, WireRetcode::JOIN_OTHER_WAIT.0);
         let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_join_naming_the_player_itself_fails_and_leaves_it_in_place() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+
+        let retcode = coop.join_scene(8, GUEST).await;
+
+        assert_eq!(retcode, Retcode::FAIL.0);
+        coop.pass(1).await;
+        let stayed = coop.on(GUEST, |world| {
+            world.resource::<PlayerIndex>().get(GUEST).is_some()
+        });
+        assert!(stayed.await);
         coop.shutdown().await;
     }
 
