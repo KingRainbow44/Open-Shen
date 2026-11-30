@@ -1492,3 +1492,9 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     the overlay. In-game: QST-232's check stays; QST-134 gains one for the finish by end quest.
   - Still missing: the quests' `coopPointList`, so the point advance on a quest start stays
     unbuilt (079).
+- [11-30-2026] (00:50:55) Coop point ends built on `feat/resources-coop-point-end-data` as designed at
+  00:45: `server/coop_point_end.rs` and the quest area's point loader, tests seen failing on a
+  `todo!()` stub first (the pair refusal is the derive's and held from the start). Against the
+  7.2.0 pack with the 3.4 import's 301 rows the quest area loads, `end_point(101401, 101)` is
+  10140191 and 1900103 finishes 10140101. QST-232 is built for the 3.4 hangouts; QST-134 keeps the
+  quest start advance unbuilt. In-game checks on QST-232 and QST-134, not run.
