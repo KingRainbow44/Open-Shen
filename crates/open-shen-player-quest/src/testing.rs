@@ -1950,7 +1950,7 @@ pub(crate) const CITY_AREA: u32 = 301;
 pub(crate) const MAP_LAYER: u32 = 3701;
 pub(crate) const SUB_MAP_LAYER: u32 = 3702;
 const MAP_LAYER_FLOOR: u32 = 3701;
-const MAP_LAYER_GROUP: u32 = 37;
+pub(crate) const MAP_LAYER_GROUP: u32 = 37;
 
 /// Scene 3 points of `CITY_AREA`: a statue, a waypoint and a virtual statue.
 pub(crate) const CITY_STATUE: PointId = PointId(20);

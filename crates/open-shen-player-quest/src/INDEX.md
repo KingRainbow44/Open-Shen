@@ -191,7 +191,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
   notify per changed state), the recovered `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
-  1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), `SET_IS_FLYABLE`,
+  1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), the assumed `SHOW_MAP_LAYER_GROUP`
+  (player-core's `unlock_map_layer_group`, an unknown group `FAIL`), `SET_IS_FLYABLE`,
   `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED`, the assumed `SET_IS_DIVEABLE` (the
   `SET_IS_FLYABLE` way on `IS_DIVEABLE`) and `SET_IS_GAME_TIME_LOCKED` (player-core's
   `set_game_time_locked` and the world lock intent; the table runs it for `_V2` too),

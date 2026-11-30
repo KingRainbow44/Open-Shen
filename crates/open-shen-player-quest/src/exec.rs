@@ -403,6 +403,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::ClearVehicle, vehicle::clear_vehicle),
     recovered(
+        QuestExecType::ShowMapLayerGroup,
+        player::show_map_layer_group,
+    ),
+    recovered(
         QuestExecType::SetMapLayerUnlockState,
         player::set_map_layer_unlock_state,
     ),

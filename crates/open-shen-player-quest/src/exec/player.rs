@@ -213,6 +213,14 @@ pub(super) fn set_map_layer_unlock_state(
     Ok(())
 }
 
+/// Assumed: opens map layer group `params[0]` as the client's `UnlockMapLayerGroupReq` would.
+pub(super) fn show_map_layer_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let group = ExecParams::of(exec).u32(0)?;
+    scene_progress::unlock_map_layer_group(cx.world, cx.player, group)
+        .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
+    Ok(())
+}
+
 pub(super) fn set_is_flyable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     set_flag(cx, exec, PlayerProp::IsFlyable)?;
     Ok(())
@@ -332,8 +340,8 @@ mod tests {
     use open_shen_proto::game::{OpenStateChangeNotify, ScenePointUnlockNotify};
 
     use crate::testing::{
-        COMMON_DEPOT, Harness, MAIN, MAP_AREA, MAP_LAYER, QUEST, SCENE_POINT, SUB_MAP_LAYER,
-        TRAVELER, UID, of, run_exec,
+        COMMON_DEPOT, Harness, MAIN, MAP_AREA, MAP_LAYER, MAP_LAYER_GROUP, QUEST, SCENE_POINT,
+        SUB_MAP_LAYER, TRAVELER, UID, of, run_exec,
     };
 
     fn scene_3_layers(harness: &Harness) -> Option<Vec<u32>> {
@@ -356,6 +364,20 @@ mod tests {
 
         assert_eq!(unlocked, Some(vec![MAP_LAYER, SUB_MAP_LAYER]));
         assert_eq!(scene_3_layers(&harness), Some(vec![SUB_MAP_LAYER]));
+    }
+
+    #[test]
+    fn show_map_layer_group_opens_a_known_group() {
+        let mut harness = Harness::new();
+
+        let unknown = run_exec(&mut harness, QUEST, MAIN, show_map_layer_group, &["999"]);
+        let group = MAP_LAYER_GROUP.to_string();
+        run_exec(&mut harness, QUEST, MAIN, show_map_layer_group, &[&group]).unwrap();
+
+        let scenes = scene_progress::map_layer_group_scenes(&harness.world, harness.player);
+        let shown: Vec<u32> = scenes.into_values().flatten().collect();
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!(shown, [MAP_LAYER_GROUP]);
     }
 
     #[test]

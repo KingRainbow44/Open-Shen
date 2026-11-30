@@ -3135,3 +3135,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `clear_vehicle_names_the_scene_then_the_gadget`; world-gadget
     `clearing_kills_only_the_owners_vehicles_of_that_gadget`. The seam's executors are wiring,
     checked in-game (QST-221, QST-77), not run.
+- [11-30-2026] (03:07:24) Build-first sprint, QST-77: `SHOW_MAP_LAYER_GROUP` (2 uses, `["33104"]`
+  and `["33001"]`, `MapLayerGroupExcelConfigData` ids) built on an assumed reading: the group
+  opens as the client's `UnlockMapLayerGroupReq` opens it (player-core's
+  `unlock_map_layer_group`, an unknown group `FAIL`). Test `show_map_layer_group_opens_a_known_group`
+  seen failing on a `todo!()` stub first. In-game under QST-77, not run.
