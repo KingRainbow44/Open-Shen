@@ -622,7 +622,10 @@ Room life:
    player back: the seat turns `Ready`, re-bound to the notify's `game` when it names one (agent).
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
-   game to the envelope sender, since a reconnect may land on another game server. As official
+   game to the envelope sender, since a reconnect may land on another game server, and turns the
+   seat `Ready` once the duel runs; before the start it stays `Loading`, as its client loads the
+   table again. The ask that starts the duel pushes the start to every other `Ready` seat, never
+   to the asker, whose snapshot already holds it (agent). As official
    `fillDuelInfo`, the snapshot carries the history: every pack sent since the start, rendered
    for the viewer (`history_msg_pack_list`, official `history_msg_pack_vec_`), and the cards the
    viewer saw once the duel started (`history_card_list`, official `recordHistoryCard`, which
@@ -1525,3 +1528,19 @@ each proves:
   was drawn on the first room pass after the wait opened, so every wait ran up to 0.2 s past
   its range (4.2 s, 5.2 s). `Room::arm_ai` now draws it when the operation, the AI's own move or
   the start opens the wait. Tests seen failing first. In-game: GCG-67's timing check, not run.
+- [11-29-2026] (21:55:00) L33-1 on `fix/multi-gcg-match-accept`: a back to a duel that has not
+  started yet leaves the seat `Loading`, as its client loads the table again. Both 7.2 clients
+  went back to an unstarted match duel; `back` marked both seats `Ready`, so the first ask
+  started the duel and also pushed the start packs to the asker after its own snapshot already
+  held them, and its client stopped on the VS screen with "Network error". A back to a running
+  duel still marks the seat `Ready`. Test
+  `a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing`, seen failing
+  first. The cause of the bounce itself is 071's (same date). In-game: GCG-45 and a new GCG-26
+  check, not run.
+- [11-29-2026] (22:25:21) rv854 fixes on `fix/multi-gcg-match-accept`: the ask that starts a duel
+  no longer pushes the start to the asker, whose snapshot holds it, so a seat that turned `Ready`
+  before any ask (an init finish, or a rejoin through an operation) cannot get the duplicate
+  pack either; design step 4 now states this and the back rule. Test
+  `an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker`, seen failing first. GCG-26's
+  loading screen check is reworded to reach the unstarted room: relog before the VS page shows,
+  with no `GCGAskDuelReq` from that uid before the relog in the gate trace. In-game: not run.
