@@ -14,7 +14,7 @@
             "type": "CurCardHasTag"
           },
           {
-            "type": "CurCharacterActive"
+            "type": "EventAboutHolder"
           }
         ],
         "type": "All"

@@ -641,12 +641,13 @@ impl Duel {
         if !self.may_play(catalog, card, targets) {
             return Err(OpError::BadCard(card));
         }
-        let revised = self.card_cost(catalog, who, card, cost);
-        // A talent's energy comes from the character it equips.
-        let payer = match placement {
-            Placement::Equip { target } => target,
-            Placement::Event { .. } | Placement::Support { .. } => card,
+        let equipped = match placement {
+            Placement::Equip { target } => Some(target),
+            Placement::Event { .. } | Placement::Support { .. } => None,
         };
+        let revised = self.card_cost(catalog, who, card, equipped, cost);
+        // A talent's energy comes from the character it equips.
+        let payer = equipped.unwrap_or(card);
         let energy = self.character(payer).map_or(0, |state| state.energy);
         let payment = self.check_payment(who, dice, &revised.cost, energy)?;
 
@@ -1825,7 +1826,8 @@ mod tests {
                 .cost
                 .clone()
                 .unwrap();
-            duel.card_cost(&catalog, Controller::A, card, &row).cost
+            duel.card_cost(&catalog, Controller::A, card, None, &row)
+                .cost
         };
 
         let unaligned = |count| {

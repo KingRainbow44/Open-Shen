@@ -535,7 +535,9 @@ impl<'a> Tick<'a> {
             _ => false,
         };
 
-        let revised = self.duel.card_cost(self.catalog, self.who, card, cost);
+        let revised = self
+            .duel
+            .card_cost(self.catalog, self.who, card, None, cost);
         let cost = CostCounts::of(Some(&revised.cost));
         let legend_spent = cost.legend > 0 && self.field().used_legend;
 

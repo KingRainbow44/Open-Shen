@@ -529,7 +529,10 @@ impl Duel {
             let Some(cost) = catalog.card(id).and_then(|def| def.cost.as_ref()) else {
                 continue;
             };
-            cards.push((card, self.card_cost(catalog, who, card, cost).cost));
+            cards.push((
+                card,
+                self.card_cost(catalog, who, card, Some(active), cost).cost,
+            ));
             if catalog.is_playable(id) && !usable_cards.contains(&id) {
                 usable_cards.push(id);
             }

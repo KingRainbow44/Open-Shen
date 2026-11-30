@@ -510,8 +510,10 @@ mod tests {
     const PRICEY_EVENT: u32 = 330_300;
     /// An event of no dice dealing Physical 1.
     const FREE_EVENT: u32 = 330_301;
-    /// A Talent card of three Cryo dice, for the Cryo character in slot 0.
+    /// A Talent card of two Cryo dice, cheap enough that the order of the cuts shows.
     const TALENT: u32 = 211_011;
+    /// A Talent card of three Hydro dice.
+    const PRICEY_TALENT: u32 = 212_011;
 
     fn heated_battle_modes() -> CardCatalog {
         let mode_skill = |catalog: TestCatalog, skill: u32| {
@@ -551,10 +553,17 @@ mod tests {
             .card(
                 TALENT,
                 GcgCardType::Modify,
-                &[(CostKind::Element(Cryo), 3)],
+                &[(CostKind::Element(Cryo), 2)],
+                &[],
+            )
+            .card(
+                PRICEY_TALENT,
+                GcgCardType::Modify,
+                &[(CostKind::Element(Hydro), 3)],
                 &[],
             )
             .tags(TALENT, &["GCG_TAG_TALENT"])
+            .tags(PRICEY_TALENT, &["GCG_TAG_TALENT"])
             .build()
     }
 
@@ -671,7 +680,7 @@ mod tests {
     }
 
     #[test]
-    fn a_talent_card_takes_one_from_its_character_and_two_from_the_round() {
+    fn a_talent_card_takes_one_from_its_character_before_two_from_the_round() {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, practice());
         let active = duel.active(Controller::A).unwrap();
@@ -684,6 +693,21 @@ mod tests {
 
         assert!(attack_at_two.is_err());
         assert_eq!(duel.character(active).unwrap().attachments.len(), 2);
+    }
+
+    #[test]
+    fn a_talent_for_a_standby_character_takes_that_character_s_cut() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let standby = duel.field(Controller::A).characters[1];
+        let talent = add_to_hand(&mut duel, Controller::A, PRICEY_TALENT);
+
+        let free_talent = duel.apply(&catalog, Controller::A, play(talent, 0, vec![standby]), T0);
+        let attack_at_two =
+            duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0);
+
+        assert!(free_talent.is_ok());
+        assert!(attack_at_two.is_ok());
     }
 
     #[test]
