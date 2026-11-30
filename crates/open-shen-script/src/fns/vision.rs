@@ -18,13 +18,20 @@ use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use super::player::scene_player;
-use super::status;
+use super::region::avatar_pos;
+use super::{bad, status};
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 /// Official `SetPlayerEyePointImpl`'s `fix_lod_level` when the script names none.
 const NO_LOD: i32 = -1;
+
+/// `TrySetPlayerEyePoint`'s `opt_type` that also sets the player's group vision types.
+const SETS_VISION_TYPE: i64 = 1;
+
+/// The vision type a player holds with no eye point; keep in sync with world-scene's default.
+const DEFAULT_VISION_TYPE: u32 = 1;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetPlayerEyePoint", set_player_eye_point)?;
@@ -71,7 +78,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "RevertPlayerRegionVision",
         revert_player_region_vision,
-    )
+    )?;
+    bind(lua, lib, "TrySetPlayerEyePoint", try_set_player_eye_point)
 }
 
 fn set_player_eye_point(cx: &mut ScriptCx, (small, big): (u32, u32)) -> Result<i64, ScriptError> {
@@ -130,6 +138,43 @@ fn clear_player_eye_point(cx: &mut ScriptCx, region: u32) -> Result<i64, ScriptE
     let entity = own_region(cx, region)?;
     let player = frame_player(cx)?;
     clear_eye_point(cx.world, player, entity);
+
+    Ok(0)
+}
+
+/// The pack's `Common/TD_Lib.lua` helper of this name: set inside `small`, clear outside `big`.
+fn try_set_player_eye_point(
+    cx: &mut ScriptCx,
+    (small, big, opt_type, vision_types): (Table, Table, i64, Vec<u32>),
+) -> Result<i64, ScriptError> {
+    let small: u32 = small
+        .get("config_id")
+        .map_err(|error| bad("small_region", &error))?;
+    let big: u32 = big
+        .get("config_id")
+        .map_err(|error| bad("big_region", &error))?;
+
+    let group = cx.group()?;
+    let shape = |config| {
+        dummy_region(cx.world, group, ConfigId(config)).ok_or_else(|| no_region(cx, config))
+    };
+    let (small_shape, big_shape) = (shape(small)?, shape(big)?);
+
+    let uid = cx.frame.uid.unwrap_or(Uid(0));
+    let pos = avatar_pos(cx.world, cx.frame.scene, uid).ok_or(ScriptError::NoPlayer(uid))?;
+
+    let types = if small_shape.contains(pos) {
+        eye_point_impl(cx, small, big, EyeStream::Stream, NO_LOD)?;
+        vision_types
+    } else if !big_shape.contains(pos) {
+        clear_player_eye_point(cx, small)?;
+        vec![DEFAULT_VISION_TYPE]
+    } else {
+        return Ok(0);
+    };
+    if opt_type == SETS_VISION_TYPE {
+        set_player_group_vision_type(cx, (vec![uid.0], types))?;
+    }
 
     Ok(0)
 }
@@ -288,7 +333,7 @@ fn region_size(region: &ScriptRegion) -> Option<RegionSize> {
 mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_proto::game::PlayerEyePointStateNotify;
-    use open_shen_types::Vec3;
+    use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::eye_point;
 
     use crate::testing::{Harness, OWNER};
@@ -391,6 +436,51 @@ suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
             .map(|notify| notify.is_use_eye_point)
             .collect();
         assert_eq!(used, [true, false]);
+    }
+
+    #[test]
+    fn try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 4"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(
+            (held.spec.region.config_id, held.spec.big_region),
+            (ConfigId(1), ConfigId(3))
+        );
+    }
+
+    #[test]
+    fn try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.SetPlayerEyePoint(context, 2, 2))\n\
+             Record(context, ScriptLib.SetPlayerGroupVisionType(context, {{{owner}}}, {{4}}))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[2], regions[2], 1, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 0", "7 1"]);
+        let player = owner(&harness);
+        assert!(eye_point(&harness.world, player).is_none());
+    }
+
+    #[test]
+    fn try_set_between_the_regions_keeps_the_point_and_opt_0_leaves_the_vision_types() {
+        let mut harness = entered(&format!(
+            "Record(context, ScriptLib.SetPlayerEyePoint(context, 2, 3))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[2], regions[3], 1, {{4}}))\n\
+             Record(context, ScriptLib.TrySetPlayerEyePoint(context, regions[1], regions[3], 0, {{4}}))\n\
+             Record(context, table.concat(ScriptLib.GetPlayerGroupVisionType(context, {owner}), \",\"))",
+            owner = OWNER.0
+        ));
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 0", "7 1"]);
+        let player = owner(&harness);
+        let held = eye_point(&harness.world, player).unwrap();
+        assert_eq!(held.spec.region.config_id, ConfigId(1));
     }
 
     #[test]
