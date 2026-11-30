@@ -434,6 +434,7 @@ quest_type! {
         SetIsGameTimeLocked = 10 => "QUEST_EXEC_SET_IS_GAME_TIME_LOCKED",
         SetIsTransferable = 11 => "QUEST_EXEC_SET_IS_TRANSFERABLE",
         GrantTrialAvatar = 12 => "QUEST_EXEC_GRANT_TRIAL_AVATAR",
+        OpenBored = 13 => "QUEST_EXEC_OPEN_BORED", // official 3.4; the 7.2 client dropped it
         RollbackQuest = 14 => "QUEST_EXEC_ROLLBACK_QUEST",
         NotifyGroupLua = 15 => "QUEST_EXEC_NOTIFY_GROUP_LUA",
         SetOpenState = 16 => "QUEST_EXEC_SET_OPEN_STATE",
