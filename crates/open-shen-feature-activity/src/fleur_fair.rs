@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
+use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::fleur_fair_minigame_info::Detail as MinigameDetail;
 use open_shen_proto::game::{
@@ -14,8 +17,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, NewActivityType, Table,
+    WatcherTriggerType, reward,
 };
-use open_shen_types::{DungeonId, Retcode, Uid};
+use open_shen_types::{DungeonId, Retcode, RewardId, Uid};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
@@ -24,6 +28,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::FleurFairDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
+use crate::score::reward_item_limit;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
@@ -67,6 +72,99 @@ pub struct MinigameSettle {
     pub single: bool,
     /// Every gallery player's final score.
     pub scores: BTreeMap<Uid, u32>,
+}
+
+/// Official `FleurFairDungeonFinishEvent`, as the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` read it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DungeonFinish {
+    pub success: bool,
+    pub gallery_cost_s: u32,
+    pub boss_cost_s: u32,
+    pub min_energy: u32,
+    pub gallery_ids: Vec<u32>,
+    /// The play's uid values of the player, the scripts' `watcher_*` counters among them.
+    pub uid_values: BTreeMap<String, i32>,
+    pub buff_num: u32,
+}
+
+/// Official `FleurFairDungeonFinishEvent` on the player: its four section watcher kinds.
+pub fn dungeon_finished(world: &mut World, player: Entity, finish: &DungeonFinish) {
+    if !finish.success {
+        return;
+    }
+
+    let kind = WatcherTriggerType::FleurFairDungeonFinishInLimitTime;
+    watcher::report_with(world, player, kind, finish, in_limit_time_step);
+    let kind = WatcherTriggerType::FleurFairDungeonFinishKeepEnergy;
+    watcher::report_with(world, player, kind, finish, keep_energy_step);
+    let kind = WatcherTriggerType::FleurFairDungeonFinishWithGroupVariable;
+    watcher::report_with(world, player, kind, finish, group_variable_step);
+    let kind = WatcherTriggerType::FleurFairDungeonFinishWithBuffNum;
+    watcher::report_with(world, player, kind, finish, buff_num_step);
+}
+
+/// Official `FleurFairDungeonFinishInLimitTimeWatcher`: type 1 both stages, 2 the boss alone.
+fn in_limit_time_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
+    let limit_s = config.param(1)?;
+    let cost_s = match config.param(0)? {
+        1 => finish.gallery_cost_s.saturating_add(finish.boss_cost_s),
+        2 => finish.boss_cost_s,
+        _ => return None,
+    };
+
+    (cost_s <= limit_s).then_some(Step::Add(1))
+}
+
+/// Official `FleurFairDungeonFinishKeepEnergyWatcher`: the least energy held, at least `param[0]`.
+fn keep_energy_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
+    (finish.min_energy >= config.param(0)?).then_some(Step::Add(1))
+}
+
+/// Official `FleurFairDungeonFinishWithBuffNumWatcher`.
+fn buff_num_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
+    (finish.buff_num >= config.param(0)?).then_some(Step::Add(1))
+}
+
+/// Official `FleurFairDungeonFinishWithGroupVariableWatcher`: `name:gallery`, target, ordering.
+fn group_variable_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
+    let (name, gallery) = match config.params[0].rsplit_once(':') {
+        Some((name, gallery)) => (name, gallery.trim().parse::<u32>().ok()?),
+        None => (&*config.params[0], 0),
+    };
+    if gallery != 0 && !finish.gallery_ids.contains(&gallery) {
+        return None;
+    }
+    let target: i32 = config.params[1].trim().parse().ok()?;
+    let value = finish.uid_values.get(name).copied().unwrap_or(0);
+
+    let meets = match config.param(2)? {
+        0 => value < target,
+        1 => value == target,
+        2 => value > target,
+        3 => value <= target,
+        4 => value >= target,
+        _ => false,
+    };
+    meets.then_some(Step::Add(1))
+}
+
+/// Official `onDungeonSettle`'s win: the section's success reward, with the fleur fair open.
+pub fn dungeon_won(world: &mut World, player: Entity, reward_id: RewardId) {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let items = match reward::items(&data, reward_id) {
+        Ok(items) => items,
+        Err(error) => return debug!("fleur fair success reward {reward_id:?}: {error}"),
+    };
+
+    let item_limit = reward_item_limit(&data, activity);
+    let reason = ActionReason::limited(ActionReasonType::FLEUR_FAIR_DUNGEON_REWARD, item_limit);
+    if let Err(code) = item::check_grant(world, player, &items, reason) {
+        return debug!("fleur fair success reward {reward_id:?} refused: {code:?}");
+    }
+    item::grant(world, player, &items, reason);
 }
 
 /// Official `unlockDungeon`, `openDungeonSection` and `openMinigame`, each resending the info.
@@ -383,8 +481,12 @@ mod tests {
 
     use super::*;
     use crate::dungeon_context::check_enter_activity_dungeon;
+    use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
+    use open_shen_resources::TypeName;
+
     use crate::testing::{
-        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, Harness, NOW, UID,
+        BEGIN, DAY_MS, FIVE_GEMS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, GEM,
+        Harness, NOW, UID,
     };
 
     const GUEST: Uid = Uid(10_002);
@@ -641,5 +743,106 @@ mod tests {
         let falls = count(|packet| FleurFairFallSettleNotify::try_from(packet).is_ok());
         let infos = count(|packet| ActivityInfoNotify::try_from(packet).is_ok());
         assert_eq!((falls, infos), (1, 1));
+    }
+
+    /// A section watcher of `kind` with `params`, each a pack row's shape; the ids are its index.
+    fn section_watchers(harness: &mut Harness, rows: &[(WatcherTriggerType, [&str; 3])]) {
+        let player = harness.player;
+        for (index, (kind, params)) in rows.iter().enumerate() {
+            let [a, b, c] = *params;
+            let config = WatcherConfig {
+                trigger: TypeName::Known(*kind),
+                params: [a, b, c, "", ""].map(Box::from),
+                progress: 1,
+            };
+            let id = WatcherId::new(WatcherKind::Activity, 1_200_351 + index as u32);
+            watcher::add(&mut harness.world, player, id, &config);
+        }
+        harness.settle();
+    }
+
+    fn moved(harness: &Harness, count: usize) -> Vec<bool> {
+        (0..count)
+            .map(|index| {
+                let id = WatcherId::new(WatcherKind::Activity, 1_200_351 + index as u32);
+                let progress = watcher::progress(&harness.world, harness.player, id);
+                progress.is_some_and(|progress| progress.cur == 1)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_won_finish_moves_each_section_watcher_whose_params_it_meets() {
+        use WatcherTriggerType as T;
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let var = T::FleurFairDungeonFinishWithGroupVariable;
+        section_watchers(
+            &mut harness,
+            &[
+                (T::FleurFairDungeonFinishInLimitTime, ["1", "480", ""]),
+                (T::FleurFairDungeonFinishInLimitTime, ["1", "420", ""]),
+                (T::FleurFairDungeonFinishInLimitTime, ["2", "180", ""]),
+                (T::FleurFairDungeonFinishKeepEnergy, ["50", "", ""]),
+                (T::FleurFairDungeonFinishKeepEnergy, ["80", "", ""]),
+                (var, ["watcher_catch:6004", "10", "4"]),
+                (var, ["watcher_catch:6004", "10", "2"]),
+                (var, ["watcher_hit:6004", "0", "1"]),
+                (var, ["watcher_hit:6007", "0", "1"]),
+                (T::FleurFairDungeonFinishWithBuffNum, ["2", "", ""]),
+                (T::FleurFairDungeonFinishWithBuffNum, ["3", "", ""]),
+            ],
+        );
+        let finish = DungeonFinish {
+            success: true,
+            gallery_cost_s: 300,
+            boss_cost_s: 150,
+            min_energy: 60,
+            gallery_ids: vec![6006, 6004, 6005],
+            uid_values: BTreeMap::from([("watcher_catch".to_owned(), 10)]),
+            buff_num: 2,
+        };
+
+        let player = harness.player;
+        dungeon_finished(&mut harness.world, player, &finish);
+        harness.settle();
+
+        let expected = [
+            true, false, true, true, false, true, false, true, false, true, false,
+        ];
+        assert_eq!(moved(&harness, expected.len()), expected);
+    }
+
+    #[test]
+    fn a_lost_finish_moves_no_section_watcher() {
+        use WatcherTriggerType as T;
+        let mut harness = Harness::open(FLEUR_FAIR);
+        section_watchers(
+            &mut harness,
+            &[
+                (T::FleurFairDungeonFinishKeepEnergy, ["0", "", ""]),
+                (T::FleurFairDungeonFinishWithBuffNum, ["0", "", ""]),
+            ],
+        );
+
+        let player = harness.player;
+        dungeon_finished(&mut harness.world, player, &DungeonFinish::default());
+        harness.settle();
+
+        assert_eq!(moved(&harness, 2), [false, false]);
+    }
+
+    #[test]
+    fn a_won_dungeon_pays_the_success_reward_only_with_the_fleur_fair_open() {
+        let mut open = Harness::open(FLEUR_FAIR);
+        let mut closed = Harness::new();
+        let (before, closed_before) = (open.count(GEM), closed.count(GEM));
+
+        let player = open.player;
+        dungeon_won(&mut open.world, player, FIVE_GEMS);
+        let player = closed.player;
+        dungeon_won(&mut closed.world, player, FIVE_GEMS);
+
+        assert_eq!(open.count(GEM), before + 5);
+        assert_eq!(closed.count(GEM), closed_before);
     }
 }

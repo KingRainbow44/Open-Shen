@@ -187,8 +187,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
   minigame's settle by its `configId` gallery once its open day is reached, co-op runs too: the
   settle notify to every settled player in the world, the single owner's best score, the
-  owner's info) and the detail (chapters, minigames, sections, open times, unlock and content
-  close).
+  owner's info), the detail (chapters, minigames, sections, open times, unlock and content
+  close), `DungeonFinish` and `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*`
+  section watcher kinds on a won play) and `dungeon_won` (the section's success reward with the
+  fleur fair open).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
