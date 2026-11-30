@@ -251,7 +251,9 @@ and info hooks, and the moderation callout.
   Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
   reports) and `ExitFishingReq`.
 - `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
-  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init.
+  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
+  `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
+  `dungeon_won`.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
