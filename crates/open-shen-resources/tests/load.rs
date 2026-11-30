@@ -4802,6 +4802,10 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         Some(5)
     );
     assert!(irodori.is_tower_gadget(70350413));
+    let section = tables.fleur_fair_dungeons.get(20031).unwrap();
+    assert_eq!((section.initial_energy, section.energy_limit), (100, 500));
+    let group = tables.ability_groups.get(13).map(|row| row.activity_id);
+    assert_eq!(group, Some(2003));
 }
 
 #[test]

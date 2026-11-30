@@ -105,17 +105,18 @@ pub use excel::achievement::{
     WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
-    ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
-    CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
-    ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow,
-    IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
-    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
-    ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
-    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
-    VintageDecoRow, VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
+    ActivityAbilityGroupRow, ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow,
+    ActivityMistTrialLevelRow, ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables,
+    ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
+    CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
+    ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
+    InstableSprayLevelRow, IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow,
+    MechanicusMapPointRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
+    SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};

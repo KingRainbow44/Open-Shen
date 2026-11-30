@@ -101,6 +101,7 @@ const GRAVEN_PHOTO_STAGE_EXCEL: &str =
 const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
+const ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/ActivityAbilityGroupExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
 const ARENA_CHALLENGE_PREVIEW_EXCEL: &str =
@@ -1119,6 +1120,23 @@ impl Row for FindHilichurlAssignmentRow {
     }
 }
 
+/// `ActivityAbilityGroupExcelConfigData`; `abilityGroup` is a server column the 7.2 rows lack.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityAbilityGroupRow {
+    pub index: u32,
+    pub activity_id: u32,
+    pub ability_group: String,
+}
+
+impl Row for ActivityAbilityGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.index
+    }
+}
+
 /// `IrodoriFlowerThemeExcelConfigData`, official `findIrodoriFlowerThemeExcelConfig`'s rows.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1266,6 +1284,8 @@ pub struct ActivityTables {
     pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
+    /// Official `findAbilityGroupRuleConfigByIndex`'s rows.
+    pub ability_groups: Table<ActivityAbilityGroupRow>,
     pub irodori_poetry: IrodoriPoetryTables,
     pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
@@ -1371,6 +1391,7 @@ impl ActivityTables {
             graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
+            ability_groups: table(pack, ABILITY_GROUP_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             irodori_chess: IrodoriChessTables::load(pack, &mut errors),
             sales,
@@ -1452,6 +1473,7 @@ impl ActivityTables {
             self.graven_photo_stages.len(),
             self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
+            self.ability_groups.len(),
             self.sales.len(),
             self.arena_challenges.len(),
             self.arena_challenge_previews.len(),
@@ -1808,6 +1830,17 @@ mod tests {
         assert_eq!(level.buff_weight_list, [40, 40, 10, 10]);
         assert_eq!((gacha.stage, gacha.stage_end_time), (1, 40));
         assert_eq!(gacha.buff_count_weight_list, [80, 20, 0, 0]);
+    }
+
+    #[test]
+    fn an_activity_ability_group_reads_its_index_and_server_name() {
+        let json = r#"{"abilityGroup": "ActivityAbility_FleurFair_FireSubHurtUp",
+            "activityId": 2003, "index": 13, "nameTextMapHash": 3273341469}"#;
+
+        let row: ActivityAbilityGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.index, row.activity_id), (13, 2003));
+        assert_eq!(row.ability_group, "ActivityAbility_FleurFair_FireSubHurtUp");
     }
 
     #[test]
