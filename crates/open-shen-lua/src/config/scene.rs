@@ -215,7 +215,7 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
         is_ignore_world_level_revise: reader.flag("is_ignore_world_level_revise")?,
         is_load_by_vision_type: reader.flag("is_load_by_vision_type")?,
         register_events: reader.ids("group_register_event_type_list")?,
-        chain_condition: chain_condition(&reader)?,
+        chain_condition: chain_condition(reader)?,
         force_clean_sub_entity: reader.flag("force_clean_sub_entity")?,
         group_tags: reader.ids("group_tag_list")?,
     })
