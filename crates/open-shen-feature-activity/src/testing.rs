@@ -380,6 +380,12 @@ pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
 /// Difficulty 1's own dungeon; difficulty 6 names none.
 pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
+/// Hard (3) or harder cleared.
+pub(crate) const LEY_LINE_HARD_WATCHER: u32 = 1_526_903;
+/// Dire (6) cleared within 180 s.
+pub(crate) const LEY_LINE_TIMED_WATCHER: u32 = 1_526_907;
+/// 1200 resin spent on artifact claims.
+pub(crate) const LEY_LINE_RESIN_WATCHER: u32 = 1_526_911;
 /// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -984,6 +990,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let effigy_score = WatcherTriggerType::EffigyChallengeScore;
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
         params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
@@ -1044,6 +1051,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
+        exhibition_watcher(LEY_LINE_HARD_WATCHER, finish_difficulty, [3, 0], 1),
+        exhibition_watcher(LEY_LINE_TIMED_WATCHER, finish_difficulty, [6, 180], 1),
+        ActivityWatcherRow {
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::LeyLineChallengeConsumeResin),
+                params: Default::default(),
+            },
+            progress: 1200,
+            ..watcher_row(LEY_LINE_RESIN_WATCHER, "", false)
+        },
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -1157,7 +1174,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
-        kind(LEY_LINE, NewActivityType::LeyLineChallenge),
+        with_watchers(
+            LEY_LINE,
+            NewActivityType::LeyLineChallenge,
+            vec![
+                LEY_LINE_HARD_WATCHER,
+                LEY_LINE_TIMED_WATCHER,
+                LEY_LINE_RESIN_WATCHER,
+            ],
+        ),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),

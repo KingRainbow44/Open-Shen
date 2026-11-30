@@ -827,6 +827,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::LeyLineChallengeFinishDifficulty),
+    recovered_leaf(T::LeyLineChallengeConsumeResin),
     recovered_client(T::ClientSubscribeBeyondLevel),
     recovered_client(T::ClientOpenEditBeyondPersonal),
 ];
@@ -1106,6 +1108,20 @@ mod tests {
             T::ElementReactionTimelimitDamageNum,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_stygian_onslaught_kinds_are_recovered_leaves() {
+        for kind in [
+            T::LeyLineChallengeFinishDifficulty,
+            T::LeyLineChallengeConsumeResin,
+        ] {
+            let entry = handler(kind);
+            let provenance = entry.map(|entry| entry.provenance);
+            let mode = entry.map(|entry| &entry.mode);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
     }

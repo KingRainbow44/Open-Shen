@@ -6,7 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::ley_line::{
-    LeyLineFight, fight_lost, fight_won, reliquary_claim, roll_reliquary_items, start_ley_line,
+    LeyLineFight, claim_paid, fight_lost, fight_won, reliquary_claim, roll_reliquary_items,
+    start_ley_line,
 };
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{
@@ -139,6 +140,7 @@ fn claim_reliquary(
     pay_claim(world, player, payment);
     grant(world, player, &items, reason);
     flush_item_notifies(world, player);
+    claim_paid(world, player, statue.cost_count * claim_rolls(cost_type));
 
     Ok(items)
 }
@@ -170,17 +172,21 @@ fn roll_statue_drop(
     drop: DropId,
     cost_type: ResinCostType,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    let count = if cost_type == ResinCostType::NORMAL {
-        1
-    } else {
-        CONDENSED_ROLLS
-    };
     let roll = InteractReward::Drop {
         drop,
-        count,
+        count: claim_rolls(cost_type),
         owner_items: ItemLimit::None,
     };
     reward_items(world, player, &roll).map_err(|code| Retcode(code.0))
+}
+
+/// A stand-in pays `CONDENSED_ROLLS` claims, so it counts that many claims' resin too.
+fn claim_rolls(cost_type: ResinCostType) -> u32 {
+    if cost_type == ResinCostType::NORMAL {
+        1
+    } else {
+        CONDENSED_ROLLS
+    }
 }
 
 fn domain_statue(world: &World, dungeon_id: DungeonId) -> Result<StatueDef, Retcode> {

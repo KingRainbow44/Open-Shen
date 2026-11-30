@@ -6,6 +6,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     LeyLineChallengeAvailableReliquaryNotify, LeyLineChallengeConfirmTeamReq,
@@ -15,7 +16,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
-    NewActivityType, Table, TypeName,
+    NewActivityType, Table, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
 use tracing::warn;
@@ -361,6 +362,10 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
         send_info(world, player, fight.activity);
     }
 
+    let kind = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
+    let clear = (fight.difficulty, cost_time_s);
+    watcher::report_with(world, player, kind, &clear, cleared);
+
     let team_record = LeyLineChallengeTeamRecord {
         is_finished: true,
         cost_time: cost_time_s,
@@ -399,6 +404,22 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
     write_detail(world, player, fight.activity, &detail);
 
     is_new_record
+}
+
+/// Param 0 or harder (a harder clear pays the easier rewards), within param 1 s when set.
+fn cleared(config: &WatcherConfig, &(difficulty, cost_time_s): &(u32, u32)) -> Option<Step> {
+    let at_least = config.param(0)?;
+    let limit = config.param(1).unwrap_or(0);
+    // A 0 s clear never ran its clock, so it proves no time limit.
+    let in_time = limit == 0 || (1..=limit).contains(&cost_time_s);
+
+    (difficulty >= at_least && in_time).then_some(Step::Add(1))
+}
+
+/// Resin a claim spent, original resin's worth, toward the activity's resin watcher.
+pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
+    let kind = WatcherTriggerType::LeyLineChallengeConsumeResin;
+    watcher::report(world, player, kind, 0, resin);
 }
 
 /// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
@@ -1174,6 +1195,35 @@ mod tests {
         assert_eq!(refused(1, shared), unowned);
         let too_many = Err(Retcode::DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID);
         assert_eq!(refused(1, four), too_many);
+    }
+
+    #[test]
+    fn a_clear_moves_the_watchers_of_its_difficulty_and_easier_ones_within_their_time() {
+        let mut harness = Harness::open(LEY_LINE);
+        let cur = |harness: &Harness| {
+            [LEY_LINE_HARD_WATCHER, LEY_LINE_TIMED_WATCHER].map(|id| harness.watcher_cur(id))
+        };
+
+        won(&mut harness, 1, 60);
+        assert_eq!(cur(&harness), [0, 0]);
+        won(&mut harness, 6, 200);
+        assert_eq!(cur(&harness), [1, 0]);
+        won(&mut harness, 6, 0);
+        assert_eq!(cur(&harness), [1, 0]);
+        won(&mut harness, 6, 180);
+        assert_eq!(cur(&harness), [1, 1]);
+    }
+
+    #[test]
+    fn claimed_resin_adds_up_on_the_resin_watcher() {
+        let mut harness = Harness::open(LEY_LINE);
+        let player = harness.player;
+
+        claim_paid(&mut harness.world, player, 20);
+        claim_paid(&mut harness.world, player, 60);
+        harness.settle();
+
+        assert_eq!(harness.watcher_cur(LEY_LINE_RESIN_WATCHER), 80);
     }
 
     #[test]
