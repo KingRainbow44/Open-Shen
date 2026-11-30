@@ -277,6 +277,7 @@ mod tests {
             init_config: InitConfig::default(),
             garbage_gadgets: Vec::new(),
             monster_pools: Vec::new(),
+            pos_follow: Default::default(),
         })
     }
 

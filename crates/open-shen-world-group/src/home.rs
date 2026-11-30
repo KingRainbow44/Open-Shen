@@ -92,8 +92,48 @@ pub(crate) fn overridden(
     for region in &mut script.regions {
         region.pos = pose(region.config_id, region.pos, Vec3::ZERO).0;
     }
+    follow_leaders(&mut script, over);
 
     script
+}
+
+/// Official: a follower takes its leader's override position, none when the leader has none.
+fn follow_leaders(script: &mut GroupScript, over: &GroupOverride) {
+    let follows: Vec<(ConfigId, ConfigId)> = script.pos_follow.clone().into_iter().collect();
+    for (follower, leader) in follows {
+        let leader_overridden = over.center != Vec3::ZERO || over.members.contains_key(&leader);
+        if !leader_overridden {
+            continue;
+        }
+        if let Some(pos) = member_pos(script, leader) {
+            set_member_pos(script, follower, pos);
+        }
+    }
+}
+
+fn member_pos(script: &GroupScript, config: ConfigId) -> Option<Vec3> {
+    let monsters = script.monsters.iter().map(|m| (m.config_id, m.pos));
+    let npcs = script.npcs.iter().map(|n| (n.config_id, n.pos));
+    let gadgets = script.gadgets.iter().map(|g| (g.config_id, g.pos));
+    let regions = script.regions.iter().map(|r| (r.config_id, r.pos));
+    let mut members = monsters.chain(npcs).chain(gadgets).chain(regions);
+
+    members.find(|(id, _)| *id == config).map(|(_, pos)| pos)
+}
+
+fn set_member_pos(script: &mut GroupScript, config: ConfigId, pos: Vec3) {
+    let monsters = script
+        .monsters
+        .iter_mut()
+        .map(|m| (m.config_id, &mut m.pos));
+    let npcs = script.npcs.iter_mut().map(|n| (n.config_id, &mut n.pos));
+    let gadgets = script.gadgets.iter_mut().map(|g| (g.config_id, &mut g.pos));
+    let regions = script.regions.iter_mut().map(|r| (r.config_id, &mut r.pos));
+    let members = monsters.chain(npcs).chain(gadgets).chain(regions);
+
+    for (_, member_pos) in members.filter(|(id, _)| *id == config) {
+        *member_pos = pos;
+    }
 }
 
 impl GroupOverride {
@@ -210,6 +250,34 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
         assert_eq!(script.monsters, original.monsters);
         assert_eq!(script.gadgets[1], original.gadgets[1]);
         assert_eq!(script.regions, original.regions);
+    }
+
+    #[test]
+    fn a_follower_takes_its_leaders_override_position_and_keeps_its_rotation() {
+        let mut followed = script();
+        followed.pos_follow =
+            BTreeMap::from([(ConfigId(4), ConfigId(3)), (ConfigId(5), ConfigId(1))]);
+        let (pos, rot) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 180.0, 0.0));
+
+        let script = overridden(&followed, ENTRY, &board_at(pos, rot));
+
+        let balloon = &script.gadgets[1];
+        assert_eq!((balloon.pos, balloon.rot), (pos, Vec3::new(0.0, 90.0, 0.0)));
+        assert_eq!(script.regions[0].pos, Vec3::new(501.0, 20.0, 502.0));
+    }
+
+    #[test]
+    fn a_follower_of_a_member_the_override_leaves_alone_keeps_its_own_pose() {
+        let mut followed = script();
+        followed.pos_follow = BTreeMap::from([(ConfigId(4), ConfigId(1))]);
+        let over = GroupOverride {
+            center: Vec3::ZERO,
+            ..board_at(Vec3::ZERO, Vec3::ZERO)
+        };
+
+        let script = overridden(&followed, ENTRY, &over);
+
+        assert_eq!(script.gadgets[1], followed.gadgets[1]);
     }
 
     #[test]

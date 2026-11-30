@@ -796,7 +796,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77 (test)
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
-- [ ] server data (079 "Home group follow members"): HOM-100
+- [ ] server data (079 "Home group follow members"): HOM-100 (test)
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11

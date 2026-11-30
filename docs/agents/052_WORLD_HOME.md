@@ -543,10 +543,14 @@ pub fn reload(world: &mut World, scene_id: SceneId);
   loaded group of the scene unloads, and each wanted group loads from a copy of its script with
   official `overrideGroupParam` applied: a listed member takes its pose, and with a nonzero
   centre every other monster, NPC, gadget and region moves by `center - entry.pos`, keeping its
-  rotation. Official `pos_follow_config_id_map` (a member following another's pose) is not
-  built: the Lua key that fills it is not in the 3.4 sources (`follow_entity` is the likely one)
-  and the 7.2 client carries no follow field, so it is server data
-  ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)).
+  rotation. Then official `pos_follow_config_id_map`: each follower takes its leader's override
+  position (its own rotation kept), skipped when the leader has none (a zero centre and the
+  leader unlisted). The Lua key that fills the map is not in the 3.4 sources and the 7.2 client
+  carries no follow field, so it is server data
+  ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)); built on
+  the candidate key, `follow_entity` on a gadget or region (046's `GroupScript::pos_follow`),
+  which the pack's home group scripts carry (racing group 420010001: worktop 1004 on gadget
+  1001, region 1005 on gadget 1002).
 - `HomeGetGroupRecordRsp.record_type` is the `groupRecordType` of the furniture whose config
   names the group in any scene (official `getRecordTypeByGroupId`), 0 for none.
 
@@ -1764,9 +1768,9 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] `spawn.rs`.
 - [x] `groups.rs`: the configs load (017's `furniture_groups`); world-group loads a home scene's
   groups from the home group set with official's `overrideGroupParam` poses; tests first.
-- [ ] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
-  members): the Lua key that fills it is not in the 3.4 sources; server data (079 "Home group
-  follow members").
+- [x] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
+  members), built on the candidate key `follow_entity` until 079 "Home group follow members"
+  confirms it (Progress 11-30-2026 05:34:56).
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] Integration Q review fixes: a group root index out of range refused before any config
   lookup, and step 5's pose check on every placed piece; tests first.
@@ -2526,3 +2530,10 @@ None.
   in-game check). The next pack needs the file; until then tanks answer `FAIL` as before. Tank
   fish monsters stay unbuilt. Tests seen failing on `todo!()` stubs first. In-game: two checks,
   none run.
+- [11-30-2026] (05:34:56) On `feat/home-gaps`, HOM-100: `GroupScript::pos_follow` (046) reads
+  `follow_entity` on a gadget or region as official `pos_follow_config_id_map`, and
+  `overrideGroupParam` puts each follower on its leader's override position after the poses,
+  keeping its rotation, skipped when the leader has none, as official. Built on the candidate
+  key, until a recording for 079 "Home group follow members" confirms it. Tests seen failing on
+  stubs first (the leader-without-override test passes on the stub, as it pins what must not
+  change). In-game: one check, not run.

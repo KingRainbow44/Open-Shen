@@ -125,6 +125,7 @@ fn script(row: &WorldSpawnRow) -> GroupScript {
         },
         garbage_gadgets: Vec::new(),
         monster_pools: Vec::new(),
+        pos_follow: BTreeMap::new(),
     }
 }
 

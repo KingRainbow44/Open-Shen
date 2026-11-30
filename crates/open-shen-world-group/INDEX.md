@@ -64,7 +64,8 @@ and the save parts.
 - `src/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
   `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
   `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official
-  `overrideGroupParam`: listed members posed, the rest moved by the centre). A home scene's
+  `overrideGroupParam`: listed members posed, the rest moved by the centre, then each
+  `pos_follow` member put on its leader's override position). A home scene's
   reload reads its set, never the load mesh.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its build adds
   world-ability's plugin first, and its init installs `LuaCallHooks::group_member` and the

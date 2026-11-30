@@ -14,7 +14,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig` with its `SubFlowType`, garbage gadgets, flow
-  `suite_disk`, `GroupMonsterPool` entries of `monster_pools`); suite and duplicate id cleanup;
+  `suite_disk`, `GroupMonsterPool` entries of `monster_pools`, `pos_follow` from the gadgets'
+  and regions' `follow_entity`); suite and duplicate id cleanup;
   `MonsterPoolScript` from a scene's `monster.pool.lua`.
 - `config/scene.rs`: `SceneScript` (with `born_point_list` as `born_points`), `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
   `BlockScript`, `BlockGroupEntry`, `Replaceable`, `VisionTypeMutex` (a
