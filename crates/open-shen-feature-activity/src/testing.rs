@@ -24,15 +24,17 @@ use open_shen_resources::{
     ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
     DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow,
-    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
-    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
-    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, QuestTables, ResourcePack, RewardRow,
+    EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
+    ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow, ExplorationTables,
+    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow,
+    LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
     SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
     ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
@@ -117,6 +119,29 @@ pub(crate) const SUMMER_NURSERY: u32 = 12_014_004;
 pub(crate) const SUMMER_VALUE: u32 = 11_401_101;
 pub(crate) const SUMMER_RUN: u32 = 11_401_102;
 pub(crate) const NURSERY_LEVEL: u32 = 11_601_101;
+pub(crate) const NURSERY_LEVEL_KEY: &str = "Permanent_SumeruNurseryPlay_LevelCount";
+pub(crate) const NURSERY_FARM: u32 = 11_601_102;
+pub(crate) const NURSERY_FARM_KEY: &str = "Permanent_SumeruNurseryPlay_FarmCount";
+/// A permanent id whose number names no series; its row puts it in 11601.
+pub(crate) const NURSERY_ODD: u32 = 10_201_041;
+pub(crate) const NURSERY_SERIES: u32 = 11601;
+/// A permanent series no exhibition row names.
+pub(crate) const EMPTY_SERIES: u32 = 11602;
+/// `SUMMER`'s `refreshEachTime` series, holding `SUMMER_VALUE`, `SUMMER_RUN` and this.
+pub(crate) const SUMMER_GUIDE: u32 = 11_401_108;
+/// `SUMMER`'s series without `refreshEachTime`.
+pub(crate) const SUMMER_BOAT_GUIDE: u32 = 11_405_108;
+/// Names `NURSERY_SHARED` and `SUMMER_SHARED`; tag 3 groups write it.
+pub(crate) const SHARED_KEY: &str = "is_hunter";
+pub(crate) const NURSERY_SHARED: u32 = 11_601_136;
+pub(crate) const SUMMER_SHARED: u32 = 11_401_136;
+/// A Lua key with a storage row and no exhibition.
+pub(crate) const IDLESS_KEY: &str = "Activity_BD_SoilCount7013";
+/// The `DUNGEON` series' Lua-keyed id.
+pub(crate) const DUNGEON_BLITZ: u32 = 10_401_003;
+pub(crate) const DUNGEON_BLITZ_KEY: &str = "SLC_Activity_BlitzRush_WeakTrigger";
+/// The one group that may write `NURSERY_LEVEL_KEY`.
+pub(crate) const NURSERY_GROUP: GroupId = GroupId(133_301_110);
 /// Day 1 onward.
 pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 /// `WATCHER` finished.
@@ -1290,6 +1315,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
+        exhibition: exhibition_tables(),
         ley_line: ley_line_tables(),
         salvage: salvage_tables(),
         delivery: delivery_tables(),
@@ -1635,6 +1661,68 @@ pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
     let rows = vec![section(20031, 1), section(20032, 2)];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
+fn exhibition_tables() -> ExhibitionTables {
+    let exhibition = |id, series_id, key: &str| PlayerExhibitionRow {
+        id,
+        series_id,
+        key_type: ExhibitionKeyType::Lua,
+        trigger_key: key.to_owned(),
+        replaceable: 0,
+        accumulable: 0,
+        is_disuse: false,
+        param: Vec::new(),
+    };
+    let exhibitions = vec![
+        exhibition(NURSERY_LEVEL, NURSERY_SERIES, NURSERY_LEVEL_KEY),
+        exhibition(NURSERY_FARM, NURSERY_SERIES, NURSERY_FARM_KEY),
+        exhibition(NURSERY_ODD, NURSERY_SERIES, "Permanent_Odd"),
+        exhibition(NURSERY_SHARED, NURSERY_SERIES, SHARED_KEY),
+        exhibition(SUMMER_VALUE, 11401, "Activity_SummerTimeV2_Value"),
+        exhibition(SUMMER_RUN, 11401, "Activity_SummerTimeV2_Run"),
+        exhibition(SUMMER_GUIDE, 11401, "Activity_SummerTimeV2_Kazuha_Guide1"),
+        exhibition(SUMMER_SHARED, 11401, SHARED_KEY),
+        exhibition(
+            SUMMER_BOAT_GUIDE,
+            11405,
+            "Activity_SummerTimeV2_BoatRace_Guide1",
+        ),
+        exhibition(DUNGEON_BLITZ, 10401, DUNGEON_BLITZ_KEY),
+    ];
+    let series = |series_id, series_type, open_param, refresh_each_time| ExhibitionSeriesRow {
+        series_id,
+        series_type,
+        open_param,
+        refresh_each_time,
+    };
+    let series = vec![
+        series(NURSERY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
+        series(EMPTY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
+        series(11401, ExhibitionSeriesType::Activity, SUMMER, true),
+        series(11405, ExhibitionSeriesType::Activity, SUMMER, false),
+        series(10401, ExhibitionSeriesType::Dungeon, DUNGEON.0, false),
+    ];
+    let level = ExhibitionLuaStorageRow {
+        id: 202,
+        key: NURSERY_LEVEL_KEY.to_owned(),
+        group_ids: vec![NURSERY_GROUP],
+        ..ExhibitionLuaStorageRow::default()
+    };
+    let shared = ExhibitionLuaStorageRow {
+        id: 130,
+        key: SHARED_KEY.to_owned(),
+        group_tags: vec![3],
+        ..ExhibitionLuaStorageRow::default()
+    };
+    let idless = ExhibitionLuaStorageRow {
+        id: 1,
+        key: IDLESS_KEY.to_owned(),
+        group_ids: vec![NURSERY_GROUP],
+        ..ExhibitionLuaStorageRow::default()
+    };
+    let storage = vec![level, shared, idless];
+    ExhibitionTables::new(exhibitions, series, storage, Vec::new()).unwrap()
 }
 
 pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {

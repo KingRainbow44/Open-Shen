@@ -10,19 +10,19 @@ use open_shen_resources::{
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
     BuffStackType, CombatProperty, CombineUnlockMethod, ConfigPredicate, CookFoodType, CountRange,
     DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
-    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod,
-    GivingMethod, GroupVarOp, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
-    HuntingPointType, ItemLimitKey, ItemLimitRefresh, ItemUseOp, ItemUseTarget, Lang,
-    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind,
-    MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
-    Presence, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType,
-    Token, TypeName, VintageTraderDemand, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
-    read_rows,
+    DungeonEntryRow, DynamicFloat, ExhibitionSeriesType, ExpeditionOpenCondType, ExpireRule,
+    ForgeUnlockMethod, GivingMethod, GroupVarOp, HideAndSeekCamp, HideAndSeekSlot,
+    HuntingDifficulty, HuntingPointType, ItemLimitKey, ItemLimitRefresh, ItemUseOp, ItemUseTarget,
+    Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType,
+    MixinKind, MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op,
+    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
+    PredicateParams, Presence, QualityType, QuestCondType, QuestContentType, QuestExecType,
+    QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType,
+    ResourcePack, ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, StrengthenPointType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, VintageTraderDemand, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
+    monster_base_props, read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -4636,6 +4636,39 @@ fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
             .iter()
             .all(|skill| skill.gallery_ability_group_index.is_none())
     );
+}
+
+#[test]
+fn the_real_pack_exhibition_rows_are_official_3_4s() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().exhibition;
+    let counts = [
+        tables.exhibitions.len(),
+        tables.series.len(),
+        tables.lua_storage.len(),
+        tables.displays.len(),
+    ];
+    assert_eq!(counts, [362, 27, 237, 332]);
+    assert_eq!(
+        tables.lua_key_exhibitions("is_hunter"),
+        [10101036, 10102036]
+    );
+    let nursery = tables.series.get(11601).unwrap();
+    assert_eq!(nursery.series_type, ExhibitionSeriesType::Permanent);
+    let blitz = tables.series.get(10401).unwrap();
+    assert_eq!(
+        (blitz.series_type, blitz.open_param),
+        (ExhibitionSeriesType::Dungeon, 7301)
+    );
+    assert!(tables.series_exhibitions(10301).contains(&10201041));
+    let level = "Permanent_SumeruNurseryPlay_LevelCount";
+    assert!(tables.lua_writable(level, GroupId(133301110), &[]));
+    assert!(!tables.lua_writable(level, GroupId(133002118), &[3]));
 }
 
 #[test]

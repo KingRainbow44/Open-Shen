@@ -2092,16 +2092,28 @@ player of this world by uid.
 
 | Name | Lua arguments | Needs | Returns |
 |---|---|---|---|
-| `AddExhibitionReplaceableData`, `AddExhibitionAccumulableData` | `(uid, key, value)` | the frame's group, `uid` a scene player | 0 after `add_by_key`; -1 for a missing group or player, or an unknown key |
+| `AddExhibitionReplaceableData`, `AddExhibitionAccumulableData` | `(uid, key, value)` | the frame's group, `uid` a scene player, the group a writer of the key | 0 after `add_by_key`; -1 for a missing group or player, a group that may not write the key, or a key with no id |
 | `AddExhibitionReplaceableDataById`, `AddExhibitionAccumulableDataById` | `(uid, exhibition_id, value)` | the frame's group, the id's player (below) | 0 after `add`; -1 without them |
 | `ClearExhibitionReplaceableData` | `(uid, key)` | as the key adds | 0 after `clear_replaceable_by_key`; -1 |
 | `ClearExhibitionReplaceableDataById` | `(uid, exhibition_id)` | as the id adds | 0 after `clear_replaceable`; -1 |
 | `ClearPermanentSeriesExhibitionData` | `(uid, series_id)` | `uid` a scene player | 0 after `clear_permanent_series`; -1 for a missing player or a refused series |
 | `GetExhibitionReplaceableData`, `GetExhibitionAccumulableData` | `(uid, exhibition_id)` | `uid` a player | the field's value; 0 without the player or the value (`OrZero`) |
-| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | a known key, the play `play_param` names | 0 once held; -1 otherwise |
+| `AddExhibitionReplaceableDataAfterSuccess`, `AddExhibitionAccumulableDataAfterSuccess` | `(uid, key, value, play_param)` | the frame's group id a writer of the key (no loaded group needed), the play `play_param` names | 0 once held; -1 otherwise |
 
-- The id's player (official `getPlayerPtrByExhibitionId`): none for an id of no recovered series,
+- The id's player (official `getPlayerPtrByExhibitionId`): none for an id with no series row,
   the player for a permanent series, the scene player for any other.
+- A writer of the key (official `checkLuaWriteExhibition` in `addReplaceableDataByLuaTrigger`,
+  `clearReplaceableDataByLuaTrigger` and both `AfterSuccess` functions): 062's `check_lua_write`
+  with the frame's group id and the `group_tag_list` of its static block entry in the frame's
+  scene (019's `BlockGroupEntry` `group_tags`, loaded or not, as official
+  `findGroupInfoConfig`; no entry has no tags). A key with no storage row is never writable;
+  the id writes and clears and the reads are not checked, as official.
+- The crate installs 062's `ExhibitionReads` (the player's dungeon: its `ScenePresence` scene's
+  `DungeonScene`) and calls 062's `on_dungeon_entered` for each player world-dungeon's
+  `DungeonStarted` lists (a new instance, or a restart in place, whose same-scene transfer
+  raises no `EnteredScene`) and on world-scene's `EnteredScene` when the player stands in a
+  dungeon (a player joining a running instance). The `EnteredScene` call runs after the groups
+  load, official's before (062 "Exhibitions").
 - `play_param` is `{play_type = ExhibitionPlayType.Challenge, challenge_index = i [, group_id =
   g]}` or `{play_type = ExhibitionPlayType.Gallery, gallery_id = g}`; a missing or non-number
   field, another play type, or a challenge (in `group_id`, else the frame's group) or gallery of
@@ -4352,3 +4364,15 @@ the feature each proves:
   `AraraDreamStone` `ServerLuaTriggerEvent`, which WLD-153 already handles. The rerun account
   owned no lyre (220066), so nothing could fire. No code changed; the check now gives the lyre
   and the song (quest 7300309, push tip 12001) and plays it at the stone.
+- [11-29-2026] (20:17:21) On `feat/feature-activity-exhibition-tables`: the exhibition key writes,
+  clears and held writes check the frame group against the key's 3.4 storage row (062
+  "Exhibitions"), the crate installs `ExhibitionReads` and clears a dungeon's series on
+  `EnteredScene`, as designed under "M8 exhibition bindings". Test
+  `a_key_write_clear_or_held_write_from_a_group_the_storage_row_lacks_is_minus_one`, seen failing
+  on a `todo!()` stub first.
+- [11-29-2026] (21:00:29) Exhibition review fixes on `feat/feature-activity-exhibition-tables`:
+  the crate also calls `on_dungeon_entered` on world-dungeon's `DungeonStarted`, so a restart in
+  place zeroes the dungeon series, and the writer check reads the frame group id's static block
+  entry, so `AfterSuccess` needs no loaded group. Test
+  `a_dungeon_restart_zeroes_its_series_replaceable_values_with_no_scene_entry` seen failing
+  first.

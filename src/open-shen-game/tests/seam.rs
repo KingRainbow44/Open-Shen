@@ -453,6 +453,7 @@ fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity 
         is_load_by_vision_type: false,
         register_events: Vec::new(),
         force_clean_sub_entity: false,
+        group_tags: Vec::new(),
     };
     let group = Group {
         key: GroupKey {

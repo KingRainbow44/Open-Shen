@@ -276,6 +276,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (22:21:54) The GCG AI trees and timing entry reworded: the official 3.4 trees and
   AI rows the pack carries are read, and the entry covers post-3.4 decks, cards and rules (076,
   `feat/gcg-engine-official-ai`).
+- [11-29-2026] (20:11:37) Dated lines under the exhibition keys, series and displays entry and
+  the mist trial exhibition server keys entry: the 3.4 rows are read, and what 3.4 still lacks
+  (062, 053, `feat/feature-activity-exhibition-tables`).
 
 ## Entries
 
@@ -2349,6 +2352,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the text. Derivation: each settle's `score_list` entries (`id` the score row, `param` its
   value, `detail_param` the display param) pair the score row with the display whose condition
   held that run; a `param` that is `score` times `detail_param` marks a factor row's param.
+- [11-29-2026] The 3.4 key, series, writer and display rows are read (062 "Exhibitions", 053
+  "M8 exhibition bindings"); the 29 keys and 7 series once kept as constants all have their row.
+  Still missing: a key a post-3.4 script writes with no 3.4 row (`Activity_BD_*`,
+  `GeneralBattle_*` and the like) is -1 and writes nothing, and a post-3.4 series has no kind, so
+  its ids take no write.
 
 ### Instable spray buff gacha
 
@@ -3348,6 +3356,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reactions or a success). One winning run per level, with distinguishable values.
 - **Recoverable:** partial (only ids some 7.2 watcher reads; `battleStatisticsData` guess only).
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-e-batch-2`.
+- [11-29-2026] The 3.4 rows mapping a mist trial dungeon and trigger to an exhibition id are in
+  the pack and read (series 10701, activity 5054, dungeons 7106 to 7112; 062 "Exhibitions"); the
+  settle's writes over them (`settleExhibitonData`) are FEA-253, not built. Still missing:
+  `battleStatisticsData` and the rows of mist trials after 3.4.
 
 ### Summer time sprint boat race groups
 
