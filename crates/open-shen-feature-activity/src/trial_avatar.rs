@@ -187,11 +187,14 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             continue;
         }
         let reward_id = row.reward_id_list.get(place).map_or(0, |reward| reward.0);
+        let passed_dungeon = record.passed.contains(&index);
+        let received_reward = record.received.contains(&index);
         reward_info_list.push(TrialAvatarActivityRewardDetailInfo {
             trial_avatar_index_id: index,
             reward_id,
-            passed_dungeon: record.passed.contains(&index),
-            received_reward: record.received.contains(&index),
+            passed_dungeon,
+            received_reward,
+            is_can_take_reward: passed_dungeon && !received_reward,
             ..TrialAvatarActivityRewardDetailInfo::default()
         });
     }
@@ -271,6 +274,7 @@ mod tests {
                 reward_id,
                 passed_dungeon,
                 received_reward,
+                is_can_take_reward: passed_dungeon && !received_reward,
                 ..TrialAvatarActivityRewardDetailInfo::default()
             }
         };
@@ -278,6 +282,8 @@ mod tests {
             row(first, 50_002, true, true),
             row(second, 50_001, true, false),
         ];
+        assert!(!expected[0].is_can_take_reward);
+        assert!(expected[1].is_can_take_reward);
         assert_eq!(rewards(&harness), expected);
     }
 

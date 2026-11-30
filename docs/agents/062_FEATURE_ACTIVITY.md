@@ -6930,3 +6930,12 @@ most need an operator calendar entry, set through admin:
   with an official `isContainsWatcher` override, aster (2001, its mission and little stage
   watchers) has no kind on main and stays unlisted; mist trial, summer time and sumo rows list
   theirs. Tests seen failing first. In-game checks under FEA-281 and QST-145, not run.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (PRO-308, FEA-228):
+  - The trial detail's rows carry `is_can_take_reward`, true for a passed index whose reward is
+    not received; the 7.2 trial pages read only it and `received_reward` (009, same date; 3.4 has
+    no such field, the 7.0 client's helper reads the same pair). `passed_dungeon` is still filled
+    but has no 7.2 number. Test `the_detail_lists_each_index_with_its_reward_and_state` extended,
+    seen failing first.
+  - FEA-228: no 7.2 code builds `GetOpActivityInfoReq`'s counterpart in the op activity module,
+    though its reply (8609) has a live handler; the display days const official reads through
+    `getActivityDisplayDays` is in no 3.4 source here, so the filter stays unbuilt.

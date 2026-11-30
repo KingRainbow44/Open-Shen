@@ -958,10 +958,14 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [ ] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
 - [ ] **ACC-177** Recommendations show real skill orders, artifact stats and sets, and weapons.
-  - partial: official 3.4's skill order from `Server/GameplayRecommendation.json`, the single request and the Training Guide batch, the only answer that reaches the 7.2 client / artifact main stats: the server fills them (plain and by element) but the 7.2 reliquary responses map no main stat list (`GameplayRecommendationReliquaryResponse` and its element twin carry only `equip_type` and `element_type`, `GameplayRecommendationReliquaryMainPropData` only `permillage`; the maintainer-supplied 7.2 version dump has two unknown repeated fields, 7 and 12, in their place), so the encode drops them; artifact sets and weapons, 7.2-only, whose response fields are unmapped; the 7.2 request's set and weapon variants are unmapped too, so they decode as no detail and get -1
-  - blocked: client recovery (the 7.2 reliquary responses' main stat list and `main_prop_id`, the `GameplayRecommendationReliquarySetResponse` list and the `GameplayRecommendationWeaponData` fields, unknown in base)
-  - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`
+  - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / artifact sets and weapons have no official data, so nothing fills them; the 7.2 request's set and weapon variants are unmapped, so they decode as no detail and get -1
+  - blocked: client recovery (the set entry's fields, the reliquary responses' 7.2-only list of two uint32s at 7 and 9, and the set and weapon request variants)
+  - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`, `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element`, `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`; proto-v72 `v72_reliquary_recommendation_rsp_lists_main_props_on_5_and_14`
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row for a party avatar, open the handbook's Training Guide; that avatar's skill order follows the row, and the others fall back to the client's own order.
+    - blocked: server data (079 "Gameplay recommendation config")
+  - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row giving an avatar's sands main
+    stats, open that avatar's artifact page and its recommended artifacts; the sands slot
+    recommends the row's main stats, and an avatar without a row recommends none.
     - blocked: server data (079 "Gameplay recommendation config")
 
 ### 1.31 Party setup
@@ -10654,9 +10658,9 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
 - [ ] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
   - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
-  - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) / the unused `TribalReputation` fields
+  - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) / the unused `TribalReputation` fields `CADGKKNAGKF` and `OAOIJDKDCHM` (`HLJNNCJBMMA` is the client's own lookup key, 069 11-30)
   - partial: `TribalReputationInfo`'s uint32 at 15 is `total_accept_request_num` (the 7.2 name of `CityReputationInfo`'s), mapped (009, 11-30) / the info's member at 213 and `TribalReputationHuntInfo`'s 4 carry names nothing else in the 7.2 dump names, so they stay unmapped
-  - blocked: client recovery (the unused `TribalReputation` fields; 069's live trace 11-29)
+  - blocked: client recovery (the unused `TribalReputation` fields `CADGKKNAGKF` and `OAOIJDKDCHM`; 069's live trace 11-29)
   - blocked: server data (079 "Tribal reputation refusals and info extras")
   - [ ] **In-game:** with the gate trace on and exactly one Natlan tribe at its max level, open a
     tribe's reputation page; 5191 for city 6 is answered by 28423. Claim the row needing two tribes
@@ -15379,12 +15383,16 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
-- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
-  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp`, `MpPlayOwnerCheckReq` (29037: `mp_play_id` 14, `is_skip_match` 5) and `MpPlayOwnerStartInviteReq` (8549: `mp_play_id` 7, `is_skip_match` 10) are mapped and feature-match answers them, `RET_MP_PLAY_NOT_ACTIVE` (1219) while no mp play is open / `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are not mapped and have no handler
+- [x] **PRO-81** The co-op requests no handler took: `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` have 7.2 commands; `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are answered on the base schema, the 7.2 client has no command for them.
+  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp`, `MpPlayOwnerCheckReq` (29037: `mp_play_id` 14, `is_skip_match` 5) and `MpPlayOwnerStartInviteReq` (8549: `mp_play_id` 7, `is_skip_match` 10) are mapped and feature-match answers them, `RET_MP_PLAY_NOT_ACTIVE` (1219) while no mp play is open
+  - partial: `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` on base commands 1991 and 1992 (`PlayerSetOnlyMPWithPSPlayerRsp` 1993), answered `RET_MP_NOT_PS_PLAYER` (1218) with the id or flag echoed, as official answers a player off the PlayStation platform (033, built on the assumed answer of q368) / no 7.2 command: the 7.2 client builds neither request, so 25607 and 26588 stay apart (009, 11-30)
+  - unit-tested: game `a_playstation_apply_is_refused_with_its_id_echoed`, `the_playstation_only_switch_is_refused_with_its_flag_echoed`
   - see also: FEA-215
   - [ ] **In-game:** in co-op, the host starts an mp play from its entry; the gate trace shows `MpPlayOwnerCheckReq` (29037) decoded and answered on 7359 with retcode 1219 and the host's uid as `wrong_uid`, never undecodable, and the client shows the refusal.
     - blocked: prerequisite (a 7.2 mp play that opens; none does)
-  - blocked: client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`)
+  - [ ] **In-game:** once a client that sends them is known, send `PSPlayerApplyEnterMpReq` from a
+    non-PlayStation client; the answer carries 1218 and the target id, and no join starts.
+    - blocked: client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`)
 - [x] **PRO-225** The co-op screen replies and online info decode on their 7.2 ids: `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184), `GetOnlinePlayerInfoReq` (22360), `GetOnlinePlayerInfoRsp` (8094), `GetPlayerMpModeAvailabilityRsp` (21234), `ScenePlayInfoListNotify` (27732). Behaviour: MP-3, MP-4, FEA-217.
   - [x] **In-game:** open the co-op screen and look up a player by uid; the gate trace shows `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184) and `GetOnlinePlayerInfoReq` (22360) answered on 8094, none undecodable, and the player's card shows.
 - [x] **PRO-226** The join replies and notifies decode on their 7.2 ids: `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817), `JoinPlayerSceneRsp` (5538), `JoinPlayerFailNotify` (5129). Behaviour: MP-15, MP-13, ACC-250, MP-14.
@@ -15857,14 +15865,18 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon` and `received_reward`, and `TrialAvatarInDungeonIndexNotify`.
-  - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped / `passed_dungeon` and `received_reward`, two of the detail's five bools with no recovered reader (readers unknown); no bool of the five carries `is_can_take_reward`'s 7.2 name, which the Irodori replies hold (009, 11-30)
-  - blocked: client recovery (the 7.2 numbers of `passed_dungeon` and `received_reward`: readers unknown)
+  - partial: the detail's `trial_avatar_index_id` 1, `reward_id` 11, `received_reward` 6 and `is_can_take_reward` 8 (base gained it; sent as passed and not received) are mapped, from the 7.2 trial helper that reads the claimable and received bools as the 7.0 client's same helper does (009, 11-30) / `passed_dungeon`: no 7.2 reader of the detail's other three bools (13, 4 and 10) was found, so it stays unmapped
+  - blocked: client recovery (the 7.2 number of `passed_dungeon`: no reader found)
+  - unit-tested: feature-activity `the_detail_lists_each_index_with_its_reward_and_state`; proto-v72 `v72_trial_reward_detail_takes_received_at_6_and_claimable_at_8_and_drops_passed`
   - partial: `TrialAvatarInDungeonIndexNotify` is 7.2 27918 with the index at 12 (009 11-28), sent in the login burst (rank 3200) at a relogin inside the trial dungeon (official `PlayerTrialAvatarComp::onLogin`, FEA-362)
   - unit-tested: game `a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing`
   - see also: FEA-362
   - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
   - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 and claim its reward, then open the event page; the trial shows as passed and its reward as claimed, and no other trial state (owned, skip) changes.
-    - blocked: client recovery (the 7.2 numbers of `passed_dungeon` and `received_reward`: readers unknown)
+    - blocked: client recovery (the 7.2 number of `passed_dungeon`: no reader found)
+  - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 without claiming, then open the
+    event page; its reward shows as claimable with a red dot. Claim it; the dot clears and the
+    reward shows as claimed.
 - [x] **PRO-182** The expedition challenge activity's `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`: the server answers and sends them on the base schema; the 7.2 client has no command for them. `ExpeditionActivityDetailInfo.cur_challenge_id` has a 7.2 field.
   - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30)
   - unit-tested: proto-v72 `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`
