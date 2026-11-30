@@ -7,7 +7,7 @@ use open_shen_player_core::intent::{
     MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SendOverflowMail,
 };
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{ItemCount, ItemLimitType};
+use open_shen_types::ItemCount;
 
 /// Multi's `MailError::TooManyItems` past this.
 pub const MAX_ATTACHMENTS: usize = 50;
@@ -109,7 +109,7 @@ pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> V
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::ItemId;
+    use open_shen_types::{ItemId, ItemLimitType};
 
     use super::*;
     use crate::testing::{Harness, UID};
