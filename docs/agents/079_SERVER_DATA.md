@@ -2034,6 +2034,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   AI columns and the monster think time. Same packets: a skill the AI never uses while one of its
   own cards or that many summons are out, over many duels, marks its block; the delay between a
   PvE monster's turn opening and its operation, in a PvE duel, gives the monster think time.
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-67): the skill AI columns and the monster
+  think time are official 3.4 table data, not recordings: 3.4's skill table holds 34 rows with a
+  block (4.0 adds 17 more), and both 3.4 rules hold an adventure mode action delay of 3 s (official
+  multiplies it by 1000 into `monster_think_time_ms`). The engine reads the skill columns from the
+  new optional `Server/Gcg/SkillAi.json`, built on the assumed rows; the pack needs that file and
+  `RuleAi.json`'s `monsterThinkMs` 3000 for rules 1 and 2. Still missing: every row for decks,
+  cards, skills and rules newer than 4.0; such a deck plays the `default` tree (equal fallback).
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 

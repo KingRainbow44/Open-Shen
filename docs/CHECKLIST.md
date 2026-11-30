@@ -736,6 +736,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
+- [ ] prerequisite (the next pack's `Server/Gcg/SkillAi.json`, official 3.4 rows): GCG-67 (test)
 - [ ] prerequisite (the roguelike dungeon runtime, FEA-283): QST-260 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
@@ -770,7 +771,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fleur fair dungeon params and section execs"): WLD-349, FEA-279
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
-- [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4; the 3.4 trees, deck, card and rule AI rows are in the live pack, unread): GCG-67
+- [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46

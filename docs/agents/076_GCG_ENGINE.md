@@ -2366,6 +2366,19 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
   `monster_think_time_ms` for every wait; `RuleAi.json` carries it as the optional
   `monsterThinkMs` (0 or missing is unset), which the live pack lacks
   (`079#gcg-ai-trees-and-timing`), so until then a monster seat thinks by the AI ranges.
+- Skill AI columns (official 3.4 `GCGSkillExcelConfig`, read by `GCGSkill::setConfig`) come
+  from the optional `Server/Gcg/SkillAi.json`: `GcgSkillAiRow { skill_id, blocking_card_ids,
+  blocking_card_count, blocking_summon_count, not_in_skill_limit }`, kept as the catalog's
+  `SkillAi` (`CardCatalog::skill_ai`, left out of `fingerprint` as `card_ai` is). The attack and
+  switch-to-attack plans skip a skill official `checkAICanUseSkill` refuses (its side holds
+  `blocking_summon_count` activated summons or more; 0 is no limit) or official
+  `checkSkillIntentionNeedBlock` blocks (its side's own cards on the table with an id in
+  `blocking_card_ids` number `blocking_card_count` or more; an empty list blocks nothing). A
+  used skill counts toward the trees' per-round skill limit (`round_vars.skills`, official
+  `addAIDirectUseSkillTotalNum`) only when its row does not set `not_in_skill_limit` and it is a
+  character's own skill, not a Technique. 3.4's single `block_ai_card_id` is not read, as
+  `setConfig` keeps only the list. The pack needs the file (rows from 3.4's table, 4.0's for
+  skills 3.4 lacks); a skill newer than 4.0 has no row and is never held back.
 - Not built (judged against official): an AI wait the engine's timer answered for the AI keeps
   the drawn due for the next wait, as official clears `ai_finish_think_time_ms_` only when the AI
   acts; no timed rule seats an AI today. `last_main_phase_round_num_` is not in the snapshot, so a
@@ -2839,8 +2852,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [x] Stage 4: official 3.4's trees and AI rows from the pack (`Server/Gcg/Ai/*.xml`,
   `DeckAi.json`, `CardAi.json`, `RuleAi.json`) loaded into `AiTrees`, the catalog and multi's
   think times (see "Official trees and AI rows"), tests first.
+- [x] Stage 4: the skill AI columns (`Server/Gcg/SkillAi.json`, official `checkAICanUseSkill`,
+  `checkSkillIntentionNeedBlock` and the per-round skill limit's uncounted skills), tests first.
 - [ ] Stage 4: the AI rows of post-3.4 decks, cards and rules (`079#gcg-ai-trees-and-timing`).
-  Blocked: server data (GCG-67).
+  Blocked: server data (GCG-67); such decks play the `default` tree.
 - [x] Stage 4: target choice for cards that need one (`getPlayCardTarget`, reading
   `GCGChooseExcelConfigData` and `targetExcludeTags`), so `GenPlayCardPlan` plans equipment,
   talents and targeted events (see "Official trees and AI rows").
@@ -3624,3 +3639,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_combat_defeat_under_sprinting_stratagems_passes_the_turn` pins that 510401 lacks
   Reinforcements' `Card_Rule_5103012`. Behaviour unchanged; the new test was seen failing with
   5103012 added to the test card. In-game: GCG-110, not run.
+- [11-30-2026] GCG-67 on `feat/gcg-engine-gaps`: the skill AI columns, from the new optional
+  `Server/Gcg/SkillAi.json` (official 3.4's `GCGSkillExcelConfig` block list, block count, block
+  summon count and the per-round limit flag): the attack and switch-to-attack plans hold a blocked
+  skill back, and only a character's own skill outside the flag counts toward the trees' skill
+  limit (a Technique no longer does). The monster think time is 3.4's 3 s adventure delay, which
+  only the pack's `RuleAi.json` lacks. GCG-67 counts as built: post-3.4 decks keep the `default`
+  tree as the equal fallback (079). Tests seen failing first. In-game: one GCG-67 check, not run.
