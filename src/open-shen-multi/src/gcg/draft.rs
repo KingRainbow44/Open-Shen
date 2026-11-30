@@ -196,13 +196,13 @@ impl DraftRoom {
         self.draft.humans().all(|uid| self.away.contains(&uid))
     }
 
-    /// Each seat's picks and their random cards as a fixed deck, the first seat's game the sender.
+    /// Each seat's picks and random shown cards as a fixed deck, the first seat's game the sender.
     pub(crate) fn duel_request(&self, tables: &GcgTables, below: Below<'_>) -> CreateGcgDuelReq {
+        let shown = self.draft.candidate_ids();
         let mut players = Vec::new();
         for player in &self.players {
-            let picks = self.draft.picks(Uid(player.uid));
-            let mut picked = picked_deck(tables, picks);
-            add_random_cards(&mut picked, tables, picks, below);
+            let mut picked = picked_deck(tables, self.draft.picks(Uid(player.uid)));
+            add_random_cards(&mut picked, tables, &shown, below);
             players.push(GcgPlayerData {
                 characters: picked.characters,
                 cards: picked.cards,

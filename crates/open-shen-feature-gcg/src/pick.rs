@@ -88,11 +88,11 @@ fn draft_rule(
     Ok((rule, business))
 }
 
-/// The picks' characters and cards, plus six random cards per character with a `random` draw.
-fn deck_of(tables: &GcgTables, picks: &[u32], random: Option<Below<'_>>) -> GcgDeck {
+/// The picks' characters and cards, plus six per character from the `shown` groups' cards.
+fn deck_of(tables: &GcgTables, picks: &[u32], random: Option<(&[u32], Below<'_>)>) -> GcgDeck {
     let mut picked = picked_deck(tables, picks);
-    if let Some(below) = random {
-        add_random_cards(&mut picked, tables, picks, below);
+    if let Some((shown, below)) = random {
+        add_random_cards(&mut picked, tables, shown, below);
     }
 
     GcgDeck {
@@ -525,11 +525,13 @@ fn finish(world: &mut World, room: Entity) {
     let has_ai = state.draft.seats().contains(&AI_SEAT);
     let random = state.business == BusinessType::Match;
     let humans: Vec<Uid> = state.draft.humans().collect();
+    let shown = state.draft.candidate_ids();
     let (opponent, mut decks) = world.resource_scope(|_, mut rng: Mut<WorldRng>| {
         let mut below = |bound| rng.below(bound);
         let mut deck = |uid| {
-            let below: Option<Below<'_>> = random.then_some(&mut below);
-            deck_of(data.gcg(), state.draft.picks(uid), below)
+            let below: Below<'_> = &mut below;
+            let draw = random.then_some((shown.as_slice(), below));
+            deck_of(data.gcg(), state.draft.picks(uid), draw)
         };
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
