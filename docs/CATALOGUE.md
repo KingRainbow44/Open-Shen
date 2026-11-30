@@ -6044,9 +6044,12 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `instable_spray_get_sgv_by_buff_id_reads_the_buff_row`
   - blocked: prerequisite (a reader for the pack's `Server/InstableSprayGacha.json`, official
     3.4's three stages)
-- [ ] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor) reach the
-  7.2 client.
-  - blocked: prerequisite (the 7.2 client lacks all seven score notifies)
+- [x] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor): the
+  server sends them on the base schema; the 7.2 client has no command for them.
+  - see also: WLD-335, WLD-336, WLD-337, WLD-338, PRO-184
+  - [ ] **In-game:** play a balloon shooting, a fall, a catch flower, a bullet and a broken floor
+    gallery; each hit, catch or fall shows its score or count on screen as it happens.
+    - blocked: client recovery (the 7.2 command ids of the seven gallery score notifies)
 
 ### 6.3 Multistage plays
 Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_and_seek.rs`, `tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
@@ -15496,9 +15499,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-160** The Effigy Challenge requests have 7.2 commands: `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks the three requests)
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
-- [ ] **PRO-161** The Channeller Slab loop dungeon requests have 7.2 commands: `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq` (and their `ChannelerSlab` spellings).
-  - blocked: prerequisite (the 7.2 client lacks the four requests)
+- [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
+    - blocked: client recovery (the 7.2 command ids of the four requests)
 - [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply, 009 11-27 third pass).
   - blocked: prerequisite (the 7.2 client lacks the three requests)
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
@@ -15509,9 +15512,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-175** The Vintage Market requests have 7.2 commands: `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`.
   - blocked: prerequisite (the 7.2 client lacks the six Vintage Market requests)
   - [ ] **In-game:** with the Vintage Market event scheduled, start a store round and deliver an item; the gate trace shows `VintageMarketStartStorePlayReq` and `VintageMarketDeliverItemReq` decoded, never undecodable.
-- [ ] **PRO-176** The Fungus Fighters requests have 7.2 commands: `FungusCultivateReq` and `FungusRenameReq`.
-  - blocked: prerequisite (the 7.2 client lacks both requests)
+- [x] **PRO-176** The Fungus Fighters requests `FungusCultivateReq` and `FungusRenameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - [ ] **In-game:** with the Fungus Fighters event scheduled, cultivate a fungus and rename it; the gate trace shows both requests decoded, never undecodable.
+    - blocked: client recovery (the 7.2 command ids of both requests)
 - [ ] **PRO-177** The Lantern Rite fireworks reform has a 7.2 command: `LanternRiteDoFireworksReformReq`.
   - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`)
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
@@ -15539,20 +15542,21 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
   - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 and claim its reward, then open the event page; the trial shows as passed and its reward as claimed, and no other trial state (owned, skip) changes.
     - blocked: client recovery (the 7.2 numbers of `passed_dungeon` and `received_reward`: readers unknown)
-- [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
-  - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30) / the two commands
+- [x] **PRO-182** The expedition challenge activity's `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`: the server answers and sends them on the base schema; the 7.2 client has no command for them. `ExpeditionActivityDetailInfo.cur_challenge_id` has a 7.2 field.
+  - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30)
   - unit-tested: proto-v72 `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`
-  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
+    - blocked: client recovery (the 7.2 command ids of `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
   - [ ] **In-game:** with the expedition challenge event scheduled, open its page on the second day; the page shows the day's challenge as current, read from 7.2 field 2 of the activity detail.
     - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order guessed)
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
   - partial: `MistTrialFloorLevelNotify` is 29696 (`dungeon_scene_id` 2, `floor_level` 13)
   - blocked: prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`)
   - [ ] **In-game:** with a mist trial activity open, clear a floor; the trial page shows the next floor unlocked without a relog, from `MistTrialFloorLevelNotify`.
-- [ ] **PRO-184** The seven gallery score notifies have 7.2 commands: `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`.
-  - blocked: prerequisite (the 7.2 client lacks all seven)
+- [x] **PRO-184** The seven gallery score notifies `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`: the server sends them on the base schema; the 7.2 client has no command for them.
+  - see also: WLD-344
   - [ ] **In-game:** play a balloon shooting gallery; each hit adds its score on screen from `GalleryBalloonScoreNotify`.
+    - blocked: client recovery (the 7.2 command ids of the seven notifies)
 - [x] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
   - unit-tested: proto-v72 `v72_char_amusement_info_carries_the_preview_stage_at_1_and_the_cost_time_at_2`
   - unblocked: `preview_stage_index` (1) and `total_cost_time` (2) recovered, nothing left to build

@@ -569,6 +569,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data): FUT-12
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
+- [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test)
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart; 12 and 2 guessed): PRO-60, ACC-129 (test)
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
@@ -706,7 +707,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs): QST-271 (test)
 - [ ] prerequisite (schedule 1005 with official 3.4's sign-in 3 and mission 5 in the pack, 084's pack row fix): FUT-13 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
-- [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248, PRO-161
+- [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
 - [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): PRO-180
 - [ ] prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`): FEA-255
 - [ ] prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`): PRO-183
@@ -718,10 +719,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
-- [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test), PRO-176
+- [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)
 - [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
-- [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259, PRO-182
-- [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338, WLD-344, PRO-184
+- [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
+- [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): FEA-283, PRO-178
 - [ ] prerequisite (the 7.2 client lacks the three Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
