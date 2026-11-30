@@ -5959,11 +5959,15 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
     133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
 - [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
-  the activity open takes its level's chosen skill at the start and on a return, and the skill
-  row's `abilityName` groups sit on its avatars until it leaves or the gallery stops.
+  the activity open takes its level's chosen skill at the start or on its first entry, and the
+  skill row's `abilityName` groups sit on its avatars until it leaves or the gallery stops; a
+  leaver's return gets nothing back, as official.
   - unit-tested: world-play `each_player_choosing_a_skill_gets_its_groups_at_the_start`,
     `a_player_without_an_opening_activity_chooses_nothing`,
-    `the_skill_groups_come_off_a_leaver_go_back_on_its_return_and_end_with_the_stop`;
+    `the_skill_groups_come_off_a_leaver_stay_off_on_its_return_and_end_with_the_stop`,
+    `a_player_away_at_the_start_gets_the_skill_groups_on_its_first_entry`,
+    `the_owners_skill_groups_come_off_when_its_leave_stops_the_gallery`,
+    `a_stop_before_a_leavers_queued_leave_event_still_takes_its_skill_groups`;
     feature-activity `each_level_chooses_its_first_skill_and_one_without_a_skill_0`,
     `a_player_without_the_opening_activity_chooses_nothing`; resources
     `a_coin_collect_level_reads_its_gallery_coin_count_and_skills`,
@@ -5974,6 +5978,9 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     group 133004067); the gate trace shows an `AbilityChangeNotify` adding
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
+  - [ ] **In-game:** start coin collect level 1 as above, then teleport to a waypoint away from
+    the course; the gallery stops and the gate trace shows an `AbilityChangeNotify` taking both
+    groups off the avatars.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -10712,7 +10719,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     - blocked: prerequisite (a 7.2 mp play that opens; none does)
     - blocked: server data (079 "Mp play and scene play invite countdown")
 - [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play (a skip's direct battle is 051's, not built); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
-  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
+  - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_starts_no_match`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
   - partial: the checks, a lone owner's match start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; a skip's direct scene play battle (051) is not built, so a skip start answers `SUCC` and starts nothing; no 7.2 scene play opens outside an activity action, so the check answers `MP_PLAY_NOT_ACTIVE` in practice
   - [ ] **In-game:** alone in the own world with a scene play open, start it from its entry without skipping matching; the start answers retcode 0 and the matching window opens for the play.
     - blocked: prerequisite (a 7.2 scene play an activity action opens; none does)

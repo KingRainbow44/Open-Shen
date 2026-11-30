@@ -509,17 +509,21 @@ state a bound name reads. Each is checked against official 3.4.
   (`is_have_ball`, `ball_place_info`) once a ball is set, nothing before, as official `toClient`.
 - `gallery/coin_collect.rs`, official `CoinCollectGallery`'s `uid_2_choose_skill_no_map_`:
   `CoinCollectSkills(BTreeMap<Uid, u32>)` on the gallery from `init`. Official fills it at start
-  and on a gallery player entering again from each player's opening `CoinCollectActivity` choice
+  and on a gallery player's first entry from each player's opening `CoinCollectActivity` choice
   (`getChooseSkillNoByLevelId`), read here through the `CoinCollectChoice` resource the game sets
   to 062's `coin_collect::chosen_skill`; a player without the activity gets no entry, so
   `GetCoinCollectGalleryPlayerSkillInfo` answers `{}` for it. Official `onPreStart` seeds each
   level's choice with its first `skillNoList` entry (0 for none) and only
   `CoinCollectChooseSkillReq` changes it, which the 7.2 client lacks, so the choice is always the
   level's first skill. Each chosen skill row's `abilityName` groups (a list in 7.2) go on the
-  player's avatars with the none filter after the choices at the start and on a return, and come
-  off at the stop and when the player leaves the scene, as official
-  `addCoinCollectAbilityGroupToPlayer` and `delCoinCollectAbilityGroupToPlayer`; a skill without
-  a row changes nothing. Score and settle: "Coin collect result" below.
+  player's avatars with the none filter after the choices at the start and on a first entry,
+  and come off at the stop and when the player leaves the scene, as official
+  `addCoinCollectAbilityGroupToPlayer` and `delCoinCollectAbilityGroupToPlayer`. Official
+  `onPlayerEnter` acts only for a player missing from `player_info_map_`, which a leave never
+  clears, so a leaver's return gets nothing back; here a player already in `CoinCollectSkills`
+  is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
+  is still found; the stop also takes the groups off a player with no scene yet (a leave whose
+  `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
 - `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
   table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
 
@@ -2108,3 +2112,9 @@ None.
   the coin collect paragraph under the kind modules now says. 017 reads `skillNoList` and
   `abilityName`; 062 adds `coin_collect::chosen_skill`; the game seam sets `CoinCollectChoice`.
   Tests seen failing on stubs first. In-game check recorded under WLD-381, not run.
+- [11-30-2026] (06:27:28) WLD-381 review fixes on `feat/activity-requests-misc`, against official
+  3.4 `CoinCollectGallery::onPlayerEnter` and `onPlayerLeaveScene`: the kind's leave now runs
+  before the base's, so an owner whose leave stops the gallery loses the skill groups; the stop
+  also takes them off a skill holder with no scene (a leave still queued); a return no longer
+  re-attaches them, only a first entry does. Tests seen failing first, bar the first-entry one,
+  which pins behaviour already built. New in-game check under WLD-381, not run.

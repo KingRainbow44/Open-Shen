@@ -558,7 +558,8 @@ pub fn check_invite(world: &World, player: Entity, play_id: u32, is_skip_match: 
 ```
 
 - A play is open when its record's phase is `Open` (official `isScenePlayOpen`).
-- `check_invite`, official order: in no world (`FAIL`); the owner's, then each world player's play
+- `check_invite`, official order: in no world (`FAIL`; a home is a world here, as official
+  `getCurWorld`, so it runs the checks below and the match check refuses it); the owner's, then each world player's play
   not open (`MP_PLAY_NOT_ACTIVE` naming the player; the host-first walk is agent, as the mp
   play's); official's battle check (a battle already enabled, `FAIL`) always passes, no battle
   runs here; then `check_skip_match` for a skip, its refusal naming nobody (official returns
@@ -582,9 +583,9 @@ pub fn check_invite(world: &World, player: Entity, play_id: u32, is_skip_match: 
   once every player answered, and the flow's end (above) once every player agreed, which drops
   the invite. The answer echoes `play_id` and `is_agree` with the retcode.
 
-Tests: the open check naming its player, the skip and match refusals, the owed reward, the echo,
-a lone owner's start and skip, the start with guests, the reply's notifies and start, a refusal,
-the late and stray replies, a play no longer open.
+Tests: the open check naming its player, the skip and match refusals, a home against no world,
+the owed reward, the echo, a lone owner's start and skip, the start with guests, the reply's
+notifies and start, a refusal, the late and stray replies, a play no longer open.
 
 ### Mp play owner check, invite and guest reply (`mp_play.rs`)
 
@@ -1200,3 +1201,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   `HideAndSeekMatch`, set by the game to the world owner's running play (051's new
   `HideAndSeekPlay::match_id`, 0 for every start built here). Tests seen failing on a stub first.
   The request still has no 7.2 command id, so the in-game check is blocked on client recovery.
+- [11-30-2026] (06:27:28) FEA-330 review fix on `feat/activity-requests-misc`: `check_invite`'s
+  no-world test reads an empty member list instead of a missing host, so a home runs the checks
+  and the match check refuses it (`MATCH_INCORRECT_SCENE`), as official `getCurWorld` finds a
+  home. Test seen failing first. No in-game check: no 7.2 scene play opens in a home.
