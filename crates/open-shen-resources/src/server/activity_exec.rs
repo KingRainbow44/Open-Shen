@@ -36,6 +36,7 @@ pub enum NewActivityActionType {
     CloseChessContent,
     SetScoreLimit,
     OpenFungusFighterFungusCaltivate,
+    OpenGearStage,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -73,6 +74,7 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE" => {
                 Self::OpenFungusFighterFungusCaltivate
             }
+            "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             _ => return None,
         };
 
@@ -207,6 +209,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_FUNGUS_FIGHTER_FUNGUS_CALTIVATE"),
             Some(NewActivityActionType::OpenFungusFighterFungusCaltivate)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE"),
+            Some(NewActivityActionType::OpenGearStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

@@ -9,6 +9,7 @@ use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
+use crate::excel::gear::GearTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
@@ -1025,6 +1026,7 @@ pub struct ActivityTables {
     pub char_amusement: CharAmusementTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
+    pub gear: GearTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
@@ -1108,6 +1110,7 @@ impl ActivityTables {
             char_amusement: CharAmusementTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
+            gear: GearTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
@@ -1168,6 +1171,7 @@ impl ActivityTables {
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.fungus.row_counts());
+        counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());

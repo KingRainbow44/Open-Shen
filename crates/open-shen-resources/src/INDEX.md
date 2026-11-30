@@ -318,6 +318,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/Gcg/Ai/*.xml` trees (`ai_trees`) and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).
+- `excel/gear.rs`: 062's `GearTables` (gear levels with their gears and open day, the jigsaw
+  picture's quest state trigger and the gear ids, every file optional; 7.2's scrambled names
+  placed by value), `gear_count` and `quest_state_trigger_id`.
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only

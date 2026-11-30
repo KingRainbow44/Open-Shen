@@ -24,6 +24,7 @@ pub(crate) mod gacha;
 pub(crate) mod gadget;
 pub(crate) mod gallery;
 pub(crate) mod gcg;
+pub(crate) mod gear;
 pub(crate) mod giving;
 pub(crate) mod group_link;
 pub(crate) mod hide_and_seek;
