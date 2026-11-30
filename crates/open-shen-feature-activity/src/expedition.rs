@@ -30,7 +30,7 @@ use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
-    on_settle: close_content,
+    on_settle,
     on_login,
     on_daily_refresh,
     detail,
@@ -167,6 +167,12 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     refresh_challenge(world, player, activity);
     expedition_path::refresh(world, player, activity);
     expedition_path::start_timer(world, player);
+}
+
+/// Official `onSettle`: the path timer stops, then the content closes.
+fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
+    expedition_path::stop_timer(world, player);
+    close_content(world, player, activity);
 }
 
 /// Official `closeExpeditionContent`; the info goes out with whatever ran it, not from here.

@@ -33,9 +33,9 @@ const FIRST_DIFFICULTY: u32 = 1;
 const CHECK_EVERY: Duration = Duration::from_secs(3);
 const HOUR_MS: u64 = 3_600_000;
 
-/// Runtime only: the player's path timer is running.
+/// Runtime only: the player's running path timer.
 #[derive(Component)]
-struct PathTimer;
+struct PathTimer(TimerId);
 
 /// Official `ExpeditionStartReq`'s fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -83,11 +83,20 @@ pub(crate) fn start_timer(world: &mut World, player: Entity) {
         payload: 0,
     };
     match schedule(world, spec) {
-        Ok(_) => {
-            world.entity_mut(player).insert(PathTimer);
+        Ok(id) => {
+            world.entity_mut(player).insert(PathTimer(id));
         }
         Err(error) => warn!("expedition path timer of {player} not started: {error}"),
     }
+}
+
+/// Official `onSettle`'s timer cancel, so a settled expedition finishes no more paths.
+pub(crate) fn stop_timer(world: &mut World, player: Entity) {
+    let Some(PathTimer(id)) = world.entity_mut(player).take::<PathTimer>() else {
+        return;
+    };
+
+    cancel(world, id);
 }
 
 fn on_timer(world: &mut World, fired: Fired) {
@@ -786,6 +795,20 @@ mod tests {
 
         assert_eq!(state(&harness).finish_count, 2);
         assert_eq!(harness.watcher_cur(EXPEDITION_FINISH_WATCHER), 2);
+    }
+
+    #[test]
+    fn a_settled_expedition_stops_its_timer_and_finishes_no_path() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+        send(&mut harness, hard, &[0, 1]).unwrap();
+
+        harness.apply_next(Vec::new());
+        after_hours(&mut harness, NOW.0, 10);
+
+        assert!(harness.world.get::<PathTimer>(harness.player).is_none());
+        assert_eq!(path(&harness, hard).state, STARTED);
+        assert_eq!(state(&harness).finish_count, 0);
     }
 
     #[test]
