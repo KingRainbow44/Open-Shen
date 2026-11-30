@@ -451,8 +451,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
   `DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED` (14256) for more than four avatars,
-  `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for an avatar twice in one team (the same avatar
-  in two teams is allowed), `_INVALID_TEAM` (14276) for an avatar the player does not own;
+  `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for an avatar twice in one team (from wave 2 also
+  in two teams from Menacing, below), then, once every team passed, `_INVALID_TEAM` (14276) for an
+  avatar the player does not own;
   `NOT_FOUND_CONFIG` when no dungeon is found. A confirm with no team at all passes: the 7.2
   client sends one from a second path (0x14BF26E40), and the player enters with the current team.
   On success the player enters the dungeon the `LeyLineDifficulty` row names (`JNNKOLOIOMP`:
@@ -469,10 +470,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   with `_AVATAR_REPEATED` (14257): the wiki's Menacing-and-up rule, the column that matches it
   being an agent pick.
 - **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
-  value: the hardest difficulty the player cleared in any season (wave 2 rule; the unlock round
-  counted this season only, q344 banked; see open question 5). The 7.2 client opens a difficulty
-  while it is at least the row's `BIHODGKAKBP` (`LeyLineDifficultyRow.unlock_threshold`, 0 when
-  absent), so clearing 3 opens 4. Its check (0x147E26FC0) returns false with no resident info,
+  value: the hardest difficulty the player cleared in a past season, this season's clears counting
+  from the next season (wave 2 fixes; the unlock round counted this season only, q344 banked;
+  see open question 5). The 7.2 client opens a difficulty while it is at least the row's
+  `BIHODGKAKBP` (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so a clear of 3 opens 4
+  from the next season. Its check (0x147E26FC0) returns false with no resident info,
   and with no difficulty row, before any
   compare; the dropdown (0x154169C80) asks it for every row and the difficulty select
   (0x148DFC730) refuses a row it fails. So a detail without a resident info locks every
@@ -485,12 +487,12 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   the detail from no resident info to one. The FUT-12 check for a player with no pick and no
   clear settles it. A confirm below the threshold, or at a difficulty with no `LeyLineDifficulty`
   row (locked as the client locks it), is refused with `_DIFFICULTY_NOT_OPEN` (14273), the
-  retcode a missing level draws (agent pick); a first clear of a difficulty is a new record, so
-  the detail resend after it carries the raised value.
+  retcode a missing level draws (agent pick); the season handover's detail resend carries the
+  value raised by the ended season's clears.
 
   ```rust
-  /// Which seasons' kept clears count toward the unlock value.
-  pub(crate) fn unlock_value(clears: &[LeyLineClearBin]) -> u32;
+  /// `season`'s own clears do not count; with no current season every clear does.
+  pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u32;
   ```
 
 - **Season handover (unlock round).** `ActivityKind` has no season hook, so `ley_line.rs` keeps a
@@ -541,7 +543,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   "Disturbance Outbreak", its first `DIJKAKEPGPK` days from the begin (10 in every 7.2 season;
   the Fandom wiki's ten days, when the artifact claim and its domain setting exist; which column
   holds the 10 is an agent pick). The outbreak's end is a season edge ("Season handover"), so the
-  detail is resent with 4 false at that moment.
+  detail is resent with 4 false at that moment. Since the domain group hides with 4 false, the
+  domain list, a pick on the page and the client's auto-pick ("Auto-pick after the info reply")
+  are only reachable during the outbreak; 7624 itself is accepted all season.
 - **Open list (5027, q334 assumed).** The login burst and a mid-session opening (after its
   `ActivityInfoNotify`, "Auto-pick after the info reply") send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
@@ -607,7 +611,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   was paid, `_DIFFICULTY_CANNOT_REWARD_RELIQUARY` (14290) when its difficulty row lacks
   `CKGLJGJAOPM` (set from Hard, `pays_reliquary`); the won fight is a runtime
   `ReliquaryBlossom` on the player, set by `fight_won`, dropped by `fight_lost` and taken by
-  `claim_paid` (agent picks: one claim per clear, nothing kept across a relog); then
+  `claim_paid` (agent picks: one claim per clear, nothing kept across a relog); wave 2 fixes:
+  also dropped by `end_reliquary_claim` when the player leaves any scene (world-scene's
+  `player_leaving` hook; only the fight's dungeon can hold one) and on a confirmed fight, so a
+  claim from the open world or the next fight is refused with 14272, as the 7.2 code's name
+  for it and the wiki's claiming stage (inside the challenge) read; then
   `_PARAM_ERROR` (14289, 14290 before wave 2) with no pick, or a pick with no `LeyLineReliquary`
   row; `NOT_FOUND_CONFIG` (5) for a domain dungeon with no statue cost;
   `_PARAM_ERROR` (14289) for a cost type other than original resin and its stand-ins. The price
@@ -693,7 +701,12 @@ pub(crate) fn on_set_reliquary(
   it is worth: the statue's cost (20) times its rolls, so 20 for original resin and 60 for a
   stand-in (the wiki's Dire Prestige, which names 60 for condensed; the client tutorial's 40 for
   condensed predates the triple claim, agent pick). The extra artifact every 120 prestige is not
-  built: its pool is server data.
+  built: its pool is server data. The watchers finish once per activity record, so they renew
+  only with a new 5269 schedule: the pack's calendar (`Server/ActivitySchedule.json`) lists 5269
+  under the current season's own schedule id (5269013), so each season takes its own entry and
+  opens a fresh record. Known gap: that fresh record also drops the detail's kept
+  clears, so past seasons' clears and the unlock value built on them do not survive a new
+  calendar entry; carrying the clears across a schedule is not built.
 
   ```rust
   fn cleared(config: &WatcherConfig, clear: &(u32, u32)) -> Option<Step>; // (difficulty, cost_time_s)
@@ -781,6 +794,10 @@ pub(crate) fn on_set_reliquary(
   resending the older season's records, a shift inside one season resending nothing and a leave
   cancelling the season timer; resources `a_difficulty_row_reads_its_obfuscated_dungeon_or_none` with the
   threshold; golden proto-v72 `v72_ley_line_challenge_resident_info_carries_the_unlock_value_at_14`.
+- Unit (wave 2 fixes): feature-activity `unlock_value` (past seasons only, every season with no
+  current one), a confirm locked until a past season's clear reaches the threshold, the handover
+  counting the ended season's clears, an ended claim refused with 14272; game seam a claim after
+  leaving the fight refused with 14272 and nothing paid.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
@@ -929,9 +946,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    locks them too; the detail now always carries one ("Difficulty unlock"). Answered in part
    (wave 2): official counts past seasons' hardest clear at 14, so this season alone is wrong.
    Whether this season's clears count at once, only from a later season, or after a resident
-   info notify (28464, which this server does not send) is still open. Built as every season's,
-   at once (agent pick: the page opens the next difficulty in the same season, as the wiki's
-   difficulty ladder reads).
+   info notify (28464, which this server does not send) is still open. Wave 2 built every
+   season's, at once (agent pick); the wave 2 fixes follow the evidence instead: past seasons'
+   clears only, this season's from the next season ("Difficulty unlock").
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -950,7 +967,10 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
     or client value read so far gives the number, so no count is checked. A team is capped at
     four avatars (14256, orchestrator assumption). Answered (wave 2, the Fandom wiki's three
     time-limited battlefields per challenge): one team per boss of the level, so three; and
-    from Menacing a character fights in one battlefield only (see "Team confirm").
+    from Menacing a character fights in one battlefield only (see "Team confirm"). Known gap: the
+    wiki's rule also bars a character already used in a cleared stage, which then wipes that
+    stage's record; if official confirms one stage at a time, the check within one confirm never
+    fires and that rule across stages is not built.
 11. Assumptions taken without a human answer (orchestrator): a loss of any kind sends 26544 with
     `is_succ` false and keeps nothing, and a win after the activity closed is still sent and kept
     (the client's `is_succ` implies a loss notify); an empty slot is `avatar_id` 0 and skipped; a
@@ -1226,3 +1246,10 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   (14290), an unpicked domain now 14289. `outbreak_days`, `pays_reliquary` and
   `LeyLineChallengeConst` loaded. Tests seen failing on `todo!()` first. In-game checks under
   FUT-12 reworded, the ticked relic group check unticked, none run.
+- [11-30-2026] (08:14:35) Wave 2 fixes on `feat/stygian-onslaught-rules`: the unlock value counts
+  past seasons' clears only, this season's from the next (open question 5); the artifact claim
+  ends when the player leaves the fight's scene or confirms another fight, so a claim outside the
+  challenge is refused with 14272; a pack whose Stygian rows lack `DIBOJPCFGLL` or `DIJKAKEPGPK`
+  warns at load; the calendar's per-season 5269 entries and the Menacing rule across stages are
+  noted as known gaps ("Watchers (wave 2)", open question 10). Tests seen failing first. The
+  FUT-12 domain group checks now run inside the outbreak; in-game checks not run.
