@@ -1985,6 +1985,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-24-2026]` 076 wave 15: the configs also hold the random card pools, such as the Melusine
   Supports' curated Food, Artifact, Weapon and Event picks; each created card in
   `GCGMessagePackNotify` over many plays of one card names its pool.
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-81): 82 of the 637 deck-buildable cards (35
+  characters, 36 talents, 10 supports, 1 event) still name 215 unwritten skills; official 3.4 to
+  4.0 configs exist for only one of them (`Char_Skill_15032_Talent_1`), so the packets above or
+  the text maps remain the source for the rest.
 
 ### GCG AI trees and timing
 
@@ -3732,6 +3736,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   bool columns flag cards 111162, 112136, 116113 to 116117 and 301020, none a talent card, and the
   7.2 client keys hand card previews only by the notify's play card list (13), so it holds no flag
   of its own. The skill previews it draws come from the per-target list at 11 (PRO-298).
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-68): official 3.4's card table holds the column
+  (281 rows, 36 set), 4.0's the same plus its new cards; the set ones are exactly the talent cards
+  (`GCG_TAG_TALENT`, the event 114031 included). Hand card previews read the new optional
+  `Server/Gcg/CardPreview.json`, which the pack needs: the 3.4 and 4.0 flags, and every talent
+  newer than 4.0 by the same rule (equal fallback), 158 talent cards in all. The packets above
+  still confirm a post-4.0 talent's flag.
 
 ### Platform exclusive weapon affixes
 

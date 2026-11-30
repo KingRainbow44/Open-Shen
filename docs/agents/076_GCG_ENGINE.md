@@ -2444,8 +2444,10 @@ pub struct SkillPreview {
     pub active: CardGuid,
     pub skills: Vec<(SkillId, PreviewResult)>,
     pub switches: Vec<SwitchPreview>,
+    pub cards: Vec<CardPreview>,
 }
 pub struct SwitchPreview { pub to: CardGuid, pub quick: bool, pub result: PreviewResult }
+pub struct CardPreview { pub card: CardGuid, pub target: CardGuid, pub result: PreviewResult }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreviewResult {
     pub hp: BTreeMap<CardGuid, HpChange>,
@@ -2483,10 +2485,24 @@ impl Duel {
   leaving out the hand and the deck (agent): the clone draws from the real deck order, and a
   preview must not show the acting side the card it would draw. `MoveCard` is left out for the
   same reason.
-- Not built: hand card previews. `is_need_preview` is a server-only column the 7.2 card table
-  does not carry (`079#gcg-card-preview-flags`), and the choose rules
-  (`GCGChooseExcelConfigData`) are not loaded. `extra_info` (a summon refreshed instead of added,
-  a card not added to a full zone) is left empty: the engine sends no message for either.
+- Hand card previews (official `doSpecificControllerSkillPreview`'s hand loop): the flag comes
+  from the optional `Server/Gcg/CardPreview.json` (`GcgCardPreviewRow { card_id }`, one row per
+  card official 3.4's `is_need_preview` sets, 4.0's for cards 3.4 lacks; `CardCatalog::
+  needs_preview`, left out of `fingerprint`). Each flagged hand card, in hand order, is tried on
+  each own character in zone order, defeated ones included: a card with no `chooseTargetList`
+  plays with no target, yet official still lists it once per character, naming that character;
+  one with a list plays on `[character]` when official `isTargetValid` takes it (as many targets
+  as configs, the config's card type when set, any one of its tags, its camp, every condition;
+  `ai::choose_accepts`). The option runs on a clone as official `GCGActionPlayCard` with no dice
+  and no energy: the engine's own play checks (`placement`, `may_play`), the card into play, its
+  entry skills and `EnterPlay` and `AfterPlayCard` triggers, no turn end. A play the engine
+  refuses lists nothing (agent pick). `SkillPreview::cards` holds `CardPreview { card, target,
+  result }`, which multi sends as `play_card_list`.
+- The pack needs `Server/Gcg/CardPreview.json`: official 3.4 flags exactly its talent cards
+  (`GCG_TAG_TALENT`, the event 114031 included), and 4.0 its new ones. A card newer than 4.0 has
+  no official row, so the file flags every talent card by the same rule (equal fallback, 079).
+- `extra_info` (a summon refreshed instead of added, a card not added to a full zone) is left
+  empty: the engine sends no message for either.
 - Unit tests: a skill's preview on a fixed board predicts the HP change, reaction and status the
   real attack then produces, and a switch's predicts the damage its trigger deals; previewing
   leaves the live duel's view, log, generator and next packs as they were. What the client shows is an
@@ -2873,9 +2889,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [x] Stage 5: PvE intentions for a character that gains life mid-round, clearing on an
   attack-blocking status, and the monster seat following its intentions (see "PvE intentions"),
   tests first.
-- [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
-  (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded. Blocked: server data
-  (GCG-68).
+- [x] Stage 5: hand card previews from `Server/Gcg/CardPreview.json` (official 3.4's
+  `is_need_preview`, `079#gcg-card-preview-flags`) and the choose rules, tests first; multi
+  fills `play_card_list`.
 - [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
   (protocol repository, client recovery from the 7.2 parsers of command 20893).
 - [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
@@ -3646,3 +3662,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
   limit (a Technique no longer does). The monster think time is 3.4's 3 s adventure delay, which
   only the pack's `RuleAi.json` lacks. GCG-67 counts as built: post-3.4 decks keep the `default`
   tree as the equal fallback (079). Tests seen failing first. In-game: one GCG-67 check, not run.
+- [11-30-2026] GCG-68 on `feat/gcg-engine-gaps`: hand card previews (see "Skill preview (stage
+  5)"): the flag from the new optional `Server/Gcg/CardPreview.json`, official 3.4's
+  `is_need_preview` (every talent card), each flagged card played on a clone per own character
+  official `isTargetValid` takes, no dice, no energy, no turn end; multi sends them as
+  `play_card_list`. `play_card` now shares `checked_play` and `put_into_play` with the preview.
+  GCG-68 counts as built: the PvE intention rows stay recorded data (079), now blocking only its
+  checks. Tests seen failing first. In-game: one new GCG-68 check, not run.
+- [11-30-2026] Build-first sprint pass on `feat/gcg-engine-gaps`: GCG-65 and GCG-81 not built.
+  GCG-65's reaction skills need Automatic Artistry's Elemental Mastery, ATK and automatic turns,
+  and that mode has no design (rule 3 stays refused at setup). GCG-81 is pack content: 82
+  deck-buildable cards (35 characters, 36 talents, 10 supports, 1 event) still name 215
+  unwritten skills, and the pack repository is outside this branch (079 "GCG skill configs").
