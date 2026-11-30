@@ -18,6 +18,7 @@ use open_shen_world_scene::scene::{
 use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
+use crate::candidate::check_activity;
 use crate::config::DungeonConfig;
 use crate::def::{DungeonDef, DungeonKind, ForbidMp, Involve};
 use crate::error::DungeonError;
@@ -126,6 +127,11 @@ pub fn check_enter_led(
     }
     if let Err(retcode) = check_involve(world, &def, plan.players.len(), co_op) {
         return refuse(retcode);
+    }
+    for player in &plan.players {
+        if let Err(code) = check_activity(world, *player, id, &def.kind) {
+            return refuse(Retcode(code.0));
+        }
     }
     if !may_join(world, &def) {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
@@ -687,6 +693,7 @@ mod tests {
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
+    use crate::candidate::CandidateChecks;
     use crate::config::DungeonConfig;
     use crate::pass::PassInput;
     use crate::testing::*;
@@ -1013,6 +1020,29 @@ mod tests {
             ..DungeonConfig::default()
         };
         harness.world.insert_resource(config);
+    }
+
+    fn refuse_everyone(
+        _: &World,
+        _: Entity,
+        _: DungeonId,
+    ) -> Result<(), open_shen_proto::game::Retcode> {
+        Err(open_shen_proto::game::Retcode(Retcode::ACTIVITY_CLOSE.0))
+    }
+
+    #[test]
+    fn a_lone_entry_runs_the_activity_check_of_an_activity_kind_only() {
+        let mut harness = Harness::new();
+        let open = check_enter(&harness.world, &plan(&harness, CHESS));
+        let mut checks = harness.world.resource_mut::<CandidateChecks>();
+        checks.activity.push(refuse_everyone);
+
+        let chess = check_enter(&harness.world, &plan(&harness, CHESS));
+        let fight = check_enter(&harness.world, &plan(&harness, FIGHT));
+
+        assert_eq!(code(open), Ok(()));
+        assert_eq!(code(chess), Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(code(fight), Ok(()));
     }
 
     #[test]
