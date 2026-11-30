@@ -214,7 +214,10 @@ mod tests {
         assert_eq!(first.len(), 1);
 
         let player = harness.player;
-        harness.world.entity_mut(player).insert(BirthdayBenefit::default());
+        harness
+            .world
+            .entity_mut(player)
+            .insert(BirthdayBenefit::default());
         harness.login();
 
         assert_eq!(harness.keyed_posted(), first);
