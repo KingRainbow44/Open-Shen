@@ -8076,6 +8076,10 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** enter persistent dungeon 1222 (scene 20238), activate a way point there, leave, then `quest accept 501311 --force` and `quest finish 501311` (`CLEAR_PERSISTENT_DUNGEON_SCENE` `["20238"]`) and enter 1222 again; the way point is locked again.
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** standing inside persistent dungeon 1222 (scene 20238), `quest accept 501311 --force` and `quest finish 501311` (`CLEAR_PERSISTENT_DUNGEON_SCENE` `["20238"]`); the player is sent out to the entrance they came in by.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** alone inside dungeon 1345 (scene 20374), `quest accept 702520 --force` and `quest finish 702520` (`DEFERRED_DUNGEON_MODIFY_WEATHER_AREA` `["1345", "7226", "0", "1"]` and `["1345", "7237", "1", "1"]`); the weather of area 7237 takes over where area 7226's was.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** with a pack edit adding `CHANGE_CURRENT_AVATAR` `["<the second team member's avatar id>"]` to the finish execs of step 1000501, `quest accept 1000501 --force` and `quest finish 1000501`; the second team member becomes the current avatar.
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** `quest accept 4022301 --force` and `quest finish 4022301` (`ACTIVATE_SCENERY` `["10100102"]`); the 7.2 client shows scenery 101001 running its sub scenery 10100102 (`QuestSceneryInfoUpdateNotify`).
