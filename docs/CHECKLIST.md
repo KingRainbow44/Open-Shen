@@ -287,6 +287,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L33-2** In a rule 2 NPC duel the opponent's first action of a round waits 6.2 to 9.1 s
   whenever it is an attack, against official 3 to 5 s, and a few later actions take 4.2 to 8 s
   against 2 to 4 s (11-30 L33-2). Tests: GCG-67.
+  Fixed for rerun on `fix/multi-gcg-ai-think-time`: the long spans held an elemental tuning
+  (its own move) or the player's own choice; each think now starts when its wait opens, so no
+  wait runs 0.2 s past its range.
 
 ## 2. Unbuilt work
 

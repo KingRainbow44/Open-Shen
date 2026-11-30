@@ -3603,3 +3603,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   deck holding equipment plays some. GCG-66's check unticked (the code behind it changed); GCG-67
   gains an equipment check and its protected-priority check names a reachable `ai_hard` duel.
   Open question 6 records the XML reader against a pack tool conversion. Tests seen failing first.
+- [11-29-2026] L33-2 on `fix/multi-gcg-ai-think-time`: the rule 2 think times were not doubled;
+  an elemental tuning is a move of its own with its own think, so a tuning then an attack takes
+  a first-action and a later-action think. Multi now starts each think when the wait opens
+  rather than at its next room pass (037 step 5), so a wait no longer runs 0.2 s past its range.
