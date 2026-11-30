@@ -2091,3 +2091,11 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   - The 7.2 types the 3.4 table lacks keep numbering in key order with CMB-166's rules, a
     documented guess built on; the recovery task above stays open, and its in-game check under
     CMB-101 carries the client recovery blocker.
+- [11-30-2026] (03:55:00) CMB-98 and CMB-99 ticked as built on `feat/ability-runtime-gaps`, no
+  code change: `AbilityGroupTable` already loads every file under `BinOutput/AbilityGroup`, so the
+  next pack's server group file (`AbilityGroup_Other_Server.json`) resolves 42 more gallery names
+  and the Cryo traveler groups through `attach_ability_groups` and `depot_abilities` alike. The
+  names still undefined (364 gallery ones, the Pyro and Hydro traveler groups) keep the neutral
+  fallback: skipped with one warning per world, or no depot group abilities. Data lines in
+  `079#gallery-and-activity-ability-groups` and `079#traveler-pyro-hydro-and-cryo-ability-groups`;
+  in-game checks under CMB-98 and CMB-99, blocked on that data.

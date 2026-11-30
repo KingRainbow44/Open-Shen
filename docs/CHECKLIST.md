@@ -786,7 +786,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202
-- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98, FEA-246
+- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246
 - [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
@@ -836,7 +836,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Summer time sprint boat race groups"): FEA-342
 - [ ] server data (079 "Summon drop and elite flags"): WLD-265
 - [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387, WLD-388, WLD-389, FEA-345
-- [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150, CMB-99
+- [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
 - [ ] server data (079 "Trial avatar loadouts"): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26

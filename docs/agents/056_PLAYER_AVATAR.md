@@ -2440,3 +2440,7 @@ feature each proves:
   Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
   again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
   (the window is under the design).
+- [11-30-2026] (03:55:00) ACC-150 ticked as built on `feat/ability-runtime-gaps` with CMB-99 (044's
+  entry of the same time): `depot_abilities` grants the Cryo groups once the next pack's server
+  group file lands; Pyro and Hydro stay without group abilities until
+  `079#traveler-pyro-hydro-and-cryo-ability-groups` fills them. In-game check under ACC-150.

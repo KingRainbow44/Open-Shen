@@ -806,8 +806,11 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
   - [x] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
   - [ ] **In-game:** use the traveler's Anemo elemental skill, resonate with Geo at Liyue's statue while it still cools down, then relog at once; the traveler's `AvatarInfo` in `AvatarDataNotify` lists no `skill_map` cooldown for the Anemo skill.
-- [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
-  - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
+- [x] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
+  - partial: as CMB-99, Cryo built / Pyro and Hydro wait on their groups (079)
+  - see also: CMB-99
+  - [ ] **In-game:** with the gate trace on, resonate the traveler with Cryo at a statue; the traveler's `AbilityChangeNotify` lists `Avatar_Player_ElementalArt_Ice` and the Cryo burst's abilities, and the Cryo skill and burst play.
+    - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
 ### 1.26 Outfits, gliders, weapon skins and trace effects
 Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.rs`). Plans: 056. Milestones: M4, M8.
@@ -6904,11 +6907,14 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - see also: DUN-74
   - [ ] **In-game:** blocked on CMB-98 (no gallery group the 7.2 pack defines): start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
     - blocked: prerequisite (CMB-98)
-- [ ] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
-  - blocked: server data (079 "Gallery and activity ability groups")
-- [ ] **CMB-99** The Pyro, Hydro and Cryo traveler depots grant their skill depot ability groups.
-  - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
+- [x] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
+  - partial: every group file in the pack's `BinOutput/AbilityGroup` loads, so a group its server group file defines (42 gallery names, from the next pack) resolves as any other / 364 of the 575 gallery names are still defined nowhere and are skipped with one warning per world (079)
+  - [ ] **In-game:** with the gate trace on, start a ley line challenge's prepare stage (gallery 83301); the team entity's `AbilityChangeNotify` adds `ActivityAbility_LeyLineChallenge_Skill_Forbidden` at the start and drops it at the stop, and the server log has no "ability group ... is not in the pack" warning for `ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility`.
+    - blocked: server data (079 "Gallery and activity ability groups")
+- [x] **CMB-99** The Pyro, Hydro and Cryo traveler depots grant their skill depot ability groups.
+  - partial: a depot grants its `skillDepotAbilityGroup` wherever the pack defines it (Cryo, once the pack carries its server group file) / the Pyro and Hydro groups are defined nowhere, so depots 502, 503, 702 and 703 grant no group abilities (079)
   - [ ] **In-game:** switch the Traveler to Pyro, Hydro and Cryo at their statues (elements unlocked), then use each element's skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
+    - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 - [x] **CMB-100** `SkillLock`: `set_allow_use_skill` sends `CanUseSkillNotify` only on a change; a new player may use skills.
   - unit-tested: world-ability `a_new_player_is_allowed_to_use_skills`, `setting_the_same_skill_lock_value_sends_nothing`
 - [x] **CMB-101** Resource checks for the ability runtime: the embryo hash golden test against a captured `AbilityControlBlock`, a captured session's local ids against the site numbering, the 3.4 nested list field order transcribed and the 7.2 types recovered, the 7.2 dungeon ability list key identified, and `ConfigEntity` reading `entityTags.initTags` for spawn tags.
