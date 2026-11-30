@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_types::QuestId;
+use open_shen_types::{MainQuestId, QuestId};
 use serde::Deserialize;
+use tracing::warn;
 
+use crate::binout::quest::SubQuestRow;
 use crate::error::PackError;
 use crate::excel::coop::CoopPointRow;
 use crate::table::Table;
@@ -45,6 +47,29 @@ pub(crate) fn index_quest_points(
     }
 
     Ok(index)
+}
+
+/// Official `checkMainCoopConfig` refuses a main with an unmapped step; we drop its rows instead.
+pub(crate) fn drop_partial_mains(
+    index: &mut BTreeMap<QuestId, Vec<u32>>,
+    subs: &Table<SubQuestRow>,
+) {
+    let main_of = |quest: QuestId| subs.get(quest).map(|row| row.main);
+    let unmapped: BTreeSet<MainQuestId> = subs
+        .iter()
+        .filter(|row| !index.contains_key(&row.id))
+        .map(|row| row.main)
+        .collect();
+    let partial: BTreeSet<MainQuestId> = index
+        .keys()
+        .filter_map(|&quest| main_of(quest))
+        .filter(|main| unmapped.contains(main))
+        .collect();
+
+    for main in &partial {
+        warn!("{QUEST_COOP_POINT_OVERLAY}: main {main} has an unmapped step, its rows are dropped");
+    }
+    index.retain(|&quest, _| main_of(quest).is_none_or(|main| !partial.contains(&main)));
 }
 
 #[cfg(test)]
@@ -92,5 +117,30 @@ mod tests {
             ),
             Err("Server/QuestCoopPoint.json: row 1: quest 1900101 is given twice".to_owned())
         );
+    }
+
+    #[test]
+    fn a_main_with_an_unmapped_step_loses_its_rows_and_a_whole_main_keeps_them() {
+        let sub = |id, main| SubQuestRow {
+            id: QuestId(id),
+            main: MainQuestId(main),
+            ..SubQuestRow::default()
+        };
+        let rows = vec![
+            sub(1900101, 19001),
+            sub(1900102, 19001),
+            sub(1900201, 19002),
+        ];
+        let subs = Table::from_rows("subs", rows).unwrap();
+        let mut index = BTreeMap::from([
+            (QuestId(1900101), vec![10140101]),
+            (QuestId(1900201), vec![10140102]),
+            (QuestId(4242), vec![10140101]),
+        ]);
+
+        drop_partial_mains(&mut index, &subs);
+
+        let kept: Vec<QuestId> = index.into_keys().collect();
+        assert_eq!(kept, [QuestId(4242), QuestId(1900201)]);
     }
 }

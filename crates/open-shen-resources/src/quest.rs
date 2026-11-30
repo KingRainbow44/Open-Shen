@@ -31,7 +31,9 @@ use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
 use crate::server::group_var_writer::{GroupVarWriterRow, group_var_writers};
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
-use crate::server::quest_coop_point::{QUEST_COOP_POINT_OVERLAY, index_quest_points};
+use crate::server::quest_coop_point::{
+    QUEST_COOP_POINT_OVERLAY, drop_partial_mains, index_quest_points,
+};
 use crate::server::video_key::attach_video_keys;
 use crate::table::{MultiTable, Row, Table};
 
@@ -385,7 +387,7 @@ impl QuestTables {
         let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
         let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
         let coop_points = read_points(pack, &mut errors);
-        let coop = CoopTables {
+        let mut coop = CoopTables {
             mains: coop_mains,
             chapters: read_table(pack, COOP_CHAPTER_EXCEL, &mut errors),
             quest_points: read_quest_points(pack, &coop_points, &mut errors),
@@ -426,6 +428,7 @@ impl QuestTables {
             errors.push(error);
             Table::default()
         });
+        drop_partial_mains(&mut coop.quest_points, &subs);
 
         if errors.is_empty() {
             Ok(Self {

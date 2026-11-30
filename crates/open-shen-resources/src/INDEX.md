@@ -656,7 +656,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
 - `server/quest_coop_point.rs`: `index_quest_points`, the optional `Server/QuestCoopPoint.json`
   (`subId`, `coopPointList`: the quest excel's server-only coop points) read as
-  `CoopTables::quest_points`; a point the excel lacks, a repeated quest or an unknown key fails.
+  `CoopTables::quest_points`; a point the excel lacks, a repeated quest or an unknown key fails,
+  and `drop_partial_mains` drops the rows of a main with an unmapped step.
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
