@@ -16,6 +16,7 @@ use open_shen_world_combat::{
     creature_level, mastery_bonus, reaction_add_hurt_prop,
 };
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
 use crate::client::ClientGadget;
@@ -95,7 +96,11 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let ActionParams::OvergrowDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    if ctx.sender.is_none() || world.get::<Gadget>(ctx.entity).is_none() {
+    let sender_avatar = ctx
+        .sender
+        .and_then(|uid| world.resource::<PlayerIndex>().get(uid))
+        .and_then(|player| current_avatar(world, player));
+    if sender_avatar.is_none() || world.get::<Gadget>(ctx.entity).is_none() {
         return Ok(());
     }
     let trigger = params.reaction_trigger_type;
