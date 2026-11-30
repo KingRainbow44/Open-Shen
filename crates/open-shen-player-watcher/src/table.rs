@@ -771,6 +771,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::IrodoriFinishFlowerTheme),
+    leaf(T::CrystalLinkLevelScoreReach),
+    leaf(T::CrystalLinkTotalMaxScoreReach),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
@@ -948,6 +950,17 @@ mod tests {
         for kind in [
             T::EffigyChallengeScore,
             T::ActivityChannellerSlabLoopDungeonTotalScore,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_crystal_link_score_kinds_are_leaves_its_settle_reports() {
+        for kind in [
+            T::CrystalLinkLevelScoreReach,
+            T::CrystalLinkTotalMaxScoreReach,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
