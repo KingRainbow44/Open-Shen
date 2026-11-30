@@ -297,7 +297,8 @@ team select is not built: a select during the transfer into a level answers 158.
 ### Entering a level (`progress.rs`)
 
 Built from official 3.4 `onTowerEnterLevelReq` and `enterTowerLevelDungeon`.
-`TowerEnterLevelReq { enter_point_id }`, in order: a player outside their own world gets
+`TowerEnterLevelReq { enter_point_id }` (7.2's `is_restart_floor` is read nowhere: official 3.4
+has no such field), in order: a player outside their own world gets
 `NOT_IN_SELF_SCENE`; no run (`Idle`, which a finished floor also is) or a run a rollover marked
 `reset_pending` gets `TOWER_NOT_RECORD`; a missing floor or level row `FAIL`. Any other state
 enters, `InLevel` included: the client sends the same request for the next level and for a retry
@@ -935,3 +936,29 @@ each proves:
     (Open Shen name): `is_restart_floor` at 12 and `is_show_end` at 3, sent as the client leaves
     a chamber's end page (next chamber, next floor, Try Again, the floor end page). It decodes
     now and has no handler; whether official answers it is open question 1.
+- [11-30-2026] (01:52:10) `fix/tower-retry-restart-floor`, DUN-59 (L34-2) and the restart flag.
+  - `TowerEnterLevelReq`'s bool at 11 is `is_restart_floor` (AstaPS, Starlight-Protocol's 7.0
+    dump), base field 2. Official 3.4's `TowerEnterLevelReq` has only `enter_point_id` and no
+    restart path, and every `TowerEnterLevelReq` in the lead34 traces, L34-2's Challenge Again
+    included, came with only the enter point (2 bytes). Nothing reads it, as with the surrender's
+    `is_reconfigure_party`; when the 7.2 client sets it is not recovered.
+  - Official retry, step by step (`enterTowerLevelDungeon`,
+    `resetCurLevelMirrorAvatarBeforeEnterLevel`, `onPostEnterSceneEvent`): the entry checks;
+    `getRandomLevelBuffs` into the Rsp's offers; `delAllBuffs`, `cur_tower_buff_id` and its uid
+    cleared, the mirror avatars' values put back;
+    `enterDungeon` makes a new `DungeonScene` (`jumpToScene`: `ENTER_DUNGEON`, a new transaction
+    and begin time, the full scene init); the old scene settles `CANCEL` only while its result is
+    still none (a failed chamber's is not); a new level transaction, team 1, the failed conditions
+    cleared. No `TowerCurLevelRecordChangeNotify` and no other tower notify; after the arrival
+    skills are locked, the team buffs go back on and a forced `TowerLevelStarCondNotify`. Ours
+    sent the same tower packets in the L34-2 trace; the scene was the only difference.
+  - Decision: the in-game lead's note of 2026-11-30 06:18:58Z (lead35, floor 3 chamber 1, dungeon
+    3312) showed a fresh entry (`ENTER_DUNGEON`, a new transaction) gives the old pick its Confirm
+    and takes it again, while Challenge Again (`ENTER_GOTO`, the old transaction) did not. The
+    coordinator took banked question q358 as yes on that evidence: 050 now enters a tower retry
+    into the chamber the player stands in as a fresh dungeon scene instance (050, same date). The
+    server side here is unchanged; DUN-59's FAIL is fixed for rerun.
+  - The Abyss all-dead with no prompt: the 7.2 client answers `DungeonPlayerDieNotify` itself with
+    `DungeonDieOptionReq` `OPT_CANCEL`, settled as result 2. Official 3.4
+    `onDungeonDieOptionReq` sends `DIE_OPT_CANCEL` to `handlePlayerQuitDungeon(DIE_OPTION, 2, ...)`,
+    a fail, so this matches official; nothing changed.

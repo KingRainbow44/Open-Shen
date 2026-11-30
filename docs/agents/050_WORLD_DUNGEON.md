@@ -237,7 +237,10 @@ pub enum DungeonPhase { Created, Running, Settled(DungeonOutcome), Closing(Dunge
 The entity is the scene entity 039's `get_or_spawn_scene(scene_id)` returns; this crate inserts
 `DungeonScene` on it. 039 keeps one scene entity per `SceneId` per world, so a world holds at most
 one instance of a dungeon scene, and `DungeonScene` is found by its scene entity. In co-op every
-member of the candidate team enters together (below), so they share the one instance.
+member of the candidate team enters together (below), so they share the one instance. The one
+exception is a tower retry into the scene the player stands in: 039's `retire_scene` takes the old
+entity off the index, the entry spawns a fresh one, and the old goes once its player has left it
+(tower runtime below).
 
 State machine:
 
@@ -928,10 +931,12 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
   to the spire. A player in a transfer is refused `FAIL` up front (official
   `isDestSceneDungeon`, -1). The old instance is
   taken off its scene for `check_enter`, which refuses a player already in a dungeon, and put
-  back if the entry is refused; a same-scene retry refused after `create` reset the scene's groups
-  and revise level settles the old one `Cancel` instead. Once in, the old one settles `Cancel`
-  (official settles it when its result is still none) and its timers and countdown stop; a
-  retry's new instance steps off the scene meanwhile, and the old one goes with its scene. Then
+  back if the entry is refused. A retry into the scene the player stands in retires that scene
+  first, as official `enterDungeon` makes a new `DungeonScene`: the entry spawns a fresh instance
+  and the player moves with `ENTER_DUNGEON`, a new transaction and begin time and the full scene
+  init; a refused retry reinstates the old scene with its level still running. Once in, the old
+  one settles `Cancel` (official settles it when its result is still none) and its timers and
+  countdown stop, and its scene goes when the player leaves it at `EnterSceneReadyReq`. Then
   043's `del_all_buffs` clears the team (official `delAllBuffs` runs before the entry; after it
   here, so a refused entry keeps the live level's buffs). After the entry, the scene's 049
   `SceneReviseLevel` becomes the level row's `monsterLevel` in place of the dungeon row's
@@ -1492,11 +1497,11 @@ Unit tests:
   `the_arrival_sends_every_condition_then_the_tick_only_changes`,
   `the_notify_numbers_conditions_from_one`,
   `the_next_level_keeps_the_spire_return_point_and_cancels_the_old_run`,
-  `a_retry_in_the_same_scene_starts_a_fresh_run`,
+  `a_retry_in_the_same_scene_enters_a_fresh_dungeon_scene`,
   `a_retry_of_a_running_level_settles_the_old_one_as_a_cancel`,
   `a_refused_entry_tells_070_and_leaves_the_old_run_running`,
   `an_entry_during_the_transfer_names_the_level_on_the_way`,
-  `a_retry_refused_after_the_scene_reset_cancels_the_old_level`,
+  `a_refused_retry_leaves_the_old_level_running_in_its_scene`,
   `surrender_settles_the_level_as_a_cancel`, `surrender_off_a_tower_level_is_refused`,
   `a_finished_challenge_freezes_its_left_time_for_the_settle`, `outcome_is_none_off_a_tower_level`,
   `a_damaging_hit_on_the_runs_avatar_marks_the_run_hurt`,
@@ -2505,3 +2510,33 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   released `DUNGEON_FIGHT` row has a 999 s quit countdown, so DUN-85's 999 s checks move to
   released `DUNGEON_STAMINA_FIGHT` 4069 (agent pick: its scene has a born point and points, its
   floor is unchecked). In-game: DUN-85, not run.
+- [11-30-2026] (01:52:10) `fix/tower-retry-restart-floor`, DUN-59 (L34-2): a tower retry into the
+  chamber the player stands in is a fresh dungeon scene instance. Evidence: the in-game lead's
+  note of 2026-11-30 06:18:58Z (lead35, uid 12, floor 3 chamber 1, dungeon 3312): a fresh entry
+  from the spire got `ENTER_DUNGEON` with a new transaction and the old pick showed Confirm and was
+  taken again (buff 701024), while Challenge Again got `ENTER_GOTO` with the old transaction and
+  no Confirm, as in L34-2. The coordinator took banked question q358 as yes on that evidence,
+  scoped to the tower retry, so the one-instance-per-scene rule holds for every other entry.
+  - 039: `retire_scene` drops the scene from the index (and a transient dungeon's tag ops),
+    `reinstate_scene` puts it back, `is_retired` tells one; a transfer out of a retired scene is
+    never same-scene, so into its own id it is `ENTER_DUNGEON`; `despawn_if_unused` drops a
+    retired scene once its players are gone, whoever heads to its id; `despawn_scene` leaves the
+    tag ops alone for a retired scene, as they are the fresh one's.
+  - `tower::enter_level`: a retry retires the old scene before `enter`, which spawns and creates
+    the fresh instance; a refusal reinstates the old one with its level running (no cancel any
+    more, it was never reset); `retire` no longer swaps two instances on one entity.
+    `instance::on_left_scene` skips a player heading into the id it left, so leaving the retired
+    scene does not drop them from the fresh instance.
+  - Tests: world-scene `an_entry_after_a_retire_makes_a_fresh_instance_and_drops_the_old_one`,
+    `a_reinstated_scene_takes_its_id_back`; world-dungeon
+    `a_retry_in_the_same_scene_enters_a_fresh_dungeon_scene` (was
+    `a_retry_in_the_same_scene_starts_a_fresh_run`),
+    `a_refused_retry_leaves_the_old_level_running_in_its_scene`
+    (was `a_retry_refused_after_the_scene_reset_cancels_the_old_level`), and
+    `a_retry_of_a_running_level_settles_the_old_one_as_a_cancel` and
+    `a_hurt_gadget_is_kept_and_a_retry_starts_clean` read the fresh scene. Each seen failing on
+    the old code or a `todo!()` stub first.
+  - Known window: the retired scene's groups stay loaded from the retry until the player's
+    `EnterSceneReadyReq` (its instance, run and timers are gone at once), as official keeps the
+    old scene until the player leaves it.
+  - In-game: DUN-59's retry check, fixed for rerun, not run.

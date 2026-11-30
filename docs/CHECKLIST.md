@@ -297,9 +297,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   strengthen advice the 7.2 prompt's "Leave Domain?" sends `PlayerQuitDungeonReq` with
   `is_quit_immediately`, which the server settles as result 3, not failed (11-30 L34-1). Official
   3.4 settles that quit as a cancel too, so the check is reworded for rerun. Tests: DUN-35.
-- [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
-  selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
-  be picked again (11-30 L34-2). Tests: DUN-59.
+- [ ] **L34-2** (fixed for rerun) A failed Abyss chamber's retry offers the blessings again with
+  the old pick still selected and no Confirm for it, while the server has removed that buff; the
+  same blessing cannot be picked again (11-30 L34-2). A retry now enters a fresh dungeon scene
+  (`ENTER_DUNGEON`, a new transaction), as a fresh entry was seen to fix it (050 and 070, 11-30
+  01:52 entries). Tests: DUN-59, DUN-62.
 - [ ] **L34-3** (fixed for rerun) The Imaginarium Theater act team page showed no Principal
   Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
   there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
@@ -467,7 +469,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (8 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (5 tests): DUN-57, DUN-58, DUN-59, DUN-60
-- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
+- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (6 tests): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (6 tests): DUN-68, DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (12 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
 - [ ] **QST 9.2** The quest log, variables and quest notifies (6 tests): QST-19, QST-20, QST-22, QST-27, QST-29
