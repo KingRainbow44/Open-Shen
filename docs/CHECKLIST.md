@@ -585,7 +585,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
 
-- [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
+- [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331 (test)
 
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`TrialAvatarActivityRewardDetailInfo` passed, received and can-take fields): PRO-308

@@ -34,6 +34,9 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::MATCH);
+    r.init_world(|world, _| {
+        world.init_resource::<punish::HideAndSeekMatch>();
+    });
     r.on_player(PlayerPhase::Leaving, on_leaving);
     r.on_notify::<PlayerStartMatchReq>(request::on_start);
     r.on_request(request::on_cancel);

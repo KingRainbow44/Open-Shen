@@ -45,8 +45,8 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   empty).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
-  `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
-  is stub-only).
+  `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (the running hide and seek play's
+  match through the game's `HideAndSeekMatch`, and the next ban's length).
 - `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,

@@ -244,7 +244,8 @@ and info hooks, and the moderation callout.
   `HideAndSeekSetReadyReq`, neither answered, and `HideAndSeekSelectSkillReq` (051's
   `select_skills`, answered), `HideAndSeekEntered` counting the player's identity, and
   `HideAndSeekEnded` putting each kept team back once no play runs and clearing the owner's
-  activity while it holds that play index and no play of it runs.
+  activity while it holds that play index and no play of it runs; 071's `HideAndSeekMatch` as the
+  world owner's running play's match id.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or

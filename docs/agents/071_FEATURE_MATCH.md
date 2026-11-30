@@ -418,8 +418,13 @@ force quit forgiven at the reset, the earlier agent pick) until it is recovered.
 still refuses a general start (`MP_MATCH_IN_PUNISH`, with `punish_end_time`).
 `PlayerGetForceQuitBanInfoReq`, official `onPlayerGetForceQuitBanInfoReq`, reads the match id of
 the scene owner's running hide and seek play and answers `expire_time` as the ban the next force
-quit would earn (`punishTime` of `times + 1`), empty with no such play; hide and seek is
-stub-only, so it is answered empty (`SUCC`, match id and expire time 0) until 062 provides it.
+quit would earn (`punishTime` of `times + 1`, the last row past the table, the count read
+without a refresh), empty with no such play or a play without a match (match id 0). The match id
+comes through the `HideAndSeekMatch` resource the game sets: the world owner's running play
+(062's `findCurrentHideAndSeekPlay`, the seam's `running_play`), its `HideAndSeekPlay::match_id`.
+Only official `startHideAndSeekByMatch` gives a play a match id; the GM and draft starts give 0
+and no matched start is built, so the answer stays empty in practice. The 7.2 command id of the
+request is unknown (FEA-331), so no 7.2 client reaches it yet.
 
 ### Invite flows (`invite.rs`)
 
@@ -1189,3 +1194,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   mp play's: a skip refusal names nobody, the result notify goes out before the start, the start
   drops the invite, and a lone owner's match refusal is only logged. Tests seen failing on stubs
   first. In-game checks recorded under FEA-330, not run.
+- [11-30-2026] (05:56:47) FEA-331 on `feat/activity-requests-misc`, against official 3.4
+  `onPlayerGetForceQuitBanInfoReq`: the ban info answers the running hide and seek play's match
+  and the next ban's length, as "Punishment" now says; the match id comes through
+  `HideAndSeekMatch`, set by the game to the world owner's running play (051's new
+  `HideAndSeekPlay::match_id`, 0 for every start built here). Tests seen failing on a stub first.
+  The request still has no 7.2 command id, so the in-game check is blocked on client recovery.

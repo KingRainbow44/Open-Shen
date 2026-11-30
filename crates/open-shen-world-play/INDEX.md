@@ -104,7 +104,7 @@ mechanicus kinds.
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
-  `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
+  `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
   `find`, `of_gallery`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4

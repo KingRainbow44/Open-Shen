@@ -8,6 +8,7 @@ use open_shen_feature_activity::hide_and_seek::{
     choose_hunter, count_identity, end_play, hider_count, next_play_index, opening_hide_and_seek,
     set_in_play, state,
 };
+use open_shen_feature_match::punish::HideAndSeekMatch;
 use open_shen_player_core::avatar::by_id;
 use open_shen_player_core::team::{MpTeam, restore_mp_team, set_mp_team};
 use open_shen_proto::game::{
@@ -23,6 +24,9 @@ use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.insert_resource(HideAndSeekMatch(running_match));
+    });
     r.on_event(on_ended);
     r.on_event(on_entered);
     r.on_notify(select_avatar);
@@ -61,6 +65,15 @@ pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
     let map = data.activity().hide_and_seek.maps.get(held.cur_map_id)?;
     let scene = scene_entity(world, map.scene_id)?;
     hide_and_seek::find(world, scene, map.group_id, held.play_index)
+}
+
+/// Official reads the play of the player's scene owner, here the world's owner.
+fn running_match(world: &World, _: Entity) -> u32 {
+    let owner = world.resource::<WorldOwner>().uid;
+    let owner = world.resource::<PlayerIndex>().get(owner);
+    let play = owner.and_then(|owner| running_play(world, owner));
+    let play = play.and_then(|play| world.get::<HideAndSeekPlay>(play));
+    play.map_or(0, |play| play.match_id)
 }
 
 /// Official handler routing: a guest's request goes through the world owner's activity.
