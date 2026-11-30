@@ -47,6 +47,10 @@ pub struct WorldReads {
     pub activity_schedule_ended: fn(&World, u32) -> bool,
     /// Official `isRecipeUnlocked`; `None` until the seam installs feature-craft's.
     pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
+    /// An achievement's wire `Achievement.Status` code; `None` for one the pack lacks.
+    pub achievement_status: fn(&World, Entity, u32) -> Option<u32>,
+    /// Every goods of the shop type is at its buy limit; `None` for a type with no goods.
+    pub shop_sold_out: fn(&World, Entity, u32) -> Option<bool>,
     /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
     /// Official `GCGBasic::isExpOverflow` of an Invokation level.
@@ -82,6 +86,8 @@ impl Default for WorldReads {
             activity_schedule_cond_met: |_, _, _, _| false,
             activity_schedule_ended: |_, _| false,
             recipe_unlocked: |_, _, _| None,
+            achievement_status: |_, _, _| None,
+            shop_sold_out: |_, _, _| None,
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,
             activity_quest_content: |_, _, _, _| None,

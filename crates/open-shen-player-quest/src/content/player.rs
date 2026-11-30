@@ -103,6 +103,36 @@ pub(super) fn achievement_state_equal(
     (id && want == i64::from(status)).then_some(Step::Set(1))
 }
 
+pub(super) fn shop_sell_out_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let [shop, sold_out, ..] = content.params[..] else {
+        return None;
+    };
+    let shop_type = u32::try_from(shop).ok()?;
+    let sold = (WorldReads::of(cx.world).shop_sold_out)(cx.world, cx.player, shop_type)?;
+    Some(u32::from(sold && sold_out == 1))
+}
+
+pub(super) fn achievement_isachieved_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (want, status) = achievement_now(cx, content)?;
+    let achieved = matches!(status, FINISHED | REWARD_TAKEN);
+    Some(u32::from(achieved == (want == 1)))
+}
+
+pub(super) fn achievement_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (want, status) = achievement_now(cx, content)?;
+    Some(u32::from(want == i64::from(status)))
+}
+
+/// `params[1]`, then the status `params[0]`'s achievement holds now.
+fn achievement_now(cx: &ContentCx, content: &QuestContent) -> Option<(i64, u32)> {
+    let [id, want, ..] = content.params[..] else {
+        return None;
+    };
+    let id = u32::try_from(id).ok()?;
+    let status = (WorldReads::of(cx.world).achievement_status)(cx.world, cx.player, id)?;
+    Some((want, status))
+}
+
 /// Wire `Achievement.Status` codes.
 const FINISHED: u32 = 2;
 const REWARD_TAKEN: u32 = 3;
@@ -588,5 +618,44 @@ mod tests {
         assert_eq!(is(&not_achieved, moved(81230, 1)), Some(Step::Set(1)));
         assert_eq!(state(&unfinished, moved(81233, 1)), Some(Step::Set(1)));
         assert_eq!(state(&unfinished, moved(81233, 2)), None);
+    }
+
+    #[test]
+    fn the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now() {
+        let mut harness = Harness::new();
+        let sold_out = |shop| content(QuestContentType::ShopSellOut, &[shop, 1]);
+        let achieved = |id, want| content(QuestContentType::AchievementIsachieved, &[id, want]);
+        let state = |id, want| content(QuestContentType::AchievementStateEqual, &[id, want]);
+        let unread = shop_sell_out_now(&cx(&harness), &sold_out(1103));
+        harness.world.insert_resource(WorldReads {
+            achievement_status: |_, _, id| match id {
+                81230 => Some(2),
+                81233 => Some(1),
+                _ => None,
+            },
+            shop_sold_out: |_, _, shop_type| (shop_type != 0).then_some(shop_type == 1103),
+            ..WorldReads::default()
+        });
+
+        let cx = cx(&harness);
+        assert_eq!(unread, None);
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(1103)), Some(1));
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(1108)), Some(0));
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(0)), None);
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81230, 1)),
+            Some(1)
+        );
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81230, 0)),
+            Some(0)
+        );
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81233, 0)),
+            Some(1)
+        );
+        assert_eq!(achievement_isachieved_now(&cx, &achieved(9, 1)), None);
+        assert_eq!(achievement_state_equal_now(&cx, &state(81233, 1)), Some(1));
+        assert_eq!(achievement_state_equal_now(&cx, &state(81230, 1)), Some(0));
     }
 }

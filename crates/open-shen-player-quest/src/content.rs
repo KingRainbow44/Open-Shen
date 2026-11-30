@@ -570,7 +570,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         ACHIEVEMENT,
         QuestContentType::AchievementIsachieved,
         player::achievement_isachieved,
-        None,
+        Some(player::achievement_isachieved_now),
     ),
     recovered(
         QuestContentType::EventsItemStatus,
@@ -581,7 +581,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         ACHIEVEMENT,
         QuestContentType::AchievementStateEqual,
         player::achievement_state_equal,
-        None,
+        Some(player::achievement_state_equal_now),
     ),
     recovered(
         QuestContentType::UnlockAnyTransPoint,
@@ -617,7 +617,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         SHOP,
         QuestContentType::ShopSellOut,
         player::shop_sell_out,
-        None,
+        Some(player::shop_sell_out_now),
     ),
     recovered_on(
         UNBUILT_QUEST_CHECK,

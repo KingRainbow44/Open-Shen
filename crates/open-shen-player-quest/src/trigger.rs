@@ -203,7 +203,7 @@ pub enum QuestTrigger {
     MiscRenamed {
         kind: u32,
     },
-    /// Assumed: a buy left every goods of the shop type at its limit; nothing raises it yet.
+    /// Assumed: a buy left every goods of the shop type at its limit, from feature-shop.
     ShopSoldOut {
         shop_type: u32,
     },
