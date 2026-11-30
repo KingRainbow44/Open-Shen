@@ -1,7 +1,7 @@
 # Quest accept rows of the wrong shape
 
-3720 findings on the accept rows of `Server/QuestAccept.json`, where a row contradicts the
-client data official reads. Plan 080 (`docs/agents/080_QUEST_ACCEPT_AUDIT.md`) defines each kind
+3720 findings on the accept rows of `Server/QuestAccept.json` in the next pack, the one with plan
+080 C2's rows (7.2.0-wave63 has 3867), where a row contradicts the client data official reads. Plan 080 (`docs/agents/080_QUEST_ACCEPT_AUDIT.md`) defines each kind
 and the rule that reshapes it.
 
 **Derived** findings are settled offline by 080's rules; **Hint** findings only pick what to

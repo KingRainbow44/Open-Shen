@@ -1,7 +1,7 @@
 # Quest steps with no accept data
 
-1519 of the 34249 sub quests in the pack, in 1310 main quests, have no row in
-`Server/QuestAccept.json`. The quest gate blocks every main quest listed below
+1519 of the 34249 sub quests in the next pack, the one with plan 080 C2's rows (7.2.0-wave63 has
+1847), in 1310 main quests, have no row in `Server/QuestAccept.json`. The quest gate blocks every main quest listed below
 (`NoAcceptData`), so none of its steps is ever accepted.
 
 **Why it is missing:** accept conds and begin execs are server-only, so the 7.2 client data has
