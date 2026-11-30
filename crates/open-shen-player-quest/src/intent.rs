@@ -5,7 +5,8 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DepotPlan;
 use open_shen_types::{
-    EntityId, GadgetId, GroupId, MainQuestId, QuestId, SceneId, TalkId, Uid, Vec3,
+    AvatarId, DungeonId, EntityId, GadgetId, GroupId, MainQuestId, PointId, QuestId, SceneId,
+    TalkId, Uid, Vec3,
 };
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
@@ -368,6 +369,45 @@ pub struct ClearVehicle {
 }
 
 impl Intent for ClearVehicle {}
+
+/// Assumed for `CLEAR_PERSISTENT_DUNGEON_SCENE`: the owner's stored state of the scene goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResetPersistentDungeon {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Intent for ResetPersistentDungeon {}
+
+/// Assumed for `MODIFY_DUNGEON_EXIT_POINT`: leaving the dungeon goes to this point instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetDungeonExitPoint {
+    pub uid: Uid,
+    pub dungeon_id: DungeonId,
+    pub scene_id: SceneId,
+    pub point_id: PointId,
+}
+
+impl Intent for SetDungeonExitPoint {}
+
+/// Assumed for `DEFERRED_DUNGEON_MODIFY_WEATHER_AREA`: an area of the dungeon the player is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetDungeonWeatherArea {
+    pub uid: Uid,
+    pub area_id: u32,
+    pub state: AreaState,
+}
+
+impl Intent for SetDungeonWeatherArea {}
+
+/// Assumed for `CHANGE_CURRENT_AVATAR`: the team member of this avatar becomes current.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeCurrentAvatar {
+    pub uid: Uid,
+    pub avatar_id: AvatarId,
+}
+
+impl Intent for ChangeCurrentAvatar {}
 
 /// Official `modifyCollectionState`, run by the seam on feature-exploration's Aranara records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

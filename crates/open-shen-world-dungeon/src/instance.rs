@@ -62,6 +62,8 @@ pub struct DungeonScene {
     pub level_config_ids: BTreeMap<u32, u32>,
     /// Not official: the dungeon `enter_from` left, which every quit re-enters.
     pub quit_to: Option<DungeonId>,
+    /// Official `is_mark_reset_`: this persistent instance is not stored; a restart clears it.
+    pub mark_reset: bool,
 }
 
 /// Official `challenge_left_time_map_`: seconds left at each timed challenge's finish.
@@ -123,6 +125,7 @@ impl DungeonScene {
             challenge_left_times: ChallengeLeftTimes::default(),
             level_config_ids: BTreeMap::new(),
             quit_to: None,
+            mark_reset: false,
         }
     }
 }

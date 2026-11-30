@@ -42,7 +42,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
-  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`,
+  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`, the Snezhnaya frigid
+  `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -352,6 +353,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
   `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and
   `v4_default_skill`.
+- `excel/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and its
+  scrambled starts-enabled flag.
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
@@ -437,7 +440,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
-  with its client code; `TypeName`, a known variant or the raw string.
+  with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
+  string.
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
@@ -469,7 +473,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
-  `is_transient_dungeon`, `WorldAreaRow` and
+  `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
   `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
@@ -479,6 +483,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+- `excel/scenery.rs`: `SubSceneryRow` (`QuestSubSceneryExcelConfigData`): the scrambled id and
+  primary scenery columns; the group and suite column is not read.
 - `excel/server_message.rs`: `ServerMessageRow` with the seeded 3.4 `luaKeys`, `ServerMessages`
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.
@@ -572,7 +578,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  and `group_var_writers`.
+  `group_var_writers`, and the sub scenery and holy soil region tables.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

@@ -1,5 +1,6 @@
 //! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
 
+mod area;
 pub mod error;
 pub mod exec;
 pub mod grant;
@@ -86,6 +87,12 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
+        schedule.add_systems(
+            area::sync_area_groups
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc)
+                .before(ResonanceResend),
+        );
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
@@ -111,5 +118,6 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.spawned.push(team::init_server_entity_abilities);
     hooks.avatar_entered.push(init::rebuild_abilities);
     hooks.avatar_left.push(init::clear_abilities);
+    hooks.joining.push(area::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }

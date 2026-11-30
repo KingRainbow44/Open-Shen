@@ -30,17 +30,18 @@ pub use area::{
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
-    AvatarStageType, CampTargetType, ChangeTagParams, ClearShareCdParams, ClimateMeterParams,
-    ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName,
-    CopyGlobalValueParams, CostStaminaParams, CrashDamageParams, CreateGadgetOnKillParams,
-    CreateGadgetParams, CrystalShieldHpParams, DropElemBallType, DropEquipPartsParams,
-    ElemBallParams, ElementShieldParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
-    FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
-    GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
-    KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
-    LuaCallParams, LuaCallType, MixinKind, MixinParams, ModifySkillCdByModifierCountParams,
-    ModifySkillCdParams, REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams,
-    ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
+    AvatarStageType, CampTargetType, ChangeFrigidParams, ChangeTagParams, ClearShareCdParams,
+    ClimateMeterParams, ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin,
+    ConfigTypeName, CopyGlobalValueParams, CostStaminaParams, CrashDamageParams,
+    CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, DropElemBallType,
+    DropEquipPartsParams, ElemBallParams, ElementShieldParams, EnviroWeatherParams,
+    EquipPartParams, FightPropSource, FightPropertyParams, FinishWatcherParams, FrigidCostType,
+    FrigidPriority, GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams,
+    GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
+    KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
+    MixinKind, MixinParams, ModifySkillCdByModifierCountParams, ModifySkillCdParams,
+    REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
+    ResistClimateParams, ResistFrigidParams, ReviveDeadParams, ReviveElemEnergyParams,
     ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
     SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
@@ -234,6 +235,7 @@ pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables,
 };
+pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
     DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, HomeAnimalRow,
@@ -319,6 +321,7 @@ pub use excel::scene::{
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
     TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,

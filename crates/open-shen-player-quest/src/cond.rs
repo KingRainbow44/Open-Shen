@@ -449,7 +449,7 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 18] = [
+    const RECOVERED_EXECS: [QuestExecType; 41] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
         QuestExecType::EnterVehicle,
@@ -468,6 +468,29 @@ mod tests {
         QuestExecType::BatchSetQuestVar,
         QuestExecType::SetOpenStateV2,
         QuestExecType::BatchSetOpenState,
+        QuestExecType::UnlockEventsItem,
+        QuestExecType::ClearQuestCheckData,
+        QuestExecType::InheritFinishedParentQuestSceneTempResource,
+        QuestExecType::DelSceneTempRes,
+        QuestExecType::SetAbyssWarLevelState,
+        QuestExecType::SetAbyssWarLimitRegionState,
+        QuestExecType::ClearAbyssWarData,
+        QuestExecType::ActivatePersistentDungeonScene,
+        QuestExecType::ClearPersistentDungeonScene,
+        QuestExecType::AddAbyssWarAccountData,
+        QuestExecType::ChangeCurrentAvatar,
+        QuestExecType::ActivateScenery,
+        QuestExecType::ModifyDungeonExitPoint,
+        QuestExecType::SetSceneVar,
+        QuestExecType::BeginHolySoil,
+        QuestExecType::FinishHolySoil,
+        QuestExecType::DeferredDungeonRefreshGroupSuite,
+        QuestExecType::DeferredDungeonModifyWeatherArea,
+        QuestExecType::EnableHolySoilMapRegion,
+        QuestExecType::DisableHolySoilMapRegion,
+        QuestExecType::DeferredDungeonNotifyGroupLua,
+        QuestExecType::DeferredDungeonAddSceneTag,
+        QuestExecType::DeferredDungeonDelSceneTag,
     ];
 
     const TALK_EXECS: [QuestExecType; 4] = [
@@ -503,7 +526,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 61] = [
+    const M5_EXECS: [QuestExecType; 62] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -565,6 +588,7 @@ mod tests {
         QuestExecType::RemovePatternGroup,
         QuestExecType::ReloadSceneTag,
         QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
+        QuestExecType::OpenBored,
     ];
 
     fn level_at_least_two(_: &CondCx, cond: &QuestCond) -> bool {
