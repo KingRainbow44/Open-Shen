@@ -187,7 +187,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -375,6 +375,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/irodori.rs`: 062's `IrodoriPoetryTables` (poetry theme rows with their scan configs,
   line rows with the quest var a filled line writes), `lists_index` and `inspiration` (official
   3.4's values where the 7.2 pack lacks the columns).
+- `excel/irodori_chess.rs`: 051's `IrodoriChessTables` (map rows with their dungeon, initial
+  building points and entrance and exit points, level rows with the normal and hard map, gear rows), `map_of_dungeon` and
+  `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use

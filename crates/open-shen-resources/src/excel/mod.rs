@@ -34,6 +34,7 @@ pub(crate) mod home;
 pub(crate) mod hunting;
 pub(crate) mod inference;
 pub(crate) mod irodori;
+pub(crate) mod irodori_chess;
 pub(crate) mod item;
 pub(crate) mod ley_line;
 pub(crate) mod mail;

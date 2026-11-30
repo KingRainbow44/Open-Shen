@@ -22,6 +22,7 @@ use crate::excel::graven_innocence::{
 };
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::irodori::IrodoriPoetryTables;
+use crate::excel::irodori_chess::IrodoriChessTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
@@ -1266,6 +1267,7 @@ pub struct ActivityTables {
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub irodori_poetry: IrodoriPoetryTables,
+    pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
@@ -1370,6 +1372,7 @@ impl ActivityTables {
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
+            irodori_chess: IrodoriChessTables::load(pack, &mut errors),
             sales,
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
             arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
@@ -1459,6 +1462,7 @@ impl ActivityTables {
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.irodori_poetry.row_counts());
+        counts.extend(self.irodori_chess.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());

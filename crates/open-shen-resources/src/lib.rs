@@ -253,6 +253,9 @@ pub use excel::irodori::{
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables,
 };
+pub use excel::irodori_chess::{
+    IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
+};
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
     FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
