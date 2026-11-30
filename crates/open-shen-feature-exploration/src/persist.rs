@@ -26,11 +26,12 @@ use crate::proto::{
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
     HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    OfferingBin, OfferingsCompBin, RegionSearchBin, RegionSearchCompBin, RegionSearchPlayBin,
-    RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin, ReputationCompBin, RoutineBin,
-    RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    OfferingBin, OfferingsCompBin, RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin,
+    RegionSearchPendingBin, RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin,
+    RegionalPlayVarBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
+    TribesCompBin,
 };
-use crate::region_search::{Play, Region, RegionSearches, Search};
+use crate::region_search::{PendingChanges, Play, PlayChange, Region, RegionSearches, Search};
 use crate::regional_play::RegionalPlays;
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -389,6 +390,75 @@ fn region_searches_from_bin(bin: RegionSearchCompBin) -> RegionSearches {
     RegionSearches {
         plays: bin.plays.into_iter().map(play).collect(),
     }
+}
+
+/// A guest's opens and closes, carried home to its own world.
+pub const REGION_SEARCH_PENDING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/region-search-pending",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<PendingChanges>(cx),
+    save: |cx, out| {
+        let pending = cx
+            .root()
+            .get::<PendingChanges>()
+            .cloned()
+            .unwrap_or_default();
+        pending_to_bin(&pending).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = pending_from_bin(RegionSearchPendingBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+fn pending_to_bin(pending: &PendingChanges) -> RegionSearchPendingBin {
+    let change = |change: &PlayChange| match *change {
+        PlayChange::Open {
+            play_id,
+            activity_id,
+            schedule_id,
+            replaces,
+        } => RegionSearchChangeBin {
+            is_open: true,
+            play_id,
+            activity_id,
+            schedule_id,
+            replaces: replaces.unwrap_or(0),
+            ..RegionSearchChangeBin::default()
+        },
+        PlayChange::Close { play_id } => RegionSearchChangeBin {
+            play_id,
+            ..RegionSearchChangeBin::default()
+        },
+    };
+
+    RegionSearchPendingBin {
+        changes: pending.0.iter().map(change).collect(),
+        ..RegionSearchPendingBin::default()
+    }
+}
+
+fn pending_from_bin(bin: RegionSearchPendingBin) -> PendingChanges {
+    let change = |bin: RegionSearchChangeBin| {
+        if !bin.is_open {
+            return PlayChange::Close {
+                play_id: bin.play_id,
+            };
+        }
+        PlayChange::Open {
+            play_id: bin.play_id,
+            activity_id: bin.activity_id,
+            schedule_id: bin.schedule_id,
+            replaces: (bin.replaces != 0).then_some(bin.replaces),
+        }
+    };
+
+    PendingChanges(bin.changes.into_iter().map(change).collect())
 }
 
 /// The owner's zones, so a guest neither loads nor overwrites them.
@@ -1395,11 +1465,34 @@ mod tests {
     }
 
     #[test]
+    fn pending_region_search_changes_round_trip() {
+        let open = PlayChange::Open {
+            play_id: 1001,
+            activity_id: 5020,
+            schedule_id: 5_020_001,
+            replaces: Some(1002),
+        };
+        let plain_open = PlayChange::Open {
+            replaces: None,
+            play_id: 1002,
+            activity_id: 5020,
+            schedule_id: 5_020_001,
+        };
+        let close = PlayChange::Close { play_id: 1001 };
+        let pending = PendingChanges(vec![open, close, plain_open]);
+
+        let loaded = pending_from_bin(decode(pending_to_bin(&pending)));
+
+        assert_eq!(loaded, pending);
+    }
+
+    #[test]
     fn only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
         assert_eq!(GROUP_LINK.scope, PersistScope::WorldOwner);
         assert_eq!(REGION_SEARCH.scope, PersistScope::WorldOwner);
+        assert_eq!(REGION_SEARCH_PENDING.scope, PersistScope::Player);
         assert_eq!(DEATH_ZONE.scope, PersistScope::WorldOwner);
         assert_eq!(CITY.scope, PersistScope::Player);
         assert_eq!(REGIONAL_PLAY.scope, PersistScope::Player);

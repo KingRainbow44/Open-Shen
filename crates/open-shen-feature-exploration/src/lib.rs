@@ -79,6 +79,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ROUTINE);
     r.persist(persist::GROUP_LINK);
     r.persist(persist::REGION_SEARCH);
+    r.persist(persist::REGION_SEARCH_PENDING);
     r.persist(persist::DEATH_ZONE);
     r.persist(persist::REGIONAL_PLAY);
     r.init_world(|world, _| {

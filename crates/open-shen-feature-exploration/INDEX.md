@@ -42,7 +42,7 @@ list).
   (official `getPolygonIdByPos` and `findDeathZoneIdByPolygonId`) for the seam's walk.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
-  `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
+  `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
   game seam), `NotifyOfferingGroup`, `HuntingAbilityGroup`, `NotifyHuntingFinal`,
   `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
@@ -89,10 +89,12 @@ list).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
   `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing`,
-  `/routine` and `/regional-play`.
+  `/routine`, `/regional-play` and `/region-search-pending`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `RegionSearches` (official `PlayerRegionSearchComp`, on the world
-  owner) and `RegionSearchReads`: `open_play` and `close_play` for 062's region search execs,
+  owner) and `RegionSearchReads`: `change` (`open_play`, `close_play`) for 062's region search
+  execs, a guest's held in `PendingChanges` until its own world's login, `play_finished` and
+  `search_finished` for 062's conds, `RegionSearchFinished`,
   searches started on their conds with their oneoff groups and a recycle draw,
   `add_search_progress` and `add_recycle_progress` for 053's calls, the region change notify,
   `TakeRegionSearchRewardReq`, `GetRegionSearchReq`, login, daily refresh and

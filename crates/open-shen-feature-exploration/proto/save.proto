@@ -268,3 +268,17 @@ message RegionSearchRegionBin {
   repeated uint32 recycle_groups = 3;
   uint32 recycle_progress = 4;
 }
+
+// The `feature-exploration/region-search-pending` part: opens and closes asked while a guest.
+message RegionSearchPendingBin {
+  repeated RegionSearchChangeBin changes = 1;
+}
+
+// A close carries only `play_id`; `replaces` 0 replaces nothing.
+message RegionSearchChangeBin {
+  bool is_open = 1;
+  uint32 play_id = 2;
+  uint32 activity_id = 3;
+  uint32 schedule_id = 4;
+  uint32 replaces = 5;
+}

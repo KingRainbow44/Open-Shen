@@ -120,8 +120,16 @@ message RegionSearchBin
   field 3 progress uint32 implicit
   field 4 regions RegionSearchRegionBin repeated
   field 5 is_entered bool implicit
+message RegionSearchChangeBin
+  field 1 is_open bool implicit
+  field 2 play_id uint32 implicit
+  field 3 activity_id uint32 implicit
+  field 4 schedule_id uint32 implicit
+  field 5 replaces uint32 implicit
 message RegionSearchCompBin
   field 1 plays RegionSearchPlayBin repeated
+message RegionSearchPendingBin
+  field 1 changes RegionSearchChangeBin repeated
 message RegionSearchPlayBin
   field 1 id uint32 implicit
   field 2 activity_id uint32 implicit

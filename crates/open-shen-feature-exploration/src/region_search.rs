@@ -57,6 +57,25 @@ pub struct Region {
     pub recycle_progress: u32,
 }
 
+/// 062's opens and closes of a play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayChange {
+    /// `replaces` closes once this play opens, as official `WaterSpiritActivity` does.
+    Open {
+        play_id: u32,
+        activity_id: u32,
+        schedule_id: u32,
+        replaces: Option<u32>,
+    },
+    Close {
+        play_id: u32,
+    },
+}
+
+/// Changes asked while a guest; official makes them on the player's own plays at once.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingChanges(pub Vec<PlayChange>);
+
 /// The world's answers; until the seam installs them no activity cond holds.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionSearchReads {
@@ -93,8 +112,48 @@ pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u
         .collect()
 }
 
+/// The owner's change runs now; a guest's waits for its own world's login.
+pub fn change(world: &mut World, player: Entity, change: PlayChange) -> bool {
+    if !is_owner(world, player) {
+        let mut entity = world.entity_mut(player);
+        let mut pending = entity.entry::<PendingChanges>().or_default().into_mut();
+        pending.0.push(change);
+        return true;
+    }
+
+    match change {
+        PlayChange::Open {
+            play_id,
+            activity_id,
+            schedule_id,
+            replaces,
+        } => {
+            let opened = open_play(world, player, play_id, activity_id, schedule_id);
+            if opened && let Some(replaced) = replaces {
+                close_play(world, player, replaced);
+            }
+            opened
+        }
+        PlayChange::Close { play_id } => close_play(world, player, play_id),
+    }
+}
+
 /// Official `addRegionSearchPlay`: refused for a play held or without a row.
 pub fn open_play(
+    world: &mut World,
+    owner: Entity,
+    play_id: u32,
+    activity_id: u32,
+    schedule_id: u32,
+) -> bool {
+    let opened = hold_play(world, owner, play_id, activity_id, schedule_id);
+    if opened {
+        broadcast(world, owner);
+    }
+    opened
+}
+
+fn hold_play(
     world: &mut World,
     owner: Entity,
     play_id: u32,
@@ -120,12 +179,19 @@ pub fn open_play(
         held.plays.insert(play_id, play);
     });
     refresh_play(world, owner, play_id);
-    broadcast(world, owner);
     true
 }
 
 /// Official `delRegionSearchPlay`: every search's groups go at once.
 pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
+    let closed = drop_play(world, owner, play_id);
+    if closed {
+        broadcast(world, owner);
+    }
+    closed
+}
+
+fn drop_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     let Some(mut play) = held_play(world, owner, play_id) else {
         debug!("region search play {play_id} not held, not closed");
         return false;
@@ -140,7 +206,6 @@ pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     update(world, owner, |held| {
         held.plays.remove(&play_id);
     });
-    broadcast(world, owner);
     true
 }
 
@@ -386,23 +451,28 @@ pub(crate) fn on_get(world: &mut World, ctx: &HandlerCtx, _: GetRegionSearchReq)
     send_to(world, ctx.player, notify);
 }
 
-/// Official `onLogin`: plays refresh, then outside a relogin each with a row asks for its groups.
+/// Official `onLogin`: plays refresh, groups load outside a relogin, then a guest's changes land.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
-    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(world.resource::<WorldOwner>().uid) {
+    if !is_owner(world, player) {
         return;
     }
+
     let plays: Vec<u32> = records(world, player).plays.into_keys().collect();
     for &play_id in &plays {
         refresh_play(world, player, play_id);
     }
-    if (reads(world).is_relogin)(world, player) {
-        return;
+    if !(reads(world).is_relogin)(world, player) {
+        register_held(world, player, plays);
     }
+    land_pending(world, player);
+}
 
+/// Official `RegionSearchPlay::onLogin` only logs a play whose row is gone.
+fn register_held(world: &mut World, owner: Entity, plays: Vec<u32>) {
     let data = data(world);
     let tables = data.exploration();
     for play_id in plays {
-        let Some(play) = held_play(world, player, play_id) else {
+        let Some(play) = held_play(world, owner, play_id) else {
             continue;
         };
         if tables.region_searches.get(play_id).is_none() {
@@ -410,12 +480,39 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
             continue;
         }
         let groups: Vec<GroupId> = play.searches.values().flat_map(search_groups).collect();
-        let revise_level = play_revise_level(world, player, tables, play_id);
-        ask(world, player, |uid| GroupRequest::Register {
+        let revise_level = play_revise_level(world, owner, tables, play_id);
+        ask(world, owner, |uid| GroupRequest::Register {
             uid,
             groups,
             revise_level,
         });
+    }
+}
+
+/// No broadcast: the login burst's `RegionSearchNotify` lists what landed.
+fn land_pending(world: &mut World, owner: Entity) {
+    let changes = match world.get_mut::<PendingChanges>(owner) {
+        Some(mut pending) => std::mem::take(&mut pending.0),
+        None => return,
+    };
+
+    for change in changes {
+        match change {
+            PlayChange::Open {
+                play_id,
+                activity_id,
+                schedule_id,
+                replaces,
+            } => {
+                let opened = hold_play(world, owner, play_id, activity_id, schedule_id);
+                if opened && let Some(replaced) = replaces {
+                    drop_play(world, owner, replaced);
+                }
+            }
+            PlayChange::Close { play_id } => {
+                drop_play(world, owner, play_id);
+            }
+        }
     }
 }
 
@@ -699,6 +796,12 @@ fn play_revise_level(
         .get(play_id)
         .map_or(0, |row| row.revise_level);
     revise_level(tables, revise_id, world_level(world, owner))
+}
+
+/// Official `isInMyPlayerWorld`.
+fn is_owner(world: &World, player: Entity) -> bool {
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    uid == Some(world.resource::<WorldOwner>().uid)
 }
 
 fn world_level(world: &World, owner: Entity) -> u32 {
@@ -1290,5 +1393,61 @@ mod tests {
         let world = &harness.world;
         assert!(!play_finished(world, player, RS_EMPTY_PLAY));
         assert!(!search_finished(world, player, RS_EMPTY_PLAY + 1, RS_FIRST));
+    }
+
+    fn open_change(play_id: u32, replaces: Option<u32>) -> PlayChange {
+        PlayChange::Open {
+            play_id,
+            activity_id: RS_ACTIVITY,
+            schedule_id: RS_SCHEDULE,
+            replaces,
+        }
+    }
+
+    fn held_ids(harness: &Harness) -> Vec<u32> {
+        held(harness).plays.into_keys().collect()
+    }
+
+    #[test]
+    fn an_open_closes_the_play_it_replaces_only_once_it_opens() {
+        let mut harness = met();
+        let player = harness.player;
+        open_play(&mut harness.world, player, RS_EMPTY_PLAY, RS_ACTIVITY, 0);
+
+        let replacing = open_change(RS_PLAY, Some(RS_EMPTY_PLAY));
+        assert!(change(&mut harness.world, player, replacing));
+        assert_eq!(held_ids(&harness), [RS_PLAY]);
+
+        open_play(&mut harness.world, player, RS_EMPTY_PLAY, RS_ACTIVITY, 0);
+        assert!(!change(&mut harness.world, player, replacing));
+        assert_eq!(held_ids(&harness), [RS_PLAY, RS_EMPTY_PLAY]);
+    }
+
+    #[test]
+    fn a_guests_changes_wait_for_its_own_world() {
+        let mut harness = met();
+        let guest = harness.add_guest(Uid(UID.0 + 1));
+        let world = &mut harness.world;
+
+        assert!(change(world, guest, open_change(RS_PLAY, None)));
+        assert!(change(world, guest, PlayChange::Close { play_id: RS_PLAY }));
+        assert!(change(world, guest, open_change(RS_PLAY, None)));
+        harness.settle();
+
+        let guest_plays = harness.world.get::<RegionSearches>(guest);
+        assert!(guest_plays.is_none_or(|held| held.plays.is_empty()));
+        assert!(requests(&harness).is_empty());
+        assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
+        let waiting = harness.world.get::<PendingChanges>(guest).cloned().unwrap();
+        assert_eq!(waiting.0.len(), 3);
+
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(waiting);
+        harness.relogin();
+
+        assert_eq!(held_ids(&harness), [RS_PLAY]);
+        assert!(play(&harness).searches.contains_key(&RS_FIRST));
+        let left = harness.world.get::<PendingChanges>(player);
+        assert!(left.is_none_or(|left| left.0.is_empty()));
     }
 }
