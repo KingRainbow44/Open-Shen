@@ -70,6 +70,7 @@ fn run_to_bin(run: &Run) -> RunBin {
         act: run.act,
         team: run.team.iter().map(|avatar| avatar.0).collect(),
         levels: run.levels.clone(),
+        won_rounds: run.won_rounds,
         ..RunBin::default()
     }
 }
@@ -90,6 +91,7 @@ fn run_from_bin(bin: RunBin) -> Run {
         act: bin.act.max(FIRST_SAVED_ACT),
         team: bin.team.into_iter().map(AvatarId).collect(),
         levels: bin.levels,
+        won_rounds: bin.won_rounds,
         fight: Fight::Idle,
         targets: Vec::new(),
     }
@@ -113,6 +115,7 @@ mod tests {
             act: 2,
             team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
             levels: vec![911, 0, 903],
+            won_rounds: 1,
             fight: Fight::Idle,
             targets: Vec::new(),
         };

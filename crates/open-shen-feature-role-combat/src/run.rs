@@ -41,6 +41,14 @@ impl RunState {
             .unwrap_or_default()
     }
 
+    /// 29804 enters from each: the avatar and card picks have no paired request yet (082).
+    pub(crate) const fn is_ready(self) -> bool {
+        matches!(
+            self,
+            Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight
+        )
+    }
+
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
@@ -76,6 +84,8 @@ pub(crate) struct Run {
     pub(crate) team: Vec<AvatarId>,
     /// The level the cast pick rolled for each act, act 1 first; 0 where nothing was rolled.
     pub(crate) levels: Vec<u32>,
+    /// 312's field 1: official counts one per won act.
+    pub(crate) won_rounds: u32,
     pub(crate) fight: Fight,
     /// Unsaved: the fight's reaction targets, counted from 0 on each arrival.
     pub(crate) targets: Vec<TargetProgress>,
@@ -91,12 +101,13 @@ impl Run {
         Self {
             schedule,
             difficulty,
-            state: RunState::ReadyEnterFight,
+            state: RunState::ReadySelectCard,
             cast,
             coin: 0,
             act: FIRST_ACT,
             team: Vec::new(),
             levels: Vec::new(),
+            won_rounds: 0,
             fight: Fight::Idle,
             targets: Vec::new(),
         }
@@ -130,16 +141,32 @@ impl Run {
     /// Past the last act with a row the run is finished, and a cast pick may start a new one.
     pub(crate) fn move_on(&mut self, acts: &MultiTable<RoleCombatActRow>) {
         self.act = self.act.saturating_add(1);
-        if act_row(acts, self, self.act).is_none() {
-            self.state = RunState::AllFinish;
-        }
+        self.won_rounds = self.won_rounds.saturating_add(1);
+        self.state = match act_row(acts, self, self.act) {
+            Some(_) => RunState::ReadySelectAvatar,
+            None => RunState::WaitAllFinish,
+        };
     }
 
     /// The fight 29804 entered starts on arriving in its dungeon; a die retry's rejoin keeps it.
-    pub(crate) fn arrive(&mut self, dungeon: DungeonId) {
-        if self.fight == Fight::Entering(dungeon) {
-            self.fight = Fight::UnderWay;
+    pub(crate) fn arrive(&mut self, dungeon: DungeonId) -> bool {
+        if self.fight != Fight::Entering(dungeon) {
+            return false;
         }
+
+        self.fight = Fight::UnderWay;
+        self.state = RunState::ReadyEnterFight;
+        true
+    }
+
+    /// Official follows the last win's `WaitAllFinish` with `AllFinish`; Open Shen does on leaving.
+    pub(crate) fn finish_waiting(&mut self) -> bool {
+        if self.state != RunState::WaitAllFinish {
+            return false;
+        }
+
+        self.state = RunState::AllFinish;
+        true
     }
 
     /// Leaving the act's scene ends a fight that a loss kept for its retry.
@@ -150,7 +177,7 @@ impl Run {
     }
 
     pub(crate) fn is_finished(&self) -> bool {
-        self.state == RunState::AllFinish
+        matches!(self.state, RunState::WaitAllFinish | RunState::AllFinish)
     }
 
     /// The coin after `delta`, `None` when it stays.
@@ -194,12 +221,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_run_waits_on_its_first_act_with_its_cast_and_no_coin() {
+    fn a_new_run_picks_its_cards_for_act_one_with_its_cast_no_coin_and_no_round_won() {
         let cast = vec![CastSource::Own(AvatarId(10_000_089))];
 
         let run = Run::start(ScheduleId(31), DifficultyId(127), cast.clone());
 
-        assert_eq!(run.state, RunState::ReadyEnterFight);
+        assert_eq!((run.state, run.won_rounds), (RunState::ReadySelectCard, 0));
         assert_eq!(
             (run.schedule, run.difficulty),
             (ScheduleId(31), DifficultyId(127))
@@ -227,6 +254,18 @@ mod tests {
         run.fight = Fight::Entering(ACT_DUNGEON);
         run.arrive(ACT_DUNGEON);
         run
+    }
+
+    #[test]
+    fn arriving_in_the_entered_act_readies_the_run_for_its_fight_once() {
+        let mut run = run_with_coin(0);
+        run.fight = Fight::Entering(ACT_DUNGEON);
+
+        let started = run.arrive(ACT_DUNGEON);
+        let rejoined = run.arrive(ACT_DUNGEON);
+
+        assert_eq!((started, rejoined), (true, false));
+        assert_eq!(run.state, RunState::ReadyEnterFight);
     }
 
     #[test]
@@ -305,22 +344,49 @@ mod tests {
     }
 
     #[test]
-    fn moving_on_goes_to_the_next_act_while_it_has_a_row() {
+    fn a_won_act_counts_its_round_and_moves_on_to_pick_an_avatar_while_a_next_row_exists() {
         let mut run = run_with_coin(0);
 
         run.move_on(&act_rows(2));
 
-        assert_eq!((run.act, run.state), (2, RunState::ReadyEnterFight));
+        let moved = (run.act, run.state, run.won_rounds);
+        assert_eq!(moved, (2, RunState::ReadySelectAvatar, 1));
+        assert!(!run.is_finished());
     }
 
     #[test]
-    fn moving_past_the_last_act_with_a_row_finishes_the_run() {
+    fn winning_the_last_act_with_a_row_waits_on_all_finish() {
         let mut run = run_with_coin(0);
 
         run.move_on(&act_rows(1));
 
-        assert_eq!((run.act, run.state), (2, RunState::AllFinish));
+        assert_eq!(
+            (run.act, run.state, run.won_rounds),
+            (2, RunState::WaitAllFinish, 1)
+        );
         assert!(run.is_finished());
+    }
+
+    #[test]
+    fn only_a_run_waiting_on_all_finish_finishes_on_leaving_the_act() {
+        let mut waiting = run_with_coin(0);
+        waiting.state = RunState::WaitAllFinish;
+        let mut ready = run_with_coin(0);
+
+        assert!(waiting.finish_waiting());
+        assert!(!waiting.finish_waiting());
+        assert!(!ready.finish_waiting());
+        assert_eq!(
+            (waiting.state, ready.state),
+            (RunState::AllFinish, RunState::ReadySelectCard)
+        );
+    }
+
+    #[test]
+    fn every_ready_state_may_enter_the_act_and_the_rest_may_not() {
+        let ready = RunState::ALL.map(RunState::is_ready);
+
+        assert_eq!(ready, [false, true, true, true, false, false]);
     }
 
     fn run_with_coin(coin: u32) -> Run {

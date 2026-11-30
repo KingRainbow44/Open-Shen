@@ -17,19 +17,23 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   one character at most once across sources.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, `act_dungeon`,
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
-  open state is on, the run's season runs and the run waits on its fight, `season_over` (no
+  open state is on, the run's season runs and the run is in a ready state, `season_over` (no
   season current, or not the run's, for the seam's lounge quit), `begin_act`,
-  `arrive_in_act`, `leave_act`, `act_under_way` (the act's fight for the seam) and `has_run`
+  `arrive_in_act` (312 in `READY_ENTER_FIGHT` once the fight starts), `leave_act` (a run waiting
+  on all finish then `ALL_FINISH`, with its 312), `act_under_way` (the act's fight for the seam) and `has_run`
   (a run kept, finished or not, for the seam's Continue Combat), `act_team`
   (the kept team as cast slots, none when one has no slot), `roll_levels` (each act's level by
   weight from `Server/RoleCombatActRoll.json`), `act_row` (the rolled level's row, else the
   first; the run's season, else season 0) and `act_coin` (the row's entries), `level_list` and
   `cur_level` (the run's acts and current act for 312), `team_avatar_list` (the act team page's
   own cast by guid for 312); `arrive_in_act` also resets the act's reaction targets.
-- `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
+- `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change,
+  `RoleCombatScheduleDetailNotify` (163: at login, after a cast pick, a won act and the lounge's
+  clear), the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
   (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq`
-  starting a run (a finished one replaced) with its acts' levels rolled,
+  starting a run (a finished one replaced) with its acts' levels rolled, its `INIT` coin, 312
+  in `READY_SELECT_CARD` and 163,
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
   `change_coin` with `RoleCombatCoinChangeNotify`, `reset_run` (the console's `rolecombat
@@ -43,8 +47,9 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   fight: entering, under way), `Run` (with its current act, act team, rolled `levels` and the
   unsaved reaction `targets`),
   `Run::start`, `Run::rolled_level`,
-  `Run::change_coin`, `Run::end_act` (a loss keeps the fight for a retry), `Run::move_on` (past
-  the last act row the run is finished), the `RoleCombat` player component.
+  `Run::change_coin`, `Run::end_act` (a loss keeps the fight for a retry), `Run::move_on` (a won
+  round counted, `READY_SELECT_AVATAR`, past the last act row `WAIT_ALL_FINISH`),
+  `Run::finish_waiting`, the `RoleCombat` player component.
 - `src/schedule.rs`: `current_schedule`, the season whose window holds now.
 - `src/settle.rs`: `ActOutcome` and `on_act_settled`, a won act's coin paid once and the run
   moved to the next act (a refused coin keeps it), and the `RoleCombatSettleInfo` the seam puts
