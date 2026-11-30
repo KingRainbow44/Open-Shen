@@ -296,7 +296,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built, the arena kind as QST-277; their assumed slot orders wait on the human, section 4; the kinds left wait on their owners' events or on recovery, QST-181 and QST-145)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, FEA-195, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds), QST-240 (the Theater act targets, counted from the client's reported reactions, `ElementReactionTriggered`)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.21** Activity domains (M8): FEA-253 (the mist trial settle's server-keyed exhibition writes; the 3.4 rows are read)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the two-player draft room, the detail and give up replies, the six random action cards), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (match row 103, the hidden 510302)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
@@ -322,7 +321,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (18 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (52 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269
 - [ ] **Batch 4** Needs time shift / reset (44 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (64 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (65 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253
 - [ ] **Batch 6** Serenitea Pot (own realm) (29 tests): WLD-333, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (9 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177
@@ -789,6 +788,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Lua key server messages"): WLD-174
 - [ ] server data (079 "Mail by reason"): ACC-98, FEA-77
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
+- [ ] server data (079 "Mist trial exhibition server keys"): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs"): FEA-250
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215

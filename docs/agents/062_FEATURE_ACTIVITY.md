@@ -1570,7 +1570,8 @@ impl PendingExhibition {
   `set_leaf_refresh` at world init. Tests: an accumulable write steps its watcher by what it
   added, a replaceable watcher counts each crossing, a late watcher starts from the held value.
 - Not built: the server-side writes (`ExhibitionServerTriggerType`, monster damage, element
-  reactions, the mist trial settle's server keys of FEA-253) and settle scores, cards and lists:
+  reactions; the mist trial settle's server keys are built under "Mist trial settle
+  exhibitions") and settle scores, cards and lists:
   the score rows' display link and post-3.4 rows are still server-only
   (`079#exhibition-keys-series-and-displays`), and no 7.2 caller reaches the rest.
   `isDisuse` is loaded and unread, as official never reads it.
@@ -1820,8 +1821,8 @@ pub enum MistTrialLend { Trial(TrialId), Formal(Guid) }
   `best_avatar_list` and an empty `best_hit_avatar`; resent at the daily refresh.
 - The record (`MistTrialDetailBin`): per level, `first_pass_time`, the shortest success in
   seconds and the best avatars. Official keeps the shortest in exhibition
-  `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; the record holds it instead, as the server exhibition keys
-  are not built here.
+  `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; the record keeps it too (see "Mist trial settle
+  exhibitions").
 - `gallery_settled`: with the record opening and the level of the schedule and dungeon, a
   success sets `first_pass_time` (now, once) and, when it is the first success or shorter than
   the shortest, the shortest and the best avatars (`team`); then `MistTrialSettleNotify`
@@ -1942,9 +1943,9 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
   `OrderingType` `param[3]` says (0 less, 1 equal, 2 greater, 3 less or equal, 4 greater or
   equal; any other never).
 - Not built: kill shield count (official counts a monster weapon gadget's death; weapons have no
-  life here), kill monster with shield (no avatar shield model), and the exhibition server keys
-  and settle exhibition maps (`079#mist-trial-exhibition-server-keys`; the record holds the
-  shortest time and strongest blow instead, and 7.2's settle notify has no exhibition maps).
+  life here), kill monster with shield (no avatar shield model), and the settle exhibition maps
+  (7.2's settle notify has none). The exhibition server keys are built under "Mist trial settle
+  exhibitions".
 - Tests: world-combat `mist_trial.rs` (init keys and drops, avatar hurt, strongest blow, monster
   death, reaction kinds and counts, a reported reaction by an avatar's trigger only, burst, hits
   and a kill through the hit pipeline, settled gating, gear, challenge and heal), world-ability
@@ -1952,6 +1953,84 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
   feature-activity `mist_trial.rs` (each ordering, the two watcher steps, try counts, the
   strongest blow record), 017's stat row and real-pack asserts.
   The seam wiring is in-game only.
+
+### Mist trial settle exhibitions (`mist_trial.rs`, `exhibition.rs`, agent, FEA-253)
+
+Read against official 3.4 `MistTrialActivity::settleExhibitonData`, `PlayerExhibitionComp`'s
+`*WithParam` and `internalSet*` functions, and `rewritePlayerExhibitionExcelConfig`'s server
+trigger cases. Replaces the exhibition parts of the "Not built" lines of "Exhibitions", "Mist
+trial kind and entry" and "Mist trial fight statistics".
+
+```rust
+// resources server/exhibition.rs
+pub enum ExhibitionServerTrigger { MistTrialShortestSuccessTime, MistTrialStrongestBlow,
+    MistTrialLeastTakeDamage, MistTrialElementReactionCount, MistTrialElementBurstCount,
+    MistTrialSuccess }
+impl ExhibitionServerTrigger { pub fn from_key(key: &str) -> Option<Self>; }
+impl PlayerExhibitionRow { pub fn trigger_params(&self) -> &[String]; }
+impl ExhibitionTables {
+    pub fn server_key_exhibitions(&self, param: u32, trigger: ExhibitionServerTrigger) -> &[u32];
+    pub fn reaction_set(&self, id: u32) -> Option<&BTreeSet<u32>>;
+}
+
+// feature-activity exhibition.rs
+pub fn server_replaceable(world: &World, player: Entity, param: u32,
+    trigger: ExhibitionServerTrigger) -> u32;
+pub fn set_server_replaceable(world: &mut World, player: Entity, param: u32,
+    trigger: ExhibitionServerTrigger, value: u32);
+pub fn set_server_max_replaceable(/* as set_server_replaceable */);
+pub fn add_server_accumulable(/* as set_server_replaceable */);
+pub fn set_server_max_reactions(world: &mut World, player: Entity, param: u32,
+    counts: &BTreeMap<u32, u32>);
+
+// feature-activity mist_trial.rs
+pub struct MistTrialSettle { .., pub damage_borne: u32, pub burst_count: u32,
+    pub reaction_counts: BTreeMap<u32, u32> }
+```
+
+- The six triggers are a server row's trimmed `triggerKey`, their 3.4 excel names; any other
+  server key is not built and its rows are skipped. A row's trigger list is `param[1..]`
+  (official `trigger_param_list`; `param[0]` is the separate `trigger_param` column). Its first
+  entry is the dungeon; the reaction count trigger's second, comma separated reaction codes
+  (world-combat's `reaction_counts` codes), is the id's reaction set.
+  Load refuses what official refuses: no dungeon or one that is not a number, a reaction count
+  row with no reactions or a code that is not a number. The 3.4 rows key series 10701 (activity
+  5054, dungeons 7106 to 7112) and 11801 (activity 5114, dungeons 8301 to 8307).
+- `server_replaceable` (official `getReplaceableValueWithParam`): the replaceable value of the
+  one id the key names; 0 when it names none or several. No series check, as official.
+- `set_server_replaceable` sets the replaceable value, `set_server_max_replaceable` keeps the
+  higher of it and the value; both only on an id of an active series, each reported to 061 as a
+  replaceable write (before, after). `add_server_accumulable` is `add` of the accumulable field
+  on each id (official `addSuccessTimesWithParam`).
+- `set_server_max_reactions` (official `setMaxReplaceableDataByMapWithParam`): on each reaction
+  count id of an active series, the sum of the counts of its reaction set replaces the value when
+  higher. No watcher hears it, as official.
+- `gallery_settled` on a success, after `success_times` + 1, with `first` the first success, on
+  the dungeon's keys in official order: shortest time set to `duration_s` when `first` or the held
+  value is greater; least damage set to `damage_borne` when `first` or greater; strongest blow
+  set to the higher when `first` or the held value is smaller; the reaction sums; the bursts set
+  to the higher; success + 1 accumulable. A loss writes nothing.
+- The record keeps its shortest time and strongest blow and picks the best team and best hit
+  from them. With the rows both agree with official's exhibition values (only a new schedule,
+  which starts a new record, clears the series); a post-3.4 mist trial has no rows (079) and the
+  record still picks. The record's shortest test is official's: the first success or a shorter
+  one, so a first win of 0 s stays the fastest.
+- Game seam: `on_gallery_settled` fills the three new fields from the scene's `MistTrialStats`
+  (`damage_borne`, `burst_count`, `reaction_counts`), 0 and empty without them.
+- Each landed server write logs a debug line (id, before and after, or the accumulable add).
+  7.2's `MistTrialSettleNotify` carries no exhibition and no 7.2 watcher names an id of series
+  10701 or 11801, so the server log is where the values show.
+- Not built: official's checks before the writes that the player stands in the gallery's dungeon
+  and that the dungeon `isSettledAndSuccess` (the record skipped them before this too); the level
+  row's `battleStatisticsData` and the rows of mist trials after 3.4
+  (`079#mist-trial-exhibition-server-keys`).
+- Tests: resources `server/exhibition.rs` (each trigger's name, a key's ids by dungeon and trigger
+  with the reaction sets, a row without a numeric dungeon or reactions refused) and the real pack
+  test (7106's shortest, 8307's two success ids, 10701012's reactions); feature-activity
+  `exhibition.rs` (set and set max, a read needing exactly one id, writes only while the series'
+  activity opens, the accumulable add, the reaction sum kept when higher, a set reported to the
+  watchers) and `mist_trial.rs` (a won gallery's writes as official, a loss writes none, a first
+  win of 0 s stays the fastest). The seam wiring is a server log check (FEA-253).
 
 ### Lantern Rite, vintage presents and luminance stone stages
 
@@ -4243,7 +4322,8 @@ most need an operator calendar entry, set through admin:
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
     "Mist trial fight statistics"; tests first.
-  - [ ] The settle's exhibition keys (`079#mist-trial-exhibition-server-keys`).
+  - [x] The settle's exhibition keys, as designed under "Mist trial settle exhibitions"; tests
+    first. The post-3.4 rows stay `079#mist-trial-exhibition-server-keys`.
 - [x] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
   `VINTAGE_FINISH_CAMP`, and 051's balloon and fall reach score reports, as designed under "Play
   watcher leaves"; tests first.
@@ -5470,3 +5550,11 @@ most need an operator calendar entry, set through admin:
   `DungeonStarted` call, and the `EnteredScene` ordering gap is recorded under "Exhibitions".
   FEA-288's check moves to the Wind Maze galleries; FEA-287 gains the dungeon 7301 restart check.
   New tests seen failing first. In-game checks not run.
+- [11-29-2026] (21:29:11) Mist trial settle exhibitions on
+  `feat/feature-activity-mist-trial-exhibitions` (FEA-253), as designed under "Mist trial settle
+  exhibitions": 018 keys the six mist trial server triggers by dungeon with the reaction sets, the
+  exhibition component gains official's `*WithParam` writes, and `gallery_settled` writes the
+  dungeon's shortest time, least damage, strongest blow, reactions, bursts and successes from the
+  seam's stats. The record's shortest test follows official's first-success rule. Tests seen
+  failing on `todo!()` stubs, then passing; the loss test passed before the writes existed, as a
+  guard. Server log check under FEA-253, not run.
