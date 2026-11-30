@@ -55,6 +55,8 @@ pub(crate) mod home_world;
 mod hunting;
 mod intents;
 mod interact;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod irodori_chess;
 mod item;
 #[cfg(feature = "feature-activity")]
 mod ley_line;
@@ -218,6 +220,7 @@ fn build(r: &mut Registrar) {
         fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
+        irodori_chess::register(r);
         luminance::register(r);
         mist_trial::register(r);
     }
