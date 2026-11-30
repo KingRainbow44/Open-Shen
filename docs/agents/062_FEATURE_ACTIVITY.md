@@ -1234,6 +1234,84 @@ message EffigyDetailBin {
   `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; 017's score column test, with a
   negative pick. The settles against a client are in-game checks (FEA-367, FEA-368).
 
+### Slab loop picks, first pass rewards, buffs and tokens (`slab_loop.rs`, agent, FEA-248)
+
+Read against official 3.4 `ChannellerSlabActivity` (`enterLoopDungeon`'s saves,
+`selectLoopDungeonCondition`, `fillLoopDungeonChallengeInfoNotify`,
+`takeLoopDungeonFirstPassReward`, `addBuff`, `addToken`, `checkAddToken`, `fillActivityCoinInfo`,
+`toClient`'s buff and loop parts) and `PlayerItemComp` (`ITEM_USE_ADD_CHANNELLER_SLAB_BUFF`,
+virtual item 122). None of the requests has a 7.2 command id, so the handlers sit on the base
+schema's `ChannellerSlab*` family, as the entry does (the 7.2 dump names its first pass pair with
+that spelling; 009); `actdungeon slab` reaches the entry saves.
+
+```proto
+// ChannellerSlabDetailBin gains (official ChannellerSlabScheduleBin's buff, token and loop parts)
+  repeated uint32 buff_ids = 3;          // ascending
+  uint32 tokens = 4;
+  repeated uint32 first_pass_taken = 5;  // loop dungeon indexes, ascending
+  repeated SlabLoopPicksBin last_picks = 6;
+  uint32 last_difficulty = 7;
+message SlabLoopPicksBin { uint32 dungeon_index = 1; repeated uint32 condition_ids = 2; }
+```
+
+```rust
+// dungeon_context.rs, called by the seam's `enter_activity_dungeon` once the scene holds it
+pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon);
+// slab_loop.rs
+/// Official `enterLoopDungeon` after the entry: the difficulty and the dungeon's picks kept.
+pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun);
+pub(crate) fn on_select_condition(world: &mut World, ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonSelectConditionReq)
+    -> ChannellerSlabLoopDungeonSelectConditionRsp;
+pub(crate) fn on_take_first_pass_reward(world: &mut World, ctx: &HandlerCtx,
+    req: ChannellerSlabLoopDungeonTakeFirstPassRewardReq)
+    -> ChannellerSlabLoopDungeonTakeFirstPassRewardRsp;
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);  // buffs and tokens
+pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32>;
+```
+
+- Entry: once the seam's `enter_activity_dungeon` put a `SlabLoop` context on the scene, the
+  slab's `last_difficulty` becomes the run's and the dungeon's `last_picks` its conditions, then
+  the info goes out, as official. A slab not opening keeps nothing.
+- Condition pick, official order: no opening `CHANNELER_SLAB` answers `ACTIVITY_CLOSE` (the
+  handler's wrapper); out of the player's own world `FAIL`; `start_slab_loop`'s condition checks
+  (the loop dungeon row, every pick offered once, no shared `exclusiveId`, the difficulty row)
+  `FAIL`. Then every player of the world gets `ChannellerSlabLoopDungeonChallengeInfoNotify` with
+  the index, difficulty, picks, `loop_score` of them and the co-op scheme's buff ids (always
+  empty here: no wear request, below; no 7.2 command id, so the gate drops it). Nothing is saved. The reply echoes the request.
+- First pass reward, official order: `ACTIVITY_CLOSE` without an opening slab; `FAIL` without a
+  loop dungeon row; 9132 (`..._FIRST_PASS_REWARD_HAS_TAKEN`) when taken; `FAIL` while the
+  dungeon's best score is 0; the grant check's retcode; then the row's `firstPassRewardId` (017's
+  `SlabLoopDungeonRow` gains it) is granted with `CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD`
+  under limit `ACTIVITY_CHANNELLER_SLAB`, the index joins `first_pass_taken` and the info goes
+  out. `open-shen-types` gains retcodes 9132 and 9137.
+- Buffs: a gained material whose use op is `ITEM_USE_ADD_CHANNELLER_SLAB_BUFF` (59 7.2 rows,
+  all `useOnGain`; 017's `ItemUseOp` gains it and player-core's on-gain ops list it, so the bag
+  never keeps them) adds param 0 to `buff_ids` while a slab is open; a buff already held only
+  logs, as official; no open slab drops it with a log. The info goes out on a new buff.
+- Tokens: virtual item 122 (player-core's `AppliedVirtual::SlabToken`, never stored) adds to
+  `tokens` while a slab is open, refused past `u32::MAX` (official 9137); the kind's `coins`
+  hook shows them at 122, and the info goes out. Official's `onClear` takes them back; the
+  record's detail goes with the record here.
+- The detail: `buff_info.buff_id_list` the held buffs; each loop dungeon's
+  `last_condition_id_list` and `is_first_pass_reward_taken`; the loop stage's
+  `last_difficulty_id`.
+- Not built: wearing and taking off buffs, the energy (`getSelfBuffEnergy`, assist energy) and
+  the schemes' ability groups at a loop challenge's begin: base has no command for
+  `ChannellerSlabWearBuffReq` or its takeoff, the 7.2 scheme info maps only its slot map, and the
+  buffs' ability name is a server-only column (`079#slab-buff-ability-names`; the 3.4 table holds
+  it). The assist save: official checks each pick against the friend's brief and its
+  showcase levels, which only multi holds; not built. The score rewards (no base command). Token
+  spending (no 7.2 path spends item 122).
+- Tests (`slab_loop.rs`): `an_entry_keeps_the_difficulty_and_the_dungeons_picks`,
+  `a_condition_pick_tells_the_world_its_score_and_saves_nothing`,
+  `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`,
+  `the_first_pass_reward_pays_once_after_a_scored_run`,
+  `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`,
+  `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`,
+  `the_detail_shows_the_buffs_picks_and_first_pass`; 017's loop dungeon row reads
+  `firstPassRewardId` and the use op. In-game checks under FEA-248.
+
 ### Play watcher leaves (agent, M8 sweep)
 
 Read against official 3.4 `watcher_for_activity.cpp` (`FindHilichurlFinishLevelWatcher`,
@@ -5918,3 +5996,12 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] (06:21:14) The slab's loop picks, first pass rewards, buffs and tokens on
+  `feat/activity-kinds-c` (FEA-248), as designed under "Slab loop picks, first pass rewards, buffs
+  and tokens": an entry keeps its difficulty and the dungeon's picks, the condition pick and first
+  pass reward requests on the base schema, buffs from their `useOnGain` materials (017's
+  `ItemUseOp::AddChannellerSlabBuff`, player-core's on-gain ops) and tokens from item 122
+  (player-core's `AppliedVirtual::SlabToken`) shown as the coin, the detail's buff list, last
+  picks, first pass flags and last difficulty. Tests seen failing on `todo!()` stubs, then
+  passing. Not built: wearing buffs, energy and scheme ability groups, the assist save, the score
+  rewards. In-game checks under FEA-248, not run.

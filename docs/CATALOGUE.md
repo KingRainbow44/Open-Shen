@@ -11081,7 +11081,23 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     moves to the summed bests.
     - blocked: prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack)
 - [ ] **FEA-248** Slab buffs, tokens, the assist and the loop dungeons' condition picks and first pass rewards.
+  - unit-tested: feature-activity `an_entry_keeps_the_difficulty_and_the_dungeons_picks`, `a_condition_pick_tells_the_world_its_score_and_saves_nothing`, `a_condition_pick_out_of_the_offer_or_without_a_slab_is_refused`, `the_first_pass_reward_pays_once_after_a_scored_run`, `the_first_pass_reward_refuses_an_unscored_or_unknown_dungeon`, `a_gained_buff_material_adds_its_buff_once`, `slab_tokens_add_while_a_slab_is_open`, `the_detail_shows_the_buffs_picks_and_first_pass`; resources `a_slab_loop_dungeon_reads_its_first_pass_reward`, `a_slab_buff_material_reads_its_buff_op`
+  - partial: the condition pick and first pass reward requests on the base schema, an entry's last difficulty and picks, buffs from their `useOnGain` materials, tokens (item 122) as the slab's coin, all in the detail / wearing and taking off buffs, their energy and the schemes' ability groups (base has no command for the wear requests; the buffs' ability names are a server-only column 3.4 holds), the assist save (official checks the friends' showcase levels, which only multi holds), the score rewards (no base command), token spending
   - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and first pass reward requests)
+  - plan: 062 ("Slab loop picks, first pass rewards, buffs and tokens")
+  - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), resources, player-core, game (seam `dungeon.rs`)
+  - see also: FEA-247, FEA-257, FEA-368
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`; the
+    gate trace shows `ActivityInfoNotify` for 2004 whose loop stage carries last difficulty 1 and
+    loop dungeon 5 last conditions 201 and 315.
+  - [ ] **In-game:** with that entry, in chat `give 200241`; the gate trace shows
+    `ActivityInfoNotify` for 2004 whose buff info lists buff 38, and the bag holds no 200241.
+  - [ ] **In-game:** with that entry, in chat `give 122 5`; the gate trace shows
+    `ActivityInfoNotify` for 2004 whose activity coin map holds 122 at 5.
+  - [ ] **In-game:** after a won loop dungeon 5, send `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`
+    for index 5; it answers 0, reward 3015201 is granted and a second request answers 9132.
+    - blocked: client recovery (no 7.2 command id for the request)
 - [x] **FEA-249** Char amusement (activity 5099): the dungeon on its first level's gallery scene (`actdungeon amusement`); each level fields its trial avatars alone (lent as reason 13), switching at each level and recalled on leaving; a won stage open from its day keeps its best finish time and moves `CHAR_AMUSEMENT_FINISH_STAGE_ID`.
   - unit-tested: feature-activity `start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene`, `start_char_amusement_needs_the_opening_activity_and_its_overall_row`, `a_won_stage_keeps_its_best_time_through_a_relog`, `the_detail_lists_every_stage_open_from_its_day_with_its_record`, `a_stage_not_yet_open_or_a_closed_activity_records_nothing`, `a_won_stage_moves_its_finish_stage_watcher`
   - blocked: server data (079 "Char amusement overall server fields")

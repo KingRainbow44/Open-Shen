@@ -4723,3 +4723,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+
+### Slab buff ability names
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `slab_loop.rs`, the slab's
+  buff schemes, not built).
+- **Missing:** `ChannellerSlabBuffExcelConfig.ability_name`, the ability group a worn slab buff
+  puts on the team at a loop challenge's begin (official `fillSchemeAbilityGroupVec` and
+  `onChallengeBeginEvent`). The kind keeps the buffs a player gains but cannot wear them (no 7.2
+  or base command for the wear requests), so nothing reads the names yet.
+- **Why server-side:** the 7.2 `ChannellerSlabBuffExcelConfigData` carries `id`, `materialID`,
+  `buffQualityType` and text hashes only. The official 3.4 server table holds the names for all
+  59 buffs (`ActivityAbility_EnergyDisk_*`), so a pack seed from it fills them.
+- **Packets:** none needed while the 3.4 table stands; a 7.2 recording would be
+  `AbilityChangeNotify` (down, 3232) on the team entity at a loop challenge's begin with buffs
+  worn, which no 7.2 client can do (no slab activity runs).
+- **Derivation:** seed `abilityName` on each buff row by id from the 3.4 table.
+- **Recoverable:** full (from the 3.4 server table).
+- **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c` (FEA-248).
