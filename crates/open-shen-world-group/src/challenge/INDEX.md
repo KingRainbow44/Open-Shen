@@ -11,7 +11,8 @@ finish and record notifies, the success, fail and pause events, father and child
 
 - `cond.rs`: `Cond`, one official `ChallengeCondition` class per `CondKind` as pure state
   (`UnnaturalCount`, `DownLess` and `BeatenLess` built though no type composes them; the reaction
-  counters, the freeze window and the shield absorb count), `Effect`, `CondState`, `RelaxKind`, `FatherProperty`, `Window`.
+  counters, the freeze window and the shield absorb count), `Effect`, `CondState`, `RelaxKind`,
+  `FatherProperty`, `Window`.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
 - `interrupt.rs`: The `DungeonInterruptChallengeReq` handler (official
@@ -22,13 +23,14 @@ finish and record notifies, the success, fail and pause events, father and child
 - `mark.rs`: `EventMark`, `ChallengeMarked` (official `LuaMarkedChallengeEvent`: the seconds left
   or the gather trigger's count, to the world owner's activities).
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
-  calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, shield absorb (the attacking monster's own group), element
-  reaction (the reacting monster's own group), trigger, avatar, frozen and gadget HP inputs, a
-  father's end (a still running child flagged `isSuccessWhenNotSettled` settles as a success, a
-  best guess), view enters and exits (an effigy or amusement dungeon's `SceneDungeonType` keeps
-  its challenges unless the last viewer leaves the scene), `finish_players_challenges` (official
-  `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished` (neither raised
-  from a retired scene), `ChallengeError`,
+  calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, shield absorb
+  (the attacking monster's own group; its challenge refused while `recompute_damage` is off),
+  element reaction (the reacting monster's own group), trigger, avatar, frozen and gadget HP
+  inputs, a father's end (a still running child flagged `isSuccessWhenNotSettled` settles as a
+  success, a best guess), view enters and exits (an effigy or amusement dungeon's
+  `SceneDungeonType` keeps its challenges unless the last viewer leaves the scene),
+  `finish_players_challenges` (official `finishAllPlayersChallengesInGroup`), `ChallengeStarted`,
+  `ChallengeFinished` (neither raised from a retired scene), `ChallengeError`,
   `ChallengeSettleHook` (official `challenge_settle_callback_`: each viewer gets its own finish
   notify once the hook fills one, else one notify goes to all), `StrengthenAdviceHook` and
   `strengthen_advice` (the seam's strengthen map, on the finish notify of a challenge not won

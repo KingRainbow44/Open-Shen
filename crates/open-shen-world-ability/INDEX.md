@@ -49,9 +49,10 @@ authorities read.
   `MonsterDefendMixin` and `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin`
   there, which takes a hit inside its `shieldAngle` of the hit's force angle to no damage, and
   `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
-  `tryCostEliteShield`, emit world-combat's `ShieldAbsorbed`, write `costShieldRatioName` and heal
-  the hit creature by `amountByGetDamage` of the absorb, and an avatar's `GlobalSubShieldMixin`,
-  which hands the hit to the team entity's main shield of its modifier);
+  `tryCostEliteShield` and write `costShieldRatioName`, then, once the hit's mixins all resolve
+  it, emit world-combat's `ShieldAbsorbed` and heal the hit creature by `amountByGetDamage` of the
+  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first), and an avatar's
+  `GlobalSubShieldMixin`, which hands the hit to the team entity's main shield of its modifier);
   `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit keeps the client number
   when a listed damage mixin holds an unread key or predicate (`ByHitBoxType`), an attacker holds
   `ModifyDamageCountMixin`, either holds a

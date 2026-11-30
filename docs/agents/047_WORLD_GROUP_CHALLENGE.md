@@ -1186,3 +1186,8 @@ each proves:
   `shield_absorb_damage_count_adds_whole_absorbs_and_meets_at_its_target` and
   `a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge`, seen failing
   on `todo!()` first. In-game check on DUN-79, unticked.
+- [11-30-2026] (14:00:00) Review fix for DUN-79: with `recompute_damage` off nothing emits
+  `ShieldAbsorbed`, so a `SHEILD_ABSORB_DAMAGE_COUNT` start (or child) is refused as before the
+  build instead of showing a counter that never moves. Test
+  `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`, seen failing first; the
+  absorb test now also feeds an absorb on a non-avatar defender, which counts nothing.

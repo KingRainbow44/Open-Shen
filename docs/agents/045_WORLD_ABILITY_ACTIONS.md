@@ -413,7 +413,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
-| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
+| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); under recompute, S4's absorbs emit 043's `ShieldAbsorbed { defender, attacker, amount }` |
 | `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
 | `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
@@ -3069,7 +3069,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     hidden (they keep the client number, the neutral fallback; client recovery).
   - Tests (`damage.rs`): `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`,
     `a_shield_heals_its_holder_by_the_absorbed_damage`,
-    `the_absorb_heal_is_capped_by_the_caster_and_the_holder_max_hp`,
+    `the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp`,
     `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`; resources
     `the_s1_mixins_read_their_params` extended.
 - [11-30-2026] (11:10:00) Build-first sprint, CMB-52 and CMB-71, no code changed. Both are built
@@ -3087,3 +3087,23 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - CMB-116: every frigid piece (the tick, the resists, the HUD values) is reached only through
     the zone attach, and the zone shape and its owner (039's or 046's region side) are undecided,
     beside the meter rules 079 still lacks. A tick executor on guessed rules would never run.
+- [11-30-2026] (14:00:00) Review fixes for CMB-32 on `feat/combat-damage-shields-zones`.
+  - `run_mixins` holds each absorb's `ShieldAbsorbed` and heal (`PendingAbsorb`) until the
+    defender's `onBeingHit` mixins end and lands them only if none left the hit unresolved; a
+    team area level override stops the run at once. The drain and `costShieldRatioName` still
+    land at the absorb (043's entry of this time names the gaps).
+  - The absorb heal on an avatar is offered to `SwitchHealToHPDebtsMixin` first, with no heal
+    tag, then pays debts as before: the same order as `HealHP`. 3.4 has no such mixin, and the
+    7.2 shield heal's path is unknown, so this follows `HealHP` for consistency.
+  - Tests: `a_hit_left_unresolved_before_the_defender_runs_leaves_its_shield_alone`,
+    `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits`,
+    `a_team_area_level_override_leaves_the_defender_shield_alone`,
+    `an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt` (each seen failing
+    first); `a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp`,
+    `the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus`,
+    `a_dead_or_heal_locked_defender_takes_no_absorb_heal`,
+    `an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first`,
+    `shield_absorbed_names_the_top_owner_of_a_gadget_attacker` and
+    `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing` cover what the build left
+    untested and passed on the built code. CMB-32's third check moved to CMB-131 with a named
+    weapon.
