@@ -231,7 +231,7 @@ impl Active {
             return Err(Retcode::REUNION_SIGN_IN_REWARDED);
         }
 
-        Ok(row.reward_id.iter().copied().map(RewardId).collect())
+        Ok(row.reward_id.clone())
     }
 
     /// Official `takeMissionWatcherReward`'s checks, in its order: the watcher's row.
@@ -273,7 +273,7 @@ impl Active {
         &self,
         tables: &ReunionTables,
         index: u32,
-    ) -> Result<u32, Retcode> {
+    ) -> Result<RewardId, Retcode> {
         let Some(row) = tables.missions.get(self.mission.mission_id) else {
             return Err(Retcode::FAIL);
         };
@@ -404,7 +404,7 @@ mod tests {
         let sign_ins = (1..=7).map(|day| ReunionSignInRow {
             id: 5,
             day_index: day,
-            reward_id: vec![3_006_400 + day],
+            reward_id: vec![RewardId(3_006_400 + day)],
         });
         let watcher = |id, score, unlock_day, disused| ReunionWatcherRow {
             id,
@@ -435,7 +435,7 @@ mod tests {
             id: 3,
             watcher_group_id: 1003,
             target_score_list: vec![100, 200, 400],
-            finish_reward_id_list: vec![3_006_260, 0, 3_006_262],
+            finish_reward_id_list: vec![RewardId(3_006_260), RewardId(0), RewardId(3_006_262)],
         };
 
         ReunionTables {
@@ -621,8 +621,8 @@ mod tests {
         let mut active = started();
         active.mission.score = 200;
 
-        assert_eq!(active.mission_reward(&tables, 0), Ok(3_006_260));
-        assert_eq!(active.mission_reward(&tables, 1), Ok(0));
+        assert_eq!(active.mission_reward(&tables, 0), Ok(RewardId(3_006_260)));
+        assert_eq!(active.mission_reward(&tables, 1), Ok(RewardId(0)));
         assert_eq!(
             active.mission_reward(&tables, 2),
             Err(Retcode::REUNION_MISSION_NOT_FINISH)

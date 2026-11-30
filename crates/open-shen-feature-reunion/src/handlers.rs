@@ -589,7 +589,7 @@ fn take_mission(world: &mut World, player: Entity, index: u32) -> Result<Active,
     let pack = pack(world);
     let reward_id = active.mission_reward(tables(&pack), index)?;
     let reason = ActionReasonType::REUNION_WATCHER_REWARD;
-    grant_rewards(world, player, &[RewardId(reward_id)], reason)?;
+    grant_rewards(world, player, &[reward_id], reason)?;
 
     active.take_mission_reward(index);
     let kept = active.clone();

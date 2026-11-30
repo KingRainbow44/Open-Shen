@@ -41,7 +41,7 @@ impl Row for ReunionScheduleRow {
 pub struct ReunionSignInRow {
     pub id: u32,
     pub day_index: u32,
-    pub reward_id: Vec<u32>,
+    pub reward_id: Vec<RewardId>,
 }
 
 impl Row for ReunionSignInRow {
@@ -59,7 +59,7 @@ pub struct ReunionMissionRow {
     pub id: u32,
     pub watcher_group_id: u32,
     pub target_score_list: Vec<u32>,
-    pub finish_reward_id_list: Vec<u32>,
+    pub finish_reward_id_list: Vec<RewardId>,
 }
 
 impl Row for ReunionMissionRow {
