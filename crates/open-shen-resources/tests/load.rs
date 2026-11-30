@@ -4786,6 +4786,14 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         tables.instable_spray_buffs.get(22).unwrap().sgv,
         "SGV_ELEC_BUFF"
     );
+    let level = tables.instable_spray_levels.get(101).unwrap();
+    assert_eq!((level.gallery_id, level.buff_id_list.len()), (46001, 4));
+    let stages: Vec<(u32, u32)> = tables
+        .instable_spray_gacha
+        .iter()
+        .map(|row| (row.stage, row.stage_end_time))
+        .collect();
+    assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
 }
 
 #[test]

@@ -54,6 +54,8 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
 const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
+const INSTABLE_SPRAY_GACHA_OVERLAY: &str = "Server/InstableSprayGacha.json";
+const INSTABLE_SPRAY_LEVEL_EXCEL: &str = "ExcelBinOutput/InstableSprayLevelExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const EXPEDITION_PATH_EXCEL: &str = "ExcelBinOutput/ExpeditionPathExcelConfigData.json";
 const EXPEDITION_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/ExpeditionDifficultyExcelConfigData.json";
@@ -568,6 +570,44 @@ impl Row for InstableSprayBuffRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+/// `InstableSprayLevelExcelConfigData`; each level runs its own gallery.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayLevelRow {
+    pub level_id: u32,
+    pub gallery_id: u32,
+    pub buff_id_list: Vec<u32>,
+    /// One weight per `buff_id_list` entry.
+    pub buff_weight_list: Vec<u32>,
+}
+
+impl Row for InstableSprayLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+/// Official 3.4's server-only `InstableSprayGachaData`, stages numbered from 1.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayGachaRow {
+    pub stage: u32,
+    /// Seconds since the gallery started.
+    pub stage_end_time: u32,
+    /// Slot `n` weighs a draw of `n + 1` buffs.
+    pub buff_count_weight_list: Vec<u32>,
+}
+
+impl Row for InstableSprayGachaRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.stage
     }
 }
 
@@ -1165,6 +1205,9 @@ pub struct ActivityTables {
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
+    /// Empty when the pack has no `Server/InstableSprayGacha.json`.
+    pub instable_spray_gacha: Table<InstableSprayGachaRow>,
+    pub instable_spray_levels: Table<InstableSprayLevelRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
     pub expedition_paths: Table<ExpeditionPathRow>,
     pub expedition_difficulties: Table<ExpeditionDifficultyRow>,
@@ -1269,6 +1312,8 @@ impl ActivityTables {
             coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
+            instable_spray_gacha: table(pack, INSTABLE_SPRAY_GACHA_OVERLAY, &mut errors),
+            instable_spray_levels: table(pack, INSTABLE_SPRAY_LEVEL_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
             expedition_paths: table(pack, EXPEDITION_PATH_EXCEL, &mut errors),
             expedition_difficulties: table(pack, EXPEDITION_DIFFICULTY_EXCEL, &mut errors),
@@ -1347,6 +1392,8 @@ impl ActivityTables {
             self.coin_collect_levels.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
+            self.instable_spray_gacha.len(),
+            self.instable_spray_levels.len(),
             self.expedition_challenges.len(),
             self.expedition_paths.len(),
             self.expedition_difficulties.len(),
@@ -1722,6 +1769,22 @@ mod tests {
         let row: InstableSprayBuffRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.sgv.as_str()), (22, "SGV_ELEC_BUFF"));
+    }
+
+    #[test]
+    fn an_instable_spray_level_and_gacha_stage_read_their_weights() {
+        let level = r#"{"buffIdList": [22, 23, 40, 33], "buffWeightList": [40, 40, 10, 10],
+            "galleryId": 46001, "levelId": 101, "trailAvatarList": [6053, 6047]}"#;
+        let gacha = r#"{"buffCountWeightList": [80, 20, 0, 0], "stage": 1, "stageEndTime": 40}"#;
+
+        let level: InstableSprayLevelRow = serde_json::from_str(level).unwrap();
+        let gacha: InstableSprayGachaRow = serde_json::from_str(gacha).unwrap();
+
+        assert_eq!((level.level_id, level.gallery_id), (101, 46001));
+        assert_eq!(level.buff_id_list, [22, 23, 40, 33]);
+        assert_eq!(level.buff_weight_list, [40, 40, 10, 10]);
+        assert_eq!((gacha.stage, gacha.stage_end_time), (1, 40));
+        assert_eq!(gacha.buff_count_weight_list, [80, 20, 0, 0]);
     }
 
     #[test]
