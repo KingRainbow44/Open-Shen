@@ -1318,25 +1318,33 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
-        let at = |metres: f32| VehicleSpawn {
+        let at = |across: f32, up: f32| VehicleSpawn {
             scene,
             owner: OWNER,
             gadget_id: SKIFF,
-            pos: Vec3::new(AT.x + metres, AT.y, AT.z),
+            pos: Vec3::new(AT.x + across, AT.y + up, AT.z),
             rot: Vec3::ZERO,
         };
-        let far = create_player_vehicle(&mut harness.world, at(31.0)).unwrap();
+        let far = create_player_vehicle(&mut harness.world, at(31.0, 0.0)).unwrap();
         harness.sent_kinds();
 
         board(&mut harness, OWNER, far);
         let refused = harness.sent::<VehicleInteractRsp>();
         let still_empty = seats(&harness, far).is_empty();
-        let near = create_player_vehicle(&mut harness.world, at(29.0)).unwrap();
+        // 20 m away on the ground, 32 m in 3D.
+        let above = create_player_vehicle(&mut harness.world, at(20.0, 25.0)).unwrap();
+        board(&mut harness, OWNER, above);
+        let refused_above = harness.sent::<VehicleInteractRsp>();
+        let above_empty = seats(&harness, above).is_empty();
+        let near = create_player_vehicle(&mut harness.world, at(29.0, 0.0)).unwrap();
         board(&mut harness, OWNER, near);
 
         assert_eq!(refused.len(), 1);
         assert_eq!(refused[0].1.retcode, Retcode::FAIL.0);
         assert!(still_empty);
+        assert_eq!(refused_above.len(), 1);
+        assert_eq!(refused_above[0].1.retcode, Retcode::FAIL.0);
+        assert!(above_empty);
         assert_eq!(seats(&harness, near), [(0, OWNER)]);
     }
 
