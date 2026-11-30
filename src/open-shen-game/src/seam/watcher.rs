@@ -1,5 +1,10 @@
 //! Routes from quest and world events into player-watcher's `feed` and `add_raw`.
 
+#[cfg(feature = "world-play")]
+use std::collections::BTreeSet;
+
+#[cfg(feature = "world-play")]
+use open_shen_ecs::prelude::WorldLevel;
 use open_shen_ecs::prelude::{
     Avatar, Entity, GameData, PausableClock, PlayerIndex, PlayerUid, Registrar, World, WorldOwner,
     owner_of,
@@ -60,7 +65,7 @@ use open_shen_world_group::group::Group;
 use open_shen_world_group::variable::GroupVariableSet;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{
-    CoinCollectResult, GalleryId, GallerySettled, SettleDetail, StopReason,
+    CoinCollectResult, GalleryId, GallerySettled, ScenePlayBattleSettled, SettleDetail, StopReason,
 };
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
@@ -163,6 +168,7 @@ pub(super) fn register_play(r: &mut Registrar) {
     r.on_event(gallery_settled);
     r.on_event(gallery_scored);
     r.on_event(coin_collect_settled);
+    r.on_event(scene_play_settled);
 }
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
@@ -369,6 +375,38 @@ fn gallery_settled(world: &mut World, event: &GallerySettled) {
 
     if in_scene {
         feed(world, player, &input);
+    }
+}
+
+/// Official `ScenePlayBattleSettleEvent` to every world player, its result event on a win only.
+#[cfg(feature = "world-play")]
+fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
+    let battle_world_level = world
+        .resource::<PlayerIndex>()
+        .get(event.owner)
+        .and_then(|owner| world.get::<WorldLevel>(owner))
+        .map_or(0, |level| level.0);
+
+    for player in &event.players {
+        let settled = WatcherEvent::ScenePlayBattleSettled {
+            play_id: event.play_id,
+            play_type: event.play_type,
+            is_win: event.is_win,
+            values: player.values.clone(),
+        };
+        feed_uid(world, player.uid, &settled);
+        if !event.is_win {
+            continue;
+        }
+
+        // No mp play watcher is owned yet, so none is finished at the win.
+        let result = WatcherEvent::ScenePlayBattleSettleResult {
+            is_win: true,
+            score: event.score,
+            battle_world_level,
+            finished_watchers: BTreeSet::new(),
+        };
+        feed_uid(world, player.uid, &result);
     }
 }
 

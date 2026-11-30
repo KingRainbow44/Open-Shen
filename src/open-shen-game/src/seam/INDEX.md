@@ -207,7 +207,8 @@ and info hooks, and the moderation callout.
   `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
-  home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
+  home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
+  battles) and `FieldAvatars`, rewritten for every
   player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
@@ -402,8 +403,9 @@ and info hooks, and the moderation callout.
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
-  `onHostUnitMatchSucc` and `onGeneralMatchSucc`): it only logs and sends nothing, as official for
-  a play that is not open; no mp play, scene play battle or general match activity opens here.
+  `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target goes to
+  `scene_play.rs`'s `on_match_succ`; anything else only logs, as official for a play that is not
+  open; no mp play or general match activity opens here.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
@@ -585,6 +587,12 @@ and info hooks, and the moderation callout.
   `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+- `scene_play.rs`: With world-play, feature-match and world-group, official `PlayerScenePlayComp`
+  around 051's battles on the main world scene: feature-match's `EnableDirectBattle` executor,
+  `on_match_succ` (an open play of the host without a battle gets a Match battle),
+  `enabled_battles` for `MatchFacts`, refreshed on each `ScenePlayBattleToggled`, the login reload
+  of an activated or open play's groups (`loadDynamicGroups`, the entry's `reviseId`), the logout
+  interrupt, and the GM `open_by_gm`, `close_by_gm` and `battle_by_gm` (`GmBattle`).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
@@ -691,7 +699,9 @@ and info hooks, and the moderation callout.
   report of the owner's score (p0 the gallery, p1 the least score), the owner's balloon or fall
   settle, co-op too, into feature-activity's fleur fair `minigame_settled`, and a coin collect settle to
   each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
-  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
+  level, p1 the most ms, p2 the least coins), and a `ScenePlayBattleSettled` to each settled
+  player as `ScenePlayBattleSettled` (its uid values) and, on a win, `ScenePlayBattleSettleResult`
+  (the owner's world level, no finished mp play watcher). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
   then `KilledWithoutVehicle` when it rides no vehicle. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a

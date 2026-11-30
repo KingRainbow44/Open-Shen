@@ -190,8 +190,18 @@ fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
         world_host: host.filter(|_| !home),
         world_members,
         in_dungeon,
-        scene_play_battles: Vec::new(),
+        scene_play_battles: scene_play_battles(world),
     }
+}
+
+#[cfg(feature = "world-play")]
+fn scene_play_battles(world: &World) -> Vec<(Uid, u32)> {
+    super::scene_play::enabled_battles(world)
+}
+
+#[cfg(not(feature = "world-play"))]
+fn scene_play_battles(_: &World) -> Vec<(Uid, u32)> {
+    Vec::new()
 }
 
 /// Every player's field avatars in slot order, players by uid.
