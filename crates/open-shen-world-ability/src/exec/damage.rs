@@ -18,6 +18,7 @@ use tracing::debug;
 
 use crate::exec::actions::{HpDebtHooks, top_owner};
 use crate::exec::lua::LuaCallHooks;
+use crate::exec::mixins::debt::switch_heal;
 use crate::exec::mixins::{
     MixinSlot, MixinSource, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots,
     modifier_config, set_state, slot_config, slot_ctx,
@@ -744,8 +745,12 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
         return;
     }
 
+    let avatar = world.get::<Avatar>(defender).is_some();
+    if avatar && switch_heal(world, defender, heal, "") {
+        return;
+    }
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
-    if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(defender).is_some()) {
+    if let Some(heal_paying) = heal_paying.filter(|_| avatar) {
         heal_paying(world, defender, heal, false);
         return;
     }
@@ -836,12 +841,13 @@ mod tests {
         AbilityTables, ActionKind, ActionTarget, AttackProperty, BulletWane, ClampDamageParams,
         ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, DefaultAbilities,
         ElementReactions, ElementShieldParams, EliteShieldRatios, EliteShieldTable, ForwardParams,
-        ItemTables, LocalId, PredicateKind, RelationalOperator, ShieldParams, key_hash,
+        ItemTables, LocalId, PredicateKind, RelationalOperator, ShieldParams, SwitchHealParams,
+        key_hash,
     };
     use open_shen_types::{ElementType, EntityCategory, FightProp};
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
-    use open_shen_world_combat::{AcceptedHit, DamageProps, server_damage};
+    use open_shen_world_combat::{AcceptedHit, DamageProps, FightProps, Layer, server_damage};
     use open_shen_world_scene::entity::EntityKind;
 
     use super::*;
@@ -1722,6 +1728,37 @@ mod tests {
             amount: 100.0,
         };
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
+    }
+
+    fn debt(stage: &Stage) -> f32 {
+        let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
+        props.get(FightProp::CurHpDebts, Layer::Base)
+    }
+
+    #[test]
+    fn an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        let site = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let params = MixinParams::SwitchHeal(SwitchHealParams {
+            ratio: DynamicFloat::Const(2.0),
+        });
+        let switch = mixin(MixinKind::SwitchHealToHpDebts, params);
+        let id = stage.ability_with(avatar, vec![(site, switch)], &[], 1);
+        stage.apply(avatar, id, 0, 3);
+        wound(&mut stage, avatar, 500.0);
+
+        hit_on(&mut stage, avatar);
+
+        close(debt(&stage), 20.0);
+        close(stage.hp(avatar), 500.0);
     }
 
     /// The monster's elite shield healing by a tenth of each absorb, its HP at 500.
