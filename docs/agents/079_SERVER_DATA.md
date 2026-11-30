@@ -4982,19 +4982,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Missing:** the `NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL` day execs of activities 5123 and
   5189 (official `execAction` opens a level by them), and the
   `ActivityCrystalLinkDifficultyExcelConfigData` rows of schedules 5067001 and 5123001 (official
-  refuses an entry whose schedule has no row for the picked difficulty).
+  refuses an entry whose schedule has no row for the picked difficulty), and the ability groups of
+  the V3 buffs, cond and effect buffs 37 to 54 (`ActivityAbility_CrystalLink_TriggerV3_Stage_*`,
+  `ActivityAbility_CrystalLink_V3_Buff_Stage_*`), which levels 13 to 18 offer.
 - **Why server-side:** the execs are server-only (`Server/NewActivityExec.json`); the official 3.4
   file lists 5067's six level opens, days 1 to 6, and nothing for the later schedules. The 7.2
   difficulty table carries schedule 5189001's three rows only; the official 3.4 table holds
   5067001's (dungeon levels 39, 69 and 89 at score ratios 1, 2 and 4), and no table holds
-  5123001's.
+  5123001's. Official adds a buff's `abilityGroupName` from the server's group set; the 7.2
+  client data holds the V3 names only as abilities, and the 3.4 set predates them.
 - **Packets:** `ActivityInfoNotify` (down) of a crystal link at each daily refresh: a level's
   `is_open` turning true gives its exec's day. `CrystalLinkEnterDungeonRsp` (down, base 305) with
   `DungeonSettleNotify`'s `crystal_link_settle_info` and the scene's monster levels give a
-  difficulty's dungeon level and score ratio.
+  difficulty's dungeon level and score ratio. `AbilityChangeNotify` (down, 3232) on the team's
+  avatars at a level 13 to 18 gallery start lists a V3 group's target abilities.
 - **Derivation:** an exec row `{activityId, openDay, type, param: [levelId]}` per level; a
-  difficulty row per schedule and difficulty id.
+  difficulty row per schedule and difficulty id; an `AbilityGroup` entry per V3 name with the
+  abilities its buff added.
 - **Fallback:** a level no exec names opens from its row's `openDay`, which the 7.2 level table
-  carries; a pack seed puts 5067001's rows from the 3.4 table and 5123001's equal to 5189001's.
+  carries. A buff whose group the pack lacks adds its row's `abilityName` (the same name) as one
+  ability on the copies, the equal fallback. A pack seed of 5067001's rows from the 3.4 table and
+  5123001's equal to 5189001's is listed for the next pack; the live pack has neither, so their
+  levels refuse every entry.
 - **Recoverable:** partial (the execs and 5123001's ratios need a recording).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).

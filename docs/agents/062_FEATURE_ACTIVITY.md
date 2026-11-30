@@ -1385,9 +1385,12 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
 - Takeoff: `FAIL` when the buff is not held or the slot does not hold it; else the slot empties
   and the info goes out. Both replies echo the request.
 - Assist save (`ChannellerSlabSaveAssistInfoReq`, an `on_notify` handler, as the reply waits on
-  multi): `ACTIVITY_CLOSE` without an opening slab, answered at once. Otherwise the feature asks
+  multi): `ACTIVITY_CLOSE` without an opening slab, answered at once; `FAIL` at once for more
+  than four distinct uids (a team's size; official has no cap, own-infrastructure security, so on
+  by default: each hundred uids would cost a multi call). Otherwise the feature asks
   the game (`FetchFriendBriefs`) for the named uids' briefs, friends only; the game's
-  `multi/social.rs` reads them with multi's `brief.get` and calls `on_friend_briefs`. Each entry
+  `multi/social.rs` reads them with multi's `brief.get` and calls `on_friend_briefs`. A build
+  without feature-social has no briefs, so the game fails the waiting request at once. Each entry
   then needs its friend's brief and that avatar in the brief's showcase at a level above 0, and
   a (uid, avatar) named twice fails; every refusal is `FAIL` and a failed fetch answers its
   retcode. The list replaces the saved assists at the showcase level, both schemes refit (co-op
@@ -1409,8 +1412,8 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
 - Scheme ability groups: the game's slab loop entry keeps `loop_scheme` of the entering player
   for the made dungeon's mode (`DungeonScene.multi_player`, official `isMpDungeonMode`) on the
   scene. Each player's `SceneInitFinished` there with an opening slab runs
-  `on_loop_scene_entered`: the groups the first time that uid enters (none-filter avatar groups,
-  taken off on `LeftScene` or `Leaving`), and every time
+  `on_loop_scene_entered`: the groups the first time that uid enters (none-filter avatar groups;
+  those not already held from elsewhere are taken off on `LeftScene` or `Leaving`), and every time
   `ChannellerSlabLoopDungeonChallengeInfoNotify` with the scheme's buffs to that player. The
   condition pick's notify lists the co-op scheme's buffs, as official.
 - Not built: the GM energy add and the stat logs.
@@ -1420,6 +1423,7 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
   `taking_off_needs_the_slot_to_hold_that_buff`,
   `the_total_energy_adds_the_assists_single_band_and_caps_at_the_const`,
   `an_assist_needs_a_friends_shown_avatar_named_once`,
+  `a_save_naming_more_friends_than_a_team_fails_without_a_fetch`,
   `fewer_assists_take_off_the_cheapest_buffs_past_the_energy`,
   `the_scheme_lists_its_worn_buffs_and_their_ability_groups`,
   `a_loop_dungeon_takes_the_scheme_of_its_mode`,
@@ -1428,8 +1432,9 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
   `the_score_reward_pays_once_the_bests_reach_its_grade`,
   `a_condition_pick_lists_the_co_op_schemes_buffs`; player-core
   `slab_tokens_are_checked_and_paid_through_the_installed_spend`; game
-  `an_assist_reads_only_a_friends_showcase`; 017 reads the three tables. In-game checks under
-  FEA-248.
+  `an_assist_reads_only_a_friends_showcase`,
+  `without_social_an_assist_fetch_fails_its_request_at_once`; 017 reads the three tables. In-game
+  checks under FEA-248.
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -2178,7 +2183,10 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
   `start` with it. After the avatar checks, `FAIL` without the friend's brief, without that
   avatar in its showcase at a level above 0, or with that friend's avatar already on any path.
   The assist's showcase level joins the bonus sum like an own avatar's, its costume comes from the
-  showcase, and the path keeps the request's assist uid and avatar, as official.
+  showcase, and the path keeps the assist uid and avatar. Deviation from official, which keeps the
+  request's uid even without an avatar: only a checked assist is kept, so a start naming a
+  stranger's uid alone pushes no record into the stranger's list (own-infrastructure security,
+  on by default).
 - A path finishing with an assist uid sends `SendExpeditionAssist`: the assist's avatar, the
   path's start in seconds, the player's uid and nickname, and an empty online id (a console
   account's, which no player here has). The game's `seam/activity.rs` queues it on the friend as
@@ -2190,8 +2198,10 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
   `ExpeditionTakeRewardReq` answer `recall` and `take_reward` (the reward level on success).
 - Tests (`expedition_path.rs`): `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`,
   `an_assist_needs_a_friends_shown_avatar_not_already_out`,
-  `a_finished_assisted_path_tells_the_friend`, `the_assist_list_keeps_the_newest_hundred`,
-  `the_recall_and_reward_requests_answer_their_path`; game
+  `a_finished_assisted_path_tells_the_friend`,
+  `an_assist_uid_without_its_avatar_is_neither_kept_nor_told`,
+  `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`,
+  `a_taken_reward_answers_the_level_paid`; game
   `offline_op_kind_numbers_match_the_oneof_field_numbers` and multi
   `op_kinds_are_the_oneof_field_numbers` cover op 9. In-game checks under FEA-259.
 
@@ -2203,8 +2213,8 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
 observers and `onDungeonSettle`) and `CrystalLinkGallery`. `CrystalLinkEnterDungeonReq` has base
 command 304; the 7.2 client has none, and its `CrystalLinkBuffInfo` is empty, so the entry and the
 dungeon notifies work for a base client only. Resources read the 7.2 level, difficulty, cond and
-effect buff tables (`CrystalLinkTables`; difficulties by schedule and id, as ids repeat across
-schedules) and the `OPEN_CRYSTAL_LINK_LEVEL` exec type.
+effect buff tables (`CrystalLinkTables`; difficulties by schedule and id; a buff row's group and
+ability names) and the `OPEN_CRYSTAL_LINK_LEVEL` exec type.
 
 ```proto
 // save.proto: ActivityRecordBin.detail of a crystal link (official CrystalLinkScheduleBin)
@@ -2223,7 +2233,10 @@ pub struct CrystalLinkRun { level_id, schedule_id, difficulty_id, upper_part,
     scores: [u32; 2], normal_kills: [u32; 2], elite_kills: [u32; 2] }  // ActivityDungeon::CrystalLink
 pub fn start_crystal_link(world: &World, player: Entity, req: &CrystalLinkEnterDungeonReq)
     -> Result<DungeonStart, Retcode>;
-pub fn team_ability_groups(tables: &CrystalLinkTables, team: &CrystalLinkTeam) -> Vec<String>;
+pub struct TeamBuffs { pub groups: Vec<String>, pub abilities: Vec<String> }
+pub fn team_buffs(tables: &CrystalLinkTables, team: &CrystalLinkTeam,
+    is_group: impl Fn(&str) -> bool) -> TeamBuffs;
+pub fn alive_guids(world: &World, player: Entity, team: &CrystalLinkTeam) -> Vec<Guid>;
 pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)>;
 pub fn kill(world: &mut World, scene: Entity, param: &[String], monster_id: u32)
     -> Result<Option<u32>, Retcode>;
@@ -2238,14 +2251,15 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   naming it, else from its row's `openDay` (079 "Crystal link level opens and difficulties"),
   checked at the start, each login and each daily refresh (the info resent when one opened).
   The login also recalls copies a logout left (official `checkAndRecallDungeonAvatars`).
-- Entry (`seam/crystal_link.rs`, official order): `NOT_IN_SELF_SCENE` outside the own world,
-  `MP_IN_MP_MODE` in co-op, `FAIL` inside a dungeon; `ACTIVITY_CLOSE` without an opening crystal
-  link; `FAIL` for a level with no open record, a difficulty the schedule has no row for, or teams
-  `verifyClientTeamInfo` refuses: not exactly two, a team of none or more than four, a trial the
-  level does not lend or with no trial row, a formal guid the player lacks, an avatar in both
-  teams, a cond picked twice in a team, or a cond or effect the level does not offer. The entry
-  goes through `enter_activity_dungeon` at the difficulty's dungeon level, upper part first; once
-  in, the teams and difficulty are saved and the info resent. Official `delAllBuffs` is not built.
+- Entry (`seam/crystal_link.rs`, official order): `ACTIVITY_CLOSE` without an opening crystal link
+  (no level echoed), then `NOT_IN_SELF_SCENE` outside the own world, `MP_IN_MP_MODE` in co-op,
+  `FAIL` inside a dungeon; `FAIL` for a level with no open record, a difficulty the schedule has no
+  row for, or teams `verifyClientTeamInfo` refuses: not exactly two, a team of none or more than
+  four, a trial the level does not lend or with no trial row, a formal guid the player lacks, an
+  avatar in both teams, a cond picked twice in a team, or a cond or effect the level does not offer.
+  The entry goes through `enter_activity_dungeon` at the difficulty's dungeon level, upper part
+  first; once in, the teams and difficulty are saved and the info resent. Official `delAllBuffs` is
+  not built.
 - Copies: on joining the dungeon, every team avatar gets its dungeon-only copy once (a trial of
   grant reason 7, `TrialGrant::CrystalLink`, or a formal avatar's snapshot of
   `SnapshotKind::CRYSTAL_LINK`, official `AVATAR_SNAPSHOT_TYPE_NONE`), kept on the run; the
@@ -2254,12 +2268,15 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   kind's `lends` removes snapshots at settle and drop. Official's full energy for the trial
   copies is not built.
 - Team groups: a crystal link gallery's start adds the fighting team's groups to the player's
-  avatars once per team: each buff's cond group, each effect group once.
+  avatars once per team: each buff's cond group, each effect group once. A group the pack lacks
+  (the V3 buffs 37 to 54, 079 "Crystal link level opens and difficulties") adds its row's
+  `abilityName`, the same name, as one ability on every copy (`AbilitySource::ActivityBuff`, the
+  equal fallback), taken off with the groups.
 - Team switch: Lua's `CrystalLinkDungeonTeamSetUp(team_id, {init_gallery_progress})` checks the
-  run, the open level and the team index (-1 otherwise) and requests `SetUpCrystalLinkTeam`; the
-  game drops the old team's groups, sends `CrystalLinkDungeonInfoNotify`, fields the new team's
-  copies led by the first alive one, moves it to the scene's born point and switches the run.
-  An all-dead team changes nothing (official -1, logged here as the call already answered 0).
+  run, the open level, the team index and a live copy of the team (-1 otherwise, as official, so
+  the level's Lua fails the dungeon) and requests `SetUpCrystalLinkTeam`; the game drops the old
+  team's groups, sends `CrystalLinkDungeonInfoNotify`, fields the new team's live copies led by
+  the first, moves it to the scene's born point and switches the run.
   Official's `COMBAT_END_CRYSTAL_LINK_HALF_LEVEL_END` is not built (world-dungeon's
   `CombatEnd` lacks it).
 - Gallery: a kill scores the normal map (param 0) or the elite map (param 1) times the
@@ -2271,11 +2288,17 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   both kill counts; `TRIGGER_CRYSTAL_LINK_LEVEL_SCORE_REACH` adds 1 when the level's best reaches
   `param[1]`, `TRIGGER_CRYSTAL_LINK_TOTAL_MAX_SCORE_REACH` is set to the levels' summed bests;
   the info is resent.
-- Not built: `CrystalLinkRestartDungeonReq` (no base command id).
+- Not built: `CrystalLinkRestartDungeonReq` (no base command id) and official `restartDungeon`'s
+  fresh run. The die prompt's replay is refused for the dungeon type (official
+  `isSpecialReplayDungeon`), and world-dungeon refuses a reenter of a special replay dungeon too,
+  so a reset in place never keeps a stale run's scores, team or buffs.
 - Tests (`crystal_link.rs`): `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`,
   `a_team_count_size_or_unknown_avatar_is_refused`,
   `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`,
   `a_team_adds_each_cond_group_and_each_effect_group_once`,
+  `a_group_the_pack_lacks_adds_its_rows_ability_instead`,
+  `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`,
+  `the_login_recalls_only_the_crystal_link_copies`,
   `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`,
   `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`,
   `a_level_opens_by_its_exec_day_or_else_its_open_day`,
@@ -2283,9 +2306,11 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `an_entry_needs_an_open_level_and_the_schedules_difficulty`,
   `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources
   `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`;
-  script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_the_team`;
+  script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_a_live_team`;
   player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports` (both kinds are
-  leaves the settle reports). In-game checks under FEA-255.
+  leaves the settle reports); world-dungeon
+  `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`. In-game checks under FEA-255. Without
+  world-play the entry falls back to the `ACTIVITY_CLOSE` stub.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
