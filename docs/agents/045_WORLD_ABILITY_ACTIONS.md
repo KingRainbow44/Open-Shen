@@ -3078,3 +3078,12 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   echoes `CUR_SPECIAL_ENERGY`. CMB-71: `HealHP` converts alone and a switch holding a heal tag
   check ignores its invoke; the 11-28 18:12 live trace (no payload for the switch) settles the
   client recovery half, so CMB-71 keeps no client recovery blocker.
+- [11-30-2026] (11:35:00) Build-first sprint, CMB-33 and CMB-116 on
+  `feat/combat-damage-shields-zones`, not built, no code changed.
+  - CMB-33: its one modelled reader is CMB-109's `SetSystemValueToOverrideMap`, outside this
+    batch and still blocked on the scene level layout areas; holding the override level with no
+    reader would be dead state. The hit whose team holds `AreaLevelOverrideMixin` keeps the
+    client's number (CMB-133).
+  - CMB-116: every frigid piece (the tick, the resists, the HUD values) is reached only through
+    the zone attach, and the zone shape and its owner (039's or 046's region side) are undecided,
+    beside the meter rules 079 still lacks. A tick executor on guessed rules would never run.

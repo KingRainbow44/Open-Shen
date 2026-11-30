@@ -1872,3 +1872,10 @@ None.
   - Review fixes: tests `a_dropped_massive_element_op_takes_no_op_index` (seen failing with the
     stamp moved above the finite check) and `each_scene_counts_its_own_massive_element_op_index`;
     CMB-78's check now also asks that A sees its own burn and the trace shows `op_idx` rising.
+- [11-30-2026] (11:30:00) CMB-31 on `feat/combat-damage-shields-zones`, build-first sprint: not
+  built. Our server's recompute debug log ("server damage X for the client's Y") shows the server
+  number below the client's for anim event and client gadget hits, so the server formula does not
+  match the 7.2 client yet. Neither side's props are logged beside those hits (the gadget
+  inherits its owner's), so no golden hit can be built from them; the golden test waits for hits
+  logged with both creatures' fight props and levels and the attack site. CMB-31 keeps its
+  client recovery blocker.
