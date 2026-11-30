@@ -54,7 +54,7 @@ pub fn plan(
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
 
-    // Official `isReunionPrivilegeValid`; Stellar Reunion is not built, so none ever is.
+    // Official `isReunionPrivilegeValid`; no seam reads the reunion privilege yet.
     if cost_type == ResinCostType::REUNION_PRIVILEGE {
         return Err(Retcode::FAIL);
     }
