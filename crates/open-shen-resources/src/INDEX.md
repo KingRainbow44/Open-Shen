@@ -174,14 +174,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
-  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow` (with its assignments and end quest),
+  and final gallery), `SummerTimeFloatSignalRow`, `SummerTimeRaceRow` (medal watchers, gold and time factors),
+  `FindHilichurlRow` (with its assignments and end quest),
   `FindHilichurlLevelRow`, `FindHilichurlAssignmentRow`, `AsterMidDifficultyRow`,
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `summer_time_races`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:

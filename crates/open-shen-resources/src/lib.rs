@@ -111,7 +111,7 @@ pub use excel::activity::{
     CoinCollectSkillRow, ExpeditionChallengeRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
     FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
-    OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
+    OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimeRaceRow,
     TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
     VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
 };

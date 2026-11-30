@@ -65,6 +65,7 @@ const MIST_TRIAL_AVATAR_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialAvatarDataExcelConfigData.json";
 const MIST_TRIAL_STAT_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialStatisticsListExcelConfigData.json";
+const SUMMER_TIME_RACE_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeRaceExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
@@ -861,6 +862,26 @@ impl Row for SummerTimeFloatSignalRow {
     }
 }
 
+/// `ActivitySummerTimeRaceExcelConfigData`; official reads the group off the medal watchers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummerTimeRaceRow {
+    #[serde(rename = "Id")]
+    pub id: u32,
+    pub activity_cond_id: u32,
+    pub medal_watcher: Vec<u32>,
+    pub gold_factor: u32,
+    pub time_factor: u32,
+}
+
+impl Row for SummerTimeRaceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `FindHilichurlExcelConfigData`, one row per activity.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1036,6 +1057,7 @@ pub struct ActivityTables {
     pub mist_trial_avatars: Table<ActivityMistTrialAvatarRow>,
     pub mist_trial_stats: Table<ActivityMistTrialStatRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
+    pub summer_time_races: Table<SummerTimeRaceRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub find_hilichurl_assignments: Table<FindHilichurlAssignmentRow>,
@@ -1127,6 +1149,7 @@ impl ActivityTables {
             mist_trial_avatars: table(pack, MIST_TRIAL_AVATAR_EXCEL, &mut errors),
             mist_trial_stats: table(pack, MIST_TRIAL_STAT_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
+            summer_time_races: table(pack, SUMMER_TIME_RACE_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             find_hilichurl_assignments: table(pack, FIND_HILICHURL_ASSIGNMENT_EXCEL, &mut errors),
@@ -1192,6 +1215,7 @@ impl ActivityTables {
             self.mist_trial_avatars.len(),
             self.mist_trial_stats.len(),
             self.summer_time_float_signals.len(),
+            self.summer_time_races.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
             self.find_hilichurl_assignments.len(),
@@ -1446,6 +1470,25 @@ mod tests {
         let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.group_id), (1, GroupId(144004071)));
+    }
+
+    #[test]
+    fn a_summer_time_race_reads_its_7_2_shape() {
+        let json = r#"{"Id": 1, "activityCondId": 2005021, "boatPointConfigId": 108096,
+            "goldFactor": 1500, "levelTitleTextMapHash": 1443788822,
+            "medalPoint": [10000, 20000, 30000], "medalWatcher": [1200501, 1200502, 1200503],
+            "playerPointConfigId": 108100, "timeFactor": 150, "worldCoord": [604.0, 120.0, 233.0]}"#;
+
+        let row: SummerTimeRaceRow = serde_json::from_str(json).unwrap();
+
+        let expected = SummerTimeRaceRow {
+            id: 1,
+            activity_cond_id: 2005021,
+            medal_watcher: vec![1200501, 1200502, 1200503],
+            gold_factor: 1500,
+            time_factor: 150,
+        };
+        assert_eq!(row, expected);
     }
 
     #[test]
