@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use open_shen_resources::GcgTables;
 
 /// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
-const SCRIPTS: [(&str, &str); 24] = [
+const SCRIPTS: [(&str, &str); 27] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),
     ("Reaction_103", include_str!("builtin/Reaction_103.json")),
@@ -29,6 +29,14 @@ const SCRIPTS: [(&str, &str); 24] = [
         include_str!("builtin/Effect_Fix_Paimon_8.json"),
     ),
     (
+        "Effect_Fix_Paimon_4",
+        include_str!("builtin/Effect_Fix_Paimon_4.json"),
+    ),
+    (
+        "Effect_Fix_Random_4",
+        include_str!("builtin/Effect_Fix_Random_4.json"),
+    ),
+    (
         "Card_Rule_5102011",
         include_str!("builtin/Card_Rule_5102011.json"),
     ),
@@ -43,6 +51,10 @@ const SCRIPTS: [(&str, &str); 24] = [
     (
         "Card_Rule_5103012",
         include_str!("builtin/Card_Rule_5103012.json"),
+    ),
+    (
+        "Card_Rule_5104011",
+        include_str!("builtin/Card_Rule_5104011.json"),
     ),
     (
         "_Global_LifeAsShield",
@@ -67,6 +79,7 @@ pub(crate) fn with_builtins(tables: &GcgTables) -> BTreeMap<String, Box<[u8]>> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
 
     use open_shen_resources::{GcgCardType, PackDir, ResourcesConfig};
@@ -74,7 +87,7 @@ mod tests {
     use super::*;
     use crate::catalog::{CardCatalog, SkillRun, SkillTag};
     use crate::damage::DamageElement;
-    use crate::dice::{CostKind, Element};
+    use crate::dice::{CostKind, DieFace, Element};
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
     use crate::ops::Operation;
@@ -506,6 +519,10 @@ mod tests {
     const PRACTICE: u32 = 510_201;
     const PRACTICE_PER_CHARACTER: u32 = 510_202;
     const REINFORCEMENTS: u32 = 510_301;
+    /// Sprinting Stratagems' hidden card and its two roll skills.
+    const SPRINTING_STRATAGEMS: u32 = 510_401;
+    const OMNI_FOUR: u32 = 76;
+    const RANDOM_FOUR: u32 = 78;
     /// An event of three unaligned dice dealing Physical 1.
     const PRICEY_EVENT: u32 = 330_300;
     /// An event of no dice dealing Physical 1.
@@ -538,6 +555,21 @@ mod tests {
             &[],
             &[5_103_011, 5_103_012],
         );
+        let catalog = mode_skill(catalog, 5_104_011)
+            .skill(OMNI_FOUR, "Effect_Fix_Paimon_4", SkillTag::Passive, &[], 0)
+            .skill(
+                RANDOM_FOUR,
+                "Effect_Fix_Random_4",
+                SkillTag::Passive,
+                &[],
+                0,
+            )
+            .card(
+                SPRINTING_STRATAGEMS,
+                GcgCardType::OnStage,
+                &[],
+                &[5_104_011, 5_103_011, OMNI_FOUR, RANDOM_FOUR],
+            );
         let unaligned = |count| [(CostKind::Unaligned, count)];
 
         catalog
@@ -589,6 +621,14 @@ mod tests {
     fn reinforcements() -> DuelMode {
         DuelMode {
             combat_statuses: vec![CardId(REINFORCEMENTS)],
+            ..DuelMode::default()
+        }
+    }
+
+    fn sprinting_stratagems(skip_reroll: bool) -> DuelMode {
+        DuelMode {
+            combat_statuses: vec![CardId(SPRINTING_STRATAGEMS)],
+            skip_reroll,
             ..DuelMode::default()
         }
     }
@@ -661,7 +701,7 @@ mod tests {
         let next_round_at_one =
             duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
 
-        assert!(second_at_one.is_err());
+        assert_eq!(second_at_one.err(), Some(OpError::CannotPay));
         assert!(next_round_at_one.is_ok());
     }
 
@@ -840,6 +880,114 @@ mod tests {
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
 
+    /// Keeps both hands and puts each side's first character on stage, which rolls the dice.
+    fn to_roll(catalog: &CardCatalog, duel: &mut Duel) {
+        for controller in Controller::ALL {
+            let redraw = Operation::Redraw { cards: Vec::new() };
+            duel.apply(catalog, controller, redraw, T0).unwrap();
+        }
+        for controller in Controller::ALL {
+            duel.apply(catalog, controller, select(duel, controller, 0, 0), T0)
+                .unwrap();
+        }
+    }
+
+    /// Four Omni and four dice of four different elements.
+    fn is_sprinting_roll(duel: &Duel, who: Controller) -> bool {
+        let faces = duel.field(who).dice.faces();
+        let omni = faces.iter().filter(|face| **face == DieFace::Omni).count();
+        let elements: BTreeSet<Element> = faces
+            .iter()
+            .filter_map(|face| match face {
+                DieFace::Of(element) => Some(*element),
+                DieFace::Omni => None,
+            })
+            .collect();
+
+        faces.len() == 8 && omni == 4 && elements.len() == 4
+    }
+
+    #[test]
+    fn sprinting_stratagems_rolls_four_omni_and_four_different_elements_with_no_reroll() {
+        let catalog = heated_battle_modes();
+        for seed in 1..=20 {
+            let mut setup = setup();
+            setup.mode = sprinting_stratagems(true);
+            let mut duel = started(&catalog, setup, seed);
+
+            to_roll(&catalog, &mut duel);
+            let first_round = Controller::ALL.map(|side| is_sprinting_roll(&duel, side));
+            let first_wait = duel.awaiting().clone();
+            let first = duel.current();
+            duel.apply(&catalog, first, Operation::Pass, T0).unwrap();
+            duel.apply(&catalog, first.other(), Operation::Pass, T0)
+                .unwrap();
+
+            assert_eq!(first_round, [true; 2], "seed {seed}");
+            assert!(matches!(first_wait, Awaiting::Action { .. }), "seed {seed}");
+            assert_eq!(duel.round(), 2);
+            let second_wait = duel.awaiting();
+            assert!(
+                matches!(second_wait, Awaiting::Action { .. }),
+                "seed {seed}"
+            );
+            for side in Controller::ALL {
+                assert!(is_sprinting_roll(&duel, side), "seed {seed} {side:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn sprinting_stratagems_makes_every_switch_a_fast_action() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, sprinting_stratagems(false));
+
+        for slot in [1, 2, 0] {
+            let switch = select(&duel, Controller::A, slot, 1);
+            duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+            assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+            assert_eq!(duel.field(Controller::A).active, Some(slot));
+        }
+    }
+
+    #[test]
+    fn a_combat_defeat_under_sprinting_stratagems_passes_the_turn() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, sprinting_stratagems(false));
+        let b = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b, 1);
+
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
+            .unwrap();
+        let next = select(&duel, Controller::B, 1, 0);
+        duel.apply(&catalog, Controller::B, next, T0).unwrap();
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn sprinting_stratagems_takes_two_dice_off_one_card_each_round() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, sprinting_stratagems(false));
+        let free = add_to_hand(&mut duel, Controller::A, FREE_EVENT);
+        let [first, second] = [(); 2].map(|()| add_to_hand(&mut duel, Controller::A, PRICEY_EVENT));
+
+        duel.apply(&catalog, Controller::A, play(free, 0, Vec::new()), T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::A, play(first, 1, Vec::new()), T0)
+            .unwrap();
+        let second_at_one = duel.apply(&catalog, Controller::A, play(second, 1, Vec::new()), T0);
+        pass_round(&catalog, &mut duel);
+        give_omni(&mut duel, Controller::A, 8);
+        let next_round = add_to_hand(&mut duel, Controller::A, PRICEY_EVENT);
+        let next_round_at_one =
+            duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
+
+        assert_eq!(second_at_one.err(), Some(OpError::CannotPay));
+        assert!(next_round_at_one.is_ok());
+    }
+
     #[test]
     fn the_test_pack_s_practice_and_reinforcements_cards_run_on_the_builtins() {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -856,6 +1004,22 @@ mod tests {
         for card in [PRACTICE, PRACTICE_PER_CHARACTER, REINFORCEMENTS] {
             assert!(catalog.is_playable(CardId(card)), "{card}");
         }
+    }
+
+    #[test]
+    fn the_test_pack_s_sprinting_stratagems_card_runs_on_the_builtins() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let pack = PackDir::open(&ResourcesConfig {
+            path: PathBuf::from(path),
+        })
+        .unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        assert!(catalog.is_playable(CardId(SPRINTING_STRATAGEMS)));
     }
 
     #[test]

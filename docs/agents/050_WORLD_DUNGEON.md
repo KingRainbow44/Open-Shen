@@ -2484,3 +2484,24 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   seam's settle function is now `settle_strengthen_points`, apart from world-group's
   `challenge::strengthen_advice`. DUN-34, DUN-35, DUN-38, DUN-40 and DUN-59's retry check are
   unticked, their packets now carrying the map. In-game: not run.
+- [11-30-2026] (00:19:36) L34-1 (DUN-35) on `fix/dungeon-abyss-lead34-fails`: no server change.
+  Since the die notify carries the strengthen advice (DUN-41), the 7.2 all-dead prompt offers
+  "Leave Domain?" and "Revive", and Leave Domain sends `PlayerQuitDungeonReq` with
+  `is_quit_immediately`, not `DungeonDieOptionReq`. Official 3.4 `onPlayerQuitDungeonReq` always
+  calls `handlePlayerQuitDungeon(PLAYER_EXIT, 3, ...)`, a cancel, and neither it nor
+  `settleCurDungeon` or `DungeonScene::settle` looks at the team, so result 3 is official. The
+  give up still fails as before; the 7.2 client offers it ("Abandon Challenge") only on the
+  prompt without the advice, a dungeon with no base row. Test
+  `a_quit_request_with_the_whole_team_down_settles_as_cancelled` pins it (it passes on the code
+  as it was, nothing changed). DUN-35's check reworded and a second one added, not run.
+- [11-30-2026] (05:18:46) lead34's DUN-85 run in dungeon 2182 (the avatar fell through the floor
+  and was put back every 17 s) on `fix/role-combat-principal-cast-and-2182-spawn`: no server
+  change. The avatar was placed at scene 50100's own born point (3351.7, 429.6, 4683.95, the
+  scene script's `born_pos`; the scene has no points) and fell straight down for 16 s with no
+  collision anywhere under it. 2182 to 2184 are `DUNGEON_STATE_TEST` rows on test scenes
+  (`SceneExcelConfigData` 50100 to 50102, comment "test"), with no floor under the born point in
+  the 7.2 client. The put back is the slip revive (official `reviveBySlip`) after the client's
+  abyss death below `die_y`, so it only follows a fall and cannot fight a spawn that lands. No
+  released `DUNGEON_FIGHT` row has a 999 s quit countdown, so DUN-85's 999 s checks move to
+  released `DUNGEON_STAMINA_FIGHT` 4069 (agent pick: its scene has a born point and points, its
+  floor is unchecked). In-game: DUN-85, not run.

@@ -326,7 +326,7 @@ pub use excel::winter_camp::{
     WinterCampTables,
 };
 pub use formula::{
-    BaseProps, avatar_base_props, drop, monster_base_props, reward, weapon_base_props,
+    BaseProps, avatar_base_props, drop, gcg_pick, monster_base_props, reward, weapon_base_props,
 };
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};

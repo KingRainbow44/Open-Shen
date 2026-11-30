@@ -375,7 +375,24 @@ message GcgPickStart {
   uint32 match_id = 1;
   uint32 game_id = 2;
   repeated uint32 groups = 3;      // GCGPickGroupExcelConfigData ids whose cards the engine runs
+  uint32 draft_id = 4;             // a two-player draft multi hosts; 0: the lone player's own draft
 }
+enum GcgPickAction {
+  GCG_PICK_ACTION_NONE = 0;
+  GCG_PICK_ACTION_SELECT = 1;
+  GCG_PICK_ACTION_CONFIRM = 2;
+  GCG_PICK_ACTION_DETAIL = 3;      // resends the seat's GCGPickDetailNotify
+  GCG_PICK_ACTION_GIVE_UP = 4;
+}
+// A seat's request in a draft multi hosts.
+message GcgPickCallReq {
+  uint32 draft_id = 1;
+  uint32 uid = 2;
+  GcgPickAction action = 3;
+  repeated uint32 list = 4;        // a select's or confirm's list
+}
+// list: what GCGPickSelectRsp or GCGPickConfirmRsp carries back.
+message GcgPickCallRsp { int32 retcode = 1; repeated uint32 list = 2; }
 message GcgInitFinishNotify {
   uint32 duel_id = 1;
   uint32 verify_code = 2;
@@ -404,4 +421,6 @@ message GcgPushNotify {
   uint32 duel_id = 2;
   repeated GamePayload packets = 3;
   GcgOperationAnswer answer = 4;
+  bool pick_ended = 5;             // the uid's draft in multi ended; its game drops the draft link
+  CreateGcgDuelRsp duel = 6;       // a finished draft's duel, taken as a formed team's
 }

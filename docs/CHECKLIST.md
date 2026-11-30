@@ -275,11 +275,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L32-3** In co-op a monster kill moves the `BATTLE_FOR_MONSTER_DIE` achievements (82056,
   82057) only for the killer, or for the world owner on a console kill, never for every player in
   the world (11-30 L32-3). Tests: QST-166.
-- [ ] **L32-1** (fixed for rerun) On a new account that never picked a Stygian Onslaught
-  artifact domain, the 7.2 client never sent 7624 by itself: every login sent 8055 and 5027 before
-  the 5269 detail arrived in `GetActivityInfoRsp`, and its 5027 handler auto-picks only once it
-  holds the detail. 5027 now also follows each `GetActivityInfoRsp` carrying activity 5269 (083,
-  11-29 entry). Tests: FUT-12.
+- [ ] **L32-1** On a new account that never picked a Stygian Onslaught artifact domain, the 7.2
+  client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
+  arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
+  manual pick (11-30 L32-1). Tests: FUT-12.
 - [ ] **L33-1** (fixed for rerun) A random card game match never reached the duel table: on
   accepting, both 7.2 clients answered `PlayerMatchAgreedResultNotify` (both naming one player as
   target) with `JoinPlayerSceneReq`, which moved both out of the duel scene (11-30 L33-1). Official
@@ -294,6 +293,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Fixed for rerun on `fix/multi-gcg-ai-think-time`: the long spans held an elemental tuning
   (its own move) or the player's own choice; each think now starts when its wait opens, so no
   wait runs 0.2 s past its range.
+- [ ] **L34-1** Leaving a domain from the all-dead prompt settles it as cancelled: with the
+  strengthen advice the 7.2 prompt's "Leave Domain?" sends `PlayerQuitDungeonReq` with
+  `is_quit_immediately`, which the server settles as result 3, not failed (11-30 L34-1). Official
+  3.4 settles that quit as a cancel too, so the check is reworded for rerun. Tests: DUN-35.
+- [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
+  selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
+  be picked again (11-30 L34-2). Tests: DUN-59.
 
 ## 2. Unbuilt work
 
@@ -305,7 +311,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-176 (the death zone play and its erosion, the play SGVs, the dark pressure and crystal timers)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-204 (the light stone's level and energy range, the quick use and the sky crystal search, over FEA-176's light stone play)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the two-player draft room, the detail and give up replies, the six random action cards), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (match row 103, the hidden 510302)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, a relog's rejoin into a two-player draft, the detail and give up replies, the six random action cards), GCG-106 (the match rows' server columns, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101), GCG-108 (how official places 510201 and 510202 and restores 510202 on a revive, the hidden 510203), GCG-109 (the hidden 510302), GCG-110 (how official places 510401, the six random action cards), GCG-111 (the six random action cards)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -325,7 +331,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (185 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176
+- [ ] **Batch 1** Co-op / second client (195 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111
 - [ ] **Batch 2** Fresh account (20 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174
 - [ ] **Batch 3** Needs a pack edit (53 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176
 - [ ] **Batch 4** Needs time shift / reset (44 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
@@ -450,7 +456,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-19, DUN-20, DUN-109, DUN-110
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
-- [ ] **DUN 8.9** Death, revive and way points in dungeons (5 tests): DUN-34, DUN-35, DUN-36, DUN-37, DUN-38
+- [ ] **DUN 8.9** Death, revive and way points in dungeons (6 tests): DUN-34, DUN-35, DUN-36, DUN-37, DUN-38
 - [ ] **DUN 8.10** Settle and the result screen (5 tests): DUN-40, DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
@@ -668,8 +674,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
-- [ ] prerequisite (a Heated Battle Mode pick match that forms against the AI: its match rows and AI fallback, 079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-110 (test), GCG-111 (test)
-- [ ] prerequisite (a Reinforcements match: match row 103, 079 "GCG Heated Battle Mode rules"): GCG-109 (test)
+- [ ] prerequisite (a Heated Battle Mode pick match that forms against the AI: its AI fallback, 079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-111 (test)
 - [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8

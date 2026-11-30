@@ -666,12 +666,13 @@ impl Duel {
     }
 
     /// One fixed face per `FixRerollDice` of `side`, for its Dice phase roll.
-    pub(crate) fn fixed_faces(&self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
+    pub(crate) fn fixed_faces(&mut self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
         let mut held = self.held(catalog, side);
         // Mode cards first: Omnipotent Guide's text replaces the whole roll, artifacts included.
         held.sort_by_key(|held| !self.mode_cards.contains(&held.card));
 
         let mut faces = Vec::new();
+        let mut different = Vec::new();
         for held in held {
             let Modifier::FixRerollDice { face, when } = &held.modifier else {
                 continue;
@@ -681,23 +682,35 @@ impl Duel {
             }
             let character = match *face {
                 DiceGen::Omni => {
-                    faces.push(DieFace::Omni);
+                    faces.push(Some(DieFace::Omni));
                     continue;
                 }
                 DiceGen::Of(element) => {
-                    faces.push(DieFace::Of(element));
+                    faces.push(Some(DieFace::Of(element)));
+                    continue;
+                }
+                DiceGen::DifferentBasic => {
+                    different.push(faces.len());
+                    faces.push(None);
                     continue;
                 }
                 DiceGen::ActiveElement => self.active(side),
                 DiceGen::CharacterElement => self.cur_character(held.card),
                 DiceGen::NextElement => self.next_character(side),
-                DiceGen::DifferentBasic => None,
             };
             let element = character.and_then(|guid| self.character_element(guid));
-            faces.extend(element.map(DieFace::Of));
+            faces.extend(element.map(|element| Some(DieFace::Of(element))));
         }
 
-        faces
+        if !different.is_empty() {
+            let mut elements = Element::ALL.to_vec();
+            self.rng.shuffle(&mut elements);
+            for (position, element) in different.into_iter().zip(elements) {
+                faces[position] = Some(DieFace::Of(element));
+            }
+        }
+
+        faces.into_iter().flatten().collect()
     }
 }
 

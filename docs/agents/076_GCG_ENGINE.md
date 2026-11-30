@@ -2056,10 +2056,14 @@ Omnipotent Guide's skill 77, read from card 510101's text (074 "Heated Battle Mo
 Practice's `Card_Rule_5102011` and `Card_Rule_5102021` and Reinforcements' `Card_Rule_5103011`
 and `Card_Rule_5103012` are built-ins read from cards 510201, 510202 and 510301's text with the
 existing cost, quick switch and `ActAgain` vocabulary; the official scripts are server data
-(`079#gcg-heated-battle-mode-rules`). A play cost's event carries the character a card is
-equipped to, so a `PlayCardCostRevise` can ask `EventAboutHolder`; the hand's cost preview
-uses the active character. A mode card's `FixRerollDice` faces come before every other card's,
-so the Guide's eight Omni replace the roll whatever the active character wears. With
+(`079#gcg-heated-battle-mode-rules`). Sprinting Stratagems' 510401 runs four built-ins read from
+its text the same way: `Effect_Fix_Paimon_4` (four `FixRerollDice` Omni), `Effect_Fix_Random_4`
+(four `FixRerollDice` `DifferentBasic`, the roll drawing that many distinct elements from the
+seven, agent), Reinforcements' `Card_Rule_5103011` and `Card_Rule_5104011` (a
+`PlayCardCostRevise` of 2 with `per_round` 1, as `5102011`). A play cost's event carries the
+character a card is equipped to, so a `PlayCardCostRevise` can ask `EventAboutHolder`; the hand's
+cost preview uses the active character. A mode card's `FixRerollDice` faces come before every other
+card's, so the Guide's eight Omni replace the roll whatever the active character wears. With
 `skip_reroll` the change to `Dice` allows no seat and the roll goes straight to `PreMain`.
 
 ### Output
@@ -3607,3 +3611,16 @@ proves; 037 (duel play) and 074 (player side) have their own:
   an elemental tuning is a move of its own with its own think, so a tuning then an attack takes
   a first-action and a later-action think. Multi now starts each think when the wait opens
   rather than at its next room pass (037 step 5), so a wait no longer runs 0.2 s past its range.
+- [11-29-2026] (22:13:28) GCG-110 on `feat/gcg-engine-sprinting-stratagems`: Sprinting Stratagems'
+  510401 built from its card text and the human ruling (four rolled dice and four Omni, no reroll;
+  switching fast; once per round a card 2 Elemental dice less): built-ins `Card_Rule_5104011`,
+  `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`, the reused `Card_Rule_5103011`, and
+  `DifferentBasic` fixed faces in the Roll Phase (`fixed_faces`, one shuffle of the seven elements
+  per roll). A cut that changes no cost takes no round use, as Practice's. Tests seen failing first.
+  In-game: GCG-110, not run.
+- [11-29-2026] (23:43:08) rv857 review of GCG-110 on `feat/gcg-engine-sprinting-stratagems`: the
+  card cut tests of Sprinting Stratagems and Practice assert `OpError::CannotPay`, the roll test
+  checks round 2 also skips the reroll, and
+  `a_combat_defeat_under_sprinting_stratagems_passes_the_turn` pins that 510401 lacks
+  Reinforcements' `Card_Rule_5103012`. Behaviour unchanged; the new test was seen failing with
+  5103012 added to the test card. In-game: GCG-110, not run.
