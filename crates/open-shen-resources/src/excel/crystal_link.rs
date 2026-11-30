@@ -59,6 +59,8 @@ impl Row for CrystalLinkDifficultyRow {
 pub struct CrystalLinkBuffRow {
     pub buff_id: u32,
     pub ability_group_name: String,
+    /// Equal to the group's name; added as one ability when the pack lacks the group.
+    pub ability_name: String,
 }
 
 impl Row for CrystalLinkBuffRow {
@@ -172,6 +174,7 @@ mod tests {
             (buff.buff_id, buff.ability_group_name.as_str()),
             (1, "ActivityAbility_X")
         );
+        assert_eq!(buff.ability_name, "ActivityAbility_X");
     }
 
     #[test]

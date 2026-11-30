@@ -4603,6 +4603,25 @@ fn the_real_pack_crystal_link_rows_match_the_7_2_data() {
         effect.ability_group_name,
         "ActivityAbility_CrystalLink_Action_UltimateSkillDamageUp"
     );
+    // 5189001's V3 buffs name an ability config but no group of the pack.
+    let resources = ResourcePack::load(&config, &[Area::Activity, Area::Avatar]).unwrap();
+    let v3 = resources
+        .activity()
+        .crystal_link
+        .effect_buffs
+        .get(54)
+        .unwrap();
+    assert_eq!(
+        v3.ability_name,
+        "ActivityAbility_CrystalLink_V3_Buff_Stage_06_03"
+    );
+    assert!(
+        resources
+            .avatar()
+            .ability_groups
+            .get(&v3.ability_name)
+            .is_none()
+    );
 }
 
 #[test]

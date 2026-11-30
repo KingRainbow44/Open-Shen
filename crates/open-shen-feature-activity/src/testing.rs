@@ -2040,6 +2040,7 @@ fn crystal_link_tables() -> CrystalLinkTables {
     let buff = |buff_id, name: &str| CrystalLinkBuffRow {
         buff_id,
         ability_group_name: name.to_owned(),
+        ability_name: name.to_owned(),
     };
     let levels = vec![level(CRYSTAL_LEVEL, 1), level(CRYSTAL_LATE_LEVEL, 2)];
     let difficulties = vec![
