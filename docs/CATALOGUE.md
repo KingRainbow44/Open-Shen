@@ -11530,20 +11530,31 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: script-feature-activity `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`, `create_aster_mid_general_reward_gadget_is_minus_one_for_a_bad_table_difficulty_or_config`, `create_aster_mid_general_reward_gadget_is_zero_for_a_dead_one_off`
 - [x] **FEA-278** Fleur fair: `GetFleurFairDungeonSectionId` reads the dungeon player's latest section opened by a day exec; no 7.2 group script calls it, so there is no in-game check.
   - unit-tested: feature-activity `the_latest_section_is_the_highest_an_exec_opened_by_the_day`, `a_section_without_a_dungeon_row_or_a_bad_param_opens_nothing`, `the_players_section_follows_the_opening_schedules_day`; script-feature-activity `the_section_is_the_dungeon_players_latest_opened_one`, `the_section_is_0_outside_a_dungeon_without_a_player_or_without_the_activity`
-- [ ] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
-  - blocked: server data (079 "Fleur fair dungeon params and section execs")
-- [ ] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
-  - partial: the reports are built, and the live pack carries both galleries' common module bodies / no exec row loads their `dynamic_load` groups (133003788, 133001591)
-  - blocked: server data (079 "Activity group loading execs")
-  - see also: QST-174
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (051's Stage A kinds): with activity
-    2003 scheduled and alone in the world, start
-    balloon gallery 1001 of group 133003788 (scene 3, `tp 2887 260 -1841 3`) and score at least 1000
-    before it ends; watcher 1200311 shows finished on the event page, and a co-op run scores nothing
-    toward it.
-  - [ ] **In-game:** waits on the fall gallery's group loading, as above: with activity
-    2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
-    3`) and land with at least 1000; watcher 1200323 shows finished.
+- [x] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
+  - unit-tested: feature-activity `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`, `a_section_or_minigame_without_a_row_opens_nothing`, `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`, `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`, `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`, `cond_exec` parse tests; resources `the_fleur_fair_rows_read_their_7_2_shapes`
+  - partial: the unlock, section and minigame open execs, the entry gate, the detail and the balloon and fall best scores / credit and tokens, the music game, the section watchers (their triggers are WLD-349's play), the content close's terrain reload and the GM overrides
+  - plan: 062 ("Fleur fair kind")
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2003001 2003 <begin> <end>`,
+    with `<begin>` before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in
+    with quest 7065601 finished (`quest accept 7065601 --force @<uid>`, then `quest finish 7065601
+    @<uid>`) and open the Windblume event page; the
+    gate trace shows `GetActivityInfoRsp` with `fleur_fair_info` (362) listing chapters 1 to 4,
+    minigames 1001 to 3004 and sections 1 to 4, `is_dungeon_unlocked` true and section 1 open.
+  - [ ] **In-game:** with that schedule and before quest 7065601 is finished, enter dungeon 5310
+    from its entry point; the entry is refused with retcode 9117 (`FLEUR_FAIR_DUNGEON_LOCKED`).
+    After finishing the quest the same entry loads dungeon 5310.
+- [x] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
+  - unit-tested: world-play `a_world_gallery_registers_its_groups_until_it_stops`; resources `a_gallery_row_reads_its_named_fields_and_skips_the_scrambled_ones`; game `only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers`
+  - partial: the reports, the gallery's `groupId` list registered from its start to its end (official `BaseGallery::init`; 133003788 for balloon 1001, 133001591 to 133001598 for fall 2001), and the draft gadget groups (133003795, 133001601) the pack's official 2003 conds load; the common module bodies are in the live pack
+  - see also: QST-174, FEA-279
+  - [ ] **In-game:** with activity 2003 scheduled as under FEA-279, quest 7065701 finished and
+    alone in the world, `tp 2875 256 -1831 3` to the draft gadget of group 133003795 and start
+    balloon gallery 1001 from it; group 133003788 loads, the gallery starts, and a score of at
+    least 1000 before it ends shows watcher 1200311 finished on the event page and minigame 1001's
+    best score in the next `fleur_fair_info`. A co-op run scores nothing toward either.
+  - [ ] **In-game:** with that schedule and quest 7065401 finished, start fall gallery 2001 from
+    the draft gadget of group 133001601 (scene 3) and land with at least 1000; groups 133001591 to
+    133001598 load for the run, watcher 1200323 shows finished, and the groups unload after it.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
   - partial: the leaves are written / no 7.2 activity lists their watchers
   - see also: QST-174

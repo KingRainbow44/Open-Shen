@@ -1522,6 +1522,22 @@ pub struct ScoreUpdate { ..., pub floats: BTreeMap<String, f64> }
   info, the settle time on success and on time up, level 0's `None`; the binding's float; 061's
   leaf; the seam's in-scene report and its step.
 
+### Gallery groups (agent, FEA-280)
+
+Official 3.4 `BaseGallery::init` registers the row's `groupId` list on a world scene before the
+kind's init, revise level 1 unless `isDisableGroupDefaultReviseLevel`, and refuses the start when
+that fails; `BaseGallery::clear` unregisters them with a forced unload. 7.2's balloon and fall
+galleries keep their groups (133003788, 133001591 to 133001598 and the others) `dynamic_load`,
+so without this a draft-started gallery runs with its control group never loaded.
+
+- 017: `GalleryRow` gains `group_id` (`groupId`) and `is_disable_group_default_revise_level`.
+- `launch` registers each listed group through 058's `register_dynamic_group` for the gallery's
+  owner, a `BigWorld` scene only, and refuses with `FAIL` on an error; `remove`, which every stop
+  and refused start ends in, unregisters them with `Unload::Now`. The transfer pre-register list
+  (3.4's `transfer_pre_register_group_id_list`) has no named 7.2 field and is not built.
+- Tests: `a_world_gallery_registers_its_groups_until_it_stops`; 017's gallery row test reads the two
+  fields. In-game: FEA-280.
+
 ### Effigy challenge V2 kind (agent, M8 sweep)
 
 Read against official 3.4 `EffigyChallengeV2Gallery` (`onStart`, `updatePlayerScore`, `toClient`,
@@ -1825,6 +1841,8 @@ feature each proves:
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 - [x] M8 coin collect result, as designed under "Coin collect result": the kind's start, score,
   info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
+- [x] The row's groups registered at a gallery's start and unregistered at its end, as designed
+  under "Gallery groups"; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
 
@@ -2096,3 +2114,7 @@ None.
   - BLOCKED, kept open, server data: the mechanicus stages and the chess kind (079 "Tower defense
     controller scripts"); the fleur fair and Irodori chess kinds (079 "Fleur fair dungeon params
     and section execs", and `EnterIrodoriChessDungeonReq` has no 7.2 command).
+- [11-30-2026] (06:53:10) Gallery groups on `feat/activity-kinds-d` (FEA-280), as designed under
+  "Gallery groups", official 3.4 `BaseGallery::init` and `clear`: 017's `groupId` and revise level
+  flag, registered for the owner on a world scene at the start and unregistered when the gallery
+  goes. Test seen failing before the change, then passing; in-game checks under FEA-280, not run.

@@ -303,6 +303,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (03:55:00) Dated lines under the traveler Pyro, Hydro and Cryo groups, gallery and
   activity groups and summon flags entries: what the next pack's server group file defines and
   the fallbacks CMB-98, CMB-99, ACC-150 and WLD-265 are built on (`feat/ability-runtime-gaps`).
+- [11-30-2026] (06:52:28) Dated lines under the fleur fair dungeon params and section execs entry (the
+  execs come from the pack's official conds) and the activity group loading execs entry (the
+  fleur fair galleries' groups are client data, loaded at the gallery's start) (051 and 062,
+  `feat/activity-kinds-d`).
 
 ## Entries
 
@@ -2994,6 +2998,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetFleurFairDungeonSectionId` moved to script-feature-activity to answer it; the unlock exec,
   the two columns and `Common/WindFlora_Main` still have no reader, as no fleur fair kind or type
   2 play is built (`feat/resources-home-group-and-fleur-fair-overlays`).
+- [11-30-2026] The exec half is filled: the live pack carries activity 2003's official cond rows,
+  whose meet execs unlock the dungeon (2003401), open the sections (2003301 to 2003304) and the
+  minigames (2003201 to 2003212) and close the content (2003402); 062's `FLEUR_FAIR` kind runs
+  them (FEA-279), the day exec rows still opening sections by their day beside them. The pack's
+  day exec rows for 2003 unlock and open on their day alone, looser than the conds' quest
+  gates, so the next pack can drop them. Still missing: the two dungeon columns (official 3.4
+  data carries them for sections 1 to 4, a pack change) and `Common/WindFlora_Main` (051's type
+  2 play, WLD-349) (`feat/activity-kinds-d`).
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -3114,6 +3126,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   133001591 (fall 2001), are `dynamic_load` and no cond or day exec row of the live pack loads
   them, so the galleries cannot start though their common modules are in. A recording of the
   activity's `SceneEntityAppearNotify` sightings of those groups names the exec that loads them.
+- [11-30-2026] Not server data after all: official `BaseGallery::init` registers the gallery row's
+  `groupId` list (7.2 client data) at the start and unregisters it at the end, which 051 now does
+  (FEA-280); the galleries start from draft gadgets in groups 133003795 and 133001601, which the
+  pack's official 2003 cond rows load (`feat/activity-kinds-d`).
 
 ### Hunting bounty finish type and associated group
 

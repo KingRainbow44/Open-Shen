@@ -1839,3 +1839,10 @@ character's stats at level 1 and after a level and ascension).
 - [11-30-2026] (02:27:27) `Server/QuestVideoKey.json` rows take an optional `aesKey`, written onto
   the new `MainQuestRow::aes_key` (empty when absent, so older packs load unchanged) for 059's
   7.2 AES key text, on `fix/quest-video-aes-key-clean`. Test seen failing first.
+- [11-30-2026] (06:53:10) For 062's fleur fair kind and 051's gallery groups on
+  `feat/activity-kinds-d`: `FleurFairDungeonRow` reads `dungeonId`, `openDay` and
+  `watcherIdList`; the optional `FleurFairChapterExcelConfigData`, `FleurFairMiniGameExcelConfigData`
+  and `FleurFairPreviewExcelConfigData` load as `fleur_fair_chapters`, `fleur_fair_minigames` and
+  `fleur_fair_previews`; `NewActivityActionType` names `FLEUR_FAIR_OPEN_MINIGAME` and
+  `CLOSE_FLEUR_FAIR_CONTENT`; `GalleryRow` reads `groupId` and
+  `isDisableGroupDefaultReviseLevel`.

@@ -3495,8 +3495,8 @@ fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32;
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
-For 053's fleur fair and Irodori chess names. `FLEUR_FAIR` (activity 2003) gets no `KINDS`
-entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one since QST-58 (below).
+For 053's fleur fair and Irodori chess names. `FLEUR_FAIR` (activity 2003) has a `KINDS` entry
+since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (below).
 
 - `GetFleurFairDungeonSectionId` is official `FleurFairActivity::getLastestDungeonSectionId`
   of the first player in a dungeon scene: the GM override, else the highest section whose
@@ -3506,13 +3506,56 @@ entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one sin
   `latest_dungeon_section`: the highest section with a `FleurFairDungeonExcelConfigData` row
   that 017's optional `Server/NewActivityExec.json` opens by the schedule's day (its day index,
   from 1), 0 without one; the GM override is not built. The unlock exec, the dungeon entry gate
-  and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
-  fleur fair play needs the same entry's columns, which 017 now loads.
+  and the `fleur_fair_info` detail are the `FLEUR_FAIR` kind's, designed under "Fleur fair kind"
+  (FEA-279). Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns,
+  which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
   id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
   051's Irodori chess play is never inited. Its flowers, poetry and master galleries are out of
   this batch; the flowers are designed under "Irodori flower themes".
+
+### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
+
+Official 3.4 `FleurFairActivity` without its credit, tokens, music game and GM overrides. The live
+pack carries activity 2003's official cond rows, whose meet execs open everything below; the
+day exec overlay (`Server/NewActivityExec.json`) still opens sections by its day as before.
+
+- 017: `NewActivityActionType` gains `FleurFairOpenMinigame` and `CloseFleurFairContent`;
+  `FleurFairDungeonRow` gains `dungeonId`, `openDay` and `watcherIdList`; new
+  `FleurFairChapterRow` (`chapterId`, `openDay`), `FleurFairMiniGameRow` (`id`, `miniGameType`,
+  `configId`, `openDay`) and `FleurFairPreviewRow` (`activityId`, `activityStayTime`), loaded as
+  `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews` (optional).
+- Save: `FleurFairDetailBin` on the record's detail: `dungeon_unlocked`, `open_sections`,
+  `open_minigames`, `best_scores` (minigame id to best score).
+- Execs (`cond_exec.rs`, official `execAction`): `UNLOCK_FLEUR_FAIR_DUNGEON` sets the flag;
+  `FLEUR_FAIR_OPEN_DUNGEON_SECTION` (param 0) opens a section with a row of this activity, a
+  locked dungeon only logged as official; `FLEUR_FAIR_OPEN_MINIGAME` (param 0) opens a minigame
+  with a row; each resends the info. `CLOSE_FLEUR_FAIR_CONTENT` is the base's content close (its
+  terrain reload is not built). A missing or unreadable param refuses the exec; an unknown
+  section or minigame is logged. Official also adds the section's `watcherIdList`; not built, as
+  all its `TRIGGER_FLEUR_FAIR_DUNGEON_*` kinds are reported by 051's unbuilt type 2 play.
+- `latest_dungeon_section`, the detail and the entry gate read the saved state joined with the
+  day execs reached by today, so a pack carrying only the overlay opens as before.
+- Entry gate (`check_enter_activity_dungeon`, official `checkEnterDungeon`): not unlocked
+  `FLEUR_FAIR_DUNGEON_LOCKED` (9117); the latest section's row names another dungeon, or no
+  section is open, `FAIL`.
+- Detail (official `toClient`): every chapter with its open time (`getBeginTimeByOpenDay` of its
+  `openDay`), the content closed flag and close time (the preview's `activityStayTime` as an
+  open day), every minigame row with its open time, open flag and the balloon or fall best
+  score, every section row of the activity with its open time and flag, and the unlock flag.
+  Music records are not built.
+- Minigame best scores (official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`):
+  the game seam hands the single owner's balloon or fall settle to `minigame_settled`. With the
+  activity open and its content not closed, the minigame whose `configId` is the gallery (7.2's
+  and 3.4's `galleryId` reads 1001 on every row) keeps a higher score once its open time has
+  passed. 7.2 has no fleur fair settle notify, so only the info is resent.
+- Tests: `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`,
+  `a_section_or_minigame_without_a_row_opens_nothing`,
+  `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`,
+  `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`,
+  `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`; 017's
+  `the_fleur_fair_rows_read_their_7_2_shapes`. In-game: FEA-279.
 
 ### Irodori flower themes (`irodori.rs`, agent, QST-58)
 
@@ -4601,10 +4644,8 @@ most need an operator calendar entry, set through admin:
   (client recovery): the 7.2 request and reply have no command id.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
-- [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
-  `fleur_fair_info` detail. Blocked: its section execs are server data (079 "Fleur fair dungeon
-  params and section execs", FEA-279); not designed yet, official `FleurFairActivity` is read
-  first.
+- [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
+  `fleur_fair_info` detail, as designed under "Fleur fair kind" (FEA-279); tests first.
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
   themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
   contents, the seam and 034's `irodori`; tests first.
@@ -5918,3 +5959,11 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] (06:53:10) The `FLEUR_FAIR` kind on `feat/activity-kinds-d` (FEA-279), as designed
+  under "Fleur fair kind", official 3.4 `FleurFairActivity`: 017's chapter, minigame and preview
+  rows and the section's dungeon and open day, the unlock, section and minigame open execs from
+  the pack's official cond rows (saved in `FleurFairDetailBin`), the entry gate with
+  `FLEUR_FAIR_DUNGEON_LOCKED`, the detail, and the balloon and fall best scores the game seam
+  hands over from the single owner's settle. The 079 server data the kind was blocked on is in
+  the pack as official cond execs; the two dungeon columns stay for 051's play (WLD-349). Tests
+  seen failing on `todo!()` stubs, then passing; in-game checks under FEA-279, not run.
