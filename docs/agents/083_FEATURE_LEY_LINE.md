@@ -463,11 +463,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
   kept for the record, not fielded. No team count limit is checked (open question 10).
 - **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
-  value: the hardest difficulty the player cleared, counting this season's kept clears only
-  (agent pick, q344 banked; the private `UNLOCK_CLEARS` in `ley_line.rs` flips it to every
-  season's). The 7.2 client opens a difficulty while it is at least the row's `BIHODGKAKBP`
-  (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so clearing 3 opens 4. Its check
-  (0x147E26FC0) returns false with no resident info, and with no difficulty row, before any
+  value: the hardest difficulty the player cleared in any season (wave 2 rule; the unlock round
+  counted this season only, q344 banked; see open question 5). The 7.2 client opens a difficulty
+  while it is at least the row's `BIHODGKAKBP` (`LeyLineDifficultyRow.unlock_threshold`, 0 when
+  absent), so clearing 3 opens 4. Its check (0x147E26FC0) returns false with no resident info,
+  and with no difficulty row, before any
   compare; the dropdown (0x154169C80) asks it for every row and the difficulty select
   (0x148DFC730) refuses a row it fails. So a detail without a resident info locks every
   difficulty, Normal included. Unlock fixes: the detail always carries the resident info, with
@@ -484,9 +484,7 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 
   ```rust
   /// Which seasons' kept clears count toward the unlock value.
-  pub(crate) enum UnlockClears { ThisSeason, #[allow(dead_code)] EverySeason }
-  const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
-  pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>, counted: UnlockClears) -> u32;
+  pub(crate) fn unlock_value(clears: &[LeyLineClearBin]) -> u32;
   ```
 
 - **Season handover (unlock round).** `ActivityKind` has no season hook, so `ley_line.rs` keeps a
@@ -893,7 +891,12 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    server refusing a confirm below the threshold with 14273 ("Difficulty unlock"); a recording
    settles the season rule (`079#stygian-onslaught-bosses-and-rewards`). Unlock fixes: the
    dropdown (0x154169C80) asks the check for every row, 1 to 3 included, so no resident info
-   locks them too; the detail now always carries one ("Difficulty unlock").
+   locks them too; the detail now always carries one ("Difficulty unlock"). Answered in part
+   (wave 2): official counts past seasons' hardest clear at 14, so this season alone is wrong.
+   Whether this season's clears count at once, only from a later season, or after a resident
+   info notify (28464, which this server does not send) is still open. Built as every season's,
+   at once (agent pick: the page opens the next difficulty in the same season, as the wiki's
+   difficulty ladder reads).
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -1159,3 +1162,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   Docs: the ticked FUT-12 login burst check unticked and reworded (a second 5027 follows each
   `GetActivityInfoRsp` carrying 5269), the L32-1 FAIL line and CHECKLIST item restored as fixed
   for rerun, a FUT-12 mid-session check added. In-game checks not run.
+- [11-30-2026] (07:16:35) Wave 2 on `feat/stygian-onslaught`, unlock rule: official counts past
+  seasons' clears in the unlock value (open question 5), so `unlock_value` counts every
+  season and `UnlockClears` is gone; a past season's clear of 3 opens 4. Tests seen failing on
+  `todo!()` first. In-game check under FUT-12 reworded, not run.
