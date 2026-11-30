@@ -3134,9 +3134,10 @@ pub fn next_play_index(world: &mut World, player: Entity, activity: ActivityId) 
 pub fn set_in_play(world: &mut World, player: Entity, activity: ActivityId, map_id: u32);
 /// Official `onHideAndSeekEnd` on the opening activity.
 pub fn end_play(world: &mut World, player: Entity);
-/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec`; `None` when a slot's skill has no
-/// gallery index, which no 7.2 skill row has (079).
-pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: HideAndSeekCamp) -> Option<Vec<u32>>;
+/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec` over the camp's v4 `picked` slots;
+/// `None` when a slot's skill has no gallery index (079).
+pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: HideAndSeekCamp,
+    picked: &[Option<u32>; 3]) -> Option<Vec<u32>>;
 ```
 
 - `next_play_index` refuses (`FAIL`) while `in_play` or `cur_map_id` is set, else adds 1 and
@@ -3144,9 +3145,11 @@ pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: Hi
   checks and before 051's `start`.
 - The personal skills are, per slot `COMMON`, `SKILL1`, `SKILL2`, the activity's default: the
   first skill of its `ActivityHideAndSeekBasicConfigData.skillList` that is `isDefault` with that
-  camp and slot (official `getDefaultSkillConfigId`). Official prefers a selected skill, which
-  only `HideAndSeekSelectSkillReq` records; that request is not built, so the defaults are all
-  there is.
+  camp and slot (official `getDefaultSkillConfigId`). Official prefers a selected skill
+  (`getSelectedOrDefault*Skill`); the picks are 051's v4 ids held in the play (q207), so a picked
+  slot takes the index of the 3.4 skill row with the pick's `skillID` and camp, and a pick
+  without one keeps the slot default's (agent, WLD-386). The indexes are the pack's seeded
+  `galleryAbilityGroupIndex` (079#hide-and-seek-skill-gallery-indexes).
 - Hider counts (H26-3, 051's "Hide and seek roles and single avatar"): `hider_count`,
   `count_identity` and `choose_hunter`, the count in the record's `HideAndSeekDetailBin`.
 - Not built: map unlocks and choices, skill selection, avatar selection, ready, disappear times, the
@@ -5580,3 +5583,10 @@ most need an operator calendar entry, set through admin:
   is an enum. The earlier entry's "record's shortest test" now holds only without rows. New tests
   seen failing against the old code (the watcher guard against a watched reaction write), then
   passing. Server log check under FEA-253, not run.
+- [11-30-2026] (15:00:00) `feat/world-script-groups-and-calls` (WLD-386, build-first sprint):
+  `skill_gallery_indexes` takes the player's held v4 picks, built on the banked q207 assumption:
+  a pick maps to the 3.4 row of its `skillID`, else its slot keeps the default's index. The 3.4
+  indexes come from the next pack's seed. Tests
+  `a_picked_v4_skill_takes_the_index_of_the_3_4_skill_it_names` (feature-activity, seen failing
+  on a `todo!()` first) and `a_held_v4_pick_takes_its_slots_index_from_the_3_4_skill_it_names`
+  (script-feature-activity).

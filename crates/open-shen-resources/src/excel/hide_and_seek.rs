@@ -91,7 +91,9 @@ pub struct HideAndSeekSkillRow {
     pub skill_category: HideAndSeekCamp,
     pub skill_sub_category: HideAndSeekSlot,
     pub is_default: bool,
-    /// Server-only: no 7.2 row carries it (079).
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    /// Server-only: the pack seeds the 3.4 table's from official's rows (079).
     pub gallery_ability_group_index: Option<u32>,
 }
 
@@ -133,7 +135,7 @@ impl HideAndSeekTables {
     pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
         Self {
             maps: super::activity::table(pack, MAP_EXCEL, errors),
-            skills: super::activity::table(pack, SKILL_EXCEL, errors),
+            skills: zero_unseeded(super::activity::table(pack, SKILL_EXCEL, errors)),
             basics: super::activity::table(pack, BASIC_EXCEL, errors),
             v4_skills: super::activity::table(pack, V4_SKILL_EXCEL, errors),
         }
@@ -181,6 +183,25 @@ impl HideAndSeekTables {
     }
 }
 
+/// Official `getSkillGalleryIndex` reads 0 for an unlisted skill; a seeded pack may leave 0 out.
+fn zero_unseeded(skills: Table<HideAndSeekSkillRow>) -> Table<HideAndSeekSkillRow> {
+    let seeded = skills
+        .iter()
+        .any(|skill| skill.gallery_ability_group_index.is_some());
+    if !seeded {
+        return skills;
+    }
+
+    let rows = skills
+        .iter()
+        .map(|skill| HideAndSeekSkillRow {
+            gallery_ability_group_index: Some(skill.gallery_ability_group_index.unwrap_or(0)),
+            ..skill.clone()
+        })
+        .collect();
+    Table::from_rows(SKILL_EXCEL, rows).expect("the rows keep the keys of a loaded table")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +217,7 @@ mod tests {
             skill_category: camp,
             skill_sub_category: slot,
             is_default,
+            skill_id: 0,
             gallery_ability_group_index: None,
         }
     }
@@ -253,9 +275,43 @@ mod tests {
             (9, HideAndSeekCamp::Prey, HideAndSeekSlot::Skill1)
         );
         assert!(skill.is_default);
+        assert_eq!(skill.skill_id, 20500);
         assert_eq!(skill.gallery_ability_group_index, None);
         assert_eq!((basic.id, basic.activity_id), (2, 5111));
         assert_eq!(basic.skill_list, [2, 3, 4]);
+    }
+
+    #[test]
+    fn a_seeded_skill_row_reads_its_gallery_index() {
+        let skill = r#"{"id": 3, "isDefault": true, "skillID": 20411, "galleryAbilityGroupIndex": 0,
+            "skillCategory": "HIDE_AND_SEEK_SKILL_CATEGORY_HUNTER",
+            "skillSubCategory": "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL1"}"#;
+
+        let skill: HideAndSeekSkillRow = serde_json::from_str(skill).unwrap();
+
+        assert_eq!((skill.id, skill.skill_id), (3, 20411));
+        assert_eq!(skill.gallery_ability_group_index, Some(0));
+    }
+
+    #[test]
+    fn once_one_skill_carries_a_gallery_index_the_unseeded_ones_read_0() {
+        use HideAndSeekCamp::Hunter;
+        use HideAndSeekSlot::Common;
+        let seeded = HideAndSeekSkillRow {
+            gallery_ability_group_index: Some(5),
+            ..skill(2, Hunter, Common, false)
+        };
+        let skills = vec![skill(1, Hunter, Common, true), seeded];
+        let skills = zero_unseeded(Table::from_rows(SKILL_EXCEL, skills).unwrap());
+        let unseeded = vec![skill(1, Hunter, Common, true)];
+        let unseeded = zero_unseeded(Table::from_rows(SKILL_EXCEL, unseeded).unwrap());
+
+        let index = |skills: &Table<HideAndSeekSkillRow>, id| {
+            skills.get(id).unwrap().gallery_ability_group_index
+        };
+        assert_eq!(index(&skills, 1), Some(0));
+        assert_eq!(index(&skills, 2), Some(5));
+        assert_eq!(index(&unseeded, 1), None);
     }
 
     #[test]

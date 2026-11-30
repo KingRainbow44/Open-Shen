@@ -291,6 +291,7 @@ pub use excel::scene::{
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
     TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,

@@ -530,7 +530,7 @@ fn winter_camp_tables() -> WinterCampTables {
     }
 }
 
-/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none).
+/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none); v4 31 names 4.
 fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};
@@ -539,6 +539,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_category: camp,
         skill_sub_category: slot,
         is_default: true,
+        skill_id: 20_000 + id,
         gallery_ability_group_index: index,
     };
     let skills = vec![
@@ -548,7 +549,16 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         skill(9, Prey, Skill1, None),
         skill(10, Prey, Skill2, None),
         skill(11, Hunter, Common, Some(111)),
+        HideAndSeekSkillRow {
+            is_default: false,
+            ..skill(4, Hunter, Skill1, Some(104))
+        },
     ];
+    let v4_skill = HideAndSeekSkillRow {
+        is_default: false,
+        skill_id: 20_004,
+        ..skill(31, Hunter, Skill1, None)
+    };
     let basic = HideAndSeekBasicRow {
         id: 2,
         activity_id: HIDE_AND_SEEK,
@@ -566,7 +576,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         skills: ResourceTable::from_rows("skills", skills).unwrap(),
         basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
-        ..HideAndSeekTables::default()
+        v4_skills: ResourceTable::from_rows("v4 skills", vec![v4_skill]).unwrap(),
     }
 }
 

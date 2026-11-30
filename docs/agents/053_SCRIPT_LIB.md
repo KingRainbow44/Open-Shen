@@ -1058,11 +1058,14 @@ for no controller, no chunk or no `OnClientExecuteReq`) except the timer:
 - 048's `GearTicked`: `OnTimer(context, now)` with unix seconds, only when the controller has
   it, with no group in the context.
 
-`GetGatherConfigIdList` stays a stub: official reads `GroupScriptConfig::gather_point_list_map`,
-whose loader is not recovered and whose source no 7.1-era group script carries. Its callers are
-`tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3), and `GinsengTree.lua` and `ElementFlora02.lua`
-`OnClientExecuteReq`, which this plan runs but no 7.2 group places. `OnBeHurt` and `OnDie` wait
-for 043's gadget hurt and 042's gadget death (M3).
+`GetGatherConfigIdList` is official `findGatherPointVec` on the calling gadget's config id, then
+each listed gather still spawned in the group, in `Default` state and holding a gather (agent,
+WLD-203). Official's `gather_point_list_map` loader is not recovered; the list is read as the
+group script's gadgets whose `owner` names the caller, in script order, since official 3.4 group
+scripts give a tree's fruit (point type 3011) `owner = <tree>` and carry no other link
+(079#gather-respawn-and-gather-point-lists). Its callers are `tree.lua` and `GinsengTree.lua`
+`OnBeHurt`, and `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq`, which no 7.2
+group places. `OnBeHurt` and `OnDie` wait for 043's gadget hurt and 042's gadget death (M3).
 
 Tests: one per row with logic of its own, each through a real controller chunk called by
 `call_gadget`; the frame popped after a failing call; the nested call's fresh context.
@@ -1286,7 +1289,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
 | `AssignPlayerShowTemplateReminder` | `(reminder_id, {param_vec, param_uid_vec, uid_vec, is_need_cache})` | `ShowTemplateReminderNotify { template_reminder_id, param_list, param_uid_list, is_need_cache }` to each `uid_vec` uid in the scene | 0, -1 |
-| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | nothing: the lua key map is empty, as the 7.2 `ServerMessageExcelConfigData` has no `lua_keys` column (`079#lua-key-server-messages`) | -1 |
+| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | `ServerMessageNotify { index }` to each listed uid in the scene; the key map is the pack's seeded `luaKeys` column (`079#lua-key-server-messages`) | 0; -1 over 4 uids or for an unknown key |
 | `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
 | `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
 | `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
@@ -1370,9 +1373,10 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 - `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
   set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map` (filled by
   `rewriteServerMessageExcelConfig` from each `ServerMessageExcelConfig` row's `lua_keys`), else
-  `ServerMessageNotify { index }`, the row's id, to each listed uid in the scene. Built with an empty map
-  (Open questions), so every call logs the key at debug and is -1 with nothing sent; the 7.2
-  pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
+  `ServerMessageNotify { index }`, the row's id, to each listed uid in the scene. Built so; the
+  map is resources' `SceneTables::server_messages`, from the `luaKeys` column the pack seeds from
+  the official 3.4 server rows (ids 1 to 9, the same messages as 7.2's), and empty without it;
+  the 7.2 pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
   tutorial with no uids goes to the owner and with uids to each one in the scene; a template
   reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
@@ -1919,8 +1923,8 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   offset lowers the wave. 0.
 - Left as stubs: `TrySetPlayerEyePoint` and `EnterCurve` (post-3.4, `Unrecovered`: no official
   body, and the 7.2 call sites leave the int and list arguments of the first and the curve
-  arguments of the second open) and `GetGatherConfigIdList` (the gather point map's loader is
-  still unrecovered; with no map official answers the same empty table the stub does).
+  arguments of the second open). `GetGatherConfigIdList` is built since (WLD-203, under the
+  gadget controller bindings).
 ### M8 activity bindings (`open-shen-script-feature-activity`, `activity.rs`)
 
 The binding crate for feature-activity (062), created by this batch; later activity batches add
@@ -2190,10 +2194,12 @@ rest -1).
   `PlayerEventKind::GadgetChainLevelChanged` for the world owner with `source_name` the chain id,
   `param1` the old level, `param2` the new one and `uid` the owner, to each active group whose
   block entry lists 3101 in `group_register_event_type_list`, ascending scene then group id.
-  Official sends it only to the groups its server group config lists for the chain (079, "Gadget
-  chain event groups"), checked against those block registrations; the 7.2 blocks register 89
-  groups, the `V3_1/PermissonOperator` ones, each with an empty source, so every chain reaches
-  all 89 (agent). The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
+  Official sends it only to the groups whose block entry's `event_condition[3101]` lists the
+  chain (`loadGroupInfoScriptConfig`, 079 "Gadget chain event groups"); 019's
+  `BlockGroupEntry::chain_condition` reads it and a group with one hears only its chains. No
+  official 3.4 block, 4.0 value or pack block carries the key, so a listener without one
+  hears every chain (agent fallback): the 7.2 blocks register 89 groups, the
+  `V3_1/PermissonOperator` ones, each with an empty source. The 9 groups with a 3101 trigger but no block registration (98 trigger users in all) hear nothing.
 - `SkipTeyvatTime`: official's `game_hour_seconds * minute / 60` is the minute count at 039's
   one game minute a second. The clock moves without `PlayerGameTimeNotify`, and every player in
   the frame's scene gets `PlayerGameTimeByLuaNotify { uid, game_time, sim_speed }`, as official.
@@ -2215,6 +2221,7 @@ rest -1).
   `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
   `set_chain_level_answers_official_codes_and_clamps_to_the_max`,
   `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+  `a_chain_condition_limits_the_change_event_to_the_chains_it_names`,
   `skip_teyvat_time_moves_the_clock_and_answers_official_codes`,
   `stop_fishing_needs_the_player_in_the_frames_scene`; in `open-shen-script-player-quest`'s
   `giving.rs`,
@@ -3004,7 +3011,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 `UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`. `LockForce` and `UnlockForce`. `CreateGadgetWave` and
-`DelAllSubEntityByOriginOwnerConfigId`.
+`DelAllSubEntityByOriginOwnerConfigId`. `GetGatherConfigIdList`.
 
 | Name | Needs | Milestone |
 |---|---|---|
@@ -3015,7 +3022,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
-| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map` (the 3.4 decompile only reads it, in `findGatherPointVec`, and copies it), whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
@@ -4408,3 +4414,20 @@ the feature each proves:
   `SetLimitOptimization` is -1 for a uid not in the scene (official's missing player), else 0.
   Tests written first and seen failing on `todo!()` stubs. In-game checks under WLD-160 and
   WLD-365, not run.
+- [11-30-2026] (12:00:00) `feat/world-script-groups-and-calls` (WLD-174, build-first sprint):
+  `SendServerMessageByLuaKey` sends official's `ServerMessageNotify` from the key map resources
+  reads off `ServerMessageExcelConfigData`'s `luaKeys`, a server-only column the next pack seeds
+  from the official 3.4 server rows; this supersedes the 11-19 empty-map answer, which assumed no
+  key source. Tests `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene` and
+  `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`, seen failing
+  first.
+- [11-30-2026] (13:00:00) `feat/world-script-groups-and-calls` (WLD-203, build-first sprint):
+  `GetGatherConfigIdList` is bound in `open-shen-script-world-gadget`, as designed under the
+  gadget controller bindings; the point list is the caller's `owner` gathers (agent, the loader
+  unrecovered). Test `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`,
+  seen failing on a `todo!()` first.
+- [11-30-2026] (14:00:00) `feat/world-script-groups-and-calls` (WLD-369, build-first sprint): the
+  chain change event follows a group entry's `event_condition[3101]` when it has one, as official
+  `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
+  Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
+  `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.

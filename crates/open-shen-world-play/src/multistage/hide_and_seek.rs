@@ -109,7 +109,7 @@ pub struct PickedSkills {
 }
 
 impl PickedSkills {
-    fn camp(&self, camp: HideAndSeekCamp) -> Option<&[Option<u32>; 3]> {
+    pub fn camp(&self, camp: HideAndSeekCamp) -> Option<&[Option<u32>; 3]> {
         match camp {
             HideAndSeekCamp::Hunter => Some(&self.hunter),
             HideAndSeekCamp::Prey => Some(&self.prey),

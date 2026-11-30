@@ -1786,6 +1786,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_category: camp,
         skill_sub_category: slot,
         is_default,
+        skill_id: 20_000 + id,
         gallery_ability_group_index: index,
     };
     let skills = vec![
@@ -1802,9 +1803,20 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
         activity_id: HIDE_AND_SEEK,
         skill_list: vec![2, 3, 5, 7, 9, 10, 11],
     };
+    let v4_skills = vec![
+        HideAndSeekSkillRow {
+            skill_id: 20_002,
+            ..skill(31, Hunter, Common, false, None)
+        },
+        HideAndSeekSkillRow {
+            skill_id: 29_999,
+            ..skill(32, Hunter, Skill2, false, None)
+        },
+    ];
     HideAndSeekTables {
         skills: Table::from_rows("hide and seek skills", skills).unwrap(),
         basics: Table::from_rows("hide and seek basics", vec![basic]).unwrap(),
+        v4_skills: Table::from_rows("hide and seek v4 skills", v4_skills).unwrap(),
         ..HideAndSeekTables::default()
     }
 }

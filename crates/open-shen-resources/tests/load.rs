@@ -4639,7 +4639,7 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
 }
 
 #[test]
-fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
+fn the_real_pack_hide_and_seek_rows_match_the_7_2_data_and_the_seeded_3_4_indexes() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -4666,12 +4666,31 @@ fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
         defaults(HideAndSeekCamp::Prey),
         [Some(7), Some(9), Some(10)]
     );
-    assert!(
-        tables
-            .skills
-            .iter()
-            .all(|skill| skill.gallery_ability_group_index.is_none())
-    );
+    assert_eq!(tables.skills.get(11).unwrap().skill_id, 20524);
+    let seeded = [
+        (1, 1),
+        (2, 2),
+        (3, 0),
+        (4, 3),
+        (5, 4),
+        (6, 5),
+        (7, 7),
+        (8, 8),
+        (9, 6),
+        (10, 9),
+        (11, 10),
+        (12, 11),
+        (13, 12),
+        (14, 0),
+    ];
+    let any_seeded = tables
+        .skills
+        .iter()
+        .any(|skill| skill.gallery_ability_group_index.is_some());
+    for (id, index) in seeded {
+        let found = tables.skills.get(id).unwrap().gallery_ability_group_index;
+        assert_eq!(found, any_seeded.then_some(index), "skill {id}");
+    }
 }
 
 #[test]

@@ -6,6 +6,8 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Vec3};
+use open_shen_world_gadget::consts::GadgetState;
+use open_shen_world_gadget::gather::Gather;
 use open_shen_world_gadget::wave::wave_layout;
 use open_shen_world_gadget::worktop::Worktop;
 use open_shen_world_gadget::{
@@ -63,6 +65,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         create_gadget_by_param_table,
     )?;
     bind(lua, lib, "CreateGather", create_gather)?;
+    bind(lua, lib, "GetGatherConfigIdList", get_gather_config_id_list)?;
     bind(
         lua,
         lib,
@@ -560,6 +563,36 @@ fn get_gadget_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptE
     Ok(own_config_id(cx, &params, "gadget_eid"))
 }
 
+/// Official `findGatherPointVec`: the frame group's gathers whose `owner` is the calling gadget.
+fn get_gather_config_id_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
+    let Ok(caller) = cx.context_gadget() else {
+        debug!("GetGatherConfigIdList outside a gadget call answers no gathers");
+        return Ok(Vec::new());
+    };
+    let (Ok(group), Some(caller)) = (cx.group(), cx.world.get::<FromGroup>(caller)) else {
+        return Ok(Vec::new());
+    };
+    let Some(held) = cx.world.get::<Group>(group) else {
+        return Ok(Vec::new());
+    };
+
+    let owner = Some(caller.config_id);
+    let owned = held
+        .script
+        .gadgets
+        .iter()
+        .filter(|gadget| gadget.owner == owner);
+    let ready = owned.filter(|gadget| {
+        let member = member(cx.world, group, MemberKind::Gadget, gadget.config_id);
+        member.is_some_and(|gather| {
+            let unpicked = gadget_state(cx.world, gather) == Some(GadgetState::DEFAULT);
+            unpicked && cx.world.get::<Gather>(gather).is_some()
+        })
+    });
+
+    Ok(ready.map(|gadget| gadget.config_id.0).collect())
+}
+
 fn get_npc_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(own_config_id(cx, &params, "npc_eid"))
 }
@@ -694,13 +727,16 @@ mod tests {
     use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::worktop::Worktop;
-    use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
+    use open_shen_world_gadget::{
+        Gear, Interactable, TalkState, gadget_state, set_state, state_begin_time,
+    };
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::{FromGroup, Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
 
+    use crate::controller::execute_gadget_lua;
     use crate::testing::{FLOWER, FLOWER_POINT, GEAR, Harness, OWNER, PLAIN, WORKTOP};
 
     fn own_group(body: &str) -> String {
@@ -1225,5 +1261,37 @@ mod tests {
         let worktop = harness.gadget(own, 2).unwrap();
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options, &BTreeSet::from([8]));
+    }
+
+    /// Gadget 1's controller records its gather list; 2, 3, 4 and 6 name it as their owner.
+    #[test]
+    fn the_gather_list_holds_the_callers_owned_gathers_in_their_default_state() {
+        let tree = "function OnClientExecuteReq(context, a, b, c)\n\
+            Record(context, table.concat(ScriptLib.GetGatherConfigIdList(context), ','))\nend";
+        let pos = "pos = { x = 150, y = 0, z = 150 }, level = 1";
+        let flower = format!("gadget_id = {FLOWER}, {pos}, point_type = {FLOWER_POINT}");
+        let group = format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {PLAIN}, {pos} }},\n\
+               {{ config_id = 2, {flower}, owner = 1 }},\n\
+               {{ config_id = 3, {flower}, owner = 1 }},\n\
+               {{ config_id = 4, gadget_id = {GEAR}, {pos}, owner = 1 }},\n\
+               {{ config_id = 5, {flower} }},\n\
+               {{ config_id = 6, {flower}, owner = 1 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5 }}, rand_weight = 100 }} }}\n"
+        );
+        let controllers = [(PLAIN, "tree", tree)];
+        let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
+        let loaded = harness.load(7);
+        let tree = harness.gadget(loaded, 1).unwrap();
+        let picked = harness.gadget(loaded, 3).unwrap();
+
+        execute_gadget_lua(&mut harness.world, tree, [0, 0, 0]);
+        set_state(&mut harness.world, picked, 201).unwrap();
+        execute_gadget_lua(&mut harness.world, tree, [0, 0, 0]);
+
+        assert_eq!(harness.log(), ["2,3", "2"]);
     }
 }

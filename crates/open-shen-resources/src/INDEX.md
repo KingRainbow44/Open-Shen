@@ -441,6 +441,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+- `excel/server_message.rs`: `ServerMessageRow` with the seeded 3.4 `luaKeys`, `ServerMessages`
+  (official `key_to_message_map`, a key on two rows fails), read into
+  `SceneTables::server_messages`; absent loads empty.
 - `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
   optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its

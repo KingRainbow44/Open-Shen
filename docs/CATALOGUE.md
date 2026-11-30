@@ -2884,10 +2884,13 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_panic_inside_a_non_trigger_call_leaves_lua_not_running`
   - [ ] **In-game:** play through Mondstadt for ten minutes with server logging at `warn`; no Lua
     memory or instruction budget error appears and every camp and puzzle near the path reacts.
-- [ ] **WLD-122** Groups that require a stubbed common Lua module load with every trigger the client
+- [x] **WLD-122** Groups that require a stubbed common Lua module load with every trigger the client
   expects.
-  - partial: the live pack carries every `Scripts/Common/` module body but `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` (079 "Common Lua module bodies", 11-29) / no in-game check of a group that requires one of the filled modules yet
   - see also: DUN-92
+  - [ ] **In-game:** `tp -5870 160 -2675 3` (group 133223003, which requires
+    `V2_2/SelfLoopSeelie`); the seelie (config 3001) loops its route from the group load, and once
+    the avatar enters region 3003 it leaves the loop and leads the avatar along its chase route,
+    with no Lua error for the group in the server log.
 - [x] **WLD-123** `EVENT_GROUP_LOAD` triggers and the official sandbox constant tables (`EventType`,
   `GadgetState`, `QuestState` and others) are installed for every group script.
   - unit-tested: world-group `event_type_codes_match_the_official_table`,
@@ -3528,10 +3531,19 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `energy` time axis during the hunt (about 80 s in, then about 160 s, each give or take 30 s); a
     new energy orb spawns and every player sees the energy drop tip for 3 s (param index 12). Waits
     on its activity: the group is `dynamic_load` and runs a gallery.
-- [ ] **WLD-174** `SendServerMessageByLuaKey` shows its server message.
-  - partial: bound with an empty key map, always -1 and nothing sent
-  - unit-tested: script `a_server_message_by_lua_key_is_minus_1_and_sends_nothing`
-  - blocked: server data (079 "Lua key server messages")
+- [x] **WLD-174** `SendServerMessageByLuaKey` shows its server message.
+  - unit-tested: resources `each_lua_key_of_a_row_names_its_message`,
+    `a_lua_key_list_reads_as_its_joined_string_does`,
+    `a_malformed_lua_keys_value_reads_as_no_keys_and_keeps_the_rest`,
+    `a_lua_key_on_two_rows_is_an_error_naming_the_key`; script
+    `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene`,
+    `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`
+  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, start
+    its balloon gallery from the record board, then press the board's start again while it runs;
+    the client shows "There is a furnishing-related game. You will be able to activate this once
+    the game ends" (`ServerMessageNotify` index 9).
+    - blocked: server data (079 "Lua key server messages": the live pack lacks the seeded
+      `luaKeys` column)
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
@@ -3718,12 +3730,17 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     the urn's three torches (the torch routes of groups 133309218, 133309219 and 133309220); the urn
     500001 turns to `GearStart`, the server log shows chain 100004 raised by one with a
     `GadgetChainLevelChangeNotify`, and cutscene 109 plays. After `relog` the level holds.
-- [ ] **WLD-369** The chain level change event reaches only the groups whose condition names the
+- [x] **WLD-369** The chain level change event reaches only the groups whose condition names the
   chain, as official.
-  - partial: the event reaches every group registering 3101 / official sends it only to groups whose
-    condition names the chain
-  - blocked: server data (079 "Gadget chain event groups")
+  - unit-tested: lua `block_extraction_reads_the_renamed_lua_keys`; script
+    `a_chain_level_change_raises_the_change_event_only_on_registered_groups`,
+    `a_chain_condition_limits_the_change_event_to_the_chains_it_names`
   - see also: ACC-199, ACC-200
+  - [ ] **In-game:** raise a chain at the urn of group 133309500 (scene 3) with a
+    `V3_1/PermissonOperator` group of that chain loaded; that group sets its worktop options right
+    after the `GadgetChainLevelChangeNotify`, and a loaded listener of another chain does not.
+    - blocked: server data (079 "Gadget chain event groups": no script carries a group's
+      `event_condition`, so every 3101 listener hears every chain until one does)
 - [x] **WLD-189** The 16 challenge calls drive group challenges: `ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, `PauseChallenge`, `StartFatherChallenge`,
   `EndFatherChallenge`, `AttachChildChallenge`, `ModifyFatherChallengeProperty`,
@@ -3904,10 +3921,14 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
     `ScriptLib.GadgetPlayUidOp` answering "the calling gadget has no gadget play", and no "is not
     bound" line for `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
-- [ ] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
+- [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
-  - partial: unbound, answers `{}`
-  - blocked: server data (079 "Gather respawn and gather point lists")
+  - unit-tested: script-world-gadget
+    `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`
+  - [ ] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
+    gadget 70290002) once; its fruit gather (config 25019, `owner = 25018`) drops to the ground
+    (`GadgetStateNotify` with state 1, `GatherDrop`, for it), and the server log shows no "is not
+    bound" line for `GetGatherConfigIdList`.
 
 ### 3.16 ScriptLib: monsters and tides
 Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
@@ -5836,13 +5857,12 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - [ ] **In-game:** in the own realm, place
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
-- [ ] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
+- [x] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
   for a gallery started as WLD-325).
-  - blocked: server data (079 "Quest accept data")
-  - [ ] **In-game:** `tp -4739 240 -3708 3`, then with group 133217160 on suite 2 run
-    `quest accept 7221003 --force`; the gallery 9001 target marker appears on gadget 160001 (x
-    -4739, y 233, z -3708) and the distance to it counts down as the avatar walks there. Waits on
-    the group reaching suite 2: no 7.2 quest data refreshes it there (079 quest accept data).
+  - [ ] **In-game:** `tp -4739 240 -3708 3`, run `quest accept 7221001 --force` (its begin exec
+    refreshes group 133217160 to suite 2), then `quest accept 7221003 --force`; the gallery 9001
+    target marker appears on gadget 160001 (x -4739, y 233, z -3708) and the distance to it counts
+    down as the avatar walks there.
 
 ### 6.2 Gallery kinds
 Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051, 053, 062. Milestones: M7, M8.
@@ -6169,9 +6189,20 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `hideandseek start 1001039` in chat; during the settle countdown the owner runs
     `hideandseek end`; it replies `hide and seek play is settling` and the play still ends when the
     countdown runs out.
-- [ ] **WLD-386** Hide and seek skill cards, as in the full official play.
-  - partial: a reduced official play / skill cards need the skill gallery indexes
-  - blocked: server data (079 "Hide and seek skill gallery indexes")
+- [x] **WLD-386** Hide and seek skill cards, as in the full official play.
+  - unit-tested: feature-activity `a_picked_v4_skill_takes_the_index_of_the_3_4_skill_it_names`;
+    script-feature-activity `a_held_v4_pick_takes_its_slots_index_from_the_3_4_skill_it_names`;
+    resources `a_seeded_skill_row_reads_its_gallery_index`,
+    `once_one_skill_carries_a_gallery_index_the_unseeded_ones_read_0`,
+    `the_real_pack_hide_and_seek_rows_match_the_7_2_data_and_the_seeded_3_4_indexes`
+  - [ ] **In-game:** with the setup of WLD-385, pick a hunter skill on the skill page during the
+    prepare stage; when the hide stage starts, the gate trace shows an `AbilityChangeNotify` for
+    each player's avatar adding the ability group of its camp's three skills (the picked one in
+    its slot), and the skill buttons work.
+    - blocked: server data (079 "Hide and seek skill gallery indexes": the live pack lacks the
+      seeded `galleryAbilityGroupIndex`)
+    - blocked: human decision (orchestrator assumption q207, the pick page's ids are the v4
+      table's)
 - [x] **WLD-348** Mechanicus plays init their building points and monster pool and feed the
   dungeon's end (`AddMechanicusBuildingPoints`, `GetMechanicusBuildingPoints`,
   `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their build, kill and card stages
@@ -7196,8 +7227,10 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
-- [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
-  - partial: the live pack carries every `Scripts/Common/` module body but two (WLD-122) / no in-game check of such a dungeon yet
+- [x] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
+  - [ ] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
+    the domain's challenge starts, and defeating its monsters finishes it and settles the run as
+    passed, with no Lua error for the scene's groups in the server log.
 
 ### 8.9 Death, revive and way points in dungeons
 Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.

@@ -94,6 +94,7 @@ use crate::excel::scene::{
     MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow, TeamResonanceRow,
     TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
@@ -794,6 +795,8 @@ pub struct SceneTables {
     pub refresh_policies: Table<RefreshPolicyRow>,
     /// Viewpoints one-off against their script; empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
+    /// Empty when the pack has no `ServerMessageExcelConfigData`.
+    pub server_messages: ServerMessages,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -1895,6 +1898,12 @@ impl SceneTables {
             load.errors.push(error);
             ClimateConfig::default()
         });
+        let server_message_rows: Vec<ServerMessageRow> = load.optional_rows(SERVER_MESSAGE_EXCEL);
+        let server_messages = ServerMessages::from_rows(SERVER_MESSAGE_EXCEL, &server_message_rows)
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ServerMessages::default()
+            });
         load.finish(Self {
             scenes,
             points,
@@ -1926,6 +1935,7 @@ impl SceneTables {
             hexenzirkel_topics,
             refresh_policies,
             viewpoint_oneoffs,
+            server_messages,
         })
     }
 
@@ -1981,6 +1991,7 @@ impl SceneTables {
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
             self.viewpoint_oneoffs.len(),
+            self.server_messages.len(),
         ]
     }
 }

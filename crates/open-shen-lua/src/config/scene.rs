@@ -61,6 +61,8 @@ pub struct BlockGroupEntry {
     pub is_load_by_vision_type: bool,
     /// Lua `group_register_event_type_list`: these events reach only the groups listing them.
     pub register_events: Vec<u32>,
+    /// Lua `event_condition[3101]`, the chains this group hears change; `None` hears every chain.
+    pub chain_condition: Option<Vec<u32>>,
     /// Official `is_force_clean_sub_entity`: the group tracks what its members' summons spawn.
     pub force_clean_sub_entity: bool,
     /// Lua `group_tag_list`, read by the exhibition write check.
@@ -213,10 +215,24 @@ fn group_entry(reader: &TableReader) -> Result<BlockGroupEntry, LuaError> {
         is_ignore_world_level_revise: reader.flag("is_ignore_world_level_revise")?,
         is_load_by_vision_type: reader.flag("is_load_by_vision_type")?,
         register_events: reader.ids("group_register_event_type_list")?,
+        chain_condition: chain_condition(reader)?,
         force_clean_sub_entity: reader.flag("force_clean_sub_entity")?,
         group_tags: reader.ids("group_tag_list")?,
     })
 }
+
+/// Official reads `event_condition` for 3101 only and fails on any other event.
+fn chain_condition(reader: &TableReader) -> Result<Option<Vec<u32>>, LuaError> {
+    for (event, chains) in reader.numbered("event_condition")? {
+        if event == GADGET_CHAIN_LEVEL_CHANGE {
+            return chains.items().map(Some);
+        }
+    }
+
+    Ok(None)
+}
+
+const GADGET_CHAIN_LEVEL_CHANGE: u32 = 3101;
 
 /// `replacements = { { id, replace_groups = { .. } } }`.
 pub(crate) fn extract_replacements(
@@ -464,7 +480,7 @@ mutex_table = {
             r#"
 groups = {
 	{ id = 133001001, area = 2, pos = { x = 1948.522, y = 194.834, z = -1612.977 }, dynamic_load = true, group_tag_list = { 3, 7 }, force_clean_sub_entity = true, is_replaceable = { value = true, version = 3, new_bin_only = true }, business = { type = 4 } },
-	{ id = 133003124, refresh_id = 1001, area = 1, pos = { x = 2282.443, y = 247.187, z = -1448.715 }, life_cycle = { { from = 0, to = 6 }, { from = 18, to = 24 } }, weathers = { 0, 2 }, rely_start_world_level_limit_activity_id = 5085, vision_type = 32130003, load_strategy = 1, is_load_by_vision_type = true, group_register_event_type_list = { 3101 } }
+	{ id = 133003124, refresh_id = 1001, area = 1, pos = { x = 2282.443, y = 247.187, z = -1448.715 }, life_cycle = { { from = 0, to = 6 }, { from = 18, to = 24 } }, weathers = { 0, 2 }, rely_start_world_level_limit_activity_id = 5085, vision_type = 32130003, load_strategy = 1, is_load_by_vision_type = true, group_register_event_type_list = { 3101 }, event_condition = { [3101] = { 100004, 100001 } } }
 }
 "#,
         )])
@@ -485,6 +501,7 @@ groups = {
         assert_eq!(first.business_type, Some(4));
         assert!(first.life_cycle.is_empty());
         assert!(first.register_events.is_empty());
+        assert_eq!(first.chain_condition, None);
         assert!(first.force_clean_sub_entity);
         assert_eq!(first.group_tags, [3, 7]);
 
@@ -499,6 +516,7 @@ groups = {
         assert_eq!(second.load_strategy, Some(1));
         assert!(second.is_load_by_vision_type);
         assert_eq!(second.register_events, [3101]);
+        assert_eq!(second.chain_condition, Some(vec![100004, 100001]));
         assert!(!second.force_clean_sub_entity);
         assert!(second.group_tags.is_empty());
     }

@@ -46,8 +46,14 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
     let camp = play
         .camp(uid)
         .ok_or_else(|| refused(format!("{uid} has no camp in the play")))?;
+    let picked = play
+        .skills
+        .get(&uid)
+        .and_then(|skills| skills.camp(camp))
+        .copied()
+        .unwrap_or_default();
     let data = cx.world.resource::<GameData>().0.clone();
-    skill_gallery_indexes(&data, activity, camp)
+    skill_gallery_indexes(&data, activity, camp, &picked)
         .ok_or_else(|| refused("a skill without a gallery index (079)".to_owned()))
 }
 
@@ -67,7 +73,7 @@ fn refused(message: String) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use open_shen_feature_activity::hide_and_seek::next_play_index;
-    use open_shen_world_play::multistage::hide_and_seek::HideAndSeekStart;
+    use open_shen_world_play::multistage::hide_and_seek::{HideAndSeekStart, PickedSkills};
 
     use super::*;
     use crate::testing::*;
@@ -135,5 +141,22 @@ mod tests {
         prey.enter_scene();
         start(&mut prey, OTHER, [OWNER, OTHER]);
         assert_eq!(prey.call(), ["", ""]);
+    }
+
+    #[test]
+    fn a_held_v4_pick_takes_its_slots_index_from_the_3_4_skill_it_names() {
+        let mut harness = Harness::new(SKILLS);
+        harness.open(HIDE_AND_SEEK);
+        harness.enter_scene();
+        start(&mut harness, OWNER, [OWNER, OTHER]);
+        let mut plays = harness.world.query::<&mut HideAndSeekPlay>();
+        let mut play = plays.iter_mut(&mut harness.world).next().unwrap();
+        let picked = PickedSkills {
+            hunter: [None, Some(31), None],
+            prey: [None; 3],
+        };
+        play.skills.insert(OWNER, picked);
+
+        assert_eq!(harness.call(), ["111,104,105", ""]);
     }
 }

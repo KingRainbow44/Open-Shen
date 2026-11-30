@@ -404,6 +404,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   script but are still in no block list, and group 610301006 sits in block 910301 of scene 103,
   members only. Of the 26 groups whose Lua writes a global var, 24 now have a script, none with a
   trigger; 133520096 and 133611645 still have none.
+- [11-30-2026] PLT-164: against the official 3.4 server scripts, every 3.4 group the pack holds
+  has all its triggers; 6 official groups are absent (scene 1019's 201019001 to 201019004, scene
+  20136's 220136003 and 220136008), and none of the 1,374 listed but absent block scripts exists
+  in 3.4. What PLT-164 still lacks is post-3.4 only: the recordings above.
 
 ### Common Lua module bodies
 
@@ -432,6 +436,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] Sweep: the live pack fills 187 of the 189 stubs with official 3.4 bodies, so only
   `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` stay absent. The Stage A galleries' modules are in; their groups
   (133003788, 133001591) still wait on [Activity group loading execs](#activity-group-loading-execs).
+- [11-30-2026] WLD-122, DUN-92: the two left are misspelt copies no script requires; the 356
+  modules the pack's scripts require (`BlackBoxPlay/LightSquare_V2`, `V2_2/SelfLoopSeelie` among
+  them) all have their official 3.4 body, so no module body is missing.
 
 ### Scene environment zones
 
@@ -832,6 +839,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the slots of save types revisited; point lists only for groups
   visited.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-203: official 3.4 group scripts carry no point list key; a tree's fruit gather
+  (point type 3011) names the tree as `owner`, which the pack's scripts keep (8,219 `owner`
+  entries). `GetGatherConfigIdList` now reads the list as those `owner` gathers (agent); a
+  recording of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit would confirm it.
+  The list keeps the group script's order, while official's loader order is unrecovered;
+  `ElementFlora02.lua` treats its first and second gather apart, so a recording of one would
+  confirm the order too.
 
 ### Artifact stat weights
 
@@ -1259,6 +1273,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   none now have it, all `Inferred` or `Curated` (843 sub quests, every step of 77681 among them),
   and main 75024's first step 7502401 has a `Curated` entry. 1,847 sub quests in 1,529 mains still
   have none, so those mains stay `NoAcceptData`.
+- [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
+  suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1498,6 +1514,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   that key. One recording per key; the 7.1-era scripts list the keys in use.
 - **Recoverable:** full for keys seen.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-174: the official 3.4 server rows carry the keys of all 9 messages (1
+  `GUEST_CHALLENGING` to 9 `HOMEOWRLD_DUPLICATE_GALLERY`, the same texts as 7.2's rows), so no
+  recording is needed. The server reads them from a `luaKeys` column on
+  `ServerMessageExcelConfigData`, which the next pack seeds; until then the call answers -1.
 
 ### Post-3.4 ScriptLib and region behaviour
 
@@ -1516,6 +1536,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-159: `V4_0/Undersea_OceanCurrent` calls `EnterCurve(context, uid, curve_id,
+  point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
+  the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
+  stub.
 
 ### Gear start and stop values
 
@@ -2455,6 +2479,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a play; the values go under the gadget's `crucible_config` key.
 - **Recoverable:** partial (values from packets, key from AnimeGamesLua).
 - **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
+- [11-30-2026] WLD-202: the official 3.4 server scripts hold one `crucible_config`, on a gadget of
+  activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 values add none. The play
+  itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
+  recordings above stay the only source for 7.2 gadgets.
 
 ### Gadget chain event groups
 
@@ -2478,6 +2506,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (every listener re-reads its own chain with `GetChainLevel`, so an
   extra event only repeats what it shows; the per-chain set stays a guess).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.
+- [11-30-2026] WLD-369: official 3.4 `loadGroupInfoScriptConfig` reads the condition from the
+  block's group entry, `event_condition = { [3101] = { <chain ids> } }`, and only 3101 is
+  supported there. Neither the official 3.4 block scripts nor the 4.0 values carry the key on any
+  group, nor does the pack. The server now reads it and routes by it; a 3101 listener without one
+  keeps hearing every chain (agent fallback), so a recorded set lands as that key on the group
+  entry.
 
 ### Group link bundle server fields
 
@@ -2718,6 +2752,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
 - **Recoverable:** full for the default skills from recordings; partial from the client alone.
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
+- [11-30-2026] WLD-386: the official 3.4 server rows carry the index of all 14
+  `HideAndSeekSkillExcelConfigData` rows (ids and skill ids as 7.2's): 1 to 14 take 1, 2, 0, 3,
+  4, 5, 7, 8, 6, 9, 10, 11, 12, 0. The next pack seeds them as `galleryAbilityGroupIndex`; no
+  recording is needed for the 3.4 table. The v4 table's skills (q207 picks) have none: a pick
+  takes the index of the 3.4 row with its `skillID` and camp, else its slot's default (agent),
+  so the six v4-only skill ids stay unrecovered.
+- [11-30-2026] WLD-386, q207: the six v4-only skill ids are 20532, 20533, 20534, 20538, 20539 and
+  20541; a player who picks one gets the slot default's ability group, not the card's, until q207
+  is confirmed and a recording of such a pick gives its index.
 
 ### Tower defense controller scripts
 
