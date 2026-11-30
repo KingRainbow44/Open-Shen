@@ -272,12 +272,12 @@ pub(crate) fn cur_level(
     })
 }
 
-/// The act the event page reads as "battling in Act N"; a finished run stays on its last act.
+/// The event page's act; a finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
 pub(crate) fn cur_round(run: &Run) -> u32 {
-    if run.is_finished() {
-        run.act.saturating_sub(1)
-    } else {
-        run.act
+    match run.state {
+        RunState::None => 0,
+        RunState::AllFinish => run.act.saturating_sub(1),
+        _ => run.act,
     }
 }
 
@@ -641,6 +641,15 @@ mod tests {
         run.act = 4;
         run.state = RunState::AllFinish;
         assert_eq!(cur_round(&run), 3);
+    }
+
+    #[test]
+    fn a_run_in_state_none_has_round_zero_so_performance_prep_still_opens() {
+        let mut run = run();
+        run.act = 2;
+        run.state = RunState::None;
+
+        assert_eq!(cur_round(&run), 0);
     }
 
     #[test]
