@@ -4622,6 +4622,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   pick groups' weights are not all 100: 196 of 682
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
   recording sees also say which blocks a draft draws from.
+- `[11-30-2026]` 074 (`feat/gcg-modes-tavern`): the six random action cards per character are
+  built as an agent pick, drawn from the shown groups' cards; a recording's decks (the duel
+  snapshot after a draft) would show the real pool.
 - `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
   Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
   every group of the newest edition offered, no round time); the official round time, candidate
@@ -4736,6 +4739,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the pick matches' AI fallback is built on an
+  equal fallback, multi's `gcg_pick_ai_ms` defaulting to official 3.4's longest card game rank
+  AI wait (120 s); the festival rows' own `match_ai_time_limit`, `ai_game_id` and AI decks are
+  still wanted.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Omnipotent Guide, Practice and
   Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
   left out (neutral: no text says what they do); a recording of each mode's start snapshot and

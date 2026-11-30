@@ -9,8 +9,9 @@ use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelReq,
-    CreateGcgDuelRsp, GcgPlayerData, MatchMemberNotify, MatchResultNotify, RemoveMatchUnitReq,
-    RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp, match_result_notify,
+    CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchMemberNotify, MatchResultNotify,
+    RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+    match_result_notify,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
@@ -96,13 +97,8 @@ impl MatchService {
         let now = now();
         let host = players.remove(0);
         let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
-        unit.gcg = request.gcg.map(|deck| GcgUnit {
-            deck: deck.deck,
-            ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
-            game_id: deck.game_id,
-            ai_after: None,
-            pick: deck.pick,
-        });
+        let pick_ai_after = Duration::from_millis(self.config.gcg_pick_ai_ms);
+        unit.gcg = request.gcg.map(|deck| gcg_unit(deck, pick_ai_after));
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
         let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
         let pool = self
@@ -424,6 +420,19 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
+/// A pick match's lone player meets the AI seat after `pick_ai_after`, 0 never (079 fallback).
+fn gcg_unit(deck: GcgMatchDeck, pick_ai_after: Duration) -> GcgUnit {
+    let ai_after = (deck.pick && !pick_ai_after.is_zero()).then_some(pick_ai_after);
+
+    GcgUnit {
+        deck: deck.deck,
+        ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
+        game_id: deck.game_id,
+        ai_after,
+        pick: deck.pick,
+    }
+}
+
 fn refused(retcode: Retcode) -> AddMatchUnitRsp {
     AddMatchUnitRsp {
         retcode: retcode.0,
@@ -537,6 +546,28 @@ mod tests {
         assert!(service.rules(MatchKind::General(1)).is_none());
         let gcg = service.rules(MatchKind::Gcg(1)).unwrap();
         assert_eq!((gcg.min_players, gcg.max_players), (2, 2));
+    }
+
+    #[test]
+    fn only_a_pick_unit_waits_the_configured_time_for_an_ai_seat() {
+        let wait = Duration::from_secs(120);
+        let deck = |pick| GcgMatchDeck {
+            ai_deck_id: 0,
+            game_id: 25,
+            pick,
+            ..GcgMatchDeck::default()
+        };
+
+        let pick = gcg_unit(deck(true), wait);
+        let plain = gcg_unit(deck(false), wait);
+        let never = gcg_unit(deck(true), Duration::ZERO);
+
+        assert_eq!(
+            (pick.ai_after, pick.ai_deck, pick.pick),
+            (Some(wait), None, true)
+        );
+        assert_eq!(plain.ai_after, None);
+        assert_eq!(never.ai_after, None);
     }
 
     fn card_game_deck(ai_deck: Option<u32>) -> GcgUnit {

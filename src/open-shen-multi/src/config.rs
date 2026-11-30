@@ -129,6 +129,8 @@ pub struct MatchConfig {
     pub host_timeout_ms: u64,
     pub sync_timeout_ms: u64,
     pub gcg_team_confirm_ms: u64,
+    /// A lone pick match player's wait for the AI seat; 0 never seats it.
+    pub gcg_pick_ai_ms: u64,
 }
 
 impl Default for MatchConfig {
@@ -140,6 +142,7 @@ impl Default for MatchConfig {
             host_timeout_ms: 3_600_000,
             sync_timeout_ms: 20_000,
             gcg_team_confirm_ms: 60_000,
+            gcg_pick_ai_ms: 120_000,
         }
     }
 }

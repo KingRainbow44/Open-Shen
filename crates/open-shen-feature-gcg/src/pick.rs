@@ -12,8 +12,8 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::GcgTables;
 use open_shen_resources::gcg_pick::{
-    AI_SEAT, DraftRuleError, PickDraft, PickRefusal, PickRound, PickRule, draw_candidates,
-    find_rule, picked_deck,
+    AI_SEAT, Below, DraftRuleError, PickDraft, PickRefusal, PickRound, PickRule, add_random_cards,
+    draw_candidates, find_rule, picked_deck,
 };
 use open_shen_types::{ClientSeq, PointId, Retcode, Uid};
 use tracing::{debug, warn};
@@ -88,9 +88,13 @@ fn draft_rule(
     Ok((rule, business))
 }
 
-/// Each picked group's character card, then its action cards, in pick order.
-fn deck_of(tables: &GcgTables, picks: &[u32]) -> GcgDeck {
-    let picked = picked_deck(tables, picks);
+/// Each picked group's character card, then its action cards, in pick order, then a festival
+/// draft's random cards from its `shown` groups (the wiki's six per character).
+fn deck_of(tables: &GcgTables, picks: &[u32], shown: Option<&[u32]>, below: Below<'_>) -> GcgDeck {
+    let mut picked = picked_deck(tables, picks);
+    if let Some(shown) = shown {
+        add_random_cards(&mut picked, tables, shown, below);
+    }
 
     GcgDeck {
         characters: picked.characters.into_iter().map(GcgCardId).collect(),
@@ -520,8 +524,18 @@ fn finish(world: &mut World, room: Entity) {
         ..GCGPickFinishNotify::default()
     };
     let has_ai = state.draft.seats().contains(&AI_SEAT);
-    let opponent = has_ai.then(|| deck_of(data.gcg(), state.draft.picks(AI_SEAT)));
-    for uid in state.draft.humans() {
+    let candidates = state.draft.candidate_ids();
+    let shown = (state.business == BusinessType::Match).then_some(candidates.as_slice());
+    let humans: Vec<Uid> = state.draft.humans().collect();
+    let (opponent, mut decks) = world.resource_scope(|_, mut rng: Mut<WorldRng>| {
+        let mut below = |bound| rng.below(bound);
+        let mut deck = |uid| deck_of(data.gcg(), state.draft.picks(uid), shown, &mut below);
+        let opponent = has_ai.then(|| deck(AI_SEAT));
+        let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
+        (opponent, decks.into_iter())
+    });
+    for uid in humans {
+        let deck = decks.next().expect("one deck per human seat");
         send(world, Recipient::Player(uid), notify.clone());
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             debug!("{uid} left before the pick draft's duel");
@@ -531,7 +545,7 @@ fn finish(world: &mut World, room: Entity) {
         let plan = DuelPlan {
             business: state.business,
             game_id: state.game_id,
-            deck: deck_of(data.gcg(), state.draft.picks(uid)),
+            deck,
             fixed_deck: true,
             custom_params: Vec::new(),
             dungeon_id: DUEL_DUNGEON,

@@ -737,7 +737,7 @@ impl Pool {
         }
     }
 
-    /// Fills in uid order, leftovers from the minimum; a late lone card game unit gets an AI seat.
+    /// Uid order, leftovers from the minimum; a late lone AI-deck or pick unit gets an AI seat.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -771,7 +771,8 @@ impl Pool {
             let ai_time = unit
                 .gcg
                 .as_ref()
-                .and_then(|gcg| gcg.ai_deck.and(gcg.ai_after));
+                .filter(|gcg| gcg.ai_deck.is_some() || gcg.pick)
+                .and_then(|gcg| gcg.ai_after);
             if ai_time.is_some_and(|after| now >= unit.begin + after) {
                 let delay = Duration::from_secs(rng.random_range(1..=3));
                 let seat = AiSeat {
@@ -1560,6 +1561,27 @@ mod tests {
             requeued: Vec::new(),
         };
         assert_eq!(pool.tick(late, &mut rng()), [dismissed]);
+    }
+
+    #[test]
+    fn a_lone_pick_unit_past_its_ai_time_meets_the_ai_seat_without_an_ai_deck() {
+        let now = Instant::now();
+        let mut pool = Pool::new(GCG, gcg_rules());
+        let mut unit = solo(GCG, player(1, 5), now);
+        unit.gcg = Some(GcgUnit {
+            deck: vec![1, 2],
+            ai_deck: None,
+            game_id: 25,
+            ai_after: Some(Duration::from_secs(20)),
+            pick: true,
+        });
+        pool.add(unit, now).unwrap();
+
+        let ai_time = now + Duration::from_secs(20);
+        sync_all(&mut pool, ai_time);
+        let (_, members, _) = team_of(&pool.tick(ai_time, &mut rng())).unwrap();
+
+        assert_eq!(members, [player(1, 5)]);
     }
 
     #[test]

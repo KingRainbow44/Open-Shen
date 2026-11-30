@@ -906,6 +906,7 @@ slot_ms = 360000
 host_timeout_ms = 3600000
 sync_timeout_ms = 20000
 gcg_team_confirm_ms = 60000
+gcg_pick_ai_ms = 120000         # a lone pick match player's AI seat; 0 never (074, 079)
 
 [multi.gcg]
 shards = 4
@@ -1578,3 +1579,9 @@ each proves:
   recovery located (248, 1137, 1539) are in neither the base nor the 7.2 protocol, so even a
   mode-gated engine operation could not answer the client. The protocol cases are the first step
   once the mode is designed.
+- [11-30-2026] `feat/gcg-modes-tavern` (074 GCG-104, GCG-110, GCG-111): a pick match's lone
+  player meets the AI seat after `[multi.match] gcg_pick_ai_ms` (default 120 s, official 3.4's
+  longest card game rank AI wait, as the festival rows' own are server data; 0 never), and the
+  pool seats the AI for a pick unit without an AI deck, as the AI drafts its own; a two-seat
+  draft's decks get the wiki's six random action cards per character from the shown groups
+  (`gcg_pick::add_random_cards`). Tests seen failing first. In-game: GCG-111's AI check.

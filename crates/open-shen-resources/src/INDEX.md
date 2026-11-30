@@ -507,7 +507,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
   (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
   Heated Battle Mode draft, a journey its stage's list, only the playable groups),
-  `draw_candidates` (one group per character, by weight), `picked_deck`, and `PickDraft` (two
+  `draw_candidates` (one group per character, by weight), `picked_deck`, `add_random_cards`
+  (the wiki's six per character from the shown groups), and `PickDraft` (two
   seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
   round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and

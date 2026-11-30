@@ -1585,8 +1585,12 @@ many cards that select must carry.
     and 502 (ten card decks) are no edition's and are left out. The weights then play no part,
     as every group is offered (agent).
   - "Each deck contains an additional 6 random action cards", so a side's deck is three
-    characters with their four cards and six random ones each, 30 cards. Not built: which cards
-    the six are drawn from is not given; the deck holds the picked groups' cards only.
+    characters with their four cards and six random ones each, 30 cards. Built (11-30-2026,
+    agent): which cards the six are drawn from is not given, so each is drawn uniformly from the
+    action cards of the draft's shown groups (the wiki: "the details of all the preset decks and
+    cards that will appear in the duel"), never past the copy limit (`CONST_VALUE_GCG_CARD_LIMIT`),
+    stopping early once every shown card is at it (`gcg_pick::add_random_cards`); every
+    `MATCH` draft gets them, lone and two-seat, a journey draft none.
   - The rules text (Sprinting Stratagems: 4 Omni and 4 different random Elemental Dice, the
     first card each round 2 less, switching a Fast Action) is the duel's, GCG-110 and GCG-111.
   - Silent, so left as the overlay shape's default: the round time (no `durationS`, so
@@ -1668,9 +1672,16 @@ many cards that select must carry.
     refused another, both seats offline, a refused duel's force stop, expiry on the tick), the
     seat's link, its detail ask and forwarding in feature-gcg, the call codec golden bytes in
     transport. In-game: GCG-104, GCG-110 and GCG-111 two-client checks.
-- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game); a
-  relog's rejoin into a two-player draft; the AI fallback of a pick match; the wiki's six random
-  action cards per picked character; the detail and give up replies (25599 and 21488 unpaired).
+- The AI fallback of a pick match (built 11-30-2026; equal fallback, as the festival match rows'
+  `match_ai_time_limit` is server data): a lone pick unit meets the AI seat after multi's
+  `[multi.match] gcg_pick_ai_ms`, by default 120 s, official 3.4's longest card game rank AI
+  wait (ranks 104 and up of match 1), so two players queueing together still meet first; the
+  pool seats the AI for a pick unit without an AI deck, the AI drafting its own, and the formed
+  lone team opens the draft against the AI as built above. Plain festival modes keep no AI
+  fallback (their AI deck is server data too).
+- Not built: a 7.2 request that opens a journey draft (none starts a journey pick game; open
+  question 5); a relog's rejoin into a two-player draft (open question 6, no assumed answer);
+  the detail and give up replies (25599 and 21488 unpaired).
 ### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
 
 A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
@@ -1820,9 +1831,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   `GcgFestivalMode::is_built`: their match rows read as id-only rows (above), 510401 runs on its
   built-ins, and two matched players draft in multi ("Pick duels", two players).
 - Not built:
-  - The pick modes' AI fallback (server data), so a pick match forms only between two players,
-    and the wiki's six random action cards per character ("Pick duels").
   - Automatic Artistry: GCG-65.
+  - The pick modes' AI fallback and six random action cards are built ("Pick duels",
+    11-30-2026).
 - Built (11-30-2026):
   - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
     Mode matches", param 0 of `0`): every settled `MATCH` duel whose game plays a festival mode
@@ -3260,3 +3271,10 @@ proves:
   the neutral fallback, and the three card text modes are marked built with their placement
   gaps kept in 079. Tests seen failing first. In-game: GCG-106's watcher and invite checks, not
   run.
+- [11-30-2026] GCG-104, GCG-110 and GCG-111 on `feat/gcg-modes-tavern`: a lone pick match
+  player meets the AI seat after multi's `gcg_pick_ai_ms` (120 s, official 3.4's longest rank AI
+  wait, the equal fallback), and every `MATCH` draft deck takes the wiki's six random action
+  cards per character from its shown groups (agent pick, "Pick duels"). A journey opener and
+  the rejoin of a two-seat draft stay open questions 5 and 6. Tests seen failing first. In-game:
+  the AI draft checks of GCG-104, GCG-110 and GCG-111 lose their AI fallback prerequisite;
+  none run.
