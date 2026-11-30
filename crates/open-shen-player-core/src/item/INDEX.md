@@ -81,11 +81,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex and card
-  game card,
+  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex, slab buff
+  and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
-  treasure map token and the chess exp, obtained for their feature to apply),
+  treasure map token, the slab token and the chess exp, obtained for their feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
   message type and item limit type, `limited` official's two-argument constructor) and the
   `BagLimits` (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world

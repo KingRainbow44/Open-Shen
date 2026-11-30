@@ -634,6 +634,7 @@ fn apply(
         AppliedVirtual::GcgExp
         | AppliedVirtual::TreasureMapToken
         | AppliedVirtual::ChessExp
+        | AppliedVirtual::SlabToken
         | AppliedVirtual::CityReputationExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,
