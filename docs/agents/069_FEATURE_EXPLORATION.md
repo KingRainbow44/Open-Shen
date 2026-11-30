@@ -1096,7 +1096,8 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
   `RegionSearchRegion` row: the region's `oneoffGroupList` is held and registered at the play's
   revise level (`reviseLevel` through `ReviseLevelGrowExcelConfigData` at the owner's world
   level), then its recycle groups are drawn. Refresh runs on open, after a search finishes, at
-  login and on each daily refresh (the daily one also notifies the world).
+  login and on each daily refresh (the daily one also notifies the world when a play is held;
+  official notifies an empty list too, agent pick).
 - Recycle draw, official `refreshRecycleGroup`: the candidates are the region's
   `recycleGroupList` less each held recycle group within 40 m (plane distance) of the owner's
   current avatar; with none left, the whole list. `recycleGroupNum` of them are drawn at random
@@ -1151,7 +1152,9 @@ Tests: `a_region_maps_to_the_plays_of_its_search_groups`,
 `entering_a_region_marks_its_play_and_searches_entered`,
 `taking_a_reward_pays_it_and_finishes_the_search`,
 `taking_a_reward_refuses_a_missing_or_unready_search`,
-`closing_a_play_unregisters_its_groups_and_drops_it`, `region_searches_round_trip`. The open
+`closing_a_play_unregisters_its_groups_and_drops_it`,
+`a_daily_refresh_starts_a_search_whose_cond_now_holds_and_tells_the_world`,
+`a_daily_refresh_without_a_play_sends_nothing`, `region_searches_round_trip`. The open
 through a calendar entry, the groups and the client's map are in-game checks (FEA-173).
 
 ### `group_link` (stage 3), world-owner scope
