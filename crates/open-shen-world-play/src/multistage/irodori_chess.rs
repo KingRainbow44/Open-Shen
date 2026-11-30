@@ -8,6 +8,7 @@ use open_shen_proto::game::{
     InBattleIrodoriChessInfo, IrodoriChessMysteryInfo, MultistagePlayInfo,
 };
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_ability::key_hash;
 use open_shen_world_combat::{HpReason, kill};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::gadget::Gadget;
@@ -192,23 +193,35 @@ pub fn destroy_tower(world: &mut World, gadget: Entity) -> Result<(), PlayError>
     Ok(())
 }
 
-/// Kept per tower gadget id; official's towers take them through the unbuilt foundation part.
+/// Kept per tower gadget id, 0 meaning every tower; the foundation part that reads them is unbuilt.
 pub fn add_tower_values(
     world: &mut World,
     play: Entity,
     gadget_id: u32,
     values: BTreeMap<String, f32>,
 ) -> Result<(), PlayError> {
-    let data = &world.resource::<GameData>().0;
-    if !data.activity().irodori_chess.is_tower_gadget(gadget_id) {
-        return Err(PlayError::MultistageRefused("not an Irodori chess tower"));
+    let refused = |why| Err(PlayError::MultistageRefused(why));
+    let tables = &world.resource::<GameData>().0.activity().irodori_chess;
+    let towers: Vec<u32> = if gadget_id == 0 {
+        tables.gears.iter().map(|gear| gear.gadget_id).collect()
+    } else if tables.is_tower_gadget(gadget_id) {
+        vec![gadget_id]
+    } else {
+        return refused("not an Irodori chess tower");
+    };
+    // Official refuses keys outside its ability strings; lacking that table, only the empty key.
+    if values.keys().any(|key| key_hash(key).0.0 == 0) {
+        return refused("a tower value key hashes to 0");
     }
-    let mut held = world
-        .get_mut::<IrodoriChessPlay>(play)
-        .ok_or(PlayError::MultistageRefused("not an Irodori chess play"))?;
-    let tower = held.tower_values.entry(gadget_id).or_default();
-    for (key, value) in values {
-        *tower.entry(key).or_default() += value;
+    let Some(mut held) = world.get_mut::<IrodoriChessPlay>(play) else {
+        return refused("not an Irodori chess play");
+    };
+
+    for tower in towers {
+        let tower = held.tower_values.entry(tower).or_default();
+        for (key, value) in &values {
+            *tower.entry(key.clone()).or_default() += value;
+        }
     }
 
     Ok(())
@@ -377,16 +390,37 @@ mod tests {
         let world = &mut harness.world;
         let values = |value| BTreeMap::from([("SGV_AttackDamageLevel".to_owned(), value)]);
 
-        add_tower_values(world, play, IRODORI_TOWER, values(1.0)).unwrap();
-        add_tower_values(world, play, IRODORI_TOWER, values(2.0)).unwrap();
+        add_tower_values(world, play, IRODORI_TOWERS[0], values(1.0)).unwrap();
+        add_tower_values(world, play, IRODORI_TOWERS[0], values(2.0)).unwrap();
         let other = add_tower_values(world, play, 70210002, values(1.0));
 
         assert!(other.is_err());
         let held = held(&harness, play);
         assert_eq!(
-            held.tower_values[&IRODORI_TOWER]["SGV_AttackDamageLevel"],
+            held.tower_values[&IRODORI_TOWERS[0]]["SGV_AttackDamageLevel"],
             3.0
         );
+    }
+
+    #[test]
+    fn gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let world = &mut harness.world;
+        let values = |key: &str| BTreeMap::from([(key.to_owned(), 1.0)]);
+
+        add_tower_values(world, play, IRODORI_TOWERS[1], values("SGV_AttackRatioUp")).unwrap();
+        add_tower_values(world, play, 0, values("SGV_AttackRatioUp")).unwrap();
+        let empty_key = add_tower_values(world, play, 0, values(""));
+
+        assert!(empty_key.is_err());
+        let held = held(&harness, play);
+        let ratio = |tower| held.tower_values[&tower]["SGV_AttackRatioUp"];
+        assert_eq!(
+            (ratio(IRODORI_TOWERS[0]), ratio(IRODORI_TOWERS[1])),
+            (1.0, 2.0)
+        );
+        assert!(!held.tower_values.contains_key(&0));
     }
 
     #[test]

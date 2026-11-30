@@ -547,11 +547,13 @@ mod tests {
             Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70210002, {{ SGV_AttackDamageLevel = 1 }}))
             Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70210001, {{ SGV_AttackDamageLevel = 1 }}))
             Record(context, ScriptLib.ForceSetIrodoriFoundationTowers(context, {{ [93] = 1 }}, 9, 1))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 0, {{ SGV_AttackRatioUp = 1 }}))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 0, {{ [""] = 1 }}))
             "#
         ));
         harness.make_irodori_dungeon();
 
-        let expected = ["600", "0", "9254", "700", "7,9", "0", "-1", "-1"];
+        let expected = ["600", "0", "9254", "700", "7,9", "0", "-1", "-1", "0", "-1"];
         assert_eq!(harness.call(), expected);
     }
 }

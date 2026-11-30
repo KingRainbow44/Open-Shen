@@ -93,8 +93,8 @@ pub(crate) const CHESS_MAP: u32 = 9999;
 pub(crate) const MECHANICUS_POINT: u32 = 3;
 /// `DUNGEON`'s Irodori chess map 1 starts its player at these points.
 pub(crate) const IRODORI_POINTS: u32 = 800;
-/// The gadget of Irodori chess gear 1.
-pub(crate) const IRODORI_TOWER: u32 = 70350413;
+/// The gadgets of Irodori chess gears 1 and 2.
+pub(crate) const IRODORI_TOWERS: [u32; 2] = [70350413, 70350414];
 /// The fleur fair activity whose section 1 plays `DUNGEON`, energy 100 of 500.
 pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
 /// Section 1's one gallery per room.
@@ -595,7 +595,7 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
     ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
 }
 
-/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gear 1 is `IRODORI_TOWER`.
+/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gears 1 and 2 are `IRODORI_TOWERS`.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -605,14 +605,11 @@ fn irodori_chess() -> IrodoriChessTables {
         exit_point_list: vec![3],
         ..IrodoriChessMapRow::default()
     };
-    let gear = IrodoriChessGearRow {
-        gear_id: 1,
-        gadget_id: IRODORI_TOWER,
-    };
+    let gear = |gear_id, gadget_id| IrodoriChessGearRow { gear_id, gadget_id };
+    let gears = vec![gear(1, IRODORI_TOWERS[0]), gear(2, IRODORI_TOWERS[1])];
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
-        gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", vec![gear])
-            .unwrap(),
+        gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", gears).unwrap(),
         ..IrodoriChessTables::default()
     }
 }
