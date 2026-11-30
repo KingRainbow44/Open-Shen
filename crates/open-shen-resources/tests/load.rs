@@ -2372,6 +2372,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetGlobalValueByTargetDistance", (81, 0)),
         ("SetGlobalValueToOverrideMap", (1_884, 0)),
         ("SetGlobalValueV2", (15_029, 0)),
+        ("SetOvergrowDamgeToGlobalValue", (6, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetSystemValueToOverrideMap", (933, 0)),
