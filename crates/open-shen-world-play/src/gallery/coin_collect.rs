@@ -34,7 +34,7 @@ const LAST_COLLECT_KEY: &str = "last_collect_coin_left_time";
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoinCollectSkills(pub BTreeMap<Uid, u32>);
 
-/// Official `getChooseSkillNoByLevelId` of the player's opening activity, by level; the game sets it.
+/// Official `getChooseSkillNoByLevelId` of the player's opening activity; set by the game.
 #[derive(Resource, Clone, Copy)]
 pub struct CoinCollectChoice(pub fn(&World, Uid, u32) -> Option<u32>);
 

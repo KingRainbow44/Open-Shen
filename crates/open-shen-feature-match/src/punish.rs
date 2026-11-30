@@ -72,7 +72,7 @@ fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     Duration::from_secs(row.map_or(0, |row| u64::from(row.punish_secs)))
 }
 
-/// Official `getMatchId` of the scene owner's running hide and seek play, 0 for none; the game sets it.
+/// Official `getMatchId` of the scene owner's running hide and seek play, 0 for none; game-set.
 #[derive(Resource, Clone, Copy)]
 pub struct HideAndSeekMatch(pub fn(&World, Entity) -> u32);
 
