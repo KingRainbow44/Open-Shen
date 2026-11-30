@@ -109,8 +109,8 @@ settle and its countdown.
   `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
   the invite on a no and restarts once all agreed; a player leaving ends it (not official).
-- `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
-  wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
+- `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used, the const
+  wait and world-group's `strengthen_advice` map, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
   slip point by activation second, the slip point on a tie, else the born point; no prompt and
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
