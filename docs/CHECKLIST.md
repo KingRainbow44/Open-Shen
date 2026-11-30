@@ -275,11 +275,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L32-3** In co-op a monster kill moves the `BATTLE_FOR_MONSTER_DIE` achievements (82056,
   82057) only for the killer, or for the world owner on a console kill, never for every player in
   the world (11-30 L32-3). Tests: QST-166.
-- [ ] **L32-1** (fixed for rerun) On a new account that never picked a Stygian Onslaught
-  artifact domain, the 7.2 client never sent 7624 by itself: every login sent 8055 and 5027 before
-  the 5269 detail arrived in `GetActivityInfoRsp`, and its 5027 handler auto-picks only once it
-  holds the detail. 5027 now also follows each `GetActivityInfoRsp` carrying activity 5269 (083,
-  11-29 entry). Tests: FUT-12.
+- [ ] **L32-1** On a new account that never picked a Stygian Onslaught artifact domain, the 7.2
+  client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
+  arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
+  manual pick (11-30 L32-1). Tests: FUT-12.
 - [ ] **L33-1** (fixed for rerun) A random card game match never reached the duel table: on
   accepting, both 7.2 clients answered `PlayerMatchAgreedResultNotify` (both naming one player as
   target) with `JoinPlayerSceneReq`, which moved both out of the duel scene (11-30 L33-1). Official
@@ -294,6 +293,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Fixed for rerun on `fix/multi-gcg-ai-think-time`: the long spans held an elemental tuning
   (its own move) or the player's own choice; each think now starts when its wait opens, so no
   wait runs 0.2 s past its range.
+- [ ] **L34-1** Leaving a domain from the all-dead prompt settles it as cancelled: with the
+  strengthen advice the 7.2 prompt's "Leave Domain?" sends `PlayerQuitDungeonReq` with
+  `is_quit_immediately`, which the server settles as result 3, not failed (11-30 L34-1).
+  Tests: DUN-35.
+- [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
+  selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
+  be picked again (11-30 L34-2). Tests: DUN-59.
 
 ## 2. Unbuilt work
 
