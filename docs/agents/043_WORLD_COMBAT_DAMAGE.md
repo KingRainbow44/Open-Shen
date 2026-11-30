@@ -898,8 +898,8 @@ Published (world-side subscribers register directly; player-side ones through 03
   no official step emits it.
 - `AvatarBeaten { uid, scene: Entity, avatar: Guid, attacker: Option<Entity> }`: an accepted hit
   on an avatar (047 `BeatenLess`).
-- `ShieldAbsorbed { uid, amount: f32 }`: defined here, emitted by 045's shield mixin mirror when a
-  shield's value drops (047). Frozen avatars are 044's `AbilityStateChanged` with
+- `ShieldAbsorbed { defender, attacker, amount: f32 }`: defined here, emitted by 045's shield
+  mixins on each absorb under recompute, `attacker` the hit attacker's top owner or itself (047). Frozen avatars are 044's `AbilityStateChanged` with
   `AbilityState::ElementFrozen`.
 - `CreatureDamaged { target, attacker: Option<Entity>, attacker_uid: Option<Uid>, amount: f32,
   element: ElementType, critical: bool }` (049 hate lists, 047 challenges, 061's critical damage

@@ -1591,15 +1591,12 @@ side) under the feature each proves:
 - [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
   tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
   Blocked: server data (079 "Snezhnaya frigid").
-- [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
-  resistance actions, the
-  shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says;
-  `ElementShieldMixin`'s side built in R7, the elite and global main shields in R8; the global
-  sub shield, the heal by absorbed damage and `ShieldAbsorbed` left),
-  the damage mixins 7.2 hides a field of (15:20:00). Split: the hidden field mixins are blocked
-  on client recovery of their unnamed keys; the resistance actions change nothing until this
-  server adds a modifier itself; the global sub shield, the heal by absorbed damage and
-  `ShieldAbsorbed` are buildable, each behind `recompute_damage` (off by default).
+- [x] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
+  shield damage side and `ShieldAbsorbed` (`ElementShieldMixin`'s side built in R7, the elite
+  and global main shields in R8, the global sub shield, the heal by absorbed damage and
+  `ShieldAbsorbed` on 11-30-2026). Not built, by design: the resistance actions change nothing
+  until this server adds a modifier itself, and the damage mixins 7.2 hides a field of keep the
+  client number until client recovery names their keys (CMB-32's in-game check).
 - [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
   `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
   not behind `recompute_damage`), and `LoseHP` and `AttackByEnergy` put their ability on
@@ -3046,3 +3043,32 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   none). The Columbina pack test pins modifier 7, mixin 2 and the enter action at config 0; both
   actions load as a `SendEffectTrigger` with no parsed params, so telling enter from exit rests
   on the unit test's member order. The candidate list drops three predicate lists.
+- [11-30-2026] (10:00:00) Design for CMB-32's shield side on `feat/combat-damage-shields-zones`,
+  official 3.4 `AbilityEliteShieldMixin`, `AbilityGlobalMainShieldMixin` and
+  `AbilityGlobalSubShieldMixin::onBeingHit`, all behind `recompute_damage` as the rest of S4.
+  - Resources: `ShieldParams` reads `childShieldModifierName`, `healLimitedByCasterMaxHPRatio`
+    and `healLimitedByLocalCreatureMaxHPRatio` (the first and last named on every 7.2 use; no
+    7.2 shield sets the caster limit, so it reads 0).
+  - `damage.rs`: a `GlobalSubShieldMixin` on an avatar's `onBeingHit` hands the hit to the first
+    `GlobalMainShieldMixin` on the player's team entity whose `childShieldModifierName` is the
+    name of the modifier holding the sub shield (none: nothing happens, as official); that main
+    shield absorbs with its own state and context, the hit avatar as the defender. A sub shield
+    off an avatar or outside a modifier does nothing and no longer keeps the client number.
+  - Heal by absorbed damage, after the absorb: `absorbed * amountByGetDamage`, capped by the
+    caster's max HP times `healLimitedByCasterMaxHPRatio` and, for a main shield only, the
+    defender's max HP times `healLimitedByLocalCreatureMaxHPRatio` (a 0 ratio caps nothing),
+    times `1 + caster HEAL_ADD + defender HEALED_ADD`, floored at 0, healing a living defender
+    whose heal is not locked under `AddAbility` (an avatar through the debt hook, as `HealHP`).
+    A heal of 0 sends nothing; official still calls `changeCurHp(0)`. Official's
+    `EvtBeingHealedNotify` for a main shield is not sent, as `HealHP` sends none either.
+  - `ShieldAbsorbed { defender, attacker, amount }` (043's event, reshaped: official routes it by
+    the attacker's top owner) after every absorb inside the angle, `attacker` the hit attacker's
+    top owner or itself. 047 (DUN-79) counts it.
+  - Not built: the resistance actions (no reader: official reads them only when the server adds
+    a modifier itself, which this server never does) and the damage mixins whose 7.2 fields stay
+    hidden (they keep the client number, the neutral fallback; client recovery).
+  - Tests (`damage.rs`): `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`,
+    `a_shield_heals_its_holder_by_the_absorbed_damage`,
+    `the_absorb_heal_is_capped_by_the_caster_and_the_holder_max_hp`,
+    `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`; resources
+    `the_s1_mixins_read_their_params` extended.
