@@ -409,7 +409,10 @@ impl Duel {
         let pending = &self.discovers[0];
         let (pool, size) = (pending.pool.clone(), pending.offered.len());
         let offered = self.draw_offer(who, &pool, size);
-        self.discovers[0].offered.clone_from(&offered);
+        let stale = std::mem::replace(&mut self.discovers[0].offered, offered.clone());
+        for card in stale {
+            self.cards.remove(&card);
+        }
 
         self.open_pack(ActionKind::Trigger, Some(who));
         for card in &offered {
@@ -1862,6 +1865,7 @@ mod tests {
         );
         assert_eq!(duel.field(Controller::A).discover_refreshes, 0);
         assert_eq!(stale.unwrap_err(), OpError::BadCard(first[0]));
+        assert!(first.iter().all(|guid| duel.card(*guid).is_none()));
         let summons = &duel.field(Controller::A).summons;
         assert_eq!(duel.cards[&summons[0]].id, duel.cards[&offered[0]].id);
     }
