@@ -596,7 +596,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
-- [ ] client recovery (the 7.2 pack defines none of the dynamic ability groups the world area rows name): CMB-116 (test)
 
 - [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
@@ -834,3 +833,4 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
 - [ ] server data (079 "Vehicle const slot order"): WLD-294
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
+- [ ] server data (079 "World area ability groups"): CMB-116, WLD-409 (test)

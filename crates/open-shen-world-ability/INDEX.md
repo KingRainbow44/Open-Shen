@@ -12,7 +12,9 @@ authorities read.
 ---
 
 - `src/area.rs`: `sync_area_groups`, the 7.2 world area team and avatar ability groups of the
-  player's level 1 `CurrentArea`, held while it stands there (only the groups one side names move).
+  player's level 1 `CurrentArea`, held while it stands there (only the groups one side names move,
+  only the names the hold added leave), and `drop_on_scene_change`, the joining hook that drops
+  them before a new scene's entities build.
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
   (`hp.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
@@ -79,7 +81,8 @@ authorities read.
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), Snezhnaya's `ChangeSnezhnayaFrigidVarMixin` ticks,
   `ResistSnezhnayaFrigidMixin` and `SnezhnayaFrigidMixin` on the player's `FrigidMeter`, shown as
-  the team entity's `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy` (`frigid.rs`),
+  the team entity's `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`, the highest-priority site
+  per tick window acting (`frigid.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official
