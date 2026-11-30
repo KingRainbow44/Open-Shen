@@ -1,25 +1,25 @@
 //! Official `FleurFairActivity`: the dungeon unlock, its sections, the minigames and the detail.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::fleur_fair_minigame_info::Detail as MinigameDetail;
 use open_shen_proto::game::{
-    FleurFairActivityDetailInfo, FleurFairBalloonInfo, FleurFairChapterInfo,
-    FleurFairDungeonSectionInfo, FleurFairFallInfo, FleurFairMinigameInfo, FleurFairMusicGameInfo,
+    BalloonSettleInfo, FallSettleInfo, FleurFairActivityDetailInfo, FleurFairBalloonInfo,
+    FleurFairBalloonSettleInfo, FleurFairBalloonSettleNotify, FleurFairChapterInfo,
+    FleurFairDungeonSectionInfo, FleurFairFallInfo, FleurFairFallSettleInfo,
+    FleurFairFallSettleNotify, FleurFairMinigameInfo, FleurFairMusicGameInfo,
 };
 use open_shen_resources::{
-    ActivityDayExec, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
-    NewActivityActionType, NewActivityType, Table, TypeName,
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, NewActivityType, Table,
 };
-use open_shen_types::{DungeonId, Retcode};
+use open_shen_types::{DungeonId, Retcode, Uid};
 use tracing::debug;
 
-use crate::calendar::schedule_day_index;
 use crate::dungeon_context::opening_of_type;
-use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::FleurFairDetailBin;
@@ -29,11 +29,6 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::FleurFair)
 };
-
-const UNLOCK: TypeName<NewActivityActionType> =
-    TypeName::Known(NewActivityActionType::UnlockFleurFairDungeon);
-const OPEN_SECTION: TypeName<NewActivityActionType> =
-    TypeName::Known(NewActivityActionType::FleurFairOpenDungeonSection);
 
 const BALLOON: &str = "FLEUR_FAIR_MINI_GAME_BALLOON";
 const FALL: &str = "FLEUR_FAIR_MINI_GAME_FALL";
@@ -61,6 +56,17 @@ impl ScoredMinigame {
             Self::Fall => FALL,
         }
     }
+}
+
+/// Official `GalleryBalloonSettleEvent` and `GalleryFallSettleEvent`, raised on the owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MinigameSettle {
+    pub minigame: ScoredMinigame,
+    pub gallery_id: u32,
+    /// Official `is_single`; only a single player run can set the owner's best.
+    pub single: bool,
+    /// Every gallery player's final score.
+    pub scores: BTreeMap<Uid, u32>,
 }
 
 /// Official `unlockDungeon`, `openDungeonSection` and `openMinigame`, each resending the info.
@@ -101,26 +107,24 @@ pub(crate) fn run_exec(
 
 /// Official `getLastestDungeonSectionId` of the player's opening fleur fair; 0 without one.
 pub fn latest_dungeon_section(world: &World, player: Entity) -> u32 {
-    let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::FleurFair)
-    else {
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return 0;
     };
-    let Some(state) = state(world, player, activity, schedule) else {
+    let Some(state) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return 0;
     };
 
     state.open_sections.last().copied().unwrap_or(0)
 }
 
-/// Official `checkEnterDungeon`: the unlock, then the latest open section's dungeon.
+/// Official `checkEnterDungeon`: the cond execs' unlock, then the latest open section's dungeon.
 pub(crate) fn check_enter_dungeon(
     world: &World,
     player: Entity,
     activity: ActivityId,
-    schedule: ActivityScheduleId,
     dungeon_id: DungeonId,
 ) -> Result<(), Retcode> {
-    let state = state(world, player, activity, schedule).ok_or(Retcode::FAIL)?;
+    let state = read_detail::<FleurFairDetailBin>(world, player, activity).ok_or(Retcode::FAIL)?;
     if !state.dungeon_unlocked {
         return Err(Retcode::FLEUR_FAIR_DUNGEON_LOCKED);
     }
@@ -139,14 +143,8 @@ pub(crate) fn check_enter_dungeon(
     Ok(())
 }
 
-/// Official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent` for the single owner.
-pub fn minigame_settled(
-    world: &mut World,
-    player: Entity,
-    minigame: ScoredMinigame,
-    gallery_id: u32,
-    score: u32,
-) {
+/// Official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`, co-op runs included.
+pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSettle) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return;
     };
@@ -156,13 +154,18 @@ pub fn minigame_settled(
     else {
         return;
     };
+    let gallery_id = settle.gallery_id;
     if record.content_closed {
         return debug!("fleur fair {activity:?}: content closed, gallery {gallery_id} not kept");
     }
     let begin = record.begin;
+    let Some(owner) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
 
     let data = world.resource::<GameData>().0.clone();
     let minigames = &data.activity().fleur_fair_minigames;
+    let minigame = settle.minigame;
     let row = minigames
         .iter()
         .find(|row| row.mini_game_type == minigame.type_name() && row.config_id == gallery_id);
@@ -178,36 +181,100 @@ pub fn minigame_settled(
         );
     }
 
-    let mut saved = read_detail::<FleurFairDetailBin>(world, player, activity).unwrap_or_default();
-    let best = saved.best_scores.entry(row.id).or_default();
-    if score > *best {
-        *best = score;
-        write_detail(world, player, activity, &saved);
+    let new_record = settle.single && keep_best(world, player, activity, row.id, settle, owner);
+    let is_new_record = |uid: Uid| new_record && uid == owner;
+    let players = world.resource::<PlayerIndex>();
+    let in_world = settle.scores.keys().copied();
+    let in_world: Vec<Uid> = in_world.filter(|uid| players.get(*uid).is_some()).collect();
+    let recipients = Recipient::Players(in_world);
+    match minigame {
+        ScoredMinigame::Balloon => {
+            let notify = balloon_settle_notify(row.id, &settle.scores, is_new_record);
+            send(world, recipients, notify);
+        }
+        ScoredMinigame::Fall => {
+            let notify = fall_settle_notify(row.id, &settle.scores, is_new_record);
+            send(world, recipients, notify);
+        }
     }
+
     send_info(world, player, activity);
 }
 
-/// The saved state joined with the sections and unlock the day execs ran by today.
-fn state(
-    world: &World,
+/// The owner's score kept when it beats the minigame's best; true when it did.
+fn keep_best(
+    world: &mut World,
     player: Entity,
     activity: ActivityId,
-    schedule: ActivityScheduleId,
-) -> Option<FleurFairDetailBin> {
-    let mut state = read_detail::<FleurFairDetailBin>(world, player, activity)?;
-    let day = schedule_day_index(world, schedule).unwrap_or(0);
-    let tables = world.resource::<GameData>().0.activity();
-    let execs = tables.day_execs.get(activity.0);
-
-    let unlocked = execs
-        .iter()
-        .any(|exec| exec.exec_type == UNLOCK && exec.open_day <= day);
-    state.dungeon_unlocked |= unlocked;
-    for section in sections_by_day(execs, &tables.fleur_fair_dungeons, activity, day) {
-        insert_sorted(&mut state.open_sections, section);
+    minigame_id: u32,
+    settle: &MinigameSettle,
+    owner: Uid,
+) -> bool {
+    let Some(&score) = settle.scores.get(&owner) else {
+        return false;
+    };
+    let mut saved = read_detail::<FleurFairDetailBin>(world, player, activity).unwrap_or_default();
+    let best = saved.best_scores.entry(minigame_id).or_default();
+    if score <= *best {
+        return false;
     }
 
-    Some(state)
+    *best = score;
+    write_detail(world, player, activity, &saved);
+
+    true
+}
+
+fn balloon_settle_notify(
+    minigame_id: u32,
+    scores: &BTreeMap<Uid, u32>,
+    is_new_record: impl Fn(Uid) -> bool,
+) -> FleurFairBalloonSettleNotify {
+    let info = |(&uid, &final_score): (&Uid, &u32)| {
+        let settle_info = BalloonSettleInfo {
+            uid: uid.0,
+            final_score,
+            ..BalloonSettleInfo::default()
+        };
+        let info = FleurFairBalloonSettleInfo {
+            settle_info: Some(settle_info),
+            is_new_record: is_new_record(uid),
+            ..FleurFairBalloonSettleInfo::default()
+        };
+        (uid.0, info)
+    };
+
+    FleurFairBalloonSettleNotify {
+        settle_info_map: scores.iter().map(info).collect(),
+        minigame_id,
+        ..FleurFairBalloonSettleNotify::default()
+    }
+}
+
+fn fall_settle_notify(
+    minigame_id: u32,
+    scores: &BTreeMap<Uid, u32>,
+    is_new_record: impl Fn(Uid) -> bool,
+) -> FleurFairFallSettleNotify {
+    let info = |(&uid, &final_score): (&Uid, &u32)| {
+        let settle_info = FallSettleInfo {
+            uid: uid.0,
+            final_score,
+            ..FallSettleInfo::default()
+        };
+        let info = FleurFairFallSettleInfo {
+            settle_info: Some(settle_info),
+            is_new_record: is_new_record(uid),
+            ..FleurFairFallSettleInfo::default()
+        };
+        (uid.0, info)
+    };
+
+    FleurFairFallSettleNotify {
+        settle_info_map: scores.iter().map(info).collect(),
+        minigame_id,
+        ..FleurFairFallSettleNotify::default()
+    }
 }
 
 fn section_row(
@@ -226,40 +293,10 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
     }
 }
 
-/// The sections of `activity` with a row that an open section exec opened by `day`.
-fn sections_by_day(
-    execs: &[ActivityDayExec],
-    sections: &Table<FleurFairDungeonRow>,
-    activity: ActivityId,
-    day: u32,
-) -> BTreeSet<u32> {
-    let mut opened = BTreeSet::new();
-    for exec in execs {
-        if exec.exec_type != OPEN_SECTION || exec.open_day > day {
-            continue;
-        }
-        let Some(section) = exec.param.first().and_then(|param| param.parse().ok()) else {
-            debug!(
-                "fleur fair {activity:?}: open section param {:?} is no id",
-                exec.param
-            );
-            continue;
-        };
-
-        if section_row(sections, activity, section).is_some() {
-            opened.insert(section);
-        } else {
-            debug!("fleur fair {activity:?}: section {section} has no dungeon row");
-        }
-    }
-
-    opened
-}
-
 /// Official `toClient`; music records are not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
-    let state = state(world, player, activity, record.schedule_id)?;
+    let state = read_detail::<FleurFairDetailBin>(world, player, activity)?;
     let rules = *world.resource::<DailyRules>();
     let open_time = |open_day| begin_secs_by_open_day(open_day, record.begin, rules);
     let data = world.resource::<GameData>().0.clone();
@@ -340,26 +377,17 @@ fn minigame_info(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
     use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_resources::MultiTable;
     use open_shen_types::UnixMillis;
 
     use super::*;
     use crate::dungeon_context::check_enter_activity_dungeon;
     use crate::testing::{
-        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, Harness, NOW,
-        activity_tables, fleur_fair_execs, fleur_fair_sections, test_pack,
+        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, Harness, NOW, UID,
     };
 
-    /// No day exec, so only the cond execs a test runs open anything.
-    fn without_day_execs() -> Harness {
-        let mut pack = test_pack();
-        let mut tables = activity_tables();
-        tables.day_execs = MultiTable::default();
-        pack.set_activity(tables);
-
-        Harness::open_in(FLEUR_FAIR, pack)
-    }
+    const GUEST: Uid = Uid(10_002);
 
     fn exec(harness: &mut Harness, exec: FleurFairExec) {
         let player = harness.player;
@@ -367,10 +395,20 @@ mod tests {
         harness.settle();
     }
 
-    fn settled(harness: &mut Harness, minigame: ScoredMinigame, gallery_id: u32, score: u32) {
+    fn settled_by(harness: &mut Harness, settle: &MinigameSettle) {
         let player = harness.player;
-        minigame_settled(&mut harness.world, player, minigame, gallery_id, score);
+        minigame_settled(&mut harness.world, player, settle);
         harness.settle();
+    }
+
+    fn settled(harness: &mut Harness, minigame: ScoredMinigame, gallery_id: u32, score: u32) {
+        let settle = MinigameSettle {
+            minigame,
+            gallery_id,
+            single: true,
+            scores: [(UID, score)].into(),
+        };
+        settled_by(harness, &settle);
     }
 
     fn saved(harness: &Harness) -> FleurFairDetailBin {
@@ -390,51 +428,37 @@ mod tests {
         begin_secs_by_open_day(day, BEGIN, DailyRules::default())
     }
 
-    #[test]
-    fn the_latest_section_is_the_highest_an_exec_opened_by_the_day() {
-        let (execs, sections) = (fleur_fair_execs(), fleur_fair_sections());
-        let latest = |day| {
-            let opened = sections_by_day(&execs, &sections, ActivityId(FLEUR_FAIR), day);
-            opened.last().copied().unwrap_or(0)
+    fn balloon_notifies(harness: &mut Harness) -> Vec<(Recipient, FleurFairBalloonSettleNotify)> {
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let notify = |outbound: Outbound| {
+            let notify = FleurFairBalloonSettleNotify::try_from(outbound.packet).ok()?;
+            Some((outbound.to, notify))
         };
-
-        assert_eq!([0, 1, 3, 4, 9].map(latest), [0, 1, 1, 2, 2]);
+        sent.into_iter().filter_map(notify).collect()
     }
 
     #[test]
-    fn a_section_without_a_dungeon_row_or_a_bad_param_opens_nothing() {
-        let sections = fleur_fair_sections();
-        let exec = |param: &str| ActivityDayExec {
-            activity_id: FLEUR_FAIR,
-            open_day: 1,
-            exec_type: OPEN_SECTION,
-            param: vec![param.to_owned()],
-        };
-        let other_activity = ActivityId(FLEUR_FAIR + 1);
-
-        let opened =
-            |execs: &[ActivityDayExec], activity| sections_by_day(execs, &sections, activity, 9);
-
-        assert!(opened(&[exec("9"), exec("one")], ActivityId(FLEUR_FAIR)).is_empty());
-        assert!(opened(&[exec("1")], other_activity).is_empty());
-    }
-
-    #[test]
-    fn the_players_section_follows_the_opening_schedules_day() {
+    fn the_packs_day_rows_open_nothing_the_cond_execs_have_not() {
         let mut harness = Harness::open(FLEUR_FAIR);
-        let first_day = latest_dungeon_section(&harness.world, harness.player);
 
         harness.advance_to(UnixMillis(NOW.0 + 3 * DAY_MS));
+        let entry =
+            check_enter_activity_dungeon(&harness.world, harness.player, FLEUR_FAIR_DUNGEON);
 
-        assert_eq!(first_day, 1);
-        assert_eq!(latest_dungeon_section(&harness.world, harness.player), 2);
-        let closed = Harness::new();
-        assert_eq!(latest_dungeon_section(&closed.world, closed.player), 0);
+        assert_eq!(entry, Err(Retcode::FLEUR_FAIR_DUNGEON_LOCKED));
+        assert_eq!(latest_dungeon_section(&harness.world, harness.player), 0);
+        let info = info(&harness);
+        assert!(!info.is_dungeon_unlocked);
+        assert!(
+            info.dungeon_section_info_map
+                .values()
+                .all(|section| !section.is_open)
+        );
     }
 
     #[test]
     fn the_execs_unlock_open_sections_and_minigames_and_resend_the_info() {
-        let mut harness = without_day_execs();
+        let mut harness = Harness::open(FLEUR_FAIR);
         let before = saved(&harness);
 
         exec(&mut harness, FleurFairExec::UnlockDungeon);
@@ -456,7 +480,7 @@ mod tests {
 
     #[test]
     fn a_section_or_minigame_without_a_row_opens_nothing() {
-        let mut harness = without_day_execs();
+        let mut harness = Harness::open(FLEUR_FAIR);
 
         exec(&mut harness, FleurFairExec::OpenSection(9));
         exec(&mut harness, FleurFairExec::OpenMinigame(9));
@@ -470,7 +494,7 @@ mod tests {
 
     #[test]
     fn the_entry_needs_the_unlock_and_the_latest_sections_dungeon() {
-        let mut harness = without_day_execs();
+        let mut harness = Harness::open(FLEUR_FAIR);
         let check = |harness: &Harness, dungeon| {
             check_enter_activity_dungeon(&harness.world, harness.player, dungeon)
         };
@@ -493,6 +517,8 @@ mod tests {
     fn the_detail_lists_chapters_minigames_and_sections_with_their_open_times() {
         let mut harness = Harness::open(FLEUR_FAIR);
 
+        exec(&mut harness, FleurFairExec::UnlockDungeon);
+        exec(&mut harness, FleurFairExec::OpenSection(1));
         exec(&mut harness, FleurFairExec::OpenMinigame(1001));
         settled(&mut harness, ScoredMinigame::Balloon, 1001, 640);
         let info = info(&harness);
@@ -550,5 +576,70 @@ mod tests {
         record.content_closed = true;
         settled(&mut closed, ScoredMinigame::Balloon, 1001, 500);
         assert!(saved(&closed).best_scores.is_empty());
+    }
+
+    #[test]
+    fn a_settle_notify_marks_only_the_single_owners_new_best() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        settled(&mut harness, ScoredMinigame::Balloon, 1001, 500);
+        harness.sent();
+
+        settled(&mut harness, ScoredMinigame::Balloon, 1001, 700);
+        let higher = balloon_notifies(&mut harness);
+        settled(&mut harness, ScoredMinigame::Balloon, 1001, 600);
+        let lower = balloon_notifies(&mut harness);
+
+        let new_record = |sent: &[(Recipient, FleurFairBalloonSettleNotify)]| {
+            let info = &sent[0].1.settle_info_map[&UID.0];
+            let score = info.settle_info.as_ref().map(|settle| settle.final_score);
+            (sent[0].1.minigame_id, score, info.is_new_record)
+        };
+        assert_eq!(new_record(&higher), (1001, Some(700), true));
+        assert_eq!(new_record(&lower), (1001, Some(600), false));
+    }
+
+    #[test]
+    fn a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let settle = MinigameSettle {
+            minigame: ScoredMinigame::Balloon,
+            gallery_id: 1001,
+            single: false,
+            scores: [(UID, 900), (GUEST, 400)].into(),
+        };
+
+        settled_by(&mut harness, &settle);
+        let notifies = balloon_notifies(&mut harness);
+
+        assert!(saved(&harness).best_scores.is_empty());
+        assert_eq!(notifies.len(), 1);
+        let (to, notify) = &notifies[0];
+        assert_eq!(*to, Recipient::Players(vec![UID]));
+        let players: Vec<_> = notify
+            .settle_info_map
+            .iter()
+            .map(|(uid, info)| (*uid, info.is_new_record))
+            .collect();
+        assert_eq!(players, [(UID.0, false), (GUEST.0, false)]);
+    }
+
+    #[test]
+    fn a_co_op_settle_still_resends_the_owners_info() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let settle = MinigameSettle {
+            minigame: ScoredMinigame::Fall,
+            gallery_id: 2001,
+            single: false,
+            scores: [(UID, 900), (GUEST, 400)].into(),
+        };
+
+        settled_by(&mut harness, &settle);
+        let sent = harness.sent();
+
+        let count =
+            |is: fn(Packet) -> bool| sent.iter().filter(|packet| is((*packet).clone())).count();
+        let falls = count(|packet| FleurFairFallSettleNotify::try_from(packet).is_ok());
+        let infos = count(|packet| ActivityInfoNotify::try_from(packet).is_ok());
+        assert_eq!((falls, infos), (1, 1));
     }
 }

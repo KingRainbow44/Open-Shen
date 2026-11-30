@@ -684,7 +684,8 @@ and info hooks, and the moderation callout.
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
   launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
-  report of the owner's score (p0 the gallery, p1 the least score), and a coin collect settle to
+  report of the owner's score (p0 the gallery, p1 the least score), the owner's balloon or fall
+  settle, co-op too, into feature-activity's fleur fair `minigame_settled`, and a coin collect settle to
   each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
   level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
   then `KilledWithoutVehicle` when it rides no vehicle. The

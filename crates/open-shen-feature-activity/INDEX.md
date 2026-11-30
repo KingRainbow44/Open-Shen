@@ -163,10 +163,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins, music
   and GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
   (kept in `FleurFairDetailBin`), `latest_dungeon_section` (official `getLastestDungeonSectionId`:
-  the highest section open by a saved exec or a day exec by today), `check_enter_dungeon` (the
-  unlock, then the latest section's dungeon), `minigame_settled` (a balloon or fall minigame's
-  best single owner score, by its `configId` gallery, once its open day is reached) and the
-  detail (chapters, minigames, sections, open times, unlock and content close).
+  the highest section a saved cond exec opened), `check_enter_dungeon` (the unlock, then the
+  latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
+  minigame's settle by its `configId` gallery once its open day is reached, co-op runs too: the
+  settle notify to every settled player in the world, the single owner's best score, the
+  owner's info) and the detail (chapters, minigames, sections, open times, unlock and content
+  close).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,

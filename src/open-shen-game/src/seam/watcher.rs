@@ -383,33 +383,53 @@ struct GalleryScore {
 /// Official raises the balloon and fall settle events on the gallery's owner alone.
 #[cfg(feature = "world-play")]
 fn gallery_scored(world: &mut World, event: &GallerySettled) {
-    let Some((kind, reached)) = reached_score(event) else {
+    if let Some((kind, reached)) = reached_score(event)
+        && let Some(owner) = world.resource::<PlayerIndex>().get(event.uid)
+    {
+        report_with(world, owner, kind, &reached, reach_score_step);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    fleur_fair_settled(world, event);
+}
+
+/// Official's fleur fair hears the same owner-only settle events, co-op runs included.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
+    use open_shen_feature_activity::fleur_fair::minigame_settled;
+
+    let Some(settle) = fleur_fair_settle(event) else {
         return;
     };
     let Some(owner) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
 
-    report_with(world, owner, kind, &reached, reach_score_step);
-    #[cfg(feature = "feature-activity")]
-    keep_fleur_fair_best(world, owner, kind, &reached);
+    minigame_settled(world, owner, &settle);
 }
 
-/// Official's fleur fair observes the same owner-only balloon and fall settle events.
+/// The owner's balloon or fall settle as the fleur fair reads it; `None` for any other.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-fn keep_fleur_fair_best(
-    world: &mut World,
-    owner: Entity,
-    kind: WatcherTriggerType,
-    reached: &GalleryScore,
-) {
-    use open_shen_feature_activity::fleur_fair::{ScoredMinigame, minigame_settled};
+fn fleur_fair_settle(
+    event: &GallerySettled,
+) -> Option<open_shen_feature_activity::fleur_fair::MinigameSettle> {
+    use open_shen_feature_activity::fleur_fair::{MinigameSettle, ScoredMinigame};
 
-    let minigame = match kind {
-        WatcherTriggerType::GalleryBalloonReachScore => ScoredMinigame::Balloon,
-        _ => ScoredMinigame::Fall,
+    let (minigame, settle) = match &event.result.detail {
+        SettleDetail::Balloon(settle) => (ScoredMinigame::Balloon, settle),
+        SettleDetail::Fall(settle) => (ScoredMinigame::Fall, settle),
+        _ => return None,
     };
-    minigame_settled(world, owner, minigame, reached.gallery_id, reached.score);
+    if event.uid != settle.owner {
+        return None;
+    }
+
+    Some(MinigameSettle {
+        minigame,
+        gallery_id: event.gallery_id.0,
+        single: settle.single,
+        scores: settle.scores.clone(),
+    })
 }
 
 /// The owner's report of a single player balloon or fall gallery; `None` for any other.
@@ -1391,6 +1411,34 @@ mod tests {
         for event in [to_guest, co_op, unscored, other_kind] {
             assert_eq!(reached_score(&event), None);
         }
+    }
+
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    #[test]
+    fn the_owners_balloon_or_fall_settle_reaches_the_fleur_fair_co_op_too() {
+        use std::collections::BTreeMap;
+
+        use open_shen_feature_activity::fleur_fair::ScoredMinigame;
+        use open_shen_world_play::PlayerScores;
+
+        let (owner, guest) = (Uid(1), Uid(2));
+        let scores = |single| PlayerScores {
+            owner,
+            single,
+            scores: BTreeMap::from([(owner, 1800), (guest, 2600)]),
+        };
+
+        let co_op = fleur_fair_settle(&settled(owner, SettleDetail::Fall(scores(false))));
+        let to_guest = fleur_fair_settle(&settled(guest, SettleDetail::Balloon(scores(true))));
+        let other_kind = fleur_fair_settle(&settled(owner, SettleDetail::None));
+
+        let co_op = co_op.unwrap();
+        assert_eq!(
+            (co_op.minigame, co_op.gallery_id, co_op.single),
+            (ScoredMinigame::Fall, 1001, false)
+        );
+        assert_eq!(co_op.scores, scores(false).scores);
+        assert_eq!((to_guest, other_kind), (None, None));
     }
 
     fn coop_config(kind: WatcherTriggerType, params: [&str; 3]) -> WatcherConfig {
