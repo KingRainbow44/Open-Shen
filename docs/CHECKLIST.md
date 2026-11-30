@@ -273,6 +273,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   clock's minutes and seconds: v72 had no number for 29576's `match_begin_time`, so the client
   counted from 0. v72 now maps it at 9 and the estimate at 7 (037 and 009, 11-29 L30-5 entries).
   Tests: GCG-106.
+- [ ] **L32-1** On a new account that never picked a Stygian Onslaught artifact domain, the 7.2
+  client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
+  arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
+  manual pick (11-30 L32-1). Tests: FUT-12.
 
 ## 2. Unbuilt work
 
