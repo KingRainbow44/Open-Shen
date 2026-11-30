@@ -86,6 +86,36 @@ pub struct GatherRow {
     pub point_location: String,
     /// Official `triggerMpAreaGatherTimes`'s area, 0 for most rows.
     pub area_id: u32,
+    pub save_type: GatherSaveType,
+}
+
+/// Official `GatherSaveType`, with its values; most 7.2 rows leave it off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum GatherSaveType {
+    #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
+    Low = 1,
+    #[serde(rename = "GATHER_SAVE_TYPE_MID")]
+    Mid = 2,
+    #[serde(rename = "GATHER_SAVE_TYPE_HIGH")]
+    High = 3,
+    #[serde(rename = "GATHER_SAVE_TYPE_OWN")]
+    Own = 4,
+    #[default]
+    #[serde(rename = "GATHER_SAVE_TYPE_NONE", other)]
+    None = 0,
+}
+
+impl GatherSaveType {
+    /// An unknown value reads as `None`.
+    pub const fn from_value(value: u32) -> Self {
+        match value {
+            1 => Self::Low,
+            2 => Self::Mid,
+            3 => Self::High,
+            4 => Self::Own,
+            _ => Self::None,
+        }
+    }
 }
 
 /// `GatherBundleExcelConfigData`: a base gadget and the gather points hanging off it.
@@ -396,6 +426,41 @@ mod tests {
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
         assert_eq!((rows[0].area_id, rows[1].area_id), (998, 0));
+    }
+
+    #[test]
+    fn save_types_round_trip_through_their_official_values() {
+        let all = [
+            GatherSaveType::None,
+            GatherSaveType::Low,
+            GatherSaveType::Mid,
+            GatherSaveType::High,
+            GatherSaveType::Own,
+        ];
+        let values = all.map(|save_type| save_type as u32);
+
+        assert_eq!(values, [0, 1, 2, 3, 4]);
+        assert_eq!(values.map(GatherSaveType::from_value), all);
+        assert_eq!(GatherSaveType::from_value(5), GatherSaveType::None);
+    }
+
+    #[test]
+    fn a_gather_row_reads_its_save_type_and_none_when_absent_or_unknown() {
+        let rows: Vec<GatherRow> = serde_json::from_str(
+            r#"[{"pointType": 1, "saveType": "GATHER_SAVE_TYPE_OWN"}, {"pointType": 2},
+                {"pointType": 3, "saveType": "GATHER_SAVE_TYPE_LATER"}]"#,
+        )
+        .unwrap();
+
+        let types: Vec<GatherSaveType> = rows.iter().map(|row| row.save_type).collect();
+        assert_eq!(
+            types,
+            [
+                GatherSaveType::Own,
+                GatherSaveType::None,
+                GatherSaveType::None
+            ]
+        );
     }
 
     #[test]

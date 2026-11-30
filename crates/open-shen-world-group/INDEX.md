@@ -124,7 +124,8 @@ and the save parts.
   `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
   towards its next fill), pool tide deaths.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
-- `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
+- `src/records.rs`: `GroupRecords` (with the replaceable flag and version and the gather save
+  type times), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
   as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_deleted` (official
   `addDeletedEntityRecord`: only a current-suite monster or gadget stays dead),

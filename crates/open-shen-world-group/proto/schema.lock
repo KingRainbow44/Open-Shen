@@ -23,6 +23,7 @@ message GroupStateCompBin
   field 12 persistent_extra uint32 repeated
   field 13 is_replaceable bool implicit
   field 14 replaceable_version uint32 implicit
+  field 15 gather_save_refresh_ms map<uint32,fixed64> repeated
 message MemberRef
   field 1 kind uint32 implicit
   field 2 config_id uint32 implicit

@@ -410,7 +410,7 @@ fn row_level(name: &str) -> RowLevel {
     if name.is_empty() {
         return RowLevel::Level(VisionLevel::Normal);
     }
-    VisionLevel::from_name(name).map_or(RowLevel::HalfRemote, RowLevel::Level)
+    VisionLevel::from_name(name).map_or(RowLevel::Unknown, RowLevel::Level)
 }
 
 /// The startup `Vm` knows the gadget constants too, or group tables naming them fail to load.
@@ -867,6 +867,7 @@ mod tests {
             row(1, ""),
             row(2, "VISION_LEVEL_SUPER"),
             row(3, "VISION_LEVEL_HALF_REMOTE"),
+            row(4, "VISION_LEVEL_LATER"),
         ];
         let levels = member_levels([], &rows);
         assert_eq!(
@@ -879,8 +880,9 @@ mod tests {
         );
         assert_eq!(
             levels.gadgets.get(&GadgetId(3)),
-            Some(&RowLevel::HalfRemote)
+            Some(&RowLevel::Level(VisionLevel::HalfRemote))
         );
+        assert_eq!(levels.gadgets.get(&GadgetId(4)), Some(&RowLevel::Unknown));
         assert!(levels.monsters.is_empty());
     }
 

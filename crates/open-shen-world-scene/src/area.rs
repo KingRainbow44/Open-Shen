@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     EnterWorldAreaReq, EnterWorldAreaRsp, MapLayerInfo, PlayerWorldSceneInfo,
     PlayerWorldSceneInfoListNotify, SceneForceLockNotify, SceneForceUnlockNotify,
 };
-use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
+use open_shen_resources::{AreaPolygon, SceneTables, Table, WorldAreaRow, WorldAreaType};
 use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
 use tracing::debug;
 
@@ -184,16 +184,19 @@ pub(crate) fn on_enter_world_area(
     echo(&req)
 }
 
+/// Batched avatar moves trail the client, which asks as soon as its own position crosses.
+const POLYGON_MARGIN_M: f32 = 10.0;
+
 /// The player's scene, then the polygon; a missing one fails, as in `checkPointInLevel1Area`.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes
         .get(&area.scene)
         .and_then(|shapes| shapes.level1.get(&area.level1.0));
-    area.scene == scene
-        && polygon
-            .zip(pos)
-            .is_some_and(|(polygon, pos)| polygon.contains(pos))
+    let near = |(polygon, pos): (&AreaPolygon, Vec3)| {
+        polygon.contains(pos) || polygon.distance_xz(pos) <= POLYGON_MARGIN_M
+    };
+    area.scene == scene && polygon.zip(pos).is_some_and(near)
 }
 
 /// The enterable level 1 polygon holding `pos`, else a held area of `scene` no shape disproves.
@@ -435,7 +438,7 @@ type FactsFilter = Changed<SceneUnlockFacts>;
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{AreaPolygon, CityRow, WorldAreaShapes};
+    use open_shen_resources::{CityRow, WorldAreaShapes};
 
     use super::*;
     use crate::enter::{
@@ -603,6 +606,27 @@ mod tests {
             enter(&mut harness, AREA_TYPE_LEVEL2, testing::SUB_AREA).retcode,
             0
         );
+    }
+
+    #[test]
+    fn an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .resource_mut::<WorldSceneConfig>()
+            .area_polygon_check = true;
+        let place = |harness: &mut testing::Harness, x| {
+            harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = Vec3::new(x, 0.0, 0.0);
+        };
+
+        place(&mut harness, 18.0);
+        let lagging = enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
+        place(&mut harness, 22.0);
+        let far = enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
+
+        assert_eq!(lagging.retcode, 0);
+        assert_eq!(far.retcode, Retcode::AREA_NOT_IN_SCENE.0);
     }
 
     #[test]

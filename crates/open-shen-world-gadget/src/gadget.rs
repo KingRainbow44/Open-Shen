@@ -42,7 +42,7 @@ use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::fish_pool::SavedFishPool;
-use crate::gather::{Gather, created_gadget_id, gather_row_for};
+use crate::gather::{Gather, created_gadget_id, gather_row_for, start_save_refresh};
 use crate::gear::Gear;
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
@@ -548,6 +548,7 @@ pub(crate) fn build_member(
     };
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
+    start_save_refresh(world, spec.group, gadget);
     Ok(gadget)
 }
 
@@ -1112,7 +1113,7 @@ mod tests {
     }
 
     #[test]
-    fn a_half_remote_gadget_takes_the_configured_fallback_level() {
+    fn a_half_remote_gadget_takes_its_own_level_over_the_configured_fallback() {
         let source = group(&format!(
             "{{ config_id = 1, gadget_id = {HALF_REMOTE}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1 }}"
@@ -1128,7 +1129,7 @@ mod tests {
         let gadget = harness.gadget(group, 1).unwrap();
         assert_eq!(
             harness.world.get::<Visibility>(gadget),
-            Some(&Visibility::Range(VisionLevel::Remote))
+            Some(&Visibility::Range(VisionLevel::HalfRemote))
         );
     }
 

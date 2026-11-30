@@ -130,7 +130,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   material and the launch rows; any file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
-  strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
+  strip test of official's area check) and `distance_xz` (to the nearest edge) from
+  `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
   each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon,
@@ -279,12 +280,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GachaTokenDropRow`, the excel's `GachaRestrictRow` (the general limit by type code), and the
   3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`, `chainId`),
-  `GatherRow` keyed by `pointType` (point location, area), `GadgetInteractRow` with `InteractAction`
-  and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
-  `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id (with its
-  `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and
-  point offsets, padding points kept so indexes match official), and `TreeDropRow` keyed by the tree
-  type code `TREE_TYPES` gives each 7.2 `TreeType` name.
+  `GatherRow` keyed by `pointType` (point location, area, `GatherSaveType`), `GadgetInteractRow`
+  with `InteractAction` and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack,
+  defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
+  chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
+  base gadget and point offsets, padding points kept so indexes match official), and `TreeDropRow`
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's

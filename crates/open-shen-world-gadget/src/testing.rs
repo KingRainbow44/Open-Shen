@@ -16,14 +16,14 @@ use open_shen_resources::{
     ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
     ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility,
     EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow, MonsterRow, MonsterTables,
-    MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint,
-    PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint,
-    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Sites,
-    SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow,
+    GatherSaveType, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
+    MaterialRow, MaterialType, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
+    PathHashRow, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
+    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Sites, SummonTag, Table as ResourceTable,
+    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -178,6 +178,11 @@ pub(crate) const DRAGON_SPINE_REFRESH: u32 = 13;
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107009);
 pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
+
+/// Gather points of save type `LOW`, `OWN` and `HIGH`.
+pub(crate) const LOW_POINT: u32 = 1004;
+pub(crate) const OWN_POINT: u32 = 1005;
+pub(crate) const HIGH_POINT: u32 = 1006;
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -402,6 +407,19 @@ fn gadget_tables() -> GadgetTables {
             },
         )
         .collect();
+    for (point_type, save_type) in [
+        (LOW_POINT, GatherSaveType::Low),
+        (OWN_POINT, GatherSaveType::Own),
+        (HIGH_POINT, GatherSaveType::High),
+    ] {
+        gathers.push(GatherRow {
+            point_type,
+            gadget_id: FLOWER,
+            item_id: FLOWER_ITEM,
+            save_type,
+            ..GatherRow::default()
+        });
+    }
     gathers.push(GatherRow {
         point_type: IN_AIR_POINT,
         gadget_id: FLOWER,
@@ -574,6 +592,14 @@ fn const_values() -> ConstValues {
         row(
             "CONST_VALUE_RESIN_PARAM",
             &["2000", "200", "8", "60", "50,100,100,150,200,200", ""],
+        ),
+        row(
+            "CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID",
+            &["990000", "990010", "990020", "990030", "", ""],
+        ),
+        row(
+            "CONST_VALUE_VEHICLE_CONFIG",
+            &["30", "5", "1", "50", "10", ""],
         ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
@@ -826,8 +852,25 @@ pub(crate) fn scene_tables() -> SceneTables {
         point_arrays: point_arrays(),
         routes: routes(),
         world_levels: world_levels(),
+        refresh_policies: refresh_policies(),
         ..SceneTables::default()
     }
+}
+
+/// The 7.2 gather policies: a 48 h interval, then 1, 2 and 3 day begins.
+fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
+    let policy = |id, refresh_type, time| RefreshPolicyRow {
+        id,
+        refresh_type,
+        time: vec![time],
+    };
+    let rows = vec![
+        policy(990000, RefreshType::Interval, 172_800),
+        policy(990010, RefreshType::DayBeginInterval, 1),
+        policy(990020, RefreshType::DayBeginInterval, 2),
+        policy(990030, RefreshType::DayBeginInterval, 3),
+    ];
+    ResourceTable::from_rows("RefreshPolicyExcelConfigData.json", rows).unwrap()
 }
 
 const HILI_CONFIG: (PathHash, &str) = (

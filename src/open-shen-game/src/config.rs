@@ -135,7 +135,7 @@ pub struct SpeedCheckSection {
     pub kick: bool,
 }
 
-/// The split cap stands in until the official one is recovered.
+/// Official `MAX_SPLIT_COUNT`, 30 in recorded drops.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DropSection {
@@ -145,12 +145,12 @@ pub struct DropSection {
 impl Default for DropSection {
     fn default() -> Self {
         Self {
-            max_split_count: 10,
+            max_split_count: 30,
         }
     }
 }
 
-/// One flat respawn period until the gather save types are recovered.
+/// The respawn period of a gather row with no save type.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GatherSection {
@@ -230,7 +230,7 @@ pub struct GroupsSection {
     pub unload_delay_ms: u64,
     pub max_unloads_per_pass: u32,
     pub pass_every_ms: u64,
-    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until that level is recovered.
+    /// Stands in for a vision level name the server does not know; no 7.2 row names one.
     pub half_remote_level: VisionLevelName,
     /// Official `lua_script_cache_map_clear_time`: a group script no world fetched this long goes.
     pub script_idle_ms: u64,
@@ -988,7 +988,7 @@ mod tests {
         assert_eq!(game.tunnel.listen, "mem");
         assert!(!game.world.area_polygon_check && !game.world.world_spawns);
         assert!(!game.world.speed_check.enforce && !game.world.speed_check.kick);
-        assert_eq!(game.world.drop.max_split_count, 10);
+        assert_eq!(game.world.drop.max_split_count, 30);
         assert!(!game.combat.check_hit_sender && !game.combat.recompute_damage);
         assert_eq!(game.combat.max_hit_damage, None);
         assert!(game.combat.abyss_kill_limbo_monster);

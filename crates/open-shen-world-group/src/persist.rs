@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::persist::snapshot;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::GatherSaveType;
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
@@ -259,6 +260,11 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .iter()
             .map(|(id, at)| (id.0, at.0))
             .collect(),
+        gather_save_refresh_ms: records
+            .gather_save_refresh
+            .iter()
+            .map(|(save_type, at)| (*save_type as u32, at.0))
+            .collect(),
         trigger_counts: trigger_counts
             .iter()
             .map(|(id, count)| (id.0, *count))
@@ -302,6 +308,12 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .gather_refresh_ms
             .iter()
             .map(|(id, at)| (ConfigId(*id), UnixMillis(*at)))
+            .collect(),
+        gather_save_refresh: bin
+            .gather_save_refresh_ms
+            .iter()
+            .map(|(value, at)| (GatherSaveType::from_value(*value), UnixMillis(*at)))
+            .filter(|(save_type, _)| *save_type != GatherSaveType::None)
             .collect(),
         trigger_counts: bin
             .trigger_counts

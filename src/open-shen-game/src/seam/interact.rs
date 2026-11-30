@@ -2390,6 +2390,36 @@ mod tests {
     }
 
     #[test]
+    fn an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held() {
+        let (mut world, player, claim) = dungeon_boss_world();
+        let claim = BossChestClaim {
+            scene_id: SceneId(3),
+            group_id: GroupId(133_001_313),
+            resin: 40,
+            dungeon: None,
+            ..claim
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let take = |world: &mut World| take_boss_chest(world, player, &claim, InteractOp::Finish);
+        grant(
+            &mut world,
+            player,
+            &[line(RESIN, 30), line(CONDENSED_RESIN, 1)],
+            reason,
+        );
+
+        let short = take(&mut world);
+        grant(&mut world, player, &[line(RESIN, 10)], reason);
+        let claimed = take(&mut world);
+
+        assert_eq!(short, Err(Retcode::RESIN_NOT_ENOUGH));
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, RESIN), 0);
+        assert_eq!(held(&world, player, CONDENSED_RESIN), 1);
+        assert_eq!(held(&world, player, ORE), 2);
+    }
+
+    #[test]
     fn a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing() {
         let (mut world, player, claim) = dungeon_boss_world();
         let reason = ActionReason::new(ActionReasonType::GM);

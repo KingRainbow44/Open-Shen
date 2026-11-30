@@ -161,7 +161,9 @@ monster weapons and the monster death pipeline.
   `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
-  only, as the load) and the load-time
+  only, as the load; due by the row's save type policy through
+  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`, a day-begin type from the group's time for it set by
+  `start_save_refresh`, else `respawn_after`) and the load-time
   refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`);
   `on_clock_rewound` moves a loaded group's pick stamps back by a live rewind.
 - `src/gear.rs`: Official `GearComp` on excel type `Gear`: `Gear` (values, maxima, last times),
@@ -381,7 +383,8 @@ monster weapons and the monster death pipeline.
   owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
-  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
+  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `VehicleLimits` (the
+  recorded enter distance slot of `CONST_VALUE_VEHICLE_CONFIG`), `enter`, `exit`,
   `riding`, `rider_vehicle_type` (official `getCurVehicleType`), the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   `player_leaving` hook that gets a rider off as it leaves its scene, avatar guid intact, the

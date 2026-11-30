@@ -38,6 +38,32 @@ impl AreaPolygon {
         }
         inside
     }
+
+    /// Plane distance from `pos` to the nearest edge, inside or out; infinite with no points.
+    pub fn distance_xz(&self, pos: Vec3) -> f32 {
+        let points = &self.road_points;
+        let mut nearest = f32::INFINITY;
+        for (index, a) in points.iter().enumerate() {
+            let b = points[(index + 1) % points.len()];
+            nearest = nearest.min(segment_distance_xz(*a, b, pos));
+        }
+
+        nearest
+    }
+}
+
+fn segment_distance_xz(a: Vec3, b: Vec3, pos: Vec3) -> f32 {
+    let (edge_x, edge_z) = (b.x - a.x, b.z - a.z);
+    let (to_x, to_z) = (pos.x - a.x, pos.z - a.z);
+    let length_sq = edge_x * edge_x + edge_z * edge_z;
+    let along = if length_sq > 0.0 {
+        ((to_x * edge_x + to_z * edge_z) / length_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    let (off_x, off_z) = (to_x - along * edge_x, to_z - along * edge_z);
+    off_x.hypot(off_z)
 }
 
 /// `{"level1Areas": [{"level1Area": {"id1", "polygonData"}, "level2Areas"}]}`, or `[]`.
@@ -138,6 +164,16 @@ mod tests {
         assert!(!square.contains(Vec3::new(15.0, 0.0, 5.0)));
         assert!(!square.contains(Vec3::new(5.0, 0.0, -0.5)));
         assert!(!polygon(&[]).contains(Vec3::ZERO));
+    }
+
+    #[test]
+    fn distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out() {
+        let square = polygon(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]);
+
+        assert_eq!(square.distance_xz(Vec3::new(15.0, 900.0, 5.0)), 5.0);
+        assert_eq!(square.distance_xz(Vec3::new(2.0, 0.0, 5.0)), 2.0);
+        assert_eq!(square.distance_xz(Vec3::new(13.0, 0.0, 14.0)), 5.0);
+        assert_eq!(polygon(&[]).distance_xz(Vec3::ZERO), f32::INFINITY);
     }
 
     #[test]

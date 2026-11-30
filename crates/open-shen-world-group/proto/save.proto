@@ -24,6 +24,8 @@ message GroupStateCompBin {
   // Official `GroupBin.is_replaceable` and `replaceable_version`.
   bool is_replaceable = 13;
   uint32 replaceable_version = 14;
+  // Official `GatherSaveType` value to official `group_refresh_time_map_`'s time.
+  map<uint32, fixed64> gather_save_refresh_ms = 15;
 }
 
 message MemberRef {

@@ -270,7 +270,7 @@ mod tests {
     use open_shen_types::{ClientSeq, ElementType, SceneId, Uid};
     use open_shen_world_ability::{InstancedAbilityId, InstancedModifierId, ModifierScope};
     use open_shen_world_combat::{CreatureDied, CreatureHurt, HpReason, kill};
-    use open_shen_world_gadget::kill_monster;
+    use open_shen_world_gadget::{GadgetState, GadgetStateComp, kill_monster};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
@@ -534,6 +534,49 @@ mod tests {
         assert!(hurt(&mut harness, ElementType::Water).is_empty());
         assert_eq!(hurt(&mut harness, ElementType::Fire), ["201 1 0"]);
         assert!(hurt(&mut harness, ElementType::Fire).is_empty());
+    }
+
+    /// The body of the pack's `Chest_Interact`, the controller of bramble chest 70211103.
+    const CHEST_INTERACT: &str = "function OnClientExecuteReq(context, param1, param2, param3)\n\
+           if param1 == 0 then ScriptLib.SetGadgetState(context, GadgetState.Default) end\n\
+         end\n";
+
+    #[test]
+    fn burning_the_brambles_off_runs_chest_interact_and_opens_the_chest() {
+        let group = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, state = GadgetState.ChestBramble }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let controllers = [(PLAIN, "Chest_Interact", CHEST_INTERACT)];
+        let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
+        let group = harness.load(7);
+        let chest = harness.gadget(group, 1).unwrap();
+        let burnt = ConfigAction {
+            kind: ActionKind::ExecuteGadgetLua,
+            type_name: ConfigTypeName("ExecuteGadgetLua".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
+            params: ActionParams::GadgetLua(GadgetLuaParams::default()),
+        };
+        let payload = Default::default();
+        let ctx = ExecCtx {
+            entity: chest,
+            caster: chest,
+            target: chest,
+            ability: InstancedAbilityId(1),
+            modifier: None,
+            payload: &payload,
+            sender: None,
+        };
+        let state = |harness: &Harness| harness.world.get::<GadgetStateComp>(chest).unwrap().0;
+        let wrapped = state(&harness);
+
+        execute_gadget_lua_action(&mut harness.world, &ctx, &burnt).unwrap();
+
+        assert_eq!(wrapped, GadgetState::CHEST_BRAMBLE);
+        assert_eq!(state(&harness), GadgetState::DEFAULT);
     }
 
     #[test]

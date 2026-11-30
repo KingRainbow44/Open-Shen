@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, Vec2, Vec3};
 
 use crate::aoi::cell::{Cell, CellRect, cell_of};
-use crate::aoi::vision::{Visibility, VisionLevel, VisionSpec, VisionTable};
+use crate::aoi::vision::{LEVELS, Visibility, VisionLevel, VisionSpec, VisionTable};
 
 /// Official `lobby_room_id`: room 0 is placed here, so the client's room 1 shares it.
 pub const LOBBY_ROOM: u32 = 1;
@@ -22,7 +22,7 @@ pub enum SightMode {
 /// Where a viewer looks from: its eye cell in each level grid, or its room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Eye {
-    Grid { cells: [Cell; 6] },
+    Grid { cells: [Cell; LEVELS] },
     Room(u32),
 }
 
@@ -57,7 +57,7 @@ enum SightIndex {
     Grid {
         origin: Vec2,
         /// None without a `VisionTable`: ranged entities are then never seen.
-        levels: Option<Box<[LevelGrid; 6]>>,
+        levels: Option<Box<[LevelGrid; LEVELS]>>,
     },
     /// The lobby holds everything not moved yet; `room_of` covers unlisted entities too.
     Room {
@@ -277,7 +277,7 @@ impl SceneSight {
                     Some(levels) => {
                         VisionLevel::ALL.map(|level| level_cell(levels, *origin, level, pos))
                     }
-                    None => [Cell::default(); 6],
+                    None => [Cell::default(); LEVELS],
                 };
                 Eye::Grid { cells }
             }
@@ -352,7 +352,7 @@ impl SceneSight {
     }
 }
 
-fn level_cell(levels: &[LevelGrid; 6], origin: Vec2, level: VisionLevel, pos: Vec3) -> Cell {
+fn level_cell(levels: &[LevelGrid; LEVELS], origin: Vec2, level: VisionLevel, pos: Vec3) -> Cell {
     cell_of(pos, origin, levels[level.index()].spec.grid_width_m)
 }
 
