@@ -334,26 +334,33 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
 
-/// Assumed: the group hears `NOTIFY_GROUP_LUA`'s finish event with the talk id for the quest.
+/// Assumed: each group hears `NOTIFY_GROUP_LUA`'s finish event with the talk id for the quest.
 fn notify_group_lua_talk_finish(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    let group_id = GroupId(ExecParams::new(&exec.params).u32(0)?);
-    let refused = || ExecError::Refused(Retcode::FAIL);
-    let uid = uid(cx.world, cx.player).ok_or_else(refused)?;
+    let groups = ExecParams::new(&exec.params).trimmed_list(0, &[','])?;
+    let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
     let reads = WorldReads::of(cx.world);
+    let talk = cx.talk;
 
-    let scene_id = (reads.group_scene)(cx.world, group_id).ok_or_else(refused)?;
-    if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
-        return Err(refused());
+    for group in groups {
+        let group_id = GroupId(group);
+        // Many 7.2 groups these name are in no pack script; a failed talk would stall its main.
+        let Some(scene_id) = (reads.group_scene)(cx.world, group_id) else {
+            debug!("talk {talk}: group {group_id} has no scene, not told");
+            continue;
+        };
+        if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
+            debug!("talk {talk}: group {group_id} is out of reach, not told");
+            continue;
+        }
+        let notify = NotifyGroupLua {
+            uid,
+            scene_id,
+            group_id,
+            quest: QuestId(talk.0),
+            event: QuestLuaEvent::Finished,
+        };
+        request(cx.world, notify);
     }
-
-    let notify = NotifyGroupLua {
-        uid,
-        scene_id,
-        group_id,
-        quest: QuestId(cx.talk.0),
-        event: QuestLuaEvent::Finished,
-    };
-    request(cx.world, notify);
     Ok(())
 }
 
@@ -884,28 +891,54 @@ mod tests {
     }
 
     #[test]
-    fn notify_group_lua_talk_finish_tells_the_group_the_talk_finished() {
+    fn notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished() {
         let mut harness = Harness::new();
         harness.world.insert_resource(WorldReads {
-            group_scene: |_, group| (group == GroupId(133501190)).then_some(SceneId(3)),
+            group_scene: |_, group| (group != GroupId(9)).then_some(SceneId(3)),
             ..WorldReads::default()
         });
         let finish = notify_group_lua_talk_finish;
 
-        run(&mut harness, finish, &["133501190", "", "", "", ""]).unwrap();
-        let unknown = run(&mut harness, finish, &["9"]);
+        let groups = "610203002, 610203087";
+        run(&mut harness, finish, &[groups, "", "", "", ""]).unwrap();
+        let bad = run(&mut harness, finish, &["x"]);
         let missing = run(&mut harness, finish, &[]);
 
-        let notify = NotifyGroupLua {
+        let notify = |group| {
+            let notify = NotifyGroupLua {
+                uid: UID,
+                scene_id: SceneId(3),
+                group_id: GroupId(group),
+                quest: QuestId(TALK_SAVE.0),
+                event: QuestLuaEvent::Finished,
+            };
+            format!("{notify:?}")
+        };
+        assert_eq!(harness.intents(), [notify(610203002), notify(610203087)]);
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, group| (group != GroupId(9)).then_some(SceneId(3)),
+            reaches_group: |_, _, _, group| group != GroupId(133501191),
+            ..WorldReads::default()
+        });
+
+        let groups = "9,133501191,133501190";
+        run(&mut harness, notify_group_lua_talk_finish, &[groups]).unwrap();
+
+        let reached = NotifyGroupLua {
             uid: UID,
             scene_id: SceneId(3),
             group_id: GroupId(133501190),
             quest: QuestId(TALK_SAVE.0),
             event: QuestLuaEvent::Finished,
         };
-        assert_eq!(harness.intents(), [format!("{notify:?}")]);
-        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
-        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+        assert_eq!(harness.intents(), [format!("{reached:?}")]);
     }
 
     #[test]
