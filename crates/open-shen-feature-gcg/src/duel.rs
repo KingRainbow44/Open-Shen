@@ -529,9 +529,7 @@ fn create_level(
         data.gcg(),
         &limits,
     );
-    if let Err(StartError::CondQuestRunning(_)) = planned {
-        tavern::dismiss(world, ctx.player, ctx.uid);
-    }
+    dismiss_if_busy(world, ctx, &planned);
     let mut plan = planned?;
     plan.forbid_finish_challenges =
         forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
@@ -540,6 +538,13 @@ fn create_level(
     create_duel(world, ctx, plan, start);
 
     Ok(())
+}
+
+/// Official `startLevel`: a character busy in a cond quest is refused and leaves the tavern.
+fn dismiss_if_busy(world: &mut World, ctx: &HandlerCtx, planned: &Result<DuelPlan, StartError>) {
+    if let Err(StartError::CondQuestRunning(_)) = planned {
+        tavern::dismiss(world, ctx.player, ctx.uid);
+    }
 }
 
 /// The 7.2 PvE activity start; unanswered, as no version maps `GCGPVEStartGameRsp`.
@@ -1861,6 +1866,27 @@ pub(crate) mod tests {
         assert!(plan(false).is_ok());
         let busy = StartError::CondQuestRunning(4).retcode();
         assert_eq!(busy, Retcode::GCG_TC_COND_QUEST);
+    }
+
+    #[test]
+    fn a_start_refused_for_a_running_cond_quest_dismisses_the_invited_character() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx(1);
+        let invite = GcgTavernInvite {
+            character_id: 4,
+            ..GcgTavernInvite::default()
+        };
+        harness.world.entity_mut(harness.player).insert(invite);
+        let invited = |harness: &Harness| {
+            let invite = harness.world.get::<GcgTavernInvite>(harness.player);
+            invite.is_some()
+        };
+
+        dismiss_if_busy(&mut harness.world, &ctx, &Err(StartError::InDuel));
+        assert!(invited(&harness));
+        dismiss_if_busy(&mut harness.world, &ctx, &Err(StartError::CondQuestRunning(4)));
+
+        assert!(!invited(&harness));
     }
 
     fn plan_of(business: BusinessType) -> DuelPlan {
