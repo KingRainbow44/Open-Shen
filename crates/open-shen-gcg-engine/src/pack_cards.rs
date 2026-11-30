@@ -6019,3 +6019,381 @@ fn dawns_return_creates_windbound_execution_and_reduces_one_after_each_normal_at
     assert_eq!(made.len(), 1);
     assert_eq!(mark_count(&duel, made[0], CardMark::CostReduction), 1);
 }
+
+const CRYO_HYPOSTASIS: [u32; 3] = [2103, 1301, 1101];
+const OVERWHELMING_ICE: u32 = 121031;
+const PIERCING_ICERIDGE: u32 = 121033;
+const CRYO_CRYSTAL_CORE: u32 = 121034;
+const SHEER_COLD: u32 = 121022;
+const STERNFROST_PRISM: u32 = 221031;
+const WICKED_TORRENTS: [u32; 3] = [2203, 1301, 1101];
+const WATERY_REBIRTH: u32 = 122031;
+const RIPPLING_BLADES: u32 = 122032;
+const CURSE_OF_THE_UNDERCURRENT: u32 = 122033;
+const SURGING_UNDERCURRENT: u32 = 222031;
+const HYDRO_HYPOSTASIS: [u32; 3] = [2208, 1301, 1101];
+const HYDRO_CRYSTAL_CORE: u32 = 122081;
+const WATER_DROPLET: u32 = 122082;
+const SWELLING_TORRENT: u32 = 122083;
+const ELECTRO_CICIN_MAGE: [u32; 3] = [2404, 1301, 1101];
+const ELECTRO_CICIN: u32 = 124041;
+const ELECTRO_CICIN_WARD: u32 = 124042;
+const SURGING_THUNDER: u32 = 124043;
+const ELECTRO_CICINS_GLEAM: u32 = 224041;
+const DVALIN: [u32; 3] = [2502, 1301, 1101];
+const TOTAL_COLLAPSE: u32 = 125021;
+const DVALINS_CLEANSING: SkillId = SkillId(25023);
+const RENDING_VORTEX: u32 = 225021;
+const GOLDEN_WOLFLORD: [u32; 3] = [2603, 1301, 1101];
+const GOLDEN_CORROSION: u32 = 126031;
+const RIFTHOUND_SKULL: u32 = 126032;
+const BEASTLY_CORROSION: u32 = 226031;
+const LETHAL: &str = r#"{"type": "Damage", "element": "Physical", "amount": 20,
+    "target": "OpponentActive"}"#;
+
+fn holder(duel: &Duel, card: CardGuid) -> Option<CardGuid> {
+    duel.cards[&card].attached_to
+}
+
+#[test]
+fn the_gcg81_monster_slice_is_playable() {
+    let catalog = pack!();
+    let cards = [
+        2103,
+        STERNFROST_PRISM,
+        2203,
+        SURGING_UNDERCURRENT,
+        2208,
+        2404,
+        ELECTRO_CICINS_GLEAM,
+        2502,
+        RENDING_VORTEX,
+        2603,
+        BEASTLY_CORROSION,
+    ];
+
+    let unplayable: Vec<u32> = cards
+        .into_iter()
+        .filter(|id| !catalog.is_playable(CardId(*id)))
+        .collect();
+
+    assert_eq!(unplayable, Vec::<u32>::new());
+}
+
+#[test]
+fn ice_ring_waltz_arms_a_piercing_normal_attack_and_the_burst_summons_piercing_iceridge() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CRYO_HYPOSTASIS, FOES);
+
+    let waltz = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let armed = in_play(&duel, A, OVERWHELMING_ICE).len();
+    b_passes(&mut duel, catalog);
+    let shot = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let pierced = FOE_HP - hp(&duel, B, 1);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!((waltz, armed), (3, 1));
+    assert_eq!((shot, pierced), (1, 1));
+    assert_eq!(in_play(&duel, A, OVERWHELMING_ICE), []);
+    assert_eq!((burst, FOE_HP - hp(&duel, B, 1)), (2, 2));
+    assert_eq!(in_play(&duel, A, PIERCING_ICERIDGE).len(), 1);
+}
+
+#[test]
+fn cryo_crystal_core_saves_at_one_and_sternfrost_prism_restores_it_and_chills_the_foe() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CRYO_HYPOSTASIS, FOES);
+    let cored = in_play(&duel, A, CRYO_CRYSTAL_CORE).len();
+
+    effect(&mut duel, catalog, B, LETHAL);
+    let saved = (hp(&duel, A, 0), in_play(&duel, A, CRYO_CRYSTAL_CORE).len());
+    equip(&mut duel, catalog, STERNFROST_PRISM, 0);
+    let restored = in_play(&duel, A, CRYO_CRYSTAL_CORE).len();
+    effect(&mut duel, catalog, B, LETHAL);
+    let chilled = in_play(&duel, B, SHEER_COLD).len();
+    let before = hp(&duel, B, 0);
+    next_round(&mut duel, catalog);
+
+    assert_eq!((cored, saved, restored), (1, (1, 0), 1));
+    assert_eq!((hp(&duel, A, 0), chilled), (1, 1));
+    assert_eq!(before - hp(&duel, B, 0), 1);
+    assert_eq!(in_play(&duel, B, SHEER_COLD), []);
+}
+
+#[test]
+fn vortex_edge_prepares_rippling_blades_for_the_next_turn() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WICKED_TORRENTS, FOES);
+
+    let edge = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let prepared = in_play(&duel, A, RIPPLING_BLADES).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!((edge, prepared), (1, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 2);
+    assert_eq!(in_play(&duel, A, RIPPLING_BLADES), []);
+}
+
+#[test]
+fn torrential_shock_curses_the_foes_next_two_elemental_skills_with_one_more_die() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WICKED_TORRENTS, FOES);
+
+    let shock = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let first = skill_cost(&mut duel, catalog, B, SkillTag::Elemental);
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+    let second = skill_cost(&mut duel, catalog, B, SkillTag::Elemental);
+    let cursed = in_play(&duel, B, CURSE_OF_THE_UNDERCURRENT).len();
+    let third = skill_cost(&mut duel, catalog, B, SkillTag::Elemental);
+
+    assert_eq!(shock, 3);
+    assert_eq!((first, second, cursed, third), (4, 4, 0, 3));
+}
+
+#[test]
+fn watery_rebirth_saves_at_four_then_physical_hits_turn_hydro_with_one_more() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WICKED_TORRENTS, FOES);
+    let mut reborn_first = table(catalog, WICKED_TORRENTS, FOES);
+
+    equip(&mut duel, catalog, SURGING_UNDERCURRENT, 0);
+    let early = in_play(&duel, B, CURSE_OF_THE_UNDERCURRENT).len();
+    effect(&mut duel, catalog, B, LETHAL);
+    let reborn = (hp(&duel, A, 0), in_play(&duel, A, WATERY_REBIRTH).len());
+    let rebirth_curse = in_play(&duel, B, CURSE_OF_THE_UNDERCURRENT).len();
+    let slash = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    effect(&mut reborn_first, catalog, B, LETHAL);
+    equip(&mut reborn_first, catalog, SURGING_UNDERCURRENT, 0);
+
+    assert_eq!((early, reborn, rebirth_curse), (0, (4, 0), 1));
+    assert_eq!(slash, 3);
+    assert_eq!(
+        duel.character(character(&duel, B, 0))
+            .unwrap()
+            .aura
+            .elements(),
+        [Element::Hydro]
+    );
+    assert_eq!(
+        in_play(&reborn_first, B, CURSE_OF_THE_UNDERCURRENT).len(),
+        1
+    );
+}
+
+#[test]
+fn hydro_hypostasis_prepares_overflow_and_water_droplet_restores_its_core_or_hits() {
+    let catalog = pack!();
+    let mut duel = table(catalog, HYDRO_HYPOSTASIS, FOES);
+    let cored = in_play(&duel, A, HYDRO_CRYSTAL_CORE).len();
+
+    let tides = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let prepared = in_play(&duel, A, SWELLING_TORRENT).len();
+    b_passes(&mut duel, catalog);
+    let overflow = FOE_HP - tides - hp(&duel, B, 0);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let droplet = in_play(&duel, A, WATER_DROPLET)[0];
+    effect(&mut duel, catalog, B, LETHAL);
+    let saved = (hp(&duel, A, 0), in_play(&duel, A, HYDRO_CRYSTAL_CORE).len());
+    let usage = token(&duel, droplet, TokenKey::LIFE);
+    let before = hp(&duel, B, 0);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!((cored, tides, prepared, overflow, burst), (1, 2, 1, 1, 3));
+    assert_eq!((saved, usage), ((1, 1), 1));
+    assert_eq!(before - hp(&duel, B, 0), 2);
+    assert_eq!(in_play(&duel, A, WATER_DROPLET), []);
+}
+
+#[test]
+fn water_droplet_reattaches_a_spent_hydro_crystal_core_instead_of_hitting() {
+    let catalog = pack!();
+    let mut duel = table(catalog, HYDRO_HYPOSTASIS, FOES);
+    let spend_core = r#"{"type": "DestroyCard", "target": "Character", "card": 122081}"#;
+    effect(&mut duel, catalog, A, spend_core);
+    let spent = in_play(&duel, A, HYDRO_CRYSTAL_CORE).len();
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let droplet = in_play(&duel, A, WATER_DROPLET)[0];
+
+    let before = hp(&duel, B, 0);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(spent, 0);
+    assert_eq!(in_play(&duel, A, HYDRO_CRYSTAL_CORE).len(), 1);
+    assert_eq!(hp(&duel, B, 0), before);
+    assert_eq!(token(&duel, droplet, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn electro_cicin_mage_summons_cicin_and_the_burst_shields_by_its_usages_and_prepares() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ELECTRO_CICIN_MAGE, FOES);
+
+    let call = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let cicin = in_play(&duel, A, ELECTRO_CICIN)[0];
+    let summoned = token(&duel, cicin, TokenKey::LIFE);
+    aura(&mut duel, A, Element::Pyro);
+    effect(&mut duel, catalog, B, &damage("Hydro", 1, "OpponentActive"));
+    let reacted = token(&duel, cicin, TokenKey::LIFE);
+    for _ in 0..3 {
+        play_new(&mut duel, catalog, B, FILLER, &[]);
+    }
+    let regained = token(&duel, cicin, TokenKey::LIFE);
+    duel.apply(catalog, B, Operation::Pass, T0).unwrap();
+    let shield_and_thunder = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let ward = in_play(&duel, A, ELECTRO_CICIN_WARD)[0];
+
+    assert_eq!((call, summoned, reacted, regained), (0, 3, 2, 3));
+    assert_eq!(
+        (shield_and_thunder, token(&duel, ward, TokenKey::LIFE)),
+        (3, 4)
+    );
+    assert_eq!(in_play(&duel, A, SURGING_THUNDER), []);
+    let mage = duel.character(character(&duel, A, 0)).unwrap();
+    assert_eq!(mage.aura.elements(), [Element::Electro]);
+}
+
+#[test]
+fn electro_cicins_gleam_calls_cicin_and_it_strikes_before_the_next_action_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ELECTRO_CICIN_MAGE, FOES);
+
+    equip(&mut duel, catalog, ELECTRO_CICINS_GLEAM, 0);
+    let cicin = in_play(&duel, A, ELECTRO_CICIN)[0];
+    b_passes(&mut duel, catalog);
+    let struck = (
+        FOE_HP - hp(&duel, B, 0),
+        token(&duel, cicin, TokenKey::LIFE),
+    );
+    switch_to(&mut duel, catalog, 1);
+
+    assert_eq!(struck, (1, 2));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 1);
+}
+
+#[test]
+fn tempestuous_barrage_collapses_the_target_for_two_more_physical_or_anemo() {
+    let catalog = pack!();
+    let mut duel = table(catalog, DVALIN, FOES);
+
+    let barrage = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let collapsed = in_play(&duel, B, TOTAL_COLLAPSE).len();
+    let physical = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+    let after = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+
+    assert_eq!((barrage, collapsed, physical, after), (2, 1, 3, 1));
+}
+
+#[test]
+fn dvalins_cleansing_prepares_a_strike_on_the_next_then_the_previous_foe() {
+    let catalog = pack!();
+    let mut duel = table(catalog, DVALIN, FOES);
+
+    pay(&mut duel, catalog, A, |dice| Operation::Attack {
+        skill: DVALINS_CLEANSING,
+        dice,
+    });
+    b_passes(&mut duel, catalog);
+
+    let lost: Vec<u32> = (0..3).map(|slot| FOE_HP - hp(&duel, B, slot)).collect();
+    assert_eq!(lost, [2, 1, 2]);
+}
+
+#[test]
+fn caelestinum_collapses_the_standby_foes_and_rending_vortex_moves_a_spent_one_on() {
+    let catalog = pack!();
+    let mut duel = table(catalog, DVALIN, FOES);
+    let mut vortex = table(catalog, DVALIN, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let standby: Vec<Option<CardGuid>> = in_play(&duel, B, TOTAL_COLLAPSE)
+        .into_iter()
+        .map(|card| holder(&duel, card))
+        .collect();
+    equip(&mut vortex, catalog, RENDING_VORTEX, 0);
+    b_passes(&mut vortex, catalog);
+    effect(
+        &mut vortex,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+    let moved: Vec<Option<CardGuid>> = in_play(&vortex, B, TOTAL_COLLAPSE)
+        .into_iter()
+        .map(|card| holder(&vortex, card))
+        .collect();
+    effect(
+        &mut vortex,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentStandby"),
+    );
+
+    assert_eq!(burst, 5);
+    assert_eq!(standby.len(), 2);
+    assert!(!standby.contains(&Some(character(&duel, B, 0))));
+    assert_eq!(moved, [Some(character(&vortex, B, 1))]);
+    assert_eq!(in_play(&vortex, B, TOTAL_COLLAPSE), []);
+}
+
+#[test]
+fn howling_riftcall_corrodes_twice_and_corrosion_pierces_only_a_standby_holder() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GOLDEN_WOLFLORD, FOES);
+
+    let riftcall = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let corrosion = in_play(&duel, B, GOLDEN_CORROSION)[0];
+    let stacks = token(&duel, corrosion, TokenKey::LIFE);
+    let skulls = in_play(&duel, A, RIFTHOUND_SKULL).len();
+    b_passes(&mut duel, catalog);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DestroyCard", "target": "Summons"}"#,
+    );
+    let before: Vec<u32> = (0..3).map(|slot| hp(&duel, B, slot)).collect();
+    a_ends_round(&mut duel, catalog);
+    let lost: Vec<u32> = (0..3)
+        .map(|slot| before[slot] - hp(&duel, B, slot))
+        .collect();
+
+    assert_eq!((riftcall, stacks, skulls, burst), (2, 2, 1, 3));
+    assert_eq!(in_play(&duel, B, GOLDEN_CORROSION).len(), 3);
+    assert_eq!(token(&duel, corrosion, TokenKey::LIFE), 3);
+    assert_eq!(lost, [0, 1, 1]);
+}
+
+#[test]
+fn beastly_corrosion_stacks_golden_corrosion_to_five_and_pierces_the_active_holder_too() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GOLDEN_WOLFLORD, FOES);
+
+    equip(&mut duel, catalog, BEASTLY_CORROSION, 0);
+    let corrosion = in_play(&duel, B, GOLDEN_CORROSION)[0];
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let stacks = token(&duel, corrosion, TokenKey::LIFE);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DestroyCard", "target": "Summons"}"#,
+    );
+    let before = hp(&duel, B, 0);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!(stacks, 5);
+    assert_eq!(before - hp(&duel, B, 0), 5);
+}

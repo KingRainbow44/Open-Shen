@@ -100,8 +100,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `PveIntentionInfo` and `PveIntentionChange`),
   `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
-  Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
-  on a table against the pack's catalog; golden tests of the official damage order on pack cards.
+  Weapon, Arcane Legend and Technique script, per talent and per guest or GCG-81 authored
+  character's skills, played on a table against the pack's catalog; golden tests of the official
+  damage order on pack cards.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end (the round turning in a `PhaseExit` pack after the
   End Phase draws), round start and end phase triggers, Electric Shock after the End Phase
