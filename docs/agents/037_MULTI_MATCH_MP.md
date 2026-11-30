@@ -1512,3 +1512,12 @@ each proves:
   and the create plays the match row's `aiGameId` when it has one, as official
   `onServerGCGCreateMatchAIGameNotify` does, else the request's game. No 7.2 match row carries
   `aiGameId` (079 "GCG Heated Battle Mode rules"). Tests seen failing first. In-game: none new.
+- [11-29-2026] (21:55:00) L33-1 on `fix/multi-gcg-match-accept`: a back to a duel that has not
+  started yet leaves the seat `Loading`, as its client loads the table again. Both 7.2 clients
+  went back to an unstarted match duel; `back` marked both seats `Ready`, so the first ask
+  started the duel and also pushed the start packs to the asker after its own snapshot already
+  held them, and its client stopped on the VS screen with "Network error". A back to a running
+  duel still marks the seat `Ready`. Test
+  `a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing`, seen failing
+  first. The cause of the bounce itself is 071's (same date). In-game: GCG-45 and a new GCG-26
+  check, not run.

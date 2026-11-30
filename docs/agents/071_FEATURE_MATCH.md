@@ -157,7 +157,8 @@ returning the packets to send so it is unit-testable:
 | `Queued` (general, card game) | `TeamConfirm { deadline, members }` | `Confirming` | `PlayerMatchSuccNotify` |
 | `Confirming` (general, card game) | `Agreed { uids }` | same | `PlayerGeneralMatchConfirmNotify` or `PlayerGCGMatchConfirmNotify` per new agree |
 | `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | for a `Refused`, first the confirm notify with `is_agree: false` per refuser; then `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify`, except to the member a removal took out, who only gets the stop |
-| `Confirming` (general, card game) | `TeamFormed { members }` | `Idle` | `PlayerMatchAgreedResultNotify { REASON_SUCC }`; the first member then starts the play (below) |
+| `Confirming` (general) | `TeamFormed { members }` | `Idle` | `PlayerMatchAgreedResultNotify { REASON_SUCC }`; the first member then starts the play (below) |
+| `Confirming` (card game) | `TeamFormed { members }` | `Idle` | `PlayerMatchStopNotify { MATCH_REASON_PLAYER_CONFIRM }` and no agreed result; 074 then takes the player into the duel |
 | any but `Idle` | `Removed { reason }` | `Idle` | `PlayerMatchStopNotify { reason }` |
 
 `MatchReason` from 037's `RemoveReason`: `Cancelled` to `PLAYER_CANCEL`, `Logout` to
@@ -1131,3 +1132,13 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   wanted once a matched multistage play opens: hook the client's network send (0x15121ADF0) and
   press the play's leave button; the unmapped empty request sent just before `BackMyWorldReq`
   (28289) or the 26490 reply is this one.
+- [11-29-2026] (21:55:00) L33-1 on `fix/multi-gcg-match-accept`: a formed card game team sent
+  each member `PlayerMatchAgreedResultNotify` naming the first member, and the 7.2 client answers
+  that notify with `JoinPlayerSceneReq`, which moved both players out of the duel scene. Official
+  3.4 sends a card game team none: `GCGMatchTeam::notifyMatchFinish` only tells the games to
+  enter the duel, and the pool then removes both units with the team's status reason
+  (`getMatchReasonByStatus`, `MATCH_PLAYER_CONFIRM` for a finished team), which
+  `clearMatchInfo` sends as `PlayerMatchStopNotify` and follows with the co-op setting reset. The
+  card game row of the table above now does the same; the general row is unchanged. Test
+  `a_formed_card_game_team_stops_the_match_without_an_agreed_result`, seen failing first.
+  In-game: GCG-45, not run.

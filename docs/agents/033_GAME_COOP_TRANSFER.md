@@ -2481,3 +2481,10 @@ the feature each proves:
   `a_cut_field_grows_from_the_team_it_is_given_not_the_active_one` and
   `a_field_cut_in_a_dungeon_stays_cut` were seen failing first. MP-24's new check (with the L29-1
   FAIL line) and MP-27's grow check are unticked. Not run in-game.
+- [11-29-2026] (21:55:00) L33-1 on `fix/multi-gcg-match-accept`: a `JoinPlayerSceneReq` naming
+  the sender itself answers `FAIL` (-1) and moves nothing, as official `joinPlayerScene`
+  ("target_uid cannot be self"), which the same-server branch reaches for a self target. It used
+  to start a transfer into the player's own world, cancelling a card game duel on its way in.
+  Every other join is still the other-server transfer. Test
+  `a_join_naming_the_player_itself_fails_and_leaves_it_in_place`, seen failing first. In-game:
+  none; the 7.2 client sent it only on the card game agreed result 071 no longer sends.
