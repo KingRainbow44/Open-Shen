@@ -547,9 +547,19 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(quest::global_var_less_now),
     ),
     recovered(
+        QuestContentType::AchievementIsachieved,
+        player::achievement_isachieved,
+        None,
+    ),
+    recovered(
         QuestContentType::EventsItemStatus,
         records::events_item_status,
         Some(records::events_item_status_now),
+    ),
+    recovered(
+        QuestContentType::AchievementStateEqual,
+        player::achievement_state_equal,
+        None,
     ),
     recovered(
         QuestContentType::UnlockAnyTransPoint,
@@ -581,6 +591,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::global_var_not_equal,
         Some(quest::global_var_not_equal_now),
     ),
+    recovered(QuestContentType::ShopSellOut, player::shop_sell_out, None),
     recovered(
         QuestContentType::QuestCheckEqual,
         records::quest_check_equal,
@@ -590,6 +601,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::PresentAtSpecificScene,
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
+    ),
+    recovered(
+        QuestContentType::MiscRenameComplete,
+        player::misc_rename_complete,
+        None,
     ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
     recovered(
@@ -607,6 +623,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::parent_quest_state_equal,
         Some(quest::parent_quest_state_equal_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::FinishAnyFoodCook,
+        needs: Needs::Plugin(CRAFT),
+        provenance: Provenance::Recovered,
+        update: craft::finish_any_food_cook,
+        refresh: None,
+    },
     recovered(
         QuestContentType::SceneryStateEqual,
         records::scenery_state_equal,
@@ -619,6 +642,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: activity::activity_end,
         refresh: Some(activity::activity_end_now),
     },
+    recovered(
+        QuestContentType::AvatarCaptureAnimal,
+        items::avatar_capture_animal,
+        None,
+    ),
     recovered(
         QuestContentType::PlaceOccupied,
         quest::place_occupied,

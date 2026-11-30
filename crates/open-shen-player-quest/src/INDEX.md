@@ -82,7 +82,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
-  while none is).
+  while none is) and the assumed `FINISH_ANY_FOOD_COOK` (a dish at the pot's group and config,
+  any or one `param_str` lists).
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
   that dungeon), `DUNGEON_OPEN_STATUE` (a statue claim of its dungeon), `FINISH_DAILY_DUNGEON`
@@ -106,13 +107,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), `FISHING_SUCC` (param 0
   refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
-  rewritten on every change of the item).
+  rewritten on every change of the item), and the assumed `AVATAR_CAPTURE_ANIMAL` (the
+  `"avatar;monster"` pair of a catch).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
   `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
   refreshed to the city's unlocked points of the type), and the assumed `UNLOCK_ANY_TRANS_POINT`
-  (how many points of its `param_str` list in scene `params[0]` are unlocked).
+  (how many points of its `param_str` list in scene `params[0]` are unlocked),
+  `MISC_RENAME_COMPLETE` (the rename kind), `SHOP_SELL_OUT` (a shop type sold out) and the
+  `ACHIEVEMENT_ISACHIEVED` and `ACHIEVEMENT_STATE_EQUAL` pair (the status an achievement moved
+  to), each on an assumed trigger nothing raises yet.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), the
   recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`)
@@ -437,7 +442,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, and the assumed avatar animal catches, quest pot dishes, misc renames, sold out shops and achievement moves nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
