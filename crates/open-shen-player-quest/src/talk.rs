@@ -16,7 +16,7 @@ use crate::event::TalkFinished;
 use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time, scene_point};
 use crate::handler::{Needs, Provenance};
 use crate::intent::{
-    NotifyGroupLua, QuestLuaEvent, ScenePoint, SetGadgetTalkState, TransferToScenePoint,
+    NotifyGroupLua, QuestLuaEvent, SetGadgetTalkState, TransferToScenePoint,
 };
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
@@ -437,7 +437,7 @@ mod tests {
     use crate::content::CONTENTS;
     use crate::gate::{BlockReason, Gate, HandlerKind, Startability, startability_with};
     use crate::handler::{Handlers, is_sorted_without_repeats};
-    use crate::intent::SetGameTime;
+    use crate::intent::{ScenePoint, SetGameTime};
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
