@@ -694,17 +694,18 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   whether it waits at all is not known, and it waits none.
 - The cooldowns (`HOME_BLUEPRINT_CREATE_CD` 9808, `_SET_OPTION_CD` 9809, `_SEARCH_CD` 9813,
   `_PREVIEW_CD` 9814), official `isInBlueprintCreateCD`, `isInBlueprintSetOptionCD` and
-  `HomeBlueprintComp`'s search and preview checks: a request is refused while
-  `now < last + cd` in whole wall seconds, and `last` (runtime `LastGoneOn` on the player, as
-  official's unsaved `last_*_blueprint_time_`) is stamped only when the request goes on, so a
-  refusal never restarts the wait. The create waits after the friend option (before the layout
-  check) and is stamped as its layout goes to multi, so an apply waiting on its owner stamps
-  nothing until the owner agrees; the slot option waits after "in a home" (before the slot
-  checks); the search after "in the own home" (before the code checks; the save to slot reads
-  none); the preview after edit mode (before the empty code check). Which slot of
-  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) each reads is server data (079
-  "Home blueprint cooldown slots"); until a recording names them, each reads the smallest filled
-  slot (1 s), never longer than the one official reads (built on the equal fallback).
+  `HomeBlueprintComp`'s search and preview checks: a request is refused while `now < last + cd` in
+  whole wall seconds, and `last` (runtime `LastGoneOn` on the player) is stamped only when the
+  request goes on, so a refusal never restarts the wait. Official keeps the create and option
+  times on `PlayerHomeComp` and the search and preview times on the home's `HomeBlueprintComp`;
+  both of those need the own home, so per player is the same. The create waits after the friend
+  option (before the layout check) and is stamped as its layout goes to multi, so an apply waiting
+  on its owner stamps nothing until the owner agrees; the slot option waits after "in a home"
+  (before the slot checks); the search after "in the own home" (before the code checks; the save
+  to slot reads none); the preview after edit mode (before the empty code check). Which slot of
+  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) each reads is server data (079 "Home
+  blueprint cooldown slots"); until a recording names them, each reads the smallest filled slot
+  (1 s), never longer than the one official reads (built on the equal fallback).
 - Not built: the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
 
