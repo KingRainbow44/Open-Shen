@@ -288,6 +288,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
   arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
   manual pick (11-30 L32-1). Tests: FUT-12.
+- [ ] **L34-1** Leaving a domain from the all-dead prompt settles it as cancelled: with the
+  strengthen advice the 7.2 prompt's "Leave Domain?" sends `PlayerQuitDungeonReq` with
+  `is_quit_immediately`, which the server settles as result 3, not failed (11-30 L34-1).
+  Tests: DUN-35.
+- [ ] **L34-2** A failed Abyss chamber's retry offers the blessings again with the old pick still
+  selected and no Confirm for it, while the server has removed that buff; the same blessing cannot
+  be picked again (11-30 L34-2). Tests: DUN-59.
 
 ## 2. Unbuilt work
 
