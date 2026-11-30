@@ -71,6 +71,12 @@ pub struct WidgetConfig {
     pub shield_max: u32,
     pub gadget_chain: Option<u32>,
     pub level_sgv_key: Option<String>,
+    /// The light stone's quick use group and energy cap, indexed by its gadget chain level.
+    pub level_groups: Vec<CdGroupId>,
+    pub level_energy_limits: Vec<u32>,
+    pub quick_use_open_level: u32,
+    pub detector_open_level: u32,
+    pub quick_use_cost: u32,
     /// Official `isEnterCodex`: a capture widget's catch unlocks its Archive entry.
     pub enters_codex: bool,
 }
@@ -125,6 +131,16 @@ impl WidgetConfig {
             shield_max: row.shield_max,
             gadget_chain: (row.gadget_chain_id != 0).then_some(row.gadget_chain_id),
             level_sgv_key: named(&row.level_sgv_key),
+            level_groups: row
+                .level_cd_group_id_array
+                .iter()
+                .copied()
+                .map(CdGroupId)
+                .collect(),
+            level_energy_limits: row.level_energy_limit_array.clone(),
+            quick_use_open_level: row.quick_use_open_level,
+            detector_open_level: row.sky_crystal_detector_open_level,
+            quick_use_cost: row.quick_use_cost_energy.unwrap_or(1),
             enters_codex: row.is_enter_codex,
         }
     }

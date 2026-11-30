@@ -16,7 +16,7 @@ use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
-use crate::{anchor, attach_group, report};
+use crate::{anchor, attach_group, light_stone, report};
 
 /// What a successful use asks the world for; the seam runs it after `apply_use`.
 #[derive(Clone, Debug, PartialEq)]
@@ -289,10 +289,16 @@ fn check_use(
             ..
         }
     );
+    let group = match kind {
+        WidgetKind::LightStone => {
+            light_stone::cd_group(&config, light_stone::level(world, player, &config))
+        }
+        _ => config.group,
+    };
     if !ignore_cd && !retract_only {
-        let now = cooldown::now_of(world, player, data.widget(), config.group);
+        let now = cooldown::now_of(world, player, data.widget(), group);
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
-        cooldown::check(&cd, data.widget(), config.group, now)?;
+        cooldown::check(&cd, data.widget(), group, now)?;
     }
     if kind == WidgetKind::ClientCollector && report::points(world, player, material) == 0 {
         return Err(Retcode::WIDGET_CLIENT_COLLECTOR_NEED_POINTS);
@@ -314,7 +320,7 @@ fn check_use(
     Ok(WidgetUsePlan {
         material,
         kind,
-        group: config.group,
+        group,
         effect,
         cost,
         anchor: None,
