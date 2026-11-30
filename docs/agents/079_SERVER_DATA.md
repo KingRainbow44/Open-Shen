@@ -3953,6 +3953,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
 - **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.
+- `[11-30-2026]` `feat/account-items-mail-gaps`: still missing; neither official 3.4 data nor
+  the recorded rows hold the table, so ACC-17 stays unbuilt.
 
 ### Forge and combine unlock methods
 
