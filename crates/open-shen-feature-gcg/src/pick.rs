@@ -69,6 +69,8 @@ pub enum PickCall {
     Confirm(Vec<u32>),
     Detail,
     GiveUp,
+    /// At login: moves the seat to this server and delivers nothing; a gone draft is no game.
+    Rejoin,
 }
 
 /// The player's seat in multi's two-player draft of this id; saved, so a relog rejoins it.
@@ -210,18 +212,27 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
 /// Asks multi for the detail only once linked, so the client hears it after the match result.
 fn link(world: &mut World, uid: Uid, player: Entity, draft_id: u32) {
     world.entity_mut(player).insert(GcgPickLink(draft_id));
-    let ctx = HandlerCtx {
+    forward(world, &unasked(uid, player), draft_id, PickCall::Detail);
+}
+
+/// A call the server makes for the player, which answers no request.
+fn unasked(uid: Uid, player: Entity) -> HandlerCtx {
+    HandlerCtx {
         uid,
         player,
         client_seq: ClientSeq::NONE,
         sent_ms: None,
-    };
-    forward(world, &ctx, draft_id, PickCall::Detail);
+    }
 }
 
-/// Any other duel start waits for the draft: its finish would give that duel up.
+/// A new draft waits for the running one, here or in multi.
 pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some() || linked_draft(world, uid).is_some()
+}
+
+/// A duel start here waits for a draft here; multi refuses a seat of its own drafts itself.
+pub(crate) fn drafting_here(world: &World, uid: Uid) -> bool {
+    room_of(world, uid).is_some()
 }
 
 /// The draft multi hosts for `uid`, unless a draft here holds the player.
@@ -263,15 +274,22 @@ pub fn on_call_reply(
     if gave_up || retcode == Retcode::GCG_PICK_BACK_NO_GAME {
         on_remote_ended(world, ctx.uid, draft_id);
     }
+    if matches!(call, PickCall::Rejoin) && retcode.is_success() {
+        return send(
+            world,
+            Recipient::Player(ctx.uid),
+            GCGPickInfoNotify::default(),
+        );
+    }
 
     let mut outbox = world.resource_mut::<Outbox>();
     match call {
         PickCall::Select(_) => outbox.respond(ctx, select_rsp(retcode, list)),
         PickCall::Confirm(_) => outbox.respond(ctx, confirm_rsp(retcode, list)),
-        PickCall::Detail | PickCall::GiveUp if !retcode.is_success() => {
+        PickCall::Detail | PickCall::GiveUp | PickCall::Rejoin if !retcode.is_success() => {
             debug!("{} pick call refused: {retcode:?}", ctx.uid);
         }
-        PickCall::Detail | PickCall::GiveUp => {}
+        PickCall::Detail | PickCall::GiveUp | PickCall::Rejoin => {}
     }
 }
 
@@ -415,13 +433,17 @@ pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpRe
     }
 }
 
-/// The rejoin prompt: the fieldless `GCGPickInfoNotify` while the player's draft runs.
+/// The rejoin prompt, the fieldless `GCGPickInfoNotify`; a seat in multi's draft asks it first.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    if in_draft(world, uid) {
-        send(world, Recipient::Player(uid), GCGPickInfoNotify::default());
+    if drafting_here(world, uid) {
+        return send(world, Recipient::Player(uid), GCGPickInfoNotify::default());
+    }
+
+    if let Some(draft_id) = linked_draft(world, uid) {
+        forward(world, &unasked(uid, player), draft_id, PickCall::Rejoin);
     }
 }
 
@@ -804,6 +826,85 @@ mod tests {
 
         assert!(!unlinked);
         assert!(in_draft(&harness.world, UID));
+    }
+
+    /// `linked`, saved and restored, then the login burst's hook; the calls it forwarded.
+    fn relogged() -> (Harness, Vec<ForwardPickCall>) {
+        let mut harness = linked();
+        let envelope = harness
+            .registry
+            .extract_player(&mut harness.world, UID)
+            .unwrap();
+        harness.player = harness
+            .registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        harness.settle();
+        harness.sent();
+        harness.captured().pick_calls.clear();
+
+        let player = harness.player;
+        on_login(&mut harness.world, player);
+        harness.settle();
+        let calls = harness.captured().pick_calls.clone();
+
+        (harness, calls)
+    }
+
+    #[test]
+    fn a_relogged_seat_asks_multi_to_rejoin_and_prompts_once_its_draft_answers() {
+        let (mut harness, calls) = relogged();
+        let prompted_at_login = harness.sent_of::<GCGPickInfoNotify>().len();
+        let asked: Vec<(u32, PickCall)> = calls
+            .iter()
+            .map(|forward| (forward.draft_id, forward.call.clone()))
+            .collect();
+
+        let ctx = calls[0].ctx;
+        on_call_reply(
+            &mut harness.world,
+            &ctx,
+            9,
+            &PickCall::Rejoin,
+            Ok((Retcode::SUCC, Vec::new())),
+        );
+        harness.settle();
+
+        assert_eq!(prompted_at_login, 0);
+        assert_eq!(asked, [(9, PickCall::Rejoin)]);
+        assert_eq!(harness.sent_of::<GCGPickInfoNotify>().len(), 1);
+        assert!(in_draft(&harness.world, UID));
+    }
+
+    #[test]
+    fn a_relogged_seat_whose_draft_is_gone_drops_its_saved_link_and_hears_no_prompt() {
+        let (mut harness, calls) = relogged();
+        let ctx = calls[0].ctx;
+        let no_game = Ok((Retcode::GCG_PICK_BACK_NO_GAME, Vec::new()));
+
+        on_call_reply(&mut harness.world, &ctx, 9, &PickCall::Rejoin, no_game);
+        harness.settle();
+
+        assert!(harness.sent_of::<GCGPickInfoNotify>().is_empty());
+        assert!(!in_draft(&harness.world, UID));
+        let envelope = harness
+            .registry
+            .extract_player(&mut harness.world, UID)
+            .unwrap();
+        let restored = harness
+            .registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        assert!(harness.world.get::<GcgPickLink>(restored).is_none());
+    }
+
+    #[test]
+    fn a_link_to_multi_s_draft_refuses_no_duel_start_here() {
+        let harness = linked();
+
+        let free = crate::duel::check_free(&harness.world, harness.player);
+
+        assert!(free.is_ok());
     }
 
     #[test]

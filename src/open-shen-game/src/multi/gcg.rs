@@ -362,6 +362,7 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
         PickCall::Confirm(list) => (GcgPickAction::CONFIRM, list.clone()),
         PickCall::Detail => (GcgPickAction::DETAIL, Vec::new()),
         PickCall::GiveUp => (GcgPickAction::GIVE_UP, Vec::new()),
+        PickCall::Rejoin => (GcgPickAction::REJOIN, Vec::new()),
     };
     let request = GcgPickCallReq {
         draft_id,
