@@ -1241,8 +1241,8 @@ Read against official 3.4 `ChannellerSlabActivity` (`enterLoopDungeon`'s saves,
 `takeLoopDungeonFirstPassReward`, `addBuff`, `addToken`, `checkAddToken`, `fillActivityCoinInfo`,
 `toClient`'s buff and loop parts) and `PlayerItemComp` (`ITEM_USE_ADD_CHANNELLER_SLAB_BUFF`,
 virtual item 122). None of the requests has a 7.2 command id, so the handlers sit on the base
-schema's `ChannellerSlab*` family, as the entry does (the 7.2 dump names its first pass pair with
-that spelling; 009); `actdungeon slab` reaches the entry saves.
+schema's `ChannellerSlab*` family, as the entry does (the maintainer-supplied 7.2 version dump
+names its first pass pair with that spelling; 009); `actdungeon slab` reaches the entry saves.
 
 ```proto
 // ChannellerSlabDetailBin gains (official ChannellerSlabScheduleBin's buff, token and loop parts)
