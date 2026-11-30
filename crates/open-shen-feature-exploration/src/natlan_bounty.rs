@@ -14,13 +14,15 @@ use open_shen_proto::game::{
     HuntingV2SuccessNotify, TakeHuntingV2OfferReq, TakeHuntingV2OfferRsp,
 };
 use open_shen_resources::{
-    NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow, ReputationEntrance,
-    ResourcePack,
+    ConstValues, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
+    ReputationEntrance,
 };
 use open_shen_types::{GroupId, Retcode, UnixMillis, Vec3};
+use tracing::warn;
 
 use crate::blossom::revise_level;
 use crate::events::NatlanBountyMonster;
+use crate::request::REPUTATION_PARAM;
 use crate::tribal::{self, TribeId};
 use crate::{CityId, daily, reputation, reward, send_to};
 
@@ -84,11 +86,14 @@ fn try_refresh(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(record);
 }
 
-fn weekly_cap(data: &ResourcePack) -> u32 {
-    data.item()
-        .const_values
-        .u32_at(REPUTATION_PARAM_V2, 1)
-        .unwrap_or(0)
+fn weekly_cap(consts: &ConstValues) -> u32 {
+    if let Some(cap) = consts.u32_at(REPUTATION_PARAM_V2, 1) {
+        return cap;
+    }
+
+    let cap = consts.u32_at(REPUTATION_PARAM, 1);
+    warn!("{REPUTATION_PARAM_V2} has no slot 1, bounty cap {cap:?} from {REPUTATION_PARAM}");
+    cap.unwrap_or(u32::MAX)
 }
 
 fn bounties(world: &World, player: Entity) -> NatlanBounties {
@@ -186,7 +191,7 @@ fn take(
     if record.taken.is_some_and(|bounty| bounty.region == region) {
         return Err(Retcode::HUNTING_CANNOT_TAKE_TWICE);
     }
-    if record.week_finished >= weekly_cap(&data) {
+    if record.week_finished >= weekly_cap(&data.item().const_values) {
         return Err(Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT);
     }
 
@@ -276,7 +281,7 @@ fn select_difficulty(
     if world.get::<NatlanFight>(player).is_some() {
         return Err(Retcode::FAIL);
     }
-    if record.week_finished >= weekly_cap(&data) {
+    if record.week_finished >= weekly_cap(&data.item().const_values) {
         return Err(Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT);
     }
 
@@ -484,6 +489,7 @@ fn fail(world: &mut World, player: Entity, reason: HuntingV2FailReason) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::Packet;
+    use open_shen_resources::{ConstValueRow, ConstValues};
 
     use super::*;
     use crate::testing::*;
@@ -914,6 +920,26 @@ mod tests {
         assert!(harness.world.get::<NatlanFight>(harness.player).is_none());
         assert_eq!(bounties_of(&harness).taken, None);
         assert_eq!(bounties_of(&harness).week_finished, 0);
+    }
+
+    #[test]
+    fn the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none() {
+        let row = |name: &str, cap: &str| ConstValueRow {
+            name: name.to_owned(),
+            value: vec!["12".to_owned(), cap.to_owned()],
+        };
+        let consts = |rows| ConstValues::from_rows("consts", rows).unwrap();
+
+        let both = consts(vec![
+            row(REPUTATION_PARAM_V2, "1"),
+            row(REPUTATION_PARAM, "3"),
+        ]);
+        let only_3_4 = consts(vec![row(REPUTATION_PARAM, "3")]);
+        let neither = consts(Vec::new());
+
+        assert_eq!(weekly_cap(&both), 1);
+        assert_eq!(weekly_cap(&only_3_4), 3);
+        assert_eq!(weekly_cap(&neither), u32::MAX);
     }
 
     #[test]

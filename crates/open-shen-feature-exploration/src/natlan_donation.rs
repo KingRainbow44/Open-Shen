@@ -7,8 +7,9 @@ use open_shen_proto::game::{
     ActionReasonType, CityReputationDonateReq, CityReputationDonateRsp, CityReputationDonationInfo,
     GetCityReputationDonationInfoReq, GetCityReputationDonationInfoRsp,
 };
-use open_shen_resources::{ReputationEntrance, ResourcePack};
+use open_shen_resources::{ConstValues, ReputationEntrance, ResourcePack};
 use open_shen_types::{Retcode, UnixMillis};
+use tracing::warn;
 
 use crate::natlan_bounty::REPUTATION_PARAM_V2;
 use crate::tribal::{self, TribeId};
@@ -31,10 +32,14 @@ pub struct DonationSlot {
     pub tribe: Option<TribeId>,
 }
 
-/// A city's rows drawn and donations allowed, both per week (agent: one slot for both).
-fn per_week(data: &ResourcePack) -> usize {
-    let slot = data.item().const_values.u32_at(REPUTATION_PARAM_V2, 0);
-    slot.unwrap_or(0) as usize
+/// A city's rows listed and donations allowed, both per week (agent: one slot for both).
+fn per_week(consts: &ConstValues) -> usize {
+    let Some(count) = consts.u32_at(REPUTATION_PARAM_V2, 0) else {
+        warn!("{REPUTATION_PARAM_V2} has no slot 0, every donation row listed and none capped");
+        return usize::MAX;
+    };
+
+    count as usize
 }
 
 /// The 3.4 week, agent: a new one clears every city's slots.
@@ -78,7 +83,7 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
         .map(|row| row.id)
         .collect();
     let mut drawn = Vec::new();
-    while drawn.len() < per_week(&data) && !pool.is_empty() {
+    while drawn.len() < per_week(&data.item().const_values) && !pool.is_empty() {
         let len = u32::try_from(pool.len()).unwrap_or(u32::MAX);
         let at = world.resource_mut::<WorldRng>().below(len) as usize;
         drawn.push(pool.swap_remove(at));
@@ -164,7 +169,7 @@ fn donate(
         .slots
         .iter()
         .filter(|slot| slot.tribe.is_some() && city_of(&data, slot.donation_id) == Some(city));
-    if donated.count() >= per_week(&data) {
+    if donated.count() >= per_week(&data.item().const_values) {
         return Err(Retcode::CITY_REPUTATION_DONATION_LIMIT);
     }
     let slot = record
@@ -214,6 +219,8 @@ pub(crate) fn on_donate(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{ConstValueRow, ConstValues};
+
     use super::*;
     use crate::testing::*;
     use crate::tribal::Tribes;
@@ -284,6 +291,19 @@ mod tests {
         assert!(first.next_refresh_time > 0);
         assert_eq!(elsewhere.donation_list.len(), 1);
         assert_eq!(unknown.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn the_week_s_count_falls_back_to_every_row() {
+        let row = ConstValueRow {
+            name: REPUTATION_PARAM_V2.to_owned(),
+            value: vec!["3".to_owned()],
+        };
+        let set = ConstValues::from_rows("consts", vec![row]).unwrap();
+        let missing = ConstValues::from_rows("consts", Vec::new()).unwrap();
+
+        assert_eq!(per_week(&set), 3);
+        assert_eq!(per_week(&missing), usize::MAX);
     }
 
     #[test]
