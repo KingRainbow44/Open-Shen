@@ -15,9 +15,7 @@ use crate::daily;
 use crate::event::TalkFinished;
 use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time, scene_point};
 use crate::handler::{Needs, Provenance};
-use crate::intent::{
-    NotifyGroupLua, QuestLuaEvent, SetGadgetTalkState, TransferToScenePoint,
-};
+use crate::intent::{NotifyGroupLua, QuestLuaEvent, SetGadgetTalkState, TransferToScenePoint};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
