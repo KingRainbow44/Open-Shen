@@ -2419,10 +2419,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_template_without_a_climate_type_reads_as_normal`
   - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
-  - [ ] **In-game:** with `climate_meter = true`, in Dragonspine's cold, wipe the team near
+  - [x] **In-game:** with `climate_meter = true`, in Dragonspine's cold, wipe the team near
     waypoint 212 so it revives there in the warm point's warmth, then `tp 1340 300 -1030` out of
     it; the meter starts rising again without a relog.
-    - FAIL 2026-11-29 L31-3: after a team wipe and the revive to waypoint 212 (a warm point, where the meter rightly holds), no `PlayerPropNotify` 10035 to 10038 came for the 25 s after a `tp 1340 300 -1030` out of its warmth, until a relog. Fixed for rerun: the 7.2 client re-inits the avatar on a revival entry (`ClientAbilityChangeNotify` with `is_init_hash`), drops every modifier stored on it and re-adds the warmth later under a new id, never removing the old one, so its -999 `ResistClimateMixin` kept the rise at 0; that re-init now drops the avatar's client modifiers first (044, 11-29 L31-3 entry).
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
   the debuffs drop.
   - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
