@@ -1896,6 +1896,7 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
         point_id,
         quest_trigger_id,
         open_day,
+        ..VintageHuntingRow::default()
     };
 
     vec![
