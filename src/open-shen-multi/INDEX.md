@@ -152,7 +152,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, with its new player rule,
   mp play, general sized by `MatchSizes`, and card game teams of two; a general id without a row
   refused; a pool left idle dropped after each pass), the duel a formed card game team gets
-  (`MATCH`, or `ARENA` when its seats name it) before its push, on its first member's game (`duel_request`; a lone player's names its
+  (`MATCH`, or `ARENA` when its seats name it) before its push, on its first member's game
+  (`duel_request`; a lone player's names its
   match for the AI game; a pick game's team asks for its draft instead; a lone pick unit waits
   `gcg_pick_ai_ms` for the AI seat), unit checks (players,
   distinct non-zero uids), the game of each queued player, and `MatchResultNotify` pushes to it.

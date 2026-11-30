@@ -83,7 +83,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
-  open state, self, the festival mode's game, host enter checks, guest in the host's own world, guest open state, guest
+  open state, self, the festival mode's game, host enter checks, guest in the host's own world,
+  guest open state, guest
   enter checks reworded by `transTargetRetcode`, with the host's and the guest's invite bans),
   then `GCGInviteBattleNotify` to the guest with the confirm end
   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
@@ -142,7 +143,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
   affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
-  carrying its `PveChoice` and its skill affixes' `ai_hp_bonus` (`SKILL_HP`). `on_created` keeps the choice, `on_settle` scores a win (the level's
+  carrying its `PveChoice` and its skill affixes' `ai_hp_bonus` (`SKILL_HP`). `on_created` keeps the
+  choice, `on_settle` scores a win (the level's
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
   keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one;
   `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.
@@ -157,7 +159,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join
   once their pre quest is finished, a finished pre quest brings its characters, an invite is
   refused during a cond quest whose start dismisses the character, the owner leaving the
-  tavern dismisses it (`on_owner_leave_tavern`), levels unlock at login, on a level-up and after a win a character level's
+  tavern dismisses it (`on_owner_leave_tavern`), levels unlock at login, on a level-up and after a
+  win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
   deck) setting `GcgTavernInvite` on the seating's sit point; `GCGTCTavernInfoNotify` on tavern
