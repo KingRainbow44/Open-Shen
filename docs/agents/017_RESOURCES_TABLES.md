@@ -979,8 +979,9 @@ character's stats at level 1 and after a level and ascension).
   (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
   410 icon bundles never marked. Switch the serde name if the binary disagrees.
 - [x] Server-only overlays for 059 and 069, tests first, both optional: `Server/QuestVideoKey.json`
-  (`parentQuestId`, `videoKey` as a decimal string, since a u64 outgrows a JSON number) written
-  onto `MainQuestRow::video_key` (`079#parent-quest-video-keys`), and
+  (`parentQuestId`, `videoKey` as a decimal string, since a u64 outgrows a JSON number, and an
+  optional `aesKey` string) written onto `MainQuestRow::video_key` and `aes_key`
+  (`079#parent-quest-video-keys`), and
   `Server/GroupLinksBundleDefault.json` (`bundleId`, `isDefaultActivate`) written onto
   `GroupLinksBundleRow::is_default_activate` (`079#group-link-bundle-server-fields`). A main or
   bundle the excel lacks, or one listed twice, fails the load.
@@ -1833,3 +1834,6 @@ character's stats at level 1 and after a level and ascension).
   The glider pair is in `names/excel/` in the same pack format, so pack `7.2.0-wave57` keys
   `AvatarFlycloakExcelConfigData` by `flycloakId` and `materialId` and the `FLEHHGDBLBH` alias
   goes unused there.
+- [11-30-2026] (02:27:27) `Server/QuestVideoKey.json` rows take an optional `aesKey`, written onto
+  the new `MainQuestRow::aes_key` (empty when absent, so older packs load unchanged) for 059's
+  7.2 AES key text, on `fix/quest-video-aes-key-clean`. Test seen failing first.

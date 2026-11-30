@@ -1149,8 +1149,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - [x] The video key as text for 7.2: base `video_key_text` on `GetParentQuestVideoKeyRsp` (4) and
   `ParentQuest` (13), mapped to 7.2 4 and 395 (009), filled by `notify::video_key_text` with the
   decimal of the u64 key wherever `video_key` is filled, and left empty for no key, as a 0 uint64
-  stays off the wire (agent). The second strings, 7.2 3 and 773, stay unmapped. Tests: the
-  decimal fill, and the text beside the key in the reply and parent proto tests.
+  stays off the wire (agent). Tests: the decimal fill, and the text beside the key in the reply
+  and parent proto tests.
+- [x] The AES video key text for 7.2: base `aes_key_text` on `GetParentQuestVideoKeyRsp` (5) and
+  `ParentQuest` (14), mapped to 7.2 3 and 773 (009), filled with the main's `aes_key` from the
+  overlay's optional `aesKey` wherever `video_key_text` is filled, empty otherwise. Tests: the
+  reply and parent proto tests carry it beside the key text.
 
 ## Open questions
 
@@ -3070,3 +3074,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     is renamed `parent_quest_state_equal_reads_an_absent_main_as_state_0`, its absent case now
     `Some(1)`. The event on a made record has no test: an absent main already reads 0, so it moves
     nothing a test can see. In-game: QST-286's new state 0 check (60214).
+- [11-30-2026] (02:27:27) The AES video key text goes to 7.2, test-first on
+  `fix/quest-video-aes-key-clean` (task above): base `aes_key_text` on
+  `GetParentQuestVideoKeyRsp` (5) and `ParentQuest` (14), mapped to 7.2 3 and 773, and 017's
+  overlay row takes an optional `aesKey` (`079#parent-quest-video-keys`); a pack without it still
+  loads. The six mains 7017, 7019, 7020, 7023, 7025 and 7031 need one. A main with only a video
+  key sends empty AES text. QST-28 reworded to name both strings, PRO-85's 9768 check unticked
+  for the new field. Tests seen failing first.
