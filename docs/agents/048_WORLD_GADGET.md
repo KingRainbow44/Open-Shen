@@ -708,7 +708,7 @@ the whole reward in the bag (official `GatherComp` and `MonsterEnvAnimalComp` ca
 #[derive(Component, Clone, Debug)]
 pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool, pub born: GadgetBornType }
 
-/// `[game.world.gather]`: `respawn_after` 48 h for rows with no save type (human), `check_every` 60 s (agent).
+/// `[game.world.gather]`: `respawn_after` 48 h without a save type (human), `check_every` 60 s.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct GatherConfig { pub respawn_after: Duration, pub check_every: Duration }
 
@@ -757,16 +757,22 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `Group::getGatherRefreshTime` replace each row's refresh id through
   `ConstValueExcelConfigMgr::getGatherRefreshIdMap`, read from
   `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (7.2 `[990000, 990010, 990020, 990030]`, all
-  `RefreshPolicyExcelConfigData` rows: a 172,800 s interval, then day-begin intervals of 1, 2 and
-  3 days). The decompiled source lacks the loader that orders the slots; the official 3.4
-  `GatherData` save types (iron chunks `LOW`, white iron `MID`, crystal chunks `HIGH`, local
-  specialties `OWN`) and the Fandom wiki's respawn times (24, 48 and 72 hours, 46 hours) fit one
-  order only: `OWN` slot 0, `LOW` 1, `MID` 2, `HIGH` 3 (`079#gather-respawn-and-gather-point-lists`).
-  `GatherRow.save_type` (017's `GatherSaveType`) picks the policy and a point is due when
-  official `isTimeToRefresh` (017's `RefreshPolicyRow::next_refresh` in 046's `RefreshZone`) says
-  so, counted from its own pick (agent: official keeps one refresh time per group and day-begin
-  save type). The 604 of 763 7.2 rows with no save type keep the flat `respawn_after`, 48 h
-  (human).
+  `RefreshPolicyExcelConfigData` rows: a 172,800 s interval, then day-begin intervals of 1, 2 and 3
+  days). The decompiled source lacks the loader that orders the slots; the official 3.4 `GatherData`
+  save types (iron chunks `LOW`, white iron `MID`, crystal chunks `HIGH`, local specialties `OWN`)
+  and the Fandom wiki's respawn times (24, 48 and 72 hours, 46 hours) fit one order only: `OWN` slot
+  0, `LOW` 1, `MID` 2, `HIGH` 3 (`079#gather-respawn-and-gather-point-lists`). `GatherRow.save_type`
+  (017's `GatherSaveType`) picks the policy and a point is due when official `isTimeToRefresh`
+  (017's `RefreshPolicyRow::next_refresh` in 046's `RefreshZone`, day begin at local 00:00 as
+  official `TimeUtils::getDayTime`) says so. An interval (`OWN`) point counts from its own pick. A
+  day-begin point counts from its group's time for its save type, 046's
+  `GroupRecords.gather_save_refresh` (official `group_refresh_time_map_`): set when the group's
+  first point of that save type spawns (official `setGroupRefreshTimeMapInfo`, only if absent), read
+  as 0 (due) when missing, and restarted at now once due, after the due points are freed, at every
+  load (official `refreshGroupRefreshTimeMapInfo` in `Group::init`) and, as official has no pass for
+  a loaded group, at every `check_every` pass too (agent: a pass stands for a reload, so a point
+  picked after the time fell due waits for the next day begin rather than the next pass). The 604 of
+  763 7.2 rows with no save type keep the flat `respawn_after`, 48 h (human).
 
 ### Gadget env animals (`env_animal.rs`)
 
@@ -1555,23 +1561,22 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   `SUB_REPLACE`. A group's `Vehicle` gadget gets the component with no owner and stamina 0, as
   official `initByConfig` returns early without a player.
 - `enter` in official order: the vehicle in a scene (-1), the player's current avatar alive
-  (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the enter distance (-1), the vehicle block (-1), slot 0 only (-1), the
-  seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
-  forced to the driver's peer and locked there (039's `AuthorityLocked`, official
-  `GadgetVehicleComp::canChangeAuthority`) until `exit` frees the driver seat, which lifts the
-  lock and the forced hold together (039's `unlock_authority`),
-  `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
-  then `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to
-  the vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0
-  steps: the block's `server_buff_id`, when set, goes on the rider's team through 042's
-  `add_team_buff` with its row's time (a refusal is logged). The slot 0 steps also run
-  `procVehicleStamina` with a forced recovery over the scene ms since the last cost, unnotified,
-  before the stamina notify. Not built: official's distance check (`getEnterVehicleMaxDistance`,
-  a `CONST_VALUE_VEHICLE_CONFIG` slot nobody has recovered, `079#vehicle-const-slot-order`),
-  official `triggerVehicleFriends` and the last valid position kept on enter. The seat records
-  the wall clock second of the entry, and after the response `VehicleEntered { uid, gadget_id,
-  vehicle_type }` goes to the rider's routes:
-  059's `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
+  (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the enter distance (`VehicleLimits.enter_m`, slot
+  0 of `CONST_VALUE_VEHICLE_CONFIG`, avatar to vehicle in 3D, -1), the vehicle block (-1), slot 0
+  only (-1), the seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the
+  vehicle's authority forced to the driver's peer and locked there (039's `AuthorityLocked`,
+  official `GadgetVehicleComp::canChangeAuthority`) until `exit` frees the driver seat, which lifts
+  the lock and the forced hold together (039's `unlock_authority`),
+  `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver, then
+  `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to the
+  vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0 steps: the
+  block's `server_buff_id`, when set, goes on the rider's team through 042's `add_team_buff` with
+  its row's time (a refusal is logged). The slot 0 steps also run `procVehicleStamina` with a forced
+  recovery over the scene ms since the last cost, unnotified, before the stamina notify. Not built:
+  official `triggerVehicleFriends` and the last valid position kept on enter. The seat records the
+  wall clock second of the entry, and after the response
+  `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes: 059's
+  `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
 - `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), takes the block's team buff off
   the rider (`del_team_buff_id`, official `onPlayerExitVehicle`; none for a player gone from the
   world), then the `OUT` response, with the same member, to the vehicle's scene, then
@@ -3980,14 +3985,13 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   monster aiming at an avatar may set a lock point); the skill gadget check and WLD-261's
   Columbina field check stay ticked, as their creates carry no 763 and their appear bytes are
   unchanged. The new check runs with the guest already in the scene, which the same `info` serves.
-- [11-30-2026] (03:55:00) Batch b17 (`feat/world-gather-drops-misc`):
+- [11-30-2026] (03:55:00) on `feat/world-gather-drops-misc`:
   - `MAX_SPLIT_COUNT` is 30, from recorded official drops; `[game.world.drop] max_split_count`
-    defaults to it (WLD-254). Test `the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded`,
-    seen failing first.
+    defaults to it (WLD-254). Test
+    `the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded`, seen failing first.
   - Gather respawn by save type (WLD-247), as "Gather points" now says: `GatherRow.save_type`,
     `OWN` slot 0 and `LOW` to `HIGH` slots 1 to 3 from the 3.4 save types and the wiki's respawn
-    times, due by official `isTimeToRefresh` from the point's own pick (agent: official keeps one
-    time per group and save type), `respawn_after` for rows without one. Tests
+    times, due by official `isTimeToRefresh`, `respawn_after` for rows without one. Tests
     `a_point_is_due_by_its_policy_else_after_the_flat_period`,
     `save_types_take_their_const_slots_and_none_takes_no_policy` and
     `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`, the first and last seen
@@ -4005,3 +4009,16 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     `GrassMaterial` modifier's `ExecuteGadgetLua` runs; test
     `burning_the_brambles_off_runs_chest_interact_and_opens_the_chest` (script-world-gadget), which
     passes on the existing code.
+- [11-30-2026] (04:10:00) Review fixes on `feat/world-gather-drops-misc`:
+  - Day-begin gather points (WLD-247) now count from their group's time per save type, as
+    official `group_refresh_time_map_` ("Gather points"), replacing the per-pick agent pick; day
+    begin confirmed as local 00:00 (official `TimeUtils::getDayTime`, no 4 h offset). Tests
+    `a_day_begin_point_counts_from_its_groups_time_not_its_pick`,
+    `a_save_types_group_time_starts_at_its_first_spawn_and_restarts_at_a_due_load` and
+    `a_loaded_group_restarts_its_due_time_so_a_later_pick_stays_gone`, seen failing first;
+    `an_own_save_type_point_is_back_48_hours_after_its_pick` and resources
+    `save_types_round_trip_through_their_official_values`, which held from the start.
+  - `a_vehicle_past_the_enter_distance_refuses_the_boarder` also boards a vehicle 20 m away on
+    the ground and 32 m in 3D; a 2D check fails it.
+  - The example config's `max_split_count` is 30; the unreproducible 30-particle check under
+    WLD-252 is dropped, WLD-247's check is unblocked into WLD 4.4.

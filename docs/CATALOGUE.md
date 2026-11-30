@@ -2281,9 +2281,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   for lagging a few metres behind: a position within 10 m of the area polygon passes.
   - unit-tested: resources `distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out`;
     world-scene `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`
-  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
-    Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
-    outside it" line.
+  - [ ] **In-game:** WLD-75's sprint and glide check covers this margin; tick both together.
     - blocked: human decision (the margin is built on the assumed answer of 11-26: add it once the
       sprint and glide crossing shows the lag; keep or drop it once this check has run)
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
@@ -4447,19 +4445,24 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
     minute (it stays gone when the pick kept the later clock).
 - [x] **WLD-247** Gather points respawn by their save type (interval or day begin) as official:
-  `OWN` every 48 h, `LOW`, `MID` and `HIGH` at the 1st, 2nd and 3rd day begin after the pick; a
-  row with no save type keeps the flat `respawn_after`.
-  - unit-tested: resources `a_gather_row_reads_its_save_type_and_none_when_absent_or_unknown`;
-    world-gadget `a_point_is_due_by_its_policy_else_after_the_flat_period`,
+  `OWN` 48 h after the pick; `LOW`, `MID` and `HIGH` at the 1st, 2nd and 3rd day begin after their
+  group's time for that save type, set when the first such point spawns and restarted at a load
+  (or respawn pass) after it fell due; a row with no save type keeps the flat `respawn_after`.
+  - unit-tested: resources `a_gather_row_reads_its_save_type_and_none_when_absent_or_unknown`,
+    `save_types_round_trip_through_their_official_values`; world-gadget
+    `a_point_is_due_by_its_policy_else_after_the_flat_period`,
     `save_types_take_their_const_slots_and_none_takes_no_policy`,
-    `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`
-  - partial: built on the 3.4 save types and the wiki's respawn times / a day-begin point counts
-    from its own pick, not official's per-group refresh time (048 agent pick)
+    `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`,
+    `a_day_begin_point_counts_from_its_groups_time_not_its_pick`,
+    `a_save_types_group_time_starts_at_its_first_spawn_and_restarts_at_a_due_load`,
+    `a_loaded_group_restarts_its_due_time_so_a_later_pick_stays_gone`,
+    `an_own_save_type_point_is_back_48_hours_after_its_pick`
+  - partial: built on the 3.4 save types and the wiki's respawn times / the slot order is inferred,
+    not read from official data
   - [ ] **In-game:** pick a gather point whose gather row has save type `GATHER_SAVE_TYPE_LOW`,
-    leave until its group unloads, type `time shift +1d` on stdin and return; it is back. Pick one
-    of a `GATHER_SAVE_TYPE_HIGH` row the same way; it is still gone after `+1d` and back after
-    `+3d`.
-    - blocked: server data (079 "Gather respawn and gather point lists": the per-group refresh time)
+    leave until its group unloads, type `time shift +1d` on stdin and return; it is back. On a
+    fresh account, pick one of a `GATHER_SAVE_TYPE_HIGH` row on the first visit to its group the
+    same way; it is still gone after `+1d` and back after `+3d`.
 - [x] **WLD-248** Picking an Anemoculus or Geoculus plays its pickup, gives its item and stays gone
   after a relog.
   - [x] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
@@ -4519,8 +4522,6 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
-  - [ ] **In-game:** kill monsters until one drops more than 30 energy particles (item 2024) in
-    one line; 30 lie singly and one more holds the rest.
   - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.

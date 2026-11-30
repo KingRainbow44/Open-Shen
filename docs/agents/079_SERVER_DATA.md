@@ -850,10 +850,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   chunks under `HIGH` and local specialties under `OWN`; the Fandom wiki gives them 24, 48 and 72
   hours and 46 hours. Only one slot order fits: `OWN` takes slot 0 (990000, a 172,800 s interval),
   `LOW`, `MID` and `HIGH` slots 1 to 3 (990010 to 990030, 1 to 3 day begins). A row without a save
-  type keeps the flat `respawn_after`. Agent pick: a day-begin point counts from its own pick, not
-  from official's per-group refresh time per save type (`group_refresh_time_map_`), which a point
-  picked later in the same group shares. A revisit of two points of one save type picked on
-  different days in one group, recording when each reappears, settles that.
+  type keeps the flat `respawn_after`. As official, a day-begin point counts from its group's
+  time for its save type (`group_refresh_time_map_`), an `OWN` point from its own pick.
 
 ### Artifact stat weights
 
@@ -2447,13 +2445,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   draws with a repeated buff.
 - **Recoverable:** guess only (weights and stage ends from samples).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-gallery-world-kinds`.
-- `[11-30-2026]` 048 batch b17 (`feat/world-gather-drops-misc`): official 3.4's
-  `InstableSprayGachaData` has three stages: stage 1 ends at 40 s with count weights
-  `[80, 20, 0, 0]`, stage 2 at 80 s with `[40, 60, 0, 0]`, stage 3 at 120 s with `[0, 40, 60, 0]`;
-  its overall row's `weight_down_percent` is 50 (the 7.2 row's unnamed 7 is the only candidate).
-  The 7.2 level rows (`buffIdList`, `buffWeightList`, `galleryId`) are client data in the pack.
-  Not built yet: the server overlay loader for these rows, the level table, and `doBuffGacha`
-  (stage by gallery seconds, count by weight, buffs without repeats, last draw weighted down).
 
 ### Gadget play configs
 
@@ -3690,11 +3681,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
 - `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m).
   Recorded boardings succeeded from up to 12.5 m between avatar and boat and failed from 33.9 m,
-  a range only slot 0 falls in; `enter` checks it. The other four stay open: the recorded summons
-  all succeeded and measured the avatar, while official measures the request position to the
-  scene point; no summon was refused for its cooldown; and the ride and teleport recordings
-  carry stale positions (the client stops reporting the seated avatar's moves). To settle them,
-  record the refusals the entry lists, with the scene point position for the summons.
+  a range only slot 0 falls in; `enter` checks it. The other four stay open: no recorded summon
+  was refused, by distance or cooldown, and official measures the summon from the request
+  position to the scene point, not from the avatar; the recorded rides and teleports hold no
+  current rider position. To settle them, record the refusals the entry lists, with the scene
+  point position for the summons.
 
 ### Expiring material delete rows
 
@@ -3919,11 +3910,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: an unmodified client offers an interaction only inside the gadget's
   trigger (50 m at most), so the request must be sent deliberately from farther away.
 - **Recorded:** `[11-26-2026]` plan 048, `feat/world-gadget-init-tags-and-distance-consts`.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): settled by recorded official answers.
-  Between 30 and 50 m from the avatar `DISTANCE_LONG` (520) is all but absent; from 50 m on it
-  answers a large share of asks, while the many accepts past 50 m follow from the server's avatar
-  position trailing the recorder's. The first slot (50) is the reject distance and the second
-  (900) the log interval, as built.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): settled by recorded official answers:
+  `DISTANCE_LONG` (520) starts at 50 m; accepts past it come from a lagging avatar position. The
+  first slot (50) is the reject distance and the second (900) the log interval, as built.
 
 ### Security channel decrypt tables
 

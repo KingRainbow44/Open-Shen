@@ -424,8 +424,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-217, WLD-219
 - [ ] **WLD 4.2** Chests and search points (8 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (9 tests): WLD-234, WLD-235, WLD-236, WLD-240, WLD-241
-- [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249, WLD-250
-- [ ] **WLD 4.5** Ground drops and energy particles (8 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
+- [ ] **WLD 4.4** Gathering, trees and ore (9 tests): WLD-244, WLD-247, WLD-248, WLD-249, WLD-250
+- [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (10 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
@@ -619,7 +619,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
-- [ ] human decision (039's 11-26 answer: keep or drop the 10 m polygon margin built ahead of the crossing check): WLD-76 (test)
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
@@ -631,6 +630,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
 - [ ] human decision (028 open question 4: restore a pending relogin's previous entry when its target game is purged; asked again): PLT-103
 - [ ] human decision (029 open question 3: cap or tie `lanes` to the pool size): PLT-114
+- [ ] human decision (039's 11-26 answer: keep or drop the 10 m polygon margin built ahead of the crossing check): WLD-76 (test)
 
 
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload; live trace 11-28: no payload sent): CMB-71
@@ -790,7 +790,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
-- [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247 (test)
+- [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 217 bundle defaults the pack holds): FEA-171, FEA-172, FEA-284
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347

@@ -281,12 +281,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`, `chainId`),
   `GatherRow` keyed by `pointType` (point location, area, `GatherSaveType`), `GadgetInteractRow`
-  with `InteractAction`
-  and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
-  `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id (with its
-  `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and
-  point offsets, padding points kept so indexes match official), and `TreeDropRow` keyed by the tree
-  type code `TREE_TYPES` gives each 7.2 `TreeType` name.
+  with `InteractAction` and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack,
+  defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
+  chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
+  base gadget and point offsets, padding points kept so indexes match official), and `TreeDropRow`
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
