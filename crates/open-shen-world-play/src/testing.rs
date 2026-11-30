@@ -272,6 +272,7 @@ fn galleries() -> Vec<GalleryRow> {
             team_ability_group_list: vec![TEAM_START_GROUP.to_owned()],
             selectable_ability_groups: PICKS.map(str::to_owned).to_vec(),
             selectable_team_ability_group_list: vec![TEAM_PICK.to_owned()],
+            group_id: vec![CONTROL_GROUP],
             ..row(TIMED, "GALLERY_TYPE_GENERAL", BIG_WORLD)
         },
         GalleryRow {

@@ -77,7 +77,8 @@ mechanicus kinds.
   leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
   every gallery of the host's scene, interrupted, reason `None`), the kinds' avatar death and
   player enter calls and the despawning hook; the row's ability groups go on at the start,
-  before the kind's `on_start`, and come off at the stop and on leaving.
+  before the kind's `on_start`, and come off at the stop and on leaving; on a world scene the
+  row's `groupId` list is registered as dynamic groups from the start until the gallery goes.
 - `src/gallery/param.rs`: `row_param` (the gallery row's `param`) and `split_map` for its
   `"key:value"` lists.
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp

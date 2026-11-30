@@ -30,6 +30,8 @@ use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
+use open_shen_world_group::error::GroupError;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -355,6 +357,10 @@ fn launch(
         .or_default()
         .into_mut();
     galleries.0.insert(id, gallery);
+    if register_groups(world, scene, row, owner).is_err() {
+        remove(world, gallery);
+        return Err(refused(Retcode::FAIL));
+    }
 
     let def = kinds::def_or_warn(world, kind, &row.gallery_type);
     if let Some(def) = def
@@ -918,11 +924,56 @@ fn remove(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
-    let (id, scene) = (held.id, held.scene);
+    let (id, scene, owner) = (held.id, held.scene, held.owner);
     if let Some(mut galleries) = world.get_mut::<SceneGalleries>(scene) {
         galleries.0.remove(&id);
     }
     world.despawn(gallery);
+
+    unregister_groups(world, scene, id, owner);
+}
+
+/// Official `BaseGallery::init`'s `registerGroups` of the row's groups, on a world scene only.
+fn register_groups(
+    world: &mut World,
+    scene: Entity,
+    row: &GalleryRow,
+    owner: Uid,
+) -> Result<(), GroupError> {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return Ok(());
+    };
+    if root.kind != SceneKind::BigWorld {
+        return Ok(());
+    }
+
+    let revise_level = u32::from(!row.is_disable_group_default_revise_level);
+    for &group in &row.group_id {
+        if let Err(error) = register_dynamic_group(world, owner, root.id, group, revise_level) {
+            warn!("gallery {} group {group} not registered: {error}", row.id);
+            return Err(error);
+        }
+    }
+
+    Ok(())
+}
+
+/// Official `BaseGallery::clear`'s forced `unregisterGroups`.
+fn unregister_groups(world: &mut World, scene: Entity, id: GalleryId, owner: Uid) {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return;
+    };
+    if root.kind != SceneKind::BigWorld {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.dungeon().galleries.get(id.0) else {
+        return;
+    };
+
+    for &group in &row.group_id {
+        unregister_dynamic_group(world, owner, root.id, group, Unload::Now);
+    }
 }
 
 /// Official `onPlayerLeaveScene`: the leave event for any gallery player, a stop for the owner.
@@ -1031,6 +1082,7 @@ mod tests {
     use open_shen_proto::game::{
         GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify, SceneGalleryInfoNotify,
     };
+    use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_scene::enter::ReviveOverride;
 
     use super::*;
@@ -1044,6 +1096,30 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         gallery
+    }
+
+    #[test]
+    fn a_world_gallery_registers_its_groups_until_it_stops() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let scene = harness.scene();
+        let held = |harness: &Harness| {
+            let dynamic = harness.world.resource::<DynamicGroups>();
+            dynamic.holds(BIG_WORLD, CONTROL_GROUP)
+        };
+        let before = held(&harness);
+
+        let gallery = start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+        let running = held(&harness);
+        stop(
+            &mut harness.world,
+            gallery,
+            StopReason::ClientInterrupt,
+            true,
+        );
+        harness.settle();
+
+        assert_eq!((before, running, held(&harness)), (false, true, false));
     }
 
     #[test]
