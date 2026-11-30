@@ -175,8 +175,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
   its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
   `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. On 600713,
-  `UNLOCK_MIRROR_AVATAR_TEAM` is built on an assumed reading (QST-76) and `DEL_SCENE_TEMP_RES`
-  is still unrecovered (QST-77, 079).
+  `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` are built on assumed readings (QST-76,
+  QST-77, 079).
   Tests: QST-280, QST-217.
 - [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
   its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
@@ -595,6 +595,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
+- [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102
 
 - [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
@@ -682,7 +683,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or the roguelike dungeon runtime that raises QST-260's `ENTER_ROGUE_DUNGEON`, FEA-283): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
-- [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a reader for the pack's `Server/InstableSprayGacha.json`, official 3.4's three stages): WLD-343
@@ -716,6 +716,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
 - [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
+- [ ] prerequisite (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)

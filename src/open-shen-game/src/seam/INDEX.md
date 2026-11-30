@@ -145,7 +145,9 @@ and info hooks, and the moderation callout.
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
-  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
+  quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`), and
+  the assumed `ResetPersistentDungeon` (own world only, world-dungeon's `reset_scene`) and
+  `SetDungeonExitPoint` (world-dungeon's `set_exit_point`) exec intents.
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
@@ -492,7 +494,8 @@ and info hooks, and the moderation callout.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
-  weather areas opened and closed on their row's world or room scene, a climate area changed on
+  weather areas opened and closed on their row's world or room scene (the assumed
+  `SetDungeonWeatherArea` on the dungeon scene the player is in), a climate area changed on
   the exec's scene (`modify_climate_area`, no meter carried over), the weather and clock locks,
   and the forward-only game time set, and the daily task groups registered and unregistered through
   world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
@@ -510,7 +513,9 @@ and info hooks, and the moderation callout.
   removed from, the loaded main world scene (world-group's `create_pattern_group` at the exec's
   point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
   `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
-  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
+  `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed. The
+  assumed `ChangeCurrentAvatar` makes the team member of that avatar current through `team.rs`'s
+  `change_on_field_avatar`, in whatever world the player is in.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
   share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy
@@ -635,7 +640,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  included), and none during a transfer; `change_on_field_avatar` holds those checks for the
+  quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
   `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose

@@ -301,6 +301,10 @@ fn assert_fixture_gadget_rows(resources: &ResourcePack) {
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
     let quest = resources.quest();
+    assert_eq!(quest.sub_sceneries.get(10100101).unwrap().primary, 101001);
+    let regions = &quest.holy_soil_regions;
+    assert!(regions.get(1001).unwrap().enabled_by_default);
+    assert!(!regions.get(1003).unwrap().enabled_by_default);
     let main = quest.mains.get(MainQuestId(901)).unwrap();
     assert_eq!(main.active_mode, PlayMode::Single);
     assert_eq!(quest.inference.pages_of(MainQuestId(901)), [9011]);

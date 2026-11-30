@@ -45,11 +45,12 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeAvatarElement, ChangeLevelTag, ClearVehicle, CreatePatternGroup, ExitVehicle,
-    FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupMonster,
-    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup, ReviveTeam, SetActivityCondState,
-    SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
+    ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
+    ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
+    RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
+    RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup,
+    ResetPersistentDungeon, ReviveTeam, SetActivityCondState, SetAranaraCollection, SetClimateArea,
+    SetDungeonExitPoint, SetDungeonWeatherArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
     SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
     UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
@@ -57,9 +58,9 @@ use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, ItemLimitKey, ItemLimits,
-    OutputLimit, TalkExec, TalkExecType, TalkRow, TalkTables, TrialAvatarRow,
-    TrialAvatarTemplateRow, WeaponRow,
+    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey,
+    ItemLimits, OutputLimit, SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, TalkId, Vec3};
 
@@ -346,7 +347,7 @@ pub(crate) const TALK_SAVE: TalkId = TalkId(93111);
 pub(crate) const TALK_QUEST_VAR: TalkId = TalkId(93112);
 /// Sets global var 9001 to 4, fails on `REWIND_MAIN`, which is not live, then would set it to 9.
 pub(crate) const TALK_BAD: TalkId = TalkId(93113);
-/// `CHANGE_WEAPON_MODE` and a name this build cannot parse, both skipped, then 9001 to 6.
+/// `TALK_EXEC_NONE` and a name this build cannot parse, both skipped, then 9001 to 6.
 pub(crate) const TALK_SKIP: TalkId = TalkId(93114);
 pub(crate) const TALK_FINISH: TalkId = TalkId(93115);
 pub(crate) const TALK_ANY: TalkId = TalkId(93116);
@@ -915,8 +916,31 @@ pub(crate) fn test_tables() -> QuestTables {
         chapter_id: TRIBAL_CHAPTER,
     };
     tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
+    tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
+    tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
     add_random(&mut tables);
     tables
+}
+
+/// 7.2's primaries 101001 and 101002, and 10200101, a sub whose id does not name its primary.
+fn test_sub_sceneries() -> Vec<SubSceneryRow> {
+    let sub = |id, primary| SubSceneryRow { id, primary };
+    vec![
+        sub(10100101, 101001),
+        sub(10100102, 101001),
+        sub(10100103, 101001),
+        sub(10100202, 101002),
+        sub(10200101, 101002),
+    ]
+}
+
+/// 1001 and 1002 start enabled, 1003 does not.
+fn test_holy_soil() -> Vec<HolySoilRegionRow> {
+    let region = |region_id, enabled_by_default| HolySoilRegionRow {
+        region_id,
+        enabled_by_default,
+    };
+    vec![region(1001, true), region(1002, true), region(1003, false)]
 }
 
 pub(crate) const RANDOM_ENTRANCE: u32 = 1;
@@ -1364,11 +1388,7 @@ fn test_talks() -> TalkTables {
         talk(
             TALK_SKIP,
             TALK_BLOCKED_MAIN,
-            vec![
-                exec(TalkExecType::ChangeWeaponMode, &["11428", "1"]),
-                later,
-                set_global("6"),
-            ],
+            vec![exec(TalkExecType::None, &[]), later, set_global("6")],
         ),
         talk(TALK_FINISH, TALK_MAIN, Vec::new()),
         talk(TALK_ANY, TALK_MAIN, Vec::new()),
@@ -1606,7 +1626,7 @@ fn score_limit() -> ItemLimits {
     ItemLimits([(ItemLimitType::DAILY_TASK_SCORE, limit)].into())
 }
 
-/// The temple 1001 the dungeon quests name, a daily and a weekly fight dungeon.
+/// The temple 1001 the dungeon quests name, a daily and a weekly fight, and 7.2's 1345 and 1349.
 fn dungeon_tables() -> DungeonTables {
     let dungeon = |id, dungeon_type: &str| DungeonRow {
         id,
@@ -1617,6 +1637,8 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(DungeonId(1001), "DUNGEON_FIGHT"),
         dungeon(DAILY_DUNGEON, "DUNGEON_DAILY_FIGHT"),
         dungeon(WEEKLY_DUNGEON, "DUNGEON_WEEKLY_FIGHT"),
+        dungeon(DungeonId(1345), "DUNGEON_PLOT"),
+        dungeon(DungeonId(1349), "DUNGEON_PLOT"),
     ];
 
     DungeonTables {
@@ -1984,6 +2006,7 @@ fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec
 
 /// A waypoint of scene 3 outside every city.
 pub(crate) const SCENE_POINT: PointId = PointId(10);
+pub(crate) const PERSISTENT_SCENE: SceneId = SceneId(20374);
 
 /// The test pack's one city and its one level 1 area, on scene 3.
 pub(crate) const CITY: u32 = 1;
@@ -2055,6 +2078,10 @@ fn scene_tables() -> SceneTables {
         scene(1080, SceneType::Room),
         scene(2001, SceneType::HomeWorld),
         scene(20299, SceneType::Dungeon),
+        SceneRow {
+            subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".into(),
+            ..scene(PERSISTENT_SCENE.0, SceneType::Dungeon)
+        },
     ];
     SceneTables {
         scenes: Table::from_rows("scenes", scenes).unwrap(),
@@ -2266,6 +2293,10 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SpawnVehicle>);
         registrar.on_intent(log_intent::<ExitVehicle>);
         registrar.on_intent(log_intent::<ClearVehicle>);
+        registrar.on_intent(log_intent::<ResetPersistentDungeon>);
+        registrar.on_intent(log_intent::<SetDungeonExitPoint>);
+        registrar.on_intent(log_intent::<SetDungeonWeatherArea>);
+        registrar.on_intent(log_intent::<ChangeCurrentAvatar>);
     },
 };
 
