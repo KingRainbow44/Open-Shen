@@ -87,7 +87,12 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
-        schedule.add_systems(area::sync_area_groups.in_set(Phase::World));
+        schedule.add_systems(
+            area::sync_area_groups
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc)
+                .before(ResonanceResend),
+        );
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
