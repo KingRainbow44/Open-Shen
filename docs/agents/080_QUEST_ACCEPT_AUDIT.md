@@ -1880,7 +1880,8 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   on wave63 and passing on a pack with the rows; the other pack tests pass on both. The wiki pages
   `quest-accept.md` and `quest-accept-shape.md` are regenerated from that pack. In-game checks:
   QST-91 (601, 5024, 6026), QST-94 (75511, 75935) and three filled mains under QST-87, none run;
-  they wait on a pack built with the rows.
+  they wait on a pack built with the rows, and QST-87 and QST-96 stay open until a live pack
+  carries them.
 - [11-30-2026] (03:29:56) C1: the open list, written from the pack with C2's rows into 079's quest
   accept entry (QST-95): 1,519 rowless steps in 1,310 mains (119 EQ mains whose activity the
   official schedule no longer runs, so they cannot be recorded), 86 mains with a derived finding
