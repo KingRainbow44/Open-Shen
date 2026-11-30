@@ -657,6 +657,7 @@ mod tests {
 
         on_avatar_change_weapon_skin(&mut harness.world, &ctx, req(BOW_SKIN));
         on_avatar_change_weapon_skin(&mut harness.world, &ctx, req(SWORD_SKIN));
+        harness.settle();
 
         let changed: Vec<_> = harness
             .events()
