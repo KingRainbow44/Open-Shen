@@ -84,6 +84,18 @@ message ExpeditionDetailBin {
   repeated uint32 history = 9;
   // Official `expedition_finish_count`: paths finished this schedule, read by watcher 324.
   uint32 finish_count = 10;
+  // Friends' paths this player's avatars helped, oldest first, at most 100.
+  repeated ExpeditionAssistRecordBin assist_records = 11;
+}
+
+// Official `ExpeditionAssistRecordBin`: who borrowed which avatar, and when the path started.
+message ExpeditionAssistRecordBin {
+  uint32 avatar_id = 1;
+  // Unix seconds.
+  uint32 assist_time = 2;
+  uint32 target_uid = 3;
+  string target_nick_name = 4;
+  string online_id = 5;
 }
 
 message ExpeditionPathBin {
@@ -96,6 +108,10 @@ message ExpeditionPathBin {
   repeated uint32 avatar_ids = 6;
   float bonus_probability = 7;
   uint32 challenge_id = 8;
+  // The friend's avatar sent along, as the start asked for it.
+  uint32 assist_uid = 9;
+  uint32 assist_avatar_id = 10;
+  uint32 assist_costume_id = 11;
 }
 
 message ExpeditionChallengeBin {
@@ -287,6 +303,19 @@ message ChannellerSlabDetailBin {
   repeated uint32 first_pass_taken = 5;
   repeated SlabLoopPicksBin last_picks = 6;
   uint32 last_difficulty = 7;
+  // Slot to worn buff; official `single_buff_scheme` and `mp_buff_scheme`.
+  map<uint32, uint32> single_slots = 8;
+  map<uint32, uint32> mp_slots = 9;
+  repeated SlabAssistBin assists = 10;
+  // Loop dungeon reward ids taken, ascending.
+  repeated uint32 taken_score_rewards = 11;
+}
+
+// A friend's avatar lending its energy, at the showcase level it was saved with.
+message SlabAssistBin {
+  uint32 uid = 1;
+  uint32 avatar_id = 2;
+  uint32 avatar_level = 3;
 }
 
 // The conditions a loop dungeon was last entered with.

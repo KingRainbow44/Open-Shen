@@ -227,7 +227,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let data = world.resource::<GameData>().0.clone();
     let reads = WorldReads::of(world);
     let group_pos = |group: GroupId| (reads.group_pos)(world, group);
-    let info = detail_info(&data.activity().slab, &saved, activity, &days, group_pos)?;
+    let mut info = detail_info(&data.activity().slab, &saved, activity, &days, group_pos)?;
+    info.buff_info = Some(crate::slab_buff::buff_info(world, player, &saved));
 
     Some(Detail::ChannelerSlabInfo(info))
 }
@@ -343,6 +344,7 @@ fn loop_stage(
     ChannelerSlabLoopDungeonStageInfo {
         dungeon_info_list,
         last_difficulty_id: saved.last_difficulty,
+        taken_reward_index_list: saved.taken_score_rewards.clone(),
         is_open: days.is_open(loop_preview.open_day),
         open_time: days.open_time(loop_preview.open_day),
         ..ChannelerSlabLoopDungeonStageInfo::default()

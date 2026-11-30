@@ -44,6 +44,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
+  `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
+  `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -66,7 +69,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   resent on each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
   start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
   begin; the held buffs, each loop dungeon's last picks and first pass flag, the last difficulty
-  (`slab_loop.rs` keeps them); the tokens as the coin at 122. Wearing buffs is not built.
+  (`slab_loop.rs` keeps them); the tokens as the coin at 122; the buff schemes, energy and
+  assists (`slab_buff.rs`) and the taken score rewards.
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
@@ -142,9 +146,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the daily draw onto free map marks (difficulty 1 never twice, locked until the day's challenge
   is finished), a 3 second timer finishing started paths (stopped at the settle), counting them
   for `ACTIVITY_EXPEDITION_FINISH`, `start` (`ExpeditionStartReq` on the base schema), `recall`
-  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command,
-  `holds_avatar` for player-core's avatar expedition check, and the detail's path list. Assists
-  are not built.
+  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command and
+  the base schema's recall and reward requests, `holds_avatar` for player-core's avatar
+  expedition check, and the detail's path list. An assist checks the friend's brief and showcase
+  level and joins the bonus; a finished assisted path sends `SendExpeditionAssist` for the
+  friend's record, which `add_assist_record` keeps (at most 100) for
+  `GetExpeditionAssistInfoListReq`.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
   `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
@@ -324,9 +331,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   score, the finish challenge's settle keeping each loop dungeon's best and setting
   `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result; an
   entry's last difficulty and picks, the base schema's `ChannellerSlabLoopDungeonSelectConditionReq`
-  (the world's challenge info notify) and `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`, buffs
-  from their `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up
-  front for player-core's `check_grant`.
+  (the world's challenge info notify with the co-op scheme's buffs),
+  `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `..TakeScoreRewardReq`, buffs from their
+  `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up front for
+  player-core's `check_grant`; `check_spend` and `spend_tokens` back player-core's
+  `SlabTokenSpend`.
+- `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
+  bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
+  requests), the assist save over the friends' briefs refitting both schemes, the detail's buff
+  info, and `SlabLoopScheme`, `loop_scheme` and `on_loop_scene_entered` for the game's loop
+  dungeon ability groups.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,

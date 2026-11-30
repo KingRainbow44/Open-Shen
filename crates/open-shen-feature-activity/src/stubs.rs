@@ -11,8 +11,7 @@ use open_shen_proto::game::{
     BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp,
     ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
-    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabSaveAssistInfoReq, ChannellerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
+    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
     CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq, EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
@@ -74,7 +73,6 @@ activity_stubs! {
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq => ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq => ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabSaveAssistInfoReq => ChannellerSlabSaveAssistInfoRsp,
     CoinCollectChooseSkillReq => CoinCollectChooseSkillRsp,
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
@@ -129,7 +127,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last eleven are the game seam's: six dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 25] = [
+    const HANDLED: [&str; 33] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -138,11 +136,19 @@ mod tests {
         "ActivityTakeWatcherRewardReq",
         "ChannellerSlabLoopDungeonSelectConditionReq",
         "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
+        "ChannellerSlabLoopDungeonTakeScoreRewardReq",
+        "ChannellerSlabSaveAssistInfoReq",
+        "ChannellerSlabTakeoffBuffReq",
+        "ChannellerSlabWearBuffReq",
+        "ExpeditionRecallReq",
         "ExpeditionStartReq",
+        "ExpeditionTakeRewardReq",
         "FungusCultivateReq",
         "FungusRenameReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
+        "GetActivityScheduleReq",
+        "GetExpeditionAssistInfoListReq",
         "LeyLineChallengeSetReliquaryReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",

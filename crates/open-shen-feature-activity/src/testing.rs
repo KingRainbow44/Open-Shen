@@ -37,18 +37,18 @@ use open_shen_resources::{
     LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
     LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
     NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
+    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow,
     SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
     ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow,
-    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow,
-    WinterCampRaceRow, WinterCampTables,
+    SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -56,11 +56,13 @@ use open_shen_types::{
     SkillId, Uid, UnixMillis,
 };
 
+use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
     ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
 };
+use crate::expedition_path::SendExpeditionAssist;
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
@@ -385,6 +387,17 @@ pub(crate) const LOOP_FIRST_PASS_REWARD: RewardId = RewardId(3_015_201);
 /// A `useOnGain` material adding slab buff `SLAB_BUFF`.
 pub(crate) const SLAB_BUFF_MATERIAL: ItemId = ItemId(200_241);
 pub(crate) const SLAB_BUFF: u32 = 38;
+pub(crate) const SLAB_BUFF_ABILITY: &str = "SlabPurpleBerserker";
+pub(crate) const SLAB_PURPLE_BUFF: u32 = 39;
+pub(crate) const SLAB_BLUE_BUFF: u32 = 43;
+pub(crate) const SLAB_GREEN_BUFF: u32 = 50;
+pub(crate) const SLAB_GREEN_BUFF_ABILITY: &str = "SlabGreen";
+pub(crate) const SLAB_GREEN_BUFF_TWO: u32 = 51;
+/// Grades 400 and 1000, each paying `FIVE_GEMS`.
+pub(crate) const SLAB_SCORE_REWARD: u32 = 1;
+pub(crate) const SLAB_HIGH_SCORE_REWARD: u32 = 2;
+/// `CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT`; the single limit is 1000.
+pub(crate) const SLAB_MP_ENERGY_LIMIT: u32 = 230;
 /// A `useOnGain` material naming slab buff 1, which has no buff row.
 pub(crate) const ROWLESS_BUFF_MATERIAL: ItemId = ItemId(200_201);
 pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
@@ -2492,8 +2505,71 @@ fn slab_tables() -> SlabTables {
         chapters: Table::from_rows("chapters", chapters).unwrap(),
         previews: Table::from_rows("previews", vec![preview]).unwrap(),
         loop_previews: Table::from_rows("loop previews", vec![loop_preview]).unwrap(),
-        buffs: Table::from_rows("buffs", vec![SlabBuffRow { id: SLAB_BUFF }]).unwrap(),
+        buffs: Table::from_rows("buffs", slab_buffs()).unwrap(),
+        buff_energies: Table::from_rows("buff energies", slab_buff_energies()).unwrap(),
+        buff_costs: Table::from_rows("buff costs", slab_buff_costs()).unwrap(),
+        loop_rewards: Table::from_rows("loop rewards", slab_loop_rewards()).unwrap(),
     }
+}
+
+fn slab_buffs() -> Vec<SlabBuffRow> {
+    let buff = |id, quality, ability_name: &str| SlabBuffRow {
+        id,
+        quality,
+        ability_name: ability_name.to_owned(),
+    };
+
+    vec![
+        buff(SLAB_BUFF, QualityType::Purple, SLAB_BUFF_ABILITY),
+        buff(SLAB_PURPLE_BUFF, QualityType::Purple, "SlabPurple"),
+        buff(SLAB_BLUE_BUFF, QualityType::Blue, "SlabBlue"),
+        buff(SLAB_GREEN_BUFF, QualityType::Green, SLAB_GREEN_BUFF_ABILITY),
+        buff(SLAB_GREEN_BUFF_TWO, QualityType::Green, "SlabGreenTwo"),
+    ]
+}
+
+/// Single and co-op energy per avatar level band: 20 gives 30/40, 40 50/60, 90 100/110.
+fn slab_buff_energies() -> Vec<SlabBuffEnergyRow> {
+    let band = |id, avatar_level, single_energy, mp_energy| SlabBuffEnergyRow {
+        id,
+        avatar_level,
+        single_energy,
+        mp_energy,
+    };
+
+    vec![
+        band(1, 20, 30, 40),
+        band(2, 40, 50, 60),
+        band(3, 90, 100, 110),
+    ]
+}
+
+/// Purple 100, blue 150, green 50.
+fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
+    let cost = |id, quality, buff_cost| SlabBuffCostRow {
+        id,
+        quality,
+        buff_cost,
+    };
+
+    vec![
+        cost(1, QualityType::Green, 50),
+        cost(2, QualityType::Blue, 150),
+        cost(3, QualityType::Purple, 100),
+    ]
+}
+
+fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
+    let reward = |id, score_grade| SlabLoopRewardRow {
+        id,
+        reward_id: FIVE_GEMS,
+        score_grade,
+    };
+
+    vec![
+        reward(SLAB_SCORE_REWARD, 400),
+        reward(SLAB_HIGH_SCORE_REWARD, 1000),
+    ]
 }
 
 /// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
@@ -2565,6 +2641,14 @@ pub(crate) fn item_tables() -> ItemTables {
         ),
         expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_SUPER_ELEM_COEF", &["2"]),
         expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_2_PARAMS", &["3", "60,80"]),
+        expedition_const(
+            "CONST_VALUE_CHANNELLER_SLAB_SINGLE_BUFF_ENERGY_LIMIT",
+            &["1000"],
+        ),
+        expedition_const(
+            "CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT",
+            &[&SLAB_MP_ENERGY_LIMIT.to_string()],
+        ),
     ];
 
     ItemTables {
@@ -2659,6 +2743,8 @@ pub(crate) struct Caught {
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub mails: Vec<SendMail>,
+    pub friend_briefs: Vec<FetchFriendBriefs>,
+    pub expedition_assists: Vec<SendExpeditionAssist>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -2718,6 +2804,15 @@ const CATCHER: Plugin = Plugin {
             world.resource_mut::<Caught>().scene_tags.push(intent)
         });
         r.on_intent(|world, intent: SendMail| world.resource_mut::<Caught>().mails.push(intent));
+        r.on_intent(|world, intent: FetchFriendBriefs| {
+            world.resource_mut::<Caught>().friend_briefs.push(intent)
+        });
+        r.on_intent(|world, intent: SendExpeditionAssist| {
+            world
+                .resource_mut::<Caught>()
+                .expedition_assists
+                .push(intent)
+        });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.insert(intent.bundle_id);
