@@ -59,10 +59,10 @@ pub struct GiveUpDuel {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.duel.back`; the reply comes back through `duel::on_back_reply`.
+/// Calls `gcg.duel.back`; the game answers `ctx`'s request with multi's reply.
 #[derive(Clone, Copy, Debug)]
 pub struct BackToDuel {
-    pub uid: Uid,
+    pub ctx: HandlerCtx,
     pub duel_id: u32,
     pub verify_code: u32,
 }

@@ -3,7 +3,8 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::{
-    Entity, GameData, PlayerIndex, PlayerUid, Registrar, Resource, World, request as push_intent,
+    Entity, GameData, Outbox, PlayerIndex, PlayerUid, Registrar, Resource, World,
+    request as push_intent,
 };
 use open_shen_feature_gcg::challenge::{DuelStats, Settle};
 use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
@@ -18,7 +19,9 @@ use open_shen_feature_gcg::model::{
 use open_shen_feature_gcg::pick::{self, PickCall, PickStart};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
-use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
+use open_shen_proto::game::{
+    GCGAskDuelRsp, GCGBackToDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify,
+};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
@@ -246,10 +249,11 @@ fn ask_replied(world: &mut World, intent: AskDuel, reply: Result<GcgAskDuelRsp, 
 
 fn back_to_duel(world: &mut World, intent: BackToDuel) {
     let BackToDuel {
-        uid,
+        ctx,
         duel_id,
         verify_code,
     } = intent;
+    let uid = ctx.uid;
     let request = GcgBackToDuelReq {
         duel_id,
         verify_code,
@@ -267,19 +271,26 @@ fn back_to_duel(world: &mut World, intent: BackToDuel) {
     );
 }
 
-/// A finished room still answers `SUCC` in its linger, though its settle ended the duel here.
+/// Always answered, as official; a lingering finished room says `SUCC`, so check the duel.
 fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String>) {
     let BackToDuel {
-        uid,
+        ctx,
         duel_id,
         verify_code,
     } = intent;
+    let uid = ctx.uid;
     let retcode = answered(reply, duel_id);
-    if !is_current(world, uid, duel_id, verify_code) {
-        return debug!("back to duel {duel_id} of {uid} answered after it ended, dropped");
+    if is_current(world, uid, duel_id, verify_code) {
+        duel::on_back_reply(world, uid, retcode);
+    } else {
+        debug!("back to duel {duel_id} of {uid} answered after it ended, not rejoined");
     }
 
-    duel::on_back_reply(world, uid, retcode);
+    let rsp = GCGBackToDuelRsp {
+        retcode: retcode.0,
+        ..GCGBackToDuelRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
 /// Multi settles a duel it ends; one it no longer holds is only forgotten here.
@@ -710,11 +721,11 @@ fn stats_of(stats: &GcgDuelStats) -> DuelStats {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_ecs::prelude::{SignalQueue, spawn_player};
+    use open_shen_ecs::prelude::{HandlerCtx, SignalQueue, spawn_player};
     use open_shen_feature_gcg::model::{BusinessType, GcgDuelLink};
     use open_shen_proto::game::{GCGHeartBeatNotify, GCGOperationReq};
     use open_shen_transport::proto::GcgOperationAnswer;
-    use open_shen_types::{DungeonId, PointId};
+    use open_shen_types::{ClientSeq, DungeonId, PointId};
 
     use super::*;
 
@@ -993,6 +1004,7 @@ mod tests {
     fn playing(duel_id: u32, verify_code: u32) -> (World, Entity) {
         let mut world = World::new();
         world.init_resource::<SignalQueue>();
+        world.init_resource::<Outbox>();
         let player = spawn_player(&mut world, PLAYER).unwrap();
         let active = GcgActiveDuel {
             duel_id,
@@ -1006,12 +1018,31 @@ mod tests {
         (world, player)
     }
 
-    fn back(duel_id: u32, verify_code: u32) -> BackToDuel {
-        BackToDuel {
+    fn back(player: Entity, duel_id: u32, verify_code: u32) -> BackToDuel {
+        let ctx = HandlerCtx {
             uid: PLAYER,
+            player,
+            client_seq: ClientSeq(3),
+            sent_ms: None,
+        };
+
+        BackToDuel {
+            ctx,
             duel_id,
             verify_code,
         }
+    }
+
+    /// Each `GCGBackToDuelRsp` sent, with the client seq it answers.
+    fn back_answers(world: &mut World) -> Vec<(Retcode, Option<ClientSeq>)> {
+        let sent = world.resource_mut::<Outbox>().take();
+
+        sent.into_iter()
+            .filter_map(|out| {
+                let rsp = GCGBackToDuelRsp::try_from(out.packet).ok()?;
+                Some((Retcode(rsp.retcode), out.client_seq))
+            })
+            .collect()
     }
 
     fn no_game_ask() -> Result<GcgAskDuelRsp, String> {
@@ -1030,10 +1061,30 @@ mod tests {
     fn a_back_answered_for_the_duel_played_rejoins_its_table() {
         let (mut world, player) = playing(9, 4);
 
-        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+        back_replied(&mut world, back(player, 9, 4), Ok(Retcode::SUCC.0));
 
         assert!(world.get::<GcgDuelLink>(player).is_some());
         assert!(!world.resource::<SignalQueue>().is_empty());
+        let answers = back_answers(&mut world);
+        assert_eq!(answers, [(Retcode::SUCC, Some(ClientSeq(3)))]);
+    }
+
+    #[test]
+    fn a_back_without_a_game_or_an_answer_from_multi_answers_its_retcode() {
+        let (mut lost, lost_player) = playing(9, 4);
+        let (mut unanswered, unanswered_player) = playing(9, 4);
+
+        let no_game = Ok(Retcode::GCG_BACK_DUEL_NO_GAME.0);
+        back_replied(&mut lost, back(lost_player, 9, 4), no_game);
+        let timed_out = Err("timed out".to_owned());
+        back_replied(&mut unanswered, back(unanswered_player, 9, 4), timed_out);
+
+        let no_game = (Retcode::GCG_BACK_DUEL_NO_GAME, Some(ClientSeq(3)));
+        assert_eq!(back_answers(&mut lost), [no_game]);
+        assert_eq!(duel_of(&lost, lost_player), None);
+        let failed = (Retcode::FAIL, Some(ClientSeq(3)));
+        assert_eq!(back_answers(&mut unanswered), [failed]);
+        assert!(unanswered.resource::<SignalQueue>().is_empty());
     }
 
     #[test]
@@ -1041,17 +1092,19 @@ mod tests {
         let (mut world, player) = playing(10, 6);
         world.entity_mut(player).remove::<GcgActiveDuel>();
 
-        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+        back_replied(&mut world, back(player, 9, 4), Ok(Retcode::SUCC.0));
 
         assert!(world.get::<GcgDuelLink>(player).is_none());
         assert!(world.resource::<SignalQueue>().is_empty());
+        let answers = back_answers(&mut world);
+        assert_eq!(answers, [(Retcode::SUCC, Some(ClientSeq(3)))]);
     }
 
     #[test]
     fn a_back_for_another_verify_code_is_stale() {
         let (mut world, player) = playing(9, 5);
 
-        back_replied(&mut world, back(9, 4), Ok(Retcode::SUCC.0));
+        back_replied(&mut world, back(player, 9, 4), Ok(Retcode::SUCC.0));
 
         assert!(world.get::<GcgDuelLink>(player).is_none());
         assert!(world.resource::<SignalQueue>().is_empty());

@@ -167,11 +167,11 @@ pub use excel::exploration::{
     BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, DungeonMapAreaRow,
     EntranceCond, EntranceCondType, ExploreAreaTotalRow, ExploreMaterialRow,
     InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MonsterCategory, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
-    WorldAreaAction,
+    MapMarkCreateCondition, MapMarkCreateType, MichiaeAntiErosionRow, MichiaeErosionAreaRow,
+    MonsterCategory, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::fireworks::{
@@ -354,7 +354,7 @@ pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
 pub use server::exhibition::{
     ExhibitionDisplayCond, ExhibitionDisplayParam, ExhibitionDisplayParamType,
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
-    ExhibitionSeriesType, ExhibitionTables, PlayerExhibitionRow,
+    ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};
@@ -373,6 +373,9 @@ pub use server::ley_line::{
 };
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::regional_play::{
+    RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
+};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::role_combat_act::{
     RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,

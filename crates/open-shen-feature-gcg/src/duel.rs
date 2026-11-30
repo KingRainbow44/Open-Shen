@@ -894,7 +894,7 @@ pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
     }
 
     let back = BackToDuel {
-        uid: ctx.uid,
+        ctx: *ctx,
         duel_id: active.duel_id,
         verify_code: active.verify_code,
     };
@@ -2501,8 +2501,11 @@ pub(crate) mod tests {
         assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
         assert!(harness.captured().give_ups.is_empty());
         let backs = std::mem::take(&mut harness.captured().backs);
-        let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
-        assert_eq!(forwarded, [5]);
+        let forwarded: Vec<(u32, ClientSeq)> = backs
+            .iter()
+            .map(|back| (back.duel_id, back.ctx.client_seq))
+            .collect();
+        assert_eq!(forwarded, [(5, ClientSeq(3))]);
     }
 
     #[test]

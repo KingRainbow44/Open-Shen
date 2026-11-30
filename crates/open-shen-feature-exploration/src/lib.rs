@@ -19,6 +19,7 @@ mod open_state;
 mod persist;
 pub mod proto;
 pub mod region_search;
+pub mod regional_play;
 pub mod reputation;
 pub mod request;
 mod reward;
@@ -77,11 +78,13 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ROUTINE);
     r.persist(persist::GROUP_LINK);
     r.persist(persist::DEATH_ZONE);
+    r.persist(persist::REGIONAL_PLAY);
     r.init_world(|world, _| {
         conds::register(world);
         watchers::install_refreshes(world);
         tribal::warn_unresolved(world);
     });
+    r.on_player(PlayerPhase::Spawned, investigation::on_spawned);
     r.on_player(PlayerPhase::Login, city::on_login);
     r.on_player(PlayerPhase::Login, offering::on_login);
     r.on_player(PlayerPhase::Login, blossom::on_login);

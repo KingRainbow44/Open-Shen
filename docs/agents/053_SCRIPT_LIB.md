@@ -2784,6 +2784,25 @@ regional play config and are not built. Tests: `death_zone_status_reads_the_owne
 `change_death_zone_is_0_only_for_an_id_without_is_open` now expects 0 for `(0, {})`, the
 harness's group 7 being in a zone.
 
+Regional plays over the config: 017 reads the optional `Server/ConfigRegionalPlay.json` (official
+3.4's in the live pack) and 069's `regional_play` holds each player's scene plays and vars, so the
+four play names follow official over them; the rows of the first table stay their answers while
+no play is held. The uid names an online player of this world (official `findOnlinePlayer`).
+
+| Name | Returns |
+|---|---|
+| `GetRegionalPlayVarValue` | the var's value in the player's map (its guest map in another's world); 0.0 for an offline uid, an unknown var type or a var never set |
+| `SetRegionalPlayVarValue` | 0 with the value clamped into 0 to the play's maximum; -1 for an offline uid, an unknown var type, a play not held, the light stone's energy (official `isVarCanBeModified` needs the widget, not built) or a maximum of 0 |
+| `AddRegionalPlayVarValue` | as the set, over the var plus the value; -1 for 0 |
+| `SetDarkPressureLevel` | 0 when the context uid's player stands in the frame's scene, its last play is held and is Michiae Matsuri's, and the level is a `MichiaeErosionAreaExcelConfigData` area; else -1 |
+
+Tests: `regional_play_vars_read_0_and_refuse_writes_without_a_held_play` (was
+`regional_play_vars_read_a_float_0_and_refuse_every_write`),
+`regional_play_vars_of_the_michiae_play_clamp_into_its_range`,
+`set_dark_pressure_level_needs_the_michiae_play_and_an_erosion_area` (was
+`set_dark_pressure_level_is_minus_one`). In-game: group 177007001's `AddRegionalPlayVarValue`
+(FEA-176) now answers 0 in scene 7.
+
 ### M8 scene play battle and Aster mid bindings (batch 18, `scene_play.rs`, `aster.rs`)
 
 The thirteen scene play battle calls go through official `ScriptLib::findScenePlayBattlePtr`:
@@ -4376,3 +4395,7 @@ the feature each proves:
   entry, so `AfterSuccess` needs no loaded group. Test
   `a_dungeon_restart_zeroes_its_series_replaceable_values_with_no_scene_entry` seen failing
   first.
+- [11-29-2026] (12:00:00) `feat/feature-exploration-regional-play-config` (FEA-176): the
+  regional play var calls and `SetDarkPressureLevel` follow 069's `regional_play` over the live
+  pack's official 3.4 `Server/ConfigRegionalPlay.json`, as designed under "Regional plays over
+  the config". In-game checks under FEA-176, not run.

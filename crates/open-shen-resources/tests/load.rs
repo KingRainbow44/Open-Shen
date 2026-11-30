@@ -4669,6 +4669,15 @@ fn the_real_pack_exhibition_rows_are_official_3_4s() {
     let level = "Permanent_SumeruNurseryPlay_LevelCount";
     assert!(tables.lua_writable(level, GroupId(133301110), &[]));
     assert!(!tables.lua_writable(level, GroupId(133002118), &[3]));
+    let shortest = open_shen_resources::ExhibitionServerTrigger::MistTrialShortestSuccessTime;
+    assert_eq!(tables.server_key_exhibitions(7106, shortest), [10701001]);
+    let success = open_shen_resources::ExhibitionServerTrigger::MistTrialSuccess;
+    assert_eq!(
+        tables.server_key_exhibitions(8307, success),
+        [11801028, 11801035]
+    );
+    let reactions = tables.reaction_set(10701012).unwrap();
+    assert_eq!(reactions.iter().copied().collect::<Vec<_>>(), [2, 7]);
 }
 
 #[test]

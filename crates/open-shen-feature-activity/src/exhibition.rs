@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::{ExhibitionSeriesType, ExhibitionTables};
+use open_shen_resources::{ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables};
 use open_shen_types::{DungeonId, GroupId, Uid};
 use tracing::debug;
 
@@ -154,19 +154,19 @@ pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue
         .unwrap_or_default()
 }
 
-/// Official `internalAdd*Data`: saturating, dropped unless the id's series is active, then watched.
+/// Official `internalAdd*Data`: saturating, watched, and false unless the id's series is active.
 pub fn add(
     world: &mut World,
     player: Entity,
     id: ExhibitionId,
     field: ExhibitionField,
     value: u32,
-) {
+) -> bool {
     if !is_active(world, player, id) {
-        return;
+        return false;
     }
     let Some(mut held) = exhibitions_mut(world, player) else {
-        return;
+        return false;
     };
     let (before, after) = held.0.entry(id).or_default().add(field, value);
 
@@ -177,6 +177,8 @@ pub fn add(
         after,
     };
     watcher::on_exhibition_added(world, player, &change);
+
+    true
 }
 
 /// Official `add*DataByLuaTrigger` after its write check: every id the key names.
@@ -191,6 +193,124 @@ pub fn add_by_key(
         add(world, player, id, field, value);
     }
     Ok(())
+}
+
+/// Official `getReplaceableValueWithParam`: 0 for several ids, none for no id (official reads 0).
+pub(crate) fn server_replaceable(
+    world: &World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+) -> Option<u32> {
+    match server_ids(world, param, trigger)[..] {
+        [] => None,
+        [id] => Some(value(world, player, id).replaceable),
+        _ => Some(0),
+    }
+}
+
+/// Whether the key names an id and every one still holds accumulable 0.
+pub(crate) fn server_accumulable_unset(
+    world: &World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+) -> bool {
+    let ids = server_ids(world, param, trigger);
+    let unset = |id: &ExhibitionId| value(world, player, *id).accumulable == 0;
+    !ids.is_empty() && ids.iter().all(unset)
+}
+
+/// Official `setReplaceableDataWithParam`: the value replaces what each id held.
+pub(crate) fn set_server_replaceable(
+    world: &mut World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+    value: u32,
+) {
+    for id in server_ids(world, param, trigger) {
+        if let Some(change) = set_replaceable(world, player, id, |_| value) {
+            watcher::on_exhibition_added(world, player, &change);
+        }
+    }
+}
+
+/// Official `setMaxReplaceableDataWithParam`.
+pub(crate) fn set_server_max_replaceable(
+    world: &mut World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+    value: u32,
+) {
+    for id in server_ids(world, param, trigger) {
+        if let Some(change) = set_replaceable(world, player, id, |held| held.max(value)) {
+            watcher::on_exhibition_added(world, player, &change);
+        }
+    }
+}
+
+/// Official `addSuccessTimesWithParam`: an accumulable `add` on each id.
+pub(crate) fn add_server_accumulable(
+    world: &mut World,
+    player: Entity,
+    param: u32,
+    trigger: ExhibitionServerTrigger,
+    value: u32,
+) {
+    for id in server_ids(world, param, trigger) {
+        if add(world, player, id, ExhibitionField::Accumulable, value) {
+            debug!("exhibition {} accumulable +{value} by server key", id.0);
+        }
+    }
+}
+
+/// Official `setMaxReplaceableDataByMapWithParam`: each id's reactions summed; no watcher hears it.
+pub(crate) fn set_server_max_reactions(
+    world: &mut World,
+    player: Entity,
+    param: u32,
+    counts: &BTreeMap<u32, u32>,
+) {
+    let trigger = ExhibitionServerTrigger::MistTrialElementReactionCount;
+    for id in server_ids(world, param, trigger) {
+        let Some(reactions) = tables(world).reaction_set(id.0) else {
+            continue;
+        };
+        let sum = reactions
+            .iter()
+            .filter_map(|reaction| counts.get(reaction))
+            .fold(0_u32, |sum, count| sum.saturating_add(*count));
+        set_replaceable(world, player, id, |held| held.max(sum));
+    }
+}
+
+/// Official `internalSet*ReplaceableData`: `next` of the held value, on an active series only.
+fn set_replaceable(
+    world: &mut World,
+    player: Entity,
+    id: ExhibitionId,
+    next: impl FnOnce(u32) -> u32,
+) -> Option<ExhibitionChange> {
+    if !is_active(world, player, id) {
+        return None;
+    }
+    let mut held = exhibitions_mut(world, player)?;
+    let value = held.0.entry(id).or_default();
+    let before = value.replaceable;
+    value.replaceable = next(before);
+
+    debug!(
+        "exhibition {} replaceable {before} -> {} by server key",
+        id.0, value.replaceable
+    );
+    Some(ExhibitionChange {
+        id,
+        field: ExhibitionField::Replaceable,
+        before,
+        after: value.replaceable,
+    })
 }
 
 /// Official `internalClearReplaceableData`: only an id of an active series.
@@ -330,6 +450,11 @@ fn known_key(world: &World, key: &str) -> Result<Vec<ExhibitionId>, ExhibitionRe
     Ok(ids)
 }
 
+fn server_ids(world: &World, param: u32, trigger: ExhibitionServerTrigger) -> Vec<ExhibitionId> {
+    let ids = tables(world).server_key_exhibitions(param, trigger);
+    ids.iter().map(|&id| ExhibitionId(id)).collect()
+}
+
 fn series_ids(world: &World, series: ExhibitionSeriesId) -> Vec<ExhibitionId> {
     let ids = tables(world).series_exhibitions(series.0);
     ids.iter().map(|&id| ExhibitionId(id)).collect()
@@ -406,14 +531,18 @@ fn from_bin(bin: ExhibitionsCompBin) -> Exhibitions {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{self as player_watcher, WatcherConfig, WatcherId, WatcherKind};
+    use open_shen_resources::{TypeName, WatcherTriggerType};
     use open_shen_types::UnixMillis;
 
     use super::*;
     use crate::testing::{
         BEGIN, DAY_MS, DUNGEON, DUNGEON_BLITZ, DUNGEON_BLITZ_KEY, EMPTY_SERIES, Harness,
-        IDLESS_KEY, NURSERY_FARM, NURSERY_FARM_KEY, NURSERY_GROUP, NURSERY_LEVEL,
-        NURSERY_LEVEL_KEY, NURSERY_ODD, NURSERY_SERIES, NURSERY_SHARED, SHARED_KEY, SUMMER,
-        SUMMER_BOAT_GUIDE, SUMMER_GUIDE, SUMMER_SHARED, UID, month,
+        IDLESS_KEY, MIST_TRIAL, MIST_TRIAL_BLOW, MIST_TRIAL_DUNGEON, MIST_TRIAL_REACTIONS,
+        MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS, MIST_TRIAL_TWIN_SHORTEST, NURSERY_FARM,
+        NURSERY_FARM_KEY, NURSERY_GROUP, NURSERY_LEVEL, NURSERY_LEVEL_KEY, NURSERY_ODD,
+        NURSERY_SERIES, NURSERY_SHARED, SHARED_KEY, SUMMER, SUMMER_BOAT_GUIDE, SUMMER_GUIDE,
+        SUMMER_SHARED, UID, month,
     };
 
     const LEVEL: ExhibitionId = ExhibitionId(NURSERY_LEVEL);
@@ -451,6 +580,140 @@ mod tests {
             write(harness, id, ExhibitionField::Replaceable, 4);
             write(harness, id, ExhibitionField::Accumulable, 6);
         }
+    }
+
+    fn replaceable_watcher(harness: &mut Harness, exhibition: u32, target: &str) -> WatcherId {
+        let id = WatcherId::new(WatcherKind::BattlePass, 1);
+        let trigger = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
+        let config = WatcherConfig {
+            trigger: TypeName::Known(trigger),
+            params: [exhibition.to_string().as_str(), target, "", "", ""].map(Box::from),
+            progress: 5,
+        };
+        player_watcher::add(&mut harness.world, harness.player, id, &config);
+        id
+    }
+
+    fn watcher_cur(harness: &Harness, id: WatcherId) -> u32 {
+        let progress = player_watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    #[test]
+    fn a_server_set_replaces_the_value_and_a_set_max_keeps_the_higher() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let world = &mut harness.world;
+        let shortest = ExhibitionServerTrigger::MistTrialShortestSuccessTime;
+        let blow = ExhibitionServerTrigger::MistTrialStrongestBlow;
+
+        set_server_replaceable(world, player, dungeon, shortest, 120);
+        set_server_replaceable(world, player, dungeon, shortest, 150);
+        set_server_max_replaceable(world, player, dungeon, blow, 900);
+        set_server_max_replaceable(world, player, dungeon, blow, 500);
+
+        assert_eq!(
+            server_replaceable(world, player, dungeon, shortest),
+            Some(150)
+        );
+        assert_eq!(server_replaceable(world, player, dungeon, blow), Some(900));
+        let shortest = read(&harness, ExhibitionId(MIST_TRIAL_SHORTEST));
+        assert_eq!(shortest, both(150, 0));
+    }
+
+    #[test]
+    fn a_server_read_is_zero_for_several_ids_and_none_for_no_id() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let player = harness.player;
+        let shortest = ExhibitionServerTrigger::MistTrialShortestSuccessTime;
+
+        set_server_replaceable(&mut harness.world, player, 7102, shortest, 80);
+
+        for twin in MIST_TRIAL_TWIN_SHORTEST {
+            assert_eq!(read(&harness, ExhibitionId(twin)), both(80, 0));
+        }
+        assert_eq!(
+            server_replaceable(&harness.world, player, 7102, shortest),
+            Some(0)
+        );
+        assert_eq!(
+            server_replaceable(&harness.world, player, 7199, shortest),
+            None
+        );
+    }
+
+    #[test]
+    fn a_server_write_lands_only_while_the_series_activity_opens() {
+        let mut harness = Harness::new();
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let world = &mut harness.world;
+        let blow = ExhibitionServerTrigger::MistTrialStrongestBlow;
+        let success = ExhibitionServerTrigger::MistTrialSuccess;
+
+        set_server_replaceable(world, player, dungeon, blow, 7);
+        add_server_accumulable(world, player, dungeon, success, 1);
+
+        assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_BLOW)), both(0, 0));
+        assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_SUCCESS)), both(0, 0));
+    }
+
+    #[test]
+    fn a_server_success_adds_to_the_accumulable_value() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let success = ExhibitionServerTrigger::MistTrialSuccess;
+
+        add_server_accumulable(&mut harness.world, player, dungeon, success, 1);
+        add_server_accumulable(&mut harness.world, player, dungeon, success, 1);
+
+        assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_SUCCESS)), both(0, 2));
+    }
+
+    #[test]
+    fn the_reaction_count_sums_its_reactions_and_keeps_the_higher_sum() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let reactions = ExhibitionId(MIST_TRIAL_REACTIONS);
+
+        let counts = BTreeMap::from([(2, 3), (7, 4), (8, 9)]);
+        set_server_max_reactions(&mut harness.world, player, dungeon, &counts);
+        assert_eq!(read(&harness, reactions), both(7, 0));
+
+        let fewer = BTreeMap::from([(2, 1)]);
+        set_server_max_reactions(&mut harness.world, player, dungeon, &fewer);
+        assert_eq!(read(&harness, reactions), both(7, 0));
+    }
+
+    #[test]
+    fn a_reaction_count_write_moves_no_watcher() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let watcher = replaceable_watcher(&mut harness, MIST_TRIAL_REACTIONS, "5");
+
+        let counts = BTreeMap::from([(2, 7)]);
+        set_server_max_reactions(&mut harness.world, player, dungeon, &counts);
+        harness.settle();
+
+        assert_eq!(
+            read(&harness, ExhibitionId(MIST_TRIAL_REACTIONS)),
+            both(7, 0)
+        );
+        assert_eq!(watcher_cur(&harness, watcher), 0);
+    }
+
+    #[test]
+    fn a_server_set_reports_each_crossing_to_the_watchers() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let watcher = replaceable_watcher(&mut harness, MIST_TRIAL_BLOW, "1000");
+        let blow = ExhibitionServerTrigger::MistTrialStrongestBlow;
+
+        set_server_max_replaceable(&mut harness.world, player, dungeon, blow, 1200);
+        set_server_replaceable(&mut harness.world, player, dungeon, blow, 10);
+        set_server_replaceable(&mut harness.world, player, dungeon, blow, 1000);
+        harness.settle();
+
+        assert_eq!(watcher_cur(&harness, watcher), 2);
     }
 
     #[test]

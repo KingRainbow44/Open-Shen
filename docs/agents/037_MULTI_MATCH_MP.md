@@ -622,7 +622,10 @@ Room life:
    player back: the seat turns `Ready`, re-bound to the notify's `game` when it names one (agent).
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
-   game to the envelope sender, since a reconnect may land on another game server. As official
+   game to the envelope sender, since a reconnect may land on another game server, and turns the
+   seat `Ready` once the duel runs; before the start it stays `Loading`, as its client loads the
+   table again. The ask that starts the duel pushes the start to every other `Ready` seat, never
+   to the asker, whose snapshot already holds it (agent). As official
    `fillDuelInfo`, the snapshot carries the history: every pack sent since the start, rendered
    for the viewer (`history_msg_pack_list`, official `history_msg_pack_vec_`), and the cards the
    viewer saw once the duel started (`history_card_list`, official `recordHistoryCard`, which
@@ -638,7 +641,10 @@ Room life:
    `ai_*_think_time` lists (`think.rs`, official `getThinkTime`); a rule without a row waits
    `gcg.ai_think_ms` (1 s, `079#gcg-ai-trees-and-timing`) in every tree phase, and a wait no tree
    phase covers is answered at once under either. A PvE intention seat waits the row's flat
-   `monsterThinkMs` (official `monster_think_time_ms`) when the row carries it. `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
+   `monsterThinkMs` (official `monster_think_time_ms`) when the row carries it. The think starts
+   when the duel begins waiting on the AI seat (the operation, the AI's own move or the start that
+   opened the wait), not at the next 100 ms room pass, so a drawn 5 s goes out 5.0 to 5.1 s after
+   the pack before it (agent; official `onTick` arms it on its next pass). `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
 6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
    running and timeouts play its default operations. Not back within the rule's
    `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
@@ -1025,6 +1031,9 @@ Unit tests:
 - `operator_receives_message_packs_before_the_operation_rsp`
 - `server_seq_increases_by_one_per_pack_notify_per_viewer`
 - `an_ai_seat_acts_once_its_think_time_passes`
+- `the_ai_seats_first_action_of_a_round_is_timed_from_the_players_pass`
+- `each_later_action_is_timed_from_the_ai_seats_own_last_move`
+- `an_action_after_the_players_forced_choice_is_timed_from_the_choice`
 - `timer_defaults_and_ai_moves_are_logged_in_the_order_they_ran`
 - `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
 - `a_rule_without_disconnect_timeout_uses_the_configured_window`
@@ -1522,6 +1531,22 @@ each proves:
   and the create plays the match row's `aiGameId` when it has one, as official
   `onServerGCGCreateMatchAIGameNotify` does, else the request's game. No 7.2 match row carries
   `aiGameId` (079 "GCG Heated Battle Mode rules"). Tests seen failing first. In-game: none new.
+- [11-29-2026] L33-2 on `fix/multi-gcg-ai-think-time` (GCG-67 rule 2 timing): no think was
+  doubled. Each slow "first action" was two NPC moves, an elemental tuning (a `REBOOT` pack, its
+  first-action think) then the attack (a later-action think), and the 8 s pass after an attack
+  spanned the player's own forced character choice, 2 s before the pass. What was off: the think
+  was drawn on the first room pass after the wait opened, so every wait ran up to 0.2 s past
+  its range (4.2 s, 5.2 s). `Room::arm_ai` now draws it when the operation, the AI's own move or
+  the start opens the wait. Tests seen failing first. In-game: GCG-67's timing check, not run.
+- [11-29-2026] (21:55:00) L33-1 on `fix/multi-gcg-match-accept`: a back to a duel that has not
+  started yet leaves the seat `Loading`, as its client loads the table again. Both 7.2 clients
+  went back to an unstarted match duel; `back` marked both seats `Ready`, so the first ask
+  started the duel and also pushed the start packs to the asker after its own snapshot already
+  held them, and its client stopped on the VS screen with "Network error". A back to a running
+  duel still marks the seat `Ready`. Test
+  `a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing`, seen failing
+  first. The cause of the bounce itself is 071's (same date). In-game: GCG-45 and a new GCG-26
+  check, not run.
 - [11-29-2026] (22:13:28) `feat/gcg-engine-sprinting-stratagems` (074 "Pick duels", GCG-104,
   GCG-110): a formed pick team of two drafts in multi (`gcg/draft.rs`, beside the duel rooms
   under the duel id its duel later takes) instead of answering `FEATURE_CLOSED`, with
@@ -1530,3 +1555,10 @@ each proves:
   `gcg_pick` so multi and feature-gcg share it. Sprinting Stratagems' 510401 now runs, so
   `duel_mode`'s game 25 starts. Tests seen failing first. In-game: GCG-104, GCG-110 and GCG-111
   two-client checks, not run.
+- [11-29-2026] (22:25:21) rv854 fixes on `fix/multi-gcg-match-accept`: the ask that starts a duel
+  no longer pushes the start to the asker, whose snapshot holds it, so a seat that turned `Ready`
+  before any ask (an init finish, or a rejoin through an operation) cannot get the duplicate
+  pack either; design step 4 now states this and the back rule. Test
+  `an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker`, seen failing first. GCG-26's
+  loading screen check is reworded to reach the unstarted room: relog before the VS page shows,
+  with no `GCGAskDuelReq` from that uid before the relog in the gate trace. In-game: not run.

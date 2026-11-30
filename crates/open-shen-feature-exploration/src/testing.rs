@@ -37,17 +37,18 @@ use open_shen_resources::{
     HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
     HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, NatlanBountyRegionRow, NewActivityRow,
-    NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow,
-    QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
-    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
-    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
+    MichiaeErosionAreaRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow,
+    RefreshType, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
+    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
+    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
+    SceneTables, SubQuestRow, Table, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
+    TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
+    WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
@@ -64,6 +65,8 @@ use crate::events::{
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
+use crate::offering::{OfferingRecord, Offerings};
+use crate::regional_play::DARK_PRESSURE_MAX;
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -972,6 +975,84 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
     tables.death_zones = Table::from_rows("death zones", vec![open, closed]).unwrap();
 }
 
+pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);
+pub(crate) const LIGHT_STONE_SCENE: SceneId = SceneId(6);
+pub(crate) const MICHIAE_OFFERING: u32 = 4;
+
+fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
+    RegionalPlayConfig {
+        name: String::new(),
+        play_type,
+        bind_scene: SceneId(scene),
+        ability_group_name_list: vec![group.into()],
+        is_team: true,
+        var_list: Vec::new(),
+        offering_id: 0,
+    }
+}
+
+fn var(var_type: RegionalPlayVarType, init_value: f32) -> RegionalPlayVar {
+    RegionalPlayVar {
+        var_type,
+        init_value,
+        is_can_be_reset_after_respawn: false,
+    }
+}
+
+/// Official 3.4's three plays; the crystal limit holds 300 to offering level 2, then 330.
+fn regional_play_tables(tables: &mut ExplorationTables) {
+    use RegionalPlayVarType::*;
+
+    let michiae = RegionalPlayConfig {
+        var_list: vec![
+            var(MichiaeMatsuriDarkPressure, 0.0),
+            var(MichiaeMatsuriCrystalEnergy, 300.0),
+        ],
+        offering_id: MICHIAE_OFFERING,
+        ..play(
+            RegionalPlayType::MichiaeMatsuri,
+            7,
+            "DynamicAbility_MichiaeMatsuri_Pressure",
+        )
+    };
+    let light_stone = RegionalPlayConfig {
+        var_list: vec![var(LightStoneEnergy, 0.0)],
+        ..play(
+            RegionalPlayType::LightStone,
+            6,
+            "DynamicAbility_LightStone_TriggerLine",
+        )
+    };
+    let death_zone = RegionalPlayConfig {
+        var_list: vec![
+            var(DeathZoneBaseErosion, 0.0),
+            var(DeathZoneExtraErosion, 0.0),
+        ],
+        ..play(RegionalPlayType::DeathZone, 0, "DeathZone_AbilityGroup")
+    };
+    let plays = [
+        ("MichiaeMatsuri", michiae),
+        ("LightStone", light_stone),
+        ("DeathZone", death_zone),
+    ];
+    let plays = plays.map(|(name, play)| (name.to_owned(), play)).into();
+    tables.regional_plays = RegionalPlayConfigs::new("plays", plays).unwrap();
+
+    let anti = |foundation_level, crystal_energy_max_limit| MichiaeAntiErosionRow {
+        foundation_level,
+        crystal_energy_max_limit,
+    };
+    let antis = vec![
+        anti(0, 300.0),
+        anti(1, 300.0),
+        anti(2, 300.0),
+        anti(3, 330.0),
+    ];
+    tables.michiae_anti_erosions = Table::from_rows("anti erosions", antis).unwrap();
+    let area = |area_id| MichiaeErosionAreaRow { area_id };
+    tables.michiae_erosion_areas = Table::from_rows("areas", vec![area(0), area(1)]).unwrap();
+}
+
 /// Activity id to the schedule `GroupLinkReads` answers as open.
 #[derive(Resource, Default)]
 struct OpenActivities(BTreeMap<u32, u32>);
@@ -1264,6 +1345,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     routine_tables(&mut tables);
     group_link_tables(&mut tables);
     death_zone_tables(&mut tables);
+    regional_play_tables(&mut tables);
     tables
 }
 
@@ -1324,9 +1406,17 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: "CONST_VALUE_SNOW_MOUNTAIN_ROUTINE".into(),
         value: ["209", "1", "", "", "", ""].map(String::from).to_vec(),
     };
+    let dark_pressure = ConstValueRow {
+        name: DARK_PRESSURE_MAX.into(),
+        value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
-        const_values: ConstValues::from_rows("consts", vec![history, revise, routine]).unwrap(),
+        const_values: ConstValues::from_rows(
+            "consts",
+            vec![history, revise, routine, dark_pressure],
+        )
+        .unwrap(),
         item_limits: group_link_drop_limit(),
         ..ItemTables::default()
     });
@@ -1599,6 +1689,17 @@ impl Harness {
 
     pub fn set_game_hour(&mut self, hour: Option<u32>) {
         self.world.insert_resource(TestGameHour(hour));
+    }
+
+    pub fn set_offering_level(&mut self, player: Entity, offering_id: u32, level: u32) {
+        let record = OfferingRecord {
+            level,
+            ..OfferingRecord::default()
+        };
+        let offerings = self.world.get::<Offerings>(player);
+        let mut offerings = offerings.cloned().unwrap_or_default();
+        offerings.0.insert(offering_id, record);
+        self.world.entity_mut(player).insert(offerings);
     }
 
     /// A guest with an empty save in the owner's world.

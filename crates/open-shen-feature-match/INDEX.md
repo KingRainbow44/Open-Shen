@@ -19,8 +19,8 @@ pushes, general match bans, drafts, the mp play and scene play records and the m
   the result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or
   a lone owner's start), `RunDraftExec` and `DraftExec`.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
-  prompts, the general and card game confirm and dismiss notifies, a formed team's play started
-  by its first member.
+  prompts, the general and card game confirm and dismiss notifies, a formed general team's play
+  started by its first member, a formed card game team's stop.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read; written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
   a leaving guest's refusal, whatever it answered.

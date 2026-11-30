@@ -65,8 +65,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
   duel up, forgets it and is answered at once, as official. A start whose checks pass gives an
   active duel up first (official `startSingleGame`); one still being created refuses it. A
-  forwarded ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets
-  state). `start_pve`, the 7.2 PvE activity start the game seam calls with the opening activity's
+  forwarded ask is answered by multi's reply, a forwarded back by the game with multi's retcode
+  (`on_back_reply` sets state). `start_pve`, the 7.2 PvE activity start the game seam calls with the opening activity's
   schedule (`pve::plan_start`, then created like a level start, recording no level to restart);
   unanswered, as no version maps `GCGPVEStartGameRsp`, a refusal only logged.
 - `src/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
@@ -74,9 +74,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   row names its id, else the open schedule's built mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
-  `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
-  game against multi), `ForwardPickCall` (a two-player draft seat's call), `LeaveDungeon`, and
-  the tavern's `RefreshTavernCats`, `BroadcastTavernNpcs` and `BroadcastTavernInfo`, executed by the seam.
+  `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
+  verify code, executed by the game against multi), `ForwardPickCall` (a two-player draft seat's
+  call), `LeaveDungeon`, and the tavern's `RefreshTavernCats`, `BroadcastTavernNpcs` and
+  `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
   open state, self, host enter checks, guest in the host's own world, guest open state, guest

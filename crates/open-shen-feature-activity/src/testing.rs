@@ -87,6 +87,8 @@ pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
 pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
 /// Day 3, schedule 1, on dungeon 7102.
 pub(crate) const MIST_TRIAL_LATE_LEVEL: u32 = 17;
+/// Its only server key rows are `MIST_TRIAL_TWIN_SHORTEST`.
+pub(crate) const MIST_TRIAL_LATE_DUNGEON: DungeonId = DungeonId(7102);
 /// Schedule 1's mist trial avatar rows, standing for `MIST_TRIAL_AVATARS` by `MIST_TRIAL_TRIALS`.
 pub(crate) const MIST_TRIAL_PICKS: [u32; 2] = [1, 2];
 pub(crate) const MIST_TRIAL_TRIALS: [u32; 2] = [1001, 1002];
@@ -95,6 +97,17 @@ pub(crate) const MIST_TRIAL_AVATARS: [AvatarId; 2] = [AvatarId(10_000_002), Avat
 pub(crate) const MIST_TRIAL_OTHER_SCHEDULE: u32 = 3;
 /// Its trial avatar row is missing.
 pub(crate) const MIST_TRIAL_NO_TRIAL: u32 = 4;
+/// `MIST_TRIAL`'s refreshed series of server keys, each on `MIST_TRIAL_DUNGEON` unless named.
+pub(crate) const MIST_TRIAL_SERIES: u32 = 10701;
+pub(crate) const MIST_TRIAL_SHORTEST: u32 = 10_701_001;
+pub(crate) const MIST_TRIAL_BLOW: u32 = 10_701_002;
+pub(crate) const MIST_TRIAL_DAMAGE: u32 = 10_701_003;
+/// Sums reactions 2 and 7.
+pub(crate) const MIST_TRIAL_REACTIONS: u32 = 10_701_004;
+pub(crate) const MIST_TRIAL_BURSTS: u32 = 10_701_020;
+pub(crate) const MIST_TRIAL_SUCCESS: u32 = 10_701_029;
+/// Two shortest time ids on dungeon 7102.
+pub(crate) const MIST_TRIAL_TWIN_SHORTEST: [u32; 2] = [10_701_005, 10_701_009];
 pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
@@ -1674,7 +1687,7 @@ fn exhibition_tables() -> ExhibitionTables {
         is_disuse: false,
         param: Vec::new(),
     };
-    let exhibitions = vec![
+    let mut exhibitions = vec![
         exhibition(NURSERY_LEVEL, NURSERY_SERIES, NURSERY_LEVEL_KEY),
         exhibition(NURSERY_FARM, NURSERY_SERIES, NURSERY_FARM_KEY),
         exhibition(NURSERY_ODD, NURSERY_SERIES, "Permanent_Odd"),
@@ -1690,6 +1703,40 @@ fn exhibition_tables() -> ExhibitionTables {
         ),
         exhibition(DUNGEON_BLITZ, 10401, DUNGEON_BLITZ_KEY),
     ];
+    let server = |id, key: &str, params: &[&str]| PlayerExhibitionRow {
+        key_type: ExhibitionKeyType::Server,
+        param: params.iter().map(|param| (*param).to_owned()).collect(),
+        ..exhibition(id, MIST_TRIAL_SERIES, key)
+    };
+    let dungeon = MIST_TRIAL_DUNGEON.0.to_string();
+    let on_dungeon = ["", dungeon.as_str()];
+    let [first_twin, second_twin] = MIST_TRIAL_TWIN_SHORTEST;
+    exhibitions.extend([
+        server(
+            MIST_TRIAL_SHORTEST,
+            "迷城战线单次挑战最短通关时间",
+            &on_dungeon,
+        ),
+        server(MIST_TRIAL_BLOW, "迷城战线单次挑战最强一击", &on_dungeon),
+        server(MIST_TRIAL_DAMAGE, "迷城战线单次挑战最少承伤", &on_dungeon),
+        server(
+            MIST_TRIAL_REACTIONS,
+            "迷城战线单次挑战指定元素反应类型最多次数",
+            &["", dungeon.as_str(), "2,7"],
+        ),
+        server(
+            MIST_TRIAL_BURSTS,
+            "迷城战线单次挑战元素爆发最多次数",
+            &on_dungeon,
+        ),
+        server(
+            MIST_TRIAL_SUCCESS,
+            "迷城战线累计成功通过本关次数",
+            &on_dungeon,
+        ),
+        server(first_twin, "迷城战线单次挑战最短通关时间", &["", "7102"]),
+        server(second_twin, "迷城战线单次挑战最短通关时间", &["", "7102"]),
+    ]);
     let series = |series_id, series_type, open_param, refresh_each_time| ExhibitionSeriesRow {
         series_id,
         series_type,
@@ -1702,6 +1749,12 @@ fn exhibition_tables() -> ExhibitionTables {
         series(11401, ExhibitionSeriesType::Activity, SUMMER, true),
         series(11405, ExhibitionSeriesType::Activity, SUMMER, false),
         series(10401, ExhibitionSeriesType::Dungeon, DUNGEON.0, false),
+        series(
+            MIST_TRIAL_SERIES,
+            ExhibitionSeriesType::Activity,
+            MIST_TRIAL,
+            true,
+        ),
     ];
     let level = ExhibitionLuaStorageRow {
         id: 202,
@@ -2571,12 +2624,51 @@ impl Harness {
     /// Runs the registered handler of `packet`'s kind, fallbacks included.
     pub(crate) fn request<M: TryFrom<Packet>>(&mut self, packet: Packet) -> M {
         let ctx = self.ctx();
-        let Some(Handler::Request(handler)) = self.registry.handler(packet.kind()) else {
-            panic!("no request handler for {:?}", packet.kind());
+        let rsp = match self.registry.handler(packet.kind()) {
+            Some(Handler::Request(handler)) => {
+                let rsp = handler(&mut self.world, &ctx, packet);
+                self.settle();
+                rsp
+            }
+            Some(Handler::Notify(handler)) => {
+                handler(&mut self.world, &ctx, packet);
+                self.settle();
+                self.take_response(&ctx)
+            }
+            None => panic!("no request handler for {:?}", packet.kind()),
         };
-        let rsp = handler(&mut self.world, &ctx, packet);
-        self.settle();
+
         M::try_from(rsp).ok().expect("the response of the request")
+    }
+
+    /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.
+    fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
+        let mut outbox = self.world.resource_mut::<Outbox>();
+        let mut response = None;
+        for Outbound {
+            to,
+            packet,
+            client_seq,
+        } in outbox.take()
+        {
+            match (client_seq, to) {
+                (Some(seq), _) if response.is_none() && seq == ctx.client_seq => {
+                    response = Some(packet);
+                }
+                // `respond_packet` addresses every response to its one player.
+                (Some(client_seq), Recipient::Player(uid)) => {
+                    let placed = HandlerCtx {
+                        uid,
+                        client_seq,
+                        ..*ctx
+                    };
+                    outbox.respond_packet(&placed, packet);
+                }
+                (_, to) => outbox.send_packet(to, packet),
+            }
+        }
+
+        response.expect("the handler placed its response")
     }
 
     pub(crate) fn claim_watcher(&mut self, activity: u32, watcher: u32) -> Result<(), Retcode> {

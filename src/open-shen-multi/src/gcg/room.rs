@@ -240,7 +240,10 @@ impl Room {
             return Vec::new();
         }
 
-        self.start(catalog, now)
+        // The asker's snapshot holds the start; a second copy stops its client on the VS page.
+        let mut deliveries = self.start(catalog, now);
+        deliveries.retain(|delivery| delivery.uid != uid);
+        deliveries
     }
 
     fn start(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
@@ -251,6 +254,7 @@ impl Room {
         self.state = RoomState::Running;
         let packs = self.duel.start(catalog, self.duel_time(now));
         self.record_start_cards();
+        self.arm_ai(now);
 
         let deliveries = self.broadcast(&packs, catalog);
         self.finish_if_over(now);
@@ -303,6 +307,7 @@ impl Room {
         };
 
         self.ops.push((who, operation));
+        self.arm_ai(now);
         let mut deliveries = self.broadcast(&packs, catalog);
         let answer = GcgOperationAnswer {
             op_seq,
@@ -387,7 +392,11 @@ impl Room {
         } = &mut self.seats[controller.index()]
         {
             *seated = game;
-            *link = Link::Ready;
+            // Before the start the client loads the table again; its own ask carries the start.
+            *link = match self.state {
+                RoomState::WaitingInit { .. } => Link::Loading,
+                _ => Link::Ready,
+            };
         }
         true
     }
@@ -530,32 +539,9 @@ impl Room {
 
     /// The AI seat plays what its deck's tree picks, once its think time passed.
     fn ai_move(&mut self, catalog: &CardCatalog, trees: &AiTrees, now: Instant) -> Vec<Delivery> {
-        let ai = Controller::ALL.into_iter().find_map(|controller| {
-            match self.seats[controller.index()] {
-                Seat::Ai { deck } if self.duel.awaiting().waits_for(controller) => {
-                    Some((controller, deck))
-                }
-                _ => None,
-            }
-        });
-        let Some((ai, deck)) = ai else {
-            self.ai_due = None;
+        self.arm_ai(now);
+        let (Some((ai, deck)), Some(due)) = (self.awaited_ai(), self.ai_due) else {
             return Vec::new();
-        };
-        let due = match self.ai_due {
-            Some(due) => due,
-            None => {
-                let phase = PhaseKind::of(self.duel.awaiting());
-                let first_action =
-                    first_action_of_round(&mut self.ai_action_round, self.duel.round(), phase);
-                let wait = Wait {
-                    phase,
-                    first_action,
-                    monster: self.duel.is_monster(ai),
-                };
-
-                *self.ai_due.insert(now + self.times.ai_think.draw(wait))
-            }
         };
         if due > now {
             return Vec::new();
@@ -563,7 +549,7 @@ impl Room {
 
         self.ai_due = None;
         let op = decide(&self.duel, catalog, trees.for_deck(deck), ai);
-        match self
+        let deliveries = match self
             .duel
             .apply(catalog, ai, op.clone(), self.duel_time(now))
         {
@@ -575,7 +561,43 @@ impl Room {
                 debug!("AI {op:?} refused in duel {:?}: {error}", self.id);
                 Vec::new()
             }
+        };
+        self.arm_ai(now);
+
+        deliveries
+    }
+
+    fn awaited_ai(&self) -> Option<(Controller, DeckId)> {
+        Controller::ALL
+            .into_iter()
+            .find_map(|controller| match self.seats[controller.index()] {
+                Seat::Ai { deck } if self.duel.awaiting().waits_for(controller) => {
+                    Some((controller, deck))
+                }
+                _ => None,
+            })
+    }
+
+    /// Draws the AI seat's think the moment the duel starts waiting on it, not at the next pass.
+    fn arm_ai(&mut self, now: Instant) {
+        let Some((ai, _)) = self.awaited_ai() else {
+            self.ai_due = None;
+            return;
+        };
+        if self.ai_due.is_some() {
+            return;
         }
+
+        let phase = PhaseKind::of(self.duel.awaiting());
+        let first_action =
+            first_action_of_round(&mut self.ai_action_round, self.duel.round(), phase);
+        let wait = Wait {
+            phase,
+            first_action,
+            monster: self.duel.is_monster(ai),
+        };
+
+        self.ai_due = Some(now + self.times.ai_think.draw(wait));
     }
 
     /// `Some(None)` when both seats are gone, so neither wins.
@@ -1014,6 +1036,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_back_before_the_start_leaves_the_seat_loading_so_the_first_ask_pushes_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        let game = ServerId::new(GAME).unwrap();
+        assert!(room.back(Uid(1), game) && room.back(Uid(2), game));
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        assert!(
+            started.is_empty(),
+            "the asked snapshot already holds the start"
+        );
+        assert_eq!(room.duel.phase(), Phase::Redraw);
+    }
+
+    #[test]
+    fn an_ask_that_starts_the_duel_pushes_nothing_to_a_ready_asker() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        for uid in [Uid(1), Uid(2)] {
+            room.disconnected(uid, now);
+            room.rejoin(uid, None);
+        }
+
+        let started = room.start_on_ask(Uid(2), &catalog, now);
+
+        let pushed: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
+        assert_eq!(
+            pushed,
+            [Uid(1)],
+            "the asked snapshot already holds the start"
+        );
+    }
+
+    #[test]
     fn an_ask_from_a_uid_not_seated_starts_nothing() {
         let catalog = CardCatalog::for_tests().build();
         let now = Instant::now();
@@ -1389,6 +1448,158 @@ pub(crate) mod tests {
         ];
 
         assert_eq!(waits, [false, true, false, false, true, false]);
+    }
+
+    /// Each range at its top, where a late start shows past the rule; every other wait none.
+    fn slowest_actions() -> ThinkTimes {
+        ThinkTimes::Rule(GcgRuleAiRow {
+            rule_id: TestCatalog::RULE.0,
+            first_action_think_secs: [5, 5],
+            later_action_think_secs: [4, 4],
+            ..GcgRuleAiRow::default()
+        })
+    }
+
+    /// The player's default operation, as a client keeping everything and passing at once sends.
+    fn players_default(room: &Room) -> Option<GCGOperation> {
+        if !room.duel.awaiting().waits_for(Controller::A) {
+            return None;
+        }
+
+        let wire = match room.duel.default_operation(Controller::A) {
+            Operation::Redraw { .. } => redraw(),
+            Operation::Reroll { .. } => {
+                op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()))
+            }
+            Operation::SelectOnStage { character, .. } => op(gcg_operation::Op::OpSelectOnStage(
+                GCGOperationOnStageSelect {
+                    card_guid: character.get(),
+                    ..GCGOperationOnStageSelect::default()
+                },
+            )),
+            Operation::Pass => pass(),
+            other => panic!("the player never sends {other:?}"),
+        };
+
+        Some(wire)
+    }
+
+    /// An AI move, the operation before it and the wait between them.
+    struct AiWait {
+        phase: Option<PhaseKind>,
+        after: Option<(Controller, Operation)>,
+        op: Operation,
+        wait: Duration,
+    }
+
+    /// Ticks the room as the shard does through `rounds` rounds, the player answering at once.
+    fn ai_waits(rounds: u32) -> Vec<AiWait> {
+        let catalog = CardCatalog::for_tests().build();
+        let trees = AiTrees::default();
+        let start = Instant::now();
+        let mut new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        new.times.ai_think = slowest_actions();
+        let mut room = Room::create(new, &catalog, start).unwrap();
+        room.init_finished(Uid(1), &catalog, start);
+
+        let mut waits = Vec::new();
+        let mut last_op_at = start;
+        for step in 1..10_000 {
+            let now = start + crate::gcg::TICK_EVERY * step;
+            let before = room.ops.len();
+            let phase = PhaseKind::of(room.duel.awaiting());
+            room.tick(&catalog, &trees, now);
+            if let Some((_, op)) = room.ops.get(before) {
+                waits.push(AiWait {
+                    phase,
+                    after: room.ops[..before].last().cloned(),
+                    op: op.clone(),
+                    wait: now - last_op_at,
+                });
+                last_op_at = now;
+            }
+            if room.duel.round() > rounds || room.outcome().is_some() {
+                break;
+            }
+
+            if let Some(operation) = players_default(&room) {
+                room.operate(Uid(1), step, &operation, &catalog, now);
+                last_op_at = now;
+            }
+        }
+
+        waits
+    }
+
+    #[test]
+    fn the_ai_seats_first_action_of_a_round_is_timed_from_the_players_pass() {
+        let waits = ai_waits(3);
+
+        let first_actions: Vec<Duration> = waits
+            .iter()
+            .filter(|wait| wait.after == Some((Controller::A, Operation::Pass)))
+            .map(|wait| wait.wait)
+            .collect();
+
+        assert!(first_actions.len() >= 2, "{first_actions:?}");
+        assert!(
+            first_actions
+                .iter()
+                .all(|wait| *wait == Duration::from_secs(5)),
+            "{first_actions:?}"
+        );
+    }
+
+    #[test]
+    fn each_later_action_is_timed_from_the_ai_seats_own_last_move() {
+        let waits = ai_waits(3);
+
+        let later: Vec<(&Operation, Duration)> = waits
+            .iter()
+            .filter(|wait| wait.phase == Some(PhaseKind::Action))
+            .filter(
+                |wait| matches!(&wait.after, Some((Controller::B, op)) if *op != Operation::Pass),
+            )
+            .map(|wait| (&wait.op, wait.wait))
+            .collect();
+
+        assert!(
+            later
+                .iter()
+                .any(|(op, _)| matches!(op, Operation::Attack { .. })),
+            "{later:?}"
+        );
+        assert!(
+            later
+                .iter()
+                .all(|(_, wait)| *wait == Duration::from_secs(4)),
+            "{later:?}"
+        );
+    }
+
+    #[test]
+    fn an_action_after_the_players_forced_choice_is_timed_from_the_choice() {
+        let waits = ai_waits(5);
+
+        let after_choice: Vec<(&Operation, Duration)> = waits
+            .iter()
+            .filter(|wait| wait.phase == Some(PhaseKind::Action))
+            .filter(|wait| {
+                matches!(
+                    wait.after,
+                    Some((Controller::A, Operation::SelectOnStage { .. }))
+                )
+            })
+            .map(|wait| (&wait.op, wait.wait))
+            .collect();
+
+        assert!(!after_choice.is_empty(), "the player never had to choose");
+        assert!(
+            after_choice
+                .iter()
+                .all(|(_, wait)| *wait == Duration::from_secs(4)),
+            "{after_choice:?}"
+        );
     }
 
     /// Redraws the whole hand, where the reconstructed default keeps it.

@@ -8,16 +8,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+#[cfg(feature = "feature-home")]
 use open_shen_common::proto::PlayerBrief;
 use open_shen_data::OfflineOpRow;
 use open_shen_ecs::prelude::{
-    Component, Entity, PersistEntry, PersistScope, Registrar, Registry, Resource, Schedule,
-    SchemaVersion, SettleLimits, World, WorldKind, changed_on_root, settle, spawn_player,
+    Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
+    changed_on_root, spawn_player,
 };
-use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
-use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::team::init_first_team;
-use open_shen_proto::game::{ActionReasonType, PlayerLoginReq, PlayerLoginRsp};
+use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     Area, AvatarTables, DropTables, ItemTables, NameIndex, PackDir, QuestTables, ResourcePack,
@@ -33,12 +31,13 @@ use open_shen_transport::proto::{
     ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq,
     LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq,
     LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, MpStatusVersion,
-    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PeekBriefsReq, PeekBriefsRsp,
-    PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq,
-    SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq,
-    SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp,
-    TunnelSessionOpen,
+    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
+    PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp,
+    SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp,
+    ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
+#[cfg(feature = "feature-home")]
+use open_shen_transport::proto::{PeekBriefsReq, PeekBriefsRsp};
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
     TunnelConnector, TunnelDialConfig, TunnelEvent, TunnelIdentity, TunnelListenConfig,
@@ -49,7 +48,7 @@ use open_shen_transport::{
     Scope, ServerId, Service, ServiceKind, Subscription, TraceId,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, CloseReason, Guid, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3,
+    ClientSeq, CloseReason, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tokio::sync::{mpsc, watch};
@@ -648,10 +647,16 @@ type HomeRows = Arc<Mutex<BTreeMap<u32, (u32, Vec<u8>)>>>;
 pub(crate) struct Homes {
     rows: HomeRows,
     /// Owners whose claim answers `HOSTED_ELSEWHERE` with this game id.
+    #[cfg(feature = "feature-home")]
     elsewhere: Arc<Mutex<HashMap<u32, u32>>>,
+    #[cfg(feature = "feature-home")]
     claims: Arc<AtomicUsize>,
     hold: Arc<AtomicBool>,
     held: mpsc::UnboundedReceiver<Request<SaveHomeReq, SaveHomeRsp>>,
+    #[cfg_attr(
+        not(feature = "feature-home"),
+        expect(dead_code, reason = "held open so releases have a subscriber")
+    )]
     releases: Subscription<ReleaseHomeNotify>,
     tasks: [JoinHandle<()>; 3],
 }
@@ -700,7 +705,9 @@ impl Homes {
         ];
         Self {
             rows,
+            #[cfg(feature = "feature-home")]
             elsewhere,
+            #[cfg(feature = "feature-home")]
             claims: claimed,
             hold,
             held,
@@ -723,27 +730,33 @@ impl Homes {
         request.reply(&reply).await.unwrap();
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) fn row(&self, owner: Uid) -> Option<(u32, Vec<u8>)> {
         lock(&self.rows).get(&owner.0).cloned()
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) fn set_row(&self, owner: Uid, version: u32, blob: Vec<u8>) {
         lock(&self.rows).insert(owner.0, (version, blob));
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) fn hosted_elsewhere(&self, owner: Uid, game: u32) {
         lock(&self.elsewhere).insert(owner.0, game);
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) fn claims(&self) -> usize {
         self.claims.load(Ordering::Relaxed)
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) async fn next_release(&mut self) -> ReleaseHomeNotify {
         within(self.releases.next()).await.unwrap().message
     }
 
     /// True when no release arrives within a second.
+    #[cfg(feature = "feature-home")]
     pub(crate) async fn no_release(&mut self) -> bool {
         timeout(Duration::from_secs(1), self.releases.next())
             .await
@@ -940,14 +953,17 @@ impl MpRemovals {
     }
 }
 
+#[cfg(feature = "feature-home")]
 type BriefRows = Arc<Mutex<BTreeMap<u32, PlayerBrief>>>;
 
 /// Node's multi listing and partition 0's `social.brief.peek`, answered from published briefs.
+#[cfg(feature = "feature-home")]
 pub(crate) struct Briefs {
     rows: BriefRows,
     tasks: [JoinHandle<()>; 2],
 }
 
+#[cfg(feature = "feature-home")]
 impl Drop for Briefs {
     fn drop(&mut self) {
         for task in &self.tasks {
@@ -956,6 +972,7 @@ impl Drop for Briefs {
     }
 }
 
+#[cfg(feature = "feature-home")]
 impl Briefs {
     pub(crate) async fn serve(bus: &InProcessBus) -> Self {
         let node = broker(bus, ServiceKind::Node, 1);
@@ -980,6 +997,7 @@ impl Briefs {
     }
 }
 
+#[cfg(feature = "feature-home")]
 async fn answer_brief_peeks(mut peeks: Service<PeekBriefsReq, PeekBriefsRsp>, rows: BriefRows) {
     while let Some(request) = peeks.next().await {
         let uids = request.message.uids.iter();
@@ -1098,41 +1116,73 @@ pub(crate) fn login_registry() -> Registry {
     registrar.finish().unwrap()
 }
 
-/// Every `CurrentAvatarChanged` settled so far, as (old, new).
-#[derive(Resource, Default)]
-pub(crate) struct AvatarChanges(Vec<(Guid, Guid)>);
-
-pub(crate) fn record_avatar_changes(registrar: &mut Registrar) {
-    registrar.init_world(|world, _| world.insert_resource(AvatarChanges::default()));
-    registrar.on_event(|world, event: &PlayerEvent| {
-        if let PlayerEventKind::CurrentAvatarChanged { old, new } = event.kind {
-            world.resource_mut::<AvatarChanges>().0.push((old, new));
-        }
-    });
-}
-
-/// `fixture_pack`'s only avatar alone in `player`'s first team, the current avatar to change from.
-pub(crate) fn first_team(world: &mut World, player: Entity) -> Guid {
-    let reason = ActionReasonType::ADD_AVATAR;
-    let outcome = obtain(world, player, AvatarId(10_000_901), reason, AddNotify::Skip);
-    let ObtainOutcome::Created { guid } = outcome else {
-        panic!("the fixture avatar was not obtained: {outcome:?}");
+#[cfg(feature = "world-play")]
+mod changes {
+    use open_shen_ecs::prelude::{
+        Registrar, Registry, Resource, Schedule, SettleLimits, World, settle,
     };
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_types::Guid;
 
-    init_first_team(world, player, guid);
+    /// Every `CurrentAvatarChanged` settled so far, as (old, new).
+    #[derive(Resource, Default)]
+    pub(crate) struct AvatarChanges(Vec<(Guid, Guid)>);
 
-    guid
+    pub(crate) fn record_avatar_changes(registrar: &mut Registrar) {
+        registrar.init_world(|world, _| world.insert_resource(AvatarChanges::default()));
+        registrar.on_event(|world, event: &PlayerEvent| {
+            if let PlayerEventKind::CurrentAvatarChanged { old, new } = event.kind {
+                world.resource_mut::<AvatarChanges>().0.push((old, new));
+            }
+        });
+    }
+
+    /// Settles, then every `CurrentAvatarChanged` recorded since `record_avatar_changes`.
+    pub(crate) fn avatar_changes(
+        world: &mut World,
+        registry: &Registry,
+        react: &mut Schedule,
+    ) -> Vec<(Guid, Guid)> {
+        settle(world, registry.routes(), react, SettleLimits::default());
+        world.resource::<AvatarChanges>().0.clone()
+    }
 }
 
-/// Settles, then every `CurrentAvatarChanged` recorded since `record_avatar_changes`.
-pub(crate) fn avatar_changes(
-    world: &mut World,
-    registry: &Registry,
-    react: &mut Schedule,
-) -> Vec<(Guid, Guid)> {
-    settle(world, registry.routes(), react, SettleLimits::default());
-    world.resource::<AvatarChanges>().0.clone()
+#[cfg(feature = "world-play")]
+pub(crate) use changes::{avatar_changes, record_avatar_changes};
+
+#[cfg(any(
+    feature = "feature-activity",
+    feature = "feature-role-combat",
+    feature = "world-play"
+))]
+mod team {
+    use open_shen_ecs::prelude::{Entity, World};
+    use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+    use open_shen_player_core::team::init_first_team;
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_types::{AvatarId, Guid};
+
+    /// `fixture_pack`'s only avatar alone in `player`'s first team, the current avatar to change from.
+    pub(crate) fn first_team(world: &mut World, player: Entity) -> Guid {
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(world, player, AvatarId(10_000_901), reason, AddNotify::Skip);
+        let ObtainOutcome::Created { guid } = outcome else {
+            panic!("the fixture avatar was not obtained: {outcome:?}");
+        };
+
+        init_first_team(world, player, guid);
+
+        guid
+    }
 }
+
+#[cfg(any(
+    feature = "feature-activity",
+    feature = "feature-role-combat",
+    feature = "world-play"
+))]
+pub(crate) use team::first_team;
 
 /// A game with fake node and dbgate services and one gate tunnel, for login tests.
 pub(crate) struct Harness {
@@ -1237,6 +1287,7 @@ impl Harness {
         Multi::serve(&self.bus).await
     }
 
+    #[cfg(feature = "feature-home")]
     pub(crate) async fn homes(&self) -> Homes {
         Homes::serve(&self.bus).await
     }

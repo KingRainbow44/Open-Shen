@@ -1006,12 +1006,19 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `InvestigationQuestDailyNotify` (20737) goes out on every scene entry, a same-scene teleport
   included (`on_entered_scene`, fed by the seam's `TransferFinished`), and every open state change
   (official `onEnterScene`, `onOpenStateChange`); a daily refresh clears it and sends one
-  (official `onDailyRefresh`). A runtime marker set by the first scene entry keeps the login's own
-  refresh and open state changes from sending, as official `onLoginDailyRefresh` only clears the
-  flag. The 7.2 client shows its daily page (UI 1020) and acks once the page is shown, or acks at
-  once when the page is not available. Unit tests: the notify waits for a scene, repeats until
-  read, a refresh asks again, a refresh before the first scene only clears the flag, a same-scene
-  transfer sends it; the save round trip. In-game: the notify and its ack after a scene entry.
+  (official `onDailyRefresh`), before the first scene entry too. The login's own refresh only
+  clears it (official `onLoginDailyRefresh`): a runtime marker set at spawn when the login passed a
+  reset boundary swallows that one refresh. A world switch whose snapshot and restore straddle a
+  reset (a co-op join or a home entry across 4 am) counts as such a login too: the refresh official
+  sends live is swallowed, and the notify comes at the arrival's scene entry instead. A runtime
+  marker set by the first scene entry keeps every open state change before it from sending, a
+  deliberate deviation: official `onOpenStateChange` checks only the ack, and the first scene entry
+  sends the notify anyway while it is unread. The 7.2 client shows its daily page (UI 1020) and acks
+  once the page is shown, or acks at once when the page is not available. Unit tests: the notify
+  waits for a scene, repeats until read, a refresh asks again, a refresh before the first scene asks
+  at once but the login's own does not, a refresh still queued for a player who left sends nothing,
+  a same-scene transfer sends it; the save round trip. In-game: the notify and its ack after a scene
+  entry.
 
 ### `routine` (stage 3)
 
@@ -1315,14 +1322,96 @@ and `rod_entity_id` 4, and `FishBattleEndRsp` carries `drop_item_list` 6 and `ta
 The 7.2 client, like the 6.7 one, never fills `StartFishingReq.rod_entity_id`, so `start` stores
 rod entity 0; the cast carries the rod entity the pool checks.
 
-### `regional_play`, not built
+### `regional_play`: scene plays and their vars
 
-Official `PlayerRegionalPlayComp` (death zones, regional play vars and the death zone, light
-stone and Michiae Matsuri plays) belongs here, on the world owner for death zones (orchestrator
-answer of 11-22-2026, pending human review). It is not built: every part of it is created from
-two server-only configs (`079#death-zone-and-regional-play-configs`), and without them official
-holds an empty death zone map, no play and empty var maps. 053's six bindings answer official's
-values for that state from `open-shen-script-feature-exploration`, with no record here.
+Official `PlayerRegionalPlayComp`'s play half, over 017's optional `Server/ConfigRegionalPlay.json`
+(official 3.4's file is in the live pack: `MichiaeMatsuri` bound to scene 7, `LightStone` to
+scene 6, `DeathZone` to the `DeathZone` polygons), on each player. As official `toBin`, the
+player's own var map and last play are saved (`feature-exploration/regional-play`,
+`RegionalPlayCompBin`); the held plays and a guest's map are runtime only. As official `fromBin`,
+a saved var id this build has no type for is kept and written back, and an id saved twice fails
+the part. 053's four play bindings call it.
+
+```rust
+#[derive(Component)] pub struct RegionalPlays { plays, vars, guest_vars, unknown_vars, last_play }
+pub struct PlayGroups { pub holder: GroupHolder, pub names: Vec<String> }
+pub enum GroupHolder { Team, Avatars }
+pub enum VarRefused { NoPlay, Locked, NoRange, Zero }
+pub enum LevelRefused { NotMichiae, NoErosionArea }
+pub fn enter_scene(world: &mut World, player: Entity, scene: SceneId,
+    attach: impl FnOnce(&mut World, PlayGroups));
+pub fn leave_scene(world: &mut World, player: Entity, detach: impl FnMut(&mut World, PlayGroups));
+pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32;
+pub fn set_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32)
+    -> Result<(), VarRefused>;
+pub fn add_var(world: &mut World, player: Entity, var: RegionalPlayVarType, amount: f32)
+    -> Result<(), VarRefused>;
+pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
+    -> Result<(), LevelRefused>;
+```
+
+- `enter_scene`, official `onEnterScene`: the play bound to the scene starts, unless the player
+  still holds it (a same-scene transfer runs no `onLeaveScene`, and official skips an enabled
+  play: no notify, no group change, no reset). In the player's own world each var it lacks starts
+  at `initValue` (`tryInitVariables`), and a var it holds keeps its value; it becomes the last
+  play. As official `enable`, its `abilityGroupNameList` goes through `attach` first, on the team
+  when `isTeam` (`addTeamAbilityGroup`), else on every avatar (`addNoneFilterAbilityGroup`). A
+  guest in another's world then gets official `onEnabled`'s reset into its own map: Michiae
+  Matsuri sets dark pressure to 0 and the crystal to its maximum (`refreshVarToDefault`), the
+  light stone copies the guest's own energy (refused while the widget is not built). Then
+  `RegionalPlayInfoNotify` (7103: name, type 2500, 2600 or 3000 as official's play constructors
+  pass, each var's type and value) goes to the player: one for the owner, and a guest hears one
+  more per var reset first.
+- `leave_scene`, official `onLeaveScene`: every held play ends, each with its groups through
+  `detach` and then its notify, as official `disable`. The seam calls it on `LeftScene` (a
+  transfer to another scene) and in a `PlayerPhase::Leaving` hook (a logout, a kick, a guest
+  going home: the player is despawned before `LeftScene` drains), calls `enter_scene` on each
+  `SceneInitFinished`, and applies the groups with 064's `attach_ability_groups` and
+  `detach_ability_groups`.
+- `var_value`, `set_var` and `add_var`, official `getVarValue`, `setVarValue`, `addVarValue` and
+  `subVarValue`: the var's play (`findRegionalPlayVarJsonConfig`) must be held; the value is
+  clamped into 0 to the play's maximum, which must be above 0, and each set sends the play's
+  notify. Maximums: dark pressure `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS`
+  slot 0 (`getDarkPressureAccumulateMaxLimit`; both slots hold 100, so the slot is an agent
+  pick that changes nothing), the crystal `MichiaeAntiErosionExcelConfigData`'s
+  `crystalEnergyMaxLimit` at the player's level of the play's `offeringID` (official 3.4 and the
+  7.2 pack: 300 to level 2, then 330, 360 and 390). A guest in another's world reads and writes
+  its own map (`mp_var_map_`); an add of 0 is refused.
+- `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
+  `MichiaeErosionAreaExcelConfigData` area.
+
+Not built:
+
+- The light stone's energy: official `isVarCanBeModified` and `getMaxVarValue` read
+  `WidgetLightStone` (on the action panel; the limit from `levelEnergyLimitArray` at the gadget
+  chain 100003 level), so every var 2600 write is refused, as official without the widget. 072's
+  sky crystal detector (FEA-204) builds on it.
+- The death zone play: started on entering an open zone's polygon (`onChangePolygon`,
+  `checkCanCreateRegionalPlay`), with a delayed end and erosion from
+  `DeathRegionLevelExcelConfigData` and `CONST_VALUE_DEATH_ZONE_PARAM` (100 and 10, read as the
+  erosion limit and the erosion per level: 10 as the limit would sit below every level's base).
+  Client recovery for it, done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base
+  erosion as `BHLAHIJIGCB` and its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3:
+  0/-30, 20/0, 40/0, 40/1).
+- The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
+  `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
+  `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
+  and `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none).
+- The plays newer than 3.4 (`079#death-zone-and-regional-play-configs`).
+
+Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
+`a_same_scene_reentry_leaves_the_held_play_alone`,
+`a_team_plays_groups_go_on_the_team_and_the_others_on_every_avatar`,
+`the_owner_starts_michiae_at_its_init_values_with_one_notify`,
+`the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`,
+`a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`,
+`a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`,
+`the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
+`regional_plays_save_the_own_vars_and_the_last_play_only`; 017's
+`the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`,
+`a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`,
+`an_unknown_var_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`. The seam's
+call and the client's answer are in-game checks (FEA-176).
 
 ### `death_zone`: the zone map
 
@@ -1471,6 +1560,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/region-search` | `WorldOwner` | `PlayerRegionSearchCompBin` (46) |
 | `feature-exploration/group-link` | `WorldOwner` | `PlayerGroupLinkCompBin` (53) |
 | `feature-exploration/death-zone` | `WorldOwner` | `PlayerRegionalPlayCompBin`'s `death_zone_bin_list` |
+| `feature-exploration/regional-play` | `Player` | `PlayerRegionalPlayCompBin`'s `var_bin_list` and `last_play_name` |
 | `feature-exploration/aranara` | `Player` | `PlayerAranaraCollectionCompBin` (61) |
 | `feature-exploration/fishing` | `Player` | `PlayerFishingCompBin` (54) |
 
@@ -2006,10 +2096,9 @@ feature each proves:
 - [x] Recovery: `BlossomChest`'s `chestGadgetId` is `KDINCOCNHKF` (Progress 11-24-2026
   06:30:00); `BlossomChestRow` reads it. Pointing the blossom chest in-game checks at the row's
   gadget is left to the blossom owner.
-- [ ] Recovery: confirm a zone id equals its polygon id against the `deathZoneId` of the
-  client's sector volumes (scene assets the pack does not extract); the matched zones assume it.
-  No file of the 7.2 dump's `BinOutput` carries a `deathZoneId` key, so this is a runtime read of
-  the loaded sector volumes (Progress 11-24-2026 08:36).
+- [x] Recovery: confirm a zone id equals its polygon id. Official 3.4's `ConfigDeathZone`, now
+  the live pack's `Server/ConfigDeathZone.json`, gives each of its 45 zones a `polygonList` of its
+  own id, and the 7.2 polygons are exactly those 45 (Progress 11-29-2026 12:00:00).
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -2019,6 +2108,10 @@ feature each proves:
   6900 (Progress 11-25-2026 23:30:00).
 - [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
   onto the bundle rows at load, so `register` needs no change.
+- [x] `regional_play`, as designed under "`regional_play`: scene plays and their vars": 017's
+  `Server/ConfigRegionalPlay.json` and Michiae rows, the plays, vars and ranges, the seam's scene
+  entry call, 053's four bindings; tests first (Progress 11-29-2026 12:00:00).
+- [ ] `regional_play`'s death zone play, timers and play SGVs, as listed under its "Not built".
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
   under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
   init and world join; tests first. Plays and polygon walking stay out.
@@ -2757,3 +2850,28 @@ None.
   the 7.2 client's 4144 handler marks a row taken only on retcode 0 (009), so the claim's refusals
   keep echoing the id. 5191 keeps `FAIL` for a city with no tribe rows and 26462 runs no city open
   check (Natlan has no `ReputationCity` row); both recorded under "The total reward, built".
+- [11-29-2026] (20:53:25) `fix/player-watcher-coop-monster-die` (FEA-151, ACC-294): official 3.4
+  `onDailyRefresh` sends the daily notify at once with no scene check, and only the login's own
+  refresh goes through `onLoginDailyRefresh`, which just clears the flag. The scene-entry marker
+  held a live refresh (the `daily` command, a 4 am boundary) after a fresh login until the first
+  scene entry; a spawn-time marker now swallows only the login's own refresh, and every other
+  refresh sends at once. Test seen failing first; FEA-151's in-game check is unticked for a rerun.
+- [11-29-2026] (12:00:00) `feat/feature-exploration-regional-play-config` (FEA-174, FEA-176,
+  FEA-204, PLT-272, PLT-311): the live pack's `Server/ConfigRegionalPlay.json` (official 3.4's
+  three plays) is read, and `regional_play` built as designed: scene 7 starts Michiae Matsuri and
+  scene 6 the light stone, with their team ability groups, vars, ranges and
+  `RegionalPlayInfoNotify`; 053's var calls and `SetDarkPressureLevel` follow them. The live
+  pack's `Server/ConfigDeathZone.json` is official 3.4's, so the zone id equals polygon id
+  recovery is closed and FEA-174 no longer rests on the stand-in. `Server/GamePlayDeathZoneConfig.json`
+  (centres and radii) gets no reader: official 3.4's server never loads it. Agent pick: the dark
+  pressure limit's slot (both hold 100). In-game checks under FEA-176, not run.
+- [11-29-2026] (21:03:02) `feat/feature-exploration-regional-play-config` (FEA-176), review fixes
+  against official 3.4: only a guest in another's world gets the var reset, the owner keeps its
+  vars and saves them with the last play; a same-scene transfer leaves the held play alone and
+  `LeftScene` (a transfer out) ends the plays; a non-team play's groups go on every avatar.
+  In-game checks under FEA-176, not run.
+- [11-29-2026] (21:45:47) `feat/feature-exploration-regional-play-config` (FEA-176), second
+  review fixes: a `PlayerPhase::Leaving` hook ends the plays on a logout or going home with the
+  disabled notify; groups change before the notifies, as official `enable` and `disable`; the
+  save part keeps unknown var ids and fails on a duplicate, as official `fromBin`, and a leave
+  with nothing held no longer marks it changed. In-game checks under FEA-176, not run.

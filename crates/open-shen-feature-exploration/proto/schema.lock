@@ -114,6 +114,12 @@ message OfferingBin
   field 6 is_first_interact bool implicit
 message OfferingsCompBin
   field 1 offerings OfferingBin repeated
+message RegionalPlayCompBin
+  field 1 vars RegionalPlayVarBin repeated
+  field 2 last_play_name string implicit
+message RegionalPlayVarBin
+  field 1 type uint32 implicit
+  field 2 value float implicit
 message ReputationCompBin
   field 1 cities CityReputationBin repeated
 message RoutineBin

@@ -14,8 +14,8 @@ list).
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`,
   `NatlanBountyCompBin`, `AranaraCompBin`,
-  `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin` and `DeathZoneCompBin`; pinned by
-  `proto/schema.lock`.
+  `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin`, `DeathZoneCompBin` and
+  `RegionalPlayCompBin`; pinned by `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
@@ -88,11 +88,17 @@ list).
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link` and
   `/death-zone` (world owner), `/city`,
-  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing` and
-  `/routine`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara`, `/fishing`,
+  `/routine` and `/regional-play`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
   search plays through their search groups. The plays are not built; none is ever open (079).
+- `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`;
+  the own vars and last play saved) over 017's `regional_plays`: `enter_scene` (the scene's
+  bound play starts unless held, with its vars, its `PlayGroups` through the seam's `attach`
+  before a guest's reset and `RegionalPlayInfoNotify`), `leave_scene` (held plays end, their
+  groups through `detach` before the notify), `var_value`, `set_var` and `add_var` (clamped into
+  the play's range; a guest's own map), `set_dark_pressure_level`.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
   official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
   the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).
@@ -106,7 +112,7 @@ list).
   weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
   guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe, bounty, Aranara, routine, group link, death zone and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty, Aranara, routine, group link, death zone, regional play and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims (an unknown open state name
   counts as open), the tribe pages' entrance conds, the info request and the three claim

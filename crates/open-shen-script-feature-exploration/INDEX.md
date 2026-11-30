@@ -41,8 +41,9 @@ records, `StopFishing`, and the death zone and regional play functions.
   is the frame's group's zone): the status 1 or 0, a changed zone sending the world
   `DeathZoneInfoNotify` and raising `EVENT_DEATH_ZONE_STATUS_CHANGE` on the zone's active groups,
   -1 for a zone the config or map lacks. `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue`,
-  `AddRegionalPlayVarValue` and `SetDarkPressureLevel` answer official's values for an empty
-  regional play config (server-only, 079): -1, except 0.0 for `GetRegionalPlayVarValue`.
+  `AddRegionalPlayVarValue` and `SetDarkPressureLevel` over feature-exploration's
+  `regional_play` (an online uid's held play, its range; the context player's last play): -1
+  when refused, 0.0 for a var no held play set.
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
   blossom chest config and two points, recording the finish and collected events; its load
@@ -51,6 +52,7 @@ records, `StopFishing`, and the death zone and regional play functions.
   and 11 (a clue group whose clue monster fails to spawn), with `camped` the camp live before the
   loads and 12 (900 gadgets) loading in the same settle, a blossom refresh, camp and chest,
   hunting group, clue and bounty rows, four Aranara rows, one region search play and its search,
-  two death zones (one over groups 7 and 8, group 7 recording the status change event),
+  two death zones (one over groups 7 and 8, group 7 recording the status change event), the
+  Michiae Matsuri play over scene 7 with its erosion rows (`put_michiae` starts it),
   the owner's records set by each test,
   the `Record` probe.
