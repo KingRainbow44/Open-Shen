@@ -10,8 +10,8 @@ created, saved, shared or entered.
 
 ---
 
-- `src/custom.rs`: The custom dungeon requests. The three lists answer empty, a code search
-  `CUSTOM_DUNGEON_NOT_FOUND`, every write and enter `CUSTOM_DUNGEON_NOT_OPEN`.
+- `src/custom.rs`: The custom dungeon requests, every one answered `CUSTOM_DUNGEON_NOT_OPEN` as
+  official does without a UGC server group; the three lists empty, the writes echo their ids.
 - `src/dungeon.rs`: `GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq` answered
   success; `UgcDungeonOpStarredDungeonReq`, `UgcDungeonOpStarredRoomReq`,
   `UgcDungeonCandidateTeamCreateReq`, `UgcPlayerBuyItemInShopReq` answered

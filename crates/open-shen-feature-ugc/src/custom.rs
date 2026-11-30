@@ -13,6 +13,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::Retcode;
 
+/// Official's answer while the player has no UGC server group; this server assigns none.
 const CLOSED: Retcode = Retcode::CUSTOM_DUNGEON_NOT_OPEN;
 
 pub(crate) fn get_custom_dungeon(
@@ -20,7 +21,10 @@ pub(crate) fn get_custom_dungeon(
     _: &HandlerCtx,
     _: GetCustomDungeonReq,
 ) -> GetCustomDungeonRsp {
-    GetCustomDungeonRsp::default()
+    GetCustomDungeonRsp {
+        retcode: CLOSED.0,
+        ..GetCustomDungeonRsp::default()
+    }
 }
 
 pub(crate) fn get_recommend(
@@ -28,7 +32,10 @@ pub(crate) fn get_recommend(
     _: &HandlerCtx,
     _: GetRecommendCustomDungeonReq,
 ) -> GetRecommendCustomDungeonRsp {
-    GetRecommendCustomDungeonRsp::default()
+    GetRecommendCustomDungeonRsp {
+        retcode: CLOSED.0,
+        ..GetRecommendCustomDungeonRsp::default()
+    }
 }
 
 pub(crate) fn get_store(
@@ -36,7 +43,10 @@ pub(crate) fn get_store(
     _: &HandlerCtx,
     _: GetStoreCustomDungeonReq,
 ) -> GetStoreCustomDungeonRsp {
-    GetStoreCustomDungeonRsp::default()
+    GetStoreCustomDungeonRsp {
+        retcode: CLOSED.0,
+        ..GetStoreCustomDungeonRsp::default()
+    }
 }
 
 pub(crate) fn search(
@@ -45,7 +55,7 @@ pub(crate) fn search(
     _: SearchCustomDungeonReq,
 ) -> SearchCustomDungeonRsp {
     SearchCustomDungeonRsp {
-        retcode: Retcode::CUSTOM_DUNGEON_NOT_FOUND.0,
+        retcode: CLOSED.0,
         ..SearchCustomDungeonRsp::default()
     }
 }

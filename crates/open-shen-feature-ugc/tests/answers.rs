@@ -180,12 +180,6 @@ fn read_requests_answer_success_with_nothing_in_them() {
         ugc_type: UgcType::MUSIC_GAME,
         ..CheckUgcUpdateReq::default()
     });
-    let own: GetCustomDungeonRsp = answer(GetCustomDungeonReq::default());
-    let recommend: GetRecommendCustomDungeonRsp = answer(GetRecommendCustomDungeonReq {
-        is_refresh: true,
-        ..GetRecommendCustomDungeonReq::default()
-    });
-    let stored: GetStoreCustomDungeonRsp = answer(GetStoreCustomDungeonReq::default());
     let briefs: GetUgcDungeonBriefListRsp = answer(GetUgcDungeonBriefListReq {
         get_brief_type: GetUgcDungeonBriefType::HISTORY,
         ..GetUgcDungeonBriefListReq::default()
@@ -196,9 +190,6 @@ fn read_requests_answer_success_with_nothing_in_them() {
     assert_eq!(state.retcode, 0);
     assert_eq!((update.retcode, update.ugc_type), (0, UgcType::MUSIC_GAME));
     assert!(update.update_ugc_guid_list.is_empty());
-    assert_eq!(own, GetCustomDungeonRsp::default());
-    assert_eq!(recommend, GetRecommendCustomDungeonRsp::default());
-    assert_eq!(stored, GetStoreCustomDungeonRsp::default());
     assert_eq!(briefs.retcode, 0);
     assert_eq!(briefs.get_brief_type, GetUgcDungeonBriefType::HISTORY);
     assert!(briefs.brief_list.is_empty() && briefs.starred_room_list.is_empty());
@@ -206,21 +197,49 @@ fn read_requests_answer_success_with_nothing_in_them() {
 }
 
 #[test]
-fn a_lookup_by_guid_or_code_finds_nothing() {
+fn a_brief_lookup_by_guid_finds_nothing() {
     let brief: GetUgcBriefInfoRsp = answer(GetUgcBriefInfoReq {
         ugc_type: UgcType::MUSIC_GAME,
         ugc_guid: 42,
         ..GetUgcBriefInfoReq::default()
     });
+
+    assert_eq!(brief.retcode, Retcode::UGC_BRIEF_NOT_FOUND.0);
+    assert_eq!((brief.ugc_type, brief.ugc_guid), (UgcType::MUSIC_GAME, 42));
+    assert_eq!(brief.brief, None);
+}
+
+#[test]
+fn custom_dungeon_reads_answer_not_open_with_nothing_in_them() {
+    let closed = Retcode::CUSTOM_DUNGEON_NOT_OPEN.0;
+
+    let own: GetCustomDungeonRsp = answer(GetCustomDungeonReq::default());
+    let recommend: GetRecommendCustomDungeonRsp = answer(GetRecommendCustomDungeonReq {
+        is_refresh: true,
+        ..GetRecommendCustomDungeonReq::default()
+    });
+    let stored: GetStoreCustomDungeonRsp = answer(GetStoreCustomDungeonReq::default());
     let search: SearchCustomDungeonRsp = answer(SearchCustomDungeonReq {
         dungeon_code: "ABCD".to_owned(),
         ..SearchCustomDungeonReq::default()
     });
 
-    assert_eq!(brief.retcode, Retcode::UGC_BRIEF_NOT_FOUND.0);
-    assert_eq!((brief.ugc_type, brief.ugc_guid), (UgcType::MUSIC_GAME, 42));
-    assert_eq!(brief.brief, None);
-    assert_eq!(search.retcode, Retcode::CUSTOM_DUNGEON_NOT_FOUND.0);
+    let own_closed = GetCustomDungeonRsp {
+        retcode: closed,
+        ..GetCustomDungeonRsp::default()
+    };
+    assert_eq!(own, own_closed);
+    let recommend_closed = GetRecommendCustomDungeonRsp {
+        retcode: closed,
+        ..GetRecommendCustomDungeonRsp::default()
+    };
+    assert_eq!(recommend, recommend_closed);
+    let stored_closed = GetStoreCustomDungeonRsp {
+        retcode: closed,
+        ..GetStoreCustomDungeonRsp::default()
+    };
+    assert_eq!(stored, stored_closed);
+    assert_eq!(search.retcode, closed);
     assert_eq!(search.custom_dungeon_brief, None);
 }
 
