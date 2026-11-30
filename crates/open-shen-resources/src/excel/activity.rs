@@ -499,6 +499,7 @@ pub struct CoinCollectLevelRow {
     pub id: u32,
     pub gallery_id: u32,
     pub total_balloons_num: u32,
+    pub skill_no_list: Vec<u32>,
 }
 
 impl Row for CoinCollectLevelRow {
@@ -517,6 +518,8 @@ pub struct CoinCollectSkillRow {
     /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
     pub recharge_speed_faster: bool,
     pub collect_range_bigger: bool,
+    /// A list in 7.2; 3.4 joined the names with commas.
+    pub ability_name: Vec<String>,
 }
 
 impl Row for CoinCollectSkillRow {
@@ -1434,9 +1437,10 @@ mod tests {
     }
 
     #[test]
-    fn a_coin_collect_level_reads_its_gallery_and_coin_count() {
+    fn a_coin_collect_level_reads_its_gallery_coin_count_and_skills() {
         let json = r#"{"cutsceneId": 133004067, "galleryId": 33001, "id": 1,
-            "totalBalloonsNum": 40, "totalTime": 120, "watcherList": [1511201]}"#;
+            "skillNoList": [1, 2, 3], "totalBalloonsNum": 40, "totalTime": 120,
+            "watcherList": [1511201]}"#;
 
         let row: CoinCollectLevelRow = serde_json::from_str(json).unwrap();
 
@@ -1444,16 +1448,18 @@ mod tests {
             (row.id, row.gallery_id, row.total_balloons_num),
             (1, 33001, 40)
         );
+        assert_eq!(row.skill_no_list, [1, 2, 3]);
     }
 
     #[test]
-    fn a_coin_collect_skill_leaves_the_unmapped_recharge_flag_false() {
+    fn a_coin_collect_skill_reads_its_abilities_and_leaves_the_unmapped_recharge_flag_false() {
         let json = r#"{"BBMGMBFLGFE": true, "abilityName": ["ActivityAbility_CoinCollect_Range_Eff"],
             "collectRangeBigger": true, "id": 3, "skillDescTextMapHash": 1}"#;
 
         let row: CoinCollectSkillRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.id, 3);
+        assert_eq!(row.ability_name, ["ActivityAbility_CoinCollect_Range_Eff"]);
         assert!(!row.recharge_speed_faster);
         assert!(row.collect_range_bigger);
     }

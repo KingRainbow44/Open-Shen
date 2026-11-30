@@ -13,6 +13,8 @@ mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
 mod climate;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod coin_collect;
 #[cfg(feature = "feature-craft")]
 mod craft;
 mod draft;
@@ -196,6 +198,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
         char_amusement::register_activity(r);
+        coin_collect::register(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

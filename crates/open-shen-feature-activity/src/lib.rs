@@ -5,6 +5,7 @@ pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
 pub mod chess;
+pub mod coin_collect;
 pub mod cond;
 mod cond_exec;
 mod delivery;

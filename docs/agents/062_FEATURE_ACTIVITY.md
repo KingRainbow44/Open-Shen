@@ -5918,3 +5918,8 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
+- [11-30-2026] (05:42:56) WLD-381 on `feat/activity-requests-misc`: `coin_collect.rs` with
+  `chosen_skill`, official `getChooseSkillNoByLevelId` behind `findOpenningActivity`: the level's
+  first `skillNoList` entry (official `onPreStart`'s seed; 0 for a level without one), since the
+  7.2 client has no `CoinCollectChooseSkillReq` to change it. 051's coin collect gallery reads it
+  for its skill groups. Tests seen failing on a stub first.

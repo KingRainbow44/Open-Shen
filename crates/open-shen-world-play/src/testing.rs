@@ -15,10 +15,10 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectLevelRow,
-    DropTables, DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility, GadgetRow,
+    GadgetTables, GalleryRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, MonsterTables, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
@@ -108,6 +108,12 @@ pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
 pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
 /// `TIMED`'s only `selectableTeamAbilityGroupList` entry.
 pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
+/// Coin collect skill 1, 7.2's: both groups on every avatar.
+pub(crate) const COIN_SKILL: u32 = 1;
+pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
+    "ActivityAbility_CoinCollect_Range_Eff",
+    "ActivityAbility_CoinCollect_RocketJump",
+];
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -347,8 +353,18 @@ fn coin_collect_levels() -> ResourceTable<CoinCollectLevelRow> {
         id: 1,
         gallery_id: COIN_COLLECT.0,
         total_balloons_num: 40,
+        skill_no_list: vec![COIN_SKILL, 2],
     };
     ResourceTable::from_rows("coin collect levels", vec![level]).unwrap()
+}
+
+fn coin_collect_skills() -> ResourceTable<CoinCollectSkillRow> {
+    let skill = CoinCollectSkillRow {
+        id: COIN_SKILL,
+        ability_name: COIN_SKILL_GROUPS.map(str::to_owned).to_vec(),
+        ..CoinCollectSkillRow::default()
+    };
+    ResourceTable::from_rows("coin collect skills", vec![skill]).unwrap()
 }
 
 /// Trial 6003 lends avatar 10000003, 6044 lends 10000044 and 6035 lends 10000035.
@@ -460,7 +476,15 @@ fn hide_and_seek() -> HideAndSeekTables {
 
 /// Every test group, each with one target ability the test pack has no config for.
 fn ability_groups() -> AbilityGroupTable {
-    let names = [START_GROUP, TEAM_START_GROUP, PICKS[0], PICKS[1], TEAM_PICK];
+    let names = [
+        START_GROUP,
+        TEAM_START_GROUP,
+        PICKS[0],
+        PICKS[1],
+        TEAM_PICK,
+        COIN_SKILL_GROUPS[0],
+        COIN_SKILL_GROUPS[1],
+    ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
             target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
@@ -491,6 +515,7 @@ fn pack() -> ResourcePack {
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
         coin_collect_levels: coin_collect_levels(),
+        coin_collect_skills: coin_collect_skills(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());

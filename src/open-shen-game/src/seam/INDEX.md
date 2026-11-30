@@ -87,6 +87,8 @@ and info hooks, and the moderation callout.
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
   `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+- `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
+  `coin_collect::chosen_skill` for the player.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.

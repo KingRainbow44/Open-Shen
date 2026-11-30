@@ -5958,10 +5958,22 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `get_coin_collect_gallery_player_skill_info_reads_the_choice_and_its_skill_row`
   - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
     133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
-- [ ] **WLD-381** Coin collect skill choices and the kind's abilities.
-  - partial: the skill info reader built / choices stay empty, since the 7.2 client has no
-    `CoinCollectChooseSkillReq`; the kind's abilities are unbuilt
-  - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
+- [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
+  the activity open takes its level's chosen skill at the start and on a return, and the skill
+  row's `abilityName` groups sit on its avatars until it leaves or the gallery stops.
+  - unit-tested: world-play `each_player_choosing_a_skill_gets_its_groups_at_the_start`,
+    `a_player_without_an_opening_activity_chooses_nothing`,
+    `the_skill_groups_come_off_a_leaver_go_back_on_its_return_and_end_with_the_stop`;
+    feature-activity `each_level_chooses_its_first_skill_and_one_without_a_skill_0`,
+    `a_player_without_the_opening_activity_chooses_nothing`; resources
+    `a_coin_collect_level_reads_its_gallery_coin_count_and_skills`,
+    `a_coin_collect_skill_reads_its_abilities_and_leaves_the_unmapped_recharge_flag_false`
+  - partial: the choice is the level's first skill, official's seeded default / the 7.2 client
+    has no `CoinCollectChooseSkillReq` to change it
+  - [ ] **In-game:** with the coin collect activity 5112 open, start level 1 (gallery 33001,
+    group 133004067); the gate trace shows an `AbilityChangeNotify` adding
+    `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
+    the level's first) to the avatars at the start and one taking them off when it ends.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
