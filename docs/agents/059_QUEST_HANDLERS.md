@@ -1109,15 +1109,16 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
-  - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
-    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52,
-    18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
-  - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
-    11-23 on `feat/world-gadget-vehicle-feeds`).
+  - [x] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: built on assumed readings (Progress 11-30 02:40:41; the
+    11-22 readings stay open until 079's recordings check them; the loan scoping of Progress 11-30
+    03:52:10 replaces the "any held team" unlock).
+  - [x] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): built on an assumed reading with
+    `CREATE_VEHICLE`, `EXIT_VEHICLE` and `CLEAR_VEHICLE` (Progress 11-30 02:54:30).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
-  - [ ] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: ambiguous, neither
-    recovered (Progress 11-28 07:50:38; `079#post-34-quest-talk-and-watcher-server-types` records
-    what decides them).
+  - [x] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: built on reading (a)
+    each, the assumed answer (Progress 11-28 07:50:38 and 11-30 02:36:46; the 079 recordings
+    still check it).
   - [x] Exec `SET_MAP_LAYER_UNLOCK_STATE` and the 7.2 `GetGameTimeLockedQuestListReq` (Progress
     11-28 09:05:32).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
@@ -3089,3 +3090,128 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   7.2. Whether the 7.2 client reads the map off a parent update is not recovered, so the in-game
   check on PRO-165 keeps `client recovery`. Test
   `a_time_var_change_also_sends_its_parent_carrying_the_map`, seen failing first.
+- [11-30-2026] (02:36:46) Build-first sprint, QST-77 part 1 on `feat/quest-post34-execs-triggers`,
+  built on assumed readings (each new test seen failing on a `todo!()` stub first):
+  - `SET_IS_GAME_TIME_LOCKED_V2` runs the 3.4 `SET_IS_GAME_TIME_LOCKED` (reading (a) of 11-28
+    07:50:38: prop 10008 and the world clock, nothing per main, the locked list left empty).
+    `UNLOCK_AVATAR_TEAM_V2` runs the 3.4 `UNLOCK_AVATAR_TEAM` (reading (a), any quest lock).
+  - `LOCK_AVATAR_TEAM_V2`, `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2` and
+    `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2` skip `params[0]` (1 or 2 in the 7.2 data, its role
+    unread) and read the rest as their 3.4 siblings (`["1", "10000025", "10000080"]`,
+    `["1", "64", "1"]`, `["1", "69,70", "0"]`); an error names the param's real index.
+  - `SET_IS_DIVEABLE` (7466801, `["1"]`) sets `IS_DIVEABLE` (10048) the `SET_IS_FLYABLE` way.
+  - All seven are `Recovered`, `Needs::Core`. Tests: `the_v2_game_time_lock_is_the_3_4_lock`,
+    `set_is_diveable_sets_the_dive_prop` (`exec/player.rs`),
+    `unlock_avatar_team_v2_releases_a_3_4_lock`,
+    `lock_avatar_team_v2_locks_the_avatars_after_its_first_param`,
+    `grant_trial_avatar_and_lock_team_v2_reads_the_trial_after_its_first_param`,
+    `the_v2_batch_grant_reads_its_list_after_its_first_param` (`exec/trial.rs`). In-game under
+    QST-77, not run.
+- [11-30-2026] (02:40:41) Build-first sprint, QST-76 on `feat/quest-post34-execs-triggers`: the
+  three mirror team execs, built on assumed readings in a new `exec/mirror.rs` (each new test seen
+  failing on a `todo!()` stub first). The readings of 11-22 stay open; these are the ones built.
+  - `LOCK_MIRROR_AVATAR_TEAM`: `params[0]` split on `;`, each piece a `,` list of
+    `TrialAvatarExcelConfigData` ids. The lent list is the first naming an owned avatar that no
+    other list names (the traveler pairs 10031/10032, 10527/10528 and 10060/10061), else the
+    first. Its trials are granted and locked as `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` (compare
+    mode, one refused grant taking the others back). `0` lends nothing and locks the team as it
+    stands. The trailing numbers stay unread. An earlier loan is released first.
+  - `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the latter reading its
+    dungeon id, unchecked): the "any held team" reading, as the 3.4 `UNLOCK_AVATAR_TEAM`
+    whichever main locked. The held loan's trials leave with their `AvatarDelNotify` and the lock
+    is released; with no loan nothing changes, so a 3.4 quest lock is left alone and the 833
+    fail-exec uses with nothing lent stay no-ops.
+  - `MirrorTeamLoan` is unsaved, as the quest lock: a relog ends the lock, and the trials go by
+    the usual `clear_ended_trials` rule. The client sees trial avatars, not 922's mirror avatars
+    (`copy_from_avatar_type`); whether it needs those is client recovery.
+  - Tests in `exec/mirror.rs`: `the_mirror_lock_lends_the_listed_trials_until_the_unlock`,
+    `a_zero_mirror_lock_locks_the_team_as_it_stands`, `the_mirror_unlock_leaves_a_3_4_lock_alone`,
+    `the_dungeon_mirror_unlock_reads_its_dungeon_then_releases_the_team`,
+    `a_bad_mirror_list_lends_nothing`,
+    `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`. In-game under QST-76, not
+    run.
+- [11-30-2026] (02:54:30) Build-first sprint, QST-221 and the vehicle part of QST-77 on
+  `feat/quest-post34-execs-triggers`, built on assumed readings (each new test seen failing on a
+  `todo!()` stub first). None of these is in 3.4; the readings fit the 7.2 params:
+  - `ENTER_VEHICLE` (`["45004101", "3", "[3_352000004:734.661,...]"]` or a dummy point name such as
+    `Q7508301`): `params[0]` the vehicle gadget, `params[1]` the scene, `params[2]` the point read
+    as the talk `TRANS_SCENE_DUMMY_POINT` reads its own (now `exec.rs`'s `scene_point`, moved
+    there in a `refactor:` commit). The seam (`quest_vehicle.rs`) summons the player's vehicle
+    there through world-gadget's `create_player_vehicle` (an older one of the gadget dies) and
+    seats the player in slot 0 when they stand in that scene. Own world only, as the talk
+    transfer; a guest's exec is refused.
+  - `CREATE_VEHICLE` (2 uses, `["45001001", "3", "Q201002_Skiff"]`): the same with nobody seated.
+  - `EXIT_VEHICLE` (67 uses: `["0"]`, `[]` or a vehicle gadget): the player gets off the ridden
+    vehicle when its gadget matches, any for `0` or nothing.
+  - `CLEAR_VEHICLE` (28 uses, `["20321", "45007001"]`): the player's vehicles of that gadget in
+    that scene die, through world-gadget's new `clear_owned_vehicles`, with `ATTACK_BY_RECYCLE`
+    as the 3.4 `Scene::clearVehicleByUidAndConfigid` (its one 3.4 caller, the Lantern Rite
+    vehicle recycle, passes it; Progress 11-30 03:52:10).
+  - `CLEAR_FEATURE_TAG_VEHICLE` stays unbuilt: its `FeatureTagExcelConfigData` tags (30010
+    `NATSAURUSDRAGON`, 30012 `HOOKWALKER`, 30015 `SHAMANSAURUS`, 30019 `PAINT_SEELIE`) name the
+    7.x feature tag forms, which no plan builds.
+  - Tests: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`,
+    `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`,
+    `exit_vehicle_names_its_gadget_and_zero_or_nothing_means_any`,
+    `clear_vehicle_names_the_scene_then_the_gadget`; world-gadget
+    `clearing_kills_only_the_owners_vehicles_of_that_gadget`. The seam's executors are wiring,
+    checked in-game (QST-221, QST-77), not run.
+- [11-30-2026] (03:07:24) Build-first sprint, QST-77: `SHOW_MAP_LAYER_GROUP` (2 uses, `["33104"]`
+  and `["33001"]`, `MapLayerGroupExcelConfigData` ids) built on an assumed reading: the group
+  opens as the client's `UnlockMapLayerGroupReq` opens it (player-core's
+  `unlock_map_layer_group`, an unknown group `FAIL`). Test `show_map_layer_group_opens_a_known_group`
+  seen failing on a `todo!()` stub first. In-game under QST-77, not run.
+- [11-30-2026] (03:52:10) Build-first sprint, review fixes for QST-76, QST-77, QST-102 and QST-221
+  on `feat/quest-post34-execs-triggers` (each behaviour change's test seen failing first). The
+  coordinator's decisions, each built on an assumed reading:
+  - Built on an assumed reading: `MirrorTeamLoan` stores the main that lent it, and the loan ends
+    when that main finishes, fails or is cancelled (`end_loan_of_ended_main`, run from
+    `clear_ended_trials` after each quest op drain). 75106 (7510605 `['0','0','0','3']`, its last
+    step), 76089 (7608939 `['0','0','1','1']`) and 76173 (7617302 `['189','2','3']`, unlocked only
+    by 7617303's fail exec) lock and never unlock on success, so a loan outliving its main locked
+    the team until relog. This is also the 3.4 `ParentQuest::setIsLockTeam` gap above, closed
+    for the mirror loan only.
+  - Built on an assumed reading: at `Login` the trial avatars a mirror loan lent (the granting
+    step holds a `LOCK_MIRROR_AVATAR_TEAM` naming the trial) are removed silently with the loan
+    (`clear_loan_on_login`), so 6016's relock after a relog (601623 lends 187 and 188, 601625
+    names them again) is not refused as taken.
+  - Built on an assumed reading: `UNLOCK_MIRROR_AVATAR_TEAM` releases only the loan its own main
+    lent. `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` does the same, so it does nothing in its 7.2 mains:
+    all 27 rows sit in 7005 to 7029 and 40250 to 40251, which lend nothing, and name
+    `DUNGEON_BIGWORLD_MIRROR` dungeons (1322, 1345, 1347, 1349) or plot and summon dungeons. It
+    belongs to the mirror dungeon's team, which no plan builds.
+  - A `0` lock releases the held loan before reading the team, so it never locks a lent avatar.
+  - Built on an assumed reading: `NOTIFY_GROUP_LUA_TALK_FINISH` reads `params[0]` as a `,` list
+    (7612726: `"610203002,610203087,610203102"`); a group with no scene script or out of reach is
+    skipped with a debug log and the talk succeeds. 13 of the 55 talk rows name a group in no
+    pack script, which used to fail the talk and stall 75230, 76081 and 76127 (060 Progress
+    11-30).
+  - Built on an assumed reading: `CLEAR_VEHICLE` kills with the new `HpReason::AttackByRecycle`
+    (19), as the 3.4 `clearVehicleByUidAndConfigid`.
+  - Built on an assumed reading: `ENTER_VEHICLE` seats the player only within the enter distance
+    (`CONST_VALUE_VEHICLE_CONFIG` slot 0, read by the seam; official `enterVehicle` refuses past
+    `getEnterVehicleMaxDistance`), else leaves them on foot. The vehicle stands either way, as
+    official leaves it.
+  - Built on an assumed reading: a quest-summoned vehicle is marked `QuestVehicle` and kept out
+    of the owner's save, since 13 of the 20 summoning 7.2 mains never clear what they summon
+    (75000, 75033, 75063, 75070, 75151, 75209, 75210, 75214, 75285, 75017, 2010, 73025, and 15040,
+    15047, 15048 and 75083 clear only through the unbuilt `CLEAR_FEATURE_TAG_VEHICLE`). A clear
+    also forgets the saved vehicles of that gadget in that scene, so one run while the scene is
+    not spawned still takes. The 3.4 analog saves every owner vehicle; there a quest never
+    summoned one.
+  - `EXIT_VEHICLE` and `CLEAR_VEHICLE` now run only in the player's own world, as `ENTER_VEHICLE`
+    and `CREATE_VEHICLE`; the seam checks it too.
+  - Tests: player-quest `the_mirror_unlocks_release_only_a_loan_their_own_main_lent` (replacing
+    `the_dungeon_mirror_unlock_reads_its_dungeon_then_releases_the_team`),
+    `a_mirror_loan_ends_with_the_main_that_lent_it`,
+    `a_relog_takes_back_what_a_mirror_loan_lent_so_it_can_lend_it_again`,
+    `a_zero_mirror_lock_over_a_loan_that_was_the_whole_team_locks_nothing`,
+    `exit_and_clear_vehicle_outside_the_own_world_ask_for_nothing`,
+    `notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished`,
+    `notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach`; world-gadget
+    `clearing_recycles_only_the_owners_vehicles_of_that_gadget` (renamed from
+    `clearing_kills_only_the_owners_vehicles_of_that_gadget`),
+    `a_quest_vehicle_stays_out_of_the_owners_save`,
+    `clearing_forgets_the_owners_saved_vehicles_of_that_gadget`; game
+    `a_driver_past_the_enter_distance_is_not_seated`. In-game under QST-76, QST-77, QST-102 and
+    QST-221, not run.

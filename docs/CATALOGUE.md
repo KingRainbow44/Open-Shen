@@ -7932,12 +7932,28 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is already charged when the step starts.
   - [ ] **In-game:** once main 3028 is startable, finish step 302825 with one party member fallen and the others hurt; the fallen one stands up and every field member's HP bar is full.
     - blocked: server data (079 "Quest accept data")
-- [ ] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`).
-  - partial: found ambiguous, none recovered (the 7.2 client does not run them) / not built
-  - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-- [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
-  - partial: found ambiguous, not recovered / not built
-  - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+- [x] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`), built on assumed readings (059 Progress 11-30): the lock lends the trial avatars of its `,` list (of the `;` lists, the one naming an owned avatar no other list names) as a locked team, `0` locking the team as it stands once an earlier loan is released, its trailing numbers unread; either unlock releases only the loan its own main lent and leaves a 3.4 quest lock alone. The loan ends when its main finishes, fails or is cancelled. Nothing is saved: a relog ends the loan and takes back the trial avatars it lent.
+  - unit-tested: player-quest `the_mirror_lock_lends_the_listed_trials_until_the_unlock`, `a_zero_mirror_lock_locks_the_team_as_it_stands`, `the_mirror_unlock_leaves_a_3_4_lock_alone`, `the_mirror_unlocks_release_only_a_loan_their_own_main_lent`, `a_mirror_loan_ends_with_the_main_that_lent_it`, `a_relog_takes_back_what_a_mirror_loan_lent_so_it_can_lend_it_again`, `a_zero_mirror_lock_over_a_loan_that_was_the_whole_team_locks_nothing`, `a_bad_mirror_list_lends_nothing`, `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`
+  - [ ] **In-game:** `quest accept 1503607 --force`, then `quest finish 1503607` (its finish runs `LOCK_MIRROR_AVATAR_TEAM` `["10035,10031;10035,10032", "1", "3"]`); the team is the trial characters of 10035 and the own traveler's trial, and cannot be changed. `quest accept 1503804 --force` and `quest finish 1503804` (its finish runs `UNLOCK_MIRROR_AVATAR_TEAM`); the trial characters leave and the own team is back.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with no mirror team held but a 3.4 quest team lock (a step's `LOCK_AVATAR_TEAM`), fail 601607 (its fail runs `UNLOCK_MIRROR_AVATAR_TEAM`); the 3.4 lock stays.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with the 1503607 team held, `quest accept 702511 --force` and `quest finish 702511` (`UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` `["1345"]`, another main's); the trial characters stay and the team stays locked.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** `quest accept 7617302 --force` and `quest finish 7617302` (`LOCK_MIRROR_AVATAR_TEAM` `["189", "2", "3"]`, no success unlock), then end main 76173; trial 189's character leaves and the team can be changed again.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with the 1503607 team held, relog; the trial characters are gone, the team can be changed, and finishing 1503607 again lends them with no refusal.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+- [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
+  - crates: player-quest (`exec/vehicle.rs`, `intent.rs`), game (seam `quest_vehicle.rs`), world-gadget (`vehicle.rs`)
+  - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`
+  - see also: QST-77
+  - [ ] **In-game:** alone in your world in scene 3, stand by (-1311.8, -6.0, 7522.7) first, `quest accept 7500004 --force`, then `quest finish 7500004` (its finish runs `ENTER_VEHICLE` `["45003011", "3", "[3_8916:-1311.829,-5.980,7522.670,0.000,352.905,0.000]"]`); the vehicle appears at that point with the avatar in the driver seat.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** alone in scene 3, stand by the named point `Q7508301` first, `quest accept 7508301 --force`, then `quest finish 7508301` (`ENTER_VEHICLE` at that point); the avatar drives vehicle 45003021 from that point.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** alone in scene 3, far from (-1311.8, -6.0, 7522.7), `quest accept 7500004 --force` and `quest finish 7500004`; the vehicle stands at that point empty and the avatar stays on foot. Relog; the vehicle is gone.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play).
   - plan: 059 (the M5 exec rows with no target)
   - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`), world-scene (`tags.rs`)
@@ -7952,8 +7968,24 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
   - [x] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
-- [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (50 types over 2,513 rows of the 7.2.0 pack: `UNLOCK_MIRROR_AVATAR_TEAM`, `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered. The 7.2 client runs no quest exec, so it cannot settle what one does; the top kinds each keep two readings (059 progress 11-27-2026).
+- [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (50 types over 2,513 rows of the 7.2.0 pack: `UNLOCK_MIRROR_AVATAR_TEAM`, `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest; `BATCH_SET_QUEST_VAR`, the open state pair and `SET_MAP_LAYER_UNLOCK_STATE` are recovered, the kinds the partial line names are built on assumed readings); each type with no handler blocks its main quests. The 7.2 client runs no quest exec, so it cannot settle what one does; the top kinds each keep two readings (059 progress 11-27-2026).
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - partial: built on assumed readings (059 Progress 11-30): `SET_IS_GAME_TIME_LOCKED_V2` (the 3.4 lock), `UNLOCK_AVATAR_TEAM_V2` (the 3.4 unlock), `LOCK_AVATAR_TEAM_V2`, `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2` and `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2` (`params[0]` unread, the rest as the 3.4 sibling), `SET_IS_DIVEABLE`, the mirror team execs (QST-76), `ENTER_VEHICLE` (QST-221), `CREATE_VEHICLE` (as `ENTER_VEHICLE` with nobody seated), `EXIT_VEHICLE` (off the ridden vehicle when its gadget matches, `0` or nothing for any) and `CLEAR_VEHICLE` (the player's vehicles of the gadget in the scene die with `ATTACK_BY_RECYCLE`, as the 3.4 `clearVehicleByUidAndConfigid`, and saved ones are forgotten), both in the player's own world only, `SHOW_MAP_LAYER_GROUP` (the group opened as the client's `UnlockMapLayerGroupReq` opens it) / the rest not built
+  - unit-tested: player-quest `show_map_layer_group_opens_a_known_group`, `exit_vehicle_names_its_gadget_and_zero_or_nothing_means_any`, `clear_vehicle_names_the_scene_then_the_gadget`, `exit_and_clear_vehicle_outside_the_own_world_ask_for_nothing`; world-gadget `clearing_recycles_only_the_owners_vehicles_of_that_gadget`, `clearing_forgets_the_owners_saved_vehicles_of_that_gadget`; player-quest `the_v2_game_time_lock_is_the_3_4_lock`, `set_is_diveable_sets_the_dive_prop`, `unlock_avatar_team_v2_releases_a_3_4_lock`, `lock_avatar_team_v2_locks_the_avatars_after_its_first_param`, `grant_trial_avatar_and_lock_team_v2_reads_the_trial_after_its_first_param`, `the_v2_batch_grant_reads_its_list_after_its_first_param`
+  - [ ] **In-game:** `quest accept 602701 --force`, then `quest finish 602701` (its finish runs `SET_IS_GAME_TIME_LOCKED_V2` `["1"]`); the Paimon menu clock refuses to change the time. Fail a later step of 6027 whose fail runs it with `["0"]`; the clock works again.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** `quest accept 4012407 --force`, then `quest finish 4012407` (`GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2` `["1", "69,70", "0"]`); the team holds the two trial characters and cannot be changed. Fail 102906 with a 3.4 team lock held (its fail runs `UNLOCK_AVATAR_TEAM_V2`); the team can be changed again.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** every account starts able to dive, so first set the `IS_DIVEABLE` prop to 0 with `prop`, then `quest accept 7466801 --force`, then `quest finish 7466801` (`SET_IS_DIVEABLE` `["1"]`); the avatar can dive in deep water.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** in scene 3, stand by (729.5, 234.9, 14607.5) first, `quest accept 1504806 --force` and `quest finish 1504806` (its `ENTER_VEHICLE` seats you in 45004103), then `quest accept 1504808 --force` and `quest finish 1504808` (`EXIT_VEHICLE` `["45004103"]`); the avatar gets off.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** with 701257's vehicle 45007002 standing in scene 3 (finish 701257 forced), `quest accept 701220 --force` and `quest finish 701220` (`CLEAR_VEHICLE` `["3", "45007002"]`); the vehicle vanishes and its rider stands on the ground.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** in scene 3, `quest accept 201002 --force` and `quest finish 201002` (`CREATE_VEHICLE` `["45001001", "3", "Q201002_Skiff"]`); a skiff waits at that point with nobody aboard.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** `quest accept 7323205 --force` and `quest finish 7323205` (`SHOW_MAP_LAYER_GROUP` `["33104"]`), then open the map over its area; the underground layer group 33104 shows without walking into it first.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
 ### 9.6 Quest entities, quest teleports and world routes
 Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-player-quest (`quest.rs`). Plans: 032, 058, 053. Milestone: M5.
@@ -8324,8 +8356,13 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
   - [ ] **In-game:** holding avatar 10000125, `quest finish 7612206`, then talk to NPC 7167 in Nod-Krai and pick talk 6716708; `OpenStateChangeNotify` carries 6328 at 1 and talk 6716705 is no longer offered.
 - [ ] **QST-102** The post-3.4 talk execs `NOTIFY_GROUP_LUA_TALK_FINISH` (a group event 3.4 lacks), `UNLOCK_EVENTS_ITEM` (a table 3.4 lacks), `CHANGE_WEAPON_MODE` (no server weapon mode) and `FINISH_ANECDOTE` (no anecdotes); a talk using one blocks the main that owns it.
-  - unit-tested: player-quest `a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk`
+  - partial: `NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (060 Progress 11-30: each group of its `,` list hears `EVENT_QUEST_FINISH` with the talk id as `param1`, a group with no scene script or out of reach skipped) / `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` not built, no system on main for them
+  - unit-tested: player-quest `a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk`, `notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished`, `notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach`
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** on main 70116 in scene 3, finish talk 7011602 (`NOTIFY_GROUP_LUA_TALK_FINISH` `["133709185"]`, a group the pack holds) by group 133709185; the talk ends and the quest moves on.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** on main 75230, finish talk 7523021 (its group 220263001 is in no pack script); the talk ends and 75230 moves on.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
 ### 9.9 Bargains
 Crates: player-quest (`bargain.rs`). Plans: 060. Milestone: M5.

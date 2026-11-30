@@ -45,13 +45,13 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, LockGameTime,
-    LockWeather, NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite,
-    RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
+    ChangeAvatarElement, ChangeLevelTag, ClearVehicle, CreatePatternGroup, ExitVehicle,
+    FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupMonster,
+    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
     RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup, ReviveTeam, SetActivityCondState,
     SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
-    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
-    UnregisterQuestSceneRange,
+    SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
+    UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
@@ -141,6 +141,9 @@ pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
 /// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
+/// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
+pub(crate) const MIRROR_QUEST: QuestId = QuestId(92301);
+pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
 /// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
 pub(crate) const GAIN_QUEST: QuestId = QuestId(91801);
 const GAIN_MAIN: MainQuestId = MainQuestId(918);
@@ -613,6 +616,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(time_subs(&state));
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
+    subs.push(mirror_sub(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(fan_subs(&state));
@@ -797,6 +801,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
+        main_row(MIRROR_MAIN, PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
@@ -1728,6 +1733,18 @@ fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Ve
     vec![grant, remove]
 }
 
+fn mirror_sub(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> SubQuestRow {
+    let gm_only = state(QuestId(4242), QuestState::Finished);
+    let lent = TRIAL.0.to_string();
+    let mut lend = sub(MIRROR_QUEST, MIRROR_MAIN, 1, gm_only);
+    lend.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::LockMirrorAvatarTeam),
+        params: vec![lent.into(), "0".into(), "1".into(), "3".into()],
+    }];
+
+    lend
+}
+
 pub(crate) fn fan_step(index: u32) -> QuestId {
     QuestId(FAN_MAIN.0 * 100 + index)
 }
@@ -1953,7 +1970,7 @@ pub(crate) const CITY_AREA: u32 = 301;
 pub(crate) const MAP_LAYER: u32 = 3701;
 pub(crate) const SUB_MAP_LAYER: u32 = 3702;
 const MAP_LAYER_FLOOR: u32 = 3701;
-const MAP_LAYER_GROUP: u32 = 37;
+pub(crate) const MAP_LAYER_GROUP: u32 = 37;
 
 /// Scene 3 points of `CITY_AREA`: a statue, a waypoint and a virtual statue.
 pub(crate) const CITY_STATUE: PointId = PointId(20);
@@ -2223,6 +2240,9 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<TransferPlayer>);
         registrar.on_intent(log_intent::<SetGadgetTalkState>);
         registrar.on_intent(log_intent::<RegisterQuestSceneRange>);
+        registrar.on_intent(log_intent::<SpawnVehicle>);
+        registrar.on_intent(log_intent::<ExitVehicle>);
+        registrar.on_intent(log_intent::<ClearVehicle>);
     },
 };
 

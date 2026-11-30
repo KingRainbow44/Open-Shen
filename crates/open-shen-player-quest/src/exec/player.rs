@@ -213,8 +213,22 @@ pub(super) fn set_map_layer_unlock_state(
     Ok(())
 }
 
+/// Assumed: opens map layer group `params[0]` as the client's `UnlockMapLayerGroupReq` would.
+pub(super) fn show_map_layer_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let group = ExecParams::of(exec).u32(0)?;
+    scene_progress::unlock_map_layer_group(cx.world, cx.player, group)
+        .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
+    Ok(())
+}
+
 pub(super) fn set_is_flyable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     set_flag(cx, exec, PlayerProp::IsFlyable)?;
+    Ok(())
+}
+
+/// Assumed: `SET_IS_FLYABLE` on `IS_DIVEABLE`.
+pub(super) fn set_is_diveable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    set_flag(cx, exec, PlayerProp::IsDiveable)?;
     Ok(())
 }
 
@@ -320,13 +334,14 @@ mod tests {
     use open_shen_player_core::avatar::AvatarDepots;
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::props::prop;
+    use open_shen_resources::QuestExecType;
 
     use super::*;
     use open_shen_proto::game::{OpenStateChangeNotify, ScenePointUnlockNotify};
 
     use crate::testing::{
-        COMMON_DEPOT, Harness, MAIN, MAP_AREA, MAP_LAYER, QUEST, SCENE_POINT, SUB_MAP_LAYER,
-        TRAVELER, UID, of, run_exec,
+        COMMON_DEPOT, Harness, MAIN, MAP_AREA, MAP_LAYER, MAP_LAYER_GROUP, QUEST, SCENE_POINT,
+        SUB_MAP_LAYER, TRAVELER, UID, of, run_exec,
     };
 
     fn scene_3_layers(harness: &Harness) -> Option<Vec<u32>> {
@@ -349,6 +364,20 @@ mod tests {
 
         assert_eq!(unlocked, Some(vec![MAP_LAYER, SUB_MAP_LAYER]));
         assert_eq!(scene_3_layers(&harness), Some(vec![SUB_MAP_LAYER]));
+    }
+
+    #[test]
+    fn show_map_layer_group_opens_a_known_group() {
+        let mut harness = Harness::new();
+
+        let unknown = run_exec(&mut harness, QUEST, MAIN, show_map_layer_group, &["999"]);
+        let group = MAP_LAYER_GROUP.to_string();
+        run_exec(&mut harness, QUEST, MAIN, show_map_layer_group, &[&group]).unwrap();
+
+        let scenes = scene_progress::map_layer_group_scenes(&harness.world, harness.player);
+        let shown: Vec<u32> = scenes.into_values().flatten().collect();
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!(shown, [MAP_LAYER_GROUP]);
     }
 
     #[test]
@@ -636,6 +665,34 @@ mod tests {
         };
         assert_eq!(harness.intents(), [format!("{lock:?}")]);
         assert!(matches!(empty, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn set_is_diveable_sets_the_dive_prop() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, set_is_diveable, &["0"]).unwrap();
+        let bad = run_exec(&mut harness, QUEST, MAIN, set_is_diveable, &["2"]);
+
+        let diveable = prop(&harness.world, harness.player, PlayerProp::IsDiveable);
+        assert_eq!(diveable, 0);
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn the_v2_game_time_lock_is_the_3_4_lock() {
+        let mut harness = Harness::new();
+        let v2 = super::super::exec_handler(QuestExecType::SetIsGameTimeLockedV2).unwrap();
+
+        run_exec(&mut harness, QUEST, MAIN, v2.run, &["1"]).unwrap();
+
+        let locked = prop(&harness.world, harness.player, PlayerProp::IsGameTimeLocked);
+        assert_eq!(locked, 1);
+        let lock = LockGameTime {
+            uid: UID,
+            lock: QuestLock::Locked,
+        };
+        assert_eq!(harness.intents(), [format!("{lock:?}")]);
     }
 
     fn open_state(harness: &Harness, id: u32) -> u32 {

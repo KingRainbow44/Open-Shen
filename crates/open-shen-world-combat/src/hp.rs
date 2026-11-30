@@ -42,6 +42,7 @@ pub enum HpReason {
     SubReplace = 16,
     SubPlayerLeave = 17,
     AttackByEnergy = 18,
+    AttackByRecycle = 19,
     ByLua = 51,
     AddAbility = 101,
     AddItem = 102,

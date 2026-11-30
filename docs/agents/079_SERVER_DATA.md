@@ -1379,6 +1379,48 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   next `PlayerWorldSceneInfoListNotify`, for the retcode and whether the group is listed there.
   And through main 7013 (its "2401 0" on a layer only ever relocked, so one the client unlocks by
   default), record the same three notifies: the packet, if any, that hides a default layer.
+- [11-30-2026] Built on assumed readings (059 Progress 11-30 02:36:46, build-first sprint):
+  `SET_IS_GAME_TIME_LOCKED_V2` as the 3.4 lock (reading (a)), `UNLOCK_AVATAR_TEAM_V2` releasing
+  any quest lock (reading (a)), and the V2 lock and grants with `params[0]` unread. The
+  recordings above now check them; add for the V2 lock and grants, through 4012407 and 1303202,
+  the `AvatarTeamUpdateNotify`, `SceneTeamUpdateNotify` and `AvatarAddNotify` at the step, to
+  tell what `params[0]` (1 or 2) changes.
+- [11-30-2026] Mirror team execs built on assumed readings (059 Progress 11-30 02:40:41): the lock
+  lends its trial list as a locked team (`0` locks the team as it stands), either unlock releases
+  any held loan. The recordings of 11-22 above check them; the `copy_from_avatar_type` of the
+  922 notify there also says whether the official loan is mirror avatars or trial ones.
+- [11-30-2026] Mirror team readings narrowed (059 Progress 11-30 03:52:10): a loan ends with the
+  main that lent it and goes at relog, and either unlock releases only its own main's loan.
+  Evidence against "`0` locks the team as it stands" holding past the main: the `0` rows of 75106
+  (7510605 `['0','0','0','3']`, its last step), 76089 (7608939 `['0','0','1','1']`) and 76173
+  (7617302 `['189','2','3']`, unlocked only by 7617303's fail exec) lock and never unlock on
+  success. `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`'s 27 rows sit in mains 7005 to 7029 and 40250 to
+  40251, which lend nothing, and name `DUNGEON_BIGWORLD_MIRROR` dungeons (1322, 1345, 1347, 1349)
+  or plot and summon ones, so it likely releases the mirror dungeon's team. Recording the
+  `AvatarTeamUpdateNotify` and `SceneTeamUpdateNotify` at 75106's last step and as 76173 ends
+  settles both.
+- [11-30-2026] Vehicle execs built on assumed readings (059 Progress 11-30 02:54:30):
+  `ENTER_VEHICLE` summons and seats, `CREATE_VEHICLE` summons, `EXIT_VEHICLE` unseats,
+  `CLEAR_VEHICLE` kills the player's vehicles of a gadget. To check them, record through 75083
+  (7508301), 15048 (1504806, 1504808) and 7012 (701257, 701220) the `SceneEntityAppearNotify`
+  (down, 4469) of the vehicle, `VehicleInteractRsp` (26532) and `VehicleStaminaNotify` (3393) at
+  the step, whether the server summons the vehicle or seats the player in one already standing.
+  At the clear, record `EntityFightPropChangeReasonNotify` (2257, its `change_hp_reason`),
+  `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530): the HP reason rides on
+  the first two, not on the disappear type. The clear is built with the 3.4
+  `clearVehicleByUidAndConfigid`'s `ATTACK_BY_RECYCLE` (19); quest summons stay unsaved and a
+  player past the enter distance stays on foot (059 Progress 11-30 03:52:10).
+- [11-30-2026] `NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (060 Progress 11-30
+  03:02:11): the group hears `EVENT_QUEST_FINISH` with the talk id. Its group Lua is server-held
+  too (079 "Server group, block and scene Lua"); recording the group's `GroupSuiteNotify` (down,
+  22857) and gadget state changes right after talks 4023011 and 7011602 shows what the
+  event set off.
+- [11-30-2026] `NOTIFY_GROUP_LUA_TALK_FINISH`'s payload stays unchecked against group Lua: none of
+  its 39 groups has real 7.2 group Lua in the pack (spawn-only groups, empty triggers), so
+  `param1` the talk id and `param2` 1 are unverified. 46 of the 55 talk ids equal a sub quest id,
+  so a group keyed on `EVENT_QUEST_FINISH` for that quest would fire when the talk ends, maybe
+  before the quest does. The recordings above settle it; a talk naming a group with no script is
+  now skipped (060 Progress 11-30 03:52:10).
 
 ### Random tasks and encounter quests
 

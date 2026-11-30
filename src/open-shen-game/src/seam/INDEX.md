@@ -481,6 +481,13 @@ and info hooks, and the moderation callout.
   `ClientTransmit` transfer, out of a dungeon too; a point that never resolved, in the other
   world kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
+- `quest_vehicle.rs`: Executors of player-quest's assumed vehicle intents, with world-gadget, in
+  the player's own world only: `SpawnVehicle` (world-gadget's `create_player_vehicle` on the
+  loaded scene at the placed pose or the named dummy point's, marked `QuestVehicle` so never
+  saved, then `enter` the `DRIVER_SEAT` for `Driver` when the player stands in that scene within
+  `CONST_VALUE_VEHICLE_CONFIG` slot 0's enter distance, else on foot), `ExitVehicle` (`exit` from
+  the ridden vehicle when its gadget matches or any was asked) and `ClearVehicle`
+  (`clear_owned_vehicles`: the live ones die, the saved ones are forgotten).
 - `rand_task.rs`: Random tasks, official `SceneEncounterComp` and `SceneEncounterRandTask`:
   `RandTaskRules` from three const rows, `RandTaskEncounter` on each big world scene (never
   saved), the 5 s check (remote tasks and leftover groups leave, then a due refresh spawns a

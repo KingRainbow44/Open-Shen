@@ -1,27 +1,21 @@
 //! NPC talks after official `PlayerTalkComp`: finished talks, first-met NPCs and the talk execs.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_proto::game as wire;
 use open_shen_resources::{QuestCond, QuestCondType, QuestContent, TalkExec, TalkExecType};
-use open_shen_types::{
-    ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, SceneId, TalkId,
-};
+use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, TalkId};
 use tracing::{debug, warn};
 
 use crate::cond::CondCx;
-use crate::content::scene::placed_point;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::daily;
 use crate::event::TalkFinished;
-use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time};
+use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time, scene_point};
 use crate::handler::{Needs, Provenance};
-use crate::intent::{
-    NotifyGroupLua, QuestLuaEvent, ScenePoint, SetGadgetTalkState, TransferToScenePoint,
-};
+use crate::intent::{NotifyGroupLua, QuestLuaEvent, SetGadgetTalkState, TransferToScenePoint};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -95,6 +89,10 @@ pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
     official(TalkExecType::TransSceneDummyPoint, trans_scene_dummy_point),
     official(TalkExecType::SaveTalkId, save_talk_id),
     official(TalkExecType::Transfer, transfer),
+    recovered(
+        TalkExecType::NotifyGroupLuaTalkFinish,
+        notify_group_lua_talk_finish,
+    ),
     recovered(TalkExecType::ChangeOpenstate, change_openstate),
 ];
 
@@ -336,32 +334,43 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
 
+/// Assumed: each group hears `NOTIFY_GROUP_LUA`'s finish event with the talk id for the quest.
+fn notify_group_lua_talk_finish(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let groups = ExecParams::new(&exec.params).trimmed_list(0, &[','])?;
+    let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
+    let reads = WorldReads::of(cx.world);
+    let talk = cx.talk;
+
+    for group in groups {
+        let group_id = GroupId(group);
+        // Many 7.2 groups these name are in no pack script; a failed talk would stall its main.
+        let Some(scene_id) = (reads.group_scene)(cx.world, group_id) else {
+            debug!("talk {talk}: group {group_id} has no scene, not told");
+            continue;
+        };
+        if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
+            debug!("talk {talk}: group {group_id} is out of reach, not told");
+            continue;
+        }
+        let notify = NotifyGroupLua {
+            uid,
+            scene_id,
+            group_id,
+            quest: QuestId(talk.0),
+            event: QuestLuaEvent::Finished,
+        };
+        request(cx.world, notify);
+    }
+    Ok(())
+}
+
 /// `params[1]` names a dummy point of scene `params[0]`, or places one as 7.2 mostly does.
 fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
-    let name = exec
-        .params
-        .get(1)
-        .ok_or(ExecError::MissingParam { index: 1 })?;
-    let scene_id = SceneId(params.u32(0)?);
+    let (scene_id, point) = scene_point(cx.world, params, 0, 1)?;
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
     let reads = WorldReads::of(cx.world);
 
-    let point = match name.trim().strip_prefix('[') {
-        Some(placed) => {
-            if !tables(cx.world).scene().scenes.contains(scene_id) {
-                return Err(params.bad(0, "a scene"));
-            }
-            let (pos, rot) = placed_point(placed).ok_or_else(|| params.bad(1, "a placed point"))?;
-            ScenePoint::Placed { pos, rot }
-        }
-        None => {
-            if (reads.dummy_point)(cx.world, scene_id, name).is_none() {
-                return Err(params.bad(1, "a dummy point of the scene"));
-            }
-            ScenePoint::Named(Arc::from(&**name))
-        }
-    };
     if !(reads.own_world)(cx.world, uid) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
@@ -460,7 +469,7 @@ mod tests {
     use crate::content::CONTENTS;
     use crate::gate::{BlockReason, Gate, HandlerKind, Startability, startability_with};
     use crate::handler::{Handlers, is_sorted_without_repeats};
-    use crate::intent::SetGameTime;
+    use crate::intent::{ScenePoint, SetGameTime};
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
@@ -879,6 +888,57 @@ mod tests {
             format!("{notify:?}")
         };
         assert_eq!(harness.intents(), [notify(133103908), notify(133103913)]);
+    }
+
+    #[test]
+    fn notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, group| (group != GroupId(9)).then_some(SceneId(3)),
+            ..WorldReads::default()
+        });
+        let finish = notify_group_lua_talk_finish;
+
+        let groups = "610203002, 610203087";
+        run(&mut harness, finish, &[groups, "", "", "", ""]).unwrap();
+        let bad = run(&mut harness, finish, &["x"]);
+        let missing = run(&mut harness, finish, &[]);
+
+        let notify = |group| {
+            let notify = NotifyGroupLua {
+                uid: UID,
+                scene_id: SceneId(3),
+                group_id: GroupId(group),
+                quest: QuestId(TALK_SAVE.0),
+                event: QuestLuaEvent::Finished,
+            };
+            format!("{notify:?}")
+        };
+        assert_eq!(harness.intents(), [notify(610203002), notify(610203087)]);
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, group| (group != GroupId(9)).then_some(SceneId(3)),
+            reaches_group: |_, _, _, group| group != GroupId(133501191),
+            ..WorldReads::default()
+        });
+
+        let groups = "9,133501191,133501190";
+        run(&mut harness, notify_group_lua_talk_finish, &[groups]).unwrap();
+
+        let reached = NotifyGroupLua {
+            uid: UID,
+            scene_id: SceneId(3),
+            group_id: GroupId(133501190),
+            quest: QuestId(TALK_SAVE.0),
+            event: QuestLuaEvent::Finished,
+        };
+        assert_eq!(harness.intents(), [format!("{reached:?}")]);
     }
 
     #[test]
