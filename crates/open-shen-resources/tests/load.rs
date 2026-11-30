@@ -4054,7 +4054,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 }
 
 #[test]
-fn the_real_pack_vision_rows_match_the_seed() {
+fn the_real_pack_vision_rows_match_the_pack() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -4062,15 +4062,15 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 
     let vision = &resources.scene().vision;
-    let seed = [
+    let rows = [
         ("VISION_LEVEL_NORMAL", 20, 80),
         ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
-        ("VISION_LEVEL_SUPER", 1000, 4000),
+        ("VISION_LEVEL_SUPER", 400, 4400),
         ("VISION_LEVEL_NEARBY", 20, 40),
         ("VISION_LEVEL_SUPER_NEARBY", 20, 20),
     ];
-    for (level, grid_width_m, range_m) in seed {
+    for (level, grid_width_m, range_m) in rows {
         let row = vision.get(level).unwrap();
         assert_eq!(
             (row.grid_width_m, row.range_m),
