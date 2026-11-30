@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::ActionReason;
 use open_shen_proto::game::{
     ActionReasonType, GetHuntingV2OfferReq, GetHuntingV2OfferRsp, HuntingOfferState,
@@ -54,6 +55,13 @@ pub struct NatlanFight {
 
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     try_refresh(world, player);
+}
+
+/// Official `onDailyRefresh`: a new week fails a running fight at the rollover.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        try_refresh(world, event.player);
+    }
 }
 
 /// Official `refreshAll`'s week: a new one fails the fight and drops the taken bounty.
@@ -884,6 +892,28 @@ mod tests {
             .into_iter()
             .filter(|intent| matches!(intent, NatlanBountyMonster::Remove { .. }));
         assert_eq!(removes.count(), 2);
+    }
+
+    #[test]
+    fn a_new_week_fails_a_running_fight_at_the_rollover() {
+        let mut harness = hunter();
+        let rules = *harness.world.resource::<DailyRules>();
+        let week = daily::next_week_start(harness.world.resource::<WallClock>().now(), rules);
+        harness.advance_to(week.0 - 60_000);
+        harness.call(on_take_offer, take_req(NATLAN_REGION, TRIBE));
+        pick(&mut harness, NATLAN_GROUP, HARD);
+        harness.settle();
+        harness.sent();
+
+        harness.advance_to(week.0 + 1000);
+        let sent = harness.sent();
+        on_monster_killed(&mut harness.world, harness.player);
+
+        let cross_week = HuntingV2FailReason::CROSS_WEEK;
+        assert_eq!(fails(&sent), [(NATLAN_REGION, NATLAN_HARD, cross_week)]);
+        assert!(harness.world.get::<NatlanFight>(harness.player).is_none());
+        assert_eq!(bounties_of(&harness).taken, None);
+        assert_eq!(bounties_of(&harness).week_finished, 0);
     }
 
     #[test]
