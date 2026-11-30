@@ -238,10 +238,12 @@ fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
     }
 }
 
-/// Resident info 14: the hardest clear of any season, past seasons included.
-pub(crate) fn unlock_value(clears: &[LeyLineClearBin]) -> u32 {
-    let hardest = clears.iter().map(|clear| clear.difficulty).max();
-    hardest.unwrap_or(0)
+/// Resident info 14: official counts past seasons' hardest clear, this season's from the next.
+pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u32 {
+    let past = clears
+        .iter()
+        .filter(|clear| season != Some(clear.schedule_id));
+    past.map(|clear| clear.difficulty).max().unwrap_or(0)
 }
 
 /// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
@@ -309,7 +311,7 @@ pub fn start_ley_line(
     let clears = read_detail::<LeyLineDetailBin>(world, player, activity)
         .unwrap_or_default()
         .best_clears;
-    if is_locked(tables, &clears, req.difficulty) {
+    if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
         return Err(locked);
     }
 
@@ -340,11 +342,16 @@ pub fn start_ley_line(
 }
 
 /// Below the difficulty row's threshold, or without a row, as the 7.2 client locks it.
-fn is_locked(tables: &LeyLineTables, clears: &[LeyLineClearBin], difficulty: u32) -> bool {
+fn is_locked(
+    tables: &LeyLineTables,
+    clears: &[LeyLineClearBin],
+    schedule_id: u32,
+    difficulty: u32,
+) -> bool {
     let Some(row) = tables.difficulties.get(difficulty) else {
         return true;
     };
-    unlock_value(clears) < row.unlock_threshold
+    unlock_value(clears, Some(schedule_id)) < row.unlock_threshold
 }
 
 /// The season's popular characters from the pack, empty without its row.
@@ -739,7 +746,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     // Always sent: without one the 7.2 client locks every difficulty, Normal included.
     let resident_info = LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
-        unlock_value: unlock_value(&saved.best_clears),
+        unlock_value: unlock_value(&saved.best_clears, season),
         ..LeyLineChallengeResidentInfo::default()
     };
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
@@ -1020,12 +1027,14 @@ mod tests {
     }
 
     #[test]
-    fn the_unlock_value_is_the_hardest_difficulty_cleared_in_any_season() {
+    fn the_unlock_value_is_the_hardest_difficulty_cleared_before_the_current_season() {
         let clears = [clear(13, 2, 90), clear(12, 5, 60), clear(13, 3, 150)];
 
-        assert_eq!(unlock_value(&clears), 5);
-        assert_eq!(unlock_value(&clears[..1]), 2);
-        assert_eq!(unlock_value(&[]), 0);
+        assert_eq!(unlock_value(&clears, Some(13)), 5);
+        assert_eq!(unlock_value(&clears[..1], Some(13)), 0);
+        assert_eq!(unlock_value(&clears, Some(14)), 5);
+        assert_eq!(unlock_value(&clears[..1], None), 2);
+        assert_eq!(unlock_value(&[], Some(13)), 0);
     }
 
     #[test]
@@ -1262,29 +1271,29 @@ mod tests {
     }
 
     #[test]
-    fn a_confirm_at_a_locked_difficulty_is_refused_until_a_clear_reaches_its_threshold() {
+    fn a_confirm_stays_locked_until_a_past_season_clear_reaches_its_threshold() {
         let mut harness = Harness::open(LEY_LINE);
         let mut past = Harness::open(LEY_LINE);
         let fourth =
             |harness: &Harness| start(harness, &confirm(4, &[], &[])).map(|start| start.dungeon_id);
         let locked = Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
 
-        won_in(&mut past, LEY_LINE_SEASON - 1, 3, 60);
-        assert_eq!(fourth(&past), Ok(LEY_LINE_DUNGEON));
         assert_eq!(fourth(&harness), locked);
-        won(&mut harness, 2, 90);
+        won(&mut harness, 3, 90);
+        assert_eq!(fourth(&harness), locked);
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 2, 90);
         assert_eq!(fourth(&harness), locked);
         let unowned = start(&harness, &confirm(4, &[&[10_000_099]], &[]));
         assert_eq!(unowned.map(|start| start.dungeon_id), locked);
-        won(&mut harness, 3, 90);
+        won_in(&mut past, LEY_LINE_SEASON - 1, 3, 60);
 
-        assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
+        assert_eq!(fourth(&past), Ok(LEY_LINE_DUNGEON));
     }
 
     #[test]
     fn a_confirm_from_menacing_up_refuses_a_character_in_two_teams_or_a_fourth_team() {
         let mut harness = Harness::open(LEY_LINE);
-        won(&mut harness, 3, 90);
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 3, 90);
         let refused = |difficulty, teams: &[&[u32]]| {
             start(&harness, &confirm(difficulty, teams, &[])).map(|start| start.dungeon_id)
         };
@@ -2043,14 +2052,14 @@ mod tests {
     }
 
     #[test]
-    fn the_detail_always_carries_a_resident_info_with_the_unlock_value() {
+    fn the_detail_always_carries_a_resident_info_with_the_past_seasons_unlock_value() {
         let mut harness = Harness::open(LEY_LINE);
         let resident = |harness: &Harness| detail_info(harness).resident_info;
         let none_yet = LeyLineChallengeResidentInfo::default();
         assert_eq!(resident(&harness), Some(none_yet));
 
         won_in(&mut harness, LEY_LINE_SEASON - 1, 3, 60);
-        won(&mut harness, 1, 90);
+        won(&mut harness, 5, 90);
         let unlocked = LeyLineChallengeResidentInfo {
             unlock_value: 3,
             ..LeyLineChallengeResidentInfo::default()
@@ -2121,6 +2130,21 @@ mod tests {
         assert!(page_refreshes(&last_second).is_empty(), "{last_second:?}");
         assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
         assert_eq!(sent_times(after), [Vec::new()]);
+    }
+
+    #[test]
+    fn the_season_handover_counts_the_ended_season_clears_in_the_unlock_value() {
+        let mut harness = handing_over();
+        let unlock = |harness: &Harness| {
+            let resident = detail_info(harness).resident_info.unwrap_or_default();
+            resident.unlock_value
+        };
+        won(&mut harness, 3, 90);
+        let before = unlock(&harness);
+
+        harness.advance_to(at("2026-11-19 10:00:00"));
+
+        assert_eq!((before, unlock(&harness)), (0, 3));
     }
 
     #[test]

@@ -233,7 +233,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   refresh);
   the activity's watchers: a won fight moves `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (its
   difficulty or a harder one, within the time limit), `claim_paid` the resin one;
-  `unlock_value` (resident info 14, the hardest clear of any season) and the confirm's
+  `unlock_value` (resident info 14, the hardest clear of a past season) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
   season edge, re-checked on `WallClockShifted`, cancelled on leaving, resending 8055 and the
   detail);
