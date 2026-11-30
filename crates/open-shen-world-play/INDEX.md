@@ -59,6 +59,9 @@ mechanicus kinds.
 - `src/gallery/hide_and_seek.rs`: Official `HideAndSeekGallery`: `HideAndSeekRound` (visible,
   caught and ghost uids, the result), the group's four `update_type` updates (the result ends the
   gallery's play's stage), `hide_and_seek_info`.
+- `src/gallery/instable_spray.rs`: Official `InstableSprayGallery::doBuffGacha`:
+  `InstableSprayBuffs` (the last roll), `do_buff_gacha` over the level row naming the gallery and
+  the gacha stage by the gallery's time.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
