@@ -689,12 +689,12 @@ mod tests {
             .harness
             .world
             .entity_mut(player)
-            .insert(meter(40.0, 0.0));
+            .insert(meter(40.0, 120.0));
 
         detach_ability(&mut stage.harness.world, team, id);
 
         let held = stage.harness.world.get::<FrigidMeter>(player).copied();
-        assert_eq!(held, Some(meter(0.0, 0.0)));
+        assert_eq!(held, Some(meter(0.0, 120.0)));
         assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
     }
 
