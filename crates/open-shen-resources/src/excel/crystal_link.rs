@@ -35,7 +35,7 @@ impl Row for CrystalLinkLevelRow {
     }
 }
 
-/// `ActivityCrystalLinkDifficultyExcelConfigData`; ids repeat across schedules.
+/// `ActivityCrystalLinkDifficultyExcelConfigData`, keyed by schedule and difficulty id.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CrystalLinkDifficultyRow {
