@@ -166,8 +166,7 @@ pub fn get_or_spawn_scene_of_kind(
     Ok(scene)
 }
 
-/// Official's new scene per dungeon entry: the next spawn of this id is a fresh instance, and this
-/// one goes with its last player.
+/// Official's new scene per dungeon entry: the next spawn of this id is a fresh instance.
 pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
