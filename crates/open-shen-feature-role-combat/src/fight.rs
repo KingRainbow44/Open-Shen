@@ -309,6 +309,11 @@ pub(crate) fn cur_round(run: &Run) -> u32 {
     }
 }
 
+/// 312's field 1: each won act moved the run on once, so the act alone keeps the count.
+pub(crate) fn won_rounds(run: &Run) -> u32 {
+    run.act.saturating_sub(1)
+}
+
 /// The act team page's Principal Cast; guests are left out, the page needs a guid the client holds.
 pub(crate) fn team_avatar_list(
     run: &Run,

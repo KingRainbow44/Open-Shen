@@ -20,7 +20,7 @@ use tracing::{debug, warn};
 
 use crate::cast::{CastSource, validate_cast};
 use crate::fight::{
-    check_fight_team, cur_level, cur_round, level_list, roll_levels, team_avatar_list,
+    check_fight_team, cur_level, cur_round, level_list, roll_levels, team_avatar_list, won_rounds,
 };
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
@@ -475,7 +475,7 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
         level_list: level_list(acts, run),
         cur_level,
         cur_round: cur_round(run),
-        won_round_count: run.won_rounds,
+        won_round_count: won_rounds(run),
         team_avatar_list: team_avatar_list(run, &guid_of),
         ..RoleCombatData::default()
     }

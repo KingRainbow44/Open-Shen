@@ -18,7 +18,6 @@ message RunBin {
   repeated uint32 team = 7;
   // The level rolled for each act, act 1 first; 0 where none was rolled.
   repeated uint32 levels = 8;
-  uint32 won_rounds = 9;
 }
 
 message CastBin {

@@ -85,8 +85,6 @@ pub(crate) struct Run {
     pub(crate) team: Vec<AvatarId>,
     /// The level the cast pick rolled for each act, act 1 first; 0 where nothing was rolled.
     pub(crate) levels: Vec<u32>,
-    /// 312's field 1: official counts one per won act.
-    pub(crate) won_rounds: u32,
     pub(crate) fight: Fight,
     /// Unsaved: the fight's reaction targets, counted from 0 on each arrival.
     pub(crate) targets: Vec<TargetProgress>,
@@ -108,7 +106,6 @@ impl Run {
             act: FIRST_ACT,
             team: Vec::new(),
             levels: Vec::new(),
-            won_rounds: 0,
             fight: Fight::Idle,
             targets: Vec::new(),
         }
@@ -142,7 +139,6 @@ impl Run {
     /// Past the last act with a row the run is finished, and a cast pick may start a new one.
     pub(crate) fn move_on(&mut self, acts: &MultiTable<RoleCombatActRow>) {
         self.act = self.act.saturating_add(1);
-        self.won_rounds = self.won_rounds.saturating_add(1);
         self.state = match act_row(acts, self, self.act) {
             Some(_) => RunState::ReadySelectAvatar,
             None => RunState::WaitAllFinish,
@@ -222,12 +218,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_run_picks_its_cards_for_act_one_with_its_cast_no_coin_and_no_round_won() {
+    fn a_new_run_picks_its_cards_for_act_one_with_its_cast_and_no_coin() {
         let cast = vec![CastSource::Own(AvatarId(10_000_089))];
 
         let run = Run::start(ScheduleId(31), DifficultyId(127), cast.clone());
 
-        assert_eq!((run.state, run.won_rounds), (RunState::ReadySelectCard, 0));
+        assert_eq!(run.state, RunState::ReadySelectCard);
         assert_eq!(
             (run.schedule, run.difficulty),
             (ScheduleId(31), DifficultyId(127))
@@ -350,8 +346,7 @@ mod tests {
 
         run.move_on(&act_rows(2));
 
-        let moved = (run.act, run.state, run.won_rounds);
-        assert_eq!(moved, (2, RunState::ReadySelectAvatar, 1));
+        assert_eq!((run.act, run.state), (2, RunState::ReadySelectAvatar));
         assert!(!run.is_finished());
     }
 
@@ -361,10 +356,7 @@ mod tests {
 
         run.move_on(&act_rows(1));
 
-        assert_eq!(
-            (run.act, run.state, run.won_rounds),
-            (2, RunState::WaitAllFinish, 1)
-        );
+        assert_eq!((run.act, run.state), (2, RunState::WaitAllFinish));
         assert!(run.is_finished());
     }
 

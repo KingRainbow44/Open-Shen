@@ -70,7 +70,6 @@ fn run_to_bin(run: &Run) -> RunBin {
         act: run.act,
         team: run.team.iter().map(|avatar| avatar.0).collect(),
         levels: run.levels.clone(),
-        won_rounds: run.won_rounds,
         ..RunBin::default()
     }
 }
@@ -91,7 +90,6 @@ fn run_from_bin(bin: RunBin) -> Run {
         act: bin.act.max(FIRST_SAVED_ACT),
         team: bin.team.into_iter().map(AvatarId).collect(),
         levels: bin.levels,
-        won_rounds: bin.won_rounds,
         fight: Fight::Idle,
         targets: Vec::new(),
     }
@@ -115,7 +113,6 @@ mod tests {
             act: 2,
             team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
             levels: vec![911, 0, 903],
-            won_rounds: 1,
             fight: Fight::Idle,
             targets: Vec::new(),
         };
@@ -125,6 +122,21 @@ mod tests {
 
         let decoded = RunBin::decode(&bytes).unwrap();
         assert_eq!(run_from_bin(decoded), run);
+    }
+
+    #[test]
+    fn a_mid_run_save_without_its_rounds_won_counts_them_from_its_act() {
+        let bin = RunBin {
+            schedule_id: 31,
+            difficulty_id: 127,
+            state: RunState::ReadySelectAvatar as u32,
+            act: 2,
+            ..RunBin::default()
+        };
+
+        let run = run_from_bin(bin);
+
+        assert_eq!(crate::fight::won_rounds(&run), 1);
     }
 
     fn saved(run: &Run) -> Vec<u8> {
