@@ -31,7 +31,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
 const COIN_KEY: &str = "coin_collect_num";
 const LAST_COLLECT_KEY: &str = "last_collect_coin_left_time";
 
-/// Official `uid_2_choose_skill_no_map_`: each player's activity choice at the start or a return.
+/// Official `uid_2_choose_skill_no_map_`: each player's choice at the start or a first entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoinCollectSkills(pub BTreeMap<Uid, u32>);
 
@@ -97,7 +97,7 @@ fn on_start(world: &mut World, gallery: Entity) {
     }
 }
 
-/// Official `onPlayerEnter`: a player of the started gallery coming back chooses again.
+/// Official `onPlayerEnter`: only a first entry chooses, so a leaver's return gets nothing back.
 fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
@@ -105,7 +105,10 @@ fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     let started = world
         .get::<CoinCollect>(gallery)
         .is_some_and(|coins| coins.level_id != 0);
-    if !started || !held.players.contains(&uid) {
+    let chosen = world
+        .get::<CoinCollectSkills>(gallery)
+        .is_some_and(|skills| skills.0.contains_key(&uid));
+    if !started || chosen || !held.players.contains(&uid) {
         return;
     }
 
@@ -257,7 +260,7 @@ mod tests {
 
     use super::*;
     use crate::GallerySettled;
-    use crate::gallery::{GalleryId, scene_info, start, stop, update_player_score};
+    use crate::gallery::{GalleryId, scene_info, start, start_for, stop, update_player_score};
     use crate::testing::*;
 
     fn picked(coins: i64, last_s: f64) -> ScoreUpdate {
@@ -405,11 +408,9 @@ mod tests {
     }
 
     #[test]
-    fn the_skill_groups_come_off_a_leaver_go_back_on_its_return_and_end_with_the_stop() {
+    fn the_skill_groups_come_off_a_leaver_stay_off_on_its_return_and_end_with_the_stop() {
         let mut harness = Harness::new();
-        harness
-            .world
-            .insert_resource(CoinCollectChoice(|_, _, _| Some(COIN_SKILL)));
+        everyone_chooses_the_skill(&mut harness);
         harness.add_guest();
         let gallery = started(&mut harness, COIN_COLLECT);
 
@@ -417,12 +418,28 @@ mod tests {
         assert!(skill_groups(&harness, GUEST).is_empty());
         assert_eq!(skill_groups(&harness, OWNER), COIN_SKILL_GROUPS);
         harness.transfer(GUEST, BIG_WORLD);
-        assert_eq!(skill_groups(&harness, GUEST), COIN_SKILL_GROUPS);
+        assert!(skill_groups(&harness, GUEST).is_empty());
 
         stop(&mut harness.world, gallery, StopReason::TimeUp, false);
         harness.settle();
         assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_player_away_at_the_start_gets_the_skill_groups_on_its_first_entry() {
+        let mut harness = Harness::new();
+        everyone_chooses_the_skill(&mut harness);
+        harness.add_guest();
+        harness.transfer(GUEST, OTHER_SCENE);
+        harness.load_control_group();
+        let scene = harness.scene();
+        start_for(&mut harness.world, scene, COIN_COLLECT, vec![OWNER, GUEST]).unwrap();
+        harness.settle();
         assert!(skill_groups(&harness, GUEST).is_empty());
+
+        harness.transfer(GUEST, BIG_WORLD);
+
+        assert_eq!(skill_groups(&harness, GUEST), COIN_SKILL_GROUPS);
     }
 
     #[test]
