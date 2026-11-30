@@ -15,7 +15,10 @@ seek, Irodori chess and mechanicus kinds.
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
   `CharAmusementEnded` (one per scene player at the play's end, for 062's activity; nothing
   receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
-  index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it).
+  index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it),
+  `FleurFairDungeonFinished` (one per scene player at the fleur fair play's end, for 062's
+  section watchers) and `FleurFairDungeonWon` (per settled player of a won fleur fair dungeon,
+  for 062's success reward).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -124,8 +127,10 @@ seek, Irodori chess and mechanicus kinds.
   from its initial value), the preview, gallery and boss stages (params, cost seconds, a boss
   timeout failing), the boss stage's grade ability groups on every avatar until the end or a
   leave (the `player_leaving` hook), energy add, set and read with `FleurFairBuffEnergyNotify`,
-  the gallery stage finish, the temp values, `fleur_fair_info`, and the co-op preview's all-enter
-  event.
+  the gallery stage finish, the temp values, `fleur_fair_info`, the co-op preview's all-enter
+  event, `FleurFairDungeonFinished` per scene player at the end (costs, least energy, galleries,
+  uid values, buff count), and on a won dungeon settle `FleurFairDungeonWon` per settled player
+  with the section's success reward (the play kept on its scene at the end).
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,

@@ -99,6 +99,8 @@ pub(crate) const IRODORI_TOWERS: [u32; 2] = [70350413, 70350414];
 pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
 /// Section 1's one gallery per room.
 pub(crate) const FLEUR_FAIR_GALLERIES: [u32; 2] = [6006, 6003];
+/// Section 1's `successRewardId`.
+pub(crate) const FLEUR_FAIR_REWARD: u32 = 3_011_401;
 /// Ability group indexes 13 and 19, section 1's grades 100 and 200; 18 (300) has no name.
 pub(crate) const FLEUR_GROUPS: [&str; 2] = [
     "ActivityAbility_FleurFair_Test0",
@@ -216,6 +218,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::CharAmusementEnded>);
         r.on_event(record::<crate::CharAmusementTeamSwitch>);
         r.on_event(record::<crate::ChessDungeonSettled>);
+        r.on_event(record::<crate::FleurFairDungeonFinished>);
+        r.on_event(record::<crate::FleurFairDungeonWon>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::HideAndSeekEnded>);
@@ -572,6 +576,7 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         energy_grade_list: vec![100, 200, 300],
         initial_energy: 100,
         energy_limit: 500,
+        success_reward_id: FLEUR_FAIR_REWARD,
         gallery_weights: FLEUR_FAIR_GALLERIES
             .map(|gallery| BTreeMap::from([(gallery, 50)]))
             .to_vec(),

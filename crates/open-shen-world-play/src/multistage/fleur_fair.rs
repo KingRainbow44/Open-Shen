@@ -1,4 +1,4 @@
-//! Official `FleurFairMultistagePlay`, without its settle notifies, stats or finish event.
+//! Official `FleurFairMultistagePlay`, without its settle notifies or stats.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,7 @@ use open_shen_proto::game::{FleurFairBuffEnergyNotify, InBattleFleurFairInfo, Mu
 use open_shen_resources::FleurFairDungeonRow;
 use open_shen_types::Uid;
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget as EventTarget, raise};
 use open_shen_world_group::find_group;
@@ -19,6 +19,7 @@ use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
 use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
+use crate::events::{FleurFairDungeonFinished, FleurFairDungeonWon};
 
 /// Official `data::MultistageStageType` codes of the fleur fair stages.
 pub const GALLERY: u32 = 4;
@@ -46,6 +47,8 @@ pub struct FleurFairPlayer {
     pub min_energy: u32,
     /// The names the boss stage gives, by the grades the energy reached.
     pub ability_groups: Vec<String>,
+    /// Official `ability_group_vec`'s size: every reached grade with a group row, named or not.
+    pub buff_num: u32,
 }
 
 #[derive(Component, Clone, Debug, Default)]
@@ -58,6 +61,7 @@ pub struct FleurFairPlay {
     pub ability_groups: BTreeMap<u32, u32>,
     pub initial_energy: u32,
     pub energy_limit: u32,
+    pub success_reward_id: u32,
     pub players: BTreeMap<Uid, FleurFairPlayer>,
     /// The dungeon team; a player leaving the scene drops out.
     pub team: BTreeSet<Uid>,
@@ -129,6 +133,7 @@ pub(super) fn new(
         ability_groups,
         initial_energy: row.initial_energy,
         energy_limit: row.energy_limit,
+        success_reward_id: row.success_reward_id,
         players: players.iter().map(|uid| (*uid, player.clone())).collect(),
         team,
         ..FleurFairPlay::default()
@@ -213,8 +218,10 @@ fn prepare_ability_groups(world: &mut World, play: Entity) {
     for uid in present {
         let player = held.players.entry(uid).or_default();
         let reached = drawn.iter().filter(|(grade, _)| player.energy >= **grade);
-        let names = reached.filter_map(|(_, index)| rows.get(*index));
-        player.ability_groups = names
+        let found: Vec<_> = reached.filter_map(|(_, index)| rows.get(*index)).collect();
+        player.buff_num = u32::try_from(found.len()).unwrap_or(u32::MAX);
+        player.ability_groups = found
+            .iter()
             .filter(|row| !row.ability_group.is_empty())
             .map(|row| row.ability_group.clone())
             .collect();
@@ -317,9 +324,66 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onEnd`; its `FleurFairDungeonFinishEvent` is not built.
-pub(super) fn on_end(world: &mut World, play: Entity) {
-    change_ability_groups(world, play, false);
+/// Official `onEnd`: each scene player loses its groups and gets its finish event.
+pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
+    let Some(stage) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    let (scene, uid_values) = (stage.scene, stage.uid_values.clone());
+    let Some(held) = world.get::<FleurFairPlay>(play).cloned() else {
+        return;
+    };
+
+    for uid in players_in_scene(world, scene) {
+        change_player_groups(world, play, uid, false);
+        let player = held.players.get(&uid).cloned().unwrap_or_default();
+        let finished = FleurFairDungeonFinished {
+            uid,
+            success,
+            gallery_cost_s: held.gallery_cost_s,
+            boss_cost_s: held.boss_cost_s,
+            min_energy: player.min_energy,
+            gallery_ids: held.gallery_ids.clone(),
+            uid_values: uid_values.get(&uid).cloned().unwrap_or_default(),
+            buff_num: player.buff_num,
+        };
+        emit(world, finished);
+    }
+
+    let ended = EndedFleurFair {
+        success_reward_id: held.success_reward_id,
+    };
+    world.entity_mut(scene).insert(ended);
+}
+
+/// The ended play's reward on its scene, for the dungeon settle its end leads to.
+#[derive(Component, Clone, Copy, Debug)]
+struct EndedFleurFair {
+    success_reward_id: u32,
+}
+
+/// Official `onDungeonSettle`'s grant: each settled player on a win; the activity check is 062's.
+pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    if settled.result.outcome != DungeonOutcome::Success {
+        return;
+    }
+    let running = fleur_fair_plays(world, settled.scene).into_iter().next();
+    let running = running.and_then(|play| world.get::<FleurFairPlay>(play));
+    let reward_id = running.map(|held| held.success_reward_id).or_else(|| {
+        let ended = world.get::<EndedFleurFair>(settled.scene);
+        ended.map(|ended| ended.success_reward_id)
+    });
+    let Some(reward_id) = reward_id else {
+        return;
+    };
+
+    for settle in &settled.players {
+        let won = FleurFairDungeonWon {
+            uid: settle.uid,
+            reward_id,
+        };
+        emit(world, won);
+    }
 }
 
 /// Official `toClient`'s `fleur_fair_info`; the 7.2 message (field 1631) has none of its fields.
@@ -481,11 +545,12 @@ mod tests {
 
     use open_shen_proto::game::MultistagePlayInfoNotify;
     use open_shen_world_ability::AbilityGroups;
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_dungeon::{DungeonDef, DungeonOutcome, FailReason, settle};
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
+    use crate::events::{FleurFairDungeonFinished, FleurFairDungeonWon};
     use crate::multistage::{self, end_stage, start_stage};
     use crate::testing::*;
 
@@ -820,5 +885,97 @@ mod tests {
 
         assert_eq!(during, BTreeSet::from([FLEUR_GROUPS[0].to_owned()]));
         assert!(avatar_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn the_end_tells_each_scene_player_its_costs_energy_galleries_values_and_buffs() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let gallery = params(&[("gallery_stage_index", 1)]);
+        start_stage(
+            &mut harness.world,
+            play,
+            0,
+            GALLERY,
+            "GalleryStage_1",
+            &gallery,
+        )
+        .unwrap();
+        harness.advance(Duration::from_secs(4));
+        end_stage(&mut harness.world, play, true);
+        set_energy(&mut harness.world, play, OWNER, 60);
+        set_energy(&mut harness.world, play, OWNER, 300);
+        boss_stage(&mut harness, play);
+        harness.advance(Duration::from_secs(5));
+        multistage::set_uid_value(&mut harness.world, play, OWNER, "watcher_hit_by_floor", 2);
+
+        multistage::end(&mut harness.world, play, true);
+        harness.settle();
+
+        let finished = FleurFairDungeonFinished {
+            uid: OWNER,
+            success: true,
+            gallery_cost_s: 4,
+            boss_cost_s: 5,
+            min_energy: 60,
+            gallery_ids: FLEUR_FAIR_GALLERIES.to_vec(),
+            uid_values: BTreeMap::from([("watcher_hit_by_floor".to_owned(), 2)]),
+            buff_num: 3,
+        };
+        assert_eq!(harness.events::<FleurFairDungeonFinished>(), [finished]);
+    }
+
+    #[test]
+    fn a_player_who_missed_the_boss_stage_finishes_with_no_buffs() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+
+        multistage::end(&mut harness.world, play, false);
+        harness.settle();
+
+        let finished = harness.events::<FleurFairDungeonFinished>();
+        assert_eq!(finished.len(), 1);
+        assert!(!finished[0].success);
+        assert_eq!((finished[0].buff_num, finished[0].min_energy), (0, 100));
+    }
+
+    #[test]
+    fn a_won_dungeon_grants_each_settled_player_the_sections_reward_and_a_loss_none() {
+        let mut won = Harness::new();
+        let won_play = play(&mut won);
+        let mut lost = Harness::new();
+        let lost_play = play(&mut lost);
+
+        multistage::end(&mut won.world, won_play, true);
+        let scene = won.scene();
+        settle(&mut won.world, scene, DungeonOutcome::Success);
+        won.settle();
+        let scene = lost.scene();
+        settle(
+            &mut lost.world,
+            scene,
+            DungeonOutcome::Fail(FailReason::Script),
+        );
+        multistage::end(&mut lost.world, lost_play, false);
+        lost.settle();
+
+        let reward = FleurFairDungeonWon {
+            uid: OWNER,
+            reward_id: FLEUR_FAIR_REWARD,
+        };
+        assert_eq!(won.events::<FleurFairDungeonWon>(), [reward]);
+        assert!(lost.events::<FleurFairDungeonWon>().is_empty());
+    }
+
+    #[test]
+    fn a_win_while_the_play_runs_grants_the_reward_too() {
+        let mut harness = Harness::new();
+        play(&mut harness);
+
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        assert_eq!(harness.events::<FleurFairDungeonWon>().len(), 1);
     }
 }

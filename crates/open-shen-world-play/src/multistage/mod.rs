@@ -407,7 +407,7 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
             chess::on_end(world, play, scene);
             mechanicus::on_end(world, scene, group, play_index, success);
         }
-        MultistageKind::FleurFair => fleur_fair::on_end(world, play),
+        MultistageKind::FleurFair => fleur_fair::on_end(world, play, success),
         MultistageKind::CharAmusement => char_amusement::on_end(world, play, success),
         MultistageKind::HideAndSeek => hide_and_seek::on_end(world, play),
     }

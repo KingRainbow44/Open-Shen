@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid};
@@ -51,6 +53,32 @@ pub struct ChessDungeonSettled {
 }
 
 impl Event for ChessDungeonSettled {}
+
+/// Official `FleurFairDungeonFinishEvent`, one per scene player at the fleur fair play's end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FleurFairDungeonFinished {
+    pub uid: Uid,
+    pub success: bool,
+    pub gallery_cost_s: u32,
+    pub boss_cost_s: u32,
+    pub min_energy: u32,
+    pub gallery_ids: Vec<u32>,
+    /// The play's uid values of this uid, the scripts' `watcher_*` counters among them.
+    pub uid_values: BTreeMap<String, i32>,
+    /// The boss stage's ability groups this uid got.
+    pub buff_num: u32,
+}
+
+impl Event for FleurFairDungeonFinished {}
+
+/// Official `onDungeonSettle` on a won dungeon, per settled player: the section's success reward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FleurFairDungeonWon {
+    pub uid: Uid,
+    pub reward_id: u32,
+}
+
+impl Event for FleurFairDungeonWon {}
 
 /// `switch_team` past its checks: the game seam lends each uid's slot of the scene's context.
 #[derive(Clone, Debug, PartialEq, Eq)]
