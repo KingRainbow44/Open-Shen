@@ -2141,6 +2141,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Char_Skill_22037` ("Broken Ward") carries no text and is written empty, and which of Hydro
   Hypostasis' two "Hydro Crystal Core" passives (`Char_Skill_22084`, `Char_Skill_22086`) attaches
   the core and which reattaches it is a guess.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-2` (GCG-81): slice 2 is authored from the
+  7.2 card text (12 characters, 12 of their talents and Treacherous Torrent; 96 scripts); 46 of
+  the 637 deck-buildable cards still name unwritten skills. Readings a recording of each would
+  settle: which of a kit's two same-named passives holds the rule (Rockbreaker Ax, Consecrated
+  Fanged Beast, Millennial Pearl Seahorse), how the Energy Block cooldown counts Consecrated
+  Fanged Beast's extra play, and which shields and damage reductions Rockbreaker Ax and
+  Windcutter count.
 
 ### GCG AI trees and timing
 

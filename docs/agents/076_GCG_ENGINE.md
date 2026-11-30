@@ -3698,3 +3698,26 @@ proves; 037 (duel play) and 074 (player side) have their own:
   own End Phase hit. Left for a later slice: Treacherous Torrent (healing the lowest HP Monster
   has no target) and Abyss Lector: Violet Lightning (its Burst reads the target's energy, which no
   condition does). In-game checks under GCG-81, not run.
+- [11-30-2026] GCG-81 slice 2 on `feat/gcg-engine-card-authoring-2`: 25 more deck-buildable cards
+  authored from their 7.2 text: Consecrated Scorpion, Flying Serpent, Fanged Beast and Horned
+  Crocodile with Bonecruncher's Energy Block, Thunder Manifestation, Black Serpent Knight:
+  Rockbreaker Ax, Black Serpent Knight: Windcutter, La Signora (and her Crimson Witch of Embers
+  form), Raiden Shogun, Wanderer, Abyss Lector: Violet Lightning and Millennial Pearl Seahorse,
+  their talents, and Treacherous Torrent (96 scripts, pack content listed for the next pack; one
+  test per kit in `pack_cards.rs`, seen failing first). Two engine additions: the `CharacterEnergy`
+  condition (Wild Thunderburst reads its target's energy) and `Heal`'s `tag` and `lowest` (the
+  tagged living character with the least HP). 46 deck-buildable cards remain. Agent picks:
+  - The Energy Block's one-a-round limit is its official cooldown combat status (124053), which
+    counts the round's plays; with a living Consecrated Fanged Beast a second play is allowed.
+  - Of a kit's two same-named passives, the hidden one holds the rule and the other is written
+    empty (`Char_Skill_26044`, `Char_Skill_27056`, `Char_Skill_24037`); Pain for Pain's third
+    and fourth scripts are empty, and Chain Lightning Cascade drains its point as it leaves play,
+    so its third script (card 124065) is not needed.
+  - Rockbreaker Ax's "shield or damage reduction" is a `GCG_TAG_SHEILD` or `GCG_TAG_SUB_HURT`
+    status on an opposing character or a shield combat status; a damage-reduction combat status
+    without shield points is missed, as no condition reads combat statuses by tag. "After your
+    character uses a Skill" is any of the owner's characters.
+  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`, so
+    Grieving Echo still sees it there.
+  - Windcutter's Vanguard Momentum draws when any opposing combat status, or an opposing status
+    tagged as a shield or damage reduction, leaves play.
