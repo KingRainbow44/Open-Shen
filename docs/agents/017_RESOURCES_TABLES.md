@@ -1867,4 +1867,7 @@ character's stats at level 1 and after a level and ascension).
   count, type and param) loads as `ExplorationTables::region_search_regions`;
   `NewActivityActionType` names `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH`. Tests written
   with the rows.
-
+- [11-30-2026] (10:40:12) For 062's summer time content close on `feat/activity-kinds-d`: the
+  optional `ActivitySummerTimeExcelConfigData` loads as `summer_time_previews`,
+  `SummerTimePreviewRow` reading `Id` and `contentDuration`. Test
+  `a_summer_time_preview_reads_its_content_duration`.

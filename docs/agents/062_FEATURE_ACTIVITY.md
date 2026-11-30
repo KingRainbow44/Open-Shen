@@ -1378,10 +1378,8 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
 - `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` are designed under "Mist
   trial fight statistics", `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` under "Luminance stone final
   gallery score".
-- Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
-  (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
-  `summer_time.rs` builds no race, 047's challenge event mark feeds nothing and the race groups
-  are `079#summer-time-sprint-boat-race-groups`),
+- `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` is designed under "Summer time sprint boat races".
+- Not built, each because its play or settle is not here:
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
   `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play), the vintage hunting and
   market kinds, and `VINTAGE_DECORATION_COMPLETE` (official's booth decoration,
@@ -3062,18 +3060,23 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
 - `on_challenge_finished`, the game seam's `ChallengeFinished` for the world owner only: a won
   challenge whose group is a camp level bundle's single group, with the level's challenge index,
   finishes that level when it is its open stage's current one (official `finishCampLevel`):
-  its bundle unregisters, the next level of the stage's list becomes current and registers.
-  A closed content ignores it.
+  its bundle unregisters, `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` (061's leaf, `param[0]` the
+  finished level, one step, official `GravenInnocenceCampFinishLevelWatcher`) is reported, and the
+  next level of the stage's list becomes current and registers. Official has no content closed
+  check here, so a closed content still finishes its level.
 - Detail: every camp stage (its level, the first while closed), race level, photo and carve
   stage with its open state; `is_content_closed`.
 - Not built: photo objects (no 7.2 `GravenInnocencePhotoFinishReq` command id; tracking marks
   need the server-only `photoGroupVarName`), race scores (no race gallery settle), carve edits,
-  coins, the camp and photo finish events and their watchers.
+  coins, the photo finish event and its watchers.
 - Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
   `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
+  `a_finished_camp_level_moves_its_own_watcher_only`,
+  `a_closed_content_still_finishes_a_won_camp_level`,
   `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`,
   `the_detail_lists_every_stage_with_its_state`; 017's
-  `the_graven_innocence_rows_read_their_7_2_shapes`. In-game: FEA-284.
+  `the_graven_innocence_rows_read_their_7_2_shapes`; 061's
+  `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`. In-game: FEA-284.
 
 ### Summer time sprint boat races (`summer_time.rs`, agent, FEA-342)
 
@@ -3082,8 +3085,9 @@ Official 3.4 `SummerTimeActivity::onMarkedChallengeEvent`, `notifySprintBoatSett
 official takes it from the race's medal watchers, whose `TRIGGER_GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
 `param[0]` is the group (7.2 client data), and the race's open day from its `activityCondId`
 cond's first `DAYS_GREAT_EQUAL` param. So 079's "Summer time sprint boat race groups" is client
-data after all; what stays server-side is the race groups' own Lua (only 133113008 sets the boat
-marks in the pack).
+data after all, and the race groups' own Lua is in the pack: each requires the common
+`V1_6/BoatRace` module, whose start sets both sprint boat marks (`SetChallengeEventMark` 2011 and
+2013), and the pack's official 2005 conds load the groups.
 
 - 017: `SummerTimeRaceRow` (`Id`, `activityCondId`, `medalWatcher`, `goldFactor`,
   `timeFactor`) as `summer_time_races`, optional.
@@ -3098,14 +3102,18 @@ marks in the pack).
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (the group in `param[0]`, progress raised to the
   score, official `tryCorrectProgress`), then settles. The settle keeps the higher of the best
   and the new score and resends the info; 7.2 has no `SummerTimeSprintBoatSettleNotify`.
-- Detail: `SummerTimeDetailInfo` with `sprint_boat_info` alone: every race with its group, medal
-  watchers, start time (`getBeginTimeByOpenDay` of its open day), touched flag and best score.
-  Stages, signals, coins and the content close are not built.
+- Detail: `SummerTimeDetailInfo` with `sprint_boat_info`: every race with its group, medal
+  watchers, start time (`getBeginTimeByOpenDay` of its open day), touched flag and best score;
+  `is_content_closed` from the record and `content_close_time` from the open day of 017's
+  `summer_time_previews` row's `contentDuration` (`ActivitySummerTimeExcelConfigData`, official
+  `findSummerTimePreviewData`). Stages, signals and coins are not built.
 - Tests: `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`,
   `a_won_race_raises_its_reach_points_watchers_to_the_score`,
   `a_lost_race_or_a_group_of_no_race_scores_nothing`,
-  `the_detail_lists_every_race_with_its_group_watchers_and_start_time`; 017's
-  `a_summer_time_race_reads_its_7_2_shape`. In-game: FEA-342.
+  `the_detail_lists_every_race_with_its_group_watchers_and_start_time`,
+  `the_detail_carries_the_content_close_day_and_flag`; 017's
+  `a_summer_time_race_reads_its_7_2_shape`, `a_summer_time_preview_reads_its_content_duration`.
+  In-game: FEA-342.
 
 ### Treasure seelie region chests (`treasure_seelie.rs`, agent, QST-181)
 
@@ -3804,8 +3812,10 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 
 Official 3.4 `FleurFairActivity` without its credit, tokens, music game and GM overrides. The live
-pack carries activity 2003's official cond rows, whose meet execs open everything below; the
-day exec overlay (`Server/NewActivityExec.json`) still opens sections by its day as before.
+pack carries activity 2003's official cond rows, whose meet execs open everything below. Official
+runs `execAction` only from cond meet and expire execs, so the day exec overlay
+(`Server/NewActivityExec.json`) opens nothing here: its day 1 unlock row has no quest gate, while
+cond 2003401 waits on quest 7065601.
 
 - 017: `NewActivityActionType` gains `FleurFairOpenMinigame` and `CloseFleurFairContent`;
   `FleurFairDungeonRow` gains `dungeonId`, `openDay` and `watcherIdList`; new
@@ -3821,26 +3831,36 @@ day exec overlay (`Server/NewActivityExec.json`) still opens sections by its day
   terrain reload is not built). A missing or unreadable param refuses the exec; an unknown
   section or minigame is logged. Official also adds the section's `watcherIdList`; not built, as
   all its `TRIGGER_FLEUR_FAIR_DUNGEON_*` kinds are reported by 051's unbuilt type 2 play.
-- `latest_dungeon_section`, the detail and the entry gate read the saved state joined with the
-  day execs reached by today, so a pack carrying only the overlay opens as before.
+- `latest_dungeon_section`, the detail and the entry gate read the saved state alone.
 - Entry gate (`check_enter_activity_dungeon`, official `checkEnterDungeon`): not unlocked
   `FLEUR_FAIR_DUNGEON_LOCKED` (9117); the latest section's row names another dungeon, or no
-  section is open, `FAIL`.
+  section is open, `FAIL`. 050 asks it of a candidate team's members and of a lone entry alike
+  (official `PlayerDungeonComp::checkEnterSpecialDungeon`, through `CandidateChecks::activity`).
 - Detail (official `toClient`): every chapter with its open time (`getBeginTimeByOpenDay` of its
   `openDay`), the content closed flag and close time (the preview's `activityStayTime` as an
   open day), every minigame row with its open time, open flag and the balloon or fall best
   score, every section row of the activity with its open time and flag, and the unlock flag.
   Music records are not built.
-- Minigame best scores (official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`):
-  the game seam hands the single owner's balloon or fall settle to `minigame_settled`. With the
-  activity open and its content not closed, the minigame whose `configId` is the gallery (7.2's
-  and 3.4's `galleryId` reads 1001 on every row) keeps a higher score once its open time has
-  passed. 7.2 has no fleur fair settle notify, so only the info is resent.
+- Minigame settles (official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`): the
+  game seam hands the owner's balloon or fall settle, co-op ones too, to `minigame_settled` as a
+  `MinigameSettle` (minigame, gallery, single flag, every player's final score). With the activity
+  open and its content not closed, the minigame whose `configId` is the gallery (7.2's and 3.4's
+  `galleryId` reads 1001 on every row) settles once its open time has passed: a single run keeps
+  the owner's higher score as the best; `FleurFairBalloonSettleNotify` or
+  `FleurFairFallSettleNotify` (every player's uid and final score, `is_new_record` on the owner's
+  new best) goes to each settled player still in the world, and the owner's info is resent. The
+  settle infos carry no combo, shoot or catch counts (051's settle keeps final scores only), and
+  no 7.2 command id is known for either notify, so a 7.2 client receives only the info.
 - Tests: `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`,
   `a_section_or_minigame_without_a_row_opens_nothing`,
   `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`,
   `the_detail_lists_chapters_minigames_and_sections_with_their_open_times`,
-  `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`; 017's
+  `a_single_owner_balloon_settle_keeps_the_best_score_of_its_minigame`,
+  `the_packs_day_rows_open_nothing_the_cond_execs_have_not`,
+  `a_settle_notify_marks_only_the_single_owners_new_best`,
+  `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`,
+  `a_co_op_settle_still_resends_the_owners_info`; 050's
+  `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; 017's
   `the_fleur_fair_rows_read_their_7_2_shapes`. In-game: FEA-279.
 
 ### Irodori flower themes (`irodori.rs`, agent, QST-58)
@@ -5069,8 +5089,7 @@ most need an operator calendar entry, set through admin:
     "Mist trial fight statistics"; tests first.
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
-  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the sprint
-    boat race groups are server data (079 "Summer time sprint boat race groups"); the fungus
+  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the fungus
     training runtime, `InstableSprayEnterDungeonReq`, the vintage hunting requests and
     `VintageDecorateBoothReq` have no 7.2 command id (client recovery).
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
@@ -6173,7 +6192,7 @@ most need an operator calendar entry, set through admin:
     roguelike dungeon on 079 "Roguelike dungeon weights"); the winter camp snowmen, gifts, wishes
     and rewards; `CrystalLinkEnterDungeonReq`; Irodori's flower edit, scan and poetry; the gear,
     gacha and vintage hunting callers; the runtime cultivation's `taskId`; the play leaves listed
-    as not built (the sprint boat also on 079 "Summer time sprint boat race groups").
+    as not built.
   - BLOCKED, kept open, server data: the mist trial settle's exhibition keys (079 "Mist trial
     exhibition server keys"); the chess settle (079 "Tower defense controller scripts", and
     `EnterChessDungeonReq` has no 7.2 command id).
@@ -6422,11 +6441,25 @@ most need an operator calendar entry, set through admin:
   as designed under "Summer time sprint boat races", official 3.4 `SummerTimeActivity`: 017's race
   rows, the race group from the medal watchers and the start from the cond, `SummerTimeDetailBin`,
   the game seam's sprint boat `ChallengeMarked`, 061's new leaf and the detail's records. 079's
-  race groups are client data; the race groups' Lua is still missing, so the race check is
-  blocked. Tests seen failing on `todo!()` stubs, then passing; in-game checks under FEA-342, not run.
+  race groups are client data, and their Lua is in the pack. Tests seen failing on `todo!()`
+  stubs, then passing; in-game checks under FEA-342, not run.
 - [11-30-2026] (07:22:20) The `GRAVEN_INNOCENCE` kind on `feat/activity-kinds-d` (FEA-284), as
   designed under "Graven Innocence", official 3.4 `GravenInnocenceActivity`: 017's stage rows, the
   pack's official open execs, the camp bundles and challenges and the detail. The photo records
   stay unbuilt (no 7.2 command id for the finish request, and 079 "Group link bundle server
   fields" still lacks `photoGroupVarName`). Tests seen failing on `todo!()` stubs, then passing;
   in-game checks under FEA-284, not run.
+- [11-30-2026] (10:40:12) Review fixes for the activity kinds D batch on `feat/activity-kinds-d`
+  (FEA-279, FEA-284, FEA-342), against official 3.4:
+  - Fleur fair: the unlock and sections come from the cond execs alone (official runs
+    `execAction` only from cond meet and expire execs), so the pack's day 1 unlock row no longer
+    opens the dungeon before quest 7065601; 050's lone entry runs the gate too. The owner's co-op
+    settles reach `minigame_settled`, which sends the balloon or fall settle notify to every
+    settled player in the world and resends the owner's info; only a single run keeps a best.
+  - Graven Innocence: a finished camp level reports `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` (061's
+    new leaf), and a closed content no longer skips the challenge finish, as official has no
+    such check.
+  - Summer time: the detail's content closed flag and close time (017's `summer_time_previews`);
+    the race groups' Lua sets the boat marks, so FEA-342's race check is unblocked.
+  - Tests seen failing first (the settle's on a `todo!()` stub); in-game checks under FEA-279,
+    FEA-280, FEA-284 and FEA-342, not run.
