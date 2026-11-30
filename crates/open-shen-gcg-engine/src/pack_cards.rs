@@ -6397,3 +6397,740 @@ fn beastly_corrosion_stacks_golden_corrosion_to_five_and_pierces_the_active_hold
     assert_eq!(stacks, 5);
     assert_eq!(before - hp(&duel, B, 0), 5);
 }
+
+const BONECRUNCHERS_ENERGY_BLOCK: u32 = 124051;
+const ENERGY_BLOCK_COOLDOWN: u32 = 124053;
+const CONSECRATED_SCORPION: [u32; 3] = [2405, 1301, 1101];
+const THUNDERBORE_TRAP: u32 = 124052;
+const FATAL_FULMINATION: u32 = 224051;
+const CONSECRATED_FLYING_SERPENT: [u32; 3] = [2503, 1301, 1101];
+const DEATHLY_CYCLONE_IN_EFFECT: u32 = 125032;
+const DEATHLY_CYCLONE: u32 = 225031;
+const CONSECRATED_FANGED_BEAST: [u32; 3] = [2705, 1301, 1101];
+const SPROUTS_OF_THE_BLIGHTED_ROT: u32 = 127051;
+const WITHERED_REEDS_ECLIPSE_THE_SUN: u32 = 227051;
+const CONSECRATED_HORNED_CROCODILE: [u32; 3] = [2207, 1301, 1101];
+const DEATHLY_OVERFLOW: u32 = 222071;
+const THUNDER_MANIFESTATION: [u32; 3] = [2402, 1301, 1101];
+const LIGHTNING_STRIKE_PROBE: u32 = 124021;
+const LIGHTNING_ROD: u32 = 124022;
+const THUNDERING_SHACKLES: u32 = 124023;
+const GRIEVING_ECHO: u32 = 224021;
+const ROCKBREAKER_AX: [u32; 3] = [2604, 1301, 1101];
+const MIGHT_OF_STONE: u32 = 126041;
+const GREATAXE_STRIKE: u32 = 126042;
+const MASTERS_STRIKE: u32 = 126043;
+const ONCE_STOOD_AGAINST_THE_TIDE: u32 = 226041;
+const LA_SIGNORA: [u32; 3] = [2102, 1301, 1101];
+const CRIMSON_WITCH_OF_EMBERS: u32 = 6301;
+const ICE_SEALED_CRIMSON_WITCH: u32 = 121021;
+const BLAZING_HEAT: u32 = 163011;
+const PAIN_FOR_PAIN: u32 = 221021;
+const RAIDEN_SHOGUN: [u32; 3] = [1407, 1301, 1101];
+const EYE_OF_STORMY_JUDGMENT: u32 = 114071;
+const CHAKRA_DESIDERATA: u32 = 114072;
+const WISHES_UNNUMBERED: u32 = 214071;
+const WANDERER: [u32; 3] = [1506, 1301, 1101];
+const WINDFAVORED: u32 = 115061;
+const DESCENT: u32 = 115062;
+const GALES_OF_REVERIE: u32 = 215061;
+const VIOLET_LIGHTNING: [u32; 3] = [2406, 1301, 1101];
+const ELECTRIC_REBIRTH: u32 = 124061;
+const ELECTRIC_REBIRTH_HONED: u32 = 124062;
+const CHAIN_LIGHTNING_CASCADE: u32 = 224061;
+const HYPOSTASES: [u32; 3] = [2208, 2103, 1101];
+const TREACHEROUS_TORRENT: u32 = 222081;
+const WINDCUTTER: [u32; 3] = [2504, 1301, 1101];
+const RECKLESS_STANCE: u32 = 125041;
+const GALE_PURSUIT: u32 = 125042;
+const RES: u32 = 210;
+const ONCE_THE_LONE_WIND: u32 = 225041;
+const PEARL_SEAHORSE: [u32; 3] = [2403, 1301, 1101];
+const FONTEMER_PEARL: u32 = 124032;
+const RESONANT_CORAL_ORB: u32 = 124031;
+const PEARL_SOLIDIFICATION: u32 = 224031;
+
+/// `who`'s Energy Blocks in its hand and deck.
+fn energy_blocks(duel: &Duel, who: Controller) -> usize {
+    held(duel, who, BONECRUNCHERS_ENERGY_BLOCK).len()
+        + in_deck(duel, who, BONECRUNCHERS_ENERGY_BLOCK)
+}
+
+fn character_energy(duel: &Duel, who: Controller, slot: usize) -> u32 {
+    duel.character(character(duel, who, slot)).unwrap().energy
+}
+
+fn set_energy_of(duel: &mut Duel, who: Controller, slot: usize, energy: u32) {
+    let guid = character(duel, who, slot);
+    duel.character_mut(guid).unwrap().energy = energy;
+}
+
+#[test]
+fn the_gcg81_slice_two_is_playable() {
+    let catalog = pack!();
+    let cards = [
+        2405,
+        FATAL_FULMINATION,
+        2503,
+        DEATHLY_CYCLONE,
+        2705,
+        WITHERED_REEDS_ECLIPSE_THE_SUN,
+        2207,
+        DEATHLY_OVERFLOW,
+        2402,
+        GRIEVING_ECHO,
+        2604,
+        ONCE_STOOD_AGAINST_THE_TIDE,
+        2102,
+        PAIN_FOR_PAIN,
+        1407,
+        WISHES_UNNUMBERED,
+        1506,
+        GALES_OF_REVERIE,
+        2406,
+        CHAIN_LIGHTNING_CASCADE,
+        TREACHEROUS_TORRENT,
+        2504,
+        ONCE_THE_LONE_WIND,
+        2403,
+        PEARL_SOLIDIFICATION,
+    ];
+
+    let unplayable: Vec<u32> = cards
+        .into_iter()
+        .filter(|id| !catalog.is_playable(CardId(*id)))
+        .collect();
+
+    assert_eq!(unplayable, Vec::<u32>::new());
+}
+
+#[test]
+fn an_energy_block_trades_the_costliest_hand_card_for_an_active_die_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_SCORPION, FOES);
+    give_omni(&mut duel, A, 8);
+    let cards = hand_size(&duel, A);
+
+    play_new(&mut duel, catalog, A, BONECRUNCHERS_ENERGY_BLOCK, &[]);
+    let electro = duel.fields[A.index()]
+        .dice
+        .faces()
+        .iter()
+        .filter(|face| **face == DieFace::Of(Element::Electro))
+        .count();
+    let gained = dice(&duel, A);
+    let cooling = in_play(&duel, A, ENERGY_BLOCK_COOLDOWN).len();
+    let second = refused(&duel, catalog, BONECRUNCHERS_ENERGY_BLOCK);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(
+        (hand_size(&duel, A), electro, gained),
+        (cards - 1 + 2, 1, 9)
+    );
+    assert_eq!((cooling, second), (1, true));
+    assert!(!refused(&duel, catalog, BONECRUNCHERS_ENERGY_BLOCK));
+}
+
+#[test]
+fn consecrated_fanged_beast_buries_two_blocks_and_lets_a_second_one_be_played_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_FANGED_BEAST, FOES);
+    let deck = &duel.fields[A.index()].deck;
+    let bottom = [deck[0], deck[1]].map(|card| duel.cards[&card].id);
+
+    play_new(&mut duel, catalog, A, BONECRUNCHERS_ENERGY_BLOCK, &[]);
+    play_new(&mut duel, catalog, A, BONECRUNCHERS_ENERGY_BLOCK, &[]);
+
+    assert_eq!(bottom, [CardId(BONECRUNCHERS_ENERGY_BLOCK); 2]);
+    assert_eq!(in_deck(&duel, A, BONECRUNCHERS_ENERGY_BLOCK), 2);
+    assert!(refused(&duel, catalog, BONECRUNCHERS_ENERGY_BLOCK));
+}
+
+#[test]
+fn stinging_spine_hides_a_block_near_the_top_and_the_round_end_adds_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_SCORPION, FOES);
+
+    let spine = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let deck = &duel.fields[A.index()].deck;
+    let near_top = deck[deck.len() - 3..]
+        .iter()
+        .filter(|card| duel.cards[*card].id == CardId(BONECRUNCHERS_ENERGY_BLOCK))
+        .count();
+    let before = energy_blocks(&duel, A);
+    b_passes(&mut duel, catalog);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!((spine, near_top, before), (3, 1, 1));
+    assert_eq!(energy_blocks(&duel, A), 3);
+}
+
+#[test]
+fn thunderbore_blast_traps_the_foe_once_per_block_and_the_trap_strikes_after_its_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_SCORPION, FOES);
+    hand(&mut duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+    hand(&mut duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+
+    let blast = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let trap = in_play(&duel, B, THUNDERBORE_TRAP)[0];
+    let usages = token(&duel, trap, TokenKey::LIFE);
+    let before = hp(&duel, B, 0);
+    attack(&mut duel, catalog, B, SkillTag::Normal);
+
+    assert_eq!((blast, usages), (3, 2));
+    assert_eq!(held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK), []);
+    assert_eq!(before - hp(&duel, B, 0), 2);
+    assert_eq!(token(&duel, trap, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn fatal_fulmination_adds_a_block_and_each_block_played_draws_and_shuffles_one_in() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_SCORPION, FOES);
+
+    equip(&mut duel, catalog, FATAL_FULMINATION, 0);
+    let block = held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+    let cards = hand_size(&duel, A);
+    play(&mut duel, catalog, A, block[0], &[]);
+
+    assert_eq!(block.len(), 1);
+    assert_eq!(hand_size(&duel, A), cards - 2 + 1);
+    assert_eq!(in_deck(&duel, A, BONECRUNCHERS_ENERGY_BLOCK), 1);
+}
+
+#[test]
+fn scattershot_vortex_doubles_once_for_every_two_blocks_it_discards() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_FLYING_SERPENT, FOES);
+    let spread = in_deck(&duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+    let cards = hand_size(&duel, A);
+
+    let squall = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let drawn = hand_size(&duel, A) - cards;
+    b_passes(&mut duel, catalog);
+    for _ in 0..4 {
+        hand(&mut duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+    }
+    let vortex = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!((spread, squall, drawn), (6, 3, 1));
+    assert_eq!(vortex, 2 * 4);
+    assert_eq!(held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK), []);
+}
+
+#[test]
+fn deathly_cyclone_gives_a_die_of_the_new_active_after_the_next_switch() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_FLYING_SERPENT, FOES);
+
+    equip(&mut duel, catalog, DEATHLY_CYCLONE, 0);
+    let block = held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK)[0];
+    play(&mut duel, catalog, A, block, &[]);
+    let armed = in_play(&duel, A, DEATHLY_CYCLONE_IN_EFFECT).len();
+    let before = dice(&duel, A);
+    switch_to(&mut duel, catalog, 1);
+
+    assert_eq!(armed, 1);
+    assert_eq!(dice(&duel, A), before);
+    assert_eq!(in_play(&duel, A, DEATHLY_CYCLONE_IN_EFFECT), []);
+}
+
+#[test]
+fn siphon_wave_draws_a_block_and_sprawling_vines_spends_it_on_a_prepared_strike() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_FANGED_BEAST, FOES);
+
+    let wave = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let drawn = held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK).len();
+    b_passes(&mut duel, catalog);
+    let vines_and_sprouts = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!((wave, drawn), (2, 1));
+    assert_eq!(vines_and_sprouts, 4 + 2);
+    assert_eq!(held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK), []);
+    assert_eq!(in_play(&duel, A, SPROUTS_OF_THE_BLIGHTED_ROT), []);
+}
+
+#[test]
+fn withered_reeds_draws_once_a_round_after_a_block_is_played() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_FANGED_BEAST, FOES);
+    equip(&mut duel, catalog, WITHERED_REEDS_ECLIPSE_THE_SUN, 0);
+    let cards = hand_size(&duel, A);
+
+    play_new(&mut duel, catalog, A, BONECRUNCHERS_ENERGY_BLOCK, &[]);
+    let first = hand_size(&duel, A);
+    play_new(&mut duel, catalog, A, BONECRUNCHERS_ENERGY_BLOCK, &[]);
+
+    assert_eq!(first, cards - 1 + 1);
+    assert_eq!(hand_size(&duel, A), first - 1);
+}
+
+#[test]
+fn reptilian_rage_heals_and_grows_the_most_hurt_for_each_block_discarded() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_HORNED_CROCODILE, FOES);
+    let cards = hand_size(&duel, A);
+
+    let surge = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let traded = (
+        hand_size(&duel, A),
+        held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK).len(),
+    );
+    b_passes(&mut duel, catalog);
+    hand(&mut duel, A, BONECRUNCHERS_ENERGY_BLOCK);
+    let crocodile = character(&duel, A, 0);
+    set_hp(&mut duel, crocodile, 5);
+    let rage = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let healed = duel.character(crocodile).unwrap();
+
+    assert_eq!((surge, traded), (3, (cards, 1)));
+    assert_eq!(rage, 4);
+    assert_eq!((healed.hp, healed.max_hp), (5 + 2 * 3, 13));
+}
+
+#[test]
+fn deathly_overflow_adds_a_block_and_heals_the_most_hurt_once_more_when_one_is_played() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CONSECRATED_HORNED_CROCODILE, FOES);
+    let crocodile = character(&duel, A, 0);
+
+    equip(&mut duel, catalog, DEATHLY_OVERFLOW, 0);
+    set_hp(&mut duel, crocodile, 5);
+    let block = held(&duel, A, BONECRUNCHERS_ENERGY_BLOCK)[0];
+    play(&mut duel, catalog, A, block, &[]);
+
+    assert_eq!(hp(&duel, A, 0), 7);
+}
+
+#[test]
+fn strifeful_lightning_finds_the_lightning_rod_the_probe_sets_after_a_foes_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, THUNDER_MANIFESTATION, FOES);
+    let probes = in_play(&duel, B, LIGHTNING_STRIKE_PROBE).len();
+
+    let unmarked = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    attack(&mut duel, catalog, B, SkillTag::Normal);
+    let rods = in_play(&duel, B, LIGHTNING_ROD).len();
+    let marked = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    let shackles = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let summoned = in_play(&duel, A, THUNDERING_SHACKLES).len();
+    let before = hp(&duel, B, 0);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!((probes, unmarked, rods, marked), (1, 3, 1, 3 + 1));
+    assert_eq!(in_play(&duel, B, LIGHTNING_ROD), []);
+    assert_eq!((shackles, summoned), (2, 1));
+    assert_eq!(before - hp(&duel, B, 0), 3);
+}
+
+#[test]
+fn grieving_echo_draws_when_the_rod_holder_takes_damage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, THUNDER_MANIFESTATION, FOES);
+
+    equip(&mut duel, catalog, GRIEVING_ECHO, 0);
+    let struck = FOE_HP - hp(&duel, B, 0);
+    attack(&mut duel, catalog, B, SkillTag::Normal);
+    let cards = hand_size(&duel, A);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!(struck, 3);
+    assert_eq!(hand_size(&duel, A), cards + 1);
+}
+
+#[test]
+fn stone_stance_prepares_greataxe_strike_then_masters_strike() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ROCKBREAKER_AX, FOES);
+
+    let stance = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let prepared = in_play(&duel, A, GREATAXE_STRIKE).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!((stance, prepared), (0, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 3 + 3);
+    assert_eq!(in_play(&duel, A, GREATAXE_STRIKE), []);
+    assert_eq!(in_play(&duel, A, MASTERS_STRIKE), []);
+}
+
+#[test]
+fn might_of_stone_stacks_after_a_skill_on_a_shielded_foe_and_adds_one_to_a_bare_one() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ROCKBREAKER_AX, FOES);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let bare = in_play(&duel, A, MIGHT_OF_STONE).len();
+    b_passes(&mut duel, catalog);
+    let ward = r#"{"type": "CreateCard", "card": 111, "shield": 5,
+        "place": {"type": "CombatStatus", "side": "Own"}}"#;
+    effect(&mut duel, catalog, B, ward);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let might = in_play(&duel, A, MIGHT_OF_STONE);
+    effect(
+        &mut duel,
+        catalog,
+        B,
+        r#"{"type": "DestroyCard", "target": "CombatStatuses"}"#,
+    );
+    let mighty = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((bare, might.len()), (0, 1));
+    assert_eq!(mighty, 2 + 1);
+    assert_eq!(in_play(&duel, A, MIGHT_OF_STONE), []);
+}
+
+#[test]
+fn once_stood_against_the_tide_applies_geo_to_the_knight_when_played_and_each_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ROCKBREAKER_AX, FOES);
+    let knight = character(&duel, A, 0);
+
+    aura(&mut duel, A, Element::Hydro);
+    equip(&mut duel, catalog, ONCE_STOOD_AGAINST_THE_TIDE, 0);
+    let played = duel.character(knight).unwrap().aura.elements().to_vec();
+    aura(&mut duel, A, Element::Hydro);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(played, []);
+    assert_eq!(duel.character(knight).unwrap().aura.elements(), []);
+}
+
+#[test]
+fn carmine_chrysalis_breaks_the_seal_into_the_crimson_witch_and_her_lash_burns() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LA_SIGNORA, FOES);
+    let signora = character(&duel, A, 0);
+    let sealed = in_play(&duel, A, ICE_SEALED_CRIMSON_WITCH).len();
+
+    let shards = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let chilled = in_play(&duel, B, SHEER_COLD).len();
+    b_passes(&mut duel, catalog);
+    set_hp(&mut duel, signora, 6);
+    let chrysalis = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let witch = (duel.cards[&signora].id, hp(&duel, A, 0));
+    let foe = character(&duel, B, 0);
+    duel.character_mut(foe).unwrap().aura.clear();
+    let lash = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    assert_eq!((sealed, shards, chilled), (1, 2, 1));
+    assert_eq!(
+        (chrysalis, witch),
+        (4, (CardId(CRIMSON_WITCH_OF_EMBERS), 8))
+    );
+    assert_eq!(in_play(&duel, A, ICE_SEALED_CRIMSON_WITCH), []);
+    assert_eq!(lash, 2);
+    assert_eq!(in_play(&duel, B, BLAZING_HEAT).len(), 1);
+    assert_eq!(in_play(&duel, B, SHEER_COLD), []);
+}
+
+#[test]
+fn the_ice_seal_saves_la_signora_at_one_or_breaks_at_four_hp_as_a_round_opens() {
+    let catalog = pack!();
+    let mut saved = table(catalog, LA_SIGNORA, FOES);
+    let mut worn = table(catalog, LA_SIGNORA, FOES);
+
+    effect(&mut saved, catalog, B, LETHAL);
+    let signora = character(&worn, A, 0);
+    set_hp(&mut worn, signora, 4);
+    next_round(&mut worn, catalog);
+
+    assert_eq!(hp(&saved, A, 0), 1);
+    assert_eq!(
+        saved.cards[&character(&saved, A, 0)].id,
+        CardId(CRIMSON_WITCH_OF_EMBERS)
+    );
+    assert_eq!(worn.cards[&signora].id, CardId(CRIMSON_WITCH_OF_EMBERS));
+}
+
+#[test]
+fn pain_for_pain_gives_three_dice_and_negates_one_of_the_first_big_hit_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LA_SIGNORA, FOES);
+
+    equip(&mut duel, catalog, PAIN_FOR_PAIN, 0);
+    let refunded = dice(&duel, A);
+    let first = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+    let chilled = in_play(&duel, B, SHEER_COLD).len();
+    let second = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+
+    assert_eq!(refunded, DICE);
+    assert_eq!((first, chilled, second), (2, 1, 3));
+}
+
+#[test]
+fn musou_shinsetsu_charges_the_others_and_spends_resolve_from_their_bursts() {
+    let catalog = pack!();
+    let mut duel = table(catalog, RAIDEN_SHOGUN, FOES);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let eye = in_play(&duel, A, EYE_OF_STORMY_JUDGMENT)[0];
+    let usages = token(&duel, eye, TokenKey::LIFE);
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let chakra = in_play(&duel, A, CHAKRA_DESIDERATA)[0];
+    let resolve = token(&duel, chakra, COUNTER);
+    switch_to(&mut duel, catalog, 0);
+    let foe = character(&duel, B, 0);
+    duel.character_mut(foe).unwrap().aura.clear();
+    let musou = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!((usages, resolve), (3, 1));
+    assert_eq!(musou, 3 + 1 + 1);
+    assert_eq!(token(&duel, chakra, COUNTER), 0);
+    assert_eq!(
+        (character_energy(&duel, A, 1), character_energy(&duel, A, 2)),
+        (2, 2)
+    );
+}
+
+#[test]
+fn wishes_unnumbered_bursts_on_equip_with_one_more_per_resolve() {
+    let catalog = pack!();
+    let mut duel = table(catalog, RAIDEN_SHOGUN, FOES);
+    let chakra = in_play(&duel, A, CHAKRA_DESIDERATA)[0];
+    duel.cards
+        .get_mut(&chakra)
+        .unwrap()
+        .tokens
+        .insert(COUNTER, 2);
+    set_energy_of(&mut duel, A, 0, 2);
+
+    equip(&mut duel, catalog, WISHES_UNNUMBERED, 0);
+
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 3 + 2 + 2);
+}
+
+#[test]
+fn windfavored_sends_a_normal_attack_to_the_next_foe_and_kyougen_spends_it() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WANDERER, FOES);
+
+    let hanega = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let favored = in_play(&duel, A, WINDFAVORED).len();
+    b_passes(&mut duel, catalog);
+    let active = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let next = FOE_HP - hp(&duel, B, 1);
+    let kyougen = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!((hanega, favored), (2, 1));
+    assert_eq!((active, next), (0, 1 + 2));
+    assert_eq!(kyougen, 8);
+    assert_eq!(in_play(&duel, A, WINDFAVORED), []);
+}
+
+#[test]
+fn gales_of_reverie_turns_a_favored_charged_attack_into_a_cheaper_striking_switch() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WANDERER, FOES);
+
+    equip(&mut duel, catalog, GALES_OF_REVERIE, 0);
+    let favored = in_play(&duel, A, WINDFAVORED).len();
+    b_passes(&mut duel, catalog);
+    charged_loss(&mut duel, catalog);
+    let descent = in_play(&duel, A, DESCENT).len();
+    let (before, foe) = (dice(&duel, A), hp(&duel, B, 0));
+    switch_to(&mut duel, catalog, 1);
+
+    assert_eq!((favored, descent), (1, 1));
+    assert_eq!(dice(&duel, A), before);
+    assert_eq!(foe - hp(&duel, B, 0), 1);
+    assert_eq!(in_play(&duel, A, DESCENT), []);
+}
+
+#[test]
+fn violet_lightning_steals_energy_from_an_electro_foe_and_bursts_harder_on_an_empty_one() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VIOLET_LIGHTNING, FOES);
+    set_energy_of(&mut duel, B, 0, 1);
+    aura(&mut duel, B, Element::Electro);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let stolen = (character_energy(&duel, B, 0), character_energy(&duel, A, 0));
+    b_passes(&mut duel, catalog);
+    let empty = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    set_energy_of(&mut duel, B, 0, 2);
+    let charged = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!(stolen, (0, 2));
+    assert_eq!((empty, charged), (5, 3));
+}
+
+#[test]
+fn electric_rebirth_saves_at_four_then_hones_electro_and_chain_lightning_drains_a_point() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VIOLET_LIGHTNING, FOES);
+    let mut late = table(catalog, VIOLET_LIGHTNING, FOES);
+
+    set_energy_of(&mut duel, B, 0, 2);
+    equip(&mut duel, catalog, CHAIN_LIGHTNING_CASCADE, 0);
+    effect(&mut duel, catalog, B, LETHAL);
+    let reborn = (hp(&duel, A, 0), in_play(&duel, A, ELECTRIC_REBIRTH).len());
+    let honed = in_play(&duel, A, ELECTRIC_REBIRTH_HONED).len();
+    let electro = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Electro", 1, "OpponentActive"),
+    );
+    effect(&mut late, catalog, B, LETHAL);
+    set_energy_of(&mut late, B, 0, 2);
+    equip(&mut late, catalog, CHAIN_LIGHTNING_CASCADE, 0);
+
+    assert_eq!((reborn, honed, electro), ((4, 0), 1, 2));
+    assert_eq!(in_play(&duel, A, CHAIN_LIGHTNING_CASCADE), []);
+    assert_eq!(character_energy(&duel, B, 0), 1);
+    assert_eq!(character_energy(&late, B, 0), 1);
+}
+
+#[test]
+fn treacherous_torrent_heals_the_lowest_hp_monster_after_the_hypostasis_deals_damage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, HYPOSTASES, FOES);
+    equip(&mut duel, catalog, TREACHEROUS_TORRENT, 0);
+    let (monster, ganyu) = (character(&duel, A, 1), character(&duel, A, 2));
+    set_hp(&mut duel, monster, 4);
+    set_hp(&mut duel, ganyu, 2);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((hp(&duel, A, 1), hp(&duel, A, 2)), (5, 2));
+}
+
+#[test]
+fn guard_stance_prepares_reckless_stance_then_gale_pursuit_each_shedding_the_costliest_card() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WINDCUTTER, FOES);
+    let cards = hand_size(&duel, A);
+
+    let stance = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let prepared = in_play(&duel, A, RECKLESS_STANCE).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!((stance, prepared), (0, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 3 + 3);
+    assert_eq!(hand_size(&duel, A), cards - 2);
+    assert_eq!(in_play(&duel, A, GALE_PURSUIT), []);
+}
+
+#[test]
+fn vanguard_momentum_draws_once_a_round_on_a_swirl_or_a_lost_foe_combat_status() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WINDCUTTER, FOES);
+    let mut guarded = table(catalog, WINDCUTTER, FOES);
+    let cards = hand_size(&duel, A);
+
+    aura(&mut duel, B, Element::Pyro);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let swirled = hand_size(&duel, A);
+    b_passes(&mut duel, catalog);
+    aura(&mut duel, B, Element::Pyro);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let ward = r#"{"type": "CreateCard", "card": 111,
+        "place": {"type": "CombatStatus", "side": "Own"}}"#;
+    effect(&mut guarded, catalog, B, ward);
+    let before = hand_size(&guarded, A);
+    effect(
+        &mut guarded,
+        catalog,
+        B,
+        r#"{"type": "DestroyCard", "target": "CombatStatuses"}"#,
+    );
+
+    assert_eq!(swirled, cards + 2);
+    assert_eq!(hand_size(&duel, A), swirled + 1);
+    assert_eq!(hand_size(&guarded, A), before + 1);
+}
+
+#[test]
+fn the_lone_wind_slashes_on_equip_and_gives_res_to_crowded_hands_as_a_round_opens() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WINDCUTTER, FOES);
+
+    equip(&mut duel, catalog, ONCE_THE_LONE_WIND, 0);
+    let slash = FOE_HP - hp(&duel, B, 0);
+    next_round(&mut duel, catalog);
+    let theirs = in_play(&duel, B, RES)[0];
+    let ours = in_play(&duel, A, RES)[0];
+
+    assert_eq!(slash, 3);
+    assert_eq!(token(&duel, theirs, TokenKey::LIFE), 1);
+    assert_eq!(token(&duel, ours, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn fontemer_pearl_spares_its_usage_on_the_first_summon_hit_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PEARL_SEAHORSE, FOES);
+    let pearl = in_play(&duel, A, FONTEMER_PEARL)[0];
+    let orb_hit = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
+    create(
+        &mut duel,
+        catalog,
+        B,
+        RESONANT_CORAL_ORB,
+        Place::Summon { side: Side::Own },
+    );
+
+    effect(&mut duel, catalog, B, orb_hit);
+    let spared = (hp(&duel, A, 0), token(&duel, pearl, TokenKey::LIFE));
+    effect(&mut duel, catalog, B, orb_hit);
+    let spent = (hp(&duel, A, 0), token(&duel, pearl, TokenKey::LIFE));
+    let hit = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+
+    assert_eq!((spared, spent), ((8, 2), (8, 1)));
+    assert_eq!(hit, 2);
+    assert_eq!(in_play(&duel, A, FONTEMER_PEARL), []);
+}
+
+#[test]
+fn swirling_school_adds_a_pearl_usage_once_a_round_and_the_pearl_draws_on_a_declared_end() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PEARL_SEAHORSE, FOES);
+    let pearl = in_play(&duel, A, FONTEMER_PEARL)[0];
+
+    let school = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let grown = token(&duel, pearl, TokenKey::LIFE);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let again = token(&duel, pearl, TokenKey::LIFE);
+    let hoarthunder = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let cards = hand_size(&duel, A);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!((school, grown, again), (3, 3, 3));
+    assert_eq!(hoarthunder, 1);
+    assert_eq!(token(&duel, pearl, TokenKey::LIFE), 2);
+    assert_eq!(in_play(&duel, A, RESONANT_CORAL_ORB).len(), 1);
+    assert_eq!(hand_size(&duel, A), cards + 1 + 2);
+}
+
+#[test]
+fn pearl_solidification_adds_a_usage_and_a_second_spared_summon_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PEARL_SEAHORSE, FOES);
+    let pearl = in_play(&duel, A, FONTEMER_PEARL)[0];
+
+    equip(&mut duel, catalog, PEARL_SOLIDIFICATION, 0);
+
+    assert_eq!(token(&duel, pearl, TokenKey::LIFE), 3);
+    assert_eq!(token(&duel, pearl, COUNTER), 2);
+}
