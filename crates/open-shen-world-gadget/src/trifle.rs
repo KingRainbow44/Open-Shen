@@ -25,7 +25,7 @@ use crate::gadget::{
 };
 use crate::monster::Monster;
 
-/// `[game.world.drop]`; `max_split_count` stands in for official's unrecovered `MAX_SPLIT_COUNT`.
+/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, 30 in recorded drops.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DropConfig {
     pub max_split_count: u32,
@@ -34,7 +34,7 @@ pub struct DropConfig {
 impl Default for DropConfig {
     fn default() -> Self {
         Self {
-            max_split_count: 10,
+            max_split_count: 30,
         }
     }
 }
@@ -470,6 +470,16 @@ mod tests {
 
         let under = split_drops(&pack, &[count(ORE, 2)], 3);
         assert_eq!(under, [ore(1), ore(1)]);
+    }
+
+    #[test]
+    fn the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded() {
+        let cap = DropConfig::default().max_split_count;
+
+        let split = split_drops(&pack(), &[count(ORE, 35)], cap);
+
+        assert_eq!(split.len(), 31);
+        assert_eq!(split[30], ground(ORE, 5));
     }
 
     #[test]
