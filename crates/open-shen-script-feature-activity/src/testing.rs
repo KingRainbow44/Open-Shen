@@ -556,11 +556,8 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
     ];
     let v4_skill = HideAndSeekSkillRow {
         is_default: false,
-        ..skill(31, Hunter, Skill1, None)
-    };
-    let v4_skill = HideAndSeekSkillRow {
         skill_id: 20_004,
-        ..v4_skill
+        ..skill(31, Hunter, Skill1, None)
     };
     let basic = HideAndSeekBasicRow {
         id: 2,
