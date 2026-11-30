@@ -3265,3 +3265,40 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `*CostEnergy*` sites on energy alone, charges a playerless holder's tick to its modifier's
     applier, and reads the two shown keys from their const rows. CMB-116 is unticked with a
     partial line until a pack carries the groups.
+- [11-30-2026] (13:04:56) CMB-109 `SetOvergrowDamgeToGlobalValue`,
+  `feat/player-core-limits-and-vehicles`, build-first sprint, from official 3.4
+  `setOvergrowDamgeToGlobalValueHandler` and `getElementLevelCoForOvergrow`.
+  - Resources: action kind `SetOvergrowDamgeToGlobalValue` with `reactionTriggerType`
+    (`OvergrowTrigger`: none for Bloom, `Fire` Burgeon, `Electric` Hyperbloom,
+    `MushroomVariation`).
+  - World-combat: `MasteryCurve::ReactionAddHurt` reads the mastery const's slots 0 and 1, as
+    `calcElemMasteryReactionAddHurt`; the two overgrow variation delta properties pile as damage
+    props; `reaction_add_hurt_prop` is public.
+  - World-gadget `system_value.rs`: only on a gadget and from a player's invoke, as official. The
+    caster is the core's prop owner, or for Burgeon the running modifier's
+    applier; an avatar, or a caster whose top owner is one, is the avatar side and reads its own
+    level and `playerElementLevelCo`, any other caster the place's level as `ElementLevelCo` (the
+    dungeon revise level, an open-world monster's own level, else none) and `elementLevelCo`.
+    B1 is the reaction's add hurt property plus the mastery curve, and a variation core adds
+    both variation deltas; `(B1 + 1) * level co` goes to the core's server dynamic value
+    `ElementAbility_OverGrow[_Mushroom_Fire|_Mushroom_Electric]_BaseReactionDamage`
+    (world-ability's `set_server_dynamic_value` and `modifier_applier`, now public).
+  - Not built: the critical values; official reads `FIGHT_PROP_ELEM_REACT_*_CRITICAL` and
+    `_HURT` (3025 to 3044 in 3.4), which no 7.2 ability property names and nothing here sets,
+    so they are 0 and official writes nothing at 0.
+  - Tests seen failing on `todo!()` stubs first: resources
+    `the_overgrow_damage_action_reads_its_trigger_and_none_when_absent`; world-combat
+    `each_mastery_curve_reads_its_slot_pair` (renamed from the crystal shield one); world-gadget
+    `each_trigger_names_its_reaction_and_a_variation_core_bloom`,
+    `an_avatar_side_caster_reads_its_own_level_wherever_it_stands`,
+    `another_caster_reads_the_place_s_level_as_an_element_level_co`,
+    `the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas`,
+    `the_damage_is_one_plus_the_bonus_times_the_side_s_level_co`. The value is read only under
+    the code switch `use_server_dynamic_value`, so no in-game check.
+- [11-30-2026] Review fixes to CMB-109 on `feat/player-core-limits-and-vehicles`: the overgrow
+  caster is the core's prop owner only, never its owner, and the action needs the sender's
+  current avatar, as official `getPropOwner` and `setOvergrowDamgeToGlobalValueHandler`. Tests
+  world-gadget `a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it`, seen
+  failing on the owner fallback first, and
+  `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`, which
+  guards the top-owner swap.

@@ -321,7 +321,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the forbid-all switch, the alerts and `OutputControlLimitData`'s count columns; the drop roll's `sourceType` check is built, but the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's `OutputControlLimit` rows lack the official 3.4 count columns; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -649,7 +649,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
-- [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
 - [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
@@ -822,6 +821,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
+- [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summon drop and elite flags"): WLD-265 (test)
@@ -831,6 +831,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Trial avatar loadouts", trial ids newer than 3.4): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
-- [ ] server data (079 "Vehicle const slot order"): WLD-294
+- [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
 - [ ] server data (079 "World area ability groups"): CMB-116, WLD-409 (test)

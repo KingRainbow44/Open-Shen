@@ -84,7 +84,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
   (`VehicleConfig`: `vehicleType` as `VehicleType` with its code, 3.4's or 7.2's for `Sorush`,
   `Natsaurus` and `ParamMove`, none for another name,
-  `defaultLevel`, `serverBuffId`, the `stamina` block as `VehicleStamina`; none when `vehicleType` is `None`), the `misc.customGadgetNode.slotMap` slots (`custom_slots`), the `fishingZone` (`FishingZone`: `bornRadius`, `fleeRadius`) and
+  `defaultLevel`, `serverBuffId`, the `stamina` block as `VehicleStamina`, whether it lists `seats`; none when `vehicleType` is `None`), the `misc.customGadgetNode.slotMap` slots (`custom_slots`), the `fishingZone` (`FishingZone`: `bornRadius`, `fleeRadius`) and
   `canRemoveByClient` (`can_remove_by_client`) of each
   `BinOutput/Gadget` config by name; an absent folder loads none, a name in two files keeps the
   first.
@@ -689,9 +689,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/item_limit.rs`: `ItemLimits`, `OutputLimit`, `ItemLimitKey` (official `ItemIndexKey`)
   and `ItemLimitRefresh`, official `ItemLimitExcelConfigMgr`'s output caps from the optional
   `Server/ItemLimit.json` (`itemLimitType`, `itemType`, `indexValue`, `outputLimit`,
-  `isForbidOutput`) and `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`)
-  overlays, read into `ItemTables::item_limits`; a key capped twice under one type, or a type
-  given two refresh rows, fails the load.
+  `isForbidOutput`, `isForbidAlert`, `isAllowUnspecifiedItemLimit`) and
+  `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`, `everydayLimit`,
+  `historyLimit`, `activityLimit`) overlays, read into `ItemTables::item_limits`; a key capped
+  twice under one type, a key whose rows disagree on other sources, or a type given two refresh
+  rows, fails the load.
 - `server/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
   `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
   season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a

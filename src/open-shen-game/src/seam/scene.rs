@@ -20,6 +20,7 @@ use open_shen_resources::ScenePointKind;
 use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::life::Life;
 use open_shen_world_gadget::env_zones::reset_env_animal_zones;
+use open_shen_world_gadget::vehicle::{check_create, start_create_cooldown};
 use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
@@ -106,7 +107,7 @@ fn try_unlock(
     Ok(())
 }
 
-/// Official `onCreateVehicleReq`, minus distance and cooldown: their const slots are unrecovered.
+/// Official `onCreateVehicleReq`.
 fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) -> CreateVehicleRsp {
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return CreateVehicleRsp {
@@ -122,7 +123,7 @@ fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) ->
         };
     }
 
-    let (retcode, entity_id) = match spawn_vehicle(world, ctx.uid, presence, &req) {
+    let (retcode, entity_id) = match spawn_vehicle(world, ctx, presence, &req) {
         Ok(id) => (Retcode::SUCC, id.raw()),
         Err(retcode) => (retcode, 0),
     };
@@ -136,26 +137,28 @@ fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) ->
 
 fn spawn_vehicle(
     world: &mut World,
-    uid: Uid,
+    ctx: &HandlerCtx,
     presence: ScenePresence,
     req: &CreateVehicleReq,
 ) -> Result<EntityId, Retcode> {
     let point = PointId(req.scene_point_id);
-    if point_kind(world, presence.scene_id, point).is_none() {
-        return Err(Retcode::FAIL);
-    }
+    let point_pos = point_pos(world, presence.scene_id, point).ok_or(Retcode::FAIL)?;
+    let pos = req.pos.as_ref().map(from_vector).unwrap_or_default();
+    check_create(world, ctx.player, point_pos, pos)?;
 
     let spawn = VehicleSpawn {
         scene: presence.scene,
-        owner: uid,
+        owner: ctx.uid,
         gadget_id: GadgetId(req.vehicle_id),
-        pos: req.pos.as_ref().map(from_vector).unwrap_or_default(),
+        pos,
         rot: req.rot.as_ref().map(from_vector).unwrap_or_default(),
     };
     let vehicle = create_player_vehicle(world, spawn).map_err(|error| {
-        debug!("{uid} summons no vehicle {}: {error}", req.vehicle_id);
+        debug!("{} summons no vehicle {}: {error}", ctx.uid, req.vehicle_id);
         Retcode::FAIL
     })?;
+    start_create_cooldown(world, ctx.player);
+
     world
         .get::<InScene>(vehicle)
         .map(|in_scene| in_scene.id)
@@ -351,6 +354,12 @@ fn current_avatar_alive(world: &World, player: Entity) -> bool {
             .get::<Life>(avatar)
             .is_none_or(|life| life.state == LifeState::Alive)
     })
+}
+
+fn point_pos(world: &World, scene: SceneId, point: PointId) -> Option<Vec3> {
+    let data = &world.resource::<GameData>().0;
+    let config = data.scene().points.get(&scene)?.get(point)?;
+    Some(config.pos)
 }
 
 fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePointKind> {

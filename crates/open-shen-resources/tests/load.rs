@@ -2398,6 +2398,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetGlobalValueByTargetDistance", (81, 0)),
         ("SetGlobalValueToOverrideMap", (1_884, 0)),
         ("SetGlobalValueV2", (15_029, 0)),
+        ("SetOvergrowDamgeToGlobalValue", (6, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetSystemValueToOverrideMap", (933, 0)),
@@ -5342,6 +5343,12 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
     assert_eq!(realm.caps[&realm_currency], 10_000);
     assert!(realm.forbiddable.contains(&realm_currency));
+    let primogem = ItemLimitKey {
+        item_type: ItemType::Virtual,
+        index: 201,
+    };
+    assert_eq!(realm.caps[&primogem], 0);
+    assert!(!realm.forbiddable.contains(&primogem));
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
-    assert_eq!(caps, 367);
+    assert_eq!(caps, 25_299);
 }
