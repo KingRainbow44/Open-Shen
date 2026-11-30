@@ -40,10 +40,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   within the official depth limit.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117), their
   created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field), rule 3's
-  (121 to 137, with Catalyzing Field, Perpetual Burn, Shields, Frostbite and Dendro Core) and the Heated
-  Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's, Reinforcements' and Sprinting Stratagems'
-  `Card_Rule_*`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`), loaded for any skill row naming
-  one the pack lacks; a test per rule from its text.
+  (121 to 137, with Catalyzing Field, Perpetual Burn, Shields, Frostbite and Dendro Core) and the
+  Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's, Reinforcements' and Sprinting
+  Stratagems' `Card_Rule_*`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`), loaded for any skill
+  row naming one the pack lacks; a test per rule from its text.
 - `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
