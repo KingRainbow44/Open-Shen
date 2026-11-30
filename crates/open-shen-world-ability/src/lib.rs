@@ -34,7 +34,9 @@ pub use exec::actions::{
     AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, UseItemFromAbility, equip_affix_list,
     modifier_applier, notify_affix_cooldowns, set_server_override,
 };
-pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated};
+pub use exec::mixins::{
+    MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated, area_level_override,
+};
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
 };
