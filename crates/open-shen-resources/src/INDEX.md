@@ -259,7 +259,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
-  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
+  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code and table name,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
   `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
   until 7.2's key is verified), `ReviseLevelGrowRow`,
