@@ -1356,7 +1356,8 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   more per var reset first.
 - `leave_scene`, official `onLeaveScene`: every held play ends, each with its groups through
   `detach` and then its notify, as official `disable`. The seam calls it on `LeftScene` (a
-  transfer to another scene, a logout, leaving the world) and `enter_scene` on each
+  transfer to another scene) and in a `PlayerPhase::Leaving` hook (a logout, a kick, a guest
+  going home: the player is despawned before `LeftScene` drains), calls `enter_scene` on each
   `SceneInitFinished`, and applies the groups with 064's `attach_ability_groups` and
   `detach_ability_groups`.
 - `var_value`, `set_var` and `add_var`, official `getVarValue`, `setVarValue`, `addVarValue` and
@@ -2852,5 +2853,5 @@ None.
 - [11-29-2026] (21:03:02) `feat/feature-exploration-regional-play-config` (FEA-176), review fixes
   against official 3.4: only a guest in another's world gets the var reset, the owner keeps its
   vars and saves them with the last play; a same-scene transfer leaves the held play alone and
-  `LeftScene` (a transfer out, a logout, leaving the world) ends the plays; a non-team play's
-  groups go on every avatar. In-game checks under FEA-176, not run.
+  `LeftScene` (a transfer out) ends the plays; a non-team play's groups go on every avatar.
+  In-game checks under FEA-176, not run.

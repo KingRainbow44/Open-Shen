@@ -10174,6 +10174,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
     scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var 2501 at 330 or more
     (its own level's limit), and the host gets no new notify.
+  - [ ] **In-game:** host in Enkanomiya (scene 7) with a second account joined in co-op and
+    standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
+    `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
+    loads. Note whether its dark pressure meter goes away.
   - [ ] **In-game:** walk into The Chasm's underground (scene 6); the client gets
     `RegionalPlayInfoNotify` for `LightStone` (type 2600) with var 2600, the team gets
     `DynamicAbility_LightStone_TriggerLine`, and no client error follows.
