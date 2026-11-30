@@ -285,6 +285,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (22:13:28) Dated lines under the GCG Heated Battle Mode rules entry: the festival
   match ids the 7.2 table lacks read as id-only rows, and Sprinting Stratagems' 510401 is built
   from its card text (074, `feat/gcg-engine-sprinting-stratagems`).
+- [11-30-2026] (02:19:26) Dated lines under the server group Lua, chest drop fields, quest accept,
+  activity schedules, gacha, first pass reward, group link bundle, battle pass reward plan, parent
+  quest video key, strengthen point and material delete entries: what the live pack now holds
+  (`docs/pack-wave63-blocker-rewords`).
 
 ## Entries
 
@@ -390,6 +394,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `SceneEntityAppearNotify` (down, 4469) `monster_live` or `gadget_create`, and a
   `GroupSuiteNotify` (down, 22857) with nothing else `group_load`; two notifies of one var
   carrying 1 and then 2 make it `add`. The row's group still needs its script to load.
+- [11-30-2026] The pack adds 7,672 group and 130 block scripts the 7.1-era set lacked, and 1,376
+  groups to 70 block files it had (`dynamic_load`, so they load on demand); 1,374 block scripts the
+  scene files list are still absent. The new groups carry members and suites only: no triggers,
+  regions or variables. Main 4004's groups 133405030, 133405031 and 133401651 now have such a
+  script but are still in no block list, and group 610301006 sits in block 910301 of scene 103,
+  members only. Of the 26 groups whose Lua writes a global var, 24 now have a script, none with a
+  trigger; 133520096 and 133611645 still have none.
 
 ### Common Lua module bodies
 
@@ -639,6 +650,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] Re-checked every AstaPS-Resource commit and branch and the CustomGCResources scene
   dump: none gives a drop for the 3,674 bare chests; `ChestDropFix` stays empty.
+- [11-30-2026] The pack's `Server/ChestDropFix.json` holds 445 entries in 377 groups (301 in scene
+  3), each a `dropTag` the `ChestDrop` table holds: 362 give a chest whose script has no drop its
+  tag, and 83 name a chest its group script lacks, so they do nothing. No entry overrides a script
+  drop. The other chests without a drop still answer `FAIL`.
 
 ### Monster drop tags
 
@@ -1237,6 +1252,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official 3.4 has no row for it, so it reads AND and a team wipe alone moves only its counter.
   Recoverable per step as for B7: one counter's `QuestProgressUpdateNotify` (down, 4955) with a
   `QuestListUpdateNotify` (down, 24303) finishing 400809 in the same burst means `LOGIC_OR`.
+- [11-30-2026] The pack holds accept data for 32,402 of the 34,249 sub quests. 296 mains that had
+  none now have it, all `Inferred` or `Curated` (843 sub quests, every step of 77681 among them),
+  and main 75024's first step 7502401 has a `Curated` entry. 1,847 sub quests in 1,529 mains still
+  have none, so those mains stay `NoAcceptData`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1693,6 +1712,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
   optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
   rows it covers 3.4's activity types only; newer types stay uncapped.
+- [11-30-2026] The pack's `Server/ActivitySchedule.json` holds 14 schedules, one each for
+  activities 2052, 5002, 5119, 5148, 5269, 5294, 5299, 5338, 5350, 5352, 5353, 5354, 5356 and 6015;
+  other activities still need an operator entry, and content close is still missing.
+  `Server/NewActivityCondExcelConfigData.json` carries the server columns of 1,141 of the 3,063
+  conds, 2052008, 5269002, 5350013, 5350015, 5350017 and 5350018 among them.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -1815,6 +1839,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   chronicled window gives its row (with `wish_max_progress` for the Chronicled Path),
   `DoGachaRsp` (6373) pulls on it give its pool and pity as above, and `GachaWishRsp` (25996)
   shows whether its path takes a character and a weapon alike (063).
+- [11-30-2026] The pack holds banners 316 to 318 in `GachaScheduleConfig` (two character event
+  banners and the weapon banner, 318 displaying four-star 15427) and their pools in `GachaPool`.
+  A banner window is not a pack resource, so an operator calendar entry opens each. The pity, wish
+  and radiance values and the other banners' official rows are still missing.
 
 ### Battle pass seasons
 
@@ -2098,6 +2126,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account clear per dungeon.
 - **Recoverable:** full from recordings, if a fresh account reaches each dungeon.
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
+- [11-30-2026] The pack's `RewardExcelConfigData` holds reward 10102, the first pass reward of
+  dungeons 4011 and 4015. The other 32 of the 33 ids (34 dungeons) still have no reward row.
 
 ### Dungeon previous difficulty gates
 
@@ -2483,6 +2513,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official 3.4's rows for those 209 bundles (153 `true`, 56 `false`), so a 3.4 bundle registers
   in its official state. The 355 post-3.4 bundles have no row and still start deactivated until
   a recording fills them; the drops and the photo variable are unchanged.
+- [11-30-2026] `Server/GroupLinksBundleDefault.json` also sets bundles 53500101 to 53500108 active
+  by default: 217 of the 564 7.2 bundles have an entry, 161 of them active, and the other 347 have
+  none. `dropID` and `photoGroupVarName` are as before.
 
 ### Expedition content duration
 
@@ -2990,6 +3023,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official changes the notifies' field 12 (and 3) after a choice is unrecorded; 064 keeps the
   row's `plan` there. The plan choice recording above, with the next
   `BattlePassCurScheduleUpdateNotify`, settles it (`fix/game-integration-n-review`).
+- [11-30-2026] The pack's `Server/BattlePassRewardPlan.json` holds schedule 7200: plan 2, options 1
+  to 5 each on plan 2 with `optionFlag` false. Other schedules have none, and the reply's bools
+  (FEA-53) are still unknown.
 
 ### Parent quest video keys
 
@@ -3024,6 +3060,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   decimal key and string 3 (773) the AES video key, as text, of cutscenes with encryption type 1,
   whose string 4 is then the audio key. Record both strings per parent quest; the AES key is
   as server-only as the decimal one (`fix/proto-v72-client-recovered-ids-3`).
+- [11-30-2026] Filled: the pack's `Server/QuestVideoKey.json` holds the keys of 89 mains, every main
+  with an encrypted cutscene the 7.2 client can play; six limited-event mains from 2.8 have no
+  video in 7.2 and need none. Mains 7017, 7019, 7020, 7023, 7025 and 7031 also need the second key
+  string (string 3, `ParentQuest` 773), which is not yet sent.
 
 ### Escoffier cook drops
 
@@ -3108,6 +3148,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] `feat/world-dungeon-strengthen-advice`: both tables are read and a failed settle
   sends the map; the 7.2 client's end dialog fills each bar with field 4 over field 1, so 1 is the
   base. Still missing: base rows for the dungeons newer than 3.4, which send no map.
+- [11-30-2026] The pack's `Server/StrengthenBasePoint.json` also gives Abyss chambers 3689 and 3694
+  and daily domains 4662, 4686 and 4690 their base scores (374 dungeons); the other dungeons newer
+  than 3.4 still have none.
 
 ### Encounter point amounts
 
@@ -3642,6 +3685,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3.4 server's 98 rows (`source` `Extracted`): 3.4-era event materials, Transient Resin and three
   seeds. Recordings are still needed for materials newer than 3.4 and to show whether the 7.2
   server kept the 3.4 rows.
+- [11-30-2026] The overlay holds the 98 3.4 entries plus 132026 (`CountDown`, 86400 s) and 220139
+  (`DateTime`, `2026-12-07 03:59:59`), both `Inferred`; the other materials newer than 3.4 still
+  have none.
 
 ### Access card upgrades
 
