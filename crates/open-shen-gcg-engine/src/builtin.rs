@@ -508,6 +508,8 @@ mod tests {
     const REINFORCEMENTS: u32 = 510_301;
     /// An event of three unaligned dice dealing Physical 1.
     const PRICEY_EVENT: u32 = 330_300;
+    /// An event of no dice dealing Physical 1.
+    const FREE_EVENT: u32 = 330_301;
     /// A Talent card of three Cryo dice, for the Cryo character in slot 0.
     const TALENT: u32 = 211_011;
 
@@ -538,6 +540,12 @@ mod tests {
                 PRICEY_EVENT,
                 GcgCardType::Event,
                 &unaligned(3),
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .card(
+                FREE_EVENT,
+                GcgCardType::Event,
+                &[],
                 &[TestCatalog::EVENT_SKILL],
             )
             .card(
@@ -589,9 +597,9 @@ mod tests {
         }
     }
 
-    /// A's active character's Normal Attack, whose skill id is the test character's id then 1.
-    fn attack(duel: &Duel, paid: u32) -> Operation {
-        let active = duel.active(Controller::A).unwrap();
+    /// The active character's Normal Attack, whose skill id is the test character's id then 1.
+    fn attack(duel: &Duel, who: Controller, paid: u32) -> Operation {
+        let active = duel.active(who).unwrap();
         let character = duel.card(active).unwrap().id.0;
 
         Operation::Attack {
@@ -629,20 +637,34 @@ mod tests {
     }
 
     #[test]
+    fn a_free_first_card_leaves_practice_s_two_for_the_next_card() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let free = add_to_hand(&mut duel, Controller::A, FREE_EVENT);
+        let pricey = add_to_hand(&mut duel, Controller::A, PRICEY_EVENT);
+
+        duel.apply(&catalog, Controller::A, play(free, 0, Vec::new()), T0)
+            .unwrap();
+        let pricey_at_one = duel.apply(&catalog, Controller::A, play(pricey, 1, Vec::new()), T0);
+
+        assert!(pricey_at_one.is_ok());
+    }
+
+    #[test]
     fn each_character_s_first_skill_each_round_costs_one_less() {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, practice());
 
-        duel.apply(&catalog, Controller::A, attack(&duel, 2), T0)
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0)
             .unwrap();
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
-        let again_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
-        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+        let again_at_two = duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0);
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
             .unwrap();
         let switch = select(&duel, Controller::A, 1, 1);
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
-        let other_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
+        let other_at_two = duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0);
 
         assert!(again_at_two.is_err());
         assert!(other_at_two.is_ok());
@@ -657,7 +679,8 @@ mod tests {
 
         duel.apply(&catalog, Controller::A, play(talent, 0, vec![active]), T0)
             .unwrap();
-        let attack_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
+        let attack_at_two =
+            duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 2), T0);
 
         assert!(attack_at_two.is_err());
         assert_eq!(duel.character(active).unwrap().attachments.len(), 2);
@@ -684,12 +707,12 @@ mod tests {
         let b = duel.active(Controller::B).unwrap();
         set_hp(&mut duel, b, 1);
 
-        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
             .unwrap();
         let next = select(&duel, Controller::B, 1, 0);
         duel.apply(&catalog, Controller::B, next, T0).unwrap();
         let after_defeat = duel.awaiting().clone();
-        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
             .unwrap();
 
         assert_eq!(after_defeat, Awaiting::Action { who: Controller::A });
@@ -697,7 +720,7 @@ mod tests {
     }
 
     #[test]
-    fn a_defeat_by_a_fast_action_keeps_no_extra_turn() {
+    fn a_defeat_by_a_fast_action_keeps_no_extra_turn_but_a_later_combat_defeat_does() {
         let catalog = heated_battle_modes();
         let mut duel = in_mode(&catalog, reinforcements());
         let b = duel.active(Controller::B).unwrap();
@@ -708,10 +731,21 @@ mod tests {
             .unwrap();
         let next = select(&duel, Controller::B, 1, 0);
         duel.apply(&catalog, Controller::B, next, T0).unwrap();
-        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
             .unwrap();
+        let after_fast_defeat = duel.awaiting().clone();
+        give_omni(&mut duel, Controller::B, 3);
+        duel.apply(&catalog, Controller::B, attack(&duel, Controller::B, 3), T0)
+            .unwrap();
+        let b_next = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b_next, 1);
+        duel.apply(&catalog, Controller::A, attack(&duel, Controller::A, 3), T0)
+            .unwrap();
+        let last = select(&duel, Controller::B, 2, 0);
+        duel.apply(&catalog, Controller::B, last, T0).unwrap();
 
-        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        assert_eq!(after_fast_defeat, Awaiting::Action { who: Controller::B });
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
 
     #[test]
