@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, SystemValueType};
-use open_shen_world_ability::exec::eval;
+use open_shen_world_ability::exec::try_eval;
 use open_shen_world_ability::{ExecCtx, ExecError, set_server_override};
 use open_shen_world_combat::{MasteryCurve, creature_level, mastery_bonus};
 use open_shen_world_scene::ids::InScene;
@@ -29,7 +29,7 @@ pub(crate) fn set_system_value_to_override_map(
     let ActionParams::SystemValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let configured = eval(world, ctx, &action.type_name, &params.level);
+    let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
     let place = place(world, ctx.target);
     let Some(level) = system_value_level(params.value_type, configured, place, own) else {
@@ -85,13 +85,14 @@ fn place(world: &World, target: Entity) -> Place {
     }
 }
 
-/// A 7.2 `level` at or above 0 is used as given; below it, official's own pick.
+/// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing; below 0, official's.
 fn system_value_level(
     value_type: SystemValueType,
-    configured: f32,
+    configured: Option<f32>,
     place: Place,
     own: Option<u32>,
 ) -> Option<u32> {
+    let configured = configured?;
     if configured >= 0.0 {
         return Some(configured as u32);
     }
@@ -120,17 +121,29 @@ mod tests {
         let element = SystemValueType::ElementLevelCo;
 
         assert_eq!(
-            system_value_level(element, 30.0, DUNGEON, Some(90)),
+            system_value_level(element, Some(30.0), DUNGEON, Some(90)),
             Some(30)
         );
         assert_eq!(
-            system_value_level(element, 0.0, Place::OffScene, None),
+            system_value_level(element, Some(0.0), Place::OffScene, None),
             Some(0)
         );
         let shield = SystemValueType::PlayerShieldLevelCo;
         assert_eq!(
-            system_value_level(shield, 12.0, Place::OpenWorld, Some(90)),
+            system_value_level(shield, Some(12.0), Place::OpenWorld, Some(90)),
             Some(12)
+        );
+    }
+
+    #[test]
+    fn an_unset_level_writes_nothing() {
+        let element = SystemValueType::ElementLevelCo;
+        let shield = SystemValueType::PlayerShieldLevelCo;
+
+        assert_eq!(system_value_level(element, None, DUNGEON, Some(90)), None);
+        assert_eq!(
+            system_value_level(shield, None, Place::OpenWorldMonster, Some(90)),
+            None
         );
     }
 
@@ -139,7 +152,7 @@ mod tests {
         let element = SystemValueType::ElementLevelCo;
 
         assert_eq!(
-            system_value_level(element, -1.0, DUNGEON, Some(90)),
+            system_value_level(element, Some(-1.0), DUNGEON, Some(90)),
             Some(25)
         );
     }
@@ -150,10 +163,10 @@ mod tests {
         let monster = Place::OpenWorldMonster;
 
         assert_eq!(
-            system_value_level(element, -1.0, monster, Some(72)),
+            system_value_level(element, Some(-1.0), monster, Some(72)),
             Some(72)
         );
-        assert_eq!(system_value_level(element, -1.0, monster, None), None);
+        assert_eq!(system_value_level(element, Some(-1.0), monster, None), None);
     }
 
     #[test]
@@ -161,7 +174,7 @@ mod tests {
         let element = SystemValueType::ElementLevelCo;
 
         assert_eq!(
-            system_value_level(element, -1.0, Place::OpenWorld, Some(1)),
+            system_value_level(element, Some(-1.0), Place::OpenWorld, Some(1)),
             None
         );
     }
@@ -171,7 +184,7 @@ mod tests {
         let element = SystemValueType::ElementLevelCo;
 
         assert_eq!(
-            system_value_level(element, -1.0, Place::OffScene, Some(90)),
+            system_value_level(element, Some(-1.0), Place::OffScene, Some(90)),
             None
         );
     }
@@ -185,15 +198,15 @@ mod tests {
             SystemValueType::PlayerElementLevelCoWithMastery,
         ] {
             assert_eq!(
-                system_value_level(value_type, -1.0, DUNGEON, Some(80)),
+                system_value_level(value_type, Some(-1.0), DUNGEON, Some(80)),
                 Some(80)
             );
             assert_eq!(
-                system_value_level(value_type, -1.0, Place::OpenWorld, Some(80)),
+                system_value_level(value_type, Some(-1.0), Place::OpenWorld, Some(80)),
                 Some(80)
             );
             assert_eq!(
-                system_value_level(value_type, -1.0, Place::OffScene, None),
+                system_value_level(value_type, Some(-1.0), Place::OffScene, None),
                 None
             );
         }
