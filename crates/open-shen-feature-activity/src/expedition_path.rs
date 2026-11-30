@@ -120,6 +120,19 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
+/// Official `isAvatarInExpedition` on the opening expedition: any path lists the avatar.
+pub(crate) fn holds_avatar(world: &World, player: Entity, avatar_id: AvatarId) -> bool {
+    let activity = opening_expedition(world, player);
+    let detail = activity.and_then(|activity| read_detail(world, player, activity));
+
+    detail.is_some_and(|detail| on_path(&detail, avatar_id))
+}
+
+fn on_path(detail: &ExpeditionDetailBin, avatar_id: AvatarId) -> bool {
+    let mut paths = detail.paths.iter();
+    paths.any(|path| path.avatar_ids.contains(&avatar_id.0))
+}
+
 /// Official `unlockTopExpeditionPath`.
 pub(crate) fn unlock_locked(detail: &mut ExpeditionDetailBin) {
     let paths = detail.paths.iter_mut();
@@ -408,11 +421,7 @@ fn team_levels(
     let mut levels = Vec::new();
     for &avatar_id in avatars {
         let entity = avatar::by_id(world, player, avatar_id).ok_or(Retcode::FAIL)?;
-        let on_path = detail
-            .paths
-            .iter()
-            .any(|path| path.avatar_ids.contains(&avatar_id.0));
-        if world.get::<AvatarExpedition>(entity).is_some() || on_path {
+        if world.get::<AvatarExpedition>(entity).is_some() || on_path(detail, avatar_id) {
             return Err(Retcode::FAIL);
         }
         let level = world.get::<AvatarCore>(entity).map_or(0, |core| core.level);
@@ -743,6 +752,28 @@ mod tests {
 
         assert_eq!(path(&harness, hard).state, FINISHED);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn an_avatar_on_any_path_is_held_until_the_path_lets_it_go() {
+        let mut harness = opened();
+        let hard = hard_paths(&harness)[0];
+        send(&mut harness, hard, &[0, 1]).unwrap();
+        let player = harness.player;
+        let held = |harness: &Harness, at: usize| {
+            holds_avatar(&harness.world, player, EXPEDITION_AVATARS[at])
+        };
+
+        assert!(held(&harness, 0) && held(&harness, 1));
+        assert!(!held(&harness, 2));
+        recall(&mut harness.world, player, hard).unwrap();
+        assert!(!held(&harness, 0));
+        let closed = Harness::open(BANNER);
+        assert!(!holds_avatar(
+            &closed.world,
+            closed.player,
+            EXPEDITION_AVATARS[0]
+        ));
     }
 
     #[test]
