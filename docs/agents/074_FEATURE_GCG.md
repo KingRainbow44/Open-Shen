@@ -941,10 +941,12 @@ pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: 
   of the other kind, then the busy ones in the same order; a day stops at its first empty pick,
   and a roll with no weighted plan keeps last week's guests, as official. On 7.2, 27 guests carry
   an `openQuestId` of 101, 102, 103 or 201, none of them a quest; read as official 3.4 reads it,
-  they never come. The 7.2 client never reads the field (its row class has getters only for
-  `id` and `npcId`), so what the values name is server data
+  they would never come. The 7.2 client never reads the field (its row class has getters only
+  for `id` and `npcId`), so what the values name is server data
   (`079#gcg-week-guest-open-conditions`): by the guests, 101 is Inazuma, 103 Natlan, 102 one
-  Inazuma regular and 201 Tartaglia.
+  Inazuma regular and 201 Tartaglia. Built (11-30-2026, equal fallback): an `openQuestId` no
+  quest row holds reads as no gate (`WeekInputs::is_quest`), as official 4.0's rows of 108, 205
+  and 212 carry no open quest; a real quest id still gates as official 3.4.
 - A due guest unlocks with the level id of the highest `levelCondList` entry the player's level
   reaches (official `getWeekNpcLevelId`); without one it stays locked.
 - Login with 3308 open refreshes when the last refresh is not in this week, unlocks, and sends
@@ -3208,3 +3210,7 @@ proves:
     Battle Mode"), and the ruling references drop a wrong date. In-game: GCG-104's, GCG-110's
     and GCG-111's two-client pick page checks reworded for the detail order and GCG-104 gained a
     both-seats-offline check; none run.
+- [11-30-2026] GCG-43 on `feat/gcg-modes-tavern`: a weekly guest's `openQuestId` that no quest
+  row holds reads as no gate (equal fallback, "Weekly guests"; 079 entry), so 7.2's 27 guests
+  carrying 101 to 201 come by level like the rest. Test seen failing first. In-game: GCG-43's
+  weekly list check, not run.

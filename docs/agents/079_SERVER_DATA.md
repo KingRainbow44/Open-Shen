@@ -3534,6 +3534,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
 - **Recoverable:** partial: the condition is inferred from progress, not read.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+- `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Built on an equal fallback: a
+  value no quest row holds reads as no gate, as official 4.0's rows of 108, 205 and 212 carry no
+  open quest; a recording that pins a value to a quest or region replaces it.
 
 ### Home block auto-gen configs
 

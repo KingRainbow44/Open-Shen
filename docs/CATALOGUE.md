@@ -12560,9 +12560,11 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
   - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
-- [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
-  - partial: guests come by level / what the 7.2 values 101 to 201 name is unknown, so those guests are read as never gated
-  - blocked: server data (079 "GCG week guest open conditions")
+- [x] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
+  - partial: a guest comes once its `openQuestId` quest is finished, as official 3.4; a value no quest row holds (7.2's 101, 102, 103 and 201 on 27 guests) reads as no gate, an equal fallback (4.0's rows of 108, 205 and 212 carry no open quest; 074 "Weekly guests", 11-30-2026) / what the 7.2 values name is not recovered
+  - unit-tested: feature-gcg `a_guest_below_its_open_level_or_before_its_open_quest_never_comes`, `a_guest_whose_open_quest_has_no_quest_row_comes_ungated`
+  - [ ] **In-game:** at Invokation level 10 with 3308 open, `time shift` past the Monday reset a few times and open the weekly guest list after each; guests whose 7.2 `openQuestId` is 101 to 201 (such as Ayaka 205 or Mualani 267) come in some weeks, as any other guest of their kind.
+    - blocked: server data (079 "GCG week guest open conditions")
 
 ### 12.9 Player versus player
 Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
