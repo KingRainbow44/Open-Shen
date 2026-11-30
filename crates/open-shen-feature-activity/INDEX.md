@@ -199,7 +199,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   The level and picture start requests have no command id, so they are functions only.
 - `src/graven_innocence.rs`: The `GRAVEN_INNOCENCE` kind (official `GravenInnocenceActivity`,
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
-  world owner's won camp challenges finishing a level and opening the next, and the detail.
+  world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
+  watchers) and opening the next, and the detail.
   Photo objects, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the

@@ -256,6 +256,8 @@ pub(crate) const GRAVEN_CAMP_GROUPS: [GroupId; 3] = [
     GroupId(133_304_103),
 ];
 pub(crate) const GRAVEN_RACE_BUNDLE: u32 = 20_150_121;
+/// `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` watchers of camp levels 1 and 2, to 1.
+pub(crate) const GRAVEN_CAMP_WATCHERS: [u32; 2] = [12_015_101, 12_015_102];
 pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
 /// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
 pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
@@ -1097,6 +1099,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let expedition_finish = WatcherTriggerType::ActivityExpeditionFinish;
     let chess_level = WatcherTriggerType::ChessReachLevel;
     let sprint_boat = WatcherTriggerType::GroupSummerTimeSprintBoatReachPoints;
+    let camp_level = WatcherTriggerType::GravenInnocenceCampFinishLevel;
     let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
@@ -1154,6 +1157,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
             [LATE_RACE_GROUP.0, 0],
             10_000,
         ),
+        exhibition_watcher(GRAVEN_CAMP_WATCHERS[0], camp_level, [1, 0], 1),
+        exhibition_watcher(GRAVEN_CAMP_WATCHERS[1], camp_level, [2, 0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
@@ -1315,7 +1320,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
-        kind(GRAVEN, NewActivityType::GravenInnocence),
+        with_watchers(
+            GRAVEN,
+            NewActivityType::GravenInnocence,
+            GRAVEN_CAMP_WATCHERS.to_vec(),
+        ),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
             watchers: vec![

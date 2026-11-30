@@ -1,13 +1,16 @@
 //! Official `GravenInnocenceActivity`: its stage execs, the camp challenges and the detail.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     GravenInnocenceCampInfo, GravenInnocenceCampStageInfo, GravenInnocenceCarveInfo,
     GravenInnocenceCarveStageInfo, GravenInnocenceDetailInfo, GravenInnocencePhotoInfo,
     GravenInnocencePhotoStageInfo, GravenInnocenceRaceInfo, GravenInnocenceRaceLevelInfo,
 };
-use open_shen_resources::{GravenInnocenceCampStageRow, NewActivityType, ResourcePack};
+use open_shen_resources::{
+    GravenInnocenceCampStageRow, NewActivityType, ResourcePack, WatcherTriggerType,
+};
 use open_shen_types::GroupId;
 use tracing::debug;
 
@@ -104,13 +107,6 @@ pub fn on_challenge_finished(
     let Some((activity, _)) = opening else {
         return;
     };
-    let closed = world
-        .get::<Activities>(player)
-        .and_then(|activities| activities.get(activity))
-        .is_none_or(|record| record.content_closed);
-    if closed {
-        return;
-    }
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let mut levels = tables.graven_camp_levels.iter();
@@ -156,10 +152,17 @@ fn finish_camp_level(
     if let Some(bundle) = camp_bundle(data, level_id) {
         group_bundle::unregister(world, player, bundle);
     }
+    let kind = WatcherTriggerType::GravenInnocenceCampFinishLevel;
+    watcher::report_with(world, player, kind, &level_id, camp_level_step);
     if let Some(bundle) = next.and_then(|next| camp_bundle(data, next)) {
         group_bundle::register(world, player, activity, bundle);
     }
     send_info(world, player, activity);
+}
+
+/// Official `GravenInnocenceCampFinishLevelWatcher`: one step when `param[0]` is the level.
+fn camp_level_step(config: &WatcherConfig, &level_id: &u32) -> Option<Step> {
+    (config.param(0) == Some(level_id)).then_some(Step::Add(1))
 }
 
 fn camp_bundle(data: &ResourcePack, level_id: u32) -> Option<u32> {
@@ -262,7 +265,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_RACE_BUNDLE, Harness,
+        GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_CAMP_WATCHERS, GRAVEN_RACE_BUNDLE,
+        Harness,
     };
 
     const CAMP_INDEX: u32 = 99;
@@ -345,6 +349,33 @@ mod tests {
         assert_eq!(harness.registered_bundles(), registered);
         assert_eq!(harness.unregistered_bundles(), registered);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 3);
+    }
+
+    #[test]
+    fn a_finished_camp_level_moves_its_own_watcher_only() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::CampStage(1));
+        let watchers = |harness: &Harness| GRAVEN_CAMP_WATCHERS.map(|id| harness.watcher_cur(id));
+
+        finish(&mut harness, GRAVEN_CAMP_GROUPS[0], CAMP_INDEX, true);
+        let after_first = watchers(&harness);
+        finish(&mut harness, GRAVEN_CAMP_GROUPS[0], CAMP_INDEX, true);
+
+        assert_eq!(after_first, [1, 0]);
+        assert_eq!(watchers(&harness), [1, 0]);
+    }
+
+    #[test]
+    fn a_closed_content_still_finishes_a_won_camp_level() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::CampStage(1));
+        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(GRAVEN)).unwrap();
+        record.content_closed = true;
+
+        finish(&mut harness, GRAVEN_CAMP_GROUPS[0], CAMP_INDEX, true);
+
+        assert_eq!(camp(&harness, 1), Some((2, false)));
     }
 
     #[test]
