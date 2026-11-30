@@ -7,7 +7,7 @@ use open_shen_types::{DropId, Guid, ItemId, ItemLimitType, ItemType, UnixMillis}
 use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
-use super::drop_count::{ActivityDropCounts, DropCounts};
+use super::drop_count::{ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts};
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
 use super::obtain_total::ObtainTotals;
@@ -37,6 +37,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<DeleteReturns>(cx)
         || changed_on_root::<ItemLimitRecords>(cx)
         || changed_on_root::<DropCounts>(cx)
+        || changed_on_root::<LimitTypeCounts>(cx)
         || changed_on_root::<ObtainTotals>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
@@ -88,7 +89,12 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ItemLimitRecords>()
             .map(item_limits_to_bin)
             .unwrap_or_default(),
-        drop_counts: root.get::<DropCounts>().map(drop_counts_to_bin),
+        drop_counts: root
+            .get::<DropCounts>()
+            .map(|counts| counts_to_bin(counts, |drop| drop.0)),
+        limit_type_counts: root
+            .get::<LimitTypeCounts>()
+            .map(|counts| counts_to_bin(counts, |limit| limit.0)),
         obtain_totals: root
             .get::<ObtainTotals>()
             .map(totals_to_bin)
@@ -119,7 +125,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let mut root = cx.world().entity_mut(root);
     root.insert((stacks, history, debt, cooldowns, deletes, owed, item_limits));
     if let Some(drop_counts) = bin.drop_counts {
-        root.insert(drop_counts_from_bin(drop_counts));
+        root.insert(counts_from_bin(drop_counts, DropId));
+    }
+    if let Some(type_counts) = bin.limit_type_counts {
+        root.insert(counts_from_bin(type_counts, ItemLimitType));
     }
     if !totals.0.is_empty() {
         root.insert(totals);
@@ -248,13 +257,18 @@ fn totals_to_bin(totals: &ObtainTotals) -> BTreeMap<u32, u32> {
         .collect()
 }
 
-fn drop_counts_to_bin(counts: &DropCounts) -> DropCountsBin {
-    let drops = |held: &HashMap<DropId, u32>| -> BTreeMap<u32, u32> {
-        held.iter().map(|(drop, &count)| (drop.0, count)).collect()
+fn counts_to_bin<K>(counts: &OutputCounts<K>, code: impl Fn(&K) -> u32) -> DropCountsBin
+where
+    K: std::hash::Hash + Eq + Send + Sync + 'static,
+{
+    let codes = |held: &HashMap<K, u32>| -> BTreeMap<u32, u32> {
+        held.iter()
+            .map(|(key, &count)| (code(key), count))
+            .collect()
     };
-    let activity_bin = |record: &ActivityDropCounts| ActivityDropCountsBin {
+    let activity_bin = |record: &ActivityCounts<K>| ActivityDropCountsBin {
         last_refresh_ms: record.last_refresh.0,
-        counts: drops(&record.counts),
+        counts: codes(&record.counts),
         ..Default::default()
     };
     let activities = counts
@@ -265,31 +279,34 @@ fn drop_counts_to_bin(counts: &DropCounts) -> DropCountsBin {
 
     DropCountsBin {
         daily_refresh_ms: counts.daily_refresh.0,
-        daily: drops(&counts.daily),
-        history: drops(&counts.history),
+        daily: codes(&counts.daily),
+        history: codes(&counts.history),
         activities,
         ..Default::default()
     }
 }
 
-fn drop_counts_from_bin(bin: DropCountsBin) -> DropCounts {
-    let drops = |held: BTreeMap<u32, u32>| -> HashMap<DropId, u32> {
+fn counts_from_bin<K>(bin: DropCountsBin, key: impl Fn(u32) -> K + Copy) -> OutputCounts<K>
+where
+    K: std::hash::Hash + Eq + Send + Sync + 'static,
+{
+    let keys = |held: BTreeMap<u32, u32>| -> HashMap<K, u32> {
         held.into_iter()
-            .map(|(drop, count)| (DropId(drop), count))
+            .map(|(code, count)| (key(code), count))
             .collect()
     };
     let activity = |(name, record): (String, ActivityDropCountsBin)| {
-        let counts = ActivityDropCounts {
+        let counts = ActivityCounts {
             last_refresh: UnixMillis(record.last_refresh_ms),
-            counts: drops(record.counts),
+            counts: keys(record.counts),
         };
         (activity_type(name), counts)
     };
 
-    DropCounts {
+    OutputCounts {
         daily_refresh: UnixMillis(bin.daily_refresh_ms),
-        daily: drops(bin.daily),
-        history: drops(bin.history),
+        daily: keys(bin.daily),
+        history: keys(bin.history),
         activities: bin.activities.into_iter().map(activity).collect(),
     }
 }

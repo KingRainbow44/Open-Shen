@@ -1,28 +1,57 @@
 use std::collections::{BTreeSet, HashMap};
+use std::hash::Hash;
 use std::ops::Bound;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{NewActivityType, TypeName};
+use open_shen_resources::{DropCountLimits, NewActivityType, ResourcePack, TypeName};
 use open_shen_types::{DropId, ItemLimitType, UnixMillis};
 use tracing::debug;
 
 use crate::basic::daily::{DailyRules, last_boundary};
 
-/// Official drop `OutputControlRecord` and `activity_output_control_record_map_`: rolls per row.
-#[derive(Component, Clone, Debug, Default, PartialEq)]
-pub struct DropCounts {
+/// Official `OutputControlRecord` and its activity records: outputs per key since each refresh.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct OutputCounts<K: Hash + Eq + Send + Sync + 'static> {
     pub daily_refresh: UnixMillis,
-    pub daily: HashMap<DropId, u32>,
-    pub history: HashMap<DropId, u32>,
-    pub activities: HashMap<TypeName<NewActivityType>, ActivityDropCounts>,
+    pub daily: HashMap<K, u32>,
+    pub history: HashMap<K, u32>,
+    pub activities: HashMap<TypeName<NewActivityType>, ActivityCounts<K>>,
 }
 
-/// Rolls since `last_refresh`, cleared at the first roll after one of the type's schedules begins.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ActivityDropCounts {
-    pub last_refresh: UnixMillis,
-    pub counts: HashMap<DropId, u32>,
+impl<K: Hash + Eq + Send + Sync + 'static> Default for OutputCounts<K> {
+    fn default() -> Self {
+        Self {
+            daily_refresh: UnixMillis::default(),
+            daily: HashMap::new(),
+            history: HashMap::new(),
+            activities: HashMap::new(),
+        }
+    }
 }
+
+/// Rolls per drop row, official `output_control_record_map_[OUTPUT_CONTROL_DROP]`.
+pub type DropCounts = OutputCounts<DropId>;
+
+/// Outputs per limit type, official `output_control_record_map_[OUTPUT_CONTROL_NONE]`.
+pub type LimitTypeCounts = OutputCounts<ItemLimitType>;
+
+/// Counts since `last_refresh`, cleared at the first count after one of the type's schedules begins.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActivityCounts<K: Hash + Eq> {
+    pub last_refresh: UnixMillis,
+    pub counts: HashMap<K, u32>,
+}
+
+impl<K: Hash + Eq> Default for ActivityCounts<K> {
+    fn default() -> Self {
+        Self {
+            last_refresh: UnixMillis::default(),
+            counts: HashMap::new(),
+        }
+    }
+}
+
+pub type ActivityDropCounts = ActivityCounts<DropId>;
 
 /// Official `activity_open_time_set_map`: each activity type's schedule begins, from the calendar.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -40,6 +69,20 @@ pub(super) fn check_and_record(
     let Some(row) = data.drops().drops.get(drop) else {
         return true;
     };
+    let type_caps = limit_type_caps(&data, limit);
+    let checked = limit != ItemLimitType::GM;
+    if checked
+        && let Some(caps) = type_caps
+        && with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut LimitTypeCounts, activity| refuses(counts, activity, limit, 1, caps),
+        )
+    {
+        debug!("drop {drop} refused: limit type {limit} handed out its count");
+        return false;
+    }
     if !source_admits(row.source_type, limit) {
         debug!(
             "drop {drop} refused: rolled under {limit}, its row's source is {}",
@@ -48,10 +91,79 @@ pub(super) fn check_and_record(
         return false;
     }
     let caps = row.count_limits;
-    if caps.is_unlimited() {
-        return true;
+    let counted = !caps.is_unlimited();
+    if checked
+        && counted
+        && with_counts(world, player, limit, |counts: &mut DropCounts, activity| {
+            refuses(counts, activity, drop, rolls, caps)
+        })
+    {
+        debug!("drop {drop} refused: {rolls} more rolls pass its row's counts");
+        return false;
     }
 
+    if type_caps.is_some() {
+        with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut LimitTypeCounts, activity| {
+                add_all(counts, activity, limit, 1);
+            },
+        );
+    }
+    if counted {
+        with_counts(world, player, limit, |counts: &mut DropCounts, activity| {
+            add_all(counts, activity, drop, rolls);
+        });
+    }
+
+    true
+}
+
+/// Official `checkAndRecordItemLimitOutputCount`: false, counting nothing, past the type's counts.
+pub fn check_and_record_output_count(
+    world: &mut World,
+    player: Entity,
+    limit: ItemLimitType,
+) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(caps) = limit_type_caps(&data, limit) else {
+        return true;
+    };
+
+    with_counts(
+        world,
+        player,
+        limit,
+        |counts: &mut LimitTypeCounts, activity| {
+            if refuses(counts, activity, limit, 1, caps) {
+                debug!("an output under {limit} refused: the limit type handed out its count");
+                return false;
+            }
+            add_all(counts, activity, limit, 1);
+            true
+        },
+    )
+}
+
+/// The limit type's own output counts; none for `GM`, a type without a row or one capping none.
+fn limit_type_caps(data: &ResourcePack, limit: ItemLimitType) -> Option<DropCountLimits> {
+    let caps = data.item().item_limits.get(limit)?.output_counts;
+    (limit != ItemLimitType::GM && !caps.is_unlimited()).then_some(caps)
+}
+
+/// Runs `f` on the player's counts, refreshed first, with the activity type `limit` names.
+fn with_counts<K, R>(
+    world: &mut World,
+    player: Entity,
+    limit: ItemLimitType,
+    f: impl FnOnce(&mut OutputCounts<K>, Option<&TypeName<NewActivityType>>) -> R,
+) -> R
+where
+    K: Hash + Eq + Send + Sync + 'static,
+{
+    let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
     let activity = data
@@ -61,43 +173,53 @@ pub(super) fn check_and_record(
     let begins = begins.cloned().unwrap_or_default();
 
     let mut entity = world.entity_mut(player);
-    let mut counts = entity.entry::<DropCounts>().or_default().into_mut();
+    let mut counts = entity.entry::<OutputCounts<K>>().or_default().into_mut();
     let counts = &mut *counts;
     if last_boundary(counts.daily_refresh, rules) != last_boundary(now, rules) {
         counts.daily.clear();
         counts.daily_refresh = now;
     }
-    let activity_counts = activity.map(|kind| {
+    if let Some(kind) = activity {
         let record = counts.activities.entry(kind.clone()).or_default();
         if began_since(&begins, record.last_refresh, now) {
-            *record = ActivityDropCounts {
+            *record = ActivityCounts {
                 last_refresh: now,
                 counts: HashMap::new(),
             };
         }
-        &mut record.counts
-    });
+    }
 
-    // Official doubles the daily and activity caps, never the history one.
+    f(counts, activity)
+}
+
+/// Official `internalCheckOutputControl`: the daily and activity caps doubled, never the history.
+fn refuses<K: Hash + Eq + Send + Sync + 'static>(
+    counts: &OutputCounts<K>,
+    activity: Option<&TypeName<NewActivityType>>,
+    key: K,
+    rolls: u32,
+    caps: DropCountLimits,
+) -> bool {
     let twice = |cap: Option<u32>| cap.map(|cap| cap.saturating_mul(2));
-    let past = limit != ItemLimitType::GM
-        && (passes(&counts.daily, drop, rolls, twice(caps.everyday))
-            || passes(&counts.history, drop, rolls, caps.history)
-            || activity_counts
-                .as_deref()
-                .is_some_and(|held| passes(held, drop, rolls, twice(caps.activity))));
-    if past {
-        debug!("drop {drop} refused: {rolls} more rolls pass its row's counts");
-        return false;
-    }
+    let activity_counts = activity.and_then(|kind| counts.activities.get(kind));
 
-    add(&mut counts.daily, drop, rolls);
-    add(&mut counts.history, drop, rolls);
-    if let Some(held) = activity_counts {
-        add(held, drop, rolls);
-    }
+    passes(&counts.daily, &key, rolls, twice(caps.everyday))
+        || passes(&counts.history, &key, rolls, caps.history)
+        || activity_counts
+            .is_some_and(|held| passes(&held.counts, &key, rolls, twice(caps.activity)))
+}
 
-    true
+fn add_all<K: Hash + Eq + Copy + Send + Sync + 'static>(
+    counts: &mut OutputCounts<K>,
+    activity: Option<&TypeName<NewActivityType>>,
+    key: K,
+    rolls: u32,
+) {
+    add(&mut counts.daily, key, rolls);
+    add(&mut counts.history, key, rolls);
+    if let Some(held) = activity.and_then(|kind| counts.activities.get_mut(kind)) {
+        add(&mut held.counts, key, rolls);
+    }
 }
 
 /// Official `internalCheckOutputControl`'s type match, but a roll under none passes (unported).
@@ -112,16 +234,16 @@ fn began_since(begins: &BTreeSet<UnixMillis>, last: UnixMillis, now: UnixMillis)
     later.next().is_some_and(|&begin| now >= begin)
 }
 
-fn passes(held: &HashMap<DropId, u32>, drop: DropId, rolls: u32, cap: Option<u32>) -> bool {
+fn passes<K: Hash + Eq>(held: &HashMap<K, u32>, key: &K, rolls: u32, cap: Option<u32>) -> bool {
     let Some(cap) = cap else {
         return false;
     };
-    let held = held.get(&drop).copied().unwrap_or(0);
+    let held = held.get(key).copied().unwrap_or(0);
     held.checked_add(rolls).is_none_or(|total| total > cap)
 }
 
-fn add(held: &mut HashMap<DropId, u32>, drop: DropId, rolls: u32) {
-    let count = held.entry(drop).or_default();
+fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
+    let count = held.entry(key).or_default();
     *count = count.saturating_add(rolls);
 }
 
@@ -134,8 +256,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW, SOURCED_DROP,
-        SOURCED_DROP_LIMIT, test_pack,
+        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW,
+        OUTPUT_COUNTED_LIMIT, SOURCED_DROP, SOURCED_DROP_LIMIT, test_pack,
     };
     use crate::item::{RollError, roll_drop};
 
@@ -268,17 +390,79 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_type_s_output_count_refuses_a_roll_past_twice_its_daily_cap_until_the_reset() {
+        let mut harness = harness();
+        let counted = OUTPUT_COUNTED_LIMIT;
+
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 5, counted), Some(10));
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 5, counted), Some(10));
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), None);
+        harness.set_now(NOW.saturating_add(DAY));
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), Some(2));
+        harness.set_now(NOW.saturating_add(DAY * 2));
+
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), None);
+        let counts = harness
+            .world
+            .get::<LimitTypeCounts>(harness.player)
+            .unwrap();
+        assert_eq!(counts.history, [(counted, 3)].into());
+    }
+
+    #[test]
+    fn a_roll_its_row_refuses_leaves_the_limit_type_s_count_alone() {
+        let mut harness = harness();
+        let counted = OUTPUT_COUNTED_LIMIT;
+
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, counted), None);
+
+        let counts = harness.world.get::<LimitTypeCounts>(harness.player);
+        assert!(counts.is_none_or(|counts| counts.history.is_empty()));
+        assert_eq!(roll(&mut harness, LOOT_CHEST_DROP, 1, counted), Some(2));
+    }
+
+    #[test]
+    fn an_other_output_counts_once_a_call_and_is_refused_past_twice_the_daily_cap() {
+        let mut harness = harness();
+        let player = harness.player;
+        let counted = OUTPUT_COUNTED_LIMIT;
+        let gm = ItemLimitType::GM;
+
+        let first = check_and_record_output_count(&mut harness.world, player, counted);
+        let second = check_and_record_output_count(&mut harness.world, player, counted);
+        let third = check_and_record_output_count(&mut harness.world, player, counted);
+        let gm_passes = check_and_record_output_count(&mut harness.world, player, gm);
+        let uncounted = check_and_record_output_count(&mut harness.world, player, CAMP_LIMIT);
+
+        assert!(first && second && !third);
+        assert!(gm_passes && uncounted);
+        let counts = harness.world.get::<LimitTypeCounts>(player).unwrap();
+        assert_eq!(counts.daily, [(counted, 2)].into());
+    }
+
+    #[test]
     fn the_drop_counts_survive_a_save() {
         let mut harness = harness();
         begins(&mut harness, &[NOW]);
         roll(&mut harness, EVERYDAY_DROP, 1, ItemLimitType::NONE);
         roll(&mut harness, ACTIVITY_DROP, 1, CAMP_LIMIT);
+        roll(&mut harness, LOOT_CHEST_DROP, 1, OUTPUT_COUNTED_LIMIT);
         let counts = harness.world.get::<DropCounts>(harness.player).cloned();
+        let type_counts = harness
+            .world
+            .get::<LimitTypeCounts>(harness.player)
+            .cloned();
 
         let restored = Harness::restored_on(pack(), &harness.snapshot(), NOW, false);
 
         let reloaded = restored.world.get::<DropCounts>(restored.player).cloned();
         assert_eq!(reloaded, counts);
+        let reloaded = restored
+            .world
+            .get::<LimitTypeCounts>(restored.player)
+            .cloned();
+        assert_eq!(reloaded, type_counts);
+        assert!(type_counts.is_some());
         assert!(counts.is_some_and(|counts| counts.activities[&CAMP].counts.len() == 1));
     }
 }

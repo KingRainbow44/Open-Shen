@@ -675,9 +675,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/item_limit.rs`: `ItemLimits`, `OutputLimit`, `ItemLimitKey` (official `ItemIndexKey`)
   and `ItemLimitRefresh`, official `ItemLimitExcelConfigMgr`'s output caps from the optional
   `Server/ItemLimit.json` (`itemLimitType`, `itemType`, `indexValue`, `outputLimit`,
-  `isForbidOutput`) and `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`)
-  overlays, read into `ItemTables::item_limits`; a key capped twice under one type, or a type
-  given two refresh rows, fails the load.
+  `isForbidOutput`, `isForbidAlert`, `isAllowUnspecifiedItemLimit`) and
+  `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`, `everydayLimit`,
+  `historyLimit`, `activityLimit`) overlays, read into `ItemTables::item_limits`; a key capped
+  twice under one type, a key whose rows disagree on other sources, or a type given two refresh
+  rows, fails the load.
 - `server/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
   `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
   season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a
