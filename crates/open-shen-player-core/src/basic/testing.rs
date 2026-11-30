@@ -11,8 +11,9 @@ use open_shen_resources::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
     AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
     DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
-    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule,
-    FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
+    ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
+    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
     InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
     ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
     MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
@@ -253,6 +254,8 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// The 7.2 Starlit glider and its material, which gains it on gain.
 pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
+/// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
+pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
@@ -406,6 +409,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
         inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
+        exclusive_rules: Table::from_rows("exclusive rules", vec![psn_glider_rule()]).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -1020,9 +1024,18 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
     ]
 }
 
-/// The 7.2 default glider and the Starlit one.
+fn psn_glider_rule() -> ExclusiveRuleRow {
+    ExclusiveRuleRow {
+        id: 2001,
+        exclusive_platform: ExclusivePlatform::Psn,
+        rule_type: ExclusiveRuleType::Flycloak,
+        object_id: PSN_GLIDER.0,
+    }
+}
+
+/// The 7.2 default glider, the Starlit one and the PlayStation one.
 fn flycloak_rows() -> Vec<AvatarFlycloakRow> {
-    [140_001, STARLIT.0]
+    [140_001, STARLIT.0, PSN_GLIDER.0]
         .into_iter()
         .map(|flycloak_id| AvatarFlycloakRow { flycloak_id })
         .collect()

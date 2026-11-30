@@ -351,6 +351,7 @@ pub use server::daily_task_pool::{
 };
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
+pub use server::exclusive_rule::{ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType};
 pub use server::exhibition::{
     ExhibitionDisplayCond, ExhibitionDisplayParam, ExhibitionDisplayParamType,
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,

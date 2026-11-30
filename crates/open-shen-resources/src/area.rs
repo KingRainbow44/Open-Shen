@@ -111,6 +111,7 @@ use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
+use crate::server::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
@@ -216,6 +217,7 @@ const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigDat
 const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
 const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
+const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
 /// Official `FetterExcelConfigMgr` merges these five into one fetter list.
@@ -468,6 +470,8 @@ pub struct AvatarTables {
     /// Both read optionally: a pack without them renames nobody.
     pub renames: Table<AvatarRenameRow>,
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
+    /// Optional, server-only; without it every object is usable on every platform.
+    pub exclusive_rules: Table<ExclusiveRuleRow>,
 }
 
 #[derive(Debug, Default)]
@@ -995,6 +999,7 @@ impl AvatarTables {
             expeditions: load.read_table(EXPEDITION_EXCEL),
             renames: load.optional_table(AVATAR_RENAME_EXCEL),
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
+            exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
         };
         load.finish(tables)
     }
@@ -1031,6 +1036,7 @@ impl AvatarTables {
             self.expeditions.len(),
             self.renames.len(),
             self.inappropriate_names.len(),
+            self.exclusive_rules.len(),
         ]
     }
 
@@ -1039,6 +1045,20 @@ impl AvatarTables {
         self.inappropriate_names.iter().any(|row| {
             row.rename_ids.contains(&rename_id) && row.names.iter().any(|listed| listed == name)
         })
+    }
+
+    /// Official `isExclusiveObjectCanUse`: an object no rule names is usable everywhere.
+    pub fn exclusive_object_can_use(
+        &self,
+        rule_type: ExclusiveRuleType,
+        object_id: u32,
+        platform_type: u32,
+    ) -> bool {
+        let rule = self
+            .exclusive_rules
+            .iter()
+            .find(|row| row.rule_type == rule_type && row.object_id == object_id);
+        rule.is_none_or(|rule| rule.exclusive_platform.admits(platform_type))
     }
 
     /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
@@ -2260,6 +2280,33 @@ mod tests {
         assert_eq!(level(5), Some(1));
         assert_eq!(level(10), Some(10));
         assert_eq!(level(26), Some(20));
+    }
+
+    #[test]
+    fn a_ps_exclusive_glider_is_usable_only_on_a_ps_login_and_an_unruled_one_everywhere() {
+        let tables = AvatarTables {
+            exclusive_rules: Table::from_rows(
+                "rules",
+                parse(
+                    r#"[{"id": 2001, "exclusivePlatform": "EXCLUSIVE_PSN",
+                         "ruleType": "EXCLUSIVE_RULE_FLYCLOAK", "objectId": 140003},
+                        {"id": 1001, "exclusivePlatform": "EXCLUSIVE_PSN",
+                         "ruleType": "EXCLUSIVE_RULE_WEAPON_AFFIX", "objectId": 140002}]"#,
+                ),
+            )
+            .unwrap(),
+            ..AvatarTables::default()
+        };
+        let glider = |id, platform| {
+            tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, id, platform)
+        };
+
+        assert!(glider(140003, 4));
+        assert!(glider(140003, 8));
+        assert!(!glider(140003, 3));
+        assert!(!glider(140003, 1));
+        assert!(glider(140002, 3));
+        assert!(glider(140001, 3));
     }
 
     #[test]

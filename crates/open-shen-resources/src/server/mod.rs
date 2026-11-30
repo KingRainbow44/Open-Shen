@@ -12,6 +12,7 @@ pub(crate) mod daily_task_pool;
 pub(crate) mod death_zone;
 pub(crate) mod drop;
 pub(crate) mod drop_material;
+pub(crate) mod exclusive_rule;
 pub(crate) mod exhibition;
 pub(crate) mod gadget_controller;
 pub(crate) mod gcg_ai;

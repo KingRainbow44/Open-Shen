@@ -161,6 +161,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
+    registrar.on_player(PlayerPhase::Login, fashion::take_off_exclusive_flycloaks);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
     registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
     registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);

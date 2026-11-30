@@ -8,11 +8,12 @@ use open_shen_proto::game::{
     AvatarGainCostumeNotify, AvatarGainFlycloakNotify, AvatarWearFlycloakReq,
     AvatarWearFlycloakRsp, Retcode,
 };
-use open_shen_resources::ProfilePictureUnlockType;
+use open_shen_resources::{ExclusiveRuleType, ProfilePictureUnlockType};
 use open_shen_types::Guid;
 use tracing::warn;
 
 use super::{AvatarFashion, Wardrobe, by_guid, info};
+use crate::basic::LoginPlatform;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
@@ -219,6 +220,9 @@ pub fn check_wear_flycloak(
     if !has_flycloak(world, player, flycloak) {
         return Err(Retcode::NOT_HAS_FLYCLOAK);
     }
+    if !flycloak_usable(world, player, flycloak) {
+        return Err(Retcode::FLYCLOAK_PLATFORM_TYPE_ERR);
+    }
     let avatars = guids
         .iter()
         .map(|guid| by_guid(world, player, *guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR))
@@ -261,7 +265,6 @@ pub fn wear_flycloak(world: &mut World, plan: FlycloakPlan) {
     }
 }
 
-/// Not built: official refuses a platform-exclusive glider (169), which 7.2 has no rule data for.
 pub(crate) fn on_avatar_wear_flycloak(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -286,6 +289,34 @@ pub(crate) fn on_avatar_wear_flycloak(
         avatar_guid_list: req.avatar_guid_list,
         flycloak_id: req.flycloak_id,
         ..Default::default()
+    }
+}
+
+/// Official `isExclusiveObjectCanUse` for a glider on this login's platform.
+fn flycloak_usable(world: &World, player: Entity, flycloak: FlycloakId) -> bool {
+    let platform = world
+        .get::<LoginPlatform>(player)
+        .copied()
+        .unwrap_or_default();
+    let tables = world.resource::<GameData>().0.avatar();
+    tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, flycloak.0, platform.0)
+}
+
+/// Official `FashionComp::onLogin`: a glider this login's platform may not wear gives way, silently.
+pub(super) fn take_off_exclusive_flycloaks(world: &mut World, player: Entity) {
+    for avatar in super::avatars(world, player) {
+        let worn = FlycloakId(worn_flycloak(world, avatar));
+        if flycloak_usable(world, player, worn) {
+            continue;
+        }
+
+        let mut fashion = world
+            .get::<AvatarFashion>(avatar)
+            .copied()
+            .unwrap_or_default();
+        fashion.flycloak = Some(DEFAULT_FLYCLOAK);
+        world.entity_mut(avatar).insert(fashion);
+        info::write_scene_info(world, avatar);
     }
 }
 
@@ -343,8 +374,11 @@ mod tests {
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, COSTUME_PICTURE, Harness, OTHER_AVATAR, OTHER_COSTUME,
-        OTHER_DEFAULT_COSTUME, OTHER_PICTURE, STARLIT,
+        OTHER_DEFAULT_COSTUME, OTHER_PICTURE, PSN_GLIDER, STARLIT,
     };
+
+    const PC_PLATFORM: u32 = 3;
+    const PS5_PLATFORM: u32 = 8;
 
     fn with_avatar() -> (Harness, Entity, Guid) {
         let mut harness = Harness::spawned();
@@ -651,5 +685,59 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!((rsp.avatar_guid, rsp.flycloak_id), (guid.0, STARLIT.0));
         assert_eq!(worn_flycloak(&harness.world, avatar), STARLIT.0);
+    }
+
+    fn on_platform(harness: &mut Harness, platform_type: u32) {
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(LoginPlatform(platform_type));
+    }
+
+    #[test]
+    fn a_playstation_glider_is_refused_off_playstation_with_169_and_worn_on_it() {
+        let (mut harness, _, guid) = with_avatar();
+        let player = harness.player;
+        unlock_flycloak(&mut harness.world, player, PSN_GLIDER);
+
+        on_platform(&mut harness, PC_PLATFORM);
+        let pc = check_wear_flycloak(&harness.world, player, &[guid], PSN_GLIDER);
+        on_platform(&mut harness, PS5_PLATFORM);
+        let ps5 = check_wear_flycloak(&harness.world, player, &[guid], PSN_GLIDER);
+
+        assert_eq!(pc.unwrap_err(), Retcode::FLYCLOAK_PLATFORM_TYPE_ERR);
+        assert!(ps5.is_ok());
+        on_platform(&mut harness, PC_PLATFORM);
+        assert!(check_wear_flycloak(&harness.world, player, &[guid], DEFAULT_FLYCLOAK).is_ok());
+    }
+
+    #[test]
+    fn a_login_off_playstation_puts_the_default_glider_back_on_silently() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_flycloak(&mut harness.world, player, PSN_GLIDER);
+        on_platform(&mut harness, PS5_PLATFORM);
+        let plan = check_wear_flycloak(&harness.world, player, &[guid], PSN_GLIDER).unwrap();
+        wear_flycloak(&mut harness.world, plan);
+        harness.sent();
+
+        on_platform(&mut harness, PS5_PLATFORM);
+        harness.login();
+        let kept = worn_flycloak(&harness.world, avatar);
+        on_platform(&mut harness, PC_PLATFORM);
+        harness.login();
+
+        assert_eq!(kept, PSN_GLIDER.0);
+        assert_eq!(worn_flycloak(&harness.world, avatar), DEFAULT_FLYCLOAK.0);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.wearing_flycloak_id, DEFAULT_FLYCLOAK.0);
+        let sent = harness.sent();
+        assert!(
+            !sent
+                .iter()
+                .any(|packet| packet.kind() == MessageKind::AvatarFlycloakChangeNotify)
+        );
+        assert!(has_flycloak(&harness.world, player, PSN_GLIDER));
     }
 }
