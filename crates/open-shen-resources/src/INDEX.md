@@ -245,7 +245,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  chapter, preview (reward gadget, stay time), loop dungeon preview, buff (quality, ability
+  group name), buff energy band, buff cost and loop dungeon score reward rows; `buff_energy` and
+  `buff_cost`),
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,

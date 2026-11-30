@@ -4530,8 +4530,11 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             slab.previews.len(),
             slab.loop_previews.len(),
             slab.buffs.len(),
+            slab.buff_energies.len(),
+            slab.buff_costs.len(),
+            slab.loop_rewards.len(),
         ],
-        [7, 12, 85, 9, 3, 4, 2, 2, 22]
+        [7, 12, 85, 9, 3, 4, 2, 2, 22, 7, 4, 12]
     );
     assert_eq!(
         effigy.challenges.get(1).unwrap().dungeon_id,

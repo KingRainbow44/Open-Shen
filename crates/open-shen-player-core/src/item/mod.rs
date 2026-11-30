@@ -434,7 +434,10 @@ mod tests {
             ..ItemTables::default()
         });
         let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
-        let buff = SlabBuffRow { id: 38 };
+        let buff = SlabBuffRow {
+            id: 38,
+            ..SlabBuffRow::default()
+        };
         pack.set_activity(ActivityTables {
             slab: SlabTables {
                 buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
