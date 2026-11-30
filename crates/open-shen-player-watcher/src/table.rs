@@ -781,10 +781,17 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocenceCampFinishLevel),
     leaf(T::TreasureSeelieDoneRegion),
+    leaf(T::VintageHuntingScore),
+    leaf(T::VintageHuntingCaptureNum),
+    leaf(T::VintageHuntingCaptureNoBattleNum),
+    leaf(T::VintageHuntingCaptureType),
+    leaf(T::VintageHuntingFinishBoss),
+    leaf(T::VintageHuntingFinishBossInTime),
     leaf(T::VintageDecorationComplete),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
+    leaf(T::VintageHuntingBossGoWeak),
     leaf(T::FungusFighterCaptureFungus),
     leaf(T::FungusFighterCultivateFungus),
     leaf(T::EffigyChallengeV2FinishRoom),
@@ -1105,6 +1112,24 @@ mod tests {
         let mode = handler(T::VintageDecorationComplete).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_vintage_hunting_triggers_are_leaves_the_activity_reports() {
+        let kinds = [
+            T::VintageHuntingScore,
+            T::VintageHuntingCaptureNum,
+            T::VintageHuntingCaptureNoBattleNum,
+            T::VintageHuntingCaptureType,
+            T::VintageHuntingFinishBoss,
+            T::VintageHuntingFinishBossInTime,
+            T::VintageHuntingBossGoWeak,
+        ];
+
+        for kind in kinds {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
