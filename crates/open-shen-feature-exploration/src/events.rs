@@ -133,10 +133,12 @@ impl Intent for HuntingAbilityGroup {}
 /// The Natlan bounty monster in the owner's main scene, one per owner, run by the game seam.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NatlanBountyMonster {
+    /// `level` is the revised row level; the seam lifts it at `world_level` as a group's.
     Spawn {
         uid: Uid,
         monster_id: MonsterId,
         level: u32,
+        world_level: u32,
         affixes: Vec<u32>,
         pos: Vec3,
     },

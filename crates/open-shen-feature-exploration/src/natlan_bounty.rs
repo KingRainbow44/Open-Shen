@@ -325,6 +325,7 @@ fn start(
         uid,
         monster_id: bundle.monster_id,
         level,
+        world_level,
         affixes,
         pos: Vec3::new(x, y, z),
     };
@@ -736,6 +737,7 @@ mod tests {
             uid: UID,
             monster_id: NATLAN_MONSTER,
             level: NATLAN_LEVEL + BLOSSOM_REVISE_LEVEL,
+            world_level: 0,
             affixes,
             pos: NATLAN_CENTER,
         };
@@ -747,6 +749,27 @@ mod tests {
             fail_at: now + NATLAN_LIMIT_SECS,
         };
         assert_eq!(fight, Some(expected));
+    }
+
+    #[test]
+    fn the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift() {
+        let mut harness = hunter();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(WorldLevel(8));
+        harness.call(on_take_offer, take_req(NATLAN_REGION, TRIBE));
+
+        pick(&mut harness, NATLAN_GROUP, HARD);
+        harness.settle();
+
+        let world_levels: Vec<_> = harness
+            .intents_of::<NatlanBountyMonster>()
+            .into_iter()
+            .filter_map(|intent| match intent {
+                NatlanBountyMonster::Spawn { world_level, .. } => Some(world_level),
+                NatlanBountyMonster::Remove { .. } => None,
+            })
+            .collect();
+        assert_eq!(world_levels, [8]);
     }
 
     #[test]

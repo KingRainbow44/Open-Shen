@@ -25,6 +25,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use super::exploration::show_level;
 use crate::coop::PlayerJoinedWorld;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -139,14 +140,18 @@ fn natlan_bounty_monster(world: &mut World, intent: NatlanBountyMonster) {
             uid,
             monster_id,
             level,
+            world_level,
             affixes,
             pos,
-        } => spawn_natlan_bounty(world, uid, monster_id, level, &affixes, pos),
+        } => {
+            let level = show_level(world, level, world_level);
+            spawn_natlan_bounty(world, uid, monster_id, level, &affixes, pos);
+        }
         NatlanBountyMonster::Remove { uid } => remove_natlan_bounty(world, uid),
     }
 }
 
-/// No group holds it: the 7.2 region groups have no script to place it.
+/// No group holds it: the 7.2 region groups have no script to place it, so `level` is final.
 fn spawn_natlan_bounty(
     world: &mut World,
     uid: Uid,
@@ -225,4 +230,60 @@ fn natlan_bounty_died(world: &mut World, event: &MonsterDied) {
         return;
     };
     natlan_bounty::on_monster_killed(world, owner);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_resources::{
+        AvatarCurveRow, ConstValueRow, ConstValues, ItemTables, MonsterTables, ResourcePack,
+        SceneTables, Table, WorldLevelRow,
+    };
+
+    use super::*;
+
+    const TOP_CURVE_LEVEL: u32 = 100;
+
+    /// World level 8 at monster level 90, the -15, 15, 60 formula, curves up to `TOP_CURVE_LEVEL`.
+    fn world() -> World {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let world_level = WorldLevelRow {
+            level: 8,
+            monster_level: 90,
+        };
+        pack.set_scene(SceneTables {
+            world_levels: Table::from_rows("levels", vec![world_level]).unwrap(),
+            ..SceneTables::default()
+        });
+        let formula = ConstValueRow {
+            name: "CONST_VALUE_WORLD_LEVEL_FORMULA".to_owned(),
+            value: ["-15", "15", "60"].map(str::to_owned).to_vec(),
+        };
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", vec![formula]).unwrap(),
+            ..ItemTables::default()
+        });
+        let curve = |level| AvatarCurveRow {
+            level,
+            curve_infos: Vec::new(),
+        };
+        pack.set_monster(MonsterTables {
+            curves: Table::from_rows("curves", vec![curve(1), curve(TOP_CURVE_LEVEL)]).unwrap(),
+            ..MonsterTables::default()
+        });
+
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world
+    }
+
+    #[test]
+    fn the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve() {
+        let world = world();
+
+        assert_eq!(show_level(&world, 18, 0), 18);
+        assert_eq!(show_level(&world, 1, 8), 75);
+        assert_eq!(show_level(&world, 60, 8), TOP_CURVE_LEVEL);
+    }
 }
