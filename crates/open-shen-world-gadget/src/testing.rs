@@ -179,11 +179,11 @@ pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107009);
 pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
 
-/// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 /// Gather points of save type `LOW` and `OWN`.
 pub(crate) const LOW_POINT: u32 = 1004;
 pub(crate) const OWN_POINT: u32 = 1005;
 
+/// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
     (1001, false, false),
     (1002, true, false),
