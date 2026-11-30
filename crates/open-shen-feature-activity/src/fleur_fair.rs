@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::fleur_fair_minigame_info::Detail as MinigameDetail;
 use open_shen_proto::game::{
@@ -14,6 +15,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, NewActivityType, Table,
+    TypeName, WatcherTriggerType,
 };
 use open_shen_types::{DungeonId, Retcode, Uid};
 use tracing::debug;
@@ -26,9 +28,20 @@ use crate::proto::FleurFairDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login: add_open_section_watchers,
+    on_watcher_finished,
     detail,
+    listed_watchers: open_section_watchers,
     ..ActivityKind::base(NewActivityType::FleurFair)
 };
+
+/// The dungeon watcher kinds whose finish official counts as a dungeon mission.
+const DUNGEON_MISSIONS: [WatcherTriggerType; 4] = [
+    WatcherTriggerType::FleurFairDungeonFinishInLimitTime,
+    WatcherTriggerType::FleurFairDungeonFinishKeepEnergy,
+    WatcherTriggerType::FleurFairDungeonFinishWithGroupVariable,
+    WatcherTriggerType::FleurFairDungeonFinishWithBuffNum,
+];
 
 const BALLOON: &str = "FLEUR_FAIR_MINI_GAME_BALLOON";
 const FALL: &str = "FLEUR_FAIR_MINI_GAME_FALL";
@@ -92,6 +105,11 @@ pub(crate) fn run_exec(
                 return debug!("fleur fair {activity:?}: section {section} has no dungeon row");
             }
             insert_sorted(&mut saved.open_sections, section);
+            write_detail(world, player, activity, &saved);
+            let row = section_row(&tables.fleur_fair_dungeons, activity, section);
+            for &id in row.map_or(&[][..], |row| &row.watcher_id_list) {
+                add_section_watcher(world, player, activity, id);
+            }
         }
         FleurFairExec::OpenMinigame(minigame) => {
             if tables.fleur_fair_minigames.get(minigame).is_none() {
@@ -277,6 +295,71 @@ fn fall_settle_notify(
     }
 }
 
+/// Official keeps them across logins; this crate's watchers load dormant, so login adds them back.
+fn add_open_section_watchers(world: &mut World, player: Entity, activity: ActivityId) {
+    for id in open_section_watchers(world, player, activity) {
+        add_section_watcher(world, player, activity, id);
+    }
+}
+
+/// Official `addWatcherIdList`: a watcher with no row, finished, taken or held is skipped.
+fn add_section_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().watchers.get(id) else {
+        return debug!("fleur fair {activity:?}: section watcher {id} has no row");
+    };
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    if record.is_none_or(|record| record.is_watcher_finished(id)) {
+        return;
+    }
+
+    let config = WatcherConfig::new(&row.trigger_config, row.progress);
+    watcher::add(
+        world,
+        player,
+        WatcherId::new(WatcherKind::Activity, id),
+        &config,
+    );
+}
+
+/// Official `fillWatcherProtoList`: each open section's watchers, by section.
+fn open_section_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
+    let Some(state) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
+        return Vec::new();
+    };
+    let sections = &world
+        .resource::<GameData>()
+        .0
+        .activity()
+        .fleur_fair_dungeons;
+    let open = state
+        .open_sections
+        .iter()
+        .filter_map(|&section| section_row(sections, activity, section));
+
+    open.flat_map(|row| row.watcher_id_list.iter().copied())
+        .collect()
+}
+
+/// Official `onWatcherFinish`: a finished dungeon watcher raises `FleurFairDungeonMissionFinish`.
+fn on_watcher_finished(world: &mut World, player: Entity, _: ActivityId, watcher_id: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().watchers.get(watcher_id) else {
+        return;
+    };
+    let TypeName::Known(trigger) = row.trigger_config.trigger else {
+        return;
+    };
+    if !DUNGEON_MISSIONS.contains(&trigger) {
+        return;
+    }
+
+    let kind = WatcherTriggerType::FleurFairDungeonMissionFinish;
+    watcher::report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
+}
+
 fn section_row(
     sections: &Table<FleurFairDungeonRow>,
     activity: ActivityId,
@@ -383,8 +466,11 @@ mod tests {
 
     use super::*;
     use crate::dungeon_context::check_enter_activity_dungeon;
+    use crate::index::ActivityIndex;
+    use crate::info::activity_info;
     use crate::testing::{
-        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON, Harness, NOW, UID,
+        BEGIN, DAY_MS, FLEUR_FAIR, FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON,
+        FLEUR_LATE_SECTION_WATCHER, FLEUR_SECTION_WATCHER, Harness, NOW, UID,
     };
 
     const GUEST: Uid = Uid(10_002);
@@ -426,6 +512,18 @@ mod tests {
 
     fn day_secs(day: u32) -> u32 {
         begin_secs_by_open_day(day, BEGIN, DailyRules::default())
+    }
+
+    fn listed(harness: &Harness) -> Vec<u32> {
+        let activity = ActivityId(FLEUR_FAIR);
+        let info = activity_info(&harness.world, harness.player, activity).unwrap();
+        let watchers = info.watcher_info_list.iter();
+        watchers.map(|watcher| watcher.watcher_id).collect()
+    }
+
+    fn holds(harness: &Harness, watcher_id: u32) -> bool {
+        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
+        watcher::progress(&harness.world, harness.player, id).is_some()
     }
 
     fn balloon_notifies(harness: &mut Harness) -> Vec<(Recipient, FleurFairBalloonSettleNotify)> {
@@ -490,6 +588,70 @@ mod tests {
         let mut closed = Harness::new();
         exec(&mut closed, FleurFairExec::UnlockDungeon);
         assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_opened_section_adds_and_lists_its_own_watchers() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let before = (listed(&harness), holds(&harness, FLEUR_SECTION_WATCHER));
+
+        exec(&mut harness, FleurFairExec::OpenSection(1));
+
+        assert_eq!(before, (Vec::new(), false));
+        assert_eq!(listed(&harness), [FLEUR_SECTION_WATCHER]);
+        assert!(holds(&harness, FLEUR_SECTION_WATCHER));
+        assert!(!holds(&harness, FLEUR_LATE_SECTION_WATCHER));
+    }
+
+    #[test]
+    fn every_section_watcher_belongs_to_its_fleur_fair() {
+        let harness = Harness::open(FLEUR_FAIR);
+        let index = harness.world.resource::<ActivityIndex>();
+
+        let fleur_fair = Some(ActivityId(FLEUR_FAIR));
+        assert_eq!(index.watcher(FLEUR_SECTION_WATCHER), fleur_fair);
+        assert_eq!(index.watcher(FLEUR_LATE_SECTION_WATCHER), fleur_fair);
+    }
+
+    #[test]
+    fn a_relog_adds_the_open_sections_unfinished_watchers_again() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let player = harness.player;
+        exec(&mut harness, FleurFairExec::OpenSection(1));
+        exec(&mut harness, FleurFairExec::OpenSection(2));
+        let late = WatcherId::new(WatcherKind::Activity, FLEUR_LATE_SECTION_WATCHER);
+        watcher::finish(&mut harness.world, player, late);
+        harness.settle();
+
+        harness.relog();
+
+        assert!(holds(&harness, FLEUR_SECTION_WATCHER));
+        assert!(!holds(&harness, FLEUR_LATE_SECTION_WATCHER));
+        assert_eq!(
+            listed(&harness),
+            [FLEUR_SECTION_WATCHER, FLEUR_LATE_SECTION_WATCHER]
+        );
+    }
+
+    #[test]
+    fn a_finished_section_watcher_moves_the_dungeon_mission_watchers() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        let player = harness.player;
+        let mission = WatcherId::new(WatcherKind::BattlePass, 76_409);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FleurFairDungeonMissionFinish),
+            params: Default::default(),
+            progress: 20,
+        };
+        watcher::add(&mut harness.world, player, mission, &config);
+        exec(&mut harness, FleurFairExec::OpenSection(1));
+
+        let section = WatcherId::new(WatcherKind::Activity, FLEUR_SECTION_WATCHER);
+        watcher::finish(&mut harness.world, player, section);
+        harness.settle();
+
+        let progress = watcher::progress(&harness.world, player, mission);
+        assert_eq!(progress.map(|progress| progress.cur), Some(1));
     }
 
     #[test]

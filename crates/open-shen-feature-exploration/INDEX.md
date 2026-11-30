@@ -48,7 +48,8 @@ list).
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
-  the first area's ratio) and `GetAreaExplorePointReq`.
+  the first area's ratio), `pooled_areas_percent` and `GetAreaExplorePointReq`; every points add
+  re-reads the explore percent watchers.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`;
   `fishing_team` (official `changeDefaultAvatar`'s pick, `FishingTeam`) and the four watcher
@@ -140,6 +141,7 @@ list).
   variables when the script set the reward state), `TRIGGER_FINISH_ROUTINE`,
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL` (each level
   `reputation::add_exp` reaches), `TRIGGER_HUNTING_FINISH_NUM` and
-  `TRIGGER_HUNTING_FAIL_NUM`, and the
+  `TRIGGER_HUNTING_FAIL_NUM`, the three post-3.4 `*_AREA_EXPLORE_PERCENT` kinds on assumed
+  readings (re-read on each explore points add), and the explore percent,
   city, offering and reputation level refreshes installed at world init,
   which also finish the handbook's statue targets.

@@ -642,6 +642,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::FleurFairDungeonMissionFinish),
     leaf(T::FinishDungeonAndChallengeRemainTimeGreaterThan),
     leaf(T::FinishDungeonWithMistTrialStat),
     leaf(T::DungeonMistTrialStat),
@@ -846,6 +847,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::MusicGameBookModPageOpen),
     recovered_client(T::DungeonRewindHint),
     recovered_client(T::AdventureGlossaryUnlock),
+    recovered_leaf(T::Level1AreaExplorePercent),
+    recovered_leaf(T::MultiSceneLevel1AreaExplorePercent),
+    recovered_leaf(T::MultiAreaExplorePercent),
     recovered_server(
         T::AnyRankLevelReliquaryUpgradeLevel,
         On::RelicUpgraded,
@@ -859,6 +863,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::FinishActivityPlayLevel),
+    recovered_leaf(T::ActivityPlayLevelSucc),
+    recovered_leaf(T::ActivityPlayLevelSuccInTime),
+    recovered_leaf(T::ActivityPlayLevelSuccScoreReach),
+    recovered_leaf(T::ActivityPlayLevelSuccWithCollectNum),
+    recovered_leaf(T::ActivityPlayLevelSuccWithHitPoint),
     recovered_leaf(T::LeyLineChallengeFinishDifficulty),
     recovered_leaf(T::LeyLineChallengeConsumeResin),
     recovered_client(T::ClientSubscribeBeyondLevel),
@@ -1194,6 +1204,37 @@ mod tests {
         }
     }
 
+    fn assert_recovered_leaves(kinds: &[WatcherTriggerType]) {
+        for &kind in kinds {
+            let entry = handler(kind);
+            let provenance = entry.map(|entry| entry.provenance);
+            let mode = entry.map(|entry| &entry.mode);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_explore_percent_kinds_are_recovered_leaves() {
+        assert_recovered_leaves(&[
+            T::Level1AreaExplorePercent,
+            T::MultiSceneLevel1AreaExplorePercent,
+            T::MultiAreaExplorePercent,
+        ]);
+    }
+
+    #[test]
+    fn the_activity_play_level_kinds_are_recovered_leaves() {
+        assert_recovered_leaves(&[
+            T::FinishActivityPlayLevel,
+            T::ActivityPlayLevelSucc,
+            T::ActivityPlayLevelSuccInTime,
+            T::ActivityPlayLevelSuccScoreReach,
+            T::ActivityPlayLevelSuccWithCollectNum,
+            T::ActivityPlayLevelSuccWithHitPoint,
+        ]);
+    }
+
     #[test]
     fn id_sets_read_both_separators() {
         let config = WatcherConfig {
@@ -1217,6 +1258,13 @@ mod tests {
     #[test]
     fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
         let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_fleur_fair_dungeon_mission_finish_kind_is_a_leaf_the_fleur_fair_reports() {
+        let mode = handler(T::FleurFairDungeonMissionFinish).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

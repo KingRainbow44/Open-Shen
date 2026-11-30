@@ -46,6 +46,8 @@ pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     let area = explore.0.entry(area_id).or_default();
     area.points = area.points.saturating_add(points);
     area.events = area.events.saturating_add(1);
+
+    crate::watchers::on_explore_points_added(world, owner);
 }
 
 /// Official `onTransferPointUnlocked` and the temple interact; false if already paid or worth 0.
@@ -147,6 +149,15 @@ pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32 
     let explore = world.get::<AreaExplore>(player).unwrap_or(&empty);
 
     percent(tables, explore, &row.explore_area_vec)
+}
+
+/// The areas' points over their totals together, as a city with no ratios reads them.
+pub(crate) fn pooled_areas_percent(world: &World, player: Entity, areas: &[u32]) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let empty = AreaExplore::default();
+    let explore = world.get::<AreaExplore>(player).unwrap_or(&empty);
+
+    pooled_percent(data.exploration(), explore, areas)
 }
 
 /// The first area's `reputationRatio` decides the formula for the whole city, as official.

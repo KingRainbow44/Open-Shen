@@ -187,8 +187,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
   minigame's settle by its `configId` gallery once its open day is reached, co-op runs too: the
   settle notify to every settled player in the world, the single owner's best score, the
-  owner's info) and the detail (chapters, minigames, sections, open times, unlock and content
-  close).
+  owner's info), the detail (chapters, minigames, sections, open times, unlock and content
+  close), each open section's watchers (added at the open exec and at login, listed in the
+  info) and the dungeon mission count a finished section watcher raises.
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -241,7 +242,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
-  watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+  and a fleur fair's section watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
@@ -258,7 +259,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
   finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
-  finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
+  finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
@@ -348,6 +349,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
+- `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
+  play level watcher kinds on assumed readings (play, level, then the kind's check or the
+  `FINISH_ACTIVITY_PLAY_LEVEL` cond expression); no play on main calls it yet.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
