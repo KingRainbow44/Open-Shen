@@ -446,7 +446,7 @@ pub fn uid_op(
     Ok(())
 }
 
-/// Official `interruptBattle`, run when the play closes; a battle past its ready settles.
+/// Official `interruptBattle`; the state is read again after the handlers, which may stop it.
 pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
     let Some(state) = battle(world, scene, play_id).map(|held| held.state) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
@@ -484,8 +484,9 @@ pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), P
         notify,
     );
 
+    let state = battle(world, scene, play_id).map(|held| held.state);
     match state {
-        BattleState::Ready | BattleState::Prestart | BattleState::Start => {
+        Some(BattleState::Ready | BattleState::Prestart | BattleState::Start) => {
             stop(world, scene, play_id, BattleEnd::Interrupt)
         }
         _ => {
