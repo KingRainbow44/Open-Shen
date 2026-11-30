@@ -145,13 +145,14 @@ mechanicus kinds.
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
   moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
-- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage
-  and back to revive point event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
+  back to revive point and will unload event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
-  default skills, a variant with
-  group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
+  default skills, variants with
+  group 9 `dynamic_load`, at the born point or out of its load range, players entering through
+  the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

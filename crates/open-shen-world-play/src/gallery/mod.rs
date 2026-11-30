@@ -33,8 +33,8 @@ use open_shen_world_combat::AvatarDied;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::error::GroupError;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::find_group;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::find_or_load_group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::kind::SceneKind;
@@ -422,6 +422,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
     };
+    // Heard now, as official: `remove` below force-unloads the group.
     raise_on_control_group(world, gallery, EventType::GalleryStop, evt);
     let notify = GalleryStopNotify {
         gallery_id: id.0,
@@ -829,7 +830,7 @@ fn schedule_timer(
     }
 }
 
-/// Official `notifyGroupEvent`: the row's control group only, when it is loaded.
+/// Official `notifyGroupEvent`: the row's control group, loaded if registered, hears it now.
 pub fn raise_on_control_group(
     world: &mut World,
     gallery: Entity,
@@ -839,10 +840,13 @@ pub fn raise_on_control_group(
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
-    let Some(group) = find_group(world, held.scene, held.control_group) else {
+    let (scene, control_group) = (held.scene, held.control_group);
+    // Official `Scene::findGroup` loads a registered group the players' range has not reached.
+    let Some(group) = find_or_load_group(world, scene, control_group) else {
         return;
     };
-    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 fn change_progress(
@@ -1142,6 +1146,38 @@ mod tests {
         harness.settle();
 
         assert_eq!((before, running, held(&harness)), (false, true, false));
+    }
+
+    #[test]
+    fn a_registered_control_group_beyond_the_owners_range_still_hears_the_start() {
+        let mut harness = Harness::with_distant_dynamic_control_group();
+        let scene = harness.scene();
+
+        start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.sequence(), ["9 70 1001 0"]);
+    }
+
+    #[test]
+    fn the_control_group_hears_the_stop_before_it_unloads() {
+        let mut harness = Harness::with_dynamic_control_group();
+        let scene = harness.scene();
+        let gallery = start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+        harness.sequence();
+
+        stop(
+            &mut harness.world,
+            gallery,
+            StopReason::ClientInterrupt,
+            true,
+        );
+        harness.settle();
+
+        let lines = harness.sequence();
+        let events: Vec<_> = lines.iter().map(|line| &line[..4]).collect();
+        assert_eq!(events, ["9 71", "9 30"]);
     }
 
     #[test]
