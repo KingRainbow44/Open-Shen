@@ -740,8 +740,12 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     let kept = kept(&data, plan.kind, &drops);
     check_reward(world, player, plan.kind, &bag_checked(&data, &kept), reason)?;
     // Official gather and env animal comps also count the output under the limit type itself.
-    let self_counted = [ItemLimitType::GATHER, ItemLimitType::ENV_ANIMAL];
-    if self_counted.contains(&reason.item_limit)
+    let self_counted = [
+        InteractKind::Gather,
+        InteractKind::EnvAnimal,
+        InteractKind::GadgetEnvAnimal,
+    ];
+    if self_counted.contains(&plan.kind)
         && !check_and_record_output_count(world, player, reason.item_limit)
     {
         return Err(Retcode::FAIL);
