@@ -819,7 +819,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
-- [ ] server data (079 "Snezhnaya frigid"): CMB-116
+- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Summer time float signal order"): FEA-268
@@ -832,3 +832,4 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
 - [ ] server data (079 "Vehicle const slot order"): WLD-294
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
+- [ ] server data (079 "World area ability groups"): CMB-116, WLD-409 (test)

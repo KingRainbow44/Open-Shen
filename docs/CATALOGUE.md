@@ -2279,6 +2279,22 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11), relog without
     moving, then wait one env animal pass (6 s); crabs come out without crossing an area line,
     and server.log shows "env animal zone 260" lines from the relog on.
+- [x] **WLD-409** A level 1 area's 7.2 `teamAbilityGroupList` and avatar group list are held while the player stands in it, through official 3.4's team and none-filter ability group adds and removes (3.4's `WorldAreaConfig` has no such lists, so the hold follows the add rule its quest and gallery lists use: a held name is refused). A move between areas swaps only the names one side names; the hold removes only the names it added, so a group another system held first stays; a scene change drops the groups before the new scene's team entity and avatars build. Level 2 rows' groups are not held.
+  - crates: world-ability (`area.rs`); plan: 045
+  - unit-tested: world-ability `entering_an_area_attaches_its_team_and_avatar_groups`, `moving_between_areas_keeps_the_groups_both_name_and_swaps_the_rest`, `moving_between_areas_swaps_the_avatar_groups_too`, `leaving_every_area_detaches_the_held_groups`, `an_area_without_a_row_holds_no_groups`, `a_group_another_system_held_first_stays_after_leaving_the_area`, `a_group_the_area_attached_first_leaves_with_the_area`, `a_scene_change_drops_the_area_groups_before_the_new_team_entity_builds`; resources `a_world_area_row_reads_its_ability_group_lists`, `the_real_pack_lists_the_snezhnaya_area_ability_groups`
+  - partial: the level 1 hold / the level 2 rows' groups (no official rule)
+  - [ ] **In-game:** dive in Fontaine (areas 33 to 39 or 42); the Fontaine dive abilities work (`DynamicAbility_FondanieAreaAbility_Team` and `_Avatar`), and on walking out into Mondstadt or Liyue they are gone (server.log shows the `AbilityChangeNotify` both ways).
+    - blocked: server data (079 "World area ability groups")
+  - [ ] **In-game:** walk around the Chenyu Vale (areas 40, 41, 47); the avatars hold `DynamicAbility_JadefallValleyAbility_Avatar`'s abilities and lose them on walking out.
+    - blocked: server data (079 "World area ability groups")
+  - [ ] **In-game:** in Natlan (areas 43 to 46, 48, 49, 51 to 54), use Phlogiston and a Natlan traversal (a Natsaurus or arc light); they work, and a walk between two Natlan areas does not re-add the team abilities.
+    - blocked: server data (079 "World area ability groups")
+  - [ ] **In-game:** walk from Fontaine into Snezhnaya (areas 55 to 61); the team gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` and the other `DynamicAbility_IceCreature_V7_0_Team` abilities; walking from 55 into 56 does not remove and re-add them; entering a domain from Snezhnaya shows no frigid UI there.
+    - blocked: server data (079 "World area ability groups")
+  - [ ] **In-game:** in Nod-Krai (areas 70 to 77), use the maglev and the magnet skills; they work, and in 73 to 75 the Pohjola abilities come and go with the areas.
+    - blocked: server data (079 "World area ability groups")
+  - [ ] **In-game:** enter scene 11 (area 600) and scene 101 (area 800); each holds its area's groups (`TeamAbility_Scene_4_6_MusicAbility_Scene11`; `DynamicAbility_BigWorld_V5_0` with `DynamicAbility_Team_V5_5`), dropped on leaving.
+    - blocked: server data (079 "World area ability groups")
 - [x] **WLD-75** `[game.world] area_polygon_check` (off by default) refuses an area entry from
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
@@ -7071,11 +7087,26 @@ Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), wor
 - [x] **CMB-115** `ChangeEnviroWeather` changes a scene weather area's climate with a transition (an area the scene lacks changes nothing). How it wins over forced weather is WLD-81.
   - unit-tested: world-ability `change_enviro_weather_on_an_area_the_scene_lacks_changes_nothing`, `change_enviro_weather_without_an_area_reads_the_avatars_player`
   - [ ] **In-game:** fight a boss whose ability runs `ChangeEnviroWeather` (Andrius, Azhdaha or the Raiden Shogun weekly boss); the arena's sky changes with a smooth transition and returns after the phase.
-- [ ] **CMB-116** Snezhnaya frigid: frigid zones attach the team abilities, `ChangeSnezhnayaFrigidVarMixin` ticks the frigid bar at the zone's official pace, `ResistSnezhnayaFrigidMixin` and warm areas lower it, and a full bar hurts the current avatar each second.
-  - blocked: server data (079 "Snezhnaya frigid")
-  - [ ] **In-game:** once 045's Snezhnaya frigid is built, walk into a Snezhnaya frigid zone in the open world; the team gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` and the frigid UI appears.
-  - [ ] **In-game:** stand in the zone; the frigid bar rises at the official pace for the zone's level, and at full the current avatar loses HP each second.
+- [ ] **CMB-116** Snezhnaya frigid, once the pack carries the area groups (WLD-409 holds them): `ChangeSnezhnayaFrigidVarMixin` ticks drain Kresnik energy first, then raise the bar by `speed` times the resist factor, only the highest-priority site acting in each 1 s window; `*CostEnergy*` sites drain energy only; `ResistSnezhnayaFrigidMixin` on the current avatar or the team entity scales the rise; a negative tick (warm points) lowers the bar; `Add` and `Set` move the energy; both values show on the team entity under the keys `CONST_VALUE_SNEZHNAYA_FRIGID_GV` and `CONST_VALUE_SNEZHNAYA_ENERGY_GV` name; the bar empties when the frigid ability leaves; a full bar's HP loss is the client's `LoseHP` (CMB-104).
+  - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+  - unit-tested: world-ability `a_cost_tick_drains_energy_before_any_frigid`, `a_cost_tick_without_energy_raises_frigid_by_the_resist_factor`, `a_negative_tick_lowers_frigid_whatever_the_resists`, `add_and_set_move_energy_within_its_limit`, `the_consts_read_the_limits_the_start_energy_as_a_share_and_the_shown_keys`, `a_tick_window_lets_only_its_highest_priority_act`, `an_energy_cost_spends_energy_and_never_raises_the_bar`, `a_tick_on_the_team_entity_moves_its_owners_meter_and_mirrors_both_values`, `a_resist_counts_on_the_current_avatar_and_the_team_entity_only`, `a_removed_resist_stops_counting`, `the_frigid_ability_shows_the_meter_on_arrival_and_empties_the_bar_on_leaving`, `only_the_highest_priority_site_acts_in_one_tick_window`, `an_energy_cost_site_never_raises_the_bar`, `a_tick_on_a_playerless_entity_moves_the_meter_of_its_modifiers_applier`, `a_resist_of_a_despawned_holder_is_dropped_on_the_next_add`; resources `the_frigid_mixins_read_their_speed_cost_type_priority_and_ratio`
+  - partial: the tick, the priority window, the resists and the two values are built on the Fandom wiki's rates and documented fallbacks (045 "Snezhnaya cold"), and act once the pack carries the area groups / the attach of `_Lv2`, `_Lv3`, the `_HighPriority_*` and `_WarmArea`, the confirmed meter rules, `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` (both change nothing), and saving the energy over a relog
+  - [ ] **In-game:** walk into Snezhnaya (any of its level 1 areas 55 to 61); the frigid UI appears and shows the Kresnik energy at half.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+  - [ ] **In-game:** stand in a cold zone; the Kresnik energy drains about 1 a second, then the bar rises 1% a second (3% in a frigid zone), and at full the current avatar loses HP each second.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+    - blocked: server data (079 "Snezhnaya frigid": which zone attaches `_Lv2`, `_Lv3` and the `_HighPriority_*` abilities, and the meter rules)
   - [ ] **In-game:** with the bar partly full, stand by a warm point or in a warm area; the bar falls and stops rising, as official.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+    - blocked: server data (079 "Snezhnaya frigid": which zone attaches `_WarmArea`, and the meter rules)
+  - [ ] **In-game:** with 50 or more Kresnik energy, rekindle a camping stove; the energy drops by 50 and the frigid bar does not rise.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+    - blocked: server data (079 "Snezhnaya frigid": the meter rules)
+  - [ ] **In-game:** with the bar partly full, eat a Goulash, then swim; the rise slows by half, then speeds up.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
+    - blocked: server data (079 "Snezhnaya frigid": the meter rules)
+  - [ ] **In-game:** with the bar partly full, walk out of Snezhnaya; the bar empties, the energy stays and the HP loss stops.
+    - blocked: server data (079 "World area ability groups": the pack lacks the `DynamicAbility_IceCreature_V7_0_Team` definition)
 
 ### 7.20 Ability ScriptLib bindings
 Crates: script-world-ability. Plans: 053, 044. Milestones: M3, M8.

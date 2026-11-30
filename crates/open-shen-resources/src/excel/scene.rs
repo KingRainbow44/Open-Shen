@@ -45,6 +45,10 @@ pub struct WorldAreaRow {
     pub area_id2: u32,
     /// The statue's element on a level 1 area; `None` on the rest.
     pub element_type: ElementType,
+    /// Team ability groups held in the area; level 1 rows and a few level 2 rows carry them.
+    pub team_ability_group_list: Vec<String>,
+    #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
+    pub avatar_ability_group_list: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -573,6 +577,32 @@ mod tests {
         .unwrap();
         assert_eq!(rows[0].city_id, 1);
         assert_eq!(rows[0].area_id_vec, [1, 2, 3, 4, 10, 77]);
+    }
+
+    #[test]
+    fn a_world_area_row_reads_its_ability_group_lists() {
+        let rows: Vec<WorldAreaRow> = serde_json::from_str(
+            r#"[{"JFJEALIKFLN": ["DynamicAbility_IceCreature_V7_0_Avatar"], "areaID1": 55,
+                 "areaType": "LEVEL_1", "id": 80100, "sceneID": 3,
+                 "teamAbilityGroupList": ["DynamicAbility_IceCreature_V7_0_Team",
+                                          "DynamicAbility_SnezhnayaTrain_V7_0_Team"]},
+                {"areaID1": 55, "areaID2": 5501, "areaType": "LEVEL_2", "id": 80101}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            rows[0].team_ability_group_list,
+            [
+                "DynamicAbility_IceCreature_V7_0_Team",
+                "DynamicAbility_SnezhnayaTrain_V7_0_Team"
+            ]
+        );
+        assert_eq!(
+            rows[0].avatar_ability_group_list,
+            ["DynamicAbility_IceCreature_V7_0_Avatar"]
+        );
+        assert!(rows[1].team_ability_group_list.is_empty());
+        assert!(rows[1].avatar_ability_group_list.is_empty());
     }
 
     #[test]

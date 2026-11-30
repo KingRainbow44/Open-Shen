@@ -3583,15 +3583,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Snezhnaya frigid
 
-- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; a future
-  `open-shen-world-ability` `exec/mixins/frigid.rs` and the zone attach on 039's or 046's side).
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; `open-shen-world-ability`
+  `exec/mixins/frigid.rs` and the world area attach in `area.rs`).
 - **Missing:** where the frigid team abilities (`SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_*`,
   `_SnezBookAvailable`) are attached and removed, and the rules by which the server moves
   `SGV_SnezhnayaFrigid` (0 to 100) and `SGV_SnezhnayaEnergy` (0 to 500) on each
   `ChangeSnezhnayaFrigidVarMixin` tick: speed per tick or per second, the resist sum, what the
   `Cost`, `Add` and `Set` modes act on, whether energy absorbs a rise, the clamps, the start
   values, and what `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` change.
-  Today none is attached, no tick changes anything, and Snezhnaya is never cold.
+  Today the basic ability comes with the area's groups and the ticks run on the fallbacks the
+  11-30 line below names.
 - **Why server-side:** no client file names the zones or attaches the abilities, and the tick's
   payload is empty (7.0 client), so the arithmetic exists only on the official server.
 - **Packets:**
@@ -3618,6 +3619,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
   above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone
   attach, whose zone shape and owning plan (039 or 046) are undecided.
+- `[11-30-2026]` plan 045, `feat/world-ability-frigid`: CMB-116 built on fallbacks. The basic
+  ability's attach is client data (the 7.2 `WorldAreaConfigData` group lists of areas 55 to 61),
+  now held per level 1 area. Still missing: which zone attaches `_Lv2`, `_Lv3`, the
+  `_HighPriority_*` and `_WarmArea`; whether energy drains under the resists and absorbs a whole
+  tick; whether `Add` and `Set` act on energy only; the start energy (built as 0.5 of the limit);
+  what the disable-resist and mute mixins change (built as nothing); whether the energy is saved
+  over a relog (built as runtime only). The built rules follow the Fandom wiki's zone rates and
+  modifiers (045 "Snezhnaya cold"). The area groups themselves are missing from the pack (079
+  "World area ability groups").
+- `[11-30-2026]` plan 045, `feat/world-ability-frigid` review fixes: also missing, whether
+  official lets only the highest `priority` act (built: one site per 1 s window, the highest)
+  and whether the `CostEnergy_Once`, `SmallNerve_TryCostEnergy_Active` and
+  `NervePlant_TryCostEnergy_Active` `Cost` sites raise the bar at zero energy (built: they only
+  drain energy). Their ticks against the `SGV_` changes after them settle both.
 
 ### Card game card count limits
 
@@ -5084,3 +5099,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   levels refuse every entry.
 - **Recoverable:** partial (the execs and 5123001's ratios need a recording).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
+
+### World area ability groups
+
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("World area ability groups"; `open-shen-world-ability`
+  `area.rs`), `044_WORLD_ABILITY_RUNTIME.md` (`group.rs`, the resources `AbilityGroupTable`).
+- **Missing:** the `abilityGroupTargetType` and `targetAbilities` of the `DynamicAbility_*`,
+  `AbilityGroup_*`, `V6_3_Pohjola_*`, `TeamAbility_*` and `AvatarAbility_*` groups the 7.2
+  `WorldAreaConfigData` level 1 rows name in `teamAbilityGroupList` and the avatar group list
+  (Fontaine, the Chenyu Vale, Natlan, Snezhnaya, Nod-Krai, scenes 11 and 101). The pack's
+  `BinOutput/AbilityGroup` defines none of them, so the area hold warns once per world for each
+  and attaches nothing: no region's area abilities, and no Snezhnaya frigid, reach the team.
+- **Why server-side:** official resolves each name through the server's ability group configs
+  (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends only the resulting
+  abilities. AstaPS-Resource's `BinOutput/AbilityGroup` carries all of them but
+  `DynamicAbility_IceCreature_V7_2_Team` (areas 60 and 61) under hashed file names the pack was
+  built without; the next pack imports them. `DynamicAbility_IceCreature_V7_2_Team` has no
+  source yet.
+- **Packets:** `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`
+  (`ability_embryo_list` of `ability_name_hash`, `ability_override_name_hash`) on the team
+  entity and each avatar, right after walking from area 59 into area 60 or 61 (the only change
+  is `DynamicAbility_IceCreature_V7_2_Team`), and again on walking back.
+- **Derivation:** the team entity's embryos added on entering 60 and removed on leaving it are
+  the group's `targetAbilities`, its target type `ABILITY_GROUP_TARGET_TEAM`; resolve each
+  `ability_name_hash` by hashing the 7.2 client's ability names. One crossing each way.
+- **Recoverable:** full for the abilities; `targetTalents` leaves no trace, a guess (none).
+- **Recorded:** `[11-30-2026]` plan 045, `feat/world-ability-frigid` (WLD-409, CMB-116).

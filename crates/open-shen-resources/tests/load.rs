@@ -2036,6 +2036,26 @@ fn the_real_pack_marks_the_bartender_room_single_player() {
 }
 
 #[test]
+fn the_real_pack_lists_the_snezhnaya_area_ability_groups() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let row = resources
+        .scene()
+        .world_areas
+        .iter()
+        .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == 55)
+        .unwrap();
+    assert_eq!(row.scene_id, SceneId(3));
+    assert!(!row.team_ability_group_list.is_empty());
+    // The column is obfuscated in 7.2, so a renamed alias reads empty with no load error.
+    assert!(!row.avatar_ability_group_list.is_empty());
+}
+
+#[test]
 fn the_real_pack_carries_official_3_4_strengthen_points() {
     let Some(config) = real_pack() else {
         return;
