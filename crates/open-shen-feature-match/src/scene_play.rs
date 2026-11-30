@@ -29,7 +29,8 @@ pub fn check_invite(
 ) -> Result<(), StartRefusal> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
-    if facts.world_host.is_none() {
+    // Not `world_host`: a home has none, yet official `getCurWorld` finds it.
+    if facts.world_members.is_empty() {
         return Err(Retcode::FAIL.into());
     }
 
@@ -367,6 +368,21 @@ mod tests {
         assert_eq!(refusal(&skip_with_guest), (Retcode::FAIL, Uid(0)));
         assert!(skip_with_guest.is_skip_match);
         assert_eq!(refusal(&in_match), (Retcode::MATCH_ALREADY_IN_MATCH, HOST));
+    }
+
+    #[test]
+    fn a_home_still_runs_the_owner_checks_and_only_no_world_fails() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        open_play(&mut harness, host, PlayPhase::Open, Vec::new());
+
+        harness.facts_mut(host).world_host = None;
+        let home = check(&mut harness, HOST, false);
+        harness.facts_mut(host).world_members.clear();
+        let no_world = check(&mut harness, HOST, false);
+
+        assert_eq!(refusal(&home), (Retcode::MATCH_INCORRECT_SCENE, HOST));
+        assert_eq!(refusal(&no_world), (Retcode::FAIL, Uid(0)));
     }
 
     #[test]
