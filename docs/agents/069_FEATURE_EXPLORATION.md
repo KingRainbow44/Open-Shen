@@ -1006,12 +1006,19 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `InvestigationQuestDailyNotify` (20737) goes out on every scene entry, a same-scene teleport
   included (`on_entered_scene`, fed by the seam's `TransferFinished`), and every open state change
   (official `onEnterScene`, `onOpenStateChange`); a daily refresh clears it and sends one
-  (official `onDailyRefresh`). A runtime marker set by the first scene entry keeps the login's own
-  refresh and open state changes from sending, as official `onLoginDailyRefresh` only clears the
-  flag. The 7.2 client shows its daily page (UI 1020) and acks once the page is shown, or acks at
-  once when the page is not available. Unit tests: the notify waits for a scene, repeats until
-  read, a refresh asks again, a refresh before the first scene only clears the flag, a same-scene
-  transfer sends it; the save round trip. In-game: the notify and its ack after a scene entry.
+  (official `onDailyRefresh`), before the first scene entry too. The login's own refresh only
+  clears it (official `onLoginDailyRefresh`): a runtime marker set at spawn when the login passed a
+  reset boundary swallows that one refresh. A world switch whose snapshot and restore straddle a
+  reset (a co-op join or a home entry across 4 am) counts as such a login too: the refresh official
+  sends live is swallowed, and the notify comes at the arrival's scene entry instead. A runtime
+  marker set by the first scene entry keeps every open state change before it from sending, a
+  deliberate deviation: official `onOpenStateChange` checks only the ack, and the first scene entry
+  sends the notify anyway while it is unread. The 7.2 client shows its daily page (UI 1020) and acks
+  once the page is shown, or acks at once when the page is not available. Unit tests: the notify
+  waits for a scene, repeats until read, a refresh asks again, a refresh before the first scene asks
+  at once but the login's own does not, a refresh still queued for a player who left sends nothing,
+  a same-scene transfer sends it; the save round trip. In-game: the notify and its ack after a scene
+  entry.
 
 ### `routine` (stage 3)
 
@@ -2757,3 +2764,9 @@ None.
   the 7.2 client's 4144 handler marks a row taken only on retcode 0 (009), so the claim's refusals
   keep echoing the id. 5191 keeps `FAIL` for a city with no tribe rows and 26462 runs no city open
   check (Natlan has no `ReputationCity` row); both recorded under "The total reward, built".
+- [11-29-2026] (20:53:25) `fix/player-watcher-coop-monster-die` (FEA-151, ACC-294): official 3.4
+  `onDailyRefresh` sends the daily notify at once with no scene check, and only the login's own
+  refresh goes through `onLoginDailyRefresh`, which just clears the flag. The scene-entry marker
+  held a live refresh (the `daily` command, a 4 am boundary) after a fresh login until the first
+  scene entry; a spawn-time marker now swallows only the login's own refresh, and every other
+  refresh sends at once. Test seen failing first; FEA-151's in-game check is unticked for a rerun.
