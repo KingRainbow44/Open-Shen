@@ -2366,6 +2366,19 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
   `monster_think_time_ms` for every wait; `RuleAi.json` carries it as the optional
   `monsterThinkMs` (0 or missing is unset), which the live pack lacks
   (`079#gcg-ai-trees-and-timing`), so until then a monster seat thinks by the AI ranges.
+- Skill AI columns (official 3.4 `GCGSkillExcelConfig`, read by `GCGSkill::setConfig`) come
+  from the optional `Server/Gcg/SkillAi.json`: `GcgSkillAiRow { skill_id, blocking_card_ids,
+  blocking_card_count, blocking_summon_count, not_in_skill_limit }`, kept as the catalog's
+  `SkillAi` (`CardCatalog::skill_ai`, left out of `fingerprint` as `card_ai` is). The attack and
+  switch-to-attack plans skip a skill official `checkAICanUseSkill` refuses (its side holds
+  `blocking_summon_count` activated summons or more; 0 is no limit) or official
+  `checkSkillIntentionNeedBlock` blocks (its side's own cards on the table with an id in
+  `blocking_card_ids` number `blocking_card_count` or more; an empty list blocks nothing). A
+  used skill counts toward the trees' per-round skill limit (`round_vars.skills`, official
+  `addAIDirectUseSkillTotalNum`) only when its row does not set `not_in_skill_limit` and it is a
+  character's own skill, not a Technique. 3.4's single `block_ai_card_id` is not read, as
+  `setConfig` keeps only the list. The pack needs the file (rows from 3.4's table, 4.0's for
+  skills 3.4 lacks); a skill newer than 4.0 has no row and is never held back.
 - Not built (judged against official): an AI wait the engine's timer answered for the AI keeps
   the drawn due for the next wait, as official clears `ai_finish_think_time_ms_` only when the AI
   acts; no timed rule seats an AI today. `last_main_phase_round_num_` is not in the snapshot, so a
@@ -2431,8 +2444,10 @@ pub struct SkillPreview {
     pub active: CardGuid,
     pub skills: Vec<(SkillId, PreviewResult)>,
     pub switches: Vec<SwitchPreview>,
+    pub cards: Vec<CardPreview>,
 }
 pub struct SwitchPreview { pub to: CardGuid, pub quick: bool, pub result: PreviewResult }
+pub struct CardPreview { pub card: CardGuid, pub target: CardGuid, pub result: PreviewResult }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreviewResult {
     pub hp: BTreeMap<CardGuid, HpChange>,
@@ -2470,14 +2485,33 @@ impl Duel {
   leaving out the hand and the deck (agent): the clone draws from the real deck order, and a
   preview must not show the acting side the card it would draw. `MoveCard` is left out for the
   same reason.
-- Not built: hand card previews. `is_need_preview` is a server-only column the 7.2 card table
-  does not carry (`079#gcg-card-preview-flags`), and the choose rules
-  (`GCGChooseExcelConfigData`) are not loaded. `extra_info` (a summon refreshed instead of added,
-  a card not added to a full zone) is left empty: the engine sends no message for either.
+- Hand card previews (official `doSpecificControllerSkillPreview`'s hand loop): the flag comes
+  from the optional `Server/Gcg/CardPreview.json` (`GcgCardPreviewRow { card_id }`, one row per
+  card official 3.4's `is_need_preview` sets, 4.0's for cards 3.4 lacks; `CardCatalog::
+  needs_preview`, left out of `fingerprint`). Each flagged hand card, in hand order, is tried on
+  each own character in zone order, defeated ones included: a card with no `chooseTargetList`
+  plays with no target, yet official still lists it once per character, naming that character;
+  one with a list plays on `[character]` when official `isTargetValid` takes it (as many targets
+  as configs, the config's card type when set, any one of its tags, its camp, every condition;
+  `ai::choose_accepts`). The option runs on a clone as official `GCGActionPlayCard` with no dice
+  and no energy: the engine's own play checks (`placement`, `may_play`), the card into play, its
+  entry skills and `EnterPlay` triggers, no turn end. No `AfterPlayCard`: official raises
+  `GCG_TRIGGER_ACTION_PAY_CARD_POST` only from `GCGPhaseMain::handleOperation`. A play the engine
+  refuses lists nothing (agent pick; official `GCGActionPlayCard::exec` checks none of these and
+  always lists). The per-duel played count is not raised either (agent pick; official
+  `recordPlayCard` runs inside `exec`), so an entry skill reading it sees one play fewer.
+  `SkillPreview::cards` holds `CardPreview { card, target, result }`, which multi sends as
+  `play_card_list`.
+- The pack needs `Server/Gcg/CardPreview.json`: official 3.4 flags exactly its talent cards
+  (`GCG_TAG_TALENT`, the event 114031 included), and 4.0 its new ones. A card newer than 4.0 has
+  no official row, so the file flags every talent card by the same rule (equal fallback, 079).
+- `extra_info` (a summon refreshed instead of added, a card not added to a full zone) is left
+  empty: the engine sends no message for either.
 - Unit tests: a skill's preview on a fixed board predicts the HP change, reaction and status the
   real attack then produces, and a switch's predicts the damage its trigger deals; previewing
-  leaves the live duel's view, log, generator and next packs as they were. What the client shows is an
-  in-game check (GCG-68).
+  leaves the live duel's view, log, generator and next packs as they were; a card's preview fires
+  no `AfterPlayCard` its real play does, and a card the engine refuses is not listed. What the
+  client shows is an in-game check (GCG-68).
 
 The 7.2 numbering of `GCGSkillPreviewNotify` and every message it nests is recovered from the
 7.2 parsers of command 20893 (client recovery), so the 7.2 codec carries all five lists. The 7.2
@@ -2839,8 +2873,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [x] Stage 4: official 3.4's trees and AI rows from the pack (`Server/Gcg/Ai/*.xml`,
   `DeckAi.json`, `CardAi.json`, `RuleAi.json`) loaded into `AiTrees`, the catalog and multi's
   think times (see "Official trees and AI rows"), tests first.
+- [x] Stage 4: the skill AI columns (`Server/Gcg/SkillAi.json`, official `checkAICanUseSkill`,
+  `checkSkillIntentionNeedBlock` and the per-round skill limit's uncounted skills), tests first.
 - [ ] Stage 4: the AI rows of post-3.4 decks, cards and rules (`079#gcg-ai-trees-and-timing`).
-  Blocked: server data (GCG-67).
+  Blocked: server data (GCG-67); such decks play the `default` tree.
 - [x] Stage 4: target choice for cards that need one (`getPlayCardTarget`, reading
   `GCGChooseExcelConfigData` and `targetExcludeTags`), so `GenPlayCardPlan` plans equipment,
   talents and targeted events (see "Official trees and AI rows").
@@ -2858,9 +2894,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [x] Stage 5: PvE intentions for a character that gains life mid-round, clearing on an
   attack-blocking status, and the monster seat following its intentions (see "PvE intentions"),
   tests first.
-- [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
-  (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded. Blocked: server data
-  (GCG-68).
+- [x] Stage 5: hand card previews from `Server/Gcg/CardPreview.json` (official 3.4's
+  `is_need_preview`, `079#gcg-card-preview-flags`) and the choose rules, tests first; multi
+  fills `play_card_list`.
 - [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
   (protocol repository, client recovery from the 7.2 parsers of command 20893).
 - [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
@@ -3624,3 +3660,26 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_combat_defeat_under_sprinting_stratagems_passes_the_turn` pins that 510401 lacks
   Reinforcements' `Card_Rule_5103012`. Behaviour unchanged; the new test was seen failing with
   5103012 added to the test card. In-game: GCG-110, not run.
+- [11-30-2026] GCG-67 on `feat/gcg-engine-gaps`: the skill AI columns, from the new optional
+  `Server/Gcg/SkillAi.json` (official 3.4's `GCGSkillExcelConfig` block list, block count, block
+  summon count and the per-round limit flag): the attack and switch-to-attack plans hold a blocked
+  skill back, and only a character's own skill outside the flag counts toward the trees' skill
+  limit (a Technique no longer does). The monster think time is 3.4's 3 s adventure delay, which
+  only the pack's `RuleAi.json` lacks. GCG-67 counts as built: post-3.4 decks keep the `default`
+  tree as the equal fallback (079). Tests seen failing first. In-game: one GCG-67 check, not run.
+- [11-30-2026] GCG-68 on `feat/gcg-engine-gaps`: hand card previews (see "Skill preview (stage
+  5)"): the flag from the new optional `Server/Gcg/CardPreview.json`, official 3.4's
+  `is_need_preview` (every talent card), each flagged card played on a clone per own character
+  official `isTargetValid` takes, no dice, no energy, no turn end; multi sends them as
+  `play_card_list`. `play_card` now shares `checked_play` and `put_into_play` with the preview.
+  GCG-68 counts as built: the PvE intention rows stay recorded data (079), now blocking only its
+  checks. Tests seen failing first. In-game: one new GCG-68 check, not run.
+- [11-30-2026] Build-first sprint pass on `feat/gcg-engine-gaps`: GCG-65 and GCG-81 not built.
+  GCG-65's reaction skills need Automatic Artistry's Elemental Mastery, ATK and automatic turns,
+  and that mode has no design (rule 3 stays refused at setup). GCG-81 is pack content: 82
+  deck-buildable cards (35 characters, 36 talents, 10 supports, 1 event) still name 215
+  unwritten skills, and the pack repository is outside this branch (079 "GCG skill configs").
+- [11-30-2026] GCG-68 review on `feat/gcg-engine-gaps`: a hand card preview no longer fires
+  `AfterPlayCard` (`put_into_play` returns its actions and only `play_card` adds the trigger);
+  the refused play and the skipped per-duel played count are recorded as agent picks. Tests seen
+  failing first except the refused-play pin, which holds existing behaviour. In-game: none new.

@@ -1573,3 +1573,8 @@ each proves:
   are offline; a finished draft whose duel is refused force stops both seats (logged at warn).
   Tests seen failing first; expiry on the tick and the wiki draft's order gained tests.
   In-game: GCG-104's two-client checks, not run.
+- [11-30-2026] GCG-30 on `feat/gcg-engine-gaps` (build-first sprint): still not built. Both
+  operations wait on Automatic Artistry, which has no design yet, and the three message cases the
+  recovery located (248, 1137, 1539) are in neither the base nor the 7.2 protocol, so even a
+  mode-gated engine operation could not answer the client. The protocol cases are the first step
+  once the mode is designed.

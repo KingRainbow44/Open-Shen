@@ -100,7 +100,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's); every shown card,
   new, updated, turned by a henshin or in the snapshot, lists its skills and its tags (client
   `GCGTagType` values, ascending); a skill preview as
-  official `GCGSkillPreviewInfo::toClient` fills it (the 7.2 codec keeps only side and active);
+  official `GCGSkillPreviewInfo::toClient` fills it, hand card previews in `play_card_list`;
   PvE intentions as `GCGMsgPVEIntentionInfo`, `GCGMsgPVEIntentionChange` (`RM`) and the snapshot's
   `intention_list`.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item,

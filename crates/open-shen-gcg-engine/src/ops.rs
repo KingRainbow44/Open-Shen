@@ -495,7 +495,12 @@ impl Duel {
         self.open_pack(ActionKind::Attack, Some(who));
         self.attack_dice = Some(self.fields[who.index()].dice.len());
         self.spend(who, &payment, active);
-        self.fields[who.index()].round_vars.skills += 1;
+        let uncounted = catalog
+            .skill_ai(skill)
+            .is_some_and(|ai| ai.not_in_skill_limit);
+        if technique.is_none() && !uncounted {
+            self.fields[who.index()].round_vars.skills += 1;
+        }
         if skill_def.tag == Some(SkillTag::Burst) {
             self.stats[who.index()].bursts_used += 1;
         }
@@ -631,16 +636,7 @@ impl Duel {
         targets: &[CardGuid],
         replace: Option<CardGuid>,
     ) -> Result<(), OpError> {
-        self.check_hand_cards(who, &[card])?;
-        let id = self.cards[&card].id;
-        let def = catalog.card(id).ok_or(OpError::BadCard(card))?;
-        let Some(cost) = def.cost.as_ref().filter(|_| catalog.is_playable(id)) else {
-            return Err(OpError::BadCard(card));
-        };
-        let placement = self.placement(who, def, card, targets, replace)?;
-        if !self.may_play(catalog, card, targets) {
-            return Err(OpError::BadCard(card));
-        }
+        let (def, cost, placement) = self.checked_play(catalog, who, card, targets, replace)?;
         let equipped = match placement {
             Placement::Equip { target } => Some(target),
             Placement::Event { .. } | Placement::Support { .. } => None,
@@ -651,6 +647,81 @@ impl Duel {
         let energy = self.character(payer).map_or(0, |state| state.energy);
         let payment = self.check_payment(who, dice, &revised.cost, energy)?;
 
+        self.open_pack(ActionKind::PlayCard, Some(who));
+        self.spend(who, &payment, payer);
+
+        let used = consumed(revised.used);
+        let mut actions = self.put_into_play(catalog, who, card, def, placement, used);
+        actions.push(Action::Fire(Event {
+            card: Some(card),
+            created_before: Some(self.next_guid),
+            ..Event::at(TriggerPoint::AfterPlayCard, who)
+        }));
+        self.resolve(catalog, actions);
+
+        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
+        if def.tags.iter().any(|tag| tag.0 == SLOWLY) {
+            self.after_combat_action(catalog, who);
+        } else {
+            self.after_fast_action(catalog);
+        }
+
+        Ok(())
+    }
+
+    /// Official `GCGActionPlayCard` as a preview runs it: no dice, energy, after-play or turn end.
+    pub(crate) fn preview_play(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        targets: &[CardGuid],
+    ) -> bool {
+        let Ok((def, _, placement)) = self.checked_play(catalog, who, card, targets, None) else {
+            return false;
+        };
+
+        self.open_pack(ActionKind::PlayCard, Some(who));
+
+        let actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
+        self.resolve(catalog, actions);
+
+        true
+    }
+
+    /// The hand card's def, cost and placement once `targets` let it be played.
+    fn checked_play<'c>(
+        &self,
+        catalog: &'c CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        targets: &[CardGuid],
+        replace: Option<CardGuid>,
+    ) -> Result<(&'c CardDef, &'c Cost, Placement), OpError> {
+        self.check_hand_cards(who, &[card])?;
+        let id = self.cards[&card].id;
+        let def = catalog.card(id).ok_or(OpError::BadCard(card))?;
+        let Some(cost) = def.cost.as_ref().filter(|_| catalog.is_playable(id)) else {
+            return Err(OpError::BadCard(card));
+        };
+        let placement = self.placement(who, def, card, targets, replace)?;
+        if !self.may_play(catalog, card, targets) {
+            return Err(OpError::BadCard(card));
+        }
+
+        Ok((def, cost, placement))
+    }
+
+    /// The card out of the hand into play; returns its entry skills and `EnterPlay`, unresolved.
+    fn put_into_play(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        def: &CardDef,
+        placement: Placement,
+        mut actions: Vec<Action>,
+    ) -> Vec<Action> {
         let invalidated = self.cards[&card].invalidated;
         let placement = match invalidated {
             true => Placement::Event {
@@ -659,12 +730,8 @@ impl Duel {
             false => placement,
         };
 
-        self.open_pack(ActionKind::PlayCard, Some(who));
-        self.spend(who, &payment, payer);
         self.fields[who.index()].hand.retain(|guid| *guid != card);
         let stays = !matches!(placement, Placement::Event { .. });
-        let slowly = def.tags.iter().any(|tag| tag.0 == SLOWLY);
-        let mut actions = consumed(revised.used);
         actions.extend(self.place(catalog, who, card, &placement));
         if stays {
             actions.extend(self.start_tokens(catalog, card));
@@ -692,26 +759,14 @@ impl Duel {
             reacted: None,
             targets: targets.clone(),
         }));
-        let event = |point| Event {
-            card: Some(card),
-            ..Event::at(point, who)
-        };
         if stays {
-            actions.push(Action::Fire(event(TriggerPoint::EnterPlay)));
-        }
-        actions.push(Action::Fire(Event {
-            created_before: Some(self.next_guid),
-            ..event(TriggerPoint::AfterPlayCard)
-        }));
-        self.resolve(catalog, actions);
-        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
-        if slowly {
-            self.after_combat_action(catalog, who);
-        } else {
-            self.after_fast_action(catalog);
+            actions.push(Action::Fire(Event {
+                card: Some(card),
+                ..Event::at(TriggerPoint::EnterPlay, who)
+            }));
         }
 
-        Ok(())
+        actions
     }
 
     /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.
@@ -1081,7 +1136,7 @@ fn consumed(used: Vec<Used>) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{GcgCardType, GcgSkillAiRow};
 
     use super::*;
     use crate::dice::{CostKind, Dice, Element};
@@ -1130,6 +1185,62 @@ mod tests {
         assert_eq!(entered, 10);
         assert_eq!(duel.character(b).unwrap().hp, 9);
         assert_eq!(duel.cards[&vehicle].tokens.get(&TokenKey::LIFE), Some(&1));
+    }
+
+    #[test]
+    fn only_a_characters_own_skill_outside_no_row_counts_toward_the_ai_skill_limit() {
+        for (not_in_skill_limit, counted) in [(false, 1), (true, 0)] {
+            let catalog = CardCatalog::for_tests()
+                .skill_ai(GcgSkillAiRow {
+                    skill_id: 11011,
+                    not_in_skill_limit,
+                    ..GcgSkillAiRow::default()
+                })
+                .build();
+            let mut duel = in_main(&catalog, [0, 0]);
+            give_omni(&mut duel, Controller::A, 8);
+            let normal = Operation::Attack {
+                skill: SkillId(11011),
+                dice: vec![0, 1, 2],
+            };
+
+            duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+            let skills = duel.fields[Controller::A.index()].round_vars.skills;
+            assert_eq!(skills, counted, "not_in_skill_limit {not_in_skill_limit}");
+        }
+    }
+
+    #[test]
+    fn a_technique_does_not_count_toward_the_ai_skill_limit() {
+        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Modify,
+            r#""usage": {"count": 2}"#,
+        )
+        .skill(
+            SCRIPTED * 10,
+            "Test_900001",
+            SkillTag::Vehicle,
+            technique,
+            0,
+        )
+        .tags(SCRIPTED, &["GCG_TAG_VEHICLE"])
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
+        let attack = Operation::Attack {
+            skill: SkillId(SCRIPTED * 10),
+            dice: vec![0],
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert_eq!(duel.fields[Controller::A.index()].round_vars.skills, 0);
     }
 
     #[test]

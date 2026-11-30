@@ -16,6 +16,7 @@ pub(crate) mod exhibition;
 pub(crate) mod gadget_controller;
 pub(crate) mod gcg_ai;
 pub(crate) mod gcg_card_limit;
+pub(crate) mod gcg_card_preview;
 pub(crate) mod gcg_pick_draft;
 pub(crate) mod gcg_pve_intention;
 pub(crate) mod group_link_default;

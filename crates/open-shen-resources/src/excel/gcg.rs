@@ -12,9 +12,11 @@ use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::gcg_ai::{
-    CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, RULE_AI_OVERLAY,
+    CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow,
+    RULE_AI_OVERLAY, SKILL_AI_OVERLAY,
 };
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
+use crate::server::gcg_card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
 use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
@@ -1267,6 +1269,8 @@ pub struct GcgTables {
     pub limits: GcgLimits,
     /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
+    /// The optional `Server/Gcg/CardPreview.json`; a card without a row is never previewed.
+    pub card_previews: Table<GcgCardPreviewRow>,
     /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
     /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
@@ -1277,6 +1281,8 @@ pub struct GcgTables {
     pub card_ais: Table<GcgCardAiRow>,
     /// The optional `Server/Gcg/RuleAi.json`.
     pub rule_ais: Table<GcgRuleAiRow>,
+    /// The optional `Server/Gcg/SkillAi.json`; a skill without a row is never held back.
+    pub skill_ais: Table<GcgSkillAiRow>,
     /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem; empty without the folder.
     pub ai_trees: BTreeMap<String, Box<[u8]>>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
@@ -1330,11 +1336,13 @@ impl GcgTables {
             scene_const_npcs: load.table(SCENE_CONST_NPC_EXCEL),
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
+            card_previews: load.optional_table(CARD_PREVIEW_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             pick_drafts: pick_drafts(&mut load),
             deck_ais: load.optional_table(DECK_AI_OVERLAY),
             card_ais: load.optional_table(CARD_AI_OVERLAY),
             rule_ais: load.optional_table(RULE_AI_OVERLAY),
+            skill_ais: load.optional_table(SKILL_AI_OVERLAY),
             ai_trees: raw_files(pack, AI_TREE_DIR, ".xml", &mut load.errors).unwrap_or_default(),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),

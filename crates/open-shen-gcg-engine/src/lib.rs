@@ -44,7 +44,7 @@ pub use output::{
 };
 pub use phase::{Awaiting, Phase};
 pub use preview::{
-    HpChange, HpChangeKind, PreviewCard, PreviewResult, ReactionPreview, SkillPreview,
+    CardPreview, HpChange, HpChangeKind, PreviewCard, PreviewResult, ReactionPreview, SkillPreview,
     SwitchPreview, TokenPreview,
 };
 pub use reaction::{Aura, attach_token};

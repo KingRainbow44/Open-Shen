@@ -17,6 +17,7 @@ pub use nodes::{
     HandDiceParams, HandSort, OnstageRevise, RebootParams, SkillPlanParams,
 };
 pub use plans::PlanRevise;
+pub(crate) use targets::choose_accepts;
 pub use tree::{AiNode, AiTree, AiTrees, PhaseKind};
 
 use crate::catalog::CardCatalog;

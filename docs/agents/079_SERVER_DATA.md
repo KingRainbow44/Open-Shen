@@ -2035,6 +2035,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-24-2026]` 076 wave 15: the configs also hold the random card pools, such as the Melusine
   Supports' curated Food, Artifact, Weapon and Event picks; each created card in
   `GCGMessagePackNotify` over many plays of one card names its pool.
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-81): 82 of the 637 deck-buildable cards (35
+  characters, 36 talents, 10 supports, 1 event) still name 215 unwritten skills; official 3.4 to
+  4.0 configs exist for only one of them (`Char_Skill_15032_Talent_1`), so the packets above or
+  the text maps remain the source for the rest.
 
 ### GCG AI trees and timing
 
@@ -2084,6 +2088,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   AI columns and the monster think time. Same packets: a skill the AI never uses while one of its
   own cards or that many summons are out, over many duels, marks its block; the delay between a
   PvE monster's turn opening and its operation, in a PvE duel, gives the monster think time.
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-67): the skill AI columns and the monster
+  think time are official 3.4 table data, not recordings: 3.4's skill table holds 34 rows with a
+  block (4.0 adds 17 more), and both 3.4 rules hold an adventure mode action delay of 3 s (official
+  multiplies it by 1000 into `monster_think_time_ms`). The engine reads the skill columns from the
+  new optional `Server/Gcg/SkillAi.json`, built on the assumed rows; the pack needs that file and
+  `RuleAi.json`'s `monsterThinkMs` 3000 for rules 1 and 2. Still missing: every row for decks,
+  cards, skills and rules newer than 4.0; such a deck plays the `default` tree (equal fallback).
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -3792,6 +3803,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   bool columns flag cards 111162, 112136, 116113 to 116117 and 301020, none a talent card, and the
   7.2 client keys hand card previews only by the notify's play card list (13), so it holds no flag
   of its own. The skill previews it draws come from the per-target list at 11 (PRO-298).
+- `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-68): official 3.4's card table holds the column
+  (293 rows, 31 set), 4.0's the same plus its new cards (36 set); the set ones are exactly the
+  talent cards (`GCG_TAG_TALENT`, the event 114031 included). Hand card previews read the new optional
+  `Server/Gcg/CardPreview.json`, which the pack needs: the 3.4 and 4.0 flags, and every talent
+  newer than 4.0 by the same rule (equal fallback), 158 talent cards in all. The packets above
+  still confirm a post-4.0 talent's flag.
 
 ### Platform exclusive weapon affixes
 

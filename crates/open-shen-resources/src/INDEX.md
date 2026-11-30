@@ -608,12 +608,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
-- `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, the optional
-  `Server/Gcg/DeckAi.json`, `CardAi.json` and `RuleAi.json` (official 3.4's AI columns, the
-  rule's optional `monsterThinkMs`); an unknown field fails the load.
+- `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, `GcgSkillAiRow`, the
+  optional `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` and `SkillAi.json` (official
+  3.4's AI columns, the rule's optional `monsterThinkMs`); an unknown field fails the load.
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_card_preview.rs`: `GcgCardPreviewRow`, the optional `Server/Gcg/CardPreview.json`
+  (`{"cardId"}`, a card 3.4's server-only `is_need_preview` sets) read as
+  `GcgTables::card_previews`; a repeated card or unknown field fails the load.
 - `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
   game pick draft rules by business type, game id and match id: rounds with picker, pick number
   and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a
