@@ -425,7 +425,10 @@ mod tests {
     use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
     use open_shen_world_scene::area::{scene_forces, unlock_instance_force};
-    use open_shen_world_scene::enter::{TransferDest, begin_transfer};
+    use open_shen_world_scene::enter::{
+        LoginEnter, LoginEnterKind, TransferDest, begin_login_enter, begin_transfer,
+    };
+    use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
@@ -577,6 +580,28 @@ mod tests {
         assert_eq!(outcomes(&harness), [DungeonOutcome::Cancel]);
         assert_eq!(harness.events::<DungeonSettled>()[0].players[0].uid, OWNER);
         assert_eq!(harness.dungeon_scene(), None);
+    }
+
+    #[test]
+    fn a_relogin_back_into_the_same_dungeon_keeps_the_player_on_its_list() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let saved = SavedPresence {
+            cur_scene: Some(DUNGEON_SCENE),
+            ..SavedPresence::default()
+        };
+        harness.world.entity_mut(player).insert(saved);
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+
+        begin_login_enter(&mut harness.world, player, relogin).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert_eq!(dungeon_of(&harness.world, player), Some(scene));
+        assert_eq!(harness.instance().players, [OWNER]);
     }
 
     #[test]
