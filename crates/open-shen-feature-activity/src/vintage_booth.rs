@@ -284,6 +284,8 @@ mod tests {
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
 
         let mut unopened = Harness::open(VINTAGE);
+        let short = Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+        assert_eq!(decorate(&mut unopened, &decoration(5)), short);
         grant_used_items(&mut unopened);
         assert_eq!(decorate(&mut unopened, &decoration(5)), Err(Retcode::FAIL));
 
@@ -297,7 +299,6 @@ mod tests {
             used_items: BTreeMap::from([(MARKET_QUEST_ITEM, 3)]),
             ..decoration(5)
         };
-        let short = Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
         assert_eq!(decorate(&mut harness, &too_many), short);
         assert_eq!(harness.watcher_cur(VINTAGE_DECORATION_WATCHER), 0);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 0);
