@@ -79,7 +79,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   map and level calls; chess exp (item 129) obtained while open, capped by the days'
   `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
-  069's finished set, and the post-3.4 ones matched by
+  069's finished set, `FINISH_REGION_SEARCH` and its `_LOGIC` twin over 069's plays, and the
+  post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),
   `update_conds` with `ActivityCondStateChangeNotify` and each change's execs, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
@@ -258,7 +259,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   before the world's first calendar runs its login hooks when that calendar lands; both replay
   each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
   its `ActivityInfoNotify`;
-  `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
+  `on_group_bundle_finished` runs each opening kind's hook, then the refresh, and
+  `on_region_search_finished` the refresh alone; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
   `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
@@ -301,6 +303,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/region_search.rs`: `OpenRegionSearch` (with the activity and its schedule) and
   `CloseRegionSearch`, asked by the cond execs; the seam runs 069's `open_play` and `close_play`.
+  `RegionSearchFinishReads`, 069's finished plays and searches for the conds.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other

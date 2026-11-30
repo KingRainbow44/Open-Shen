@@ -61,9 +61,9 @@ use crate::event::{
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
-use crate::lifecycle::on_group_bundle_finished;
+use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
 use crate::record::{Activities, ActivityRecord};
-use crate::region_search::{CloseRegionSearch, OpenRegionSearch};
+use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
 use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
@@ -383,6 +383,14 @@ pub(crate) const BOUNCE_SCORE_WATCHER: u32 = 1_503_203;
 /// Chapter 2's `BOUNCE_CONJURING_SCORE` of 2100 on `LATE_BOUNCE_GALLERY`.
 pub(crate) const LATE_BOUNCE_WATCHER: u32 = 1_503_212;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
+/// A `WATER_SPIRIT_CHALLENGE` with 7.2's two region search conds on `REGION_PLAY`.
+pub(crate) const WATER_SPIRIT: u32 = 5020;
+pub(crate) const REGION_PLAY: u32 = 1001;
+pub(crate) const REGION_SEARCH: u32 = 10_010_101;
+/// `FINISH_REGION_SEARCH_LOGIC` of `REGION_PLAY`'s `REGION_SEARCH`.
+pub(crate) const COND_SEARCH_FINISHED: u32 = 5_020_003;
+/// `FINISH_REGION_SEARCH` of `REGION_PLAY`.
+pub(crate) const COND_PLAY_FINISHED: u32 = 5_020_008;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
@@ -942,6 +950,20 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         ),
         cond(
+            COND_SEARCH_FINISHED,
+            vec![cond_item(
+                NewActivityCondType::FinishRegionSearchLogic,
+                &[&REGION_PLAY.to_string(), &REGION_SEARCH.to_string()],
+            )],
+        ),
+        cond(
+            COND_PLAY_FINISHED,
+            vec![cond_item(
+                NewActivityCondType::FinishRegionSearch,
+                &[&REGION_PLAY.to_string()],
+            )],
+        ),
+        cond(
             SALVAGE_UNLOCK_CONDS[0],
             vec![cond_item(
                 NewActivityCondType::QuestGlobalVarEqual,
@@ -1170,6 +1192,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
+        with_conds(
+            WATER_SPIRIT,
+            NewActivityType::WaterSpiritChallenge,
+            vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
+        ),
         kind(GCG_PVE, NewActivityType::GcgPve),
         kind(LEY_LINE, NewActivityType::LeyLineChallenge),
         kind(LANTERN, NewActivityType::SeaLamp24),
@@ -2512,6 +2539,9 @@ pub(crate) struct Caught {
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
+    /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
+    pub finished_plays: BTreeSet<u32>,
+    pub finished_searches: BTreeSet<(u32, u32)>,
 }
 
 fn group_bundle_reads() -> GroupBundleReads {
@@ -2524,6 +2554,16 @@ fn group_bundle_reads() -> GroupBundleReads {
     }
 }
 
+fn region_search_finish_reads() -> RegionSearchFinishReads {
+    RegionSearchFinishReads {
+        play: |world, _, play_id| world.resource::<Caught>().finished_plays.contains(&play_id),
+        search: |world, _, play_id, search_id| {
+            let finished = &world.resource::<Caught>().finished_searches;
+            finished.contains(&(play_id, search_id))
+        },
+    }
+}
+
 const CATCHER: Plugin = Plugin {
     name: "test-activity-catcher",
     api: 1,
@@ -2531,6 +2571,7 @@ const CATCHER: Plugin = Plugin {
         r.init_world(|world, _| {
             world.insert_resource(Caught::default());
             world.insert_resource(group_bundle_reads());
+            world.insert_resource(region_search_finish_reads());
             world.insert_resource(WinterCampReads {
                 group_gadgets: |_, group| {
                     (group == WINTER_DRIFT_GROUP).then_some(WINTER_DRIFT_GADGETS)
@@ -2917,6 +2958,18 @@ impl Harness {
         caught.finished.insert((activity, bundle_id));
 
         on_group_bundle_finished(&mut self.world, UID, bundle_id);
+        self.settle();
+    }
+
+    /// What 069's progress leaves: the search finished, the play too when `play_done`, announced.
+    pub(crate) fn finish_region_search(&mut self, play_id: u32, search_id: u32, play_done: bool) {
+        let mut caught = self.world.resource_mut::<Caught>();
+        caught.finished_searches.insert((play_id, search_id));
+        if play_done {
+            caught.finished_plays.insert(play_id);
+        }
+
+        on_region_search_finished(&mut self.world, UID);
         self.settle();
     }
 

@@ -456,6 +456,11 @@ pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     recheck(world, uid);
 }
 
+/// Official `onRegionSearchFinishEvent`: the cond refresh.
+pub fn on_region_search_finished(world: &mut World, uid: Uid) {
+    recheck(world, uid);
+}
+
 /// Official `TakeGeneralRewardEvent`: each opening record's kind, then the cond refresh.
 pub fn on_general_reward_taken(
     world: &mut World,

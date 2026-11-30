@@ -26,6 +26,31 @@ pub struct CloseRegionSearch {
 
 impl Intent for CloseRegionSearch {}
 
+/// 069's answers; until the seam installs them no play or search is finished.
+#[derive(Resource, Clone, Copy)]
+pub struct RegionSearchFinishReads {
+    /// Official `isPlayFinish`.
+    pub play: fn(&World, Entity, u32) -> bool,
+    /// Official `isRegionSearchFinish`: the play, then its search.
+    pub search: fn(&World, Entity, u32, u32) -> bool,
+}
+
+impl Default for RegionSearchFinishReads {
+    fn default() -> Self {
+        Self {
+            play: |_, _, _| false,
+            search: |_, _, _, _| false,
+        }
+    }
+}
+
+pub(crate) fn finish_reads(world: &World) -> RegionSearchFinishReads {
+    world
+        .get_resource::<RegionSearchFinishReads>()
+        .copied()
+        .unwrap_or_default()
+}
+
 /// The source is the activity's schedule, as official's `RegionSearchSource`.
 pub(crate) fn open(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
@@ -56,7 +81,10 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActivityCondStateChangeNotify;
+
     use super::*;
+    use crate::record::CondState;
     use crate::testing::*;
 
     #[test]
@@ -92,5 +120,21 @@ mod tests {
         harness.settle();
 
         assert!(harness.caught().region_opens.is_empty());
+    }
+
+    #[test]
+    fn a_finished_search_and_play_meet_their_conds_at_once() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        let met = |harness: &Harness| harness.record(WATER_SPIRIT).conds_in(CondState::Met);
+        assert!(met(&harness).is_empty());
+        harness.sent();
+
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH, false);
+        assert_eq!(met(&harness), [COND_SEARCH_FINISHED]);
+        harness.finish_region_search(REGION_PLAY, REGION_SEARCH + 1, true);
+
+        assert_eq!(met(&harness), [COND_SEARCH_FINISHED, COND_PLAY_FINISHED]);
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
+        assert_eq!(notifies.len(), 2);
     }
 }
