@@ -562,7 +562,7 @@ fn chess() -> ChessTables {
     }
 }
 
-/// Section 1 plays `DUNGEON` with one gallery per room.
+/// Section 1 plays `DUNGEON` with one gallery per room; section 2's second room weighs nothing.
 fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     let section = FleurFairDungeonRow {
         id: 20031,
@@ -578,7 +578,14 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         ability_groups: vec![vec![13], vec![19], vec![18]],
         ..FleurFairDungeonRow::default()
     };
-    ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", vec![section]).unwrap()
+    let weightless_room = FleurFairDungeonRow {
+        id: 20032,
+        section_id: 2,
+        gallery_weights: vec![BTreeMap::from([(6006, 50)]), BTreeMap::from([(6003, 0)])],
+        ..section.clone()
+    };
+    let sections = vec![section, weightless_room];
+    ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", sections).unwrap()
 }
 
 fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {

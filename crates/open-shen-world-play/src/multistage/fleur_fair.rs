@@ -111,17 +111,22 @@ pub(super) fn new(
         return refused("a fleur fair uid is not in the scene");
     }
 
+    let mut rng = world.resource_mut::<WorldRng>();
+    let Some(gallery_ids) = draw_galleries(row, &mut rng) else {
+        return refused("a fleur fair room drew no gallery");
+    };
+    let ability_groups = draw_ability_groups(row, &mut rng);
+
     let player = FleurFairPlayer {
         energy: row.initial_energy,
         min_energy: row.initial_energy,
         ..FleurFairPlayer::default()
     };
-    let mut rng = world.resource_mut::<WorldRng>();
     Ok(FleurFairPlay {
         activity_id,
         section_id,
-        gallery_ids: draw_galleries(row, &mut rng),
-        ability_groups: draw_ability_groups(row, &mut rng),
+        gallery_ids,
+        ability_groups,
         initial_energy: row.initial_energy,
         energy_limit: row.energy_limit,
         players: players.iter().map(|uid| (*uid, player.clone())).collect(),
@@ -130,15 +135,15 @@ pub(super) fn new(
     })
 }
 
-/// Official `weightSelectOne` per room; a room with no weight draws gallery 0.
-fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Vec<u32> {
+/// Official `weightSelectOne` per room; none when a room has no weight, as official refuses.
+fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Option<Vec<u32>> {
     let mut galleries = Vec::with_capacity(row.gallery_weights.len());
     for room in &row.gallery_weights {
         let items: Vec<(u32, u32)> = room.iter().map(|(id, weight)| (*id, *weight)).collect();
-        galleries.push(rng.pick_weighted(&items).copied().unwrap_or(0));
+        galleries.push(*rng.pick_weighted(&items)?);
     }
 
-    galleries
+    Some(galleries)
 }
 
 /// Official `randomSelect` of one index per grade; the load leaves no pool empty.
@@ -547,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn init_needs_the_owners_section_a_dungeon_and_every_uid_in_the_scene() {
+    fn init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene() {
         let mut harness = Harness::new();
         harness.load_control_group();
 
@@ -556,9 +561,14 @@ mod tests {
         let open_world = init(&mut harness, &[OWNER]);
         make_dungeon(&mut harness, &[OWNER]);
         let stranger = init(&mut harness, &[OWNER, Uid(404)]);
+        let section = |_: &World, _| Some((FLEUR_FAIR_ACTIVITY, 2));
+        harness.world.insert_resource(FleurFairReads { section });
+        let weightless_room = init(&mut harness, &[OWNER]);
+        reads(&mut harness);
         let made = init(&mut harness, &[OWNER]).unwrap();
 
         assert!(no_section.is_err() && open_world.is_err() && stranger.is_err());
+        assert!(weightless_room.is_err());
         let held = held(&harness, made);
         assert_eq!(
             (held.activity_id, held.section_id),
