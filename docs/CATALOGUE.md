@@ -11244,7 +11244,24 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client. Finish the challenge, then walk out
     and in again; nothing more is dropped for it.
 - [ ] **FEA-259** Expedition paths, assists and their requests.
+  - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`
+  - partial: the daily path draw onto map marks, the locked difficulty 1 path, the finish timer, the start (`ExpeditionStartReq` on the base schema), recall and reward (through `expedition start|recall|reward`), the detail's paths and count / assists: the start refuses one (official checks the friend's brief, which only multi holds), the assist record and `GetExpeditionAssistInfoListReq` (no base command)
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`)
+  - plan: 062 ("Expedition paths"), 034
+  - crates: feature-activity (`expedition_path.rs`, `expedition.rs`), resources, game (console)
+  - see also: FEA-258
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
+    with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later, log
+    in with the gate trace on; `ActivityInfoNotify` (or `GetActivityInfoRsp`) for 5017 lists seven
+    paths on seven distinct marks, the difficulty 1 path locked under the current challenge, and
+    the expedition page shows them.
+  - [ ] **In-game:** with that entry, in chat `expedition start <path_id> <avatar_id> <avatar_id>`
+    on a difficulty 2 path of the list with two owned avatars not on an avatar expedition; the
+    reply is `started path <path_id>` and the page shows the path under way with both avatars.
+    Blocked: prerequisite (the 7.2 client has no path request, so only the info shows it).
+  - [ ] **In-game:** with that path started, wait the 10 hours difficulty 2 needs; within 3 seconds
+    of them the trace shows the path finished, then in chat `expedition reward <path_id>`; the
+    reward of the path's level arrives and the path leaves the info.
 - [x] **FEA-260** Vintage (2016) presents: a stage opens on its rows' first open day and loads its untaken presents' groups in their own scenes; taking a present (`VintageFinishGroupByPresentId`) pays it once and unloads its groups out of range; the seek present cond; settle unloads the rest at once.
   - unit-tested: feature-activity `a_present_stage_opens_on_its_open_day_and_loads_its_groups`, `login_registers_the_open_untaken_presents_again`, `finishing_a_present_pays_it_once_and_unloads_its_groups`, `a_present_of_a_closed_stage_or_no_row_is_refused`, `a_full_bag_refuses_the_present_and_keeps_it_open`, `the_last_present_of_a_stage_meets_its_seek_cond`, `the_seek_cond_needs_every_stage_it_names_taken`, `a_present_group_of_another_scene_registers_and_unloads_in_that_scene`, `settling_closes_the_content_and_unloads_the_open_presents_now`, `the_detail_lists_every_stage_and_present`; script-feature-activity `vintage_finish_group_by_present_id_pays_once_then_is_minus_one`, `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`, `vintage_finish_group_by_present_id_is_minus_five_without_the_frames_group`, `vintage_finish_group_by_present_id_answers_a_refused_grants_retcode`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,

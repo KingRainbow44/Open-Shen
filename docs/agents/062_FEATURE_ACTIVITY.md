@@ -1816,7 +1816,7 @@ every `ScriptLib` function, building what each needs; the orchestrator's banked 
 priority override this plan's no-per-activity-logic scope for calendar batches). The first entry
 of `KINDS`: `NEW_ACTIVITY_EXPEDITION` (1301, activities 5017 and 5044 in 7.2), official
 `ExpeditionActivity`'s daily challenge half. Its expedition paths (official `startExpedition`,
-`recallExpedition`, `takeExpeditionReward`, assists) are not built and stay stubbed.
+`recallExpedition`, `takeExpeditionReward`) are under "Expedition paths"; assists are not built.
 
 `ActivityKind` gains two hooks, both no-ops in `base`:
 
@@ -1879,7 +1879,7 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   too, so its groups do not stay registered.
 - `detail`: `ExpeditionActivityDetailInfo` with each challenge by id (`open_time` is the begin
   plus `unlockTime` hours, official `getExpeditionChallengeOpenTime`), `cur_challenge_id`,
-  `is_content_closed` and `content_close_time`; no paths and `expedition_count` 0. The close time
+  `is_content_closed` and `content_close_time`, plus "Expedition paths"' list and count. The close time
   is official `calExpeditionContentCloseTime`, the reset that starts day `duration + 1` of the
   record's begin (`last_boundary` of the begin, then `duration` resets on), with `duration` the
   7.2 client's `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7) from 017's const values
@@ -1894,7 +1894,7 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   finished, as official `checkGrantRewards`. Else 055's `check_grant` of the row's `rewardId` with `EXPEDITION_REWARD` (a refusal
   keeps the challenge finished), `grant`, then the record's `ActivityInfoNotify`. Not built:
   official's `ExpeditionChallengeFinishedNotify { id }` after it (the base schema gives it no
-  command), `unlockTopExpeditionPath` (no paths), the stat log.
+  command), the stat log. `unlockTopExpeditionPath` is under "Expedition paths".
 - Tests (`expedition.rs`):
   `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`,
   `no_expedition_opens_without_its_schedule`,
@@ -1908,6 +1908,115 @@ message ExpeditionChallengeBin { uint32 id = 1; bool is_finished = 2; bool is_gr
   `the_content_closes_on_the_reset_after_its_last_day`,
   `a_new_schedule_unloads_the_replaced_records_groups`, `the_detail_survives_a_relog`. In-game checks
   on `expedition.rs` (unticked).
+
+### Expedition paths (`expedition_path.rs`, agent, FEA-259)
+
+Read against official 3.4 `ExpeditionActivity` (`tryRefresh`, `removeExpiredExpeditionPath`,
+`tryGenerateCandidatePathPool`, `tryFetchCandidatePath`, `checkAndDealWithFinishedPath`,
+`startExpedition`, `recallExpedition`, `takeExpeditionReward`, `unlockTopExpeditionPath`,
+`calcRewardLevel`) and `ActivityExpeditionExcelConfigMgr`. The 7.2 client has none of the four
+requests. Base gives `ExpeditionStartReq` a command (488), so it leaves `stubs.rs` for a handler;
+the recall, reward and assist list requests have none, so they are plain functions, and 034's
+`expedition start|recall|reward` console command reaches all three.
+
+017 reads four more 7.2 tables into `ActivityTables`: `ExpeditionPathRow` (`id`, `difficultyId`,
+`superElement` as element codes, `levelRewardList`), `ExpeditionDifficultyRow` (`id`,
+`needHours`, `minPlayer`, `maxPlayer`, `coef`, and the scrambled `GGFGHDCGOND` as the refresh
+count: 7.2 scrambles both refresh counts and every 3.4 and 7.2 row holds them equal),
+`ExpeditionBonusRow` (`avatarLevel`, `probability`) and `ExpeditionMarkRow`
+(`ExpeditionActivityMarkerExcelConfigData`, ids only). The consts are the 7.2 client's:
+`..._DAILY_COUNT_LIMIT` (4), `..._SUPER_ELEM_COEF` (2) and `..._2_PARAMS` slot 1 (`60,80`, official
+`getActivityExpeditionRewardLevelVec`).
+
+```proto
+// ExpeditionDetailBin gains (official ExpeditionScheduleBin's path half)
+  uint64 last_refresh_ms = 5;
+  repeated uint32 candidates = 6;      // official candidate_path_id_list, in draw order
+  repeated ExpeditionPathBin paths = 7;  // ascending path id
+  uint32 expedition_count = 8;
+  repeated uint32 history = 9;         // ascending; official history_path_id_list
+message ExpeditionPathBin {
+  uint32 path_id = 1; uint32 mark_id = 2; uint64 refresh_ms = 3;
+  int32 state = 4;  // the client's ExpeditionState
+  uint64 start_ms = 5; repeated uint32 avatar_ids = 6; float bonus_probability = 7;
+  uint32 challenge_id = 8;
+}
+```
+
+```rust
+// expedition_path.rs
+/// Official `tryRefresh`'s path half, run by the kind's start, login and daily refresh.
+pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId);
+/// Official `startExpeditionTimer`: a 3 second wall timer running `finish_due`.
+pub(crate) fn start_timer(world: &mut World, player: Entity);
+/// Official `checkAndDealWithFinishedPath`.
+pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId);
+/// Official `unlockTopExpeditionPath`, run by an in-time challenge finish.
+pub(crate) fn unlock_locked(detail: &mut ExpeditionDetailBin);
+pub(crate) fn path_infos(detail: &ExpeditionDetailBin) -> Vec<ExpeditionPathInfo>;
+pub struct PathStart { pub path_id: u32, pub avatar_ids: Vec<AvatarId>, pub assist_uid: u32,
+    pub assist_avatar_id: u32 }
+pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(), Retcode>;
+pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Retcode>;
+/// The reward level paid.
+pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u32, Retcode>;
+pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionStartReq)
+    -> ExpeditionStartRsp;
+```
+
+- Refresh, official order: once `last_refresh_ms` is unset or on another reset day than now, it
+  becomes now, `expedition_count` 0, every path refreshed on another day and still `NONE` or
+  `LOCKED` goes, the candidates are drawn again and fetched. Started and finished paths stay.
+- Candidate draw, skipped once the content closed: for each difficulty row, its refresh count of
+  distinct random paths of that difficulty (difficulty 1 only from paths never drawn before, its
+  history; none left only logs), all drawn paths join the history, then the candidates shuffle.
+- Fetch: the marks no path holds, shuffled; each candidate not already a path takes the last free
+  mark and leaves the candidates, as a `NONE` path refreshed now; a difficulty 1 path is `LOCKED`
+  unless the current challenge is finished, and carries the current challenge id. It stops when
+  the candidates or the marks run out.
+- Timer and finish: login (and the kind's start) starts one 3 second wall timer per player, a
+  runtime marker keeping it single; each tick, and the login, finish every `STARTED` path whose
+  start plus its difficulty's `needHours` has passed (no row or 0 hours: never), then the info
+  goes out once if any finished.
+- Start, official order, every refusal `FAIL` (the handler's `ACTIVITY_CLOSE` without an opening
+  expedition first): the content closed; the assist uid the player's own; no such path or not
+  `NONE`; `expedition_count` at the daily limit; an avatar listed twice; no path or difficulty
+  row; fewer avatars than `minPlayer` or more than `maxPlayer`; an avatar not owned, away on an
+  avatar expedition (player-core's `AvatarExpedition`) or on another path; then an assist (uid
+  and avatar both set) refuses: official checks the friend's brief, which only multi holds (not
+  built). Then the path is `STARTED` now with the avatars, and its bonus probability is the
+  difficulty's `coef` times the sum, per avatar, of the bonus row's probability at its level (the
+  last row whose `avatarLevel` it reaches) times the super element coef when the avatar's
+  element (its avatar row's depot's energy skill's `costElemType`, official
+  `getAvatarInitElemType`) is one of the path's, else 1. `expedition_count` rises, the info goes
+  out.
+- Recall: `FAIL` when the content closed, no such path, not `STARTED`, or no path row. A start
+  on today's reset day gives its count back. The path is `NONE` again, cleared; the info goes
+  out.
+- Reward: `FAIL` without the path, unless `FINISHED`, or without a path row. The level is the
+  number of `60,80` thresholds the bonus probability times 100 (clamped to 0..=100, truncated)
+  reaches; within `levelRewardList` that reward is checked (a refusal keeps the path) and granted
+  with `EXPEDITION_REWARD` under `ACTIVITY_EXPEDITION_REWARD`. The path then goes, even with a
+  level past the list (official pays nothing then), the candidates fetch again and the info goes
+  out. No content close check, as official.
+- An in-time challenge finish turns every `LOCKED` path `NONE` before its reward.
+- The detail's `path_info_list` (path, mark, state, start in seconds, avatars, bonus probability,
+  challenge) and `expedition_count`.
+- Not built: assists (the friend brief check, the assist's offline record and
+  `GetExpeditionAssistInfoListReq`, whose record list would never fill), the stat logs, the GM
+  helpers.
+- Tests (`expedition_path.rs`): `opening_draws_the_days_paths_onto_free_marks`,
+  `a_difficulty_one_path_waits_for_the_days_challenge`,
+  `a_new_day_keeps_started_paths_and_draws_again`,
+  `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`,
+  `the_bonus_probability_weighs_level_and_element`,
+  `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`,
+  `the_reward_pays_the_level_and_fetches_a_new_path`,
+  `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`,
+  `the_reward_level_follows_the_thresholds`,
+  `the_detail_lists_the_paths_and_the_count`; 017 reads the four rows. In-game checks under
+  FEA-259.
+
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
 For 053's `FailMistTrialDungeonChallenge` and `SetMistTrialServerGlobalValue` (the
@@ -6005,3 +6114,10 @@ most need an operator calendar entry, set through admin:
   picks, first pass flags and last difficulty. Tests seen failing on `todo!()` stubs, then
   passing. Not built: wearing buffs, energy and scheme ability groups, the assist save, the score
   rewards. In-game checks under FEA-248, not run.
+- [11-30-2026] (06:52:43) The expedition's paths on `feat/activity-kinds-c` (FEA-259), as designed
+  under "Expedition paths": 017's path, difficulty, bonus and mark rows, the daily draw and fetch,
+  the 3 second finish timer, `start` (`ExpeditionStartReq` on the base schema), `recall`,
+  `take_reward`, the in-time challenge finish unlocking the locked paths, the detail's paths and
+  count, and 034's `expedition start|recall|reward`. Tests seen failing on `todo!()` stubs, then
+  passing; the fetch's held candidate fix seen failing first too. Not built: assists and their
+  list. In-game checks under FEA-259, not run.
