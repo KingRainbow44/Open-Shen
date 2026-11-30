@@ -6385,13 +6385,35 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     - blocked: server data (079 "Tower defense controller scripts")
   - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
     - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
-- [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
+- [x] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
   `GetFleurFairMultistagePlayGalleryTempValue`, `FinishFleurFairGalleryStageByUid`).
-  - partial: the fleur fair calls answer official's no-play failure (051 task)
-  - unit-tested: script-world-play `the_fleur_fair_play_calls_answer_officials_failure`
-  - blocked: server data (079 "Fleur fair dungeon params and section execs")
+  - partial: init from the scene owner's opening fleur fair and latest section (a gallery per
+    room and an ability group per energy grade drawn), the preview, gallery and boss stages (a
+    boss timeout fails), the boss stage's ability groups by energy grade, buff energy with
+    `FleurFairBuffEnergyNotify` (no 7.2 command id), the gallery stage finish, the temp values,
+    `fleur_fair_info` and the co-op preview's all-enter event / the gallery and boss settle
+    notifies and stats, `FleurFairDungeonFinishEvent` for FEA-279's section watchers, the
+    finish notify (no command id), the settle reward and the GM overrides
+  - unit-tested: world-play
+    `init_needs_the_owners_section_a_dungeon_and_every_uid_in_the_scene`,
+    `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
+    `the_preview_needs_its_params_and_a_gallery_an_index_within_the_rooms`,
+    `the_boss_stage_gives_the_groups_the_energy_reached_and_the_end_takes_them`,
+    `a_boss_stage_running_out_fails_and_each_stage_counts_its_seconds`,
+    `finishing_a_gallery_stage_needs_that_stage_and_the_player_in_the_scene`,
+    `the_info_carries_the_galleries_groups_and_stage_indexes`,
+    `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`; script-world-play
+    `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
+    `the_fleur_fair_calls_read_and_change_the_play`; resources
+    `an_activity_ability_group_reads_its_index_and_server_name`,
+    `a_section_reads_its_gallery_weights_per_room_and_pools_per_grade`
+  - [ ] **In-game:** with the fleur fair dungeon unlocked, enter dungeon 5310; once its main
+    group starts the play, the boss stage gives every avatar the ability groups of the grades
+    its buff energy reached, and they come off when the play ends.
+    - blocked: server data (079 "Fleur fair dungeon params and section execs": `WindFlora_Main`
+      and the ability group names)
 
 ### 6.4 Seal battles
 Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. Milestones: M5.

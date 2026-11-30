@@ -1422,9 +1422,8 @@ pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
 
 Read for 053's fleur fair and Irodori chess names against official 3.4
 `FleurFairMultistagePlay` and `IrodoriChessMultistagePlay` with its `IrodoriTowerDefensePlay`.
-The fleur fair kind is not built (agent, pending review): `MultistageKind::from_lua_code` keeps
-refusing type 2, so no play of it exists and its bindings answer official's failure. The Irodori
-chess kind is built (WLD-389, "Irodori chess play" below).
+Both kinds are built: fleur fair under "Fleur fair play" (WLD-349) and Irodori chess under
+"Irodori chess play" (WLD-389), below.
 
 - Fleur fair (type 2): official `initByParamTable` takes the scene owner's opening
   `FleurFairActivity` and its `initDungeonParam`, which draws the room galleries
@@ -1434,14 +1433,88 @@ chess kind is built (WLD-389, "Irodori chess play" below).
   `subPlayerEnergy` floored at 0, `setPlayerEnergy` capped at the row's `energyLimit`), the GM
   gallery temp values and the preview, gallery and boss stages hang off that init. Its
   controller, `WindFlora_Main`, is empty in the pack (same entry). 017 now loads the two columns
-  as `FleurFairDungeonRow::gallery_weights` and `ability_groups` when a pack carries them; the
-  kind stays unbuilt on the controller.
+  as `FleurFairDungeonRow::gallery_weights` and `ability_groups` when a pack carries them.
 - Irodori chess (type 6): official `initByParamTable` adds `IrodoriTowerDefensePlay`, whose
   `init` needs a dungeon scene, the `IrodoriChessMapExcelConfigData` row of its dungeon, a
   one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
   `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq` (no 7.2 command: the
   22129 once taken for it is a puzzle fighter request, 009 11-27 third pass), and its controller
   modules are empty (079#tower-defense-controller-scripts).
+
+### Fleur fair play (WLD-349)
+
+Built from official 3.4 `FleurFairMultistagePlay` and `FleurFairActivity::initDungeonParam`, in
+`multistage/fleur_fair.rs`, on the assumed `WindFlora_Main` (079 "Fleur fair dungeon params and
+section execs").
+
+```rust
+// multistage/fleur_fair.rs
+pub const GALLERY: u32 = 4;
+pub const BOSS: u32 = 5;
+pub const PREVIEW: u32 = 6;
+/// The seam's read of a uid's opening FLEUR_FAIR activity id and latest open section.
+pub struct FleurFairReads { pub section: fn(&World, Uid) -> Option<(u32, u32)> }
+pub struct FleurFairPlayer { pub energy: u32, pub min_energy: u32, pub ability_groups: Vec<String> }
+pub struct FleurFairPlay { pub activity_id: u32, pub section_id: u32, pub gallery_ids: Vec<u32>,
+    pub ability_groups: BTreeMap<u32, u32>, pub initial_energy: u32, pub energy_limit: u32,
+    pub players: BTreeMap<Uid, FleurFairPlayer>, pub team: BTreeSet<Uid>,
+    pub preview_stage_index: u32, pub preview_display_duration: u32, pub gallery_stage_index: u32,
+    pub preview_entered: BTreeSet<Uid>, pub gallery_cost_s: u32, pub boss_cost_s: u32,
+    pub gallery_temp_values: BTreeMap<String, i32> }
+pub fn energy(world: &World, play: Entity, uid: Uid) -> u32;
+pub fn add_energy(world: &mut World, play: Entity, uid: Uid, delta: i32);
+pub fn set_energy(world: &mut World, play: Entity, uid: Uid, energy: u32);
+pub fn gallery_ids(world: &World, play: Entity) -> Vec<u32>;
+pub fn gallery_temp_value(world: &World, play: Entity, key: &str) -> i32;
+pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(), PlayError>;
+
+// open-shen-resources (017)
+pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub ability_group: String }
+// FleurFairDungeonRow gains initial_energy and energy_limit.
+```
+
+- Init: the scene owner, or else the first scene player, must have an opening `FLEUR_FAIR`
+  (`FleurFairReads`, the game seam over 062's `latest_dungeon_section`); its section's dungeon row
+  must carry both server columns; the scene must be a dungeon and every play uid in it. One
+  gallery is drawn per room by weight (0 for a room with no weight) and one ability group index
+  per energy grade, uniformly. Each play uid starts at the row's `initialEnergy`, which is also
+  its least energy. The team is the dungeon team.
+- Stages: a preview needs `preview_stage_index` and `preview_display_duration`; a gallery stage
+  needs `gallery_stage_index` from 1 to the room count, set even when refused, as official. The
+  boss stage's init gives each scene player the names of the grades their energy reached, and
+  its start attaches them to every avatar (the none filter). Any other type runs as the base.
+  A preview with index 0 counts every scene player as entered. In a co-op dungeon
+  (`DungeonScene::multi_player`), the whole team entering a preview raises
+  `EVENT_FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER` with the play index and stage type.
+- Ends: a preview's end forgets the entries; a gallery stage adds its scene seconds to the
+  gallery cost, a boss stage sets the boss cost. A boss stage running out on its timer fails;
+  every other timer passes. The play's end and a player leaving the scene detach the groups; a
+  leaving player also drops out of the team.
+- Energy: an add saturates and a negative delta subtracts, floored at 0. Every write is capped at
+  the row's `energyLimit`, lowers the least energy, and sends `FleurFairBuffEnergyNotify` to the
+  player while in the scene. It has a base command and no 7.2 one. An entering player gets their
+  info at the initial energy if new, the energy notify and the stage info.
+- `FinishFleurFairGalleryStageByUid`: -1 outside a gallery stage or for a uid not in the scene,
+  else 0. `FleurFairFinishGalleryStageNotify` has no command, so nothing is sent.
+- `GetFleurFairMultistagePlayGalleryTempValue` reads official's map, which only the unbuilt GM
+  overrides fill, so it answers 0.
+- `fleur_fair_info`: the drawn ability group indexes in grade order, the galleries and the three
+  stage values. The 7.2 `InBattleFleurFairInfo` has none of these fields.
+- The ability group names are a server column of `ActivityAbilityGroupExcelConfigData`
+  (`abilityGroup`), which the 7.2 rows lack. A row without a name gives no group (079 "Fleur fair
+  dungeon params and section execs").
+- Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
+  group stats), the monster hurt stats, `FleurFairDungeonFinishEvent` for 062's section watchers,
+  the settle reward and the GM overrides.
+- Tests (`fleur_fair.rs`): `init_needs_the_owners_section_a_dungeon_and_every_uid_in_the_scene`,
+  `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
+  `the_preview_needs_its_params_and_a_gallery_an_index_within_the_rooms`,
+  `the_boss_stage_gives_the_groups_the_energy_reached_and_the_end_takes_them`,
+  `a_boss_stage_running_out_fails_and_each_stage_counts_its_seconds`,
+  `finishing_a_gallery_stage_needs_that_stage_and_the_player_in_the_scene`,
+  `the_info_carries_the_galleries_groups_and_stage_indexes`,
+  `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`; 053's
+  `the_fleur_fair_calls_read_and_change_the_play`. In-game: WLD-349.
 
 ### Irodori chess play (WLD-389)
 
@@ -2447,3 +2520,7 @@ None.
   on the assumed controller modules. Tests seen failing on `todo!()` first, except
   `destroying_a_gadget_outside_the_tower_gears_is_refused`, written after. In-game checks under
   WLD-389, not run.
+- [11-30-2026] WLD-349 on `feat/world-play-multistage-kinds`: the fleur fair play (type 2) and
+  its six calls as "Fleur fair play" above, built on the assumed `WindFlora_Main`; the ability
+  group names wait on a server column. Tests seen failing on `todo!()` first. In-game check
+  under WLD-349, not run.

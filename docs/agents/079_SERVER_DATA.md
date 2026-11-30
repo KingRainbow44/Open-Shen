@@ -3061,7 +3061,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Fleur fair dungeon params and section execs
 
-- **Plans:** `051_WORLD_PLAY.md` (the unbuilt fleur fair kind), `053_SCRIPT_LIB.md`
+- **Plans:** `051_WORLD_PLAY.md` (the fleur fair kind), `053_SCRIPT_LIB.md`
   (`open-shen-script-world-play`'s `fleur_fair.rs`), `062_FEATURE_ACTIVITY.md` (the unbuilt
   `FLEUR_FAIR` kind).
 - **Missing:**
@@ -3117,6 +3117,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gates, so the next pack can drop them. Still missing: the two dungeon columns (official 3.4
   data carries them for sections 1 to 4, a pack change) and `Common/WindFlora_Main` (051's type
   2 play, WLD-349) (`feat/activity-kinds-d`).
+- `[11-30-2026]` 051's fleur fair play (type 2) is built on the assumed `WindFlora_Main` (WLD-349,
+  `feat/world-play-multistage-kinds`), drawing from the two dungeon columns the pack carries.
+  Also missing: `ActivityAbilityGroupExcelConfigData`'s server column `abilityGroup`, the ability
+  group name of each index, which official 3.4 data carries (activity 2003's indexes 13 to 24,
+  a pack change). Without it the boss stage gives no group. A recording of
+  `AbilityChangeNotify` as the boss stage starts also shows each grade's group.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),

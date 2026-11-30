@@ -2880,9 +2880,7 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
 Each matches official 3.4 `script_lib.cpp`. The Irodori chess calls find
 `findPlay<SceneMultistagePlay>` keyed `(group_id, play_index)` (or `main_group_id`) and then its
 `IrodoriTowerDefensePlay` part; the fleur fair calls find `findPlay<FleurFairMultistagePlay>`.
-The Irodori chess kind is built (051 "Irodori chess play", WLD-389); the fleur fair kind is not
-(051 "Fleur fair and Irodori chess kinds"), so its calls take official's failure for a missing
-play, without reading their arguments, as batch 19's chess calls do.
+Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (WLD-349).
 
 | Name | Lua arguments | Returns |
 |---|---|---|
@@ -2892,12 +2890,12 @@ play, without reading their arguments, as batch 19's chess calls do.
 | `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | 0 once a tower gadget (a gear's gadget) is killed; -1 without the frame's group, the play, the entity or for another gadget |
 | `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1: the foundation part (048's `FoundationComp`) is not built |
 | `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | 0 once the values are added to the tower's kept ones; -1 without the frame's group, the play or for a gadget outside the gears |
-| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | `{}`: no fleur fair play exists |
-| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | -1, as above |
-| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | -1, as above |
-| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
-| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
-| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
+| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the gallery drawn per room; `{}` without a fleur fair play keyed `(group_id, play_index)` |
+| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | 0 once set (capped at the section's limit); -1 without the play |
+| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | 0 once added, a negative delta floored at 0; -1 without the play |
+| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | the uid's energy; 0 without the play or the uid |
+| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | 0 in a gallery stage with the uid in the scene; -1 otherwise or without the play |
+| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0: only official's unbuilt GM overrides set values |
 | `GetFleurFairDungeonSectionId` | `()` | 0 outside a dungeon or without the opening activity; else 062's latest section (`open-shen-script-feature-activity`) |
 
 - The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
@@ -2922,8 +2920,10 @@ play, without reading their arguments, as batch 19's chess calls do.
   `the_fleur_fair_play_calls_answer_officials_failure` and
   `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`). Since WLD-389 the
   first is `the_irodori_chess_calls_answer_officials_failure_without_the_play`, beside
-  `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon.
-- In-game: none here; WLD-389 holds the Irodori chess checks. No 7.2 script calls the thirteen
+  `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon. Since
+  WLD-349 the second is `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
+  beside `the_fleur_fair_calls_read_and_change_the_play` in a fleur fair dungeon.
+- In-game: none here; WLD-349 and WLD-389 hold the checks. No 7.2 script calls the thirteen
   names or inits type 2 or 6: the fleur fair dungeon's controller is empty
   (079#fleur-fair-dungeon-params-and-section-execs) and so are the Irodori chess modules
   (079#tower-defense-controller-scripts).
