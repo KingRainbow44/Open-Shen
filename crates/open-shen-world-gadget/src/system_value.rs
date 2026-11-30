@@ -1,5 +1,7 @@
 //! The ability actions that write a level's `ElementCoeffExcelConfigData` value to the server map.
 
+use std::sync::Once;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, SystemValueType};
 use open_shen_world_ability::exec::try_eval;
@@ -42,7 +44,7 @@ pub(crate) fn set_system_value_to_override_map(
         return Ok(());
     };
 
-    let add_hurt = mastery_bonus(world, ctx.target, MasteryCurve::AddHurt).unwrap_or(0.0);
+    let add_hurt = mastery_or_zero(world, ctx.target, MasteryCurve::AddHurt);
     let value = row.system_value(params.value_type, add_hurt);
     set_server_override(world, ctx, &params.key, value);
     Ok(())
@@ -67,10 +69,21 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
         return Ok(());
     };
 
-    let delta = mastery_bonus(world, ctx.target, MasteryCurve::CrystalShieldHp).unwrap_or(0.0);
+    let delta = mastery_or_zero(world, ctx.target, MasteryCurve::CrystalShieldHp);
     let value = (delta + 1.0) * row.player_shield_level_co;
     set_server_override(world, ctx, &params.override_map_key, value);
     Ok(())
+}
+
+fn mastery_or_zero(world: &World, target: Entity, curve: MasteryCurve) -> f32 {
+    static MISSING: Once = Once::new();
+
+    mastery_bonus(world, target, curve).unwrap_or_else(|| {
+        MISSING.call_once(|| {
+            debug!("no CONST_VALUE_ELEMENT_MASTERY_PARAM: system values skip mastery")
+        });
+        0.0
+    })
 }
 
 fn place(world: &World, target: Entity) -> Place {
