@@ -6960,3 +6960,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `v72_role_combat_surrender_rsp_is_20120_with_the_acts_at_7_and_the_difficulty_at_10` and
   `v72_role_combat_continue_fight_takes_25643_empty`, written with the mapping (not seen
   failing first).
+- [11-29-2026] (20:47:26) rv831 fixes (protocol 78dc2dc): base `RoleCombatCheckEndReq` takes
+  command 1924 and maps to 20463 (`ECIEJJDEOJD`, empty, cmd id getter 0x1480A9B10), sent by the
+  Theater module's 0x149D83C20 from the act end page's check end (`btnCheckEnd`, 0x14BD73CF0).
+  The lock pairs 20120 with 20463, not 8423: check end sets the shared request lock (the page's
+  0x270, byte 0x10) before sending, 8423's sender takes none, and 20120's handler (0x149D78030)
+  frees it; 20120's `names.toml` evidence says so. Open Shen answers both with 20120 (082 open
+  question 10). 20120's 11 (0x2C) is an extra count added to the cleared acts for the medal: the
+  page refresh (0x14C800200) sums it with the finished count against constant 5841's comma list
+  (0x152162C20, 0x152162E70) and shows its line only while 11 is not 0; it stays unmapped and
+  unsent, as does 8's list. Override, `names.toml`, the base lock and golden
+  `v72_role_combat_check_end_takes_20463_empty`, seen failing first. Generator output otherwise
+  differs only by `RoleCombatData.cur_round`'s place in `cmd_tower.proto` (from 2a89e16), left
+  as it is.
