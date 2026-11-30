@@ -716,12 +716,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `GetPlayerTokenReq.account_type`, the `unlocked_skill_depot_id_list` rename, the
   `ClientSetGameTime` pair and `ChangeAvatarReq`'s cmd id and certain fields; mask v70's two
   fields; replace the enter scene placeholders and regenerate.
-- [x] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
+- [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
-  with its source, and regenerate. The last two, the eye point pair below and
-  `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92), are mapped by agent
-  guesses (Progress, 11-30-2026); their in-game checks keep the blockers.
-  - [x] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
+  with its source, and regenerate. Blocked (client recovery, PRO-13): the last two, the eye point
+  pair below and `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92), are
+  mapped by agent guesses (Progress, 11-30-2026), neither recovered nor tried live.
+  - [ ] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
     `region_group_id`. Blocked (server data, 079 "Eye point region ids"): the 7.2 client reads
     neither 13 nor 14, and nothing in it orders them (Progress, 11-27 13:04 and 11-29). `PlayerLoginRsp.is_new_player` (15) and
     `region_entity_id` (15) are mapped.
@@ -7023,18 +7023,22 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     as it is.
 - [11-30-2026] `feat/proto-v72-gaps`, the build-first sprint's protocol gap pass (PRO-13, PRO-34,
   PRO-60, PRO-308, PLT-92, and mappings for FEA-352, FEA-353, FEA-315, FEA-53 and GCG-30), static,
-  from the 7.2 version dump alone (protocol 11995e9 to f1e1e63). One rule did most of the work: the
-  dump's obfuscated field name is a function of the real name, so a field shares its token with
-  every field of that name (`retcode` is one token across 1593 fields).
+  from the 7.2 version dump alone (protocol 11995e9 to f1e1e63; the bump also carries 30771ae,
+  ee42155, 2510ba5 and 5ad9f77, other branches' commits already on the protocol's main). One rule
+  did most of the work: the dump's obfuscated field name is a function of the real name, so a
+  field shares its token with every field of that name (`retcode` is one token across 1593
+  fields).
   - Agent guesses, each override marked so, golden tests seen failing first:
     `PlayerEyePointStateNotify` `region_config_id` 13 and `region_group_id` 14 (the client reads
     neither); `AddNoGachaAvatarCardNotify` `initial_level` 12 and `initial_promote_level` 2 (neither
-    read); `GetPlayerTokenRsp` `is_login_white_list` 74 and `is_watchdog_uid` 646 (three unread bools
-    for two names; base's `unknown_7` is the third); `TrialAvatarActivityRewardDetailInfo`
-    `passed_dungeon` 13 and `received_reward` 4 (five unread bools).
-  - Found: 7.2's trial reward detail has no `is_can_take_reward`. That name's 7.2 token is held by
-    the Irodori-style replies (27629, 6699, 1353: `MJOLJPBDHJC`, `MAKGNHCEHEE`), and none of the
-    detail's five bools carries either, where 7.0's detail shares its bool with Irodori's.
+    read); `GetPlayerTokenRsp` `is_login_white_list` 74 and `is_watchdog_uid` 646 (three bools no
+    recovered reader tells apart, for two names; base's `unknown_7` is the third); `TrialAvatarActivityRewardDetailInfo`
+    `passed_dungeon` 13 and `received_reward` 4 (five bools with no recovered reader), dropped
+    again in review (below).
+  - Found: no bool of 7.2's trial reward detail carries `is_can_take_reward`'s 7.2 name. That
+    token is held by the Irodori-style replies (27629, 6699, 1353: `MJOLJPBDHJC`,
+    `MAKGNHCEHEE`), and none of the detail's five bools carries either, where 7.0's detail shares
+    its bool with Irodori's.
   - Mapped from the dump's tokens, the meanings of the unnamed request fields from 069's 11-25
     static read: base commands 1980 to 1986, `HuntingV2SelectDifficultyReq`/`Rsp` (26913, 8205),
     `HuntingV2StartNotify` (1078), `HuntingV2OngoingNotify` (25214), `HuntingV2SuccessNotify`
@@ -7055,3 +7059,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - The lock gained `command 1979 RoleCombatScheduleDetailNotify`, which its branch gave the proto
     without the lock line. The generator's `--check` still lists only `cmd_tower.proto`
     (`RoleCombatData`'s field order), left as it is.
+  - Review fixes (same date): the trial detail's 13 and 4 are dropped, so the 7.2 client gets the
+    detail's bytes as before; its five bools have no recovered reader (readers unknown), and 7.0
+    counts `is_can_take_reward` among its five, so a wrong pick would flip another trial state.
+    PRO-308 stays partial on its client recovery blocker. Base `HuntingV2SelectDifficultyReq`/`Rsp`
+    take the dump's plain name `difficulty_level` for their difficulty.

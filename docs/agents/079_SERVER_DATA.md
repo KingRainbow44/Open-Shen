@@ -1644,11 +1644,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
-- [11-30-2026] WLD-364: `TrySetPlayerEyePoint` runs as the Lua helper of the same name and
-  arguments in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`):
-  set the small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set
-  the player's vision types (`{1}` on a clear). A recording of a group that calls it still confirms
-  the native call does no more than its Lua twin.
+- [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
+  in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
+  small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
+  player's vision types (`{1}` on a clear) whatever the set or clear answered; only spheres and
+  cubes are tested. A recording of a group that calls it would settle whether official's native
+  call does more than its Lua twin.
 
 ### Gear start and stop values
 
@@ -3963,8 +3964,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the notifies show).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
 - [11-30-2026] The difficulty pick (26913, 8205), the fight notifies (1078, 25214, 5171, 20770) and
-  the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so a
-  recording decodes them by name.
+  the offer update (23694) are mapped as base `HuntingV2*` messages (009, same date), so the
+  messages decode by name.
 
 ### Natlan donation rules
 

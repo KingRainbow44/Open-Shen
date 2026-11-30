@@ -626,8 +626,9 @@ variable, 046), `GetConfigIdByEntityId` and `GetTeamUidByEntityId` read as their
 every call site and are bound (`GetTeamUidByEntityId` as `GetUidByTeamEntityId`, under "M6 uid
 and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: the pack's
 `Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
-eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1, and
-the native call runs that body (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
+eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1
+whatever the set or clear answered, and tests only spheres and cubes; the native call runs that
+body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
 stub, and `tests/catalogue.rs` lists it, until its call sites or the 7.2 client make its meaning
 unambiguous; its meaning is never guessed.
 
@@ -4440,5 +4441,13 @@ the feature each proves:
   group script by the two tables' `config_id`, the position from the frame player's current avatar.
   Tests `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`,
   `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types` and
-  `try_set_between_the_regions_keeps_the_point_and_opt_0_leaves_the_vision_types`, seen failing
-  on a `todo!()` stub first. In-game check under WLD-364, not run.
+  `try_set_between_the_regions_keeps_the_point_and_the_vision_types`, seen failing on a `todo!()`
+  stub first. In-game check under WLD-364, not run.
+  - Review fixes (same date), matching the twin: the vision types apply on `opt_type` 1 whatever
+    the set or clear answered, a nil `opt_type` or list changes no vision type, and a region other
+    than a sphere or a cube is neither inside nor outside. Tests
+    `try_set_applies_the_vision_types_even_when_the_set_or_clear_fails`,
+    `try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change`,
+    `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test` and
+    `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types` (split from the between test,
+    which now asserts the kept point), the first three seen failing first.

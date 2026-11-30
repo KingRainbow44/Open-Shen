@@ -972,4 +972,4 @@ each proves:
   `half_remote_takes_the_recorded_spec_unless_a_row_names_it`, the radius and code tests extended.
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-360): the eye point notify's region config and group ids
   reach the 7.2 client at 13 and 14, an agent guess (009, same date, 079 "Eye point region ids").
-  In-game check under WLD-360, not run.
+  No in-game check: the 7.2 client reads neither.

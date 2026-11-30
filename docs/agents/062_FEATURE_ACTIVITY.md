@@ -5919,6 +5919,6 @@ most need an operator calendar entry, set through admin:
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
 - [11-30-2026] `feat/proto-v72-gaps` (PRO-308): the trial reward detail's `passed_dungeon` and
-  `received_reward` reach the 7.2 client at 13 and 4, an agent guess among five unread bools (009,
-  same date); 7.2 has no `is_can_take_reward` in the detail, so nothing is sent for it. In-game
-  check under PRO-308, not run.
+  `received_reward` stay unmapped for 7.2: the detail has five bools with no recovered reader
+  (readers unknown), and a guess was dropped in review (009, same date). No bool of the five
+  carries `is_can_take_reward`'s 7.2 name. In-game check under PRO-308, not run.

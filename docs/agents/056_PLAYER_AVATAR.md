@@ -2442,4 +2442,5 @@ feature each proves:
   (the window is under the design).
 - [11-30-2026] `feat/proto-v72-gaps` (ACC-129): `AddNoGachaAvatarCardNotify`'s `initial_level` and
   `initial_promote_level` reach the 7.2 client at 12 and 2, an agent guess (009, same date); the
-  card handler is unchanged. In-game check under ACC-129, not run.
+  card handler is unchanged and ACC-129 stays open, since the 7.2 card popup reads neither.
+  In-game check under PRO-60, not run.
