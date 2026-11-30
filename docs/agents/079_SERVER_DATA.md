@@ -1529,6 +1529,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] WLD-159: the official 4.0 server scripts call `EnterCurve(context, uid, curve_id,
+  point_id, OceanCurrent)` once, from `V4_0/Undersea_OceanCurrent` (the curve and point ids are the
+  gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a stub.
 
 ### Gear start and stop values
 
@@ -2468,6 +2471,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a play; the values go under the gadget's `crucible_config` key.
 - **Recoverable:** partial (values from packets, key from AnimeGamesLua).
 - **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
+- [11-30-2026] WLD-202: the official 3.4 server scripts hold one `crucible_config`, on a gadget of
+  activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 set adds none. The play
+  itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
+  recordings above stay the only source for 7.2 gadgets.
 
 ### Gadget chain event groups
 
@@ -2736,6 +2743,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
 - **Recoverable:** full for the default skills from recordings; partial from the client alone.
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
+- [11-30-2026] WLD-386: the official 3.4 server rows carry the index of all 14
+  `HideAndSeekSkillExcelConfigData` rows (ids and skill ids as 7.2's): 1 to 14 take 1, 2, 0, 3,
+  4, 5, 7, 8, 6, 9, 10, 11, 12, 0. The next pack seeds them as `galleryAbilityGroupIndex`; no
+  recording is needed for the 3.4 table. The v4 table's skills (q207 picks) have none: a pick
+  takes the index of the 3.4 row with its `skillID` and camp, else its slot's default (agent),
+  so the six v4-only skill ids stay unrecovered.
+
 
 ### Tower defense controller scripts
 
