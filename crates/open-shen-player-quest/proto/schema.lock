@@ -59,7 +59,7 @@ message ExecStateBin
   field 5 events_items EventsItemBin repeated
   field 6 scene_vars SceneVarBin repeated
   field 7 holy_soil_running bool implicit
-  field 8 holy_soil_regions uint32 repeated
+  field 8 holy_soil_regions map<uint32,bool> repeated
   field 9 weapon_modes map<uint32,uint32> repeated
   field 10 finished_anecdotes uint32 repeated
   field 11 bored_open bool implicit

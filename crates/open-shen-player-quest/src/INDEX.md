@@ -192,7 +192,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (once per equal exec, with the quest's state) until `run_held` on its next entry there;
   `drop_held` forgets a rolled back step's.
 - `exec/holy_soil.rs`: The assumed holy soil execs on `ExecState`: `BEGIN_HOLY_SOIL`,
-  `FINISH_HOLY_SOIL` and the map region enable and disable.
+  `FINISH_HOLY_SOIL` and the map region enable and disable, kept only where they differ from the
+  region row's starting state.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
 - `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials

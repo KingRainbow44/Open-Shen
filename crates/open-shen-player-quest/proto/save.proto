@@ -173,7 +173,8 @@ message ExecStateBin {
   repeated EventsItemBin events_items = 5;
   repeated SceneVarBin scene_vars = 6;
   bool holy_soil_running = 7;
-  repeated uint32 holy_soil_regions = 8;
+  // A region to its state, only where it is not the table's default.
+  map<uint32, bool> holy_soil_regions = 8;
   map<uint32, uint32> weapon_modes = 9;
   repeated uint32 finished_anecdotes = 10;
   bool bored_open = 11;

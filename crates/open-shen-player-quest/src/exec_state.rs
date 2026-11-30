@@ -84,8 +84,8 @@ pub struct AbyssWar {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HolySoil {
     pub running: bool,
-    /// `HolySoilMapRegionExcelConfigData` regions.
-    pub regions: BTreeSet<u32>,
+    /// A `HolySoilMapRegionExcelConfigData` region to its state, only where it is not the row's.
+    pub regions: BTreeMap<u32, bool>,
 }
 
 /// A dungeon exec waiting for its dungeon; `params` are the exec's own, dungeon first.
@@ -175,7 +175,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         events_items,
         scene_vars,
         holy_soil_running: state.holy_soil.running,
-        holy_soil_regions: state.holy_soil.regions.iter().copied().collect(),
+        holy_soil_regions: state.holy_soil.regions.clone().into_iter().collect(),
         weapon_modes: state.weapon_modes.clone().into_iter().collect(),
         finished_anecdotes: state.finished_anecdotes.iter().copied().collect(),
         bored_open: state.bored_open,
@@ -283,7 +283,7 @@ mod tests {
             scene_vars: BTreeMap::from([((SceneId(3), "Scenevar_GZJR".into()), -2)]),
             holy_soil: HolySoil {
                 running: true,
-                regions: BTreeSet::from([1003, 1019]),
+                regions: BTreeMap::from([(1002, false), (1003, true)]),
             },
             weapon_modes: BTreeMap::from([(11428, 1)]),
             finished_anecdotes: BTreeSet::from([100001]),

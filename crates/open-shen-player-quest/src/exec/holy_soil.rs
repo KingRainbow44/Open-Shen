@@ -4,6 +4,7 @@ use open_shen_resources::QuestExec;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::exec_state::exec_state;
+use crate::tables;
 
 pub(super) fn begin_holy_soil(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     exec_state(cx.world, cx.player).holy_soil.running = true;
@@ -20,31 +21,38 @@ pub(super) fn enable_holy_soil_map_region(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
-    let region = ExecParams::of(exec).u32(0)?;
-
-    exec_state(cx.world, cx.player)
-        .holy_soil
-        .regions
-        .insert(region);
-    Ok(())
+    set_map_region(cx, exec, true)
 }
 
 pub(super) fn disable_holy_soil_map_region(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
-    let region = ExecParams::of(exec).u32(0)?;
+    set_map_region(cx, exec, false)
+}
 
-    exec_state(cx.world, cx.player)
-        .holy_soil
-        .regions
-        .remove(&region);
+/// A region's row says whether it starts enabled; only a state differing from that is kept.
+fn set_map_region(cx: &mut ExecCx, exec: &QuestExec, enabled: bool) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let region = params.u32(0)?;
+    let data = tables(cx.world);
+    let Some(row) = data.quest().holy_soil_regions.get(region) else {
+        return Err(params.bad(0, "a holy soil map region"));
+    };
+
+    let mut state = exec_state(cx.world, cx.player);
+    if enabled == row.enabled_by_default {
+        state.holy_soil.regions.remove(&region);
+    } else {
+        state.holy_soil.regions.insert(region, enabled);
+    }
+
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::BTreeMap;
 
     use super::*;
     use crate::exec_state::{ExecState, HolySoil};
@@ -71,18 +79,20 @@ mod tests {
     }
 
     #[test]
-    fn map_regions_are_enabled_and_disabled_one_by_one() {
+    fn a_map_region_keeps_only_a_state_its_row_does_not_start_with() {
         let mut harness = Harness::new();
         let enable = enable_holy_soil_map_region;
         let disable = disable_holy_soil_map_region;
 
         run_exec(&mut harness, QUEST, MAIN, enable, &["1003"]).unwrap();
-        run_exec(&mut harness, QUEST, MAIN, enable, &["1002"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, disable, &["1002"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, disable, &["1003"]).unwrap();
-        run_exec(&mut harness, QUEST, MAIN, disable, &["1004"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, enable, &["1001"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, enable, &["1004"]);
         let missing = run_exec(&mut harness, QUEST, MAIN, enable, &[]);
 
-        assert_eq!(holy_soil(&harness).regions, BTreeSet::from([1002]));
+        assert_eq!(holy_soil(&harness).regions, BTreeMap::from([(1002, false)]));
+        assert!(matches!(unknown, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 }
