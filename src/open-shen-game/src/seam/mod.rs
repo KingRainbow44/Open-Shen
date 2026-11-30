@@ -68,6 +68,8 @@ mod quest_transmit;
 mod quest_vehicle;
 mod rand_task;
 pub(crate) mod rename_audit;
+#[cfg(feature = "feature-reunion")]
+mod reunion;
 mod revive;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
@@ -264,6 +266,10 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
         home::register(r);
+    }
+    #[cfg(feature = "feature-reunion")]
+    if r.has(open_shen_feature_reunion::PLUGIN.name) {
+        reunion::register(r);
     }
     #[cfg(feature = "feature-role-combat")]
     if r.has(open_shen_feature_role_combat::PLUGIN.name)
