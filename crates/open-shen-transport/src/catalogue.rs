@@ -158,20 +158,20 @@ pub mod multi {
         ConfirmMatchRsp, CreateGcgDuelReq, CreateGcgDuelRsp, DealFriendReq, DealFriendRsp,
         DeleteBlueprintReq, DeleteBlueprintRsp, DeleteFriendReq, DeleteFriendRsp, GcgAskDuelReq,
         GcgAskDuelRsp, GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp,
-        GcgInitFinishNotify, GcgOperateNotify, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq,
-        GetGlobalActivityRsp, GetMailsReq, GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp,
-        GetMpStatusReq, GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GetShowAvatarsReq,
-        GetShowAvatarsRsp, GlobalMailChangedNotify, LookupBlueprintReq, LookupBlueprintRsp,
-        MatchMemberNotify, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
-        PeerEditRsp, PublishBlueprintReq, PublishBlueprintRsp, PullPrivateChatReq,
-        PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatNotify,
-        RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp,
-        RemoveMatchUnitReq, RemoveMatchUnitRsp, RemoveMpStatusNotify, RevokeGlobalMailReq,
-        RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp,
-        SendPrivateChatReq, SendPrivateChatRsp, SetCalendarEntriesReq, SetCalendarEntriesRsp,
-        SetFriendRemarkReq, SetFriendRemarkRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
-        UpdateBlueprintReq, UpdateBlueprintRsp, UpdateMailsReq, UpdateMailsRsp,
-        UpdateMpStatusNotify, UpdatePlayerBriefNotify,
+        GcgInitFinishNotify, GcgOperateNotify, GcgPickCallReq, GcgPickCallRsp, GetFriendsReq,
+        GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp, GetMailsReq, GetMailsRsp,
+        GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq, GetMpStatusRsp, GetPlayerBriefsReq,
+        GetPlayerBriefsRsp, GetShowAvatarsReq, GetShowAvatarsRsp, GlobalMailChangedNotify,
+        LookupBlueprintReq, LookupBlueprintRsp, MatchMemberNotify, PeekBriefsReq, PeekBriefsRsp,
+        PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp, PublishBlueprintReq,
+        PublishBlueprintRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq,
+        PullRecentChatRsp, ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp,
+        RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp, RemoveMatchUnitReq, RemoveMatchUnitRsp,
+        RemoveMpStatusNotify, RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq,
+        SendGlobalMailRsp, SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp,
+        SetCalendarEntriesReq, SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp,
+        SyncMatchUnitReq, SyncMatchUnitRsp, UpdateBlueprintReq, UpdateBlueprintRsp, UpdateMailsReq,
+        UpdateMailsRsp, UpdateMpStatusNotify, UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -299,6 +299,9 @@ pub mod multi {
         PartitionRpc::new(MULTI, "gcg.duel.back");
     pub const GCG_DUEL_GIVE_UP: PartitionRpc<GcgGiveUpReq, GcgGiveUpRsp> =
         PartitionRpc::new(MULTI, "gcg.duel.give_up");
+    /// Draft-keyed: a two-player pick draft's id comes from the duel ids of its partition.
+    pub const GCG_PICK_CALL: PartitionRpc<GcgPickCallReq, GcgPickCallRsp> =
+        PartitionRpc::new(MULTI, "gcg.pick.call");
 }
 
 pub mod node {
@@ -502,6 +505,7 @@ mod tests {
             GCG_DUEL_ASK.to(dev, 1).unwrap().subject,
             GCG_DUEL_BACK.to(dev, 1).unwrap().subject,
             GCG_DUEL_GIVE_UP.to(dev, 1).unwrap().subject,
+            GCG_PICK_CALL.to(dev, 1).unwrap().subject,
         ]
     }
 
@@ -696,6 +700,7 @@ mod tests {
             "dev.multi.p1.gcg.duel.ask",
             "dev.multi.p1.gcg.duel.back",
             "dev.multi.p1.gcg.duel.give_up",
+            "dev.multi.p1.gcg.pick.call",
         ];
         assert_eq!(subjects, table);
     }
