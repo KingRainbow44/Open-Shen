@@ -317,12 +317,12 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onEnd`; its `FleurFairDungeonFinishEvent` has no reader here.
+/// Official `onEnd`; its `FleurFairDungeonFinishEvent` is not built.
 pub(super) fn on_end(world: &mut World, play: Entity) {
     change_ability_groups(world, play, false);
 }
 
-/// Official `toClient`'s `fleur_fair_info`; the 7.2 message has none of its fields.
+/// Official `toClient`'s `fleur_fair_info`; the 7.2 message (field 1631) has none of its fields.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<FleurFairPlay>(play) else {
         return;
