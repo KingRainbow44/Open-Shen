@@ -665,14 +665,14 @@ fn prepare(world: &mut World, scene: Entity, play_id: u32) {
     };
 
     let prepare_end_s = now_s(world) + u64::from(prepare_secs);
+    let timer = schedule_once(world, scene, play_id, prepare_secs, on_ready_timer);
     with_battle(world, scene, play_id, |held| {
         held.state = BattleState::Prepare;
         held.prepare_end_s = prepare_end_s;
+        held.timers.ready = timer;
     });
-    raise_state(world, scene, play_id);
-    let timer = schedule_once(world, scene, play_id, prepare_secs, on_ready_timer);
-    with_battle(world, scene, play_id, |held| held.timers.ready = timer);
 
+    raise_state(world, scene, play_id);
     broadcast_info(world, scene, play_id);
 }
 
