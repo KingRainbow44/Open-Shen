@@ -375,7 +375,7 @@ pub(crate) fn on_get(world: &mut World, ctx: &HandlerCtx, _: GetRegionSearchReq)
     send_to(world, ctx.player, notify);
 }
 
-/// Official `onLogin`: each play refreshes, then outside a relogin asks for its groups again.
+/// Official `onLogin`: plays refresh, then outside a relogin each with a row asks for its groups.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(world.resource::<WorldOwner>().uid) {
         return;
@@ -389,12 +389,17 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 
     let data = data(world);
+    let tables = data.exploration();
     for play_id in plays {
         let Some(play) = held_play(world, player, play_id) else {
             continue;
         };
+        if tables.region_searches.get(play_id).is_none() {
+            warn!("region search play {play_id} has no row, its groups stay unloaded");
+            continue;
+        }
         let groups: Vec<GroupId> = play.searches.values().flat_map(search_groups).collect();
-        let revise_level = play_revise_level(world, player, data.exploration(), play_id);
+        let revise_level = play_revise_level(world, player, tables, play_id);
         ask(world, player, |uid| GroupRequest::Register {
             uid,
             groups,
@@ -899,7 +904,7 @@ mod tests {
         assert!(!open_play(
             world,
             player,
-            RS_PLAY + 1,
+            RS_EMPTY_PLAY + 1,
             RS_ACTIVITY,
             RS_SCHEDULE
         ));
@@ -1193,5 +1198,20 @@ mod tests {
         assert_eq!(state, RegionSearchState::FINISHED);
         assert_eq!(harness.count(GEM), rewarded_gems);
         assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
+    }
+
+    #[test]
+    fn login_registers_no_group_of_a_play_whose_row_is_gone() {
+        let mut harness = opened();
+        let player = harness.player;
+        update(&mut harness.world, player, |held| {
+            let play = held.plays.remove(&RS_PLAY).unwrap();
+            held.plays.insert(RS_EMPTY_PLAY + 1, play);
+        });
+
+        on_login(&mut harness.world, player);
+        harness.settle();
+
+        assert!(registered(&harness).is_empty());
     }
 }

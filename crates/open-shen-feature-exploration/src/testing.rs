@@ -961,6 +961,8 @@ fn group_link_drop_limit() -> ItemLimits {
 
 /// Endora's play 1001 cut down: a first search open on an activity cond, a second after it.
 pub(crate) const RS_PLAY: u32 = 1001;
+/// A play whose search group has no searches.
+pub(crate) const RS_EMPTY_PLAY: u32 = 1002;
 pub(crate) const RS_ACTIVITY: u32 = 5020;
 pub(crate) const RS_SCHEDULE: u32 = 5_020_001;
 pub(crate) const RS_COND: u32 = 5_020_002;
@@ -986,6 +988,11 @@ fn region_search_tables(tables: &mut ExplorationTables) {
     let play = RegionSearchRow {
         id: RS_PLAY,
         search_group_id: 100_101,
+        revise_level: 1,
+    };
+    let empty_play = RegionSearchRow {
+        id: RS_EMPTY_PLAY,
+        search_group_id: 100_102,
         revise_level: 1,
     };
     let cond = |cond_type, param: &[u32]| RegionSearchCond {
@@ -1030,7 +1037,7 @@ fn region_search_tables(tables: &mut ExplorationTables) {
         oneoff_group_list: vec![RS_SECOND_ONEOFF],
         ..RegionSearchRegionRow::default()
     };
-    tables.region_searches = Table::from_rows("plays", vec![play]).unwrap();
+    tables.region_searches = Table::from_rows("plays", vec![play, empty_play]).unwrap();
     tables.region_search_conds = Table::from_rows("searches", vec![first, second]).unwrap();
     let regions = vec![first_region, second_region];
     tables.region_search_regions = Table::from_rows("regions", regions).unwrap();
