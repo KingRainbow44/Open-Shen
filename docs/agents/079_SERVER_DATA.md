@@ -877,6 +877,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
   To record: in the same farming session, the roll at which a newer source stops dropping
   anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
+- `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s count
+  columns) and the caps' `isForbidAlert` are read (ACC-101). Not server data: the official 3.4
+  `OutputControlLimit` rows carry the counts and the daily no-alert flag, which the pack overlay
+  omits; add them from 3.4. The server reads `everydayLimit`, `historyLimit`, `activityLimit` and
+  `isForbidAlertOnDailyLimit` on `Server/OutputControlLimit` and `isForbidAlert` on
+  `Server/ItemLimit` (no 3.4 row sets it); any other spelling fails the item limit load. Before
+  adding the counts, check the drop rolls per monster kill against official: each `roll_drop`
+  call counts once under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
+  alerts and log levels.
 
 ### Gather respawn and gather point lists
 
@@ -1509,6 +1518,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a group keyed on `EVENT_QUEST_FINISH` for that quest would fire when the talk ends, maybe
   before the quest does. The recordings above settle it; a talk naming a group with no script is
   now skipped (060 Progress 11-30 03:52:10).
+- [11-30-2026] The rest of the post-3.4 execs the 059 triage names are built on assumed readings
+  (059 Progress 11-30 12:15:34 and 13:20:21, 060 same times): `ACTIVATE_SCENERY` (the row's
+  primary records the sub scenery running), the Abyss war level, limit region and two-param
+  account execs (`"low,high"` a draw between the ends; the four-param form is not built), the
+  holy soil begin, finish and map region execs, `UNLOCK_EVENTS_ITEM` (quest and talk),
+  `SET_SCENE_VAR`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`, the `DEFERRED_DUNGEON_*` execs and
+  `MODIFY_DUNGEON_EXIT_POINT` (run in their dungeon, else held until its next entry),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` (the GM reset official `resetPlayerPersistentDungeonByMuip`
+  does, borrowed), `CHANGE_CURRENT_AVATAR`, and `DEL_SCENE_TEMP_RES` (`["3", "2", "1409"]`: a
+  scene, a kind and a `PersonalSceneJumpPoint` of it) and `CLEAR_QUEST_CHECK_DATA` doing nothing.
+  What settles them:
+  - The held execs: through 7029, the `GroupSuiteNotify` (down, 22857) and scene tag packets at
+    702915's finish and at the next entry into dungeon 1345: a change only at the entry means
+    held, one at the step means immediate. Through 3034, the `PlayerEnterSceneNotify` (down,
+    27748) on leaving dungeon 1314 after 303401: its position against scene 3's point 2061.
+  - `CLEAR_PERSISTENT_DUNGEON_SCENE`: through 5013, the dungeon 1222 entry before and after 501311:
+    whether its way points and group states start over, and whether a player inside is sent out.
+  - Each state exec (scenery, Abyss war, holy soil, events items, scene var, weapon mode,
+    anecdote): every down packet between the step or talk and the next player action, which
+    names the message the 7.2 client reads; for the account add, the value after 501101 against
+    its ranges across several runs tells a draw from a fixed end, and the values after 501313
+    against the run's outcome tell what picks the four-param form's range.
+  - `DEL_SCENE_TEMP_RES`: through 6007, the scene's packets after 600713's finish name what a
+    scene temp resource is and whether one goes.
 
 ### Random tasks and encounter quests
 
@@ -2691,6 +2724,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   0, 0), stage 2 at 80 s (40, 60, 0, 0), stage 3 at 120 s (0, 40, 60, 0). The pack carries it as
   `Server/InstableSprayGacha.json` (`stage`, `stageEndTime`, `buffCountWeightList`), which nothing
   reads yet. `weight_down_percent` stays as above.
+- [11-30-2026] WLD-343 reads `Server/InstableSprayGacha.json` and rolls with official 3.4's
+  `weight_down_percent` of 50, kept in code since no pack file carries the overall row's server
+  column. A later run's own value would replace it.
 
 ### Gadget play configs
 
@@ -3066,10 +3102,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
   settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
   displays").
+- `[11-30-2026]` The pack now carries the bodies: `Common/TowerDefense_Challenge` inits type 1,
+  `Common/V2_0/TowerDefense_Challenge_V2.0` type 5 and `Common/V2_6/TowerDefense_Challenge_V3.0`
+  type 6 on its group's load, with the gear, monster and wave modules beside them, and every
+  tower defense name they call is bound. Nothing in this entry is missing any more; 051's
+  mechanicus stages and values (WLD-387) and Irodori chess play (WLD-389) are checked against
+  these scripts.
 
 ### Fleur fair dungeon params and section execs
 
-- **Plans:** `051_WORLD_PLAY.md` (the unbuilt fleur fair kind), `053_SCRIPT_LIB.md`
+- **Plans:** `051_WORLD_PLAY.md` (the fleur fair kind), `053_SCRIPT_LIB.md`
   (`open-shen-script-world-play`'s `fleur_fair.rs`), `062_FEATURE_ACTIVITY.md` (the unbuilt
   `FLEUR_FAIR` kind).
 - **Missing:**
@@ -3128,6 +3170,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-349: the pack carries both columns on activity 2003's four sections, the
   section execs and `Common/WindFlora_Main`, so nothing here is missing; 051's type 2 play, which
   reads them, is not built.
+- `[11-30-2026]` 051's fleur fair play (type 2, WLD-349) runs the pack's `Common/WindFlora_Main`
+  and draws from the two dungeon columns. Still missing: `ActivityAbilityGroupExcelConfigData`'s
+  server column `abilityGroup`, the ability group name of each index, which official 3.4 data
+  carries (activity 2003's indexes 13 to 26, a pack change). Without it the boss stage gives no
+  group.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -4075,13 +4122,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so one recording of each check names its slot.
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m).
-  Recorded boardings succeeded from up to 12.5 m between avatar and boat and failed from 33.9 m,
-  a range only slot 0 falls in; `enter` checks it. The other four stay open: no recorded summon
-  was refused, by distance or cooldown, and official measures the summon from the request
-  position to the scene point, not from the avatar; the recorded rides and teleports hold no
-  current rider position. To settle them, record the refusals the entry lists, with the scene
-  point position for the summons.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m);
+  `enter` checks it. The other four stay open; official measures the summon from the request
+  position to the scene point, not from the avatar. To settle them, record the refusals the
+  entry lists, with the scene point position for the summons.
+- `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the create distance is slot 3
+  (50 m): the summon points' born points need more than the three smaller slots allow. The other three are built on a guess (`VehicleLimits`): the vehicle distance
+  takes slot 4 and the create cooldown slot 2, the most lenient values left, and the transfer
+  distance the slot left over, slot 1, which refuses more than official if official's is slot 4.
+  Still missing: which slot each of those three reads; a recording of each refusal the entry
+  lists settles it.
 
 ### Expiring material delete rows
 

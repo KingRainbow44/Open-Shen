@@ -12,8 +12,9 @@ use open_shen_player_core::dungeon_records::{
     is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
-    ActionReason, Cost, CostToken, auto_pick_drop_info, check_cost, check_grant, check_loose,
-    classify, flush_item_notifies, grant, grant_with_stack_limit, pay, roll_drop,
+    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count, check_cost,
+    check_grant, check_loose, classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
+    roll_drop,
 };
 use open_shen_player_core::scene_progress::chain_buff;
 use open_shen_proto::game::{
@@ -738,6 +739,17 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     let drops = land(&data, plan.kind, &items, world.resource::<DropConfig>());
     let kept = kept(&data, plan.kind, &drops);
     check_reward(world, player, plan.kind, &bag_checked(&data, &kept), reason)?;
+    // Official gather and env animal comps also count the output under the limit type itself.
+    let self_counted = [
+        InteractKind::Gather,
+        InteractKind::EnvAnimal,
+        InteractKind::GadgetEnvAnimal,
+    ];
+    if self_counted.contains(&plan.kind)
+        && !check_and_record_output_count(world, player, reason.item_limit)
+    {
+        return Err(Retcode::FAIL);
+    }
     if let Some(token) = token {
         pay(world, token);
     }

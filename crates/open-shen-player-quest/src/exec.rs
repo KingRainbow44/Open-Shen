@@ -1,9 +1,14 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
+mod abyss_war;
+mod deferred;
+mod holy_soil;
 mod items;
 mod mirror;
 mod player;
 mod quest;
+mod records;
+mod scene;
 mod trial;
 mod vehicle;
 mod world;
@@ -23,7 +28,9 @@ use crate::intent::ScenePoint;
 use crate::reads::WorldReads;
 use crate::{bargain, coop, daily, giving, tables, time_var};
 
+pub(crate) use deferred::{drop_held, run_held};
 pub(crate) use quest::change_global_var;
+pub(crate) use records::unlock_events_item_of;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::request_game_time;
 
@@ -243,6 +250,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         player::set_is_transferable,
     ),
     official(QuestExecType::GrantTrialAvatar, trial::grant_trial_avatar),
+    official(QuestExecType::OpenBored, records::open_bored),
     official(QuestExecType::RollbackQuest, quest::rollback_quest),
     official(QuestExecType::NotifyGroupLua, world::notify_group_lua),
     official(QuestExecType::SetOpenState, player::set_open_state),
@@ -411,6 +419,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         player::set_map_layer_unlock_state,
     ),
     recovered(QuestExecType::SetIsDiveable, player::set_is_diveable),
+    recovered(QuestExecType::UnlockEventsItem, records::unlock_events_item),
     recovered(
         QuestExecType::LockMirrorAvatarTeam,
         mirror::lock_mirror_avatar_team,
@@ -419,18 +428,91 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::UnlockMirrorAvatarTeam,
         mirror::unlock_mirror_avatar_team,
     ),
+    recovered(
+        QuestExecType::ClearQuestCheckData,
+        records::clear_quest_check_data,
+    ),
+    recovered(
+        QuestExecType::InheritFinishedParentQuestSceneTempResource,
+        scene::inherit_finished_parent_quest_scene_temp_resource,
+    ),
+    recovered(QuestExecType::DelSceneTempRes, scene::del_scene_temp_res),
     recovered(QuestExecType::EnterVehicle, vehicle::enter_vehicle),
     recovered(QuestExecType::ExitVehicle, vehicle::exit_vehicle),
+    recovered(
+        QuestExecType::SetAbyssWarLevelState,
+        abyss_war::set_abyss_war_level_state,
+    ),
+    recovered(
+        QuestExecType::SetAbyssWarLimitRegionState,
+        abyss_war::set_abyss_war_limit_region_state,
+    ),
+    recovered(
+        QuestExecType::ClearAbyssWarData,
+        abyss_war::clear_abyss_war_data,
+    ),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
+    recovered(
+        QuestExecType::ActivatePersistentDungeonScene,
+        scene::activate_persistent_dungeon_scene,
+    ),
+    recovered(
+        QuestExecType::ClearPersistentDungeonScene,
+        scene::clear_persistent_dungeon_scene,
+    ),
     recovered(QuestExecType::CreateVehicle, vehicle::create_vehicle),
+    recovered(
+        QuestExecType::AddAbyssWarAccountData,
+        abyss_war::add_abyss_war_account_data,
+    ),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
+    recovered(
+        QuestExecType::ChangeCurrentAvatar,
+        records::change_current_avatar,
+    ),
+    recovered(QuestExecType::ActivateScenery, scene::activate_scenery),
     recovered(
         QuestExecType::BatchSetOpenState,
         player::batch_set_open_state,
     ),
     recovered(
+        QuestExecType::ModifyDungeonExitPoint,
+        deferred::modify_dungeon_exit_point,
+    ),
+    recovered(QuestExecType::SetSceneVar, scene::set_scene_var),
+    recovered(
         QuestExecType::UnlockDungeonMirrorAvatarTeam,
         mirror::unlock_dungeon_mirror_avatar_team,
+    ),
+    recovered(QuestExecType::BeginHolySoil, holy_soil::begin_holy_soil),
+    recovered(QuestExecType::FinishHolySoil, holy_soil::finish_holy_soil),
+    recovered(
+        QuestExecType::DeferredDungeonRefreshGroupSuite,
+        deferred::deferred_dungeon_refresh_group_suite,
+    ),
+    recovered(
+        QuestExecType::DeferredDungeonModifyWeatherArea,
+        deferred::deferred_dungeon_modify_weather_area,
+    ),
+    recovered(
+        QuestExecType::EnableHolySoilMapRegion,
+        holy_soil::enable_holy_soil_map_region,
+    ),
+    recovered(
+        QuestExecType::DisableHolySoilMapRegion,
+        holy_soil::disable_holy_soil_map_region,
+    ),
+    recovered(
+        QuestExecType::DeferredDungeonNotifyGroupLua,
+        deferred::deferred_dungeon_notify_group_lua,
+    ),
+    recovered(
+        QuestExecType::DeferredDungeonAddSceneTag,
+        deferred::deferred_dungeon_add_scene_tag,
+    ),
+    recovered(
+        QuestExecType::DeferredDungeonDelSceneTag,
+        deferred::deferred_dungeon_del_scene_tag,
     ),
 ];
 

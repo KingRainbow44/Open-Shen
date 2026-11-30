@@ -5,7 +5,7 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{Uid, Vec3};
 use open_shen_world_play::gallery::coin_collect::CoinCollectSkills;
-use open_shen_world_play::gallery::{self, GalleryId, handball};
+use open_shen_world_play::gallery::{self, GalleryId, handball, instable_spray};
 use open_shen_world_play::{Gallery, GalleryKind};
 
 use crate::gallery::refused;
@@ -67,12 +67,12 @@ fn coin_collect_skill_info(
     ])
 }
 
-/// Official reads `stage` only into its log; `doBuffGacha` needs the server-only gacha table.
+/// Official reads `stage` only into its log; a failed roll is `{}`.
 fn instable_spray_buffs(cx: &mut ScriptCx, gallery_id: u32) -> Result<Vec<u32>, ScriptError> {
-    find(cx, gallery_id, GalleryKind::InstableSpray)?;
-    Err(ScriptError::BadArgument {
+    let gallery = find(cx, gallery_id, GalleryKind::InstableSpray)?;
+    instable_spray::do_buff_gacha(cx.world, gallery).ok_or_else(|| ScriptError::BadArgument {
         name: "gallery_id",
-        message: "no InstableSprayGachaData, a server-only table".into(),
+        message: "no buff rolled: no level, a time past the last stage or no weight".into(),
     })
 }
 
@@ -191,14 +191,21 @@ mod tests {
     }
 
     #[test]
-    fn instable_spray_random_buffs_is_empty_without_the_gacha_table() {
+    fn instable_spray_random_buffs_rolls_distinct_level_buffs_of_a_running_gallery() {
         let mut harness = Harness::new(
             "Record(context, #ScriptLib.InstableSprayRandomBuffs(context, 46001, 1))
              ScriptLib.StartGallery(context, 46001)
-             Record(context, #ScriptLib.InstableSprayRandomBuffs(context, 46001, 1))",
+             local level = { [22] = true, [23] = true, [40] = true, [33] = true }
+             local distinct = {}
+             for _, buff in ipairs(ScriptLib.InstableSprayRandomBuffs(context, 46001, 1)) do
+                 if level[buff] then distinct[buff] = true end
+             end
+             local count = 0
+             for _ in pairs(distinct) do count = count + 1 end
+             Record(context, count)",
         );
 
-        assert_eq!(harness.call(), ["0", "0"]);
+        assert_eq!(harness.call(), ["0", "3"]);
     }
 
     #[test]

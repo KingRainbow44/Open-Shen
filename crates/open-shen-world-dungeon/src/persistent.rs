@@ -9,9 +9,11 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::{
     GroupSeeds, is_group_dead, load_instance_groups, set_group_dead, snapshot_groups,
 };
+use open_shen_world_scene::world::{OwnedScene, OwnedWorld};
 use tracing::warn;
 
-use crate::instance::DungeonScene;
+use crate::enter::{QuitReason, quit};
+use crate::instance::{DungeonScene, dungeon_of};
 use crate::proto::{GroupSeedBin, PartBin, PersistentDungeonBin, PersistentDungeonsCompBin};
 
 const PERSISTENT_SUBTYPE: &str = "SCENE_SUB_TYPE_PERSISTENT_DUNGEON";
@@ -112,11 +114,60 @@ pub fn snapshot_live(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `PlayerSceneComp::resetPlayerPersistentDungeonByMuip`: the owner's stored scene goes.
+pub fn reset_scene(world: &mut World, owner: Entity, scene_id: SceneId) {
+    forget_stored(world, owner, scene_id);
+    if let Some(mut owned) = world.get_mut::<OwnedWorld>(owner)
+        && let Some(scene) = owned.scenes.get_mut(&scene_id)
+    {
+        // Kept, not removed: `scene_tags_reachable` finds a dungeon scene by its entry here.
+        *scene = OwnedScene::default();
+    }
+
+    let mut instances = world.query::<(Entity, &DungeonScene)>();
+    let live: Vec<Entity> = instances
+        .iter(world)
+        .filter(|(_, instance)| instance.def.scene_id == scene_id)
+        .map(|(scene, _)| scene)
+        .collect();
+    for scene in &live {
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(*scene) {
+            instance.mark_reset = true;
+        }
+    }
+
+    let inside = dungeon_of(world, owner).is_some_and(|scene| live.contains(&scene));
+    if inside && let Err(error) = quit(world, owner, QuitReason::Reset) {
+        warn!("the owner stays in reset scene {scene_id}: {error}");
+    }
+}
+
+/// Touches the owner only when a dungeon of the scene is stored, so a no-op leaves no save.
+fn forget_stored(world: &mut World, owner: Entity, scene_id: SceneId) {
+    let data = world.resource::<GameData>().0.clone();
+    let of_scene = |dungeon: &DungeonId| {
+        data.dungeon()
+            .dungeons
+            .get(*dungeon)
+            .is_some_and(|row| row.scene_id == scene_id)
+    };
+
+    let stored = world
+        .get::<PersistentDungeons>(owner)
+        .is_some_and(|held| held.0.keys().any(of_scene));
+    if stored && let Some(mut held) = world.get_mut::<PersistentDungeons>(owner) {
+        held.0.retain(|dungeon, _| !of_scene(dungeon));
+    }
+}
+
 /// Written only on a change, so a save does not leave the owner dirty for the next one.
 fn store(world: &mut World, scene: Entity, owner: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+    if instance.mark_reset {
+        return;
+    }
     let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
     let points = (instance.way_points.clone(), instance.slip_points.clone());
     let groups = match snapshot_groups(world, scene) {
@@ -254,9 +305,16 @@ mod tests {
     use open_shen_proto::game::{DungeonWayPointActivateReq, DungeonWayPointActivateRsp};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
 
+    use open_shen_world_scene::ids::SceneTagId;
+    use open_shen_world_scene::tags::{SceneTagOp, TagOp};
+    use open_shen_world_scene::weather::WeatherAreas;
+    use open_shen_world_scene::world::{OwnedScene, OwnedWorld, SceneLocation};
+
     use super::*;
-    use crate::enter::{QuitReason, quit};
-    use crate::testing::{FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT};
+    use crate::instance::reset;
+    use crate::testing::{
+        BIG_WORLD, DUNGEON_SCENE, FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT,
+    };
 
     fn state() -> PersistentState {
         let blob = StoredBlob {
@@ -443,6 +501,94 @@ mod tests {
         snapshot_live(&mut harness.world, owner);
 
         assert_eq!(harness.needs_save(OWNER), SaveNeed::Clean);
+    }
+
+    #[test]
+    fn a_reset_scene_starts_its_persistent_dungeon_over() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+        quit(&mut harness.world, owner, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        reset_scene(&mut harness.world, owner, DUNGEON_SCENE);
+        harness.enter(OWNER, FIGHT);
+        let group = harness.load_settle_group();
+
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+        assert!(harness.instance().way_points.is_empty());
+    }
+
+    #[test]
+    fn a_reset_scene_sends_the_owner_out_of_its_live_instance_unstored() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+
+        reset_scene(&mut harness.world, owner, DUNGEON_SCENE);
+        let leaving = harness
+            .entering(OWNER)
+            .map(|entering| entering.dest.scene_id);
+        snapshot_live(&mut harness.world, owner);
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert_eq!(leaving, Some(BIG_WORLD));
+        let held = harness.world.get::<PersistentDungeons>(owner);
+        assert!(held.is_none_or(|held| held.0.is_empty()));
+    }
+
+    #[test]
+    fn an_instance_restarted_in_place_after_a_reset_is_stored_again() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+        let scene = harness.dungeon_scene().unwrap();
+        harness
+            .world
+            .get_mut::<DungeonScene>(scene)
+            .unwrap()
+            .mark_reset = true;
+
+        reset(&mut harness.world, scene);
+        snapshot_live(&mut harness.world, owner);
+
+        let held = harness.world.get::<PersistentDungeons>(owner).unwrap();
+        assert!(held.0.contains_key(&FIGHT));
+    }
+
+    #[test]
+    fn a_reset_scene_clears_the_owners_world_state_of_the_scene_but_keeps_its_entry() {
+        let mut harness = Harness::persistent();
+        let owner = harness.player(OWNER);
+        let tag = SceneTagOp {
+            tag: SceneTagId(2236),
+            op: TagOp::Add,
+        };
+        let dirty = OwnedScene {
+            owner_location: Some(SceneLocation::default()),
+            tag_ops: vec![tag],
+            weather_areas: Some(WeatherAreas::default()),
+        };
+        let other = OwnedScene {
+            tag_ops: vec![tag],
+            ..OwnedScene::default()
+        };
+        let owned = OwnedWorld {
+            scenes: [(DUNGEON_SCENE, dirty), (BIG_WORLD, other.clone())].into(),
+            ..OwnedWorld::default()
+        };
+        harness.world.entity_mut(owner).insert(owned);
+
+        reset_scene(&mut harness.world, owner, DUNGEON_SCENE);
+
+        let owned = harness.world.get::<OwnedWorld>(owner).unwrap();
+        assert_eq!(
+            owned.scenes.get(&DUNGEON_SCENE),
+            Some(&OwnedScene::default())
+        );
+        assert_eq!(owned.scenes.get(&BIG_WORLD), Some(&other));
     }
 
     #[test]

@@ -40,10 +40,10 @@ pub use binout::ability::action::{
     GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
     KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
     MixinKind, MixinParams, ModifySkillCdByModifierCountParams, ModifySkillCdParams,
-    REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
-    ResistClimateParams, ResistFrigidParams, ReviveDeadParams, ReviveElemEnergyParams,
-    ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
-    SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
+    OvergrowDamageParams, OvergrowTrigger, REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams,
+    ResetAbilitySpecialParams, ResistClimateParams, ResistFrigidParams, ReviveDeadParams,
+    ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
+    ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
     TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
@@ -106,13 +106,14 @@ pub use excel::achievement::{
     WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
-    ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
-    CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
-    ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
-    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    ActivityAbilityGroupRow, ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow,
+    ActivityMistTrialLevelRow, ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables,
+    ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
+    CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
+    ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
+    InstableSprayLevelRow, IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow,
+    MechanicusMapPointRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
     SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
@@ -235,6 +236,7 @@ pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables,
 };
+pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
     DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, HomeAnimalRow,
@@ -256,6 +258,9 @@ pub use excel::inference::{
 pub use excel::irodori::{
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables,
+};
+pub use excel::irodori_chess::{
+    IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
 };
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
@@ -320,6 +325,7 @@ pub use excel::scene::{
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
     TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,

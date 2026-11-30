@@ -13,6 +13,7 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
 use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint};
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
@@ -24,16 +25,18 @@ use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::combat_end::{self, CombatEnd};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::entry::dungeon_exists;
+use open_shen_world_dungeon::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
     EnterPlan, EntryLead, PassInput, RestartReason, TowerRun, check_enter_led, dungeon_of,
-    enter_led, pass_input, relax_time, restart,
+    enter_led, pass_input, relax_time, restart, set_exit_point,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use tracing::{debug, warn};
 
 use super::dungeon_entry::live_start;
+use super::quest_exec::own_world;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
@@ -49,6 +52,8 @@ pub(super) fn register(r: &mut Registrar) {
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_finished);
+    r.on_intent(reset_persistent_dungeon);
+    r.on_intent(set_dungeon_exit_point);
 }
 
 /// A lone entry from where the player stands; point 0 means no entrance to return to.
@@ -213,6 +218,21 @@ pub(crate) fn enter_activity_dungeon(
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
+    #[cfg(feature = "world-play")]
+    if let open_shen_feature_activity::ActivityDungeon::IrodoriChess {
+        level_id,
+        is_hard_map,
+        card_ids,
+    } = &start.context
+    {
+        use open_shen_world_play::multistage::irodori_chess::IrodoriChessContext;
+        let context = IrodoriChessContext {
+            card_ids: card_ids.clone(),
+            level_id: *level_id,
+            is_hard_map: *is_hard_map,
+        };
+        world.entity_mut(scene).insert(context);
+    }
     open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
     let mut held = world.entity_mut(scene);
     held.insert(start.context);
@@ -281,6 +301,30 @@ fn current_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
     world
         .get::<DungeonScene>(scene)
         .map(|instance| instance.def.id)
+}
+
+/// The owner's stored state, so only in the player's own world.
+fn reset_persistent_dungeon(world: &mut World, intent: ResetPersistentDungeon) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    reset_scene(world, player, intent.scene_id);
+}
+
+fn set_dungeon_exit_point(world: &mut World, intent: SetDungeonExitPoint) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    let exit = (intent.scene_id, intent.point_id);
+    if let Err(error) = set_exit_point(world, player, intent.dungeon_id, exit) {
+        warn!("{intent:?} refused: {error}");
+    }
 }
 
 /// Official `triggerQuestFinishEvent`: a finished sub quest feeds only its player's own dungeon.

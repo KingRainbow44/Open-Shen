@@ -52,6 +52,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
     r.on_event(multistage::chess::on_dungeon_settled);
+    r.on_event(multistage::fleur_fair::on_transfer_finished);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_clock_rewound);
@@ -85,6 +86,9 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
     hooks.leaving.push(seal::on_leaving);
+    hooks
+        .player_leaving
+        .push(multistage::fleur_fair::on_player_leaving);
 
     let mut checks = world.resource_mut::<CandidateChecks>();
     checks.gallery_started.push(gallery::any_running);

@@ -35,6 +35,8 @@ pub(crate) mod facts;
 #[cfg(feature = "feature-exploration")]
 mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod fleur_fair;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
@@ -213,6 +215,7 @@ fn build(r: &mut Registrar) {
         coin_collect::register(r);
         crystal_link::register(r);
         effigy_v2::register(r);
+        fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
         luminance::register(r);

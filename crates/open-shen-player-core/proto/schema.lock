@@ -119,6 +119,7 @@ message ItemCompBin
   field 10 item_limits map<uint32,ItemLimitRecordBin> repeated
   field 11 drop_counts DropCountsBin implicit
   field 12 obtain_totals map<uint32,uint32> repeated
+  field 13 limit_type_counts DropCountsBin implicit
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit

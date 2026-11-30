@@ -301,6 +301,10 @@ fn assert_fixture_gadget_rows(resources: &ResourcePack) {
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
     let quest = resources.quest();
+    assert_eq!(quest.sub_sceneries.get(10100101).unwrap().primary, 101001);
+    let regions = &quest.holy_soil_regions;
+    assert!(regions.get(1001).unwrap().enabled_by_default);
+    assert!(!regions.get(1003).unwrap().enabled_by_default);
     let main = quest.mains.get(MainQuestId(901)).unwrap();
     assert_eq!(main.active_mode, PlayMode::Single);
     assert_eq!(quest.inference.pages_of(MainQuestId(901)), [9011]);
@@ -2338,6 +2342,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AvatarSteerByCameraMixin", (75, 0)),
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
+        ("ChangeSnezhnayaFrigidVarMixin", (19, 0)),
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
@@ -2376,6 +2381,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("RemoveServerBuff", (40, 0)),
         ("RequestEscoffierFood", (1, 0)),
         ("ResistClimateMixin", (48, 0)),
+        ("ResistSnezhnayaFrigidMixin", (16, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -2392,11 +2398,13 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetGlobalValueByTargetDistance", (81, 0)),
         ("SetGlobalValueToOverrideMap", (1_884, 0)),
         ("SetGlobalValueV2", (15_029, 0)),
+        ("SetOvergrowDamgeToGlobalValue", (6, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetSystemValueToOverrideMap", (933, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
         ("ShieldBarMixin", (236, 0)),
+        ("SnezhnayaFrigidMixin", (1, 0)),
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
         ("TriggerAttackEvent", (6_913, 0)),
@@ -4859,6 +4867,26 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         tables.instable_spray_buffs.get(22).unwrap().sgv,
         "SGV_ELEC_BUFF"
     );
+    let level = tables.instable_spray_levels.get(101).unwrap();
+    assert_eq!((level.gallery_id, level.buff_id_list.len()), (46001, 4));
+    let stages: Vec<(u32, u32)> = tables
+        .instable_spray_gacha
+        .iter()
+        .map(|row| (row.stage, row.stage_end_time))
+        .collect();
+    assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
+    assert_eq!(tables.mechanicus_map_points.len(), 34);
+    let irodori = &tables.irodori_chess;
+    assert_eq!(irodori.map_of_dungeon(7500).map(|map| map.map_id), Some(1));
+    assert_eq!(
+        irodori.levels.get(1).map(|level| level.hard_map_id),
+        Some(5)
+    );
+    assert!(irodori.is_tower_gadget(70350413));
+    let section = tables.fleur_fair_dungeons.get(20031).unwrap();
+    assert_eq!((section.initial_energy, section.energy_limit), (100, 500));
+    let group = tables.ability_groups.get(13).map(|row| row.activity_id);
+    assert_eq!(group, Some(2003));
 }
 
 #[test]
@@ -5335,6 +5363,12 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
     assert_eq!(realm.caps[&realm_currency], 10_000);
     assert!(realm.forbiddable.contains(&realm_currency));
+    let primogem = ItemLimitKey {
+        item_type: ItemType::Virtual,
+        index: 201,
+    };
+    assert_eq!(realm.caps[&primogem], 0);
+    assert!(!realm.forbiddable.contains(&primogem));
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
-    assert_eq!(caps, 367);
+    assert_eq!(caps, 25_299);
 }

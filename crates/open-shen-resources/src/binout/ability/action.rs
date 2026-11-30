@@ -73,6 +73,7 @@ pub enum ActionKind {
     SetGlobalValueByTargetDistance,
     SetGlobalValueToOverrideMap,
     SetGlobalValueV2,
+    SetOvergrowDamgeToGlobalValue,
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
     SetSystemValueToOverrideMap,
@@ -90,7 +91,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 55] = [
+    pub const SERVER: [Self; 56] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -135,6 +136,7 @@ impl ActionKind {
         Self::SetGlobalValueByTargetDistance,
         Self::SetGlobalValueToOverrideMap,
         Self::SetGlobalValueV2,
+        Self::SetOvergrowDamgeToGlobalValue,
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
         Self::SetSystemValueToOverrideMap,
@@ -201,6 +203,7 @@ impl ActionKind {
             Self::SetGlobalValueByTargetDistance => "SetGlobalValueByTargetDistance",
             Self::SetGlobalValueToOverrideMap => "SetGlobalValueToOverrideMap",
             Self::SetGlobalValueV2 => "SetGlobalValueV2",
+            Self::SetOvergrowDamgeToGlobalValue => "SetOvergrowDamgeToGlobalValue",
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
             Self::SetSystemValueToOverrideMap => "SetSystemValueToOverrideMap",
@@ -255,6 +258,7 @@ pub enum ActionParams {
     ResetAbilitySpecial(ResetAbilitySpecialParams),
     SystemValue(Box<SystemValueParams>),
     CrystalShieldHp(CrystalShieldHpParams),
+    OvergrowDamage(OvergrowDamageParams),
     CrashDamage(CrashDamageParams),
     FightProperty(FightPropertyParams),
     GlobalValueV2(GlobalValueV2Params),
@@ -603,6 +607,23 @@ pub enum SystemValueType {
 #[serde(rename_all = "camelCase", default)]
 pub struct CrystalShieldHpParams {
     pub override_map_key: String,
+}
+
+/// `SetOvergrowDamgeToGlobalValue`: which Bloom family reaction the core's damage is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OvergrowDamageParams {
+    pub reaction_trigger_type: OvergrowTrigger,
+}
+
+/// Official `ReactionTriggerType`: none for Bloom, `Fire` Burgeon, `Electric` Hyperbloom.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum OvergrowTrigger {
+    #[default]
+    None,
+    Fire,
+    Electric,
+    MushroomVariation,
 }
 
 /// `SetCrashDamage`: `key` takes the damage, `key_0` to `key_2` the hit position.
@@ -977,6 +998,7 @@ impl ActionParams {
                 typed(object).map(|params| Self::SystemValue(Box::new(params)))
             }
             ActionKind::SetCrystalShieldHpToOverrideMap => typed(object).map(Self::CrystalShieldHp),
+            ActionKind::SetOvergrowDamgeToGlobalValue => typed(object).map(Self::OvergrowDamage),
             ActionKind::GetFightProperty => typed(object).map(Self::FightProperty),
             ActionKind::SetGlobalValueV2 => typed(object).map(Self::GlobalValueV2),
             ActionKind::AttackByEnergy => {
@@ -1683,6 +1705,29 @@ mod tests {
             override_map_key: "Player_Fire_Shield_Level_Ratio".to_owned(),
         };
         assert_eq!(crystal, ActionParams::CrystalShieldHp(expected));
+    }
+
+    #[test]
+    fn the_overgrow_damage_action_reads_its_trigger_and_none_when_absent() {
+        let parse = |json: &str| {
+            let kind = ActionKind::from_type("SetOvergrowDamgeToGlobalValue");
+            ActionParams::parse(kind, &object(json))
+        };
+        let params = |trigger| {
+            ActionParams::OvergrowDamage(OvergrowDamageParams {
+                reaction_trigger_type: trigger,
+            })
+        };
+
+        assert_eq!(parse("{}"), params(OvergrowTrigger::None));
+        assert_eq!(
+            parse(r#"{ "reactionTriggerType": "Electric" }"#),
+            params(OvergrowTrigger::Electric)
+        );
+        assert_eq!(
+            parse(r#"{ "reactionTriggerType": "MushroomVariation" }"#),
+            params(OvergrowTrigger::MushroomVariation)
+        );
     }
 
     #[test]

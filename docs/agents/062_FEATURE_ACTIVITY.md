@@ -4075,8 +4075,14 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
   id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
-  051's Irodori chess play is never inited. Its flowers, poetry and master galleries are out of
-  this batch; the flowers are designed under "Irodori flower themes".
+  the 7.2 client never inits 051's Irodori chess play. Its flowers, poetry and master galleries
+  are out of this batch; the flowers are designed under "Irodori flower themes".
+- Since WLD-389, `irodori.rs`'s `start_irodori_chess(world, player, level_id, is_hard_map,
+  card_ids)` stands in for `enterChessDungeon` behind 034's `actdungeon irodori <level_id>
+  [--hard] [card_id...]`: the opening Irodori activity (else `RET_ACTIVITY_CLOSE`), the level row
+  and its normal or hard map row (else `RET_FAIL`), then `ActivityDungeon::IrodoriChess` with the
+  given cards in place of the equipped set. The level open check and card points cap are not
+  made. Test `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`.
 
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 

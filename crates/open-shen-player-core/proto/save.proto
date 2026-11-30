@@ -213,9 +213,11 @@ message ItemCompBin {
   DropCountsBin drop_counts = 11;
   // Item id to all ever obtained, the official `item_total_obtain_count_map_`.
   map<uint32, uint32> obtain_totals = 12;
+  // Item limit type to times it handed out, the official `OUTPUT_CONTROL_NONE` record.
+  DropCountsBin limit_type_counts = 13;
 }
 
-// Drop id to times rolled.
+// Drop id (or item limit type) to times rolled.
 message DropCountsBin {
   fixed64 daily_refresh_ms = 1;
   map<uint32, uint32> daily = 2;
