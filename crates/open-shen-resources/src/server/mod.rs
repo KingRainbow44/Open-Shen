@@ -27,6 +27,7 @@ pub(crate) mod item_limit;
 pub(crate) mod ley_line;
 pub(crate) mod material_delete;
 pub(crate) mod quest_accept;
+pub(crate) mod quest_coop_point;
 pub(crate) mod regional_play;
 pub(crate) mod reliquary_weight;
 pub(crate) mod reward_plan;
