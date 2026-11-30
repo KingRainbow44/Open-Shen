@@ -359,7 +359,8 @@ Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUE
 `PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
 `DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
 (7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2),
-`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"). Every other type is
+`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"), `FINISH_REGION_SEARCH` and
+`FINISH_REGION_SEARCH_LOGIC` (1 each, under "Region search plays"). Every other type is
 activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
 false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
 
@@ -447,9 +448,10 @@ own, see the kinds above).
 
 `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) run on every activity, as
 official `BaseActivity::execAction`: `region_search.rs` asks `OpenRegionSearch { uid, play_id,
-activity_id, schedule_id }` (the record's schedule, official's `RegionSearchSource`; the activity
-names the reward limit type) or `CloseRegionSearch { uid, play_id }`, which the game seam runs as
-069's `open_play` and `close_play` on the world owner (FEA-173).
+activity_id, schedule_id, replaces }` (the record's schedule, official's `RegionSearchSource`; the
+activity names the reward limit type; `replaces` under "Region search plays") or
+`CloseRegionSearch { uid, play_id }`, which the game seam runs as 069's `change` on the asking
+player (FEA-173).
 
 #### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
 
@@ -4141,6 +4143,52 @@ message BounceConjuringDetailBin { map<uint32, uint32> best_scores = 1; }  // ch
   best and the notify's new record flag, the refresh of a watcher added after the best, the
   detail's times and the close, no best without an opening activity.
 
+### Region search plays and the water spirit kind (`region_search.rs`, `water_spirit.rs`)
+
+Review fixes to FEA-173, against official 3.4. Official `BaseActivity::checkCondIsMeet` reads the
+player's region search component for two base cond types, and `PlayerActivityComp` refreshes the
+activities on each `RegionSearchFinishSearchEvent`. Official `WaterSpiritActivity` (Endora's
+5020 in the 7.2 pack is `NEW_ACTIVITY_WATER_SPIRIT_CHALLENGE`) keeps the play it opened in its
+schedule bin, deletes it when a later open adds another, and deletes it in `onClear`.
+
+```rust
+// region_search.rs
+pub struct OpenRegionSearch { pub uid: Uid, pub play_id: u32, pub activity_id: u32,
+    pub schedule_id: u32, pub replaces: Option<u32> }
+#[derive(Resource, Clone, Copy, Default)]
+pub struct RegionSearchFinishReads {
+    pub play: fn(&World, Entity, u32) -> bool,          // official isPlayFinish
+    pub search: fn(&World, Entity, u32, u32) -> bool,   // official isRegionSearchFinish
+}
+// cond.rs: CondCtx gains play_finished: &dyn Fn(u32) -> bool and
+//          search_finished: &dyn Fn(u32, u32) -> bool, both over the reads
+// lifecycle.rs
+pub fn on_region_search_finished(world: &mut World, uid: Uid);  // the cond refresh
+// water_spirit.rs
+message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
+```
+
+- `FINISH_REGION_SEARCH` (`param[0]` the play) holds when 069's `play_finished` does, false with
+  no param; `FINISH_REGION_SEARCH_LOGIC` (`param[0]` the play, `param[1]` the search) when
+  `search_finished` does, false with fewer than two params. 7.2 uses each once, on Endora:
+  5020008 (play 1001) and 5020003 (play 1001, search 10010101).
+- `on_region_search_finished` runs on 069's `RegionSearchFinished` through the seam: the refresh
+  and cond update `on_group_bundle_finished` ends with, no kind hook.
+- The `WATER_SPIRIT_CHALLENGE` kind holds `region_search_play_id` in its detail. An
+  `OPEN_REGION_SEARCH` exec on it records the new play and names the one held before, when another,
+  as the open's `replaces`; 069 closes that one only once the new one opened, as official runs its
+  delete only after the base add succeeded. A `CLOSE_REGION_SEARCH` of the held play forgets it.
+  `on_settle` (settle and drop) closes the held play. Official closes it in `onClear`, at the next
+  schedule's start; settle stands in, as official's settle updates the conds once more with the
+  activity finished, so 5020001 expires and its expire exec closes play 1001 there.
+  Agent pick: the detail takes the new play when the open is asked, so a refused open of another
+  play still moves it (official keeps the old id); 7.2 has one play.
+- Not built: the water spirit's coins, scene play and phase, and its `checkCondIsMeet` override
+  (`FINISH_WATER_SPIRIT_PHASE`).
+- Tests: the two cond types over the reads; a finished search and play meeting their conds on
+  the finish; the replaced play named once, not for the same play; settle closing the held play
+  once; a closed play not closed again; another kind replacing and closing nothing.
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -4722,6 +4770,8 @@ most need an operator calendar entry, set through admin:
   - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
 - [x] `bounce_conjuring.rs`, as designed under "Bounce conjuring chapters" (FEA-281); coins and
   exhibition cards are not built.
+- [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
+  plays and the water spirit kind" (FEA-173).
 
 ## Open questions
 
@@ -5995,4 +6045,9 @@ most need an operator calendar entry, set through admin:
   `OpenRegionSearch` (the activity and its record's schedule, official's `RegionSearchSource`) or
   `CloseRegionSearch` of 069's `region_search` through the game seam (`region_search.rs`). Tests
   seen failing first.
-
+- [11-30-2026] (09:27:54) Region search review fixes on `feat/activity-requests-rest` (FEA-173),
+  designed under "Region search plays and the water spirit kind": `FINISH_REGION_SEARCH` and
+  `FINISH_REGION_SEARCH_LOGIC` over 069's plays, refreshed on 069's `RegionSearchFinished`; the
+  `WATER_SPIRIT_CHALLENGE` kind keeps its play, has a later open replace it and closes it at
+  settle; `OpenRegionSearch` carries the replaced play. Tests seen failing first. In-game checks
+  under FEA-173, not run.
