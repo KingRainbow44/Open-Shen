@@ -410,7 +410,7 @@ fn show_on_arrival(
     Ok(())
 }
 
-/// The wiki drains a left bar at 25% a second; emptying it at once ends at the same value.
+/// The client's `SnezhnayaFrigid_Basic_ClearOnRemoved` empties the bar too, a -999 tick.
 fn empty_on_leaving(
     world: &mut World,
     ctx: &ExecCtx,
