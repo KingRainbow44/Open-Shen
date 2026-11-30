@@ -1,6 +1,6 @@
 //! The facts that move server watchers, built from `PlayerEvent` here and by the game's routes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
@@ -186,6 +186,13 @@ pub enum WatcherEvent {
     EnvAnimalCaught {
         animal_id: u32,
     },
+    /// Official `CaptureSuccEvent`; `match_tags` are the widget's tags the monster also has.
+    AnimalCaptured {
+        material_id: ItemId,
+        monster_id: MonsterId,
+        describe_id: Option<u32>,
+        match_tags: BTreeSet<u32>,
+    },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
@@ -369,6 +376,7 @@ pub enum EventKind {
     TalkCompleted,
     ClimateAreaEntered,
     EnvAnimalCaught,
+    AnimalCaptured,
     VehicleEntered,
     VehicleExited,
     VehicleFriends,
@@ -440,6 +448,7 @@ impl WatcherEvent {
             Self::TalkCompleted => EventKind::TalkCompleted,
             Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
             Self::EnvAnimalCaught { .. } => EventKind::EnvAnimalCaught,
+            Self::AnimalCaptured { .. } => EventKind::AnimalCaptured,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::VehicleFriends { .. } => EventKind::VehicleFriends,

@@ -56,8 +56,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GadgetInteractableEvent`) and `GadgetKilledByAbility` (official
   `KillGadgetsBySpecificSkillEvent`) from the game seam, `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
-  `TalkCompleted`, `ClimateAreaEntered` and `EnvAnimalCaught` (official `EnvAnimalEvent`) from the
-  game seam, `AvatarPromoted` with the avatar's
+  `TalkCompleted`, `ClimateAreaEntered`, `EnvAnimalCaught` (official `EnvAnimalEvent`) and
+  `AnimalCaptured` (official `CaptureSuccEvent`) from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `AvatarObtained` (official `ObtainAvatarEvent` with the row's
   weapon type and the avatar's current element), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
   with the row's city,
@@ -236,7 +236,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `KILL_MONSTERS_WITHOUT_VEHICLE` (p0 the monsters, p1 the groups, empty any),
   `WORLD_GATHER` (groups or point types, never both), `TAKE_GENERAL_REWARD` (the gadgets),
   `GROUP_VARIABLE_SET_VALUE_TO` (the groups, the name, the value), `PLATFORM_START_MOVE`,
-  `TALK_NUM`, `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
+  `TALK_NUM`, `ENTER_CLIMATE_AREA`, `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids) and
+  `CAPTURE_ANIMAL` (p0 the net, p2 a match tag, p3 the monsters, p1 assumed the describe ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

@@ -40,6 +40,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ShowReminder", show_reminder)?;
     bind(lua, lib, "ShowReminderRadius", show_reminder_radius)?;
     bind(lua, lib, "ShowReminderByUid", show_reminder_by_uid)?;
+    bind(lua, lib, "StopReminder", stop_reminder)?;
+    bind(lua, lib, "SetLimitOptimization", set_limit_optimization)?;
     bind(lua, lib, "sendShowCommonTipsToClient", show_common_tips)?;
     bind(lua, lib, "sendCloseCommonTipsToClient", close_common_tips)?;
     bind(lua, lib, "ShowClientGuide", show_client_guide)?;
@@ -666,6 +668,20 @@ fn show_reminder_by_uid(
     Ok(0)
 }
 
+/// Official's 0, sent nowhere: the 7.2 client's 4838 handler shows a reminder, never stops one.
+fn stop_reminder(_: &mut ScriptCx, _reminder_id: u32) -> Result<i64, ScriptError> {
+    Ok(0)
+}
+
+/// Official's -1 for a uid not in the scene, else 0; 7.2 has no `SetLimitOptimizationNotify`.
+fn set_limit_optimization(
+    cx: &mut ScriptCx,
+    (uid, _is_active): (u32, bool),
+) -> Result<i64, ScriptError> {
+    let here = in_scene(cx.world, cx.frame.scene, Uid(uid));
+    Ok(if here { 0 } else { -1 })
+}
+
 /// `(reminder_id, {x, y, z}, radius)`: players whose current avatar is closer than `radius`.
 fn show_reminder_radius(
     cx: &mut ScriptCx,
@@ -1037,6 +1053,25 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
                 outbound(Recipient::Player(GUEST), revoke(212)),
             ]
         );
+    }
+
+    #[test]
+    fn stop_reminder_is_0_and_sends_nothing() {
+        let (_, log, sent) = sent("Record(context, ScriptLib.StopReminder(context, 400046))");
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(sent, []);
+    }
+
+    #[test]
+    fn set_limit_optimization_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.SetLimitOptimization(context, 1, true))\n\
+             Record(context, ScriptLib.SetLimitOptimization(context, 2, false))\n\
+             Record(context, ScriptLib.SetLimitOptimization(context, 3, true))\n\
+             Record(context, ScriptLib.SetLimitOptimization(context, 9, true))",
+        );
+        assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
+        assert_eq!(sent, []);
     }
 
     #[test]
