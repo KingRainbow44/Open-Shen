@@ -569,31 +569,33 @@ pub(crate) fn on_mission_info(
     }
 }
 
-/// Official `takeMissionWatcherReward`; its reply carries no mission info, as official.
+/// Official `takeMissionWatcherReward`, plus the mission info only 7.2's reply has.
 pub(crate) fn on_take_watcher(
     world: &mut World,
     ctx: &HandlerCtx,
     req: TakeReunionWatcherRewardReq,
 ) -> TakeReunionWatcherRewardRsp {
-    let retcode = match take_watcher(world, ctx.player, req.watcher_id) {
-        Ok(()) => Retcode::SUCC,
+    let taken = take_watcher(world, ctx.player, req.watcher_id);
+    let mut rsp = TakeReunionWatcherRewardRsp {
+        mission_id: req.mission_id,
+        watcher_id: req.watcher_id,
+        ..TakeReunionWatcherRewardRsp::default()
+    };
+    match taken {
+        Ok(active) => rsp.mission_info = Some(mission_info(world, ctx.player, &active)),
         Err(retcode) => {
             debug!(
                 "reunion watcher {} claim refused: {retcode:?}",
                 req.watcher_id
             );
-            retcode
+            rsp.retcode = retcode.0;
         }
-    };
-    TakeReunionWatcherRewardRsp {
-        mission_id: req.mission_id,
-        watcher_id: req.watcher_id,
-        retcode: retcode.0,
-        ..TakeReunionWatcherRewardRsp::default()
     }
+
+    rsp
 }
 
-fn take_watcher(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
+fn take_watcher(world: &mut World, player: Entity, id: u32) -> Result<Active, Retcode> {
     let mut active = claimable(world, player)?;
     let pack = pack(world);
     let row = active
@@ -607,8 +609,9 @@ fn take_watcher(world: &mut World, player: Entity, id: u32) -> Result<(), Retcod
     )?;
 
     active.take_watcher(&row);
-    update(world, player, |stored| *stored = active);
-    Ok(())
+    let kept = active.clone();
+    update(world, player, |stored| *stored = kept);
+    Ok(active)
 }
 
 /// Official `takeMissionReward`, under the watcher reward's reason as official.
