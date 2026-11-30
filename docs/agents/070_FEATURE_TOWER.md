@@ -906,3 +906,19 @@ None.
   `DungeonChallengeFinishNotify` and the all-dead prompt now carry the same map, both halves of
   the `TowerRun` teams. A retry's `retire` cancel and a despawn cancel see no `TowerRun` and send
   the active team's half instead (050 records why). In-game: none new for the tower.
+- [11-30-2026] (00:19:36) L34-2 (DUN-59) and the dungeon 3511 reloads, on
+  `fix/dungeon-abyss-lead34-fails`; no server change for either.
+  - L34-2: after a failed chamber, Challenge Again showed the same offers with the 7.2 client
+    still holding the old pick (no Confirm on it). The server side matches official 3.4: the
+    failed settle leaves `cur_level_record` alone and sends no `TowerCurLevelRecordChangeNotify`,
+    `resetCurLevelMirrorAvatarBeforeEnterLevel` clears `cur_tower_buff_id` on every entry, and the
+    current pick is never in `buff_id_list` (that is the carried `tower_buff_map`). The one
+    difference on the wire is the scene: official `enterDungeon` makes a new `DungeonScene`, so
+    `jumpToScene` sends `ENTER_DUNGEON` with a new transaction and begin time, while 050's retry
+    resets the same scene and sends `ENTER_GOTO` with the old ones. Whether that is what makes
+    the 7.2 client keep the pick is client recovery; the server fix it would need (a new scene
+    instance for a retry into the scene the player stands in) changes 050's one instance per
+    scene and world-scene's same-scene entry, so it waits for a decision.
+  - Dungeon 3511 "reloading every 2 minutes" after floor 2 ended was the test run's own console
+    teleport into the chamber, repeated by its helper loop; every reload in the log follows a
+    console `teleport`, and no server timer fired after the settle.
