@@ -21,6 +21,7 @@ pub struct FleurFairDungeonRow {
     pub energy_grade_list: Vec<u32>,
     pub initial_energy: u32,
     pub energy_limit: u32,
+    pub success_reward_id: u32,
     /// Server column, official `gallery_config`: per room, gallery id to draw weight.
     pub gallery_weights: Vec<BTreeMap<u32, u32>>,
     /// Server column, official `ability_group_config`: per `energyGradeList` entry, a uniform pool.
@@ -147,6 +148,7 @@ mod tests {
             energy_grade_list: vec![100, 200, 300],
             initial_energy: 100,
             energy_limit: 500,
+            success_reward_id: 3011401,
             gallery_weights: vec![
                 BTreeMap::from([(6003, 4), (6004, 1)]),
                 BTreeMap::from([(6004, 3), (6006, 2)]),
