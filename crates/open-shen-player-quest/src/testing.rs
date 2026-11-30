@@ -45,13 +45,14 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeAvatarElement, ChangeLevelTag, ClearVehicle, CreatePatternGroup, ExitVehicle,
-    FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupMonster,
-    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup, ReviveTeam, SetActivityCondState,
-    SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
-    SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
-    UnregisterDynamicGroup, UnregisterQuestSceneRange,
+    ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
+    ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
+    RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
+    RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup,
+    ResetPersistentDungeon, ReviveTeam, SetActivityCondState, SetAranaraCollection, SetClimateArea,
+    SetDungeonExitPoint, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea,
+    SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
@@ -1365,7 +1366,7 @@ fn test_talks() -> TalkTables {
             TALK_SKIP,
             TALK_BLOCKED_MAIN,
             vec![
-                exec(TalkExecType::ChangeWeaponMode, &["11428", "1"]),
+                exec(TalkExecType::None, &["11428", "1"]),
                 later,
                 set_global("6"),
             ],
@@ -1984,6 +1985,7 @@ fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec
 
 /// A waypoint of scene 3 outside every city.
 pub(crate) const SCENE_POINT: PointId = PointId(10);
+pub(crate) const PERSISTENT_SCENE: SceneId = SceneId(20374);
 
 /// The test pack's one city and its one level 1 area, on scene 3.
 pub(crate) const CITY: u32 = 1;
@@ -2055,6 +2057,10 @@ fn scene_tables() -> SceneTables {
         scene(1080, SceneType::Room),
         scene(2001, SceneType::HomeWorld),
         scene(20299, SceneType::Dungeon),
+        SceneRow {
+            subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".into(),
+            ..scene(PERSISTENT_SCENE.0, SceneType::Dungeon)
+        },
     ];
     SceneTables {
         scenes: Table::from_rows("scenes", scenes).unwrap(),
@@ -2266,6 +2272,9 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SpawnVehicle>);
         registrar.on_intent(log_intent::<ExitVehicle>);
         registrar.on_intent(log_intent::<ClearVehicle>);
+        registrar.on_intent(log_intent::<ResetPersistentDungeon>);
+        registrar.on_intent(log_intent::<SetDungeonExitPoint>);
+        registrar.on_intent(log_intent::<ChangeCurrentAvatar>);
     },
 };
 

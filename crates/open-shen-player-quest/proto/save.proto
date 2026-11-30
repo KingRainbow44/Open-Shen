@@ -162,3 +162,46 @@ message MainCoopBin {
   map<uint32, int32> normal_vars = 5;
   map<uint32, int32> temp_vars = 6;
 }
+
+// The `player-quest/exec-state` part: what post-3.4 execs write that no other system owns.
+message ExecStateBin {
+  // Primary scenery id to its sub scenery and `QuestSceneryState`.
+  map<uint32, SceneryBin> sceneries = 1;
+  map<uint32, uint32> abyss_war_levels = 2;
+  map<uint32, uint32> abyss_war_regions = 3;
+  map<uint32, sint64> abyss_war_account = 4;
+  repeated EventsItemBin events_items = 5;
+  repeated SceneVarBin scene_vars = 6;
+  bool holy_soil_running = 7;
+  repeated uint32 holy_soil_regions = 8;
+  map<uint32, uint32> weapon_modes = 9;
+  repeated uint32 finished_anecdotes = 10;
+  bool bored_open = 11;
+  // In hold order.
+  repeated HeldExecBin held = 12;
+}
+
+message SceneryBin {
+  uint32 sub_scenery = 1;
+  uint32 state = 2;
+}
+
+message EventsItemBin {
+  uint32 event_id = 1;
+  uint32 item_id = 2;
+}
+
+message SceneVarBin {
+  uint32 scene_id = 1;
+  string name = 2;
+  sint32 value = 3;
+}
+
+// `kind` is the `QuestExecType` code; `params` the exec's own, its dungeon first.
+message HeldExecBin {
+  uint32 dungeon_id = 1;
+  uint32 kind = 2;
+  uint32 quest_id = 3;
+  uint32 main_id = 4;
+  repeated string params = 5;
+}

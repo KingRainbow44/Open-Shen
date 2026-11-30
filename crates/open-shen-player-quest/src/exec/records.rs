@@ -1,0 +1,137 @@
+//! Post-3.4 execs on player records with no system on main, and official `OPEN_BORED`.
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::QuestExec;
+use open_shen_types::AvatarId;
+
+use super::{ExecCx, ExecError, ExecParams};
+use crate::exec_state::exec_state;
+use crate::intent::ChangeCurrentAvatar;
+
+/// `["4001", "10107"]`: a `QuestEventsConfigData` event, then the entry it unlocks.
+pub(super) fn unlock_events_item(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    unlock_events_item_of(cx.world, cx.player, ExecParams::of(exec))
+}
+
+/// Shared with the talk exec of the same name and params.
+pub(crate) fn unlock_events_item_of(
+    world: &mut World,
+    player: Entity,
+    params: ExecParams,
+) -> Result<(), ExecError> {
+    let pair = (params.u32(0)?, params.u32(1)?);
+
+    exec_state(world, player).events_items.insert(pair);
+    Ok(())
+}
+
+/// No 7.2 row; an avatar id, as `ChangeAvatarReq` picks a team member.
+pub(super) fn change_current_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let change = ChangeCurrentAvatar {
+        uid: cx.uid,
+        avatar_id: AvatarId(ExecParams::of(exec).u32(0)?),
+    };
+
+    request(cx.world, change);
+    Ok(())
+}
+
+/// No 7.2 row; nothing on this server stores quest check data, so there is nothing to clear.
+pub(super) fn clear_quest_check_data(_: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    Ok(())
+}
+
+/// Official `PlayerBoredComp::open(true)`; the bored play the switch enables is not built.
+pub(super) fn open_bored(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    exec_state(cx.world, cx.player).bored_open = true;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::exec_state::ExecState;
+    use crate::testing::{Harness, MAIN, QUEST, UID, run_exec};
+
+    fn state(harness: &Harness) -> ExecState {
+        harness
+            .world
+            .get::<ExecState>(harness.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn unlocking_an_events_item_records_the_event_and_entry() {
+        let mut harness = Harness::new();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unlock_events_item,
+            &["4001", "10107"],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unlock_events_item,
+            &["4004", "10107"],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unlock_events_item,
+            &["4001", "10107"],
+        )
+        .unwrap();
+        let short = run_exec(&mut harness, QUEST, MAIN, unlock_events_item, &["4001"]);
+
+        let wanted = BTreeSet::from([(4001, 10107), (4004, 10107)]);
+        assert_eq!(state(&harness).events_items, wanted);
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn change_current_avatar_asks_for_the_avatar_by_id() {
+        let mut harness = Harness::new();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            change_current_avatar,
+            &["10000005"],
+        )
+        .unwrap();
+        let bad = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            change_current_avatar,
+            &["lumine"],
+        );
+
+        let change = ChangeCurrentAvatar {
+            uid: UID,
+            avatar_id: AvatarId(10000005),
+        };
+        assert_eq!(harness.intents(), [format!("{change:?}")]);
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn open_bored_switches_the_bored_play_on() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, open_bored, &["1"]).unwrap();
+
+        assert!(state(&harness).bored_open);
+    }
+}

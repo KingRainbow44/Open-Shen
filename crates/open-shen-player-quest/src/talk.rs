@@ -13,7 +13,10 @@ use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::daily;
 use crate::event::TalkFinished;
-use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time, scene_point};
+use crate::exec::{
+    ExecError, ExecParams, change_global_var, request_game_time, scene_point, unlock_events_item_of,
+};
+use crate::exec_state::exec_state;
 use crate::handler::{Needs, Provenance};
 use crate::intent::{NotifyGroupLua, QuestLuaEvent, SetGadgetTalkState, TransferToScenePoint};
 use crate::notify::{audience, uid};
@@ -93,7 +96,10 @@ pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
         TalkExecType::NotifyGroupLuaTalkFinish,
         notify_group_lua_talk_finish,
     ),
+    recovered(TalkExecType::FinishAnecdote, finish_anecdote),
+    recovered(TalkExecType::UnlockEventsItem, unlock_events_item),
     recovered(TalkExecType::ChangeOpenstate, change_openstate),
+    recovered(TalkExecType::ChangeWeaponMode, change_weapon_mode),
 ];
 
 pub fn talk_exec_handler(kind: TalkExecType) -> Option<&'static TalkExecHandler> {
@@ -289,6 +295,35 @@ fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
 
+/// `["100001"]`, an `AnecdoteExcelConfigData` id, recorded finished.
+fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let anecdote = ExecParams::new(&exec.params).u32(0)?;
+
+    exec_state(cx.world, cx.player)
+        .finished_anecdotes
+        .insert(anecdote);
+    Ok(())
+}
+
+/// `["4001", "10105"]`, as the quest exec of the same name.
+fn unlock_events_item(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    unlock_events_item_of(cx.world, cx.player, ExecParams::new(&exec.params))
+}
+
+/// `["11428", "1"]`: a weapon id and its mode, 0 the default.
+fn change_weapon_mode(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let params = ExecParams::new(&exec.params);
+    let (weapon, mode) = (params.u32(0)?, params.u32(1)?);
+
+    let mut state = exec_state(cx.world, cx.player);
+    if mode == 0 {
+        state.weapon_modes.remove(&weapon);
+    } else {
+        state.weapon_modes.insert(weapon, mode);
+    }
+    Ok(())
+}
+
 fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
     request_game_time(cx.world, uid, ExecParams::new(&exec.params))
@@ -459,6 +494,8 @@ fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_resources::{QuestContentType, TypeName};
     use open_shen_types::{GroupId, QuestId, SceneId, Vec3};
@@ -467,6 +504,7 @@ mod tests {
     use crate::api::state;
     use crate::cond::CONDS;
     use crate::content::CONTENTS;
+    use crate::exec_state::ExecState;
     use crate::gate::{BlockReason, Gate, HandlerKind, Startability, startability_with};
     use crate::handler::{Handlers, is_sorted_without_repeats};
     use crate::intent::{ScenePoint, SetGameTime};
@@ -1003,10 +1041,10 @@ mod tests {
         let blocked = startability_with(&test_tables(), TALK_BLOCKED_MAIN, &[], &Handlers::BUILT);
 
         let later = BlockReason::UnknownTypeName("TALK_EXEC_LATER".into());
-        let weapon = HandlerKind::TalkExec(TalkExecType::ChangeWeaponMode);
+        let none = HandlerKind::TalkExec(TalkExecType::None);
         assert_eq!(
             blocked,
-            Startability::Blocked(vec![later, BlockReason::Unsupported(weapon)])
+            Startability::Blocked(vec![later, BlockReason::Unsupported(none)])
         );
     }
 
@@ -1124,6 +1162,63 @@ mod tests {
 
         assert!(harness.intents().is_empty());
         assert!(harness.sent().is_empty());
+    }
+
+    fn exec_state_of(harness: &Harness) -> ExecState {
+        harness
+            .world
+            .get::<ExecState>(harness.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn finish_anecdote_records_the_anecdote_finished() {
+        let mut harness = Harness::new();
+
+        run(&mut harness, finish_anecdote, &["100001", "", ""]).unwrap();
+        run(&mut harness, finish_anecdote, &["100101"]).unwrap();
+        let bad = run(&mut harness, finish_anecdote, &["x"]);
+
+        let finished = exec_state_of(&harness).finished_anecdotes;
+        assert_eq!(finished, BTreeSet::from([100001, 100101]));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn the_talk_unlock_events_item_records_the_event_and_entry() {
+        let mut harness = Harness::new();
+
+        run(
+            &mut harness,
+            unlock_events_item,
+            &["4001", "10105", "", "", ""],
+        )
+        .unwrap();
+        let short = run(&mut harness, unlock_events_item, &["4001"]);
+
+        let items = exec_state_of(&harness).events_items;
+        assert_eq!(items, BTreeSet::from([(4001, 10105)]));
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn change_weapon_mode_keeps_a_non_default_mode_per_weapon() {
+        let mut harness = Harness::new();
+
+        run(
+            &mut harness,
+            change_weapon_mode,
+            &["11428", "1", "", "", ""],
+        )
+        .unwrap();
+        run(&mut harness, change_weapon_mode, &["11429", "1"]).unwrap();
+        run(&mut harness, change_weapon_mode, &["11429", "0"]).unwrap();
+        let short = run(&mut harness, change_weapon_mode, &["11428"]);
+
+        let modes = exec_state_of(&harness).weapon_modes;
+        assert_eq!(modes, BTreeMap::from([(11428, 1)]));
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
     }
 
     #[test]

@@ -181,6 +181,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
+- `exec/abyss_war.rs`: The assumed Abyss war execs on `ExecState`: `SET_ABYSS_WAR_LEVEL_STATE`
+  (a `,` list of levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`,
+  `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends, a flag picking one of two ranges)
+  and `CLEAR_ABYSS_WAR_DATA`.
+- `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
+  dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
+  `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), run at once in their dungeon, else held in
+  `ExecState` until `run_held` on its next entry.
+- `exec/holy_soil.rs`: The assumed holy soil execs on `ExecState`: `BEGIN_HOLY_SOIL`,
+  `FINISH_HOLY_SOIL` and the map region enable and disable.
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
 - `exec/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials
@@ -215,6 +225,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
+- `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (`unlock_events_item_of`, shared with the
+  talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (nothing
+  stores quest check data) and the official `OPEN_BORED` (the saved bored play switch).
+- `exec/scene.rs`: The assumed `ACTIVATE_SCENERY` (the primary scenery runs the sub scenery),
+  `SET_SCENE_VAR`, `ACTIVATE_PERSISTENT_DUNGEON_SCENE` (a check of the scene),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` (`ResetPersistentDungeon`, own world only),
+  `DEL_SCENE_TEMP_RES` and `INHERIT_FINISHED_PARENT_QUEST_SCENE_TEMP_RESOURCE` (no temp resource
+  exists to touch).
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's
@@ -245,6 +263,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`, `OPTIONAL_REVIVAL_TEAM` (`ReviveTeam`, the revival type
   picking the refill), `CREATE_PATTERN_GROUP` (`CreatePatternGroup`, the pattern at a dummy point
   of scene 3) and `REMOVE_PATTERN_GROUP` (`RemovePatternGroup`), owned by the exec's parent quest.
+- `exec_state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
+  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs) and
+  `EXEC_STATE`, its `player-quest/exec-state` save part.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
@@ -280,7 +301,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `SetClimateArea`, `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
   `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, the assumed vehicle execs'
-  `SpawnVehicle` with `Boarding`, `ExitVehicle` and `ClearVehicle`, and the talk execs'
+  `SpawnVehicle` with `Boarding`, `ExitVehicle` and `ClearVehicle`, the assumed
+  `ResetPersistentDungeon`, `SetDungeonExitPoint` and `ChangeCurrentAvatar`, and the talk execs'
   `TransferToScenePoint` with `ScenePoint` and `SetGadgetTalkState`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
@@ -375,7 +397,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   row's `extraLoadMarkId` names, as world intents; `TRANSFER` does nothing, as official; the
   recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, each listed group's
   `NotifyGroupLua` finish with the talk id as the quest, a group with no scene or out of reach
-  skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  skipped, and the assumed `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` on
+  `ExecState`), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
   `FAIL`, the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
@@ -402,7 +425,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
   battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
-  (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
+  (a dungeon settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
   `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
