@@ -354,7 +354,7 @@ since feature-activity does not reach 050.
 ```rust
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 pub struct LeyLineFight {
-    /// Kept so a fight that settles after the activity closed still finds its record.
+    /// The record a new best resends, even once the activity closed.
     pub activity: ActivityId,
     pub schedule_id: u32,
     pub difficulty: u32,
@@ -364,10 +364,14 @@ pub struct LeyLineFight {
 // ActivityDungeon gains LeyLine(LeyLineFight).
 ```
 
-The records are the activity record's detail, `LeyLineDetailBin` in feature-activity's save
-proto, as every other kind keeps its own: one `LeyLineClearBin` per season and difficulty (the
-fastest clear, its teams and when) in `best_clears`, and from the domain pick round the picked
-artifact domain in `reliquary_id` (a `LeyLineReliquary` id, 0 before any pick). The last record
+The picked artifact domain is the activity record's detail, `LeyLineDetailBin` in
+feature-activity's save proto, in `reliquary_id` (a `LeyLineReliquary` id, 0 before any pick).
+The clears are per player (q365): one `LeyLineClearBin` per season and difficulty (the fastest
+clear, its teams and when) in the `feature-activity/ley-line-clears` part (`LeyLineClears`,
+`LeyLineClearsCompBin`), since each season's 5269 calendar entry is a new schedule whose record
+starts with an empty detail and would drop the clears the unlock value counts. A save from before
+the part keeps them in the detail's `best_clears`, read until the player's next kept clear moves
+them over. The last record
 waits for the detail fields that would carry it (open question 4).
 
 ### Behaviour
@@ -1253,3 +1257,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   warns at load; the calendar's per-season 5269 entries and the Menacing rule across stages are
   noted as known gaps ("Watchers (wave 2)", open question 10). Tests seen failing first. The
   FUT-12 domain group checks now run inside the outbreak; in-game checks not run.
+- [11-30-2026] Endgame batch on `feat/endgame-runs-and-picks` (q365: yes): the clears moved out of
+  the activity record into the per-player `feature-activity/ley-line-clears` part, so a new
+  season's schedule, which opens a fresh 5269 record, keeps the past seasons' hardest clear in the
+  unlock value and the profile ("Types"); a save's older `best_clears` still count until the next
+  clear moves them. Tests seen failing first (`todo!()`, then the unlock value 0 after the new
+  schedule). In-game check under FUT-12, not run.
