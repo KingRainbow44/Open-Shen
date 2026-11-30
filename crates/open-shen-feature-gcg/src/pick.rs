@@ -19,6 +19,7 @@ use open_shen_types::{PointId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::duel::{self, DUEL_DUNGEON, DuelPlan};
+use crate::intent::ForwardPickCall;
 use crate::model::{BusinessType, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgDuelLink};
 
 pub use open_shen_resources::gcg_pick::DraftKey;
@@ -57,7 +58,22 @@ pub struct PickStart {
     pub match_id: u32,
     pub game_id: u32,
     pub playable: BTreeSet<u32>,
+    /// A two-player draft multi hosts; 0 for the lone player's draft here.
+    pub draft_id: u32,
 }
+
+/// A seat's request in a two-player draft multi hosts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickCall {
+    Select(Vec<u32>),
+    Confirm(Vec<u32>),
+    Detail,
+    GiveUp,
+}
+
+/// Runtime only: the player's seat in multi's two-player draft of this id.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgPickLink(pub u32);
 
 /// The shared rules, refused when their business type names no duel kind here.
 fn draft_rule(
@@ -175,6 +191,11 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
         );
     };
 
+    if start.draft_id != 0 {
+        world.entity_mut(player).insert(GcgPickLink(start.draft_id));
+        return;
+    }
+
     let key = DraftKey::Match {
         match_id: start.match_id,
         game_id: start.game_id,
@@ -186,15 +207,87 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
 
 /// Any other duel start waits for the draft: its finish would give that duel up.
 pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
-    room_of(world, uid).is_some()
+    room_of(world, uid).is_some() || linked_draft(world, uid).is_some()
+}
+
+/// The draft multi hosts for `uid`, unless a draft here holds the player.
+fn remote_draft(world: &World, uid: Uid) -> Option<u32> {
+    if room_of(world, uid).is_some() {
+        return None;
+    }
+
+    linked_draft(world, uid)
+}
+
+fn linked_draft(world: &World, uid: Uid) -> Option<u32> {
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    world.get::<GcgPickLink>(player).map(|link| link.0)
+}
+
+fn forward(world: &mut World, ctx: &HandlerCtx, draft_id: u32, call: PickCall) {
+    let forward = ForwardPickCall {
+        ctx: *ctx,
+        draft_id,
+        call,
+    };
+    request(world, forward);
+}
+
+/// Multi answered a seat's call; select and confirm answer the request it came from.
+pub fn on_call_reply(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    call: &PickCall,
+    reply: Result<(Retcode, Vec<u32>), String>,
+) {
+    let (retcode, list) = reply.unwrap_or_else(|error| {
+        debug!("{} pick call not answered: {error}", ctx.uid);
+        (Retcode::FAIL, Vec::new())
+    });
+    if retcode == Retcode::GCG_PICK_BACK_NO_GAME {
+        on_remote_ended(world, ctx.uid);
+    }
+
+    let mut outbox = world.resource_mut::<Outbox>();
+    match call {
+        PickCall::Select(_) => outbox.respond(ctx, select_rsp(retcode, list)),
+        PickCall::Confirm(_) => outbox.respond(ctx, confirm_rsp(retcode, list)),
+        PickCall::Detail | PickCall::GiveUp if !retcode.is_success() => {
+            debug!("{} pick call refused: {retcode:?}", ctx.uid);
+        }
+        PickCall::Detail | PickCall::GiveUp => {}
+    }
+}
+
+/// Multi's draft ended, in its duel or a give up; the seat is free again.
+pub fn on_remote_ended(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    world.entity_mut(player).remove::<GcgPickLink>();
+}
+
+pub(crate) fn on_select(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) {
+    if let Some(draft_id) = remote_draft(world, ctx.uid) {
+        return forward(world, ctx, draft_id, PickCall::Select(req.pick_list));
+    }
+
+    let rsp = select_here(world, ctx, req);
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+pub(crate) fn on_confirm(world: &mut World, ctx: &HandlerCtx, req: GCGPickConfirmReq) {
+    if let Some(draft_id) = remote_draft(world, ctx.uid) {
+        return forward(world, ctx, draft_id, PickCall::Confirm(req.cur_pick_list));
+    }
+
+    let rsp = confirm_here(world, ctx, req);
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
 /// A refusal carries the requester's tentative list as held, which the 7.2 client puts back.
-pub(crate) fn on_select(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: GCGPickSelectReq,
-) -> GCGPickSelectRsp {
+fn select_here(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) -> GCGPickSelectRsp {
     let Some(room) = room_of(world, ctx.uid) else {
         refused(ctx.uid, "select", &PickError::NoDraft);
         return select_rsp(PickError::NoDraft.retcode(), req.pick_list);
@@ -229,11 +322,7 @@ fn select_rsp(retcode: Retcode, cur_pick_list: Vec<u32>) -> GCGPickSelectRsp {
     }
 }
 
-pub(crate) fn on_confirm(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: GCGPickConfirmReq,
-) -> GCGPickConfirmRsp {
+fn confirm_here(world: &mut World, ctx: &HandlerCtx, req: GCGPickConfirmReq) -> GCGPickConfirmRsp {
     let retcode = match confirm_picks(world, ctx.uid, &req.cur_pick_list) {
         Ok(()) => Retcode::SUCC,
         Err(error) => {
@@ -242,9 +331,13 @@ pub(crate) fn on_confirm(
         }
     };
 
+    confirm_rsp(retcode, req.cur_pick_list)
+}
+
+fn confirm_rsp(retcode: Retcode, cur_pick_list: Vec<u32>) -> GCGPickConfirmRsp {
     GCGPickConfirmRsp {
         retcode: retcode.0,
-        cur_pick_list: req.cur_pick_list,
+        cur_pick_list,
         ..GCGPickConfirmRsp::default()
     }
 }
@@ -269,6 +362,9 @@ fn confirm_picks(world: &mut World, uid: Uid, list: &[u32]) -> Result<(), PickEr
 }
 
 pub(crate) fn on_detail(world: &mut World, ctx: &HandlerCtx, _: GCGPickDetailReq) {
+    if let Some(draft_id) = remote_draft(world, ctx.uid) {
+        return forward(world, ctx, draft_id, PickCall::Detail);
+    }
     let Some(room) = room_of(world, ctx.uid) else {
         return refused(ctx.uid, "detail", &PickError::NoDraft);
     };
@@ -279,6 +375,9 @@ pub(crate) fn on_detail(world: &mut World, ctx: &HandlerCtx, _: GCGPickDetailReq
 }
 
 pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpReq) {
+    if let Some(draft_id) = remote_draft(world, ctx.uid) {
+        return forward(world, ctx, draft_id, PickCall::GiveUp);
+    }
     let Some(room) = room_of(world, ctx.uid) else {
         return refused(ctx.uid, "give up", &PickError::NoDraft);
     };
@@ -458,6 +557,7 @@ fn detail_notify(room: &PickRoom) -> GCGPickDetailNotify {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::Packet;
     use open_shen_proto::game::{
         GCGGameBusinessType, GCGLevelType, GCGPickDetailNotify, GCGPickFinishNotify,
         GCGPickInfoNotify, GCGPickRoundInfoUpdateNotify, GCGStartChallengeReq,
@@ -546,6 +646,103 @@ mod tests {
         tables
     }
 
+    /// Multi's draft 9 holds the player, as a formed two-player pick team leaves it.
+    fn linked() -> Harness {
+        let mut harness = harness_with(Vec::new());
+        let start = PickStart {
+            match_id: 109,
+            game_id: 25,
+            playable: BTreeSet::new(),
+            draft_id: 9,
+        };
+        on_match_formed(&mut harness.world, UID, &start);
+        harness.settle();
+
+        harness
+    }
+
+    #[test]
+    fn a_two_player_draft_links_the_seat_and_opens_nothing_here() {
+        let mut harness = linked();
+
+        assert!(harness.sent_of::<GCGPickDetailNotify>().is_empty());
+        assert!(in_draft(&harness.world, UID));
+        assert!(room_of(&harness.world, UID).is_none());
+    }
+
+    #[test]
+    fn a_linked_seat_s_calls_go_to_multi_and_its_replies_answer_them() {
+        let mut harness = linked();
+        let (select, confirm) = (harness.ctx(3), harness.ctx(4));
+        let picks = vec![171_101];
+        let request = GCGPickSelectReq {
+            pick_list: picks.clone(),
+            ..GCGPickSelectReq::default()
+        };
+
+        on_select(&mut harness.world, &select, request);
+        on_confirm(&mut harness.world, &confirm, GCGPickConfirmReq::default());
+        on_detail(&mut harness.world, &select, GCGPickDetailReq::default());
+        harness.settle();
+        let unanswered = harness.sent_of::<GCGPickSelectRsp>().len();
+        let calls: Vec<(u32, PickCall)> = harness
+            .captured()
+            .pick_calls
+            .iter()
+            .map(|forward| (forward.draft_id, forward.call.clone()))
+            .collect();
+        let refused = Retcode::GCG_PICK_CUR_UID_NOT_MATCH;
+        let held = vec![0];
+        on_call_reply(
+            &mut harness.world,
+            &select,
+            &calls[0].1,
+            Ok((Retcode::SUCC, picks.clone())),
+        );
+        on_call_reply(
+            &mut harness.world,
+            &confirm,
+            &calls[1].1,
+            Ok((refused, held)),
+        );
+        harness.settle();
+
+        assert_eq!(unanswered, 0);
+        assert_eq!(
+            calls,
+            [
+                (9, PickCall::Select(picks.clone())),
+                (9, PickCall::Confirm(Vec::new())),
+                (9, PickCall::Detail),
+            ]
+        );
+        let sent = harness.sent();
+        let [
+            Packet::GCGPickSelectRsp(selected),
+            Packet::GCGPickConfirmRsp(confirmed),
+        ] = &sent[..]
+        else {
+            panic!("each forwarded request is answered once, in reply order: {sent:?}");
+        };
+        assert_eq!((selected.retcode, &selected.cur_pick_list), (0, &picks));
+        assert_eq!(Retcode(confirmed.retcode), refused);
+    }
+
+    #[test]
+    fn a_draft_multi_lost_or_ended_frees_the_seat() {
+        let mut lost = linked();
+        let ctx = lost.ctx(3);
+        let call = PickCall::Select(vec![0]);
+        let no_game = Ok((Retcode::GCG_PICK_BACK_NO_GAME, vec![0]));
+        on_call_reply(&mut lost.world, &ctx, &call, no_game);
+        let mut ended = linked();
+
+        on_remote_ended(&mut ended.world, UID);
+
+        assert!(!in_draft(&lost.world, UID));
+        assert!(!in_draft(&ended.world, UID));
+    }
+
     #[test]
     fn the_shared_business_types_match_the_protocol() {
         assert_eq!(
@@ -618,7 +815,7 @@ mod tests {
             ..GCGPickConfirmReq::default()
         };
         let ctx = harness.ctx(2);
-        on_confirm(&mut harness.world, &ctx, confirm);
+        confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
 
         let updates = harness.sent_of::<GCGPickRoundInfoUpdateNotify>();
@@ -650,7 +847,7 @@ mod tests {
             ..GCGPickConfirmReq::default()
         };
         let ctx = harness.ctx(3);
-        on_confirm(&mut harness.world, &ctx, confirm);
+        confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
     }
 
@@ -711,7 +908,7 @@ mod tests {
             ..GCGPickConfirmReq::default()
         };
         let ctx = harness.ctx(4);
-        on_confirm(&mut harness.world, &ctx, confirm);
+        confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
 
         assert_eq!(harness.sent_of::<GCGPickFinishNotify>().len(), 1);
@@ -749,6 +946,7 @@ mod tests {
             match_id: 109,
             game_id: 25,
             playable: [171_101, 171_102, 171_103, 171_104, 172_101, 172_102].into(),
+            draft_id: 0,
         };
 
         on_match_formed(&mut harness.world, UID, &start);
@@ -855,13 +1053,13 @@ mod tests {
             ..GCGPickSelectReq::default()
         };
         let ctx = harness.ctx(4);
-        let selected = on_select(&mut harness.world, &ctx, select);
+        let selected = select_here(&mut harness.world, &ctx, select);
         let confirm = GCGPickConfirmReq {
             cur_pick_list: vec![1],
             ..GCGPickConfirmReq::default()
         };
         let ctx = harness.ctx(5);
-        let confirmed = on_confirm(&mut harness.world, &ctx, confirm);
+        let confirmed = confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
 
         assert_eq!(Retcode(selected.retcode), Retcode::GCG_PICK_BACK_NO_GAME);
@@ -886,8 +1084,8 @@ mod tests {
         };
         let ctx = harness.ctx(2);
 
-        let chosen = on_select(&mut harness.world, &ctx, select(vec![pick]));
-        let oversized = on_select(&mut harness.world, &ctx, select(vec![pick, pick]));
+        let chosen = select_here(&mut harness.world, &ctx, select(vec![pick]));
+        let oversized = select_here(&mut harness.world, &ctx, select(vec![pick, pick]));
 
         assert_eq!(Retcode(chosen.retcode), Retcode::SUCC);
         assert_eq!(chosen.cur_pick_list, [pick]);
@@ -908,8 +1106,8 @@ mod tests {
         };
         let ctx = harness.ctx(2);
 
-        let empty = on_confirm(&mut harness.world, &ctx, confirm(vec![0]));
-        let confirmed = on_confirm(&mut harness.world, &ctx, confirm(vec![pick]));
+        let empty = confirm_here(&mut harness.world, &ctx, confirm(vec![0]));
+        let confirmed = confirm_here(&mut harness.world, &ctx, confirm(vec![pick]));
 
         assert_eq!(Retcode(empty.retcode), Retcode::GCG_PICK_CONFIRM_ERROR);
         assert_eq!(Retcode(confirmed.retcode), Retcode::SUCC);

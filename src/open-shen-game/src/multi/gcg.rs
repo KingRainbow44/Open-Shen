@@ -9,13 +9,13 @@ use open_shen_feature_gcg::challenge::{DuelStats, Settle};
 use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
 use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, CreateInviteDuel, ForwardDuelInit, ForwardDuelOperation,
-    GiveUpDuel, LeaveDungeon,
+    ForwardPickCall, GiveUpDuel, LeaveDungeon,
 };
 use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
-use open_shen_feature_gcg::pick::{self, PickStart};
+use open_shen_feature_gcg::pick::{self, PickCall, PickStart};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
@@ -24,7 +24,8 @@ use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
     GcgBackToDuelReq, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify, GcgMatchDeck,
-    GcgOperateNotify, GcgPickStart, GcgPlayerData, GcgPushNotify, GcgSettle, OfflineOp, offline_op,
+    GcgOperateNotify, GcgPickAction, GcgPickCallReq, GcgPickStart, GcgPlayerData, GcgPushNotify,
+    GcgSettle, OfflineOp, offline_op,
 };
 use open_shen_transport::{BrokerError, Delivery, PartitionRpc, PartitionTopic};
 use open_shen_types::{Retcode, Uid};
@@ -54,6 +55,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(ask_duel);
     r.on_intent(back_to_duel);
     r.on_intent(give_up_duel);
+    r.on_intent(forward_pick_call);
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         r.on_intent(leave_dungeon);
     }
@@ -116,13 +118,22 @@ async fn forward_pushes(env: RuntimeEnv, mut pushes: UnboundedReceiver<GcgPushNo
 }
 
 async fn deliver(env: &RuntimeEnv, notify: GcgPushNotify) {
+    let (ended, duel) = (notify.pick_ended, notify.duel.clone());
     let (uid, packets, answer) = pushed(notify);
     let Some(world) = env.login.locator.world_of(uid) else {
         return debug!("duel push for {uid}, who is not here, dropped");
     };
 
     let ran = world
-        .run(move |cx| duel::on_push(cx.world, uid, packets, answer))
+        .run(move |cx| {
+            duel::on_push(cx.world, uid, packets, answer);
+            if ended {
+                pick::on_remote_ended(cx.world, uid);
+            }
+            if let Some(duel) = duel {
+                duel::on_match_formed(cx.world, uid, match_duel(&duel));
+            }
+        })
         .await;
     if let Err(error) = ran {
         debug!("duel push for {uid} dropped: {error}");
@@ -305,6 +316,40 @@ fn give_up_replied(world: &mut World, intent: GiveUpDuel, reply: Result<i32, Str
     if retcode == Retcode::GCG_BACK_DUEL_NO_GAME && is_current(world, uid, duel_id, verify_code) {
         duel::on_back_reply(world, uid, retcode);
     }
+}
+
+/// A seat's call into its draft in multi; the reply answers the request it came from.
+fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
+    let ForwardPickCall {
+        ctx,
+        draft_id,
+        call,
+    } = intent;
+    let (action, list) = match &call {
+        PickCall::Select(list) => (GcgPickAction::SELECT, list.clone()),
+        PickCall::Confirm(list) => (GcgPickAction::CONFIRM, list.clone()),
+        PickCall::Detail => (GcgPickAction::DETAIL, Vec::new()),
+        PickCall::GiveUp => (GcgPickAction::GIVE_UP, Vec::new()),
+    };
+    let request = GcgPickCallReq {
+        draft_id,
+        uid: ctx.uid.0,
+        action,
+        list,
+        ..GcgPickCallReq::default()
+    };
+
+    call_duel(
+        world,
+        ctx.uid,
+        draft_id,
+        &multi::GCG_PICK_CALL,
+        request,
+        move |world, reply| {
+            let reply = reply.map(|rsp| (Retcode(rsp.retcode), rsp.list));
+            pick::on_call_reply(world, &ctx, &call, reply);
+        },
+    );
 }
 
 /// A reply for a duel the player has since settled, or left for a newer one, is stale.
@@ -501,6 +546,7 @@ fn pick_start(start: &GcgPickStart) -> PickStart {
     PickStart {
         match_id: start.match_id,
         game_id: start.game_id,
+        draft_id: start.draft_id,
         playable: start.groups.iter().copied().collect(),
     }
 }

@@ -7,6 +7,7 @@ use open_shen_types::Uid;
 use crate::duel::{DuelPlan, DuelProfile};
 use crate::matching::MatchSeat;
 use crate::model::GameId;
+use crate::pick::PickCall;
 
 /// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
 #[derive(Clone, Debug)]
@@ -66,6 +67,14 @@ pub struct BackToDuel {
     pub verify_code: u32,
 }
 
+/// Calls `gcg.pick.call`; the reply comes back through `pick::on_call_reply`.
+#[derive(Clone, Debug)]
+pub struct ForwardPickCall {
+    pub ctx: HandlerCtx,
+    pub draft_id: u32,
+    pub call: PickCall,
+}
+
 /// Leaves the duel table dungeon the way a client quit does.
 #[derive(Clone, Copy, Debug)]
 pub struct LeaveDungeon {
@@ -100,6 +109,7 @@ impl Intent for AskDuel {}
 impl Intent for ForwardDuelOperation {}
 impl Intent for GiveUpDuel {}
 impl Intent for BackToDuel {}
+impl Intent for ForwardPickCall {}
 impl Intent for LeaveDungeon {}
 impl Intent for RefreshTavernCats {}
 impl Intent for BroadcastTavernNpcs {}
