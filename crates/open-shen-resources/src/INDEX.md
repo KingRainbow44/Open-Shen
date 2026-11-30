@@ -197,6 +197,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
+  `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
 - `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with

@@ -127,6 +127,9 @@ pub use excel::avatar::{
     TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::bounce_conjuring::{
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
+};
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };

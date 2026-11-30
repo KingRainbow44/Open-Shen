@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
+use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
@@ -1048,6 +1049,7 @@ pub struct ActivityTables {
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
+    pub bounce_conjuring: BounceConjuringTables,
     pub char_amusement: CharAmusementTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
@@ -1133,6 +1135,7 @@ impl ActivityTables {
             arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
+            bounce_conjuring: BounceConjuringTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
@@ -1195,6 +1198,7 @@ impl ActivityTables {
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
+        counts.extend(self.bounce_conjuring.row_counts());
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.fungus.row_counts());
