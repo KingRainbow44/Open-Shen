@@ -5970,14 +5970,14 @@ most need an operator calendar entry, set through admin:
   cultivation keeps the least step; `COMMON_CLOSE_CONTENT` closes the record's content and the
   fungus cultivation and renaming answer 10410 after it. Tests seen failing on `todo!()` stubs
   and the old code, then passing. The gear plays stay unreachable from the 7.2 client (FEA-286).
-- [11-30-2026] (16:10:00) The bounce conjuring kind on `feat/activity-requests-rest` (FEA-281),
+- [11-30-2026] (06:56:23) The bounce conjuring kind on `feat/activity-requests-rest` (FEA-281),
   as designed under "Bounce conjuring chapters": chapter watchers added by their `openDay` and
   listed while open, each chapter's best total, `BounceConjuringSettleNotify`, the
   `BOUNCE_CONJURING_SCORE` leaf with its refresh, and the detail with the content close.
   Watchers 1503203 and 1503204 now count on 5032. Tests seen failing on `todo!()` stubs, then
   passing. Coins, exhibition cards and the match punish are not built. In-game check under
   FEA-281, not run.
-- [11-30-2026] (16:40:00) `GetActivityScheduleReq` and `GetOpActivityInfoReq` answered on
+- [11-30-2026] (07:02:46) `GetActivityScheduleReq` and `GetOpActivityInfoReq` answered on
   `feat/activity-requests-rest` (FEA-228), on base commands 1926 and 1927 (the protocol
   repository's base gained both): the login notify's schedule list and the op data notify's
   list. No 7.2 cmd id is known for either request, so a 7.2 client never reaches them; the

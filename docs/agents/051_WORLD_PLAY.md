@@ -2116,7 +2116,7 @@ None.
   - BLOCKED, kept open, server data: the mechanicus stages and the chess kind (079 "Tower defense
     controller scripts"); the fleur fair and Irodori chess kinds (079 "Fleur fair dungeon params
     and section execs", and `EnterIrodoriChessDungeonReq` has no 7.2 command).
-- [11-30-2026] (16:10:00) The bounce conjuring gallery kind on `feat/activity-requests-rest`
+- [11-30-2026] (06:56:23) The bounce conjuring gallery kind on `feat/activity-requests-rest`
   (FEA-281), as designed under "Bounce conjuring kind". Tests
   `each_score_adds_to_its_player_and_the_info_shows_the_totals`,
   `a_hit_tells_its_scorer_and_a_catch_alone_tells_nobody`,
