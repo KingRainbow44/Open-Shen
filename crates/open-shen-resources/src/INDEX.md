@@ -609,6 +609,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_card_preview.rs`: `GcgCardPreviewRow`, the optional `Server/Gcg/CardPreview.json`
+  (`{"cardId"}`, a card 3.4's server-only `is_need_preview` sets) read as
+  `GcgTables::card_previews`; a repeated card or unknown field fails the load.
 - `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
   game pick draft rules by business type, game id and match id: rounds with picker, pick number
   and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a

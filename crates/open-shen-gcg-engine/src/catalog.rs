@@ -229,6 +229,8 @@ pub struct CardCatalog {
     /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
     skill_ai: BTreeMap<SkillId, SkillAi>,
+    /// Cards official `is_need_preview` sets; left out of `fingerprint`, previews change nothing.
+    previewed: BTreeSet<CardId>,
     /// Each card's `chooseTargetList` resolved; a card without one has no entry.
     choose: BTreeMap<CardId, Vec<ChooseConfig>>,
 }
@@ -325,6 +327,11 @@ impl CardCatalog {
             declared,
             card_ai: tables.card_ais.iter().map(card_ai).collect(),
             skill_ai: tables.skill_ais.iter().map(skill_ai).collect(),
+            previewed: tables
+                .card_previews
+                .iter()
+                .map(|row| CardId(row.card_id))
+                .collect(),
             choose: tables
                 .cards
                 .iter()
@@ -472,6 +479,11 @@ impl CardCatalog {
 
     pub fn skill_ai(&self, id: SkillId) -> Option<&SkillAi> {
         self.skill_ai.get(&id)
+    }
+
+    /// Official `isConfigNeedPreview`: the hand card's play is previewed as its turn opens.
+    pub fn needs_preview(&self, id: CardId) -> bool {
+        self.previewed.contains(&id)
     }
 
     /// The card's target choices in `chooseTargetList` order; empty for a card that picks none.

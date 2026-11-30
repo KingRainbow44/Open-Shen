@@ -16,6 +16,7 @@ use crate::server::gcg_ai::{
     RULE_AI_OVERLAY, SKILL_AI_OVERLAY,
 };
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
+use crate::server::gcg_card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
 use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
@@ -1268,6 +1269,8 @@ pub struct GcgTables {
     pub limits: GcgLimits,
     /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
+    /// The optional `Server/Gcg/CardPreview.json`; a card without a row is never previewed.
+    pub card_previews: Table<GcgCardPreviewRow>,
     /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
     /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
@@ -1333,6 +1336,7 @@ impl GcgTables {
             scene_const_npcs: load.table(SCENE_CONST_NPC_EXCEL),
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
+            card_previews: load.optional_table(CARD_PREVIEW_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             pick_drafts: pick_drafts(&mut load),
             deck_ais: load.optional_table(DECK_AI_OVERLAY),

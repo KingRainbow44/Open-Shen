@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::ai::choose_accepts;
 use crate::catalog::{CardCatalog, SkillRun, SkillTag};
 use crate::dice::{CostKind, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
@@ -18,6 +19,15 @@ pub struct SkillPreview {
     pub active: CardGuid,
     pub skills: Vec<(SkillId, PreviewResult)>,
     pub switches: Vec<SwitchPreview>,
+    pub cards: Vec<CardPreview>,
+}
+
+/// A flagged hand card played on `target`; a card that picks none still names each character.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardPreview {
+    pub card: CardGuid,
+    pub target: CardGuid,
+    pub result: PreviewResult,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +150,7 @@ impl Duel {
             active,
             skills,
             switches,
+            cards: self.card_previews(catalog, who),
         })
     }
 
@@ -161,6 +172,39 @@ impl Duel {
                 })
             })
             .collect()
+    }
+
+    /// Official `doSpecificControllerSkillPreview`'s hand loop over the flagged cards.
+    fn card_previews(&self, catalog: &CardCatalog, who: Controller) -> Vec<CardPreview> {
+        let field = &self.fields[who.index()];
+        let mut previews = Vec::new();
+        for card in &field.hand {
+            let id = self.cards[card].id;
+            if !catalog.needs_preview(id) {
+                continue;
+            }
+            let picks = !catalog.choose_configs(id).is_empty();
+            for target in &field.characters {
+                let targets = if picks { vec![*target] } else { Vec::new() };
+                if picks && !choose_accepts(self, catalog, who, id, &targets) {
+                    continue;
+                }
+
+                let mut played = false;
+                let result = self.preview(|copy| {
+                    played = copy.preview_play(catalog, who, *card, &targets);
+                });
+                if played {
+                    previews.push(CardPreview {
+                        card: *card,
+                        target: *target,
+                        result,
+                    });
+                }
+            }
+        }
+
+        previews
     }
 
     /// Runs one option on a copy; the copy and everything it drew or rolled are dropped.
@@ -411,14 +455,18 @@ fn reactions(attaches: &[Attach]) -> BTreeMap<CardGuid, ReactionPreview> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{
+        GcgCardType, GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow,
+    };
 
     use super::*;
     use crate::ops::Operation;
     use crate::script::{Place, Side, Target};
-    use crate::testing::{T0, create, give_omni, in_main, msgs, with_card};
+    use crate::testing::{T0, add_to_hand, create, give_omni, in_main, msgs, with_card};
 
     const STATUS: u32 = 900_001;
+    const FLAGGED: u32 = 900_003;
+    const CHOICE: u32 = 90_001;
     const ICE_ELEMENTAL: SkillId = SkillId(11012);
 
     fn preview_of(duel: &Duel, catalog: &CardCatalog, skill: SkillId) -> PreviewResult {
@@ -460,6 +508,110 @@ mod tests {
             .iter()
             .map(|(guid, hp)| hp + result.hp.get(guid).map_or(0, |change| change.sum))
             .collect()
+    }
+
+    /// Physical 2 to the opposing active character, flagged for a preview.
+    fn flagged_catalog(choose: Option<GcgChooseRow>) -> CardCatalog {
+        let body = r#""on_use": [
+            {"type": "Damage", "element": "Physical", "amount": 2, "target": "OpponentActive"}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), FLAGGED, GcgCardType::Event, body)
+            .card_preview(FLAGGED);
+
+        match choose {
+            Some(row) => catalog.choose(FLAGGED, &[row.id]).choose_row(row).build(),
+            None => catalog.build(),
+        }
+    }
+
+    fn active_choice() -> GcgChooseRow {
+        GcgChooseRow {
+            id: CHOICE,
+            target_camp: GcgChooseCamp::Friendly,
+            card_type: GcgCardType::Character,
+            cond_list: vec![GcgChooseCond {
+                kind: Some(GcgChooseCondType::Onstage),
+                value: 1,
+            }],
+            ..GcgChooseRow::default()
+        }
+    }
+
+    #[test]
+    fn a_flagged_hand_card_is_previewed_on_each_character_its_choose_rule_takes() {
+        let catalog = flagged_catalog(Some(active_choice()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = add_to_hand(&mut duel, Controller::A, FLAGGED);
+        let (a, b) = (
+            duel.active(Controller::A).unwrap(),
+            duel.active(Controller::B).unwrap(),
+        );
+
+        let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
+
+        let hit = HpChange {
+            sum: -2,
+            damaged: true,
+            healed: false,
+        };
+        assert_eq!(preview.cards.len(), 1, "{:?}", preview.cards);
+        assert_eq!((preview.cards[0].card, preview.cards[0].target), (card, a));
+        assert_eq!(preview.cards[0].result.hp, BTreeMap::from([(b, hit)]));
+    }
+
+    #[test]
+    fn a_flagged_card_that_picks_no_target_is_listed_once_per_character() {
+        let catalog = flagged_catalog(None);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = add_to_hand(&mut duel, Controller::A, FLAGGED);
+
+        let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
+
+        let listed: Vec<(CardGuid, CardGuid)> = preview
+            .cards
+            .iter()
+            .map(|option| (option.card, option.target))
+            .collect();
+        let characters = duel.field(Controller::A).characters.clone();
+        assert_eq!(
+            listed,
+            characters
+                .into_iter()
+                .map(|c| (card, c))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_hand_card_without_the_flag_is_not_previewed() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FLAGGED,
+            GcgCardType::Event,
+            r#""on_use": [{"type": "Draw", "count": 1}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        add_to_hand(&mut duel, Controller::A, FLAGGED);
+
+        let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
+
+        assert!(preview.cards.is_empty(), "{:?}", preview.cards);
+    }
+
+    #[test]
+    fn previewing_a_card_leaves_it_in_hand_and_the_dice_unspent() {
+        let catalog = flagged_catalog(Some(active_choice()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 3);
+        let card = add_to_hand(&mut duel, Controller::A, FLAGGED);
+        let b = duel.active(Controller::B).unwrap();
+        let hp = duel.character(b).unwrap().hp;
+
+        duel.skill_preview(&catalog, Controller::A).unwrap();
+
+        assert!(duel.field(Controller::A).hand.contains(&card));
+        assert_eq!(duel.field(Controller::A).dice.len(), 3);
+        assert_eq!(duel.character(b).unwrap().hp, hp);
     }
 
     #[test]

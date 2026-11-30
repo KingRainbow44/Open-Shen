@@ -636,16 +636,7 @@ impl Duel {
         targets: &[CardGuid],
         replace: Option<CardGuid>,
     ) -> Result<(), OpError> {
-        self.check_hand_cards(who, &[card])?;
-        let id = self.cards[&card].id;
-        let def = catalog.card(id).ok_or(OpError::BadCard(card))?;
-        let Some(cost) = def.cost.as_ref().filter(|_| catalog.is_playable(id)) else {
-            return Err(OpError::BadCard(card));
-        };
-        let placement = self.placement(who, def, card, targets, replace)?;
-        if !self.may_play(catalog, card, targets) {
-            return Err(OpError::BadCard(card));
-        }
+        let (def, cost, placement) = self.checked_play(catalog, who, card, targets, replace)?;
         let equipped = match placement {
             Placement::Equip { target } => Some(target),
             Placement::Event { .. } | Placement::Support { .. } => None,
@@ -656,6 +647,70 @@ impl Duel {
         let energy = self.character(payer).map_or(0, |state| state.energy);
         let payment = self.check_payment(who, dice, &revised.cost, energy)?;
 
+        self.open_pack(ActionKind::PlayCard, Some(who));
+        self.spend(who, &payment, payer);
+        self.put_into_play(catalog, who, card, def, placement, consumed(revised.used));
+        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
+        if def.tags.iter().any(|tag| tag.0 == SLOWLY) {
+            self.after_combat_action(catalog, who);
+        } else {
+            self.after_fast_action(catalog);
+        }
+
+        Ok(())
+    }
+
+    /// Official `GCGActionPlayCard` as a preview runs it: no dice, no energy, no turn end.
+    pub(crate) fn preview_play(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        targets: &[CardGuid],
+    ) -> bool {
+        let Ok((def, _, placement)) = self.checked_play(catalog, who, card, targets, None) else {
+            return false;
+        };
+
+        self.open_pack(ActionKind::PlayCard, Some(who));
+        self.put_into_play(catalog, who, card, def, placement, Vec::new());
+
+        true
+    }
+
+    /// The hand card's def, cost and placement once `targets` let it be played.
+    fn checked_play<'c>(
+        &self,
+        catalog: &'c CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        targets: &[CardGuid],
+        replace: Option<CardGuid>,
+    ) -> Result<(&'c CardDef, &'c Cost, Placement), OpError> {
+        self.check_hand_cards(who, &[card])?;
+        let id = self.cards[&card].id;
+        let def = catalog.card(id).ok_or(OpError::BadCard(card))?;
+        let Some(cost) = def.cost.as_ref().filter(|_| catalog.is_playable(id)) else {
+            return Err(OpError::BadCard(card));
+        };
+        let placement = self.placement(who, def, card, targets, replace)?;
+        if !self.may_play(catalog, card, targets) {
+            return Err(OpError::BadCard(card));
+        }
+
+        Ok((def, cost, placement))
+    }
+
+    /// The card out of the hand into play, its entry skills and play triggers resolved.
+    fn put_into_play(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        def: &CardDef,
+        placement: Placement,
+        mut actions: Vec<Action>,
+    ) {
         let invalidated = self.cards[&card].invalidated;
         let placement = match invalidated {
             true => Placement::Event {
@@ -664,12 +719,8 @@ impl Duel {
             false => placement,
         };
 
-        self.open_pack(ActionKind::PlayCard, Some(who));
-        self.spend(who, &payment, payer);
         self.fields[who.index()].hand.retain(|guid| *guid != card);
         let stays = !matches!(placement, Placement::Event { .. });
-        let slowly = def.tags.iter().any(|tag| tag.0 == SLOWLY);
-        let mut actions = consumed(revised.used);
         actions.extend(self.place(catalog, who, card, &placement));
         if stays {
             actions.extend(self.start_tokens(catalog, card));
@@ -709,14 +760,6 @@ impl Duel {
             ..event(TriggerPoint::AfterPlayCard)
         }));
         self.resolve(catalog, actions);
-        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
-        if slowly {
-            self.after_combat_action(catalog, who);
-        } else {
-            self.after_fast_action(catalog);
-        }
-
-        Ok(())
     }
 
     /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.

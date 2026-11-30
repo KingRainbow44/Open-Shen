@@ -29,7 +29,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   card plans checked against the `CardAi` row and the per-tag round limit, skill plans against
   the `SkillAi` row's summon and card blocks, switches priced for their target.
 - `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
-  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list).
+  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list);
+  `choose_accepts`, official `isTargetValid` on character targets, for the hand card preview.
 - `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
   (`DeckAi` rows over the official XML trees, `default` fallback, one error per missing or
   unreadable file), `PhaseKind`; the built-in JSON default's include inlining with the official
@@ -47,7 +48,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
   `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` and `SkillAi`
-  rows, each card's resolved `chooseTargetList` (`ChooseConfig`); `script`, `declared`,
+  rows, the `CardPreview` flags, each card's resolved `chooseTargetList` (`ChooseConfig`);
+  `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
@@ -90,6 +92,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
   A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
+  `preview_play` plays a hand card for a preview: no dice, no energy, no turn end.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `SkillResult` with its
   `DamageDetail`s, `NoDamageSkillResult` for an attach that reacted, `CardHenshin` with the new
   id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller,
@@ -112,9 +115,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   usable skill ids, each hand card's cost, the playable card ids and the face each hand card
   tunes to.
 - `src/preview.rs`: `Duel::skill_preview` (official `doSpecificControllerSkillPreview`): each
-  active skill and each switch run on a clone of the duel, read back as `PreviewResult` (HP,
+  active skill, each switch and each `CardPreview` (a flagged hand card on each own character
+  its choose rules take) run on a clone of the duel, read back as `PreviewResult` (HP,
   reactions from the clone's `Attach` record, tokens, cards added and removed out of hand and
-  deck, effect switches); hand card previews are not built.
+  deck, effect switches).
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their

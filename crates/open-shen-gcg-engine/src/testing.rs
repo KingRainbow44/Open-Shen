@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_resources::{
-    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseRow, GcgCost, GcgCostType,
-    GcgDeclaredValue, GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillAiRow,
-    GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
+    GcgCardAiRow, GcgCardPreviewRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseRow, GcgCost,
+    GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow,
+    GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
 };
 
 use crate::catalog::{CardCatalog, SkillTag};
@@ -22,6 +22,7 @@ pub struct TestCatalog {
     rules: Vec<GcgRuleRow>,
     card_ais: Vec<GcgCardAiRow>,
     skill_ais: Vec<GcgSkillAiRow>,
+    card_previews: Vec<GcgCardPreviewRow>,
     chooses: Vec<GcgChooseRow>,
     scripts: BTreeMap<String, Box<[u8]>>,
     declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
@@ -321,6 +322,13 @@ impl TestCatalog {
         self
     }
 
+    /// A `Server/Gcg/CardPreview.json` row.
+    pub fn card_preview(mut self, card_id: u32) -> Self {
+        self.card_previews.push(GcgCardPreviewRow { card_id });
+
+        self
+    }
+
     /// The standard rule's opening hands and hand limit.
     pub fn hands(mut self, first: u32, second: u32, limit: u32) -> Self {
         for row in &mut self.rules {
@@ -353,6 +361,7 @@ impl TestCatalog {
             rules: table(self.rules),
             card_ais: table(self.card_ais),
             skill_ais: table(self.skill_ais),
+            card_previews: table(self.card_previews),
             chooses: table(self.chooses),
             limits: GcgLimits {
                 deck_size: 30,

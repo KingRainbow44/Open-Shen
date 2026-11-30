@@ -6,11 +6,11 @@ use open_shen_resources::{
     GcgCardType, GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseSortType,
 };
 
-use super::Tick;
-use crate::catalog::{ChooseConfig, ChooseSort};
+use super::{PhaseKind, Tick};
+use crate::catalog::{CardCatalog, ChooseConfig, ChooseSort};
 use crate::ids::{CardGuid, CardId, Controller};
 use crate::script::CardTag;
-use crate::state::Life;
+use crate::state::{Duel, Life};
 
 /// Official `GCGUtils::getAllWeaponTagSet`.
 const WEAPON_TAGS: [&str; 6] = [
@@ -28,6 +28,24 @@ struct Candidate {
     hp: u32,
     /// Counts down from the zone size in zone order, as official `stage_order`.
     stage_order: usize,
+}
+
+/// Official `isTargetValid` on character targets: one per choose config, each taken by it.
+pub(crate) fn choose_accepts(
+    duel: &Duel,
+    catalog: &CardCatalog,
+    who: Controller,
+    card: CardId,
+    targets: &[CardGuid],
+) -> bool {
+    let configs = catalog.choose_configs(card);
+    let tick = Tick::new(duel, catalog, who, PhaseKind::Action);
+
+    configs.len() == targets.len()
+        && configs
+            .iter()
+            .zip(targets)
+            .all(|(config, target)| tick.takes(config, *target))
 }
 
 impl Tick<'_> {
@@ -78,6 +96,29 @@ impl Tick<'_> {
         // Official `std::sort` on at most four characters runs an insertion sort, which is stable.
         candidates.sort_by(|left, right| self.compare(&config.sorts, left, right));
         candidates.first().map(|first| first.character)
+    }
+
+    /// Official `isTargetValid` on one character: its kind, any one tag, its camp, every condition.
+    fn takes(&self, config: &ChooseConfig, character: CardGuid) -> bool {
+        if self.duel.character(character).is_none() {
+            return false;
+        }
+        let tags = self.character_tags(character);
+        let owner = self.duel.owner(character);
+
+        let kind = matches!(config.kind, GcgCardType::Character | GcgCardType::Unknown);
+        let tagged = config.tags.is_empty() || config.tags.iter().any(|tag| tags.contains(tag));
+        let camp = match config.camp {
+            GcgChooseCamp::Friendly => owner == self.who,
+            GcgChooseCamp::Enemy => owner == self.who.other(),
+            GcgChooseCamp::Unknown => true,
+        };
+        let conds = config
+            .conds
+            .iter()
+            .all(|cond| self.cond_holds(cond, character));
+
+        kind && tagged && camp && conds
     }
 
     /// Official `checkMeetFilter`: every tag on the character and every condition held.

@@ -1386,6 +1386,41 @@ mod tests {
         )
     }
 
+    #[test]
+    fn the_preview_target_check_takes_any_listed_tag_on_its_own_camp_only() {
+        let card = TestCatalog::EVENT.0 + 1;
+        let row = choice(
+            GcgCardType::Character,
+            &["GCG_TAG_WEAPON_CATALYST", "GCG_TAG_WEAPON_BOW"],
+            &[(GcgChooseCondType::IsAliveCharacter, 1)],
+            &[],
+        );
+        let catalog = CardCatalog::for_tests()
+            .choose(card, &[CHOICE])
+            .choose_row(row)
+            .character_tags(1101, &["GCG_TAG_WEAPON_BOW"])
+            .character_tags(1201, &["GCG_TAG_WEAPON_CATALYST"])
+            .build();
+        let duel = main_with(&catalog, Vec::new());
+        let accepts = |side: Controller, slot: usize| {
+            let target = duel.field(side).characters[slot];
+            crate::ai::choose_accepts(&duel, &catalog, Controller::A, CardId(card), &[target])
+        };
+
+        let own: Vec<bool> = (0..3).map(|slot| accepts(Controller::A, slot)).collect();
+
+        assert_eq!(own, [true, true, false]);
+        assert!(!accepts(Controller::B, 0));
+        let both = duel.field(Controller::A).characters[..2].to_vec();
+        assert!(!crate::ai::choose_accepts(
+            &duel,
+            &catalog,
+            Controller::A,
+            CardId(card),
+            &both
+        ));
+    }
+
     fn weapon_plans(catalog: &CardCatalog, duel: &Duel) -> Vec<Plan> {
         let tick = Tick::new(duel, catalog, Controller::A, PhaseKind::Action);
         let params = CardPlanParams {
