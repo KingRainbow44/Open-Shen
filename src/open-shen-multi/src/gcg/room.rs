@@ -546,7 +546,8 @@ impl Room {
             Some(due) => due,
             None => {
                 let phase = PhaseKind::of(self.duel.awaiting());
-                let first_action = self.first_action_of_round(phase);
+                let first_action =
+                    first_action_of_round(&mut self.ai_action_round, self.duel.round(), phase);
                 *self
                     .ai_due
                     .insert(now + self.times.ai_think.draw(phase, first_action))
@@ -571,18 +572,6 @@ impl Room {
                 Vec::new()
             }
         }
-    }
-
-    /// True for the AI's first Action wait of the round, which official thinks longer over.
-    fn first_action_of_round(&mut self, phase: Option<PhaseKind>) -> bool {
-        if phase != Some(PhaseKind::Action) {
-            return false;
-        }
-
-        let round = self.duel.round();
-        let first = self.ai_action_round != Some(round);
-        self.ai_action_round = Some(round);
-        first
     }
 
     /// `Some(None)` when both seats are gone, so neither wins.
@@ -775,6 +764,18 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
         .seats
         .each_ref()
         .map(|seat| seat.deck.characters.iter().map(|card| card.0).collect())
+}
+
+/// Official `last_main_phase_round_num_`: true for the AI's first Action wait of `round`.
+fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<PhaseKind>) -> bool {
+    if phase != Some(PhaseKind::Action) {
+        return false;
+    }
+
+    let first = *last != Some(round);
+    *last = Some(round);
+
+    first
 }
 
 #[cfg(test)]
@@ -1371,14 +1372,11 @@ pub(crate) mod tests {
 
     #[test]
     fn only_the_first_action_wait_of_a_round_counts_as_first() {
-        let catalog = CardCatalog::for_tests().build();
-        let now = Instant::now();
-        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
-        let mut room = Room::create(new_room(seats), &catalog, now).unwrap();
+        let mut last = None;
 
-        let reroll = room.first_action_of_round(Some(PhaseKind::Reroll));
-        let first = room.first_action_of_round(Some(PhaseKind::Action));
-        let later = room.first_action_of_round(Some(PhaseKind::Action));
+        let reroll = first_action_of_round(&mut last, 1, Some(PhaseKind::Reroll));
+        let first = first_action_of_round(&mut last, 1, Some(PhaseKind::Action));
+        let later = first_action_of_round(&mut last, 1, Some(PhaseKind::Action));
 
         assert_eq!([reroll, first, later], [false, true, false]);
     }
