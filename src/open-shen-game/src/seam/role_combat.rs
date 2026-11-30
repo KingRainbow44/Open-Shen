@@ -1371,6 +1371,28 @@ mod tests {
     }
 
     #[test]
+    fn surrendering_inside_an_act_heads_into_the_lounge_with_its_way_out_kept() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        let back = fixture.world.get::<ReturnPoint>(player).copied();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let fielded = act_mirrors(&fixture);
+
+        notify(&mut fixture, RoleCombatSurrenderReq::default());
+        let heading_to = destination(&fixture);
+        transfer(&mut fixture);
+
+        assert_eq!(fielded, 1);
+        assert_eq!(heading_to, Some((LOUNGE_SCENE, Some(REST))));
+        assert_eq!(lounge_quit_to(&fixture), None);
+        assert_eq!(fixture.world.get::<ReturnPoint>(player).copied(), back);
+        assert!(stands_in(&fixture.world, player, LOUNGE_DUNGEON));
+        assert_eq!(act_mirrors(&fixture), 0);
+        assert_eq!(act_dungeon(&fixture.world, player), Err(Retcode::FAIL));
+    }
+
+    #[test]
     fn surrendering_from_the_big_world_enters_the_lounge() {
         let mut fixture = started_with(both_acts());
 
