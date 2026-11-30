@@ -30,22 +30,22 @@ use open_shen_resources::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
     FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
     GearTables, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
-    SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, ItemUse, ItemUseOp,
+    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -349,6 +349,11 @@ pub(crate) const V2_HARD_ROOM_WATCHER: u32 = 1_510_705;
 pub(crate) const LOOP_INDEX: u32 = 5;
 /// Day 3.
 pub(crate) const LATE_LOOP_INDEX: u32 = 6;
+/// Each loop dungeon's `firstPassRewardId`: 10 `GEM`.
+pub(crate) const LOOP_FIRST_PASS_REWARD: RewardId = RewardId(3_015_201);
+/// A `useOnGain` material adding slab buff `SLAB_BUFF`.
+pub(crate) const SLAB_BUFF_MATERIAL: ItemId = ItemId(200_241);
+pub(crate) const SLAB_BUFF: u32 = 38;
 pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
 pub(crate) const SLAB_LIMIT: u32 = 1;
 /// Exclusive with `SLAB_CONFIG_B`.
@@ -2272,6 +2277,7 @@ fn slab_tables() -> SlabTables {
         id,
         open_day,
         conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A, SLAB_CONFIG_B],
+        first_pass_reward_id: LOOP_FIRST_PASS_REWARD,
     };
     let condition = |id, condition_type, condition_param1, exclusive_id, score| SlabConditionRow {
         id,
@@ -2383,13 +2389,24 @@ pub(crate) fn item_tables() -> ItemTables {
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
+    let slab_buff = MaterialRow {
+        id: SLAB_BUFF_MATERIAL,
+        item_type: ItemType::Material,
+        stack_limit: 1,
+        use_on_gain: true,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddChannellerSlabBuff,
+            use_param: vec![SLAB_BUFF.to_string()],
+        }],
+        ..MaterialRow::default()
+    };
     let duration = ConstValueRow {
         name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
         value: vec![EXPEDITION_DAYS.to_string()],
     };
 
     ItemTables {
-        materials: Table::from_rows("materials", vec![gem, quest_item]).unwrap(),
+        materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff]).unwrap(),
         const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
         ..ItemTables::default()
     }
@@ -2429,6 +2446,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     let rewards = vec![
         reward(WATCHER_REWARD, 10),
         reward(FIVE_GEMS, 5),
+        reward(LOOP_FIRST_PASS_REWARD, 10),
         mixed,
         quest_item_and_gems,
     ];

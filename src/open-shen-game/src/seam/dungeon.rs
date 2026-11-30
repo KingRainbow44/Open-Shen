@@ -213,6 +213,7 @@ pub(crate) fn enter_activity_dungeon(
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
+    open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
     let mut held = world.entity_mut(scene);
     held.insert(start.context);
     if let Some(level) = start.revise_level {

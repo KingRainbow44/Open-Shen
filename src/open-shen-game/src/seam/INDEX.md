@@ -110,7 +110,8 @@ and info hooks, and the moderation callout.
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
+  feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`

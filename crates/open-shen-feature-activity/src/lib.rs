@@ -128,6 +128,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<PlayerEvent>(chess::on_player_event);
+    r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -152,6 +153,8 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(gear::on_finish_play_picture);
+    r.on_request(slab_loop::on_select_condition);
+    r.on_request(slab_loop::on_take_first_pass_reward);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);

@@ -161,6 +161,23 @@ pub fn dungeon_settle_detail(
     }
 }
 
+/// What official's starts keep on the activity once the dungeon is entered; the slab loop only.
+pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
+    if let ActivityDungeon::SlabLoop {
+        dungeon_index,
+        difficulty,
+        conditions,
+    } = context
+    {
+        let run = LoopRun {
+            dungeon_index: *dungeon_index,
+            difficulty: *difficulty,
+            conditions,
+        };
+        crate::slab_loop::remember_entry(world, player, run);
+    }
+}
+
 /// Official `findOpenningActivity<T>`: the player's opening record of that type.
 pub fn opening_of_type(
     world: &World,

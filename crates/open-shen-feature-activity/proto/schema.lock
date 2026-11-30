@@ -27,6 +27,11 @@ message ActivityRecordBin
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
   field 2 loop_scores map<uint32,uint32> repeated
+  field 3 buff_ids uint32 repeated
+  field 4 tokens uint32 implicit
+  field 5 first_pass_taken uint32 repeated
+  field 6 last_picks SlabLoopPicksBin repeated
+  field 7 last_difficulty uint32 implicit
 message CharAmusementDetailBin
   field 1 finish_times map<uint32,uint32> repeated
 message ChessDetailBin
@@ -141,6 +146,9 @@ message SignInRecordBin
   field 4 reward_days uint32 repeated
 message SignInsCompBin
   field 1 records SignInRecordBin repeated
+message SlabLoopPicksBin
+  field 1 dungeon_index uint32 implicit
+  field 2 condition_ids uint32 repeated
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
