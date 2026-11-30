@@ -17,8 +17,8 @@ use open_shen_resources::{
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
     ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
     GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
-    InstableSprayBuffRow, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponTables,
+    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, ItemTables, MonsterTables,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid,
@@ -237,7 +237,8 @@ fn hide_and_seek() -> HideAndSeekTables {
     }
 }
 
-/// Coin collect skill 3 (both flags) and 4 (range only), instable spray buff 22.
+/// Coin collect skill 3 (both flags) and 4 (range only), instable spray buff 22, and
+/// `INSTABLE_SPRAY`'s level of four buffs whose only gacha stage always draws three.
 fn activity_tables() -> ActivityTables {
     let skill = |id, recharge_speed_faster| CoinCollectSkillRow {
         id,
@@ -248,6 +249,17 @@ fn activity_tables() -> ActivityTables {
     let buff = InstableSprayBuffRow {
         id: 22,
         sgv: "SGV_ELEC_BUFF".to_owned(),
+    };
+    let level = InstableSprayLevelRow {
+        level_id: 101,
+        gallery_id: INSTABLE_SPRAY,
+        buff_id_list: vec![22, 23, 40, 33],
+        buff_weight_list: vec![40, 40, 10, 10],
+    };
+    let gacha = InstableSprayGachaRow {
+        stage: 1,
+        stage_end_time: 40,
+        buff_count_weight_list: vec![0, 0, 1, 0],
     };
     ActivityTables {
         coin_collect_skills: ResourceTable::from_rows(
@@ -260,6 +272,13 @@ fn activity_tables() -> ActivityTables {
             vec![buff],
         )
         .unwrap(),
+        instable_spray_levels: ResourceTable::from_rows(
+            "InstableSprayLevelExcelConfigData.json",
+            vec![level],
+        )
+        .unwrap(),
+        instable_spray_gacha: ResourceTable::from_rows("InstableSprayGacha.json", vec![gacha])
+            .unwrap(),
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
         chess: chess(),
