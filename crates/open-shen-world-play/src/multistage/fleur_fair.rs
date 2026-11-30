@@ -7,13 +7,14 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
 use open_shen_proto::game::{FleurFairBuffEnergyNotify, InBattleFleurFairInfo, MultistagePlayInfo};
 use open_shen_resources::FleurFairDungeonRow;
-use open_shen_types::{SceneId, Uid};
+use open_shen_types::Uid;
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget as EventTarget, raise};
 use open_shen_world_group::find_group;
-use open_shen_world_scene::events::{LeftScene, TransferFinished};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
 use super::{MultistagePlay, SceneMultistagePlays};
@@ -415,7 +416,10 @@ pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(),
 
 /// Official `onPostEnterScene`, a same-scene transfer included.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
-    for play in fleur_fair_plays(world, event.scene_id) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    for play in fleur_fair_plays(world, scene) {
         let stage_type = world
             .get::<MultistagePlay>(play)
             .map(|held| held.stage_type);
@@ -436,20 +440,27 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
     }
 }
 
-/// Official `onLeaveScene`.
-pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
-    for play in fleur_fair_plays(world, event.scene_id) {
-        change_player_groups(world, play, event.uid, false);
+/// Official `onLeaveScene`, as a leave hook: a last leaver's scene despawns before any event.
+pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    for play in fleur_fair_plays(world, scene) {
+        change_player_groups(world, play, uid, false);
         if let Some(mut held) = world.get_mut::<FleurFairPlay>(play) {
-            held.team.remove(&event.uid);
+            held.team.remove(&uid);
         }
     }
 }
 
-fn fleur_fair_plays(world: &World, scene_id: SceneId) -> Vec<Entity> {
-    let Some(scene) = scene_entity(world, scene_id) else {
-        return Vec::new();
-    };
+fn fleur_fair_plays(world: &World, scene: Entity) -> Vec<Entity> {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return Vec::new();
     };
@@ -469,6 +480,8 @@ mod tests {
     use open_shen_proto::game::MultistagePlayInfoNotify;
     use open_shen_world_ability::AbilityGroups;
     use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_scene::enter::leave_world;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::multistage::{self, end_stage, start_stage};
@@ -526,8 +539,8 @@ mod tests {
             .collect()
     }
 
-    fn avatar_groups(harness: &Harness) -> BTreeSet<String> {
-        let groups = harness.world.get::<AbilityGroups>(harness.player(OWNER));
+    fn avatar_groups(harness: &Harness, uid: Uid) -> BTreeSet<String> {
+        let groups = harness.world.get::<AbilityGroups>(harness.player(uid));
         groups
             .map(|groups| groups.held(GroupTarget::Avatars).clone())
             .unwrap_or_default()
@@ -628,12 +641,12 @@ mod tests {
             &BTreeMap::new(),
         )
         .unwrap();
-        let during = avatar_groups(&harness);
+        let during = avatar_groups(&harness, OWNER);
         multistage::end(&mut harness.world, play, true);
 
         let expected = BTreeSet::from([FLEUR_GROUPS[0].to_owned(), FLEUR_GROUPS[1].to_owned()]);
         assert_eq!(during, expected);
-        assert!(avatar_groups(&harness).is_empty());
+        assert!(avatar_groups(&harness, OWNER).is_empty());
     }
 
     #[test]
@@ -758,5 +771,45 @@ mod tests {
 
         assert!(one.is_empty());
         assert_eq!(harness.sequence(), ["9 stage 73 1 6 0 PreviewStage_1"]);
+    }
+
+    fn boss_stage(harness: &mut Harness, play: Entity) {
+        let none = BTreeMap::new();
+        start_stage(&mut harness.world, play, 60, BOSS, "BossStage_1", &none).unwrap();
+    }
+
+    #[test]
+    fn a_player_leaving_mid_boss_drops_from_the_team_and_loses_its_groups() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.add_guest();
+        reads(&mut harness);
+        make_dungeon(&mut harness, &[OWNER, GUEST]);
+        let play = init(&mut harness, &[OWNER, GUEST]).unwrap();
+        boss_stage(&mut harness, play);
+        let guest_during = avatar_groups(&harness, GUEST);
+
+        harness.transfer(GUEST, OTHER_SCENE);
+
+        assert_eq!(guest_during, BTreeSet::from([FLEUR_GROUPS[0].to_owned()]));
+        assert!(avatar_groups(&harness, GUEST).is_empty());
+        assert_eq!(avatar_groups(&harness, OWNER).len(), 1);
+        assert_eq!(held(&harness, play).team, BTreeSet::from([OWNER]));
+    }
+
+    #[test]
+    fn the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        boss_stage(&mut harness, play);
+        let during = avatar_groups(&harness, OWNER);
+        let (player, scene) = (harness.player(OWNER), harness.scene());
+
+        leave_world(&mut harness.world, player);
+        despawn_scene(&mut harness.world, scene);
+        harness.settle();
+
+        assert_eq!(during, BTreeSet::from([FLEUR_GROUPS[0].to_owned()]));
+        assert!(avatar_groups(&harness, OWNER).is_empty());
     }
 }
