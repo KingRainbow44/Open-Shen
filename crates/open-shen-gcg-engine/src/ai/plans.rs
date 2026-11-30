@@ -327,6 +327,7 @@ impl Plan {
 struct SwitchTarget {
     character: CardGuid,
     hp: u32,
+    cost: CostCounts,
     dice: DiceCounts,
 }
 
@@ -359,9 +360,9 @@ impl<'a> Tick<'a> {
         limit != 0 && self.field().round_vars.skills >= limit
     }
 
-    /// Dice a switch costs now (official `getReviseOnStageChangeCostPreview`).
-    fn switch_dice(&self) -> u32 {
-        let (revised, _) = self.duel.switch_cost(self.catalog, self.who, None);
+    /// Dice a switch to `to` costs now (official `getReviseOnStageChangeCostPreview`).
+    fn switch_dice(&self, to: CardGuid) -> u32 {
+        let (revised, _) = self.duel.switch_cost(self.catalog, self.who, Some(to));
 
         u32::try_from(revised.cost.dice_count()).unwrap_or(u32::MAX)
     }
@@ -453,12 +454,12 @@ impl<'a> Tick<'a> {
 
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
-        let switch_dice = self.switch_dice();
         let mut plans = Vec::new();
         for character in &self.field().characters {
             if *character == active || !self.alive(*character) {
                 continue;
             }
+            let switch_dice = self.switch_dice(*character);
             for (_, mut cost) in self.usable_skills(*character, &params.skill_tags) {
                 if !self.has_energy(*character, cost.energy) {
                     continue;
@@ -641,8 +642,7 @@ impl<'a> Tick<'a> {
             return Vec::new();
         };
 
-        let cost = CostCounts::unaligned(self.switch_dice());
-        let mut targets = self.switch_targets(&cost, params.must_change.then_some(active));
+        let mut targets = self.switch_targets(params.must_change.then_some(active));
         match sort {
             ChangeSort::MaxHp => targets.sort_by_key(|target| Reverse(target.hp)),
             ChangeSort::ProtectedPrior => {
@@ -659,7 +659,9 @@ impl<'a> Tick<'a> {
         };
 
         vec![Plan {
-            priority: params.base.saturating_add(cost.priority(&params.revise)),
+            priority: params
+                .base
+                .saturating_add(first.cost.priority(&params.revise)),
             action: PlanAction::Switch {
                 character: first.character,
             },
@@ -667,7 +669,7 @@ impl<'a> Tick<'a> {
         }]
     }
 
-    fn switch_targets(&self, cost: &CostCounts, excluded: Option<CardGuid>) -> Vec<SwitchTarget> {
+    fn switch_targets(&self, excluded: Option<CardGuid>) -> Vec<SwitchTarget> {
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
         let mut targets = Vec::new();
@@ -675,6 +677,7 @@ impl<'a> Tick<'a> {
             if Some(*character) == excluded || !self.alive(*character) {
                 continue;
             }
+            let cost = CostCounts::unaligned(self.switch_dice(*character));
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
@@ -682,6 +685,7 @@ impl<'a> Tick<'a> {
             targets.push(SwitchTarget {
                 character: *character,
                 hp,
+                cost,
                 dice: chosen,
             });
         }
@@ -919,6 +923,48 @@ mod tests {
                 panic!("{op:?} is not a switch");
             };
             assert!(dice.is_empty(), "{op:?}");
+            let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
+            assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
+        }
+    }
+
+    #[test]
+    fn a_switch_is_priced_for_its_own_target_and_is_accepted() {
+        let modifier = r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1,
+            "when": {"type": "EventCharacterHasTag", "tag": "GCG_TAG_ELEMENT_PYRO"}}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FREE_SWITCH,
+            GcgCardType::OnStage,
+            modifier,
+        )
+        .build();
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, FREE_SWITCH, combat);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+        let change = ChangeParams {
+            sort: Some(ChangeSort::MaxHp),
+            must_change: true,
+            ..ChangeParams::default()
+        };
+
+        let mut plans = tick.switch_to_attack_plans(&SkillPlanParams::default());
+        plans.extend(tick.change_plans(&change));
+
+        let pyro = duel.field(Controller::A).characters[2];
+        let faces = duel.field(Controller::A).dice.faces();
+        assert!(
+            plans
+                .iter()
+                .any(|plan| plan.action == PlanAction::Switch { character: pyro })
+        );
+        for plan in &plans {
+            let op = plan.operation(faces).unwrap();
+            let Operation::SelectOnStage { character, dice } = &op else {
+                panic!("{op:?} is not a switch");
+            };
+            assert_eq!(dice.is_empty(), *character == pyro, "{op:?}");
             let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
             assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
         }
