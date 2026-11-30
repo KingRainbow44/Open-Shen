@@ -605,12 +605,13 @@ fn continue_fight(world: &mut World, ctx: &HandlerCtx, req: RoleCombatContinueFi
   dropped, and moves nothing without a run; Continue Combat in the lounge and from the big world
   heads into the lounge with the run kept, in the run's act restarts it and the fight starts
   again on arrival, and in a won act heads into the lounge with its way out kept. In-game: FUT-11.
-- Tests (rv831 fixes): End Challenge inside an act heads into the lounge with its way out kept
-  and the act's mirrors recalled; check end inside an act answers 20120 with retcode 0, drops the
-  run and heads into the lounge, and without a run answers `FAIL` and moves nothing; Continue
-  Combat without a run moves nothing.
-- The pending flag survives the `NONE` 312 (rv831, static): the 312 apply (0x149D7F5A0) and the
-  functions it calls never write 0x148 to 0x167; only `OnNotify`'s level load clears them.
+- Tests (button review fixes): End Challenge inside an act heads into the lounge with its way
+  out kept and the act's mirrors recalled; check end inside an act answers 20120 with retcode 0,
+  drops the run and heads into the lounge, and without a run answers `FAIL` and moves nothing;
+  Continue Combat without a run moves nothing.
+- The pending flag survives the `NONE` 312 (button review, static): the 312 apply (0x149D7F5A0)
+  and the functions it calls never write 0x148 to 0x167; only `OnNotify`'s level load clears
+  them.
 - Risk, not checked against a client: whether a same-scene `ENTER_GOTO` raises `LevelLoadFinish`
   (474). End Challenge inside the lounge restarts it in place (world-dungeon `restart`, a
   same-scene transfer), and the summary opens only on 474 into type 84; without it the flag stays
@@ -1343,10 +1344,10 @@ reads act 2.
     official server and see whether 20120 follows 20463 and whether the lounge loads next.
     L31-2 (static, and the client's own send in the server log): the event page's End
     Challenge confirm sends the empty 8423 (`KNHOHKIKNEC.GOMKILOMEDP`, 0x149D768A0), the
-    give-up a run in progress has; its reply and what follows are open question 35. rv831
-    (static): the lock pairs 20120 with 20463, not 8423: check end sets the shared lock before
-    sending 20463, 8423's sender takes none, and 20120's handler frees it (see "The lock pairs
-    20120 with 20463"). Built: 20463 answered as 8423 is, so 20120 always frees the lock.
+    give-up a run in progress has; its reply and what follows are open question 35. Button
+    review (static): the lock pairs 20120 with 20463, not 8423: check end sets the shared lock
+    before sending 20463, 8423's sender takes none, and 20120's handler frees it (see "The lock
+    pairs 20120 with 20463"). Built: 20463 answered as 8423 is, so 20120 always frees the lock.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
     never reads it, so the client holds nothing to recover; it stays unset (round 5).
@@ -1515,8 +1516,9 @@ reads act 2.
     no run going, 20120 with `FAIL` alone. Continue Combat restarts the run's current act when the
     player stands in its dungeon and otherwise moves the player into the lounge with the run kept,
     and moves nothing without a run; nothing is sent for it. The act end page's check end (20463)
-    is answered as End Challenge is (question 10). Whether official drops the run or keeps it in `ALL_FINISH`, sends
-    20120's 8 and 11, or sends another reply to either request is not on the client. Live trace
+    is answered as End Challenge is (question 10). Whether official drops the run or keeps it in
+    `ALL_FINISH`, sends 20120's 8 and 11, or sends another reply to either request is not on the
+    client. Live trace
     wanted: on an official server, press Continue Combat and End Challenge on the event page with
     a run going and record the server packets after each.
 36. Agent pick (L31-2): the round at 7 of a finished run is its last act (the run's act minus
@@ -1753,7 +1755,7 @@ reads act 2.
   lounge, even from inside it; Continue Combat restarts the run's current act when the player
   stands in it, else moves the player into the lounge with the run kept. Tests first, seen
   failing (the protocol goldens were written with the mapping). In-game: FUT-11, not run.
-- [11-29-2026] (20:47:26) rv831 review fixes on `fix/feature-role-combat-act-after-pick`: the
+- [11-29-2026] (20:47:26) L31-2 button review fixes on `fix/feature-role-combat-act-after-pick`: the
   lock pairs 20120 with 20463 (see "The lock pairs 20120 with 20463", open question 10); 20463
   mapped (protocol 78dc2dc, command 1924) and answered as End Challenge is, so the act end page's
   lock is freed; 20120's field 11 is the medal's extra count; Continue Combat without a run moves
