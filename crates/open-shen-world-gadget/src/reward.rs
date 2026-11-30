@@ -187,8 +187,12 @@ pub enum PrivilegeClaim<'a> {
 #[derive(Resource, Clone, Copy)]
 pub struct ReunionPrivilegeRead(pub fn(&World, Entity, PrivilegeClaim<'_>) -> bool);
 
-/// False while nothing is installed, as official answers with no reunion running.
+/// False while nothing is installed, as official answers with no reunion running, or unnamed.
 pub fn reunion_privilege_valid(world: &World, player: Entity, claim: PrivilegeClaim<'_>) -> bool {
+    let (PrivilegeClaim::Dungeon(name) | PrivilegeClaim::Blossom(name)) = claim;
+    if name.is_empty() {
+        return false;
+    }
     world
         .get_resource::<ReunionPrivilegeRead>()
         .is_some_and(|read| (read.0)(world, player, claim))
@@ -700,5 +704,23 @@ mod tests {
         for cost_type in [ResinCostType::NORMAL, ResinCostType::MATERIAL] {
             assert_eq!(stand_in_cost(&harness.world, cost_type, resin(20)), None);
         }
+    }
+
+    fn any_privilege(_: &World, _: Entity, _: PrivilegeClaim<'_>) -> bool {
+        true
+    }
+
+    #[test]
+    fn a_privilege_claim_without_a_type_name_is_refused_before_the_row_is_matched() {
+        let mut world = World::new();
+        world.insert_resource(ReunionPrivilegeRead(any_privilege));
+        let player = world.spawn_empty().id();
+
+        let valid = |claim| reunion_privilege_valid(&world, player, claim);
+
+        assert!(!valid(PrivilegeClaim::Dungeon("")));
+        assert!(!valid(PrivilegeClaim::Blossom("")));
+        assert!(valid(PrivilegeClaim::Dungeon("DUNGEON_DAILY_FIGHT")));
+        assert!(valid(PrivilegeClaim::Blossom("BLOSSOM_REFRESH_SCOIN")));
     }
 }
