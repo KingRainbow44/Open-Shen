@@ -15,7 +15,7 @@ use crate::grant::{avatar_wanted, insert_avatar_inputs, reconcile};
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
-use crate::modifier::{AppliedModifier, ModifierKey, Modifiers, remove_modifier};
+use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
 /// Official `onClientAbilityInitFinishNotify` caps; a boss monster's 200 waits for 049.
@@ -122,6 +122,14 @@ pub(crate) fn on_ability_change(
             msg.invokes.len()
         );
     }
+
+    let inited = world
+        .get::<Abilities>(entity)
+        .is_some_and(|abilities| abilities.init == InitState::Finished);
+    if msg.is_init_hash && inited && world.get::<Avatar>(entity).is_some() {
+        forget_client_modifiers(world, entity);
+    }
+
     for entry in msg.invokes.iter().take(CHANGE_INVOKES) {
         let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
             continue;
@@ -136,6 +144,22 @@ pub(crate) fn on_ability_change(
     if !receivers.is_empty() {
         send(world, Recipient::Players(receivers), msg);
     }
+}
+
+/// The 7.2 client drops a re-inited avatar's modifiers, any parent's, and re-adds what applies.
+fn forget_client_modifiers(world: &mut World, entity: Entity) {
+    for key in held_modifiers(world, entity) {
+        if key.0 == ModifierScope::Ability {
+            remove_modifier(world, entity, key);
+        }
+    }
+}
+
+fn held_modifiers(world: &World, entity: Entity) -> Vec<ModifierKey> {
+    world
+        .get::<Modifiers>(entity)
+        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
+        .unwrap_or_default()
 }
 
 fn others(mut players: Vec<Uid>, sender: Uid) -> Vec<Uid> {
@@ -193,11 +217,7 @@ fn dispatch_into<'a>(
 
 /// Official `clearAbilityComp`, on leave and before each rebuild; global values survive.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
-    let keys: Vec<ModifierKey> = world
-        .get::<Modifiers>(avatar)
-        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
-        .unwrap_or_default();
-    for key in keys {
+    for key in held_modifiers(world, avatar) {
         remove_modifier(world, avatar, key);
     }
     let held: Vec<InstancedAbilityId> = world
@@ -243,6 +263,7 @@ mod tests {
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
+    use crate::ids::InstancedModifierId;
     use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
     use crate::modifier::apply_modifier;
     use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
@@ -470,6 +491,87 @@ mod tests {
             harness.sent::<ClientAbilityChangeNotify>(),
             [(Recipient::Players(vec![GUEST]), msg)]
         );
+    }
+
+    /// Gives `holder` client modifier 7 and server buff modifier 8.
+    fn hold_modifiers(harness: &mut Harness, holder: Entity) {
+        let client = add_ability(
+            &mut harness.world,
+            holder,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let own = testing::modifier(holder, client, 7);
+        let buff = AppliedModifier {
+            scope: ModifierScope::ServerBuff,
+            ..testing::modifier(holder, client, 8)
+        };
+
+        apply_modifier(&mut harness.world, holder, own).unwrap();
+        apply_modifier(&mut harness.world, holder, buff).unwrap();
+    }
+
+    fn avatar_with_modifiers(harness: &mut Harness) -> Entity {
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        hold_modifiers(harness, avatar);
+
+        avatar
+    }
+
+    fn reinit(harness: &mut Harness, entity: Entity) {
+        let msg = ClientAbilityChangeNotify {
+            entity_id: harness.entity_id(entity),
+            is_init_hash: true,
+            ..ClientAbilityChangeNotify::default()
+        };
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg);
+    }
+
+    #[test]
+    fn a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs() {
+        let mut harness = Harness::new();
+        let avatar = avatar_with_modifiers(&mut harness);
+        finish_init(&mut harness.world, avatar);
+
+        reinit(&mut harness, avatar);
+
+        let buff = (ModifierScope::ServerBuff, InstancedModifierId(8));
+        assert_eq!(held_modifiers(&harness.world, avatar), [buff]);
+    }
+
+    #[test]
+    fn a_first_init_hash_or_a_plain_change_keeps_the_modifiers() {
+        let mut harness = Harness::new();
+        let avatar = avatar_with_modifiers(&mut harness);
+
+        reinit(&mut harness, avatar);
+        assert_eq!(held_modifiers(&harness.world, avatar).len(), 2);
+        let plain = ClientAbilityChangeNotify {
+            entity_id: harness.entity_id(avatar),
+            ..ClientAbilityChangeNotify::default()
+        };
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, plain);
+
+        assert_eq!(held_modifiers(&harness.world, avatar).len(), 2);
+    }
+
+    #[test]
+    fn a_reinit_of_an_inited_team_entity_keeps_its_modifiers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        hold_modifiers(&mut harness, team);
+        finish_init(&mut harness.world, team);
+
+        reinit(&mut harness, team);
+
+        assert_eq!(held_modifiers(&harness.world, team).len(), 2);
     }
 
     #[test]

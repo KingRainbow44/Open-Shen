@@ -2859,3 +2859,7 @@ the feature each proves:
   entity id now stands for the sender's current avatar (its viewers, not the whole scene), as
   official swaps a missing creature; `an_unknown_entity_id_is_about_the_senders_avatar` seen
   failing first.
+- [11-29-2026] (21:30:00) L31-3 (WLD-83, the cold meter held after a team wipe and revive until a
+  relog): the meter and its timer were fine; a warmth modifier the 7.2 client dropped at its
+  revival re-init stayed on the server with its -999 resist, so `update_by_area` saw a zero rise
+  ratio. Fixed in 044's client init (11-29 L31-3 entry); nothing changed here.
