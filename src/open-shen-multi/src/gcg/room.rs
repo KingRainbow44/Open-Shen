@@ -783,6 +783,7 @@ fn op_retcode(error: &OpError) -> Retcode {
         OpError::BadDie(_) => Retcode::GCG_DICE_INDEX_INVALID,
         OpError::SkillUnavailable(_) => Retcode::GCG_SKILL_CAN_NOT_ACTIVE_USE,
         OpError::Defeated => Retcode::GCG_CHARACTER_ALREADY_DIE,
+        OpError::NoRefresh => Retcode::GCG_OP_NOT_ALLOW,
     }
 }
 

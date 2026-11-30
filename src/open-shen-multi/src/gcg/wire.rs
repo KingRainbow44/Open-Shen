@@ -15,19 +15,19 @@ use open_shen_proto::game::{
     GCGGameBusinessType, GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify,
     GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie,
     GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
-    GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
-    GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention,
-    GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange,
-    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
-    GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
-    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPVEIntention, GCGPhase,
-    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
-    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
-    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
-    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewPlayCardInfo,
-    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
-    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
-    gcg_message, gcg_operation, gcg_phase_detail,
+    GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange, GCGMsgGameOver,
+    GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult,
+    GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo,
+    GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
+    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
+    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation,
+    GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
+    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
+    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
+    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
+    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
+    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
+    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 use open_shen_transport::proto::GcgDuelChallenge;
 
@@ -130,12 +130,13 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             after,
             allowed,
             offered,
+            can_refresh,
         } => Out::PhaseChange(GCGMsgPhaseChange {
             before_phase: phase(*before),
             after_phase: phase(*after),
             allow_controller_list: allowed_list(allowed),
             allow_controller_map: allowed_map(allowed),
-            detail: (!offered.is_empty()).then(|| discover(offered)),
+            detail: (!offered.is_empty()).then(|| discover(offered, *can_refresh)),
             ..GCGMsgPhaseChange::default()
         }),
         Msg::AddCards {
@@ -406,6 +407,23 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             controller_id: controller.wire(),
             ..GCGMsgCostRevise::default()
         }),
+        Msg::DiscoverRefresh {
+            controller,
+            offered,
+            count,
+        } => Out::DiscoverRefresh(GCGMsgDiscoverRefresh {
+            guid_list: guids(offered),
+            refresh_count: *count,
+            controller_id: controller.wire(),
+            ..GCGMsgDiscoverRefresh::default()
+        }),
+        Msg::DiscoverRefreshCount { controller, count } => {
+            Out::DiscoverRefreshCount(GCGMsgDiscoverRefreshCount {
+                controller_id: controller.wire(),
+                refresh_count: *count,
+                ..GCGMsgDiscoverRefreshCount::default()
+            })
+        }
     }
 }
 
@@ -848,10 +866,14 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
         Op::OpDiscover(discover) => Operation::Discover {
             card: card_guid(discover.card_guid)?,
         },
-        Op::OpDiscoverRefresh(_) => return Err(WireError::Unsupported("discover refresh")),
-        Op::OpChangeCharacterIndex(_) => {
-            return Err(WireError::Unsupported("change character index"));
-        }
+        Op::OpDiscoverRefresh(_) => Operation::DiscoverRefresh,
+        Op::OpChangeCharacterIndex(reorder) => Operation::ChangeCharacterIndex {
+            characters: reorder
+                .new_character_index_list
+                .iter()
+                .map(|guid| card_guid(*guid))
+                .collect::<Result<_, _>>()?,
+        },
     };
 
     Ok(operation)
@@ -1004,10 +1026,11 @@ fn allowed_list(allowed: &[Controller]) -> Vec<Uint32Pair> {
         .collect()
 }
 
-fn discover(offered: &[CardGuid]) -> GCGPhaseDetail {
+fn discover(offered: &[CardGuid], can_refresh: bool) -> GCGPhaseDetail {
     GCGPhaseDetail {
         detail: Some(gcg_phase_detail::Detail::Discover(Discover {
             guid_list: guids(offered),
+            is_can_refresh: can_refresh,
             ..Discover::default()
         })),
         ..GCGPhaseDetail::default()
@@ -1062,8 +1085,8 @@ mod tests {
         PlannedIntention, Reason, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
-        GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
-        GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
+        GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
+        GCGOperationDiscoverRefresh, GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
     };
     use open_shen_proto::{Packet, Version};
     use open_shen_protobuf::Message;
@@ -1259,6 +1282,7 @@ mod tests {
             after: Phase::Discover,
             allowed: vec![Controller::A],
             offered: vec![guid(21), guid(22)],
+            can_refresh: true,
         };
 
         let gcg_message::Message::PhaseChange(out) = message(&change, &test_catalog(), 0) else {
@@ -1277,6 +1301,40 @@ mod tests {
             panic!("a discover offer");
         };
         assert_eq!(discover.guid_list, [21, 22]);
+        assert!(discover.is_can_refresh);
+    }
+
+    #[test]
+    fn a_discover_refresh_and_its_count_map_to_their_7_2_message_cases() {
+        let refresh = Msg::DiscoverRefresh {
+            controller: Controller::B,
+            offered: vec![guid(31), guid(32)],
+            count: 1,
+        };
+        let count = Msg::DiscoverRefreshCount {
+            controller: Controller::B,
+            count: 1,
+        };
+
+        let refreshed = message(&refresh, &test_catalog(), 0);
+        let counted = message(&count, &test_catalog(), 0);
+
+        let expected = GCGMsgDiscoverRefresh {
+            guid_list: vec![31, 32],
+            refresh_count: 1,
+            controller_id: Controller::B.wire(),
+            ..GCGMsgDiscoverRefresh::default()
+        };
+        assert_eq!(refreshed, gcg_message::Message::DiscoverRefresh(expected));
+        let expected = GCGMsgDiscoverRefreshCount {
+            controller_id: Controller::B.wire(),
+            refresh_count: 1,
+            ..GCGMsgDiscoverRefreshCount::default()
+        };
+        assert_eq!(
+            counted,
+            gcg_message::Message::DiscoverRefreshCount(expected)
+        );
     }
 
     #[test]
@@ -1633,7 +1691,19 @@ mod tests {
         let refresh = gcg_operation::Op::OpDiscoverRefresh(GCGOperationDiscoverRefresh::default());
         assert_eq!(
             operation_from(&operation(refresh)),
-            Err(WireError::Unsupported("discover refresh"))
+            Ok(Operation::DiscoverRefresh)
+        );
+        let reorder = GCGOperationChangeCharacterIndex {
+            new_character_index_list: vec![3, 1, 2],
+            ..GCGOperationChangeCharacterIndex::default()
+        };
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpChangeCharacterIndex(
+                reorder
+            ))),
+            Ok(Operation::ChangeCharacterIndex {
+                characters: vec![guid(3), guid(1), guid(2)],
+            })
         );
         assert_eq!(
             operation_from(&GCGOperation::default()),
