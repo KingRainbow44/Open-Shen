@@ -705,10 +705,13 @@ and info hooks, and the moderation callout.
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
-  `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
-  its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the bonfire row's
-  `combatDestroyDistance` to the fighter's avatar takes this world's bonfires (`MISS`), a
-  creator gadget goes when its owner's scene differs or the avatar is past
+  `detector_data`. With feature-exploration the light stone's quick use goes to
+  `widget/light_stone.rs`, its result in the Rsp's `sky_crystal_detector_quick_use_result`, and
+  the world gets feature-exploration's `LightStoneLimit` over feature-widget's
+  `slotted_energy_limit`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget
+  dies at its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the
+  bonfire row's `combatDestroyDistance` to the fighter's avatar takes this world's bonfires
+  (`MISS`), a creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
@@ -742,3 +745,10 @@ and info hooks, and the moderation callout.
   opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
   either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
   owner's hint cleared on `Gathered` and `GadgetDied`.
+- `widget/light_stone.rs`: With feature-exploration, the light stone's quick use (official
+  `WidgetLightStone::onQuickUse`): feature-widget's `check_charge`, the energy left set through
+  feature-exploration's `set_var`, `apply_use` (the level's group as success), then from the
+  detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
+  standing, every point got, the avatar, the points of the grid cells from the avatar's height
+  up to `nearbyRadius` above and within it, the nearest moved on x and height) settled by
+  `settle_search`.
