@@ -263,9 +263,29 @@ items 108558, 108606, 108822, 108823, 108824 and 108825 (7.2
 `ConfigAbility_Avatar_Escoffier.json`). No official source covers it (post-3.4), so the message
 the client sends, how the dish is chosen and whether ingredients are paid are to be recovered from
 the 7.2 client and marked as recovered. An avatar the player does not own is refused
-`CAN_NOT_FIND_AVATAR` first (AstaPS's ownership check, agent retcode). As built it then answers
-`FAIL`, logged once, never a guessed dish. Once a rule is recovered it grants through
-`item::grant` with `ActionReason::COOK`, as a menu cook does.
+`CAN_NOT_FIND_AVATAR` first (AstaPS's ownership check, agent retcode).
+
+Built on the assumed answer to Open question 3 (the const reading, 11-30-2026): the 7.2
+`CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` row is three weights (60, 30, 10) then their
+drop trees (21600016 to 21600018). One tree is picked by weight, rolled once through
+player-core's `roll_drop` at the player's level under `ActionReason::COOK`'s limit, checked and
+granted as a menu cook's dish. A row missing a slot, a zero total, a tree the pack lacks or a
+refused roll answers `FAIL`, logged with the power-of-two gate. The pack has none of the three
+trees (`079#escoffier-cook-drops`), so on the live pack every cook still answers `FAIL`. No
+weekly limit: official's `ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) exists, but its count and
+reset wait on the data notify's fields (Open question 3).
+
+```rust
+/// The const row's (weight, tree) pairs; `None` unless all six slots parse.
+fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]>;
+/// `below(total)` lands in one pair's share; `None` for a zero total.
+fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Option<DropId>;
+```
+
+Tests: `escoffier_cook_drops_read_three_weights_then_their_trees`,
+`the_cook_tree_is_picked_by_its_weight`, `an_ability_cook_grants_the_picked_trees_dish`,
+`an_ability_cook_for_an_avatar_the_player_lacks_is_refused`. The dish in the client is an in-game
+check (FEA-106).
 
 The client asks with `AvatarEscoffierSkillCookReq` (base 1781, 7.2 2787, no field), recovered from
 the 7.2 client. `on_escoffier_cook` answers it with `AvatarEscoffierSkillCookRsp` (base 1777, 7.2
@@ -864,11 +884,11 @@ proves:
 - [x] Add `TakeAllForgeOutputReq` and `TakeAllForgeOutputRsp` to base and `names.toml` (009's
   "Base gaps" hand edit, 008) with the next stable command id each and a blessed base lock, then
   handle them.
-- [ ] Recover from the 7.2 client what `RequestEscoffierFood` sends, how the dish is chosen and
-  what it costs; record how it was obtained, then implement `ability_cook` and its handler. Report
-  what cannot be recovered. Blocked: the drop trees are server data
-  (`079#escoffier-cook-drops`) and the pick and the weekly limit wait on Open questions 3 and 4
-  (FEA-106).
+- [x] `ability_cook`: the const row's tree picked by weight and rolled, built on the assumed
+  answer to Open question 3 (FEA-106).
+  - [ ] The weekly limit (`ESCOFFIER_SKILL_COOK_OVER_LIMIT`) and the data notify: wait on the
+    notify's fields and Open question 3. The three trees are server data
+    (`079#escoffier-cook-drops`).
 - [x] Handle `AvatarEscoffierSkillCookReq` with `on_escoffier_cook`, answering
   `AvatarEscoffierSkillCookRsp` from `ability_cook` (AstaPS's reply shape).
 - [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
@@ -1133,3 +1153,8 @@ proves:
   (`079#strongbox-output-pools`). 017 reads `ReliquaryDecomposeExcelConfigData` into
   `CraftTables::reliquary_decomposes`, so the "Not read here" and "blocked on data" lines above
   are out of date.
+- [11-30-2026] On `feat/features-misc-gaps` (FEA-106): `ability_cook` built on the assumed answer
+  to Open question 3, as designed under "Ability cooking": the const row's trees picked by weight,
+  one rolled through `roll_drop` and granted under `COOK`; no weekly limit. The pack lacks the
+  three trees, so the live answer stays `FAIL` (079 dated line). Tests seen failing first. In-game
+  check under FEA-106, not run.

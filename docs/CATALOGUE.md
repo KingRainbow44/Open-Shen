@@ -9742,12 +9742,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     fills, the first hold since the server started; the gate log shows `AvatarEscoffierSkillCookReq`
     (2787) answered by `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log
     shows the ability cook refusal for avatar 10000112.
-- [ ] **FEA-106** Escoffier's skill cooks her dish: the drop picked from the const row's three trees, its cost and any weekly limit.
-  - blocked: server data (079 "Escoffier cook drops")
-  - blocked: human decision (068 Q3, Q4)
+- [x] **FEA-106** Escoffier's skill cooks her dish: the drop picked from the const row's three trees, its cost and any weekly limit. Built on the assumed answer to 068 Q3 and Q4: `AvatarEscoffierSkillCookReq` alone cooks, one of `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM`'s trees (60, 30, 10) is picked by weight, rolled once at the player's level and granted under `COOK`; a missing tree or refused roll answers `FAIL`; no cost and no weekly limit yet.
+  - unit-tested: feature-craft `escoffier_cook_drops_read_three_weights_then_their_trees`, `the_cook_tree_is_picked_by_its_weight`, `an_ability_cook_grants_the_picked_trees_dish`, `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`
   - see also: CMB-111
   - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
-    recovered rule picks arrives and the matching light effect plays.
+    picked tree rolls arrives in `AvatarEscoffierSkillCookRsp` (2713) and the matching light
+    effect plays.
+    - blocked: server data (079 "Escoffier cook drops": the pack lacks trees 21600016 to 21600018, so every cook answers `FAIL`)
+    - blocked: human decision (068 Q3, Q4)
 - [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
   - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the

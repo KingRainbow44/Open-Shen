@@ -639,7 +639,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-254 (test)
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237 (test)
-- [ ] human decision (068 Q3, Q4): FEA-106
+- [ ] human decision (068 Q3, Q4): FEA-106 (test)
 - [ ] human decision (072 Q1): FEA-195 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
@@ -762,7 +762,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 3689, 3694, 4662, 4686 and 4690): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
-- [ ] server data (079 "Escoffier cook drops"): FEA-106
+- [ ] server data (079 "Escoffier cook drops"): FEA-106 (test)
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026 and 220139): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318
