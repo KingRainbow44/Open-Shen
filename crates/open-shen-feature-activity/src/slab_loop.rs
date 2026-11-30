@@ -700,4 +700,14 @@ mod tests {
         gain(&mut closed, token, 5);
         assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
     }
+
+    #[test]
+    fn a_buff_material_without_its_buff_row_stays_in_the_bag() {
+        let mut harness = Harness::open(SLAB);
+
+        gain(&mut harness, ROWLESS_BUFF_MATERIAL, 1);
+
+        assert_eq!(harness.count(ROWLESS_BUFF_MATERIAL), 1);
+        assert!(saved(&harness).buff_ids.is_empty());
+    }
 }

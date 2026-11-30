@@ -40,15 +40,15 @@ use open_shen_resources::{
     OpActivityTables, PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow,
     SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
     ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
-    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow,
-    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow,
+    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow,
+    WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -381,6 +381,8 @@ pub(crate) const LOOP_FIRST_PASS_REWARD: RewardId = RewardId(3_015_201);
 /// A `useOnGain` material adding slab buff `SLAB_BUFF`.
 pub(crate) const SLAB_BUFF_MATERIAL: ItemId = ItemId(200_241);
 pub(crate) const SLAB_BUFF: u32 = 38;
+/// A `useOnGain` material naming slab buff 1, which has no buff row.
+pub(crate) const ROWLESS_BUFF_MATERIAL: ItemId = ItemId(200_201);
 pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
 pub(crate) const SLAB_LIMIT: u32 = 1;
 /// Exclusive with `SLAB_CONFIG_B`.
@@ -2468,6 +2470,7 @@ fn slab_tables() -> SlabTables {
         chapters: Table::from_rows("chapters", chapters).unwrap(),
         previews: Table::from_rows("previews", vec![preview]).unwrap(),
         loop_previews: Table::from_rows("loop previews", vec![loop_preview]).unwrap(),
+        buffs: Table::from_rows("buffs", vec![SlabBuffRow { id: SLAB_BUFF }]).unwrap(),
     }
 }
 
@@ -2512,6 +2515,17 @@ pub(crate) fn item_tables() -> ItemTables {
         }],
         ..MaterialRow::default()
     };
+    let rowless_buff = MaterialRow {
+        id: ROWLESS_BUFF_MATERIAL,
+        item_type: ItemType::Material,
+        stack_limit: 1,
+        use_on_gain: true,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddChannellerSlabBuff,
+            use_param: vec!["1".to_owned()],
+        }],
+        ..MaterialRow::default()
+    };
     let duration = ConstValueRow {
         name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
         value: vec![EXPEDITION_DAYS.to_string()],
@@ -2532,7 +2546,8 @@ pub(crate) fn item_tables() -> ItemTables {
     ];
 
     ItemTables {
-        materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff]).unwrap(),
+        materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff, rowless_buff])
+            .unwrap(),
         const_values: ConstValues::from_rows("const", consts).unwrap(),
         ..ItemTables::default()
     }
