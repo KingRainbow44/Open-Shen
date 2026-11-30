@@ -115,7 +115,7 @@ fn race_open_day(tables: &ActivityTables, race: &SummerTimeRaceRow) -> u32 {
     day.and_then(|day| u32::try_from(day).ok()).unwrap_or(0)
 }
 
-/// Official `toClient`'s sprint boat records; stages, signals and coins are not built.
+/// Official `toClient`'s sprint boat records and content close; stages, signals and coins are not.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<SummerTimeDetailBin>(world, player, activity)?;
@@ -140,12 +140,19 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         }
     };
     let record_list = tables.summer_time_races.iter().map(record_of).collect();
+    // Official `findSummerTimePreviewData` takes the table's first row.
+    let preview = tables.summer_time_previews.iter().next();
+    let close_day = preview.map(|preview| preview.content_duration);
+    let content_close_time =
+        close_day.map_or(0, |day| begin_secs_by_open_day(day, record.begin, rules));
 
     Some(Detail::SummerTimeInfo(SummerTimeDetailInfo {
         sprint_boat_info: Some(SummerTimeSprintBoatInfo {
             record_list,
             ..SummerTimeSprintBoatInfo::default()
         }),
+        is_content_closed: record.content_closed,
+        content_close_time,
         ..SummerTimeDetailInfo::default()
     }))
 }
@@ -295,6 +302,28 @@ mod tests {
             ),
         ];
         assert_eq!(records, expected);
+    }
+
+    #[test]
+    fn the_detail_carries_the_content_close_day_and_flag() {
+        let mut harness = Harness::open(SUMMER_TIME);
+        let activity = ActivityId(SUMMER_TIME);
+        let closes = |harness: &Harness| match detail(&harness.world, harness.player, activity) {
+            Some(Detail::SummerTimeInfo(info)) => (info.content_close_time, info.is_content_closed),
+            other => panic!("no summer time detail: {other:?}"),
+        };
+        let open = closes(&harness);
+
+        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
+        activities
+            .records
+            .get_mut(&activity)
+            .unwrap()
+            .content_closed = true;
+
+        let day_21 = begin_secs_by_open_day(21, BEGIN, DailyRules::default());
+        assert_eq!(open, (day_21, false));
+        assert_eq!(closes(&harness), (day_21, true));
     }
 
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {

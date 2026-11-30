@@ -365,7 +365,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   login, all unregistered at settle. The sprint boat races (official `onMarkedChallengeEvent`):
   `sprint_boat_marked` keeps a race's gather count, scores a won race, raises its
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
-  race. Signals and stages are not built.
+  race with the content closed flag and close time. Signals and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist

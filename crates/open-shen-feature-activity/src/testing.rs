@@ -46,12 +46,13 @@ use open_shen_resources::{
     SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffRow, SlabCampRow,
     SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
     SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
-    SummerTimeRaceRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
-    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
-    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    SummerTimePreviewRow, SummerTimeRaceRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow,
+    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow,
+    WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -1535,6 +1536,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
         summer_time_races: Table::from_rows("races", summer_time_races()).unwrap(),
+        summer_time_previews: Table::from_rows("summer previews", vec![summer_time_preview()])
+            .unwrap(),
         fleur_fair_chapters: fleur_fair_chapters(),
         fleur_fair_minigames: fleur_fair_minigames(),
         fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
@@ -2035,6 +2038,14 @@ pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
     ];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
+/// The summer time's content closes on day 21.
+fn summer_time_preview() -> SummerTimePreviewRow {
+    SummerTimePreviewRow {
+        id: 1,
+        content_duration: 21,
+    }
 }
 
 fn summer_time_races() -> Vec<SummerTimeRaceRow> {
