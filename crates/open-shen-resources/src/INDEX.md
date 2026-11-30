@@ -183,7 +183,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
@@ -435,6 +435,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/reunion.rs`: 084's `ReunionTables`: the official 3.4 Stellar Reunion tables the 7.2
+  client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
+  `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
+  count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and

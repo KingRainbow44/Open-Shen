@@ -46,6 +46,7 @@ pub(crate) mod rand_task;
 pub(crate) mod random_quest;
 pub(crate) mod region_search;
 pub(crate) mod rename;
+pub(crate) mod reunion;
 pub(crate) mod reward;
 pub(crate) mod role_combat;
 pub(crate) mod routine;
