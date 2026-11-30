@@ -694,6 +694,7 @@ fn heal_by_absorb(world: &mut World, shield: &HeldShield, defender: Entity, abso
     } = shield;
     let caster = ctx.caster;
     let ratio = |value: &DynamicFloat| hook_eval(world, ctx, mixin, value);
+
     let mut heal = absorbed * ratio(&params.amount_by_get_damage);
     let caster_limit = ratio(&params.heal_limited_by_caster_max_hp_ratio);
     if caster_limit != 0.0 {
@@ -716,6 +717,7 @@ fn heal_by_absorb(world: &mut World, shield: &HeldShield, defender: Entity, abso
     if heal <= 0.0 || !alive || locked {
         return;
     }
+
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
     if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(defender).is_some()) {
         heal_paying(world, defender, heal, false);
