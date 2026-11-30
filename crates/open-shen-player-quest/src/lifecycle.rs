@@ -30,7 +30,7 @@ use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::tables;
 use crate::trigger::{quest_var_changed, update};
-use crate::{inference, random, reward, rewind};
+use crate::{coop, inference, random, reward, rewind};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +105,9 @@ pub(crate) fn check_accept(
     }
     if main.active_mode == PlayMode::Single && players(world, player) > 1 {
         return Err(QuestError::SingleMode(quest));
+    }
+    if source != AcceptSource::Gm && !coop::can_accept_quest(world, player, quest) {
+        return Err(QuestError::CoopPoint(quest));
     }
     if matches!(source, AcceptSource::Gm | AcceptSource::Coop) {
         return Ok(());
@@ -265,6 +268,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         .map_or(&[][..], |accept| &accept.begin_exec);
     run_execs(world, player, quest, main, begin);
     emit_state(world, player, quest, QuestState::Unfinished);
+    coop::on_quest_started(world, player, quest);
     register_scene_ranges(world, player, quest);
     content::refresh_quest(world, player, quest);
     quest_var_changed(world, player, main);
@@ -760,6 +764,7 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
         refresh_all(world, player);
         clear_last_dungeon_settle(world, player);
     });
+    coop::repair_point(world, player);
     rollback_all(world, player);
     accept_by_cond(world, player);
     crate::cond_meet::check_all(world, player);

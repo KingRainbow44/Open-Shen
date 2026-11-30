@@ -1521,3 +1521,35 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   (replacing `notify_group_lua_talk_finish_tells_the_group_the_talk_finished`),
   `notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach`. In-game under
   QST-102, not run.
+- [11-30-2026] (02:55:32) QST-134 point move on a quest start, design and build on
+  `feat/quest-post34-conds-objectives`. Resources: the optional `Server/QuestCoopPoint.json`
+  (`server/quest_coop_point.rs`, `{"subId", "coopPointList"}`) becomes `CoopTables::quest_points`
+  (official `quest_to_coop_point_map`), with `point_of_accept_quest` (`quest_start_point_map`,
+  from the point rows' `acceptQuest`) and `quests_of_point` (`coop_point_to_quest_map`). Quest:
+  `coop::on_quest_started` runs on every quest start (the `Unfinished` state event) as official
+  `onQuestStart`: a rewind quest with coop points that starts a point the current one has an
+  edge to starts it (unstarted to started), gives it the running coop as its resume state, makes
+  it current (`CoopPointUpdateNotify`, `CoopProgressUpdateNotify`) and removes the left point's
+  quests with their parents' records (`tryRemoveCoopPointQuest`, a rollback-kind removal, so no
+  post quests); a quest off the current point's edges logs and moves nothing. `check_accept`
+  refuses a quest with coop points outside them (`canAcceptCoopPointNormalQuest`, after the
+  single-mode check, a GM accept exempt). Not built: official's per-quest coop snapshots
+  (`main_coop_map` keyed by quest), which a rewind of the same point restores. Tests: the loader
+  and lookups in resources, the move, the refusal off an edge and the accept rule in `coop.rs`;
+  each new test was seen failing on a `todo!()` stub first. The pack has no
+  `Server/QuestCoopPoint.json` yet (079), so the in-game check under QST-134 waits on it.
+- [11-30-2026] (03:40:00) QST-134 review fixes on `feat/quest-post34-conds-objectives`, each
+  test seen failing first. The point moves inside `lifecycle::start`, after the start's state
+  event and before its post quests and the parent's var check, as official `Quest::onStart`
+  calls `onQuestStart`; a quest that waits on a start quest and belongs only to the new point
+  (1900109 on 1900106) is now accepted (the late state event path is gone). Login runs
+  `coop::repair_point` before the rollback: a save whose current point is behind its running
+  quests (saved before the move existed) walks forward along each edge whose start quest has
+  run, so the rollback's re-accept passes the point check. Resources: `keep_whole_hangouts`
+  keeps the overlay rows only of a main in a coop chapter's quest series (`hangout_mains`) whose
+  every step is mapped, with one warning per dropped main: official `checkMainCoopConfig`
+  refuses a partial hangout, and 3.4 gives no main outside the hangouts a coop point. A dropped
+  main keeps today's behaviour. On the 7.2.0-wave64 pack the player-quest pack tests failed
+  without the series rule (story mains such as 3035 and 5006 carry rows there, and the point
+  gate refused their steps); with it, the two still failing (main 76038 left open, 74014's
+  shape) fail the same with the overlay left out, so they are not the coop points'.

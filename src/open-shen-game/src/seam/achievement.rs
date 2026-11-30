@@ -28,14 +28,15 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
 /// Official `PlayerCodexComp::onCatchEnvAnimal`; a gadget animal names no monster, so nothing.
 fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
-        record_catch(world, player, MonsterId(event.animal_id));
+        let monster_id = MonsterId(event.animal_id);
+        record_catch(world, player, CodexInput::AnimalCaptured { monster_id });
     }
 }
 
-/// Official `recordAnimalCodex` for a caught fish or capture; a world without the codex skips it.
-pub(super) fn record_catch(world: &mut World, player: Entity, monster_id: MonsterId) {
+/// A catch's codex input; a world without the codex skips it.
+pub(super) fn record_catch(world: &mut World, player: Entity, input: CodexInput) {
     if world.contains_resource::<CodexIndex>() {
-        record(world, player, CodexInput::AnimalCaptured { monster_id });
+        record(world, player, input);
     }
 }
 

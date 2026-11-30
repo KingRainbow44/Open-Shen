@@ -1854,6 +1854,27 @@ fn the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending() {
 }
 
 #[test]
+fn the_quest_coop_point_overlay_gives_each_quest_its_points() {
+    let overlay = r#"[{"subId": 93010101, "coopPointList": [930101, 930102]}]"#;
+    let temp = TempPack::new(
+        "quest-coop-point",
+        &[("Server/QuestCoopPoint.json", Some(overlay))],
+    );
+    let without = TempPack::new("quest-coop-point-without", &[]);
+
+    let resources = temp.load_areas(&[Area::Quest]).unwrap();
+    let bare = without.load_areas(&[Area::Quest]).unwrap();
+
+    let coop = &resources.quest().coop;
+    assert_eq!(
+        coop.quest_points.get(&QuestId(93010101)),
+        Some(&vec![930101, 930102])
+    );
+    assert_eq!(coop.quests_of_point(930102), [QuestId(93010101)]);
+    assert!(bare.quest().coop.quest_points.is_empty());
+}
+
+#[test]
 fn errors_from_every_area_are_collected_before_failing() {
     let temp = TempPack::new(
         "every-area",

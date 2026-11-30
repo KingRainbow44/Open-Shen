@@ -186,9 +186,7 @@ fn catch(
     feed(world, ctx.player, &captured);
 
     #[cfg(feature = "feature-achievement")]
-    if config.enters_codex {
-        super::super::achievement::record_catch(world, ctx.player, prey.monster);
-    }
+    record_capture(world, ctx.player, prey.monster, config.enters_codex);
 
     let from = world.get::<FromGroup>(prey.entity).copied();
     let monster_type = world
@@ -268,6 +266,18 @@ fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot)
         };
         let item = ItemCount { item, count: 1 };
         trifle::spawn_trifle(world, &at, item, false, Some(TRIFLE_LIFETIME));
+    }
+}
+
+/// Official `onCaptureSuccEvent`: every catch counts, only an entering one unlocks its entry.
+#[cfg(feature = "feature-achievement")]
+fn record_capture(world: &mut World, player: Entity, monster_id: MonsterId, enters_codex: bool) {
+    use open_shen_feature_achievement::CodexInput;
+
+    let record_catch = super::super::achievement::record_catch;
+    record_catch(world, player, CodexInput::AnimalNetted { monster_id });
+    if enters_codex {
+        record_catch(world, player, CodexInput::AnimalCaptured { monster_id });
     }
 }
 

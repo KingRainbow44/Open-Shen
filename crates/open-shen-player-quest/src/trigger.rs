@@ -1,6 +1,7 @@
 //! The inputs that move contents and re-run accept checks: world triggers and player events.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_core::item;
 use open_shen_resources::{QuestCondType, QuestContentType};
@@ -176,6 +177,10 @@ pub enum QuestTrigger {
     /// Official `ActivityTriggerQuestEvent`, from the delivery kind's failed watcher.
     ActivityTriggerFailed {
         activity_id: u32,
+    },
+    /// Official `PostEnterRogueDungeonEvent`, which only the roguelike dungeon runtime raises.
+    EnterRogueDungeon {
+        stage_id: u32,
     },
     /// Official `IrodoriFinishFlowerThemeEvent` and the two poetry events, by theme.
     Irodori {
@@ -411,6 +416,12 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::OpenStateEqual, None);
         }
+        PlayerEventKind::PropChanged {
+            prop: PlayerProp::WorldLevelLimit,
+            ..
+        } => {
+            accept_by_cond(world, player, QuestCondType::WorldLevelReach, None);
+        }
         PlayerEventKind::ElementChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::AvatarElementEqual, None);
             accept_by_cond(world, player, QuestCondType::AvatarElementNotEqual, None);
@@ -451,7 +462,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_player_core::avatar::AvatarDepots;
-    use open_shen_player_core::basic::props::PlayerProp;
     use open_shen_player_core::basic::set_prop;
     use open_shen_player_core::item::{Cost, check_cost, grant, pay};
     use open_shen_player_core::team::facts::WorldFacts;
@@ -472,7 +482,7 @@ mod tests {
         FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, GLOBAL_NOT_QUEST,
         HISTORY_QUEST, Harness, INTERVAL_QUEST, ITEM_COUNT_QUEST, LUA_QUEST, MAIN, MATERIAL,
         PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST, TRAVELER,
-        UID, VAR_READER_QUEST, WIND_DEPOT, fan_step, plot,
+        UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -666,6 +676,30 @@ mod tests {
         for quest in [ELEMENT_QUEST, CAN_CHANGE_QUEST] {
             assert_eq!(state(&harness.world, player, quest), QuestState::Unfinished);
         }
+    }
+
+    #[test]
+    fn a_world_level_limit_change_accepts_quests_waiting_on_that_limit() {
+        let mut harness = with_built_conds();
+        let player = harness.player;
+        let raised = PlayerEvent {
+            uid: UID,
+            player,
+            kind: PlayerEventKind::PropChanged {
+                prop: PlayerProp::WorldLevelLimit,
+                old: 0,
+                new: 1,
+            },
+        };
+
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevelLimit, 1);
+        on_player_event(&mut harness.world, &raised);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, player, WORLD_LEVEL_QUEST),
+            QuestState::Unfinished
+        );
     }
 
     #[test]

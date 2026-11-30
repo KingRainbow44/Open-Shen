@@ -3592,6 +3592,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   written onto `CoopPointRow` (018, 060). The 114 points newer than 3.4 have no row, and the
   quests' `coopPointList` is still missing; recordings as above fill both, and an excel column a
   recording fills wins over the overlay's.
+- `[11-30-2026]` The quests' `coopPointList` now has a home: the optional server table
+  `Server/QuestCoopPoint.json`, `[{"subId", "coopPointList"}]`, read as official
+  `quest_to_coop_point_map` (060, QST-134); a point the excel lacks or a repeated quest fails the
+  load. The pack has none yet. 3.4 data gives the column for 866 quests of the 3.4 hangouts
+  (four of them on two points); for the newer ones, the derivation above (a quest accepted while
+  P is current belongs to P) needs one run per branch, as a quest seen under several points is
+  ambiguous. The data holds one point per quest for many quests only the 7.2 binout has and
+  mostly agrees with 3.4 data where both cover a quest, so the next pack can carry both. A main
+  loads its rows only when it belongs to a coop chapter's quest series and every step has one
+  (official `checkMainCoopConfig` refuses a partial hangout; we drop it with a warning), so a
+  hangout the data covers in part, or a main outside the hangouts, keeps no coop points.
 
 ### Avatar rename mails
 
@@ -3664,6 +3675,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each count type (`CODEX_COUNT_TYPE_KILL`, `_CAPTURE`, `_FISH`).
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 067, `feat/world-script-variable-bindings`.
+- `[11-30-2026]` Built on an agent reading of the data (067, QST-241): a hand catch or a kill
+  of a capture count animal moves neither list, so the server answers 3.4's counts, but with a
+  capture entry's net catches in field 3 in place of its kills and a fish entry's catches in
+  field 10 in place of its captures. Still to
+  record: one net capture and one fish catch on an unlocked entry, to confirm both.
 
 ### Platform exclusive gliders
 

@@ -31,6 +31,9 @@ use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
 use crate::server::group_var_writer::{GroupVarWriterRow, group_var_writers};
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
+use crate::server::quest_coop_point::{
+    QUEST_COOP_POINT_OVERLAY, hangout_mains, index_quest_points, keep_whole_hangouts,
+};
 use crate::server::video_key::attach_video_keys;
 use crate::table::{MultiTable, Row, Table};
 
@@ -383,10 +386,12 @@ impl QuestTables {
         };
         let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
         let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
-        let coop = CoopTables {
+        let coop_points = read_points(pack, &mut errors);
+        let mut coop = CoopTables {
             mains: coop_mains,
             chapters: read_table(pack, COOP_CHAPTER_EXCEL, &mut errors),
-            points: read_points(pack, &mut errors),
+            quest_points: read_quest_points(pack, &coop_points, &mut errors),
+            points: coop_points,
             rewards: read_table(pack, COOP_REWARD_EXCEL, &mut errors),
             configs,
         };
@@ -423,6 +428,8 @@ impl QuestTables {
             errors.push(error);
             Table::default()
         });
+        let hangouts = hangout_mains(&mains, &coop.mains);
+        keep_whole_hangouts(&mut coop.quest_points, &subs, &hangouts);
 
         if errors.is_empty() {
             Ok(Self {
@@ -508,6 +515,20 @@ fn read_points(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<CoopPointRo
     merged.unwrap_or_else(|error| {
         errors.push(error);
         Table::default()
+    })
+}
+
+fn read_quest_points(
+    pack: &PackDir,
+    points: &Table<CoopPointRow>,
+    errors: &mut Vec<PackError>,
+) -> BTreeMap<QuestId, Vec<u32>> {
+    let rows = read_rows(pack, QUEST_COOP_POINT_OVERLAY, Presence::Optional);
+    let indexed = rows.and_then(|rows| index_quest_points(QUEST_COOP_POINT_OVERLAY, points, rows));
+
+    indexed.unwrap_or_else(|error| {
+        errors.push(error);
+        BTreeMap::new()
     })
 }
 

@@ -35,6 +35,11 @@ pub(super) fn item_num_less(cx: &CondCx, cond: &QuestCond) -> bool {
     held(cx, cond).is_some_and(|(have, count)| have < count)
 }
 
+/// Recovered: the 7.2 client's talk cond evaluator has no case for it, so its default fails.
+pub(super) fn pack_have_any_item(_: &CondCx, _: &QuestCond) -> bool {
+    false
+}
+
 pub(super) fn history_got_any_item(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(history) = cx.world.get::<ItemHistory>(cx.player) else {
         return false;
@@ -107,6 +112,33 @@ mod tests {
         assert!(!pack_have_item(
             &cx,
             &cond(QuestCondType::PackHaveItem, &[item])
+        ));
+    }
+
+    #[test]
+    fn pack_have_any_item_never_holds_whatever_is_held() {
+        let mut harness = Harness::new();
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line(2)],
+            ActionReasonType::GM.into(),
+        );
+        let cx = CondCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+        };
+        let item = i64::from(MATERIAL.0);
+
+        assert!(!pack_have_any_item(
+            &cx,
+            &cond(QuestCondType::PackHaveAnyItem, &[item])
+        ));
+        assert!(!pack_have_any_item(
+            &cx,
+            &cond(QuestCondType::PackHaveAnyItem, &[])
         ));
     }
 

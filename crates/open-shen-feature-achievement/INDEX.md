@@ -28,14 +28,14 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
   tutorial entry's push tip and back, and its push tip group (`with_push_tip_groups`); a kill
   goes through the monster row's `describeId`, an artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
-- `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
-  counts, weapon max promote, the spawn backfill (finished quests, held materials), official
+- `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill,
+  fish catch and capture counts, weapon max promote, the spawn backfill (finished quests, held materials), official
   data fix 208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
   back to unviewed) and the item, weapon, quest and push tip hooks; book reads from `ItemUsed`
   (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set;
   a new animal entry reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type code.
-- `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
-  weapon max promote, the last read push tip, the recent tutorials (`view_push_tip`, one per push
+- `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill and
+  capture counts, weapon max promote, the last read push tip, the recent tutorials (`view_push_tip`, one per push
   tip group), the last official data fix run.
 - `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput` (`BookRead` names the
   books entry, not the item).

@@ -3215,3 +3215,34 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `clearing_forgets_the_owners_saved_vehicles_of_that_gadget`; game
     `a_driver_past_the_enter_distance_is_not_seated`. In-game under QST-76, QST-77, QST-102 and
     QST-221, not run.
+- [11-30-2026] (03:02:35) Build-first sprint on `feat/quest-post34-conds-objectives` (QST-39,
+  QST-40, QST-58, QST-260, QST-59), design and build.
+  - QST-39: two more conds the 11-27 client pass recovered, each `Recovered`, `Needs::Core`:
+    `WORLD_LEVEL_REACH` (`cond/player.rs`, `PLAYER_WORLD_LEVEL_LIMIT` at least `params[0]`, a
+    missing param false), whose accept checks ride player-core's `PropChanged` on
+    `WorldLevelLimit`, as player-watcher's do; `PACK_HAVE_ANY_ITEM`
+    (`cond/items.rs`), which never holds, as the client's default case. No accept row names
+    either, so no in-game check. Still unbuilt: the avatar kinds (the feature tag table),
+    `PACK_HAVE_ITEM_WITH_ID` (not the bag) and the vehicle, gadget, story and activity kinds.
+  - QST-260: `ENTER_ROGUE_DUNGEON` (`content/activity.rs`, `Official`,
+    `Needs::Plugin(ACTIVITY)`) adds 1 on `QuestTrigger::EnterRogueDungeon { stage_id }` when
+    `stage_id` is `params[0]`, as official `onEnterRogueDungonEvent` and `isParamMatch`; official's
+    `isRoguelikeDungeon` check on the dungeon is implied, since only the roguelike dungeon
+    runtime raises the event. Nothing raises it on main yet (FEA-283), so mains 40020 to 40022
+    stall at those steps instead of being blocked by the gate.
+  - QST-58: no code; the three contents were built, the poetry events' producers are FEA-358's.
+  - QST-40: no code; the comb columns of `Server/QuestAccept.json` already fill a `LOGIC_NONE`
+    list. The 7.2.0-wave63 pack mixes `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other
+    contents in 112 finish and 17 fail lists, none with a comb; 3.4 data has 9 of those steps
+    with other contents and no comb, and the data holds none of their combs yet (079).
+  - QST-59: nothing new built. The 22 types left each wait on a system main lacks (scenery
+    state, the Abyss war, quest pot cooking, the saurian feature tag vehicles, exhibitions,
+    widgets) or on an unrecovered meaning, as the 11-27 design lists; the sprint's guess rule
+    does not reach a type with no producer.
+  - Tests: one per new cond and the content, plus the content table's plugin test; each was seen
+    failing on a `todo!()` stub first.
+- [11-30-2026] (03:40:00) Review fixes on `feat/quest-post34-conds-objectives`. QST-39:
+  `WORLD_LEVEL_REACH` re-checks on `PropChanged { prop: WorldLevelLimit }`, so a console prop
+  set reaches it too (`WorldLevelChanged` missed it). `PACK_HAVE_ANY_ITEM` was an unknown cond
+  that held; it now never holds, so the static chain checker reads a talk with that begin cond as
+  one that never begins. No accept row names either. Test seen failing first.

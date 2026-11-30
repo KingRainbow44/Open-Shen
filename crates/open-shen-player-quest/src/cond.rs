@@ -179,6 +179,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         exploration::aranara_collection_state_eq,
     ),
     gcg(QuestCondType::GcgExpOverflow, gcg::gcg_exp_overflow),
+    recovered(QuestCondType::PackHaveAnyItem, items::pack_have_any_item),
     recovered(QuestCondType::StateInterval, state::state_interval),
     recovered(QuestCondType::ItemNumEqual, items::item_num_equal),
     recovered(QuestCondType::ItemNumGreater, items::item_num_greater),
@@ -193,6 +194,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::PresentAtSpecificScene,
         player::present_at_specific_scene,
     ),
+    recovered(QuestCondType::WorldLevelReach, player::world_level_reach),
 ];
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
@@ -377,7 +379,8 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.
-    const RECOVERED_CONDS: [QuestCondType; 8] = [
+    const RECOVERED_CONDS: [QuestCondType; 10] = [
+        QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
         QuestCondType::ItemNumGreater,
@@ -386,6 +389,7 @@ mod tests {
         QuestCondType::QuestGlobalVarNotEqual,
         QuestCondType::QuestStateNotEqual,
         QuestCondType::PresentAtSpecificScene,
+        QuestCondType::WorldLevelReach,
     ];
 
     /// Plan 059's M8+ rows over feature-exploration's records.
@@ -431,9 +435,10 @@ mod tests {
         QuestCondType::ActivityScheduleOpenAndCond,
     ];
 
-    const ACTIVITY_CONTENTS: [QuestContentType; 5] = [
+    const ACTIVITY_CONTENTS: [QuestContentType; 6] = [
         QuestContentType::ActivityTriggerFailed,
         QuestContentType::ActivityTriggerUpdate,
+        QuestContentType::EnterRogueDungeon,
         QuestContentType::IrodoriFinishFlowerCombination,
         QuestContentType::IrodoriPoetryReachMinProgress,
         QuestContentType::IrodoriPoetryFinishFillPoetry,

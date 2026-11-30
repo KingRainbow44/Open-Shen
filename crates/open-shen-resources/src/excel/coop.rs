@@ -137,6 +137,8 @@ pub struct CoopTables {
     pub rewards: Table<CoopRewardRow>,
     /// By main coop id, which is its chapter's.
     pub configs: BTreeMap<u32, MainCoopConfig>,
+    /// Official `quest_to_coop_point_map`, from `Server/QuestCoopPoint.json`.
+    pub quest_points: BTreeMap<QuestId, Vec<u32>>,
 }
 
 impl CoopTables {
@@ -173,6 +175,23 @@ impl CoopTables {
         let mut points = self.points.iter();
         let point = points.find(|point| point.end_quest_list.contains(&quest));
         point.map(|point| point.id)
+    }
+
+    /// Official `quest_start_point_map`: the point this quest starts.
+    pub fn point_of_accept_quest(&self, quest: QuestId) -> Option<u32> {
+        if quest.0 == 0 {
+            return None;
+        }
+        let mut points = self.points.iter();
+        let point = points.find(|point| point.accept_quest == quest);
+        point.map(|point| point.id)
+    }
+
+    /// Official `coop_point_to_quest_map`.
+    pub fn quests_of_point(&self, point: u32) -> Vec<QuestId> {
+        let quests = self.quest_points.iter();
+        let quests = quests.filter(|(_, points)| points.contains(&point));
+        quests.map(|(&quest, _)| quest).collect()
     }
 
     /// Official `main_coop_finish_point_map`.
@@ -242,13 +261,21 @@ mod tests {
             ..CoopPointRow::default()
         };
         let mut middle = point(702, CoopPointType::Middle, &[791]);
+        middle.accept_quest = QuestId(70201);
         middle.end_quest_list = vec![QuestId(70201), QuestId(70202)];
         let mut end = point(791, CoopPointType::End, &[]);
         end.end_main_coop = vec![7, 101];
         let points = vec![point(701, CoopPointType::Start, &[702]), middle, end];
 
+        let quest_points = BTreeMap::from([
+            (QuestId(70101), vec![701]),
+            (QuestId(70201), vec![702]),
+            (QuestId(70202), vec![702, 791]),
+        ]);
+
         CoopTables {
             points: Table::from_rows("coop points", points).unwrap(),
+            quest_points,
             ..CoopTables::default()
         }
     }
@@ -265,5 +292,20 @@ mod tests {
         assert_eq!(tables.point_of_end_quest(QuestId(1)), None);
         assert_eq!(tables.end_point(7, 101), Some(791));
         assert_eq!(tables.end_point(7, 102), None);
+    }
+
+    #[test]
+    fn a_point_s_start_quest_and_its_quests_come_from_the_rows_and_the_quest_points() {
+        let tables = graph();
+
+        assert_eq!(tables.point_of_accept_quest(QuestId(70201)), Some(702));
+        assert_eq!(tables.point_of_accept_quest(QuestId(0)), None);
+        assert_eq!(tables.point_of_accept_quest(QuestId(70202)), None);
+        assert_eq!(
+            tables.quests_of_point(702),
+            [QuestId(70201), QuestId(70202)]
+        );
+        assert_eq!(tables.quests_of_point(791), [QuestId(70202)]);
+        assert!(tables.quests_of_point(1).is_empty());
     }
 }

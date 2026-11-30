@@ -13,6 +13,7 @@ message CodexCompBin
   field 4 last_read_type uint32 implicit
   field 5 data_version uint32 implicit
   field 6 recent_push_tips uint32 repeated
+  field 7 captured map<uint32,uint32> repeated
 message CodexTypeBin
   field 1 type uint32 implicit
   field 2 unlocked uint32 repeated

@@ -12,8 +12,8 @@ and info hooks, and the moderation callout.
 - `achievement.rs`: With feature-achievement, world-gadget's `BossKilledByHate` to the codex
   `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
   `CodexInput::ViewpointUnlocked` for the viewer, `EnvAnimalCaught` to `record_catch` for the
-  catcher; `record_catch` (`AnimalCaptured`, skipped without the codex index) for the env animal,
-  fishing and capture seams.
+  catcher; `record_catch` (a `CodexInput`, skipped without the codex index) for the env animal
+  (`AnimalCaptured`), fishing (`FishCaught`) and capture (`AnimalNetted`) seams.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
@@ -721,7 +721,9 @@ and info hooks, and the moderation callout.
   official reuses one reason) and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
   trifles at the monster (each under its tag's limit type), quest's `CaptureSucc`, the watchers' `AnimalCaptured` (with the
   match tags and the monster row's describe id), the Archive entry with feature-achievement when
-  the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
+  trifles at the monster (each under its tag's limit type), quest's `CaptureSucc`, with
+  feature-achievement the Archive capture count and, when the widget's `enters_codex` is set,
+  its entry, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
 - `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
   `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,

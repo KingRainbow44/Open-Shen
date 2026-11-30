@@ -106,6 +106,7 @@ fn codex_to_bin(codex: &Codex) -> CodexCompBin {
     CodexCompBin {
         types,
         killed: codex.killed.clone(),
+        captured: codex.captured.clone(),
         last_read_codex,
         last_read_type,
         data_version: codex.data_version,
@@ -128,6 +129,7 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
         codex.types.insert(kind, data);
     }
     codex.killed = bin.killed;
+    codex.captured = bin.captured;
     codex.data_version = bin.data_version;
     codex.recent_push_tips = bin.recent_push_tips.into_iter().collect();
     if bin.last_read_codex != 0 {
@@ -171,6 +173,7 @@ mod tests {
         Codex {
             types: BTreeMap::from([(CodexType::Animal, animal), (CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(SLIME_CODEX, 4)]),
+            captured: BTreeMap::from([(BIRD_CODEX, 2)]),
             last_read_push_tip: Some((60_100_001, 6)),
             recent_push_tips: VecDeque::from([60_100_002, 60_100_001]),
             data_version: 208_001,
@@ -208,6 +211,7 @@ mod tests {
         let codex = Codex {
             types: BTreeMap::from([(CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(7, 3)]),
+            captured: BTreeMap::new(),
             last_read_push_tip: Some((9, 6)),
             recent_push_tips: VecDeque::from([9, 8]),
             data_version: 208_001,

@@ -183,6 +183,9 @@ pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
 /// Accepted while standing in climate area 7, whose climate type is 1.
 pub(crate) const CLIMATE_QUEST: QuestId = QuestId(95201);
 const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
+/// Accepted once the world level limit reaches 1.
+pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
+const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
 /// Accepted while exactly one `MATERIAL` is held; only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
@@ -411,6 +414,8 @@ pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
 pub(crate) const COOP_MIDDLE_QUEST: QuestId = QuestId(93902);
 /// Accepted by `MAIN_COOP_START` of `COOP_CHAPTER`, finished on reaching `COOP_SAVE`.
 pub(crate) const COOP_OPENING: QuestId = QuestId(93903);
+/// A rewind step of `COOP_MIDDLE` only, accepted once `COOP_MIDDLE_QUEST` runs, like 1900109.
+pub(crate) const COOP_FOLLOW: QuestId = QuestId(93904);
 /// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
 pub(crate) const COOP_REWARD: u32 = 94001;
 /// Each task drops one `MATERIAL` and shows this reward.
@@ -662,6 +667,8 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(VAR_READER_QUEST, VAR_READER_MAIN, 1, parent_var_moved));
     let in_climate = vec![cond(QuestCondType::CurClimate, &[1, 7])];
     subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
+    let limit_reached = vec![cond(QuestCondType::WorldLevelReach, &[1])];
+    subs.push(sub(WORLD_LEVEL_QUEST, WORLD_LEVEL_MAIN, 1, limit_reached));
     let in_region = vec![cond(
         QuestCondType::PlayerEnterRegion,
         &[i64::from(REGION_GROUP.0), i64::from(REGION.0), 0, 0, 0],
@@ -818,6 +825,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
+        main_row(WORLD_LEVEL_MAIN, PlayMode::All),
         main_row(ITEM_COUNT_MAIN, PlayMode::All),
         main_row(GLOBAL_NOT_MAIN, PlayMode::All),
         main_row(INTERVAL_MAIN, PlayMode::All),
@@ -1068,6 +1076,12 @@ fn test_coop() -> CoopTables {
         points: Table::from_rows("coop points", points).unwrap(),
         rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),
         configs: BTreeMap::from([(COOP_CHAPTER, config)]),
+        quest_points: BTreeMap::from([
+            (COOP_QUEST, vec![COOP_POINT]),
+            (COOP_OPENING, vec![COOP_POINT]),
+            (COOP_MIDDLE_QUEST, vec![COOP_MIDDLE]),
+            (COOP_FOLLOW, vec![COOP_MIDDLE]),
+        ]),
     }
 }
 
@@ -1260,7 +1274,8 @@ fn task_subs(
     let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
     let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
     let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
-    let coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
+    let mut coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
+    coop_middle.is_rewind = true;
     let coop_start = cond(QuestCondType::MainCoopStart, &[i64::from(COOP_CHAPTER)]);
     let mut coop_opening = sub(COOP_OPENING, COOP_MAIN, 3, vec![coop_start]);
     let save_point = [i64::from(COOP_CHAPTER), i64::from(COOP_SAVE)];
@@ -1268,6 +1283,13 @@ fn task_subs(
         QuestContentType::MainCoopEnterSavePoint,
         &save_point,
     )];
+    let mut coop_follow = sub(
+        COOP_FOLLOW,
+        COOP_MAIN,
+        4,
+        state(COOP_MIDDLE_QUEST, QuestState::Unfinished),
+    );
+    coop_follow.is_rewind = true;
 
     vec![
         step,
@@ -1283,6 +1305,7 @@ fn task_subs(
         coop,
         coop_middle,
         coop_opening,
+        coop_follow,
     ]
 }
 

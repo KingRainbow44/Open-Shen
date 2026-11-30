@@ -432,6 +432,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         refresh: Some(craft::not_unlocked_recipe_now),
     },
     official(QuestContentType::FishingSucc, items::fishing_succ, None),
+    ContentHandler {
+        kind: QuestContentType::EnterRogueDungeon,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::enter_rogue_dungeon,
+        refresh: None,
+    },
     official(QuestContentType::UseWidget, items::use_widget, None),
     official(QuestContentType::CaptureSucc, items::capture_succ, None),
     official(

@@ -565,7 +565,9 @@ each proves:
    recovered (`079#codex-capture-and-fish-counts`). Build 3.4's counts anyway (nothing changes on
    the 7.2 page), put fish catches in the captured list as the 7.2 page reads it (agent guess,
    capture entries still unknown), or wait for a recording? Recommended: wait for the recording.
-   Built: nothing; field 10 stays 0 (agent).
+   Built (11-30, build-first sprint, agent reading): 3.4's counts, with a capture entry's
+   captures in field 3 in place of its kills and a fish entry's catches in field 10 in place of
+   its captures (Progress 11-30).
 
 ## Progress
 
@@ -703,3 +705,23 @@ each proves:
     holds under QST-183 to QST-198, where their state lives (all ticked there but QST-186's
     category reward; the waypoint and book items no longer wait on player-watcher or player-core;
     none was run in this task). The list now names the catalogue features.
+- [11-30-2026] (03:05:00) QST-241 on `feat/quest-post34-conds-objectives`, design and build. An
+  agent reading of the data (079 "Codex capture and fish counts"): neither list moves on a hand
+  catch or a kill of a capture count animal, and field 3 moves on kills of kill count entries;
+  the data holds no net capture or fish catch. Built: `Codex::captured`
+  (save field 7, official `monster_captured_num_map_`) counts every capture widget catch through
+  the new `CodexInput::AnimalNetted`, whether or not the widget enters the codex (official
+  `PlayerSceneComp::onCaptureSuccEvent`, the unlock staying `AnimalCaptured`'s); a fish catch is
+  the new `CodexInput::FishCaught`, which unlocks as before and counts in the killed map as a
+  kill (official `onFishingSucc`); a hand catch (`AnimalCaptured`) still counts nothing. The
+  query answers 3.4's lists, but a capture entry's captures go in field 3 in place of its kills
+  and a fish entry's catches in field 10 in place of its captures, the fields the 7.2 page reads
+  (009); kill entries are unchanged. An agent reading of partial data, so both in-game checks
+  keep the 079 blocker. Tests: the
+  record inputs and the query in `codex/`, the save round trip; each was seen failing first
+  (the query on a `todo!()` stub, the inputs as compile errors). The game seam's fishing and
+  capture widget paths record the new inputs.
+- [11-30-2026] (03:40:00) QST-241 review fixes: the in-game checks of QST-190, QST-191 and
+  QST-244 unticked, since the kill query, the fish path and the capture path behind them changed;
+  QST-190 names field 3 carrying captures for a capture count animal; the stale seam and crate
+  index entries now name the three catch inputs and the capture counts.

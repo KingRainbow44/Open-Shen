@@ -206,8 +206,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
   cost, `CoopCond`s without padding), `CoopPointRow` (with its accept quest, post points and the
   server-only end quests and end coop, written on from `server/coop_point_end.rs`), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
-  `CoopTables` with the main coop configs, `end_count`, `main_of_series` and the graph lookups
-  (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`, `end_point`).
+  `CoopTables` with the main coop configs, the quests' coop points, `end_count`, `main_of_series`
+  and the graph lookups (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`,
+  `point_of_accept_quest`, `quests_of_point`, `end_point`).
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
@@ -657,6 +658,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the binout's own), gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
+- `server/quest_coop_point.rs`: `index_quest_points`, the optional `Server/QuestCoopPoint.json`
+  (`subId`, `coopPointList`: the quest excel's server-only coop points) read as
+  `CoopTables::quest_points`; a point the excel lacks, a repeated quest or an unknown key fails,
+  and `keep_whole_hangouts` keeps only the rows of the coop series' mains (`hangout_mains`)
+  whose every step has one.
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
