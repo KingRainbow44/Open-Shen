@@ -402,7 +402,7 @@ mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
     use open_shen_resources::{SlabLoopDifficultyRow, Table};
-    use open_shen_types::ItemCount;
+    use open_shen_types::{ItemCount, Uid};
 
     use super::*;
     use crate::testing::*;
@@ -734,6 +734,16 @@ mod tests {
     }
 
     #[test]
+    fn a_buff_material_without_a_slab_is_used_up_for_nothing() {
+        let mut closed = Harness::new();
+
+        gain(&mut closed, SLAB_BUFF_MATERIAL, 1);
+
+        assert_eq!(closed.count(SLAB_BUFF_MATERIAL), 0);
+        assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
     fn a_buff_material_without_its_buff_row_stays_in_the_bag() {
         let mut harness = Harness::open(SLAB);
 
@@ -741,6 +751,30 @@ mod tests {
 
         assert_eq!(harness.count(ROWLESS_BUFF_MATERIAL), 1);
         assert!(saved(&harness).buff_ids.is_empty());
+    }
+
+    #[test]
+    fn a_condition_pick_out_of_the_own_big_world_is_refused() {
+        let mut harness = Harness::open(SLAB);
+        let fail = Retcode::FAIL.0;
+
+        harness.world.insert_resource(WorldOwner {
+            uid: UID,
+            kind: WorldKind::Home,
+        });
+        let home = select(&mut harness, NORMAL, &PICKS);
+        harness.world.insert_resource(WorldOwner {
+            uid: Uid(UID.0 + 1),
+            kind: WorldKind::Big,
+        });
+        let guest = select(&mut harness, NORMAL, &PICKS);
+
+        assert_eq!([home.retcode, guest.retcode], [fail, fail]);
+        assert!(
+            harness
+                .sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>()
+                .is_empty()
+        );
     }
 
     #[test]
