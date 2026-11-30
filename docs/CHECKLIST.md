@@ -602,7 +602,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
-- [ ] client recovery (the table behind the `PLAYER_*_AVATAR` feature tags: the pack's avatar feature tag groups or a config table it lacks): QST-39
+- [ ] client recovery (the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39
+- [ ] client recovery (the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
 
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the overridden area level's untraced readers, 045): CMB-33
@@ -655,6 +656,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does): QST-39 (test)
+- [ ] prerequisite (a 7.2 accept row naming a `PLAYER_*_AVATAR` kind; none does): QST-39 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
 - [ ] prerequisite (a 7.2 fail settle while a die prompt is up in a row with the flag; none of the 27 has a time limit): DUN-94 (test)
 - [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)

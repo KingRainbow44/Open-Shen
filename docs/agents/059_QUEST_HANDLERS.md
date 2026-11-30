@@ -3358,3 +3358,27 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     account add, talk skips) were seen failing first; world-dungeon's were written before the code
     but first run against it. Seam executors (`change_on_field_avatar`, `SetDungeonWeatherArea`)
     are wiring, checked in-game under QST-77, not run.
+- [11-30-2026] QST-39 avatar kinds on `feat/client-recovery-gameplay-readers`, build-first sprint,
+  design. Built on a documented guess: the 7.2 client's cases 156 to 160 were not readable in this
+  pass, so their meaning is read from the 7.2 data.
+  - The 7.2.0 pack's 328 uses (talk begin conds, none in an accept row) give the params:
+    `params[0]` an avatar id (`10000119`) or 0, `params[1]` a feature tag (1011, 2201 to 2204) or
+    0, `params[2]` 0 or 1, `params[3]` 0 or empty. Every tag in use sits in the
+    `FeatureTagGroupExcelConfigData` group of exactly the avatars a reader expects (2201: 10000119
+    and 10000125; 1011: the two travelers and their 11000xxx stand-ins), read through the
+    avatar row's `featureTagGroupID`, as `ByHasFeatureTag` reads it (045). So the excel pair is the
+    11-28 entry's per-avatar table, and no config table the pack lacks is needed.
+  - `AvatarCond` (`cond/player.rs`): `params[0]` wins when non-zero, else the tag; both 0 or
+    missing never holds. Guess: `params[2]` 1 lets a trial avatar count, 0 counts only the
+    player's own (mirrors included); `params[3]` is not read.
+  - `PLAYER_HAVE_AVATAR` reads the formal avatars and the granted trials; `PLAYER_CURRENT_AVATAR`
+    and `_NOT_AVATAR` the current avatar (none: both false); `PLAYER_TEAM_CONTAINS_AVATAR` and
+    `_NOT_CONTAINS_AVATAR` the team on the field (no team: both false). Each is `Recovered`,
+    `Needs::Core`. No accept row names one, so no team, avatar or trial change re-runs accept
+    checks for them (agent pick, none needed by the data).
+  - Tests per cond and for the param read and tag match; the real-pack talk test gains nothing,
+    since a fresh player's answers depend on the team.
+  - Built as designed; every new test was seen failing on a `todo!()` stub first. The in-game
+    check under QST-39 waits for an accept row naming one of the kinds and keeps the client
+    recovery blocker on the trial flag and the tag table.
+
