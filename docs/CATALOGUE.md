@@ -10173,8 +10173,8 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     (scene 3): the notify comes again and the group is taken off the team.
   - [ ] **In-game:** host in Enkanomiya (scene 7); a second account whose Enkanomiya offering
     (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
-    scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var 2501 at 330 or more
-    (its own level's limit), and the host gets no new notify.
+    scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var
+    2501 at 330 or more (its own level's limit), and the host gets no new notify.
   - [ ] **In-game:** host in Enkanomiya (scene 7) with a second account joined in co-op and
     standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
