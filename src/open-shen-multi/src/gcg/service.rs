@@ -38,6 +38,7 @@ use crate::offline::{self, Appended};
 use crate::proto::RoomBin;
 use crate::push::Pusher;
 use crate::service::MultiService;
+use crate::status::Offline;
 
 const SETTLE_TRIES: u32 = 3;
 const RETRY_FIRST: Duration = Duration::from_secs(1);
@@ -303,7 +304,7 @@ impl Shard {
             };
         };
 
-        room.seat_on(Uid(request.uid), sender);
+        room.seat_on(Uid(request.uid), sender, request.login_epoch);
         let (rsp, deliveries, state) = room.call(&request, now_s, &mut below);
         self.deliver(id, deliveries).await;
         self.after_draft(id, state).await;
@@ -552,18 +553,18 @@ impl Shard {
     }
 
     /// A draft with one seat gone stays open; one with both gone is dropped, as none can call.
-    pub(super) fn offline(&mut self, uids: &[Uid]) {
+    pub(super) fn offline(&mut self, players: &[Offline]) {
         let now = now();
         for room in self.rooms.values_mut() {
-            for uid in uids {
-                room.disconnected(*uid, now);
+            for player in players {
+                room.disconnected(player.uid, now);
             }
         }
 
         let mut abandoned = Vec::new();
         for (id, room) in &mut self.drafts {
-            for uid in uids {
-                room.disconnected(*uid);
+            for player in players {
+                room.disconnected(player.uid, player.login_epoch);
             }
             if room.is_abandoned() {
                 abandoned.push(*id);

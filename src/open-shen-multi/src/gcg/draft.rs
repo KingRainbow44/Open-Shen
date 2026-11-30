@@ -1,6 +1,6 @@
 //! Two-player pick drafts, hosted beside the duel rooms until both seats have picked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -41,6 +41,8 @@ pub(crate) struct DraftRoom {
     players: [GcgPlayerData; 2],
     /// Seats gone offline since their last call.
     away: BTreeSet<Uid>,
+    /// Each seat's newest login a call came from; none before its first call.
+    logins: BTreeMap<Uid, u64>,
 }
 
 impl DraftRoom {
@@ -86,6 +88,7 @@ impl DraftRoom {
             match_id: rule.row.match_id,
             players,
             away: BTreeSet::new(),
+            logins: BTreeMap::new(),
         })
     }
 
@@ -189,17 +192,30 @@ impl DraftRoom {
         self.to_both(&stop)
     }
 
-    /// A relog may move a seat to another server; a stranger changes nothing.
-    pub(crate) fn seat_on(&mut self, uid: Uid, game: ServerId) {
-        let seat = self.players.iter_mut().find(|player| player.uid == uid.0);
-        if let Some(seat) = seat {
-            seat.game = game.get();
+    /// A relog may move a seat to another server; an older login's late call or a stranger cannot.
+    pub(crate) fn seat_on(&mut self, uid: Uid, game: ServerId, login_epoch: u64) {
+        let Some(seat) = self.players.iter_mut().find(|player| player.uid == uid.0) else {
+            return;
+        };
+        if self
+            .logins
+            .get(&uid)
+            .is_some_and(|&newest| login_epoch < newest)
+        {
+            return;
         }
+
+        seat.game = game.get();
+        self.logins.insert(uid, login_epoch);
     }
 
-    /// A seat that is not in the draft changes nothing.
-    pub(crate) fn disconnected(&mut self, uid: Uid) {
-        if self.draft.seats().contains(&uid) {
+    /// An older login's offline notice, landing after the relog's call, leaves the seat in.
+    pub(crate) fn disconnected(&mut self, uid: Uid, login_epoch: u64) {
+        let older = self
+            .logins
+            .get(&uid)
+            .is_some_and(|&newest| login_epoch < newest);
+        if self.draft.seats().contains(&uid) && !older {
             self.away.insert(uid);
         }
     }
@@ -591,8 +607,8 @@ mod tests {
         let mut room = opened();
         let moved = ServerId::new(MOVED_GAME).unwrap();
 
-        room.seat_on(Uid(2), moved);
-        room.seat_on(Uid(3), moved);
+        room.seat_on(Uid(2), moved, 0);
+        room.seat_on(Uid(3), moved, 0);
         let (_, detail, _) = room.call(&call(GcgPickAction::DETAIL, 2, &[]), NOW_S, &mut below);
 
         let games: Vec<(Uid, u32)> = detail
@@ -708,13 +724,30 @@ mod tests {
     }
 
     #[test]
+    fn an_older_login_s_call_or_offline_neither_moves_a_relogged_seat_back_nor_parts_it() {
+        let mut room = opened();
+        let old = ServerId::new(SENDER).unwrap();
+        let moved = ServerId::new(MOVED_GAME).unwrap();
+
+        room.seat_on(Uid(2), moved, 8);
+        room.seat_on(Uid(2), old, 7);
+        room.disconnected(Uid(1), 0);
+        room.disconnected(Uid(2), 7);
+
+        assert_eq!(room.seats()[1], (Uid(2), Some(moved)));
+        assert!(!room.is_abandoned());
+        room.disconnected(Uid(2), 8);
+        assert!(room.is_abandoned());
+    }
+
+    #[test]
     fn a_draft_is_abandoned_only_while_both_seats_are_away() {
         let mut room = opened();
 
-        room.disconnected(Uid(1));
+        room.disconnected(Uid(1), 0);
         let one_away = room.is_abandoned();
-        room.disconnected(Uid(3));
-        room.disconnected(Uid(2));
+        room.disconnected(Uid(3), 0);
+        room.disconnected(Uid(2), 0);
         let both_away = room.is_abandoned();
         room.call(&call(GcgPickAction::DETAIL, 1, &[]), NOW_S, &mut below);
 

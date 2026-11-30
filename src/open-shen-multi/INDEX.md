@@ -55,8 +55,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/draft.rs`: `DraftRoom`, a pick team of two's draft over resources' `PickDraft` (the
   first player picks first; only a `MATCH` row): `open` (sends nothing; each seat asks for the
   detail), `call` (a seat's select, confirm, detail or give up, the select shown to the other
-  seat), `seat_on` (a seat's call moves it to its server), `expire`, `stop` (the force stop to
-  both), `disconnected` and `is_abandoned` (both seats offline), and `duel_request`, the picks
+  seat; a rejoin delivers nothing), `seat_on` (a seat's call moves it to its server unless an
+  older login's), `expire`, `stop` (the force stop to both), `disconnected` (an older login's
+  offline ignored) and `is_abandoned` (both seats offline), and `duel_request`, the picks
   as both seats' fixed decks.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees (each refused
   tree file logged, its decks on the default), restores each

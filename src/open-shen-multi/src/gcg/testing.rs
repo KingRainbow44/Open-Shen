@@ -39,6 +39,7 @@ use crate::blobs::BlobKind;
 use crate::config::{GcgConfig, MultiConfig};
 use crate::mail::fake::broker;
 use crate::proto::RoomBin;
+use crate::status::Offline;
 
 const GAME: u32 = 1101;
 const ENEMY: u32 = 7;
@@ -116,9 +117,15 @@ impl Region {
 
     /// As node's offline notice, which reaches every shard.
     pub(super) async fn offline(&self, uids: &[u32]) {
-        let uids: Vec<Uid> = uids.iter().copied().map(Uid).collect();
+        let players: Vec<Offline> = uids
+            .iter()
+            .map(|&uid| Offline {
+                uid: Uid(uid),
+                login_epoch: 0,
+            })
+            .collect();
         for shard in &self.shards {
-            shard.send(Command::Offline(uids.clone())).await.unwrap();
+            shard.send(Command::Offline(players.clone())).await.unwrap();
         }
     }
 
