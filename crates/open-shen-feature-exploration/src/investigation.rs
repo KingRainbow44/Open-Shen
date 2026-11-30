@@ -693,14 +693,26 @@ mod tests {
     fn a_daily_refresh_before_the_first_scene_asks_at_once_but_the_login_s_own_does_not() {
         let mut harness = Harness::new();
         let guest = harness.add_guest(Uid(2));
+        let acked = Investigations {
+            daily_notify_read: true,
+            ..Investigations::default()
+        };
+        harness.world.entity_mut(guest).insert(acked);
+
         harness.settle();
         let at_login = daily_notifies(&mut harness);
+        let read = harness
+            .world
+            .get::<Investigations>(guest)
+            .unwrap()
+            .daily_notify_read;
 
         let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
         emit_player(&mut harness.world, guest, refresh);
         harness.settle();
 
-        assert_eq!((at_login, daily_notifies(&mut harness)), (0, 1));
+        let notifies = (at_login, daily_notifies(&mut harness));
+        assert_eq!((notifies, read), ((0, 1), false));
     }
 
     #[test]
