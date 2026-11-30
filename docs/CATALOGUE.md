@@ -1258,10 +1258,10 @@ Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones:
 
 - [x] **ACC-236** `kick` drops the target to the login screen.
   - unit-tested: game `unlockmap_kick_and_list_take_no_arguments`
-  - [ ] **In-game:** type `kick @<uid>` on stdin; the client drops to the login screen, and `list` then prints 0 online.
+  - [x] **In-game:** type `kick @<uid>` on stdin; the client drops to the login screen, and `list` then prints 0 online.
 - [x] **ACC-275** `list` (alias `online`) counts the players online on each game server, through node, and needs no target.
   - unit-tested: game `unlockmap_kick_and_list_take_no_arguments`
-  - [ ] **In-game:** with one client logged in, type `list` on stdin; the reply gives each game server's online count, 1 for this one.
+  - [x] **In-game:** with one client logged in, type `list` on stdin; the reply gives each game server's online count, 1 for this one.
 - [x] **ACC-237** `relog` (alias `reconnect`) sends the target back to log in (`ClientReconnectNotify`); the client reconnects by itself.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`, the client returns to the login screen, reconnects by itself and enters the world again.
 - [x] **ACC-238** `announce <seconds> <text>` shows a banner on every online client of the region.
@@ -1552,7 +1552,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `with_no_point_unlocked_the_team_revives_at_the_born_point`,
     `a_dungeon_revives_at_a_point_its_config_unlocks`
   - see also: MP-24
-  - [ ] **In-game:** unlock a waypoint, let the whole team die near it and press revive; the team
+  - [x] **In-game:** unlock a waypoint, let the whole team die near it and press revive; the team
     revives on that waypoint.
 - [x] **WLD-21** A drowning or abyss death revives at the last valid ground position; a gallery or
   dungeon revive override wins over it when set before.
