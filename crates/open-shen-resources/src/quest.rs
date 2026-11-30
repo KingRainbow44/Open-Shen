@@ -9,7 +9,7 @@ use crate::binout::coop::read_configs;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::bargain::BargainRow;
-use crate::excel::coop::{CoopTables, MainCoopRow};
+use crate::excel::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
 use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
@@ -25,6 +25,7 @@ use crate::excel::random_quest::{
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::coop_point_end::{POINT_END_OVERLAY, apply_point_ends};
 use crate::server::daily_attendance::{DailyAttendanceConfig, read_attendance};
 use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
@@ -385,7 +386,7 @@ impl QuestTables {
         let coop = CoopTables {
             mains: coop_mains,
             chapters: read_table(pack, COOP_CHAPTER_EXCEL, &mut errors),
-            points: read_table(pack, COOP_POINT_EXCEL, &mut errors),
+            points: read_points(pack, &mut errors),
             rewards: read_table(pack, COOP_REWARD_EXCEL, &mut errors),
             configs,
         };
@@ -494,6 +495,20 @@ fn read_table<R: Row + DeserializeOwned>(
             errors.push(error);
             Table::default()
         })
+}
+
+/// The coop point excel with each `Server/CoopPointEnd.json` row's ends written on.
+fn read_points(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<CoopPointRow> {
+    let merged = read_rows(pack, COOP_POINT_EXCEL, Presence::Required).and_then(|mut points| {
+        let ends = read_rows(pack, POINT_END_OVERLAY, Presence::Optional)?;
+        apply_point_ends(POINT_END_OVERLAY, &mut points, ends)?;
+        Table::from_rows(COOP_POINT_EXCEL, points)
+    });
+
+    merged.unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
 }
 
 /// The main quest excel with each `Server/QuestVideoKey.json` key written onto its row.

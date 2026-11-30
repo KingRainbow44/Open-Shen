@@ -1835,6 +1835,25 @@ fn the_home_wood_overlay_sets_its_woods_limit_and_the_rest_keep_the_seed() {
 }
 
 #[test]
+fn the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending() {
+    let overlay = r#"[{"id": 930101, "endQuestList": [93010101]},
+                       {"id": 930102, "endMainCoop": [9301, 101]}]"#;
+    let temp = TempPack::new(
+        "coop-point-end",
+        &[("Server/CoopPointEnd.json", Some(overlay))],
+    );
+    let without = TempPack::new("coop-point-end-without", &[]);
+
+    let resources = temp.load_areas(&[Area::Quest]).unwrap();
+    let bare = without.load_areas(&[Area::Quest]).unwrap();
+
+    let coop = &resources.quest().coop;
+    assert_eq!(coop.point_of_end_quest(QuestId(93010101)), Some(930101));
+    assert_eq!(coop.end_point(9301, 101), Some(930102));
+    assert_eq!(bare.quest().coop.end_point(9301, 101), None);
+}
+
+#[test]
 fn errors_from_every_area_are_collected_before_failing() {
     let temp = TempPack::new(
         "every-area",

@@ -204,7 +204,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
   cost, `CoopCond`s without padding), `CoopPointRow` (with its accept quest, post points and the
-  server-only end quests and end coop), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
+  server-only end quests and end coop, written on from `server/coop_point_end.rs`), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
   `CoopTables` with the main coop configs, `end_count`, `main_of_series` and the graph lookups
   (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`, `end_point`).
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
@@ -560,6 +560,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
+- `server/coop_point_end.rs`: `apply_point_ends`, the optional `Server/CoopPointEnd.json`
+  (`id`, `endQuestList`, `endMainCoop`: 3.4's server-only coop point columns) written onto the
+  excel points a column at a time, the excel's own winning; an unknown or repeated point fails.
 - `server/daily_attendance.rs`: `DailyAttendanceConfig`, the optional
   `Server/DailyAttendanceConfig.json`: one object of encounter point amounts, each absent key a
   built-in default, an unknown key failing the load; read as `DailyTaskTables::attendance`.

@@ -56,7 +56,7 @@ pub enum CoopCondType {
     Unknown,
 }
 
-/// `CoopPointExcelConfigData`; 7.2 lacks 3.4's `endQuestList` and `endMainCoop` (server-only).
+/// `CoopPointExcelConfigData`; the server-only ends come from `Server/CoopPointEnd.json`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopPointRow {
