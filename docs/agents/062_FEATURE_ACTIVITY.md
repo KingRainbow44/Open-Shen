@@ -1423,6 +1423,62 @@ message VintageDetailBin { ..; uint32 booth_gadget_id = 11; } // official `booth
 - In-game, unticked under FEA-263 with `blocked: prerequisite`: nothing in the 7.2 client sends
   the request.
 
+### Vintage hunting, the activity half (`vintage_hunting.rs`, agent, FEA-340)
+
+Official 3.4 `VintageActivity::openHuntingStage`, `onVintageHuntingStartGalleryReq` and
+`onPostEnterSceneEvent`, cut to what this crate owns. `VintageHuntingStartGalleryReq` has no
+command id in either schema (client recovery), and the world half has no designed home: the
+transfer with enter reason 87 (`ENTER_REASON_VINTAGE_HUNTING_TRANSFER`), the three hunting
+gallery kinds (051 designs none) and their settle events, which keep `record_value` and
+`is_finish` and send `SceneGalleryVintageHuntingSettleNotify`. So the stages open and show, the
+start's activity checks run, and the quest content counts from a call the world half will make.
+
+```rust
+// open-shen-resources: ActivityTables::vintage_hunts, `ActivityVintageHuntingExcelConfigData`
+pub struct VintageHuntingRow { pub id: u32, pub gallery_id: u32, pub point_id: PointId,
+    pub quest_trigger_id: u32, pub open_day: u32 }
+// NewActivityActionType gains OpenVintageHuntingStage
+// cond_exec.rs: CondAction gains
+OpenVintageHuntingStage(u32),
+// vintage_hunting.rs
+/// Official `openHuntingStage`, then the info.
+pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32);
+/// What the world half needs to transfer the player and start the stage's gallery.
+pub struct HuntingStart { pub stage_id: u32, pub gallery_id: u32, pub point_id: PointId }
+/// Official `onVintageHuntingStartGalleryReq`'s activity checks.
+pub fn start_hunting(world: &World, player: Entity, stage_id: u32) -> Result<HuntingStart, Retcode>;
+/// Official `onPostEnterSceneEvent` after its gallery started: the stage's quest content counts.
+pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32);
+pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: UnixMillis,
+    rules: DailyRules) -> BTreeMap<u32, VintageHuntingStageData>;
+```
+
+```proto
+message VintageDetailBin { ..; repeated uint32 open_hunting_stages = 12; } // ascending
+```
+
+- `open_stage`: the overlay's `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE` (conds 2016015 to
+  2016017, stages 1 to 3). A stage with no row is logged and nothing opens, as official; else
+  it is open, and the record's info goes out.
+- `start_hunting`: no opening `VINTAGE` `ACTIVITY_CLOSE`; the content closed, no row or the stage
+  not open `FAIL`. The caller checks the player's own world, scene 3 and the gallery, then
+  transfers to the row's `pointId` (official `getVintageHuntingTransferPosAndRot`).
+- `hunting_gallery_started`: with the vintage opening and a row for the stage, counts its
+  `questTriggerId` with `update_quest_content` (7.2: 101 to 103), on every start as official.
+- `detail`'s `hunting_stage_map`: every row by id with `is_open`, `open_time` the begin of its
+  `openDay` (official `getBeginTimeByOpenDay`), `record_value` 0 and `is_finish` false until the
+  settles land.
+- Tests (each against a `todo!()` first): resources
+  `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; `cond_exec.rs`
+  `each_run_exec_reads_its_params` gains the exec; `vintage_hunting.rs`
+  `the_open_exec_opens_a_stage_with_a_row_and_resends_the_info`,
+  `start_hunting_names_the_gallery_and_point_of_an_open_stage`,
+  `start_hunting_is_refused_closed_or_unopened`,
+  `a_started_hunting_gallery_counts_its_quest_trigger_each_time`,
+  `the_detail_lists_every_hunting_stage`.
+- In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
+  sends the request.
+
 ### Vintage market (`vintage_market.rs`, agent, FEA-341)
 
 Official 3.4 `VintageActivity`'s market, cut to what the 7.2 client can reach. The store play
@@ -2103,7 +2159,9 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
   present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
   link bundles"). Hunting, the booth edit and market are not built and stay stubbed; the booth
   opening is under "Vintage booth opening and camp rewards".
-  link bundles"). Hunting and the booth edit are not built; the market's bargain half is under
+  link bundles"). Hunting's and the booth edit's activity halves are under "Vintage hunting, the
+  activity half" and "Vintage booth decorating, the activity half", their world halves not
+  built; the market's bargain half is under
   "Vintage market", its store requests stay stubbed.
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
   activity 5079): `luminance.rs`, the stage track; the final gallery's best score is designed
@@ -3846,7 +3904,8 @@ Saved as `ActivityRecordBin.quest_contents` (17, `map<uint32, uint32>`). 032 rou
 Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation, the gear and
 gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
 (official `cultivateByGm` counts the same task as `fungusCultivate`). The gear kind is built
-under "Gear", its picture reply on the base schema; the gacha and vintage hunting kinds are not. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
+under "Gear", its picture reply on the base schema, and vintage hunting's activity half under
+"Vintage hunting, the activity half"; the gacha kind is not. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds. Each of the other three counts only from a client request that has
 no 7.2 command id, so none can be reached from the 7.2 client: gear from
 `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
@@ -4539,8 +4598,9 @@ most need an operator calendar entry, set through admin:
     and renaming".
   - [x] The gear caller with its kind, as designed under "Gear"; tests first. The 7.2 client
     lacks its requests (009).
-  - [ ] The gacha and vintage hunting callers, each with its kind, once their requests'
-    7.2 command ids are recovered (009).
+  - [x] The vintage hunting caller, as designed under "Vintage hunting, the activity half";
+    tests first. Its request has no 7.2 message (009), and the gallery is not built.
+  - [ ] The gacha caller with its kind, once its request's 7.2 command id is recovered (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
@@ -5807,3 +5867,9 @@ most need an operator calendar entry, set through admin:
   checks and times, both watcher leaves, the picture's first finish counting the jigsaw row's
   `quest_state_trigger_id`, the picture reply on the base schema and the detail. Tests seen
   failing on `todo!()` stubs, then passing. In-game checks under FEA-286, not run.
+- [11-30-2026] (03:33:05) Vintage hunting's activity half on `feat/activity-kinds-a` (FEA-340),
+  as designed under "Vintage hunting, the activity half": the hunting rows, the open stage exec,
+  the detail's `hunting_stage_map`, `start_hunting`'s checks and `hunting_gallery_started`
+  counting the stage's `questTriggerId`. The request handler, transfer, galleries and settle stay
+  unbuilt. Tests seen failing on `todo!()` stubs, then passing. In-game checks under FEA-340,
+  not run.

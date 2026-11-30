@@ -2776,3 +2776,7 @@ achievements) under the feature each proves:
   resolves (one sender, 0x14D63DA10, behind the generic reaction path 0x14D6461A0, no Theater
   gate), with its `ElementReactionType` at 11; 043 decodes it into `ElementReactionTriggered`.
   082 counts an act's reaction targets from it and reports them in 677's target list.
+- [11-30-2026] `VINTAGE_DECORATION_COMPLETE` (FEA-263), `GEAR_FINISH_LEVEL_ID` and
+  `GEAR_FINISH_JIGSAW_PICTURE` (FEA-286) on `feat/activity-kinds-a`: leaves, reported by 062's
+  booth decoration and gear kind ("Vintage booth decorating, the activity half", "Gear"). None
+  moves from the 7.2 client: the requests behind them have no 7.2 command id.

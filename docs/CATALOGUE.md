@@ -11097,7 +11097,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     watcher 12016015 finishes.
     - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`, and the booth's custom gadget tree is not built)
 - [ ] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
-  - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
+  - partial: the activity half is built (the `OPEN_VINTAGE_HUNTING_STAGE` exec, the detail's `hunting_stage_map`, `start_hunting`'s checks naming the gallery and transfer point, and `hunting_gallery_started` counting the stage's `questTriggerId`) / the request handler, the transfer with enter reason 87, the three hunting gallery kinds (051 designs none) and their settle (`record_value`, `is_finish`, `SceneGalleryVintageHuntingSettleNotify`) are not
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_open_exec_opens_a_stage_with_a_row_and_resends_the_info`, `start_hunting_names_the_gallery_and_point_of_an_open_stage`, `start_hunting_is_refused_closed_or_unopened`, `a_started_hunting_gallery_counts_its_quest_trigger_each_time`, `the_detail_lists_every_hunting_stage`
+  - plan: 062 ("Vintage hunting, the activity half")
+  - [ ] **In-game:** with FEA-263's 2016 entry begun three days ago, log in; the gate trace's
+    `ActivityInfoNotify` for 2016 lists hunting stages 1 to 3 in `hunting_stage_map`, stage 1
+    open (exec 2016015) and stage 2's `open_time` on day 4.
+  - [ ] **In-game:** with the same entry, start hunting stage 1 from the event page; the avatar
+    lands on scene 3's point 75028, gallery 27001 starts and activity trigger key
+    101 counts once.
+    - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).
   - partial: designed in 062 "Vintage market"; the bargain half is built (FEA-356) / the requests answer `RET_ACTIVITY_CLOSE`, and stores, rounds, strategies, events, help skills, dividends and coins B and C are not built
   - blocked: prerequisite (the 7.2 client lacks the Vintage Market store and delivery requests)

@@ -589,7 +589,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`TrialAvatarActivityRewardDetailInfo` passed, received and can-take fields): PRO-308
-- [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
+- [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340 (test)
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
