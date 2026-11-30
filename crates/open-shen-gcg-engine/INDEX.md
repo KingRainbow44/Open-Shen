@@ -39,8 +39,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   within the official depth limit.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
-  the Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's and Reinforcements'
-  `Card_Rule_*`), loaded for any skill row naming one the pack lacks; a test per rule from its text.
+  the Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's, Reinforcements' and Sprinting
+  Stratagems' `Card_Rule_*`, `Effect_Fix_Paimon_4` and `Effect_Fix_Random_4`), loaded for any skill row naming one the pack lacks; a test per rule from its text.
 - `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
@@ -78,7 +78,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions with
   `HitRevision` (being-hit ones only on a hit from the other side), element shells, skill, card and switch cost revisions with `apply_delta`, quick
-  switches, fixed dice, extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
+  switches, fixed dice (`DifferentBasic` ones of different random elements), extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
   `NegateHealing`, `heal_conversion` for `ConvertHealing`, `converted_reaction` for
   `ConvertReaction`.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
