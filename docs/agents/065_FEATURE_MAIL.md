@@ -293,8 +293,7 @@ pub struct MailSettings {
 /// Chunks of at most 50 attachments, in input order, equal item ids merged up to `u32::MAX`.
 pub(crate) fn split_items(items: &[ItemCount], max: usize) -> Vec<Vec<MailAttachment>>;
 /// The game's `SendOverflowMail` executor sends each of these like a `SendMail`.
-pub fn overflow_mails(settings: &MailSettings, items: &[ItemCount], reason: ActionReason)
-    -> Vec<OutgoingMail>;
+pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> Vec<OutgoingMail>;
 ```
 
 The game inserts `MailSettings` from its config (`[game.mail]`, the `mail` section of 030's `GameConfig`): the
@@ -316,12 +315,13 @@ overflow_expire_days = 30
   was never saved, so every one takes the durable path under a repeatable request id (above).
   A text longer than multi's caps (title 300, content 3000, sender 60 bytes) fails the config
   check.
-- 055's `SendOverflowMail { uid, items, reason }` is an intent, so the game executes it. `items`
-  is the whole reward batch `grant_or_mail` refused to split, not a remainder, so the mails carry
-  every item of it: `overflow_mails` makes one mail per `split_items(items, 50)` chunk with the
-  reason's template (`overflow_by_reason`, else `overflow`; official `grantRewardsOrSendMail` mails
-  the whole batch under the mail id its caller names) and `overflow_expire_days`, and each goes on
-  the durable path. Without this plugin the executor falls back to one plain text mail per chunk
+- 055's `SendOverflowMail { uid, items, reason, item_limit, mail_config_id }` is an intent, so
+  the game executes it. `items` is the whole reward batch `grant_or_mail` refused to split, not a
+  remainder, so the mails carry every item of it: `overflow_mails` makes one mail per
+  `split_items(items, 50)` chunk. A nonzero `mail_config_id` (official `grantRewardsOrSendMail`'s
+  caller's mail, through 055's `grant_or_send_mail`) is the template, with its row's expiry;
+  else the reason's template (`overflow_by_reason`, else `overflow`) and `overflow_expire_days`.
+  Each goes on the durable path. Without this plugin the executor falls back to one plain text mail per chunk
   (agent), also durable.
 
 ## Persistence
@@ -622,3 +622,15 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   it never refetches or relists, so the flag stays the red dot, set while a count is nonzero.
   Tests seen failing on a `todo!()` stub first. FEA-74's check stays unticked, with the fail and
   the fix nested under it for a rerun.
+- [11-30-2026] (03:58:19) ACC-98 on `feat/account-items-mail-gaps`: official 3.4 has two callers of
+  `grantRewardsOrSendMail`, each naming its mail: the Spiral Abyss first pass reward
+  (`CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS`, mail 3) and the battle pass Chorus delivery (the
+  schedule's server column `overLimitMailId`, 6 in 3.4). `SendOverflowMail` carries the caller's
+  `mail_config_id` (055 `grant_or_send_mail`; `grant_or_mail` names none), `overflow_mails` sends
+  it as the template with the row's expiry, and the reason map and text stay for every other
+  overflow, which official never mails. The Chorus delivery checks the bag first, as official
+  `takePlayProduct`, so its mail only catches a bag filled in between; its grant no longer
+  rechecks. The `overLimitMailId` seed waits on the next pack (079#mail-by-reason). Tests seen failing first:
+  player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`, feature-mail
+  `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`, feature-shop
+  `a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail`.

@@ -365,7 +365,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-88, ACC-91
-- [ ] **ACC 1.13** Bag limits and overflow (15 tests): ACC-95, ACC-97, ACC-99, ACC-101
+- [ ] **ACC 1.13** Bag limits and overflow (16 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
@@ -384,7 +384,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190, ACC-191
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (7 tests): ACC-197, ACC-290, ACC-293
-- [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-204, ACC-205, ACC-207
+- [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
 - [ ] **ACC 1.41** World and combat commands (2 tests): ACC-223, ACC-230
@@ -807,7 +807,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Lua key server messages"): WLD-174
-- [ ] server data (079 "Mail by reason"): ACC-98, FEA-77
+- [ ] server data (079 "Mail by reason"): FEA-77
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs"): FEA-250

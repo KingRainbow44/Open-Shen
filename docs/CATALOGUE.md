@@ -506,9 +506,10 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
 - [x] **ACC-97** A reward granted with mail as fallback (`grant_or_mail`) mails the whole reward when the bag refuses it (`SendOverflowMail`), and mails it once even if multi was down when it was granted.
   - unit-tested: player-core `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`, `check_grant_refuses_a_non_currency_sum_past_u32_so_grant_or_mail_mails_it`
   - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward of only a weapon and Mora; nothing reaches the bag and the whole reward arrives by mail. With weapon room, the same reward reaches the bag.
-- [ ] **ACC-98** A bag overflow mail uses the official mail template of the action that overflowed.
-  - partial: the overflow mail is sent / it is plain text ("Bag full"), the per-reason template ids are unknown
-  - blocked: server data (079 "Mail by reason")
+- [x] **ACC-98** A bag overflow mail uses the official mail template of the action that overflowed.
+  - partial: as official `grantRewardsOrSendMail`, a caller names its mail: a Spiral Abyss first pass reward the bag refuses mails as `CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS` (mail 3, `EXCEL_MAIL_TOWER_OVERFLOW_FIRST_PASS`), and the Gnostic Chorus delivery names the schedule's `overLimitMailId` (its bag check before delivery leaves that mail to a bag filled in between), each with the template's own expiry; every other overflow keeps `[game.mail] overflow_by_reason` or the "Bag full" text, as official 3.4 mails no other overflow / the 7.2.0 pack's battle pass schedules lack `overLimitMailId` (3.4: mail 6 on every schedule), so the Chorus would mail the text until the pack seeds it (079 "Mail by reason")
+  - unit-tested: player-core `grant_or_send_mail_mails_a_refused_batch_under_the_callers_mail`; feature-mail `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`; feature-shop `a_chorus_the_bag_refuses_is_mailed_under_the_schedules_over_limit_mail`
+  - [ ] **In-game:** fill a material of a Spiral Abyss chamber's first pass reward to its stack cap, then clear that chamber for the first time; the reward arrives as a mail whose title and text are the 7.2 client's tower overflow mail (template 3), not "Bag full".
 - [x] **ACC-99** `grant_with_stack_limit` (chests' bag lines) cuts each material and furniture line to its stack room and skips a full stack, as official `addItemBatchWithStackLimit`.
   - unit-tested: player-core `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`, `grant_with_stack_limit_grants_nothing_when_every_line_is_full`
   - [ ] **In-game:** top Enhancement Ore up to its 9999 stack with `give 104011 <9999 minus held>`, then open a common Mondstadt chest whose drop includes Enhancement Ore; the Mora arrives and the ore count stays 9999.
@@ -9414,8 +9415,8 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
   - [x] **In-game:** with one first-login mail configured, create a new account; after the first
     login the mail icon shows a badge and the mail with its items is in the inbox.
-- [x] **FEA-76** A grant that overflows the bag arrives as mail: one mail per 50 attachments, equal ids merged, with the reason's template or the overflow text.
-  - unit-tested: feature-mail `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`, `an_overflow_of_120_items_becomes_three_mails`, `an_overflow_mail_carries_the_whole_batch`, `an_overflow_reason_with_a_template_uses_it`
+- [x] **FEA-76** A grant that overflows the bag arrives as mail: one mail per 50 attachments, equal ids merged, with the mail its caller names (ACC-98), else the reason's template or the overflow text.
+  - unit-tested: feature-mail `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`, `an_overflow_of_120_items_becomes_three_mails`, `an_overflow_mail_carries_the_whole_batch`, `an_overflow_reason_with_a_template_uses_it`, `a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s`
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again; within a minute the overflow mail arrives once, carrying the weapon.

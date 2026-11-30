@@ -1879,6 +1879,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity), forms the reason map. One fresh account; one full-bag recording per reward source.
 - **Recoverable:** full for reasons recorded.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-30-2026] Overflow half settled from official 3.4: only two callers of
+  `grantRewardsOrSendMail` exist. The Spiral Abyss first pass and commemorative rewards mail as
+  `CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS` (3, in the 7.2.0 pack), and the battle pass Chorus
+  delivery as the schedule's server column `overLimitMailId`, which 3.4's battle pass schedule
+  table sets to 6 on every row. Next pack: seed `overLimitMailId` into
+  `BattlePassScheduleExcelConfigData` (6 on the 3.4 ids and, as the equal fallback, on the 7.2-only
+  ones). No other 3.4 overflow is mailed, so the reason map stays empty and recording overflows
+  is no longer needed. Still open: the first-login mails (`firstLogin`).
 
 ### GCG skill configs
 
