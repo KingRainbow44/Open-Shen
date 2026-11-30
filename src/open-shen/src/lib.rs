@@ -33,6 +33,8 @@ pub mod feature {
     pub use open_shen_feature_gcg as gcg;
     #[cfg(feature = "feature-mail")]
     pub use open_shen_feature_mail as mail;
+    #[cfg(feature = "feature-reunion")]
+    pub use open_shen_feature_reunion as reunion;
     #[cfg(feature = "feature-role-combat")]
     pub use open_shen_feature_role_combat as role_combat;
     #[cfg(feature = "feature-shop")]

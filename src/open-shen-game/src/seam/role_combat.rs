@@ -417,9 +417,10 @@ mod tests {
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
     use open_shen_proto::game::{
         EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-        PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatSelectAvatarReq,
-        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatSurrenderRsp,
-        SceneInitFinishReq, SceneInitFinishRsp, VisionType,
+        PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatDataNotify,
+        RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq,
+        RoleCombatSetFightTeamRsp, RoleCombatState, RoleCombatSurrenderRsp, SceneInitFinishReq,
+        SceneInitFinishRsp, VisionType,
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
@@ -1286,6 +1287,52 @@ mod tests {
 
         assert!(finished);
         assert!(!has_run(&fixture.world, player));
+    }
+
+    /// The run states of each 312 and a `None` for each 163, in send order.
+    fn theater_sends(fixture: &mut Fixture) -> Vec<Option<RoleCombatState>> {
+        let sent = fixture.world.resource_mut::<Outbox>().take();
+        let mut theater = Vec::new();
+        for outbound in sent {
+            let packet = outbound.packet;
+            if packet.kind() == RoleCombatScheduleDetailNotify::KIND {
+                theater.push(None);
+            } else if let Ok(notify) = RoleCombatDataNotify::try_from(packet) {
+                theater.push(Some(notify.data.unwrap_or_default().state));
+            }
+        }
+
+        theater
+    }
+
+    #[test]
+    fn leaving_the_last_won_act_then_the_lounge_entry_sends_all_finish_then_none_then_163() {
+        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let player = fixture.player;
+        set_team(&mut fixture, &[HERO]);
+        let plan = EnterPlan {
+            dungeon_id: REST,
+            entry_point: None,
+            arrival: None,
+            players: vec![player],
+        };
+        enter(&mut fixture.world, plan).unwrap();
+        transfer(&mut fixture);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        win_act_by_gm(&mut fixture.world, player).unwrap();
+        settle_signals(&mut fixture);
+        theater_sends(&mut fixture);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+        transfer(&mut fixture);
+
+        let expected = [
+            Some(RoleCombatState::ALL_FINISH),
+            Some(RoleCombatState::NONE),
+            None,
+        ];
+        assert_eq!(theater_sends(&mut fixture), expected);
     }
 
     /// 2026-12-15 12:00 UTC, after the fixture season.

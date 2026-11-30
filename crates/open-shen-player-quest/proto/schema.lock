@@ -48,6 +48,22 @@ message DailyTaskPoolBin
 message DailyTaskVarBin
   field 1 task_id uint32 implicit
   field 2 values sint32 repeated
+message EventsItemBin
+  field 1 event_id uint32 implicit
+  field 2 item_id uint32 implicit
+message ExecStateBin
+  field 1 sceneries map<uint32,SceneryBin> repeated
+  field 2 abyss_war_levels map<uint32,uint32> repeated
+  field 3 abyss_war_regions map<uint32,uint32> repeated
+  field 4 abyss_war_account map<uint32,sint64> repeated
+  field 5 events_items EventsItemBin repeated
+  field 6 scene_vars SceneVarBin repeated
+  field 7 holy_soil_running bool implicit
+  field 8 holy_soil_regions map<uint32,bool> repeated
+  field 9 weapon_modes map<uint32,uint32> repeated
+  field 10 finished_anecdotes uint32 repeated
+  field 11 bored_open bool implicit
+  field 12 held HeldExecBin repeated
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin
@@ -57,6 +73,13 @@ message GivingRecordBin
   field 4 group_id uint32 implicit
   field 5 config_id uint32 implicit
   field 6 materials map<uint32,uint32> repeated
+message HeldExecBin
+  field 1 dungeon_id uint32 implicit
+  field 2 kind uint32 implicit
+  field 3 quest_id uint32 implicit
+  field 4 main_id uint32 implicit
+  field 5 params string repeated
+  field 6 quest_state uint32 implicit
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit
@@ -97,6 +120,13 @@ message QuestCompBin
 message RandTaskCompBin
   field 1 reward_num uint32 implicit
   field 2 last_reward_ms uint64 implicit
+message SceneVarBin
+  field 1 scene_id uint32 implicit
+  field 2 name string implicit
+  field 3 value sint32 implicit
+message SceneryBin
+  field 1 sub_scenery uint32 implicit
+  field 2 state uint32 implicit
 message SubQuestBin
   field 1 quest_id uint32 implicit
   field 2 state uint32 implicit

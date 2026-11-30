@@ -273,11 +273,11 @@ pub fn picked_deck(tables: &GcgTables, picks: &[u32]) -> PickedDeck {
 /// The Fandom wiki's "an additional 6 random action cards" for each picked character.
 pub const RANDOM_CARDS_PER_CHARACTER: usize = 6;
 
-/// Agent: uniform from the seat's own groups' cards, talents of its characters only, copy capped.
+/// Uniform over every `shown` group's cards bar other characters' talents, copy capped (agent).
 pub fn add_random_cards(
     deck: &mut PickedDeck,
     tables: &GcgTables,
-    picks: &[u32],
+    shown: &[u32],
     below: Below<'_>,
 ) {
     let playable = |card: &u32| {
@@ -287,7 +287,7 @@ pub fn add_random_cards(
             .map(|row| row.related_character_id);
         character.is_none_or(|character| character == 0 || deck.characters.contains(&character))
     };
-    let shown: BTreeSet<u32> = picks
+    let shown: BTreeSet<u32> = shown
         .iter()
         .filter_map(|&id| tables.pick_groups.get(id))
         .flat_map(|group| group.cards.iter().copied())
@@ -1132,33 +1132,48 @@ mod tests {
     }
 
     #[test]
-    fn each_picked_character_brings_six_cards_of_its_own_groups_within_the_copy_limit() {
+    fn each_picked_character_brings_six_cards_of_every_shown_group_within_the_copy_limit() {
         let mut tables = tables_with(Vec::new(), 4);
         tables.limits.copy_limit = 4;
-        let own = BTreeSet::from([101, 103, 201, 203]);
+        let shown = [1, 2, 3, 4];
+        let shown_cards = BTreeSet::from([101, 102, 103, 104, 201, 202, 203, 204]);
         let mut deck = picked_deck(&tables, &[3, 1]);
         let mut next = 0;
 
-        add_random_cards(&mut deck, &tables, &[3, 1], &mut |bound| {
+        add_random_cards(&mut deck, &tables, &shown, &mut |bound| {
             next += 1;
             next % bound
         });
 
         assert_eq!(deck.cards.len(), 4 + 2 * RANDOM_CARDS_PER_CHARACTER);
+        assert!(deck.cards.contains(&102), "{:?}", deck.cards);
         for card in &deck.cards {
-            assert!(own.contains(card), "{card}");
+            assert!(shown_cards.contains(card), "{card}");
             let copies = deck.cards.iter().filter(|other| *other == card).count();
             assert!(copies <= 4, "{card} x{copies}");
         }
     }
 
     #[test]
+    fn three_picks_of_four_cards_reach_thirty_from_the_shown_groups_at_two_copies() {
+        let four_cards = |id: u32| GcgPickGroupRow {
+            cards: (1..=4).map(|card| id * 10 + card).collect(),
+            ..group(id, 100)
+        };
+        let mut tables = tables_with(Vec::new(), 0);
+        tables.pick_groups = Table::from_rows("groups", (1..=6).map(four_cards).collect()).unwrap();
+        tables.limits.copy_limit = 2;
+        let mut deck = picked_deck(&tables, &[1, 2, 3]);
+
+        add_random_cards(&mut deck, &tables, &[1, 2, 3, 4, 5, 6], &mut |_| 0);
+
+        assert_eq!(deck.cards.len(), 30);
+    }
+
+    #[test]
     fn a_talent_of_a_character_outside_the_deck_is_never_drawn() {
         let mut tables = tables_with(Vec::new(), 2);
         tables.limits.copy_limit = 10;
-        let mut group = groups(1).remove(0);
-        group.cards.push(202);
-        tables.pick_groups = Table::from_rows("groups", vec![group]).unwrap();
         let talents = [(201, 1), (202, 2)].map(|(id, related_character_id)| GcgDeckCardRow {
             id,
             related_character_id,
@@ -1167,17 +1182,18 @@ mod tests {
         let mut deck = picked_deck(&tables, &[1]);
         let mut next = 0;
 
-        add_random_cards(&mut deck, &tables, &[1], &mut |bound| {
+        add_random_cards(&mut deck, &tables, &[1, 2], &mut |bound| {
             next += 1;
             next % bound
         });
 
-        assert_eq!(deck.cards.len(), 3 + RANDOM_CARDS_PER_CHARACTER);
-        assert_eq!(deck.cards.iter().filter(|&&card| card == 202).count(), 1);
+        assert_eq!(deck.cards.len(), 2 + RANDOM_CARDS_PER_CHARACTER);
+        assert!(!deck.cards.contains(&202), "{:?}", deck.cards);
+        assert!(deck.cards.contains(&102), "{:?}", deck.cards);
     }
 
     #[test]
-    fn random_cards_stop_when_every_own_card_is_at_its_limit() {
+    fn random_cards_stop_when_every_shown_card_is_at_its_limit() {
         let mut tables = tables_with(Vec::new(), 1);
         tables.limits.copy_limit = 2;
         let mut deck = picked_deck(&tables, &[1]);

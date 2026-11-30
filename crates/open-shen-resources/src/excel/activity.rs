@@ -8,6 +8,7 @@ use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
+use crate::excel::crystal_link::CrystalLinkTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{
@@ -27,6 +28,7 @@ use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::reunion::ReunionTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
@@ -1295,6 +1297,7 @@ pub struct ActivityTables {
     pub slab: SlabTables,
     pub bounce_conjuring: BounceConjuringTables,
     pub char_amusement: CharAmusementTables,
+    pub crystal_link: CrystalLinkTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
     pub gear: GearTables,
@@ -1304,6 +1307,7 @@ pub struct ActivityTables {
     /// Official 3.4's exhibition rows; empty when the pack has none.
     pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
+    pub reunion: ReunionTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub trial_avatar: TrialAvatarActivityTables,
@@ -1401,6 +1405,7 @@ impl ActivityTables {
             slab: SlabTables::load(pack, &mut errors),
             bounce_conjuring: BounceConjuringTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
+            crystal_link: CrystalLinkTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
@@ -1409,6 +1414,7 @@ impl ActivityTables {
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
             exhibition: ExhibitionTables::load(pack, &mut errors),
             ley_line: LeyLineTables::load(pack, &mut errors),
+            reunion: ReunionTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
@@ -1482,6 +1488,7 @@ impl ActivityTables {
         counts.extend(self.slab.row_counts());
         counts.extend(self.bounce_conjuring.row_counts());
         counts.extend(self.char_amusement.row_counts());
+        counts.extend(self.crystal_link.row_counts());
         counts.extend(self.chess.row_counts());
         counts.extend(self.irodori_poetry.row_counts());
         counts.extend(self.irodori_chess.row_counts());
@@ -1492,6 +1499,7 @@ impl ActivityTables {
         counts.extend(self.hide_and_seek.row_counts());
         counts.extend(self.exhibition.row_counts());
         counts.extend(self.ley_line.row_counts());
+        counts.extend(self.reunion.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.trial_avatar.row_counts());

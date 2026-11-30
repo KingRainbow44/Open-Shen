@@ -52,7 +52,7 @@ pub(crate) fn scene_of(world: &World, avatar: Entity) -> Option<Entity> {
 }
 
 /// Alive when no game registered a view or the world holds no state for the avatar.
-pub(crate) fn life_state(world: &World, avatar: Entity) -> LifeState {
+pub fn life_state(world: &World, avatar: Entity) -> LifeState {
     world
         .get_resource::<WorldAvatarView>()
         .and_then(|view| view.life_state)

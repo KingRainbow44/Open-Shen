@@ -162,7 +162,11 @@ fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<V
 }
 
 /// Official `isInMyPlayerWorld`, false in a home world, then `isInMpMode`.
-fn in_own_single_world(owner: WorldOwner, mode: WorldMode, uid: Uid) -> Result<(), Retcode> {
+pub(super) fn in_own_single_world(
+    owner: WorldOwner,
+    mode: WorldMode,
+    uid: Uid,
+) -> Result<(), Retcode> {
     if owner.uid != uid || owner.kind == WorldKind::Home {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }

@@ -1,9 +1,12 @@
 //! The activity glue: the calendar fetch, and the quest's activity reads, exec and accepts.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::assist::{FetchFriendBriefs, on_friend_briefs};
+use open_shen_feature_activity::expedition_path::{SendExpeditionAssist, add_assist_record};
 use open_shen_feature_activity::graven_innocence;
 use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_feature_activity::lifecycle::on_general_reward_taken;
+use open_shen_feature_activity::proto::ExpeditionAssistRecordBin;
 use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::summer_time::{self, SprintBoatMark, SprintBoatMarkKind};
@@ -16,15 +19,18 @@ use open_shen_feature_activity::{
 };
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
-use open_shen_types::{GadgetId, GroupId, Uid, UnixMillis, Vec3};
+use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
+use open_shen_transport::proto::{AddOfflineOpReq, ExpeditionAssist, OfflineOp, offline_op};
+use open_shen_types::{GadgetId, GroupId, Retcode, Uid, UnixMillis, Vec3};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_group::challenge::mark::{ChallengeMarked, EventMark};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::load::block_group_script;
-use tracing::debug;
+use tracing::{debug, warn};
 
-use crate::multi::calendar;
+use crate::multi::{calendar, calls};
+use crate::save::offline::OfflineOpRejected;
 
 pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_world_gadget::PLUGIN.name) {
@@ -33,6 +39,10 @@ pub(super) fn register(r: &mut Registrar) {
     }
     r.on_event(challenge_finished);
     r.on_event(challenge_marked);
+    r.on_intent(send_expedition_assist);
+    if !has_social(r) {
+        r.on_intent(no_friend_briefs);
+    }
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
@@ -46,6 +56,79 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+#[cfg(feature = "feature-social")]
+fn has_social(r: &Registrar) -> bool {
+    r.has(open_shen_feature_social::PLUGIN.name)
+}
+
+#[cfg(not(feature = "feature-social"))]
+fn has_social(_: &Registrar) -> bool {
+    false
+}
+
+/// Without social no briefs come, so the waiting slab save or expedition start fails at once.
+fn no_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
+    on_friend_briefs(world, fetch, Err(Retcode::FAIL));
+}
+
+/// Official sends the assist through the offline message service, so an offline friend gets it too.
+fn send_expedition_assist(world: &mut World, intent: SendExpeditionAssist) {
+    let SendExpeditionAssist { to, record } = intent;
+    let from = Uid(record.target_uid);
+    let assist = ExpeditionAssist {
+        avatar_id: record.avatar_id,
+        assist_time: record.assist_time,
+        target_uid: record.target_uid,
+        target_nick_name: record.target_nick_name,
+        online_id: record.online_id,
+        ..ExpeditionAssist::default()
+    };
+    let request = AddOfflineOpReq {
+        uid: to.0,
+        op: Some(OfflineOp {
+            op: Some(offline_op::Op::ExpeditionAssist(assist)),
+            ..OfflineOp::default()
+        }),
+        ..AddOfflineOpReq::default()
+    };
+
+    let calls = calls(world);
+    let sender = calls.clone();
+    calls.spawn_then(
+        async move { sender.request_as(from, to, &OFFLINE_OP_ADD, &request).await },
+        move |_, added| match added {
+            Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => {}
+            Ok(rsp) => warn!(
+                "expedition assist for {to} refused: retcode {}",
+                rsp.retcode
+            ),
+            Err(error) => warn!("expedition assist for {to} not queued: {error}"),
+        },
+    );
+}
+
+/// Official `ExpeditionActivity::onExpeditionAssist`.
+pub(crate) fn on_expedition_assist(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::ExpeditionAssist(assist)) = &op.op else {
+        return Err(OfflineOpRejected("not an expedition assist".to_owned()));
+    };
+
+    let record = ExpeditionAssistRecordBin {
+        avatar_id: assist.avatar_id,
+        assist_time: assist.assist_time,
+        target_uid: assist.target_uid,
+        target_nick_name: assist.target_nick_name.clone(),
+        online_id: assist.online_id.clone(),
+        ..ExpeditionAssistRecordBin::default()
+    };
+    add_assist_record(world, player, record);
+    Ok(())
 }
 
 fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
@@ -281,6 +364,10 @@ fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_feature_activity::assist::AssistAsk;
+    use open_shen_proto::game::ChannellerSlabSaveAssistInfoRsp;
+    use open_shen_types::ClientSeq;
+
     use super::*;
 
     const DAY_MS: u64 = 86_400_000;
@@ -331,5 +418,32 @@ mod tests {
         ));
         assert!(!takes_cond_state(None, &listed, ACTIVITY, NOW));
         assert!(!takes_cond_state(Some(&record), &listed, ACTIVITY, END));
+    }
+
+    #[test]
+    fn without_social_an_assist_fetch_fails_its_request_at_once() {
+        let mut world = World::new();
+        world.init_resource::<Outbox>();
+        let ctx = HandlerCtx {
+            uid: Uid(1),
+            player: world.spawn_empty().id(),
+            client_seq: ClientSeq(3),
+            sent_ms: None,
+        };
+        let fetch = FetchFriendBriefs {
+            ctx,
+            uids: vec![Uid(2)],
+            ask: AssistAsk::SlabSave(Vec::new()),
+        };
+
+        no_friend_briefs(&mut world, fetch);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let packets = sent.into_iter().map(|outbound| outbound.packet);
+        let rsp: Vec<ChannellerSlabSaveAssistInfoRsp> = packets
+            .filter_map(|packet| packet.try_into().ok())
+            .collect();
+        assert_eq!(rsp.len(), 1);
+        assert_eq!(rsp[0].retcode, Retcode::FAIL.0);
     }
 }

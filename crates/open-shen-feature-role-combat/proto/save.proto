@@ -9,7 +9,7 @@ message RoleCombatCompBin {
 message RunBin {
   uint32 schedule_id = 1;
   uint32 difficulty_id = 2;
-  // The 7.2 run state's wire value.
+  // The run's 7.2 state value, kept even where 312 sends another.
   uint32 state = 3;
   uint32 coin = 4;
   repeated CastBin cast = 5;

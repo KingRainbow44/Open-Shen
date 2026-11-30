@@ -2524,3 +2524,7 @@ None.
   its six calls as "Fleur fair play" above, built on the assumed `WindFlora_Main`; the ability
   group names wait on a server column. Tests seen failing on `todo!()` first. In-game check
   under WLD-349, not run.
+- [11-30-2026] (12:18:44) The fleur fair half of the type 2 and type 6 task no longer waits on
+  server data: the pack carries the dungeon params, the section execs and `Common/WindFlora_Main`
+  (079 "Fleur fair dungeon params and section execs"), so WLD-349 is unbuilt work; the Irodori
+  chess half still waits on `EnterIrodoriChessDungeonReq`'s 7.2 command (`docs/wave68-unblocks`).

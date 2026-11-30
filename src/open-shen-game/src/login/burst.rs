@@ -36,6 +36,7 @@ pub const RANK_COOP: LoginRank = LoginRank(4100);
 pub const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
 pub const RANK_COMBINE: LoginRank = LoginRank(4300);
 pub const RANK_OFFERING: LoginRank = LoginRank(4400);
+pub const RANK_REUNION: LoginRank = LoginRank(4500);
 pub const RANK_ROUTINE: LoginRank = LoginRank(4600);
 pub const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 pub const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
@@ -59,7 +60,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 44] = [
+    const ALL: [LoginRank; 45] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -91,6 +92,7 @@ mod tests {
         RANK_SCENE_PLAY,
         RANK_COMBINE,
         RANK_OFFERING,
+        RANK_REUNION,
         RANK_ROUTINE,
         RANK_OP_ACTIVITY,
         RANK_REGION_SEARCH,

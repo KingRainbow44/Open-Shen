@@ -36,6 +36,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
+  crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
   bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`; pinned by `proto/schema.lock`.
@@ -47,6 +48,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
+  `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
+  `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -73,7 +77,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   resent on each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
   start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
   begin; the held buffs, each loop dungeon's last picks and first pass flag, the last difficulty
-  (`slab_loop.rs` keeps them); the tokens as the coin at 122. Wearing buffs is not built.
+  (`slab_loop.rs` keeps them); the tokens as the coin at 122; the buff schemes, energy and
+  assists (`slab_buff.rs`) and the taken score rewards.
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
@@ -103,6 +108,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   hunting stage opens, the common content close, the region search opens and closes, and the
   notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
+- `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
+  schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
+  execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
+  left copies, the detail; `start_crystal_link` (official `enterCrystalLinkDungeon` and
+  `verifyClientTeamInfo`), `CrystalLinkRun` (the context with the teams, kills and scores),
+  `remember_entry`, `team_buffs` (the pack's groups, else each row's ability), `kill_score` and
+  `kill` for the gallery, `settle_dungeon` (best, watchers 1138 and 1139, info), `dungeon_info`,
+  `alive_guids`, `team_set_up_check` (a live copy needed) and the `SetUpCrystalLinkTeam` intent.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
@@ -115,7 +128,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
   fungus fighter's is `fungus_fighter.rs`'s),
-  `DungeonStart`, `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
+  `DungeonStart` (`CrystalLink` holds `crystal_link.rs`'s run), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
   level with no trial avatars is refused), and the
@@ -153,9 +166,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the daily draw onto free map marks (difficulty 1 never twice, locked until the day's challenge
   is finished), a 3 second timer finishing started paths (stopped at the settle), counting them
   for `ACTIVITY_EXPEDITION_FINISH`, `start` (`ExpeditionStartReq` on the base schema), `recall`
-  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command,
-  `holds_avatar` for player-core's avatar expedition check, and the detail's path list. Assists
-  are not built.
+  and `take_reward` (the bonus probability's reward level) for 034's `expedition` command and
+  the base schema's recall and reward requests, `holds_avatar` for player-core's avatar
+  expedition check, and the detail's path list. An assist checks the friend's brief and showcase
+  level and joins the bonus, and only a checked one is kept (official keeps any uid sent); a
+  finished assisted path sends `SendExpeditionAssist` for the
+  friend's record, which `add_assist_record` keeps (at most 100) for
+  `GetExpeditionAssistInfoListReq`.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
   `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
@@ -257,7 +274,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
-  level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
+  level's revise level, `LeyLineFight` on the scene), `record_clear`, `kept_clears` (per player
+  in the `feature-activity/ley-line-clears` save part, so a new season's schedule keeps them),
+  `migrate_clears` (the spawn moves a save's older detail clears in), `fight_won` (the best
   clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);
@@ -355,20 +374,29 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards` (paid under the activity
   type's reward item limit type, official `getRewardItemLimitType`).
+- `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
+  bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
+  requests), the assist save over the friends' briefs (four friends at most, a cap official
+  lacks) refitting both schemes, the detail's buff
+  info, and `SlabLoopScheme`, `loop_scheme` and `on_loop_scene_entered` for the game's loop
+  dungeon ability groups.
 - `src/slab_loop.rs`: The slab loop dungeon settle (official `ChannellerSlabActivity`): the loop
   score, the finish challenge's settle keeping each loop dungeon's best and setting
   `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` to their sum, and a cancel's result; an
   entry's last difficulty and picks, the base schema's `ChannellerSlabLoopDungeonSelectConditionReq`
-  (the world's challenge info notify) and `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`, buffs
-  from their `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up
-  front for player-core's `check_grant`.
+  (the world's challenge info notify with the co-op scheme's buffs),
+  `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `..TakeScoreRewardReq`, buffs from their
+  `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up front for
+  player-core's `check_grant`; `check_spend` and `spend_tokens` back player-core's
+  `SlabTokenSpend`.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,
   `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
-  dungeon starts and the trial avatar reward are the game seam's.
+  dungeon starts and the trial avatar reward are the game seam's, the crystal link entry stubbed
+  too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

@@ -384,6 +384,7 @@ enum GcgPickAction {
   GCG_PICK_ACTION_CONFIRM = 2;
   GCG_PICK_ACTION_DETAIL = 3;      // resends the seat's GCGPickDetailNotify
   GCG_PICK_ACTION_GIVE_UP = 4;
+  GCG_PICK_ACTION_REJOIN = 5;      // moves the seat to the caller's game, delivers nothing
 }
 // A seat's request in a draft multi hosts.
 message GcgPickCallReq {
@@ -391,6 +392,7 @@ message GcgPickCallReq {
   uint32 uid = 2;
   GcgPickAction action = 3;
   repeated uint32 list = 4;        // a select's or confirm's list
+  fixed64 login_epoch = 5;         // the caller's login; an older one than the seat's moves nothing
 }
 // list: what GCGPickSelectRsp or GCGPickConfirmRsp carries back.
 message GcgPickCallRsp { int32 retcode = 1; repeated uint32 list = 2; }

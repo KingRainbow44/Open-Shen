@@ -911,7 +911,8 @@ fn start_of(
         ActivityDungeon::FungusFighter(_)
         | ActivityDungeon::MistTrial { .. }
         | ActivityDungeon::TrialAvatar { .. }
-        | ActivityDungeon::LeyLine(_) => {
+        | ActivityDungeon::LeyLine(_)
+        | ActivityDungeon::CrystalLink(_) => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };

@@ -11,8 +11,7 @@ use open_shen_proto::game::{
     BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp,
     ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
-    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabSaveAssistInfoReq, ChannellerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
+    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
     CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq, EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
@@ -74,8 +73,8 @@ activity_stubs! {
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq => ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq => ChannelerSlabSaveAssistInfoRsp,
-    ChannellerSlabSaveAssistInfoReq => ChannellerSlabSaveAssistInfoRsp,
     CoinCollectChooseSkillReq => CoinCollectChooseSkillRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
@@ -127,8 +126,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last twelve are the game seam's: seven dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 27] = [
+    /// The last thirteen are the game seam's: eight dungeon starts, a play, the arena, two rewards.
+    const HANDLED: [&str; 35] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -137,12 +136,19 @@ mod tests {
         "ActivityTakeWatcherRewardReq",
         "ChannellerSlabLoopDungeonSelectConditionReq",
         "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
+        "ChannellerSlabLoopDungeonTakeScoreRewardReq",
+        "ChannellerSlabSaveAssistInfoReq",
+        "ChannellerSlabTakeoffBuffReq",
+        "ChannellerSlabWearBuffReq",
+        "ExpeditionRecallReq",
         "ExpeditionStartReq",
+        "ExpeditionTakeRewardReq",
         "FungusCultivateReq",
         "FungusRenameReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "GetActivityScheduleReq",
+        "GetExpeditionAssistInfoListReq",
         "LeyLineChallengeSetReliquaryReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
@@ -156,6 +162,7 @@ mod tests {
         "ReceivedTrialAvatarActivityRewardReq",
         "LeyLineChallengeConfirmTeamReq",
         "LeyLineChallengeTakeReliquaryRewardReq",
+        "CrystalLinkEnterDungeonReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

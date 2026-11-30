@@ -42,7 +42,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
-  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`,
+  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`, the Snezhnaya frigid
+  `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -186,7 +187,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `refresh_id_bonus_map` entries of a row)
   `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name),
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line` and `exhibition`, the
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
@@ -225,6 +226,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
   `CombineUnlockMethod` (`None` on a pack without the column); `ReliquaryDecomposeRow`, the
   strongbox recipe with the pack's 3.4-seeded `dropId` (0 on newer recipes).
+- `excel/crystal_link.rs`: 062's `CrystalLinkTables` (level, difficulty by schedule and id, cond
+  and effect buff rows with their group and ability names), `schedule_levels` and `difficulty`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
@@ -250,7 +253,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon,
-  chapter, preview (reward gadget, stay time), loop dungeon preview and buff (id only) rows),
+  chapter, preview (reward gadget, stay time), loop dungeon preview, buff (quality, ability
+  group name), buff energy band, buff cost and loop dungeon score reward rows; `buff_energy` and
+  `buff_cost`),
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
@@ -349,6 +354,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
   `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and
   `v4_default_skill`.
+- `excel/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and its
+  scrambled starts-enabled flag.
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
@@ -437,7 +444,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
-  with its client code; `TypeName`, a known variant or the raw string.
+  with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
+  string.
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
@@ -452,6 +460,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/reunion.rs`: 084's `ReunionTables`: the official 3.4 Stellar Reunion tables the 7.2
+  client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
+  `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
+  count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
@@ -465,7 +477,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
-  `is_transient_dungeon`, `WorldAreaRow` and
+  `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
   `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
@@ -475,6 +487,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+- `excel/scenery.rs`: `SubSceneryRow` (`QuestSubSceneryExcelConfigData`): the scrambled id and
+  primary scenery columns; the group and suite column is not read.
 - `excel/server_message.rs`: `ServerMessageRow` with the seeded 3.4 `luaKeys`, `ServerMessages`
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.
@@ -535,8 +549,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`Server/GCGPickDraft.json` by `DraftKey`, a match without a row taking the Fandom wiki's
   Heated Battle Mode draft, a journey its stage's list, only the playable groups),
   `draw_candidates` (one group per character, by weight), `picked_deck`, `add_random_cards`
-  (the wiki's six per character from the seat's own groups, a talent only for a character in
-  the deck), and `PickDraft` (two
+  (the wiki's six per character from every shown group's cards, a talent only for a character
+  in the deck), and `PickDraft` (two
   seats' rounds, select, confirm, the AI seat's and expiry's picks, a `PickRound` update per
   round), the randomness passed in as `Below`.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
@@ -568,7 +582,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  and `group_var_writers`.
+  `group_var_writers`, and the sub scenery and holy soil region tables.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

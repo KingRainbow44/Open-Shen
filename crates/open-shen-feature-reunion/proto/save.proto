@@ -1,0 +1,44 @@
+syntax = "proto3";
+package open_shen.feature_reunion;
+
+// The `feature-reunion/reunion` part: official `PlayerReunionCompBin`.
+message ReunionCompBin {
+  uint64 last_activate_ms = 1;
+  // Absent while no reunion is activated.
+  ActiveBin active = 2;
+}
+
+message ActiveBin {
+  uint32 schedule_id = 1;
+  uint64 finish_ms = 2;
+  string version = 3;
+  uint32 first_gift_reward_id = 4;
+  bool first_gift_taken = 5;
+  SignInBin sign_in = 6;
+  MissionBin mission = 7;
+  PrivilegeBin privilege = 8;
+}
+
+message SignInBin {
+  uint32 config_id = 1;
+  uint32 count = 2;
+  uint64 last_ms = 3;
+  repeated uint32 reward_days = 4;
+}
+
+message MissionBin {
+  uint32 mission_id = 1;
+  repeated uint32 watchers = 2;
+  repeated uint32 finished = 3;
+  repeated uint32 taken = 4;
+  uint32 score = 5;
+  // One per score breakpoint, by index; shorter than the breakpoints until a later one is taken.
+  repeated bool taken_rewards = 6;
+}
+
+message PrivilegeBin {
+  uint32 privilege_id = 1;
+  uint32 cur_day_count = 2;
+  uint32 total_count = 3;
+  uint64 last_refresh_ms = 4;
+}

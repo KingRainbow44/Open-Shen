@@ -5,7 +5,7 @@ use open_shen_proto::game::{
 use tracing::{debug, warn};
 
 use crate::fight::{act_coin, act_row};
-use crate::handlers::{change_coin, notify_data};
+use crate::handlers::{change_coin, notify_data, notify_detail};
 use crate::run::RoleCombat;
 use crate::target::{settled_targets, withheld_coin};
 
@@ -27,6 +27,7 @@ pub fn on_act_settled(
 ) -> Option<RoleCombatSettleInfo> {
     let (coin, target_list) = end_act(world, player, outcome)?;
     pay(world, player, coin);
+    notify_detail(world, player);
 
     let run = world.get::<RoleCombat>(player)?.run.as_ref()?;
     let act_result = RoleCombatActResult {
@@ -87,6 +88,7 @@ fn pay(world: &mut World, player: Entity, coin: i64) {
 mod tests {
     use open_shen_proto::game::{
         RoleCombatActResult, RoleCombatCoinChangeNotify, RoleCombatDataNotify,
+        RoleCombatScheduleDetailNotify, RoleCombatState,
     };
     use open_shen_proto::{Command, Packet};
 
@@ -176,7 +178,55 @@ mod tests {
         harness.settle();
 
         let kinds: Vec<_> = harness.sent().iter().map(Packet::kind).collect();
-        assert_eq!(kinds, [RoleCombatDataNotify::KIND]);
+        let expected = [
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
+        assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn a_won_act_sends_its_coin_then_the_run_with_its_round_won_then_the_season_detail() {
+        let mut harness = in_act();
+        let player = harness.player;
+
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        let sent = harness.sent();
+        let expected = [
+            RoleCombatCoinChangeNotify::KIND,
+            RoleCombatDataNotify::KIND,
+            RoleCombatScheduleDetailNotify::KIND,
+        ];
+        assert_eq!(theater_kinds(&sent), expected);
+        let run = sent
+            .into_iter()
+            .find_map(|packet| RoleCombatDataNotify::try_from(packet).ok());
+        let run = run.and_then(|notify| notify.data).unwrap_or_default();
+        let moved = (run.state, run.won_round_count);
+        assert_eq!(moved, (RoleCombatState::READY_ENTER_FIGHT, 1));
+    }
+
+    #[test]
+    fn the_last_won_act_sends_the_run_waiting_on_all_finish() {
+        let mut harness = in_act();
+        let player = harness.player;
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.fight_in(SECOND_ACT_DUNGEON);
+        harness.settle();
+        harness.sent();
+
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        let run = sent
+            .last()
+            .and_then(|notify| notify.data.clone())
+            .unwrap_or_default();
+        let moved = (run.state, run.won_round_count);
+        assert_eq!(moved, (RoleCombatState::WAIT_ALL_FINISH, 2));
     }
 
     #[test]

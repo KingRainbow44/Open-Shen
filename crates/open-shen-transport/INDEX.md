@@ -42,7 +42,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
-  `AvatarRenameAuditResult`, `ResetAvatarRename` with `ResetAvatarRenameReason`, and multi's
+  `AvatarRenameAuditResult`, `ResetAvatarRename` with `ResetAvatarRenameReason`,
+  `ExpeditionAssist` (a friend's finished path that took the player's avatar), and multi's
   `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by

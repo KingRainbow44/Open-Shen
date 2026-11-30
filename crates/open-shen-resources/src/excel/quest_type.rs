@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer};
 
-/// A type enum the 7.2 client defines: variant, client code and excel string in one table.
+/// A quest type enum, mostly the 7.2 client's: variant, code and excel string in one table.
 macro_rules! quest_type {
     (
         $(#[$meta:meta])*
@@ -419,7 +419,7 @@ quest_type! {
 }
 
 quest_type! {
-    /// 7.2 `QUEST_EXEC_*` names; codes from the 7.2 client.
+    /// 7.2 `QUEST_EXEC_*` names; codes from the 7.2 client, plus official 3.4's `OPEN_BORED`.
     pub enum QuestExecType {
         None = 0 => "QUEST_EXEC_NONE",
         DelPackItem = 1 => "QUEST_EXEC_DEL_PACK_ITEM",
@@ -434,6 +434,7 @@ quest_type! {
         SetIsGameTimeLocked = 10 => "QUEST_EXEC_SET_IS_GAME_TIME_LOCKED",
         SetIsTransferable = 11 => "QUEST_EXEC_SET_IS_TRANSFERABLE",
         GrantTrialAvatar = 12 => "QUEST_EXEC_GRANT_TRIAL_AVATAR",
+        OpenBored = 13 => "QUEST_EXEC_OPEN_BORED", // official 3.4; the 7.2 client dropped it
         RollbackQuest = 14 => "QUEST_EXEC_ROLLBACK_QUEST",
         NotifyGroupLua = 15 => "QUEST_EXEC_NOTIFY_GROUP_LUA",
         SetOpenState = 16 => "QUEST_EXEC_SET_OPEN_STATE",

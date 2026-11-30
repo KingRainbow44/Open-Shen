@@ -24,6 +24,7 @@ use open_shen_resources::{
     BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
     ChessMapRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues,
+    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
     DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
     DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
@@ -43,11 +44,12 @@ use open_shen_resources::{
     LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
     LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
     NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
-    PlayerExhibitionRow, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
     SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
+    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
     SummerTimePreviewRow, SummerTimeRaceRow, Table, TreasureMapBonusRegionRow,
     TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
     TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
@@ -62,12 +64,14 @@ use open_shen_types::{
     SkillId, Uid, UnixMillis,
 };
 
+use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
     ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
     IrodoriPoetryMinReached,
 };
+use crate::expedition_path::SendExpeditionAssist;
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
@@ -407,6 +411,17 @@ pub(crate) const LOOP_FIRST_PASS_REWARD: RewardId = RewardId(3_015_201);
 /// A `useOnGain` material adding slab buff `SLAB_BUFF`.
 pub(crate) const SLAB_BUFF_MATERIAL: ItemId = ItemId(200_241);
 pub(crate) const SLAB_BUFF: u32 = 38;
+pub(crate) const SLAB_BUFF_ABILITY: &str = "SlabPurpleBerserker";
+pub(crate) const SLAB_PURPLE_BUFF: u32 = 39;
+pub(crate) const SLAB_BLUE_BUFF: u32 = 43;
+pub(crate) const SLAB_GREEN_BUFF: u32 = 50;
+pub(crate) const SLAB_GREEN_BUFF_ABILITY: &str = "SlabGreen";
+pub(crate) const SLAB_GREEN_BUFF_TWO: u32 = 51;
+/// Grades 400 and 1000, each paying `FIVE_GEMS`.
+pub(crate) const SLAB_SCORE_REWARD: u32 = 1;
+pub(crate) const SLAB_HIGH_SCORE_REWARD: u32 = 2;
+/// `CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT`; the single limit is 1000.
+pub(crate) const SLAB_MP_ENERGY_LIMIT: u32 = 230;
 /// A `useOnGain` material naming slab buff 1, which has no buff row.
 pub(crate) const ROWLESS_BUFF_MATERIAL: ItemId = ItemId(200_201);
 pub(crate) const LOOP_DUNGEON: DungeonId = DungeonId(7223);
@@ -430,6 +445,23 @@ pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 /// `AMUSEMENT`'s finish stage watcher on `AMUSEMENT_STAGE`.
 pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
+pub(crate) const CRYSTAL_LINK: u32 = 5067;
+/// Day 1 of `CRYSTAL_LINK`'s schedule, lending `CRYSTAL_TRIALS`, conds 1 and 2, effects 4 and 5.
+pub(crate) const CRYSTAL_LEVEL: u32 = 1;
+/// Day 2.
+pub(crate) const CRYSTAL_LATE_LEVEL: u32 = 2;
+pub(crate) const CRYSTAL_DUNGEON: DungeonId = DungeonId(3040);
+pub(crate) const CRYSTAL_DIFFICULTY: u32 = 2;
+pub(crate) const CRYSTAL_DUNGEON_LEVEL: u32 = 69;
+pub(crate) const CRYSTAL_TRIALS: [u32; 2] = MIST_TRIAL_TRIALS;
+pub(crate) const CRYSTAL_FORMAL_AVATAR: AvatarId = AvatarId(10_000_021);
+pub(crate) const FORMAL_GUID: u64 = 7;
+pub(crate) const CRYSTAL_COND_GROUPS: [&str; 2] =
+    ["CrystalLink_Trigger_A", "CrystalLink_Trigger_B"];
+pub(crate) const CRYSTAL_EFFECT_GROUP: &str = "CrystalLink_Action_A";
+/// `CRYSTAL_LEVEL` at 500.
+pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
+pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
 /// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
 /// Chapter 1's, open from day 1.
@@ -1199,6 +1231,18 @@ pub(crate) fn activity_tables() -> ActivityTables {
             100_000,
         ),
         exhibition_watcher(EXPEDITION_FINISH_WATCHER, expedition_finish, [0, 0], 100),
+        exhibition_watcher(
+            CRYSTAL_LEVEL_WATCHER,
+            WatcherTriggerType::CrystalLinkLevelScoreReach,
+            [CRYSTAL_LEVEL, 500],
+            1,
+        ),
+        exhibition_watcher(
+            CRYSTAL_TOTAL_WATCHER,
+            WatcherTriggerType::CrystalLinkTotalMaxScoreReach,
+            [0, 0],
+            100_000,
+        ),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1326,6 +1370,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             EXPEDITION,
             NewActivityType::Expedition,
             vec![EXPEDITION_FINISH_WATCHER],
+        ),
+        with_watchers(
+            CRYSTAL_LINK,
+            NewActivityType::CrystalLink,
+            vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
         ),
         kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
@@ -1555,6 +1604,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         slab: slab_tables(),
         bounce_conjuring: bounce_conjuring_tables(),
         char_amusement: char_amusement_tables(),
+        crystal_link: crystal_link_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
         gear: gear_tables(),
@@ -2081,6 +2131,49 @@ fn winter_camp_tables() -> WinterCampTables {
 
 /// 5111's skill list; only the hunter skills carry a gallery index, which no 7.2 row has.
 /// The fleur fair dungeon unlocks and opens section 1 on day 1, section 2 on day 4.
+fn crystal_link_tables() -> CrystalLinkTables {
+    let level = |level_id, open_day| CrystalLinkLevelRow {
+        level_id,
+        schedule_id: 1,
+        open_day,
+        dungeon_id: CRYSTAL_DUNGEON.0,
+        trial_avatar_list: CRYSTAL_TRIALS.to_vec(),
+        cond_buff_id_list: vec![1, 2],
+        effect_buff_id_list: vec![4, 5],
+        watcher_id_list: vec![CRYSTAL_LEVEL_WATCHER],
+    };
+    let difficulty =
+        |schedule_id, difficulty_id, dungeon_level, score_ratio| CrystalLinkDifficultyRow {
+            schedule_id,
+            difficulty_id,
+            dungeon_level,
+            score_ratio,
+        };
+    let buff = |buff_id, name: &str| CrystalLinkBuffRow {
+        buff_id,
+        ability_group_name: name.to_owned(),
+        ability_name: name.to_owned(),
+    };
+    let levels = vec![level(CRYSTAL_LEVEL, 1), level(CRYSTAL_LATE_LEVEL, 2)];
+    let difficulties = vec![
+        difficulty(1, CRYSTAL_DIFFICULTY, CRYSTAL_DUNGEON_LEVEL, 4.0),
+        difficulty(2, 3, 89, 10.0),
+    ];
+    let conds = vec![
+        buff(1, CRYSTAL_COND_GROUPS[0]),
+        buff(2, CRYSTAL_COND_GROUPS[1]),
+        buff(3, ""),
+    ];
+    let effects = vec![buff(4, CRYSTAL_EFFECT_GROUP), buff(5, "")];
+
+    CrystalLinkTables {
+        levels: Table::from_rows("crystal link levels", levels).unwrap(),
+        difficulties: Table::from_rows("crystal link difficulties", difficulties).unwrap(),
+        cond_buffs: Table::from_rows("crystal link conds", conds).unwrap(),
+        effect_buffs: Table::from_rows("crystal link effects", effects).unwrap(),
+    }
+}
+
 pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     let exec = |open_day, exec_type, param: &[&str]| ActivityDayExec {
         activity_id: FLEUR_FAIR,
@@ -2864,8 +2957,71 @@ fn slab_tables() -> SlabTables {
         chapters: Table::from_rows("chapters", chapters).unwrap(),
         previews: Table::from_rows("previews", vec![preview]).unwrap(),
         loop_previews: Table::from_rows("loop previews", vec![loop_preview]).unwrap(),
-        buffs: Table::from_rows("buffs", vec![SlabBuffRow { id: SLAB_BUFF }]).unwrap(),
+        buffs: Table::from_rows("buffs", slab_buffs()).unwrap(),
+        buff_energies: Table::from_rows("buff energies", slab_buff_energies()).unwrap(),
+        buff_costs: Table::from_rows("buff costs", slab_buff_costs()).unwrap(),
+        loop_rewards: Table::from_rows("loop rewards", slab_loop_rewards()).unwrap(),
     }
+}
+
+fn slab_buffs() -> Vec<SlabBuffRow> {
+    let buff = |id, quality, ability_name: &str| SlabBuffRow {
+        id,
+        quality,
+        ability_name: ability_name.to_owned(),
+    };
+
+    vec![
+        buff(SLAB_BUFF, QualityType::Purple, SLAB_BUFF_ABILITY),
+        buff(SLAB_PURPLE_BUFF, QualityType::Purple, "SlabPurple"),
+        buff(SLAB_BLUE_BUFF, QualityType::Blue, "SlabBlue"),
+        buff(SLAB_GREEN_BUFF, QualityType::Green, SLAB_GREEN_BUFF_ABILITY),
+        buff(SLAB_GREEN_BUFF_TWO, QualityType::Green, "SlabGreenTwo"),
+    ]
+}
+
+/// Single and co-op energy per avatar level band: 20 gives 30/40, 40 50/60, 90 100/110.
+fn slab_buff_energies() -> Vec<SlabBuffEnergyRow> {
+    let band = |id, avatar_level, single_energy, mp_energy| SlabBuffEnergyRow {
+        id,
+        avatar_level,
+        single_energy,
+        mp_energy,
+    };
+
+    vec![
+        band(1, 20, 30, 40),
+        band(2, 40, 50, 60),
+        band(3, 90, 100, 110),
+    ]
+}
+
+/// Purple 100, blue 150, green 50.
+fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
+    let cost = |id, quality, buff_cost| SlabBuffCostRow {
+        id,
+        quality,
+        buff_cost,
+    };
+
+    vec![
+        cost(1, QualityType::Green, 50),
+        cost(2, QualityType::Blue, 150),
+        cost(3, QualityType::Purple, 100),
+    ]
+}
+
+fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
+    let reward = |id, score_grade| SlabLoopRewardRow {
+        id,
+        reward_id: FIVE_GEMS,
+        score_grade,
+    };
+
+    vec![
+        reward(SLAB_SCORE_REWARD, 400),
+        reward(SLAB_HIGH_SCORE_REWARD, 1000),
+    ]
 }
 
 /// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
@@ -2937,6 +3093,14 @@ pub(crate) fn item_tables() -> ItemTables {
         ),
         expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_SUPER_ELEM_COEF", &["2"]),
         expedition_const("CONST_VALUE_ACTIVITY_EXPEDITION_2_PARAMS", &["3", "60,80"]),
+        expedition_const(
+            "CONST_VALUE_CHANNELLER_SLAB_SINGLE_BUFF_ENERGY_LIMIT",
+            &["1000"],
+        ),
+        expedition_const(
+            "CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT",
+            &[&SLAB_MP_ENERGY_LIMIT.to_string()],
+        ),
     ];
 
     ItemTables {
@@ -3033,6 +3197,8 @@ pub(crate) struct Caught {
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub mails: Vec<SendMail>,
+    pub friend_briefs: Vec<FetchFriendBriefs>,
+    pub expedition_assists: Vec<SendExpeditionAssist>,
     pub region_opens: Vec<OpenRegionSearch>,
     pub region_closes: Vec<CloseRegionSearch>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
@@ -3114,6 +3280,15 @@ const CATCHER: Plugin = Plugin {
             world.resource_mut::<Caught>().scene_tags.push(intent)
         });
         r.on_intent(|world, intent: SendMail| world.resource_mut::<Caught>().mails.push(intent));
+        r.on_intent(|world, intent: FetchFriendBriefs| {
+            world.resource_mut::<Caught>().friend_briefs.push(intent)
+        });
+        r.on_intent(|world, intent: SendExpeditionAssist| {
+            world
+                .resource_mut::<Caught>()
+                .expedition_assists
+                .push(intent)
+        });
         r.on_intent(|world, intent: OpenRegionSearch| {
             world.resource_mut::<Caught>().region_opens.push(intent)
         });

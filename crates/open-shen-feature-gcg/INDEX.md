@@ -118,17 +118,19 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (each challenge's `PveBest`,
   score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`,
   `PveActivity` and `ActivityJourney`) and its proto number.
-- `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
+- `src/persist.rs`: The eight `feature-gcg/*` save parts with golden tests.
 - `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode) over
   resources' `gcg_pick` (rules, draw and `PickDraft`): `DraftKey`, `PickError` (a rule refusal, a
   business type with no duel kind, a running duel or draft, a seat's refusal), `open`,
-  `on_match_formed` (a formed pick team's `PickStart`), `in_draft` (every other duel start
-  waits), the select and confirm requests with their replies (a refused select gets the
-  requester's held list), the detail and give up handlers, the rejoin prompt at login, and the
-  finish's duel with the AI's picks (`duel::start_picked`); a seat of multi's two-player draft
-  (`GcgPickLink`) asks for the detail once linked, forwards its calls (`PickCall`) and is
-  answered by multi's reply (`on_call_reply`), unlinked only for its own draft id
-  (`on_remote_ended`); runtime only.
+  `on_match_formed` (a formed pick team's `PickStart`), `in_draft` (a new draft waits) and
+  `drafting_here` (the duel starts here wait on a local draft only), the select and confirm
+  requests with their replies (a refused select gets the requester's held list), the detail and
+  give up handlers, the rejoin prompt at login, and the finish's duel with the AI's picks
+  (`duel::start_picked`); a seat of multi's two-player draft (`GcgPickLink`) asks for the detail
+  once linked, forwards its calls (`PickCall`) and is answered by multi's reply
+  (`on_call_reply`), unlinked only for its own draft id (`on_remote_ended`); the link is saved,
+  so a relog's login asks multi to rejoin (`Rejoin`) and prompts only on its success, a gone
+  draft dropping the link.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
