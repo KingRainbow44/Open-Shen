@@ -26,8 +26,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HandDiceParams`, `HandCardParams`).
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
-  card plans checked against the `CardAi` row and the per-tag round limit, switches priced for
-  their target.
+  card plans checked against the `CardAi` row and the per-tag round limit, skill plans against
+  the `SkillAi` row's summon and card blocks, switches priced for their target.
 - `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
   `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list).
 - `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
@@ -46,8 +46,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
-  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` rows, each card's
-  resolved `chooseTargetList` (`ChooseConfig`); `script`, `declared`,
+  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` and `SkillAi`
+  rows, each card's resolved `chooseTargetList` (`ChooseConfig`); `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's

@@ -100,7 +100,7 @@ pub struct RoundVars {
     pub discards: u32,
     /// Own characters defeated.
     pub defeats: u32,
-    /// Skills used by operation, as official `getAIDirectUseSkillTotalNum`.
+    /// Character skills used that the trees' limit counts, official `getAIDirectUseSkillTotalNum`.
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,

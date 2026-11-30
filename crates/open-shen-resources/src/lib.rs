@@ -358,7 +358,7 @@ pub use server::exhibition::{
     ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
 pub use server::gadget_controller::GadgetControllerRow;
-pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};
+pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,

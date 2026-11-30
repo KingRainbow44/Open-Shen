@@ -495,7 +495,12 @@ impl Duel {
         self.open_pack(ActionKind::Attack, Some(who));
         self.attack_dice = Some(self.fields[who.index()].dice.len());
         self.spend(who, &payment, active);
-        self.fields[who.index()].round_vars.skills += 1;
+        let uncounted = catalog
+            .skill_ai(skill)
+            .is_some_and(|ai| ai.not_in_skill_limit);
+        if technique.is_none() && !uncounted {
+            self.fields[who.index()].round_vars.skills += 1;
+        }
         if skill_def.tag == Some(SkillTag::Burst) {
             self.stats[who.index()].bursts_used += 1;
         }
@@ -1081,7 +1086,7 @@ fn consumed(used: Vec<Used>) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{GcgCardType, GcgSkillAiRow};
 
     use super::*;
     use crate::dice::{CostKind, Dice, Element};
@@ -1130,6 +1135,62 @@ mod tests {
         assert_eq!(entered, 10);
         assert_eq!(duel.character(b).unwrap().hp, 9);
         assert_eq!(duel.cards[&vehicle].tokens.get(&TokenKey::LIFE), Some(&1));
+    }
+
+    #[test]
+    fn only_a_characters_own_skill_outside_no_row_counts_toward_the_ai_skill_limit() {
+        for (not_in_skill_limit, counted) in [(false, 1), (true, 0)] {
+            let catalog = CardCatalog::for_tests()
+                .skill_ai(GcgSkillAiRow {
+                    skill_id: 11011,
+                    not_in_skill_limit,
+                    ..GcgSkillAiRow::default()
+                })
+                .build();
+            let mut duel = in_main(&catalog, [0, 0]);
+            give_omni(&mut duel, Controller::A, 8);
+            let normal = Operation::Attack {
+                skill: SkillId(11011),
+                dice: vec![0, 1, 2],
+            };
+
+            duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+            let skills = duel.fields[Controller::A.index()].round_vars.skills;
+            assert_eq!(skills, counted, "not_in_skill_limit {not_in_skill_limit}");
+        }
+    }
+
+    #[test]
+    fn a_technique_does_not_count_toward_the_ai_skill_limit() {
+        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Modify,
+            r#""usage": {"count": 2}"#,
+        )
+        .skill(
+            SCRIPTED * 10,
+            "Test_900001",
+            SkillTag::Vehicle,
+            technique,
+            0,
+        )
+        .tags(SCRIPTED, &["GCG_TAG_VEHICLE"])
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
+        let attack = Operation::Attack {
+            skill: SkillId(SCRIPTED * 10),
+            dice: vec![0],
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert_eq!(duel.fields[Controller::A.index()].round_vars.skills, 0);
     }
 
     #[test]

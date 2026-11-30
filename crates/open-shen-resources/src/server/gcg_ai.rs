@@ -5,6 +5,7 @@ use crate::table::Row;
 pub(crate) const DECK_AI_OVERLAY: &str = "Server/Gcg/DeckAi.json";
 pub(crate) const CARD_AI_OVERLAY: &str = "Server/Gcg/CardAi.json";
 pub(crate) const RULE_AI_OVERLAY: &str = "Server/Gcg/RuleAi.json";
+pub(crate) const SKILL_AI_OVERLAY: &str = "Server/Gcg/SkillAi.json";
 
 /// 3.4's `GCGDeckExcelConfig` AI columns; `protect_priority[i]` belongs to `characterList[i]`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -67,6 +68,27 @@ impl Row for GcgRuleAiRow {
     }
 }
 
+/// 3.4's `GCGSkillExcelConfig` AI columns; 0 and empty mean unset.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct GcgSkillAiRow {
+    pub skill_id: u32,
+    /// Official `block_ai_card_list`, held back by `blocking_card_count` of these in play.
+    pub blocking_card_ids: Vec<u32>,
+    pub blocking_card_count: u32,
+    /// Official `block_ai_summon_num`: held back while its side has this many summons.
+    pub blocking_summon_count: u32,
+    /// Official `is_not_add_ai_direct_use_skill_num`: a use the trees' skill limit skips.
+    pub not_in_skill_limit: bool,
+}
+
+impl Row for GcgSkillAiRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.skill_id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +144,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(row.monster_think_ms, 3000);
+    }
+
+    #[test]
+    fn a_skill_ai_row_reads_its_blocks_and_its_missing_fields_as_unset() {
+        let row: GcgSkillAiRow = serde_json::from_str(
+            r#"{"skillId": 22012, "blockingCardIds": [122011, 122012, 122013],
+                "blockingCardCount": 3, "blockingSummonCount": 4}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.blocking_card_ids, [122011, 122012, 122013]);
+        assert_eq!((row.blocking_card_count, row.blocking_summon_count), (3, 4));
+        assert!(!row.not_in_skill_limit);
     }
 
     #[test]

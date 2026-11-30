@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_resources::{
     GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseCamp, GcgChooseCond, GcgChooseRow,
     GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgRuleRow,
-    GcgSkillRow, GcgSkillTag, GcgTables, Table,
+    GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Table,
 };
 use serde::Deserialize;
 
@@ -182,6 +182,18 @@ pub struct CardAi {
     pub target_exclude: Vec<u32>,
 }
 
+/// Official `GCGSkillExcelConfig`'s AI columns, which only the NPC's skill plans read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillAi {
+    /// Held back while `blocking_count` of these are own cards in play; empty blocks nothing.
+    pub blocking: Vec<CardId>,
+    pub blocking_count: u32,
+    /// Held back while its side has this many summons; 0 is no limit.
+    pub blocking_summons: u32,
+    /// A use the trees' per-round skill limit does not count.
+    pub not_in_skill_limit: bool,
+}
+
 /// One `chooseTargetList` entry of a card, as official `getPlayCardTarget` reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ChooseConfig {
@@ -216,6 +228,7 @@ pub struct CardCatalog {
     declared: BTreeMap<String, DeclaredValues>,
     /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
+    skill_ai: BTreeMap<SkillId, SkillAi>,
     /// Each card's `chooseTargetList` resolved; a card without one has no entry.
     choose: BTreeMap<CardId, Vec<ChooseConfig>>,
 }
@@ -311,6 +324,7 @@ impl CardCatalog {
             script_bytes: files,
             declared,
             card_ai: tables.card_ais.iter().map(card_ai).collect(),
+            skill_ai: tables.skill_ais.iter().map(skill_ai).collect(),
             choose: tables
                 .cards
                 .iter()
@@ -454,6 +468,10 @@ impl CardCatalog {
 
     pub fn card_ai(&self, id: CardId) -> Option<&CardAi> {
         self.card_ai.get(&id)
+    }
+
+    pub fn skill_ai(&self, id: SkillId) -> Option<&SkillAi> {
+        self.skill_ai.get(&id)
     }
 
     /// The card's target choices in `chooseTargetList` order; empty for a card that picks none.
@@ -798,6 +816,17 @@ fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
     };
 
     (CardId(row.card_id), ai)
+}
+
+fn skill_ai(row: &GcgSkillAiRow) -> (SkillId, SkillAi) {
+    let ai = SkillAi {
+        blocking: row.blocking_card_ids.iter().copied().map(CardId).collect(),
+        blocking_count: row.blocking_card_count,
+        blocking_summons: row.blocking_summon_count,
+        not_in_skill_limit: row.not_in_skill_limit,
+    };
+
+    (SkillId(row.skill_id), ai)
 }
 
 fn choose_configs(card: &GcgCardRow, chooses: &Table<GcgChooseRow>) -> Vec<ChooseConfig> {

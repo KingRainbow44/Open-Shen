@@ -11,7 +11,7 @@ use crate::effect::SUPPORTS_MAX;
 use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
 use crate::script::CardTag;
-use crate::state::{Life, Zone};
+use crate::state::{CardState, Life, Zone};
 
 pub(super) const OMNI: u32 = DieFace::Omni.wire();
 
@@ -279,6 +279,14 @@ pub(super) fn select(faces: &[DieFace], chosen: &DiceCounts) -> Option<Vec<u32>>
     left.values().all(|count| *count == 0).then_some(selected)
 }
 
+/// Official `foreachFieldStageCard`'s zones.
+fn on_table(card: &CardState) -> bool {
+    matches!(
+        card.zone,
+        Zone::Character | Zone::Modify | Zone::Summon | Zone::Assist | Zone::OnStage
+    )
+}
+
 pub(super) fn has_any(tags: &[CardTag], filter: &[CardTag]) -> bool {
     filter.iter().any(|tag| tags.contains(tag))
 }
@@ -416,7 +424,8 @@ impl<'a> Tick<'a> {
             let usable = skill_def.tag != Some(SkillTag::Passive)
                 && skill_def.run != SkillRun::Unwritten
                 && !skill_def.not_active
-                && self.duel.may_use(self.catalog, character, *skill);
+                && self.duel.may_use(self.catalog, character, *skill)
+                && self.skill_ai_allows(*skill);
             let tagged = tags.is_empty() || skill_def.tag.is_some_and(|tag| tags.contains(&tag));
             if usable && tagged {
                 let revised = self
@@ -581,16 +590,31 @@ impl<'a> Tick<'a> {
         plays
     }
 
+    /// Official `checkAICanUseSkill` and `checkSkillIntentionNeedBlock` on the skill's AI row.
+    fn skill_ai_allows(&self, skill: SkillId) -> bool {
+        let Some(ai) = self.catalog.skill_ai(skill) else {
+            return true;
+        };
+
+        let summons = self.in_zone_count(|card| card.zone == Zone::Summon);
+        let summoned_out = ai.blocking_summons != 0 && summons >= ai.blocking_summons;
+        let blocking = self.in_zone_count(|card| on_table(card) && ai.blocking.contains(&card.id));
+        let blocked = !ai.blocking.is_empty() && blocking >= ai.blocking_count;
+
+        !summoned_out && !blocked
+    }
+
+    /// Own cards that `counts`, which official reads off the zones.
+    fn in_zone_count(&self, counts: impl Fn(&CardState) -> bool) -> u32 {
+        let cards = self.duel.cards.values();
+        let own = cards.filter(|card| card.owner == self.who && counts(card));
+
+        u32::try_from(own.count()).unwrap_or(u32::MAX)
+    }
+
     /// Official `foreachFieldStageCard`: an own card of `id` on the table.
     fn has_in_play(&self, id: CardId) -> bool {
-        self.duel.cards.values().any(|card| {
-            card.owner == self.who
-                && card.id == id
-                && matches!(
-                    card.zone,
-                    Zone::Character | Zone::Modify | Zone::Summon | Zone::Assist | Zone::OnStage
-                )
-        })
+        self.in_zone_count(|card| on_table(card) && card.id == id) > 0
     }
 
     /// Official `getDeckCardProtectedPriority`; 0 for a character the deck row gives none.
@@ -733,7 +757,7 @@ impl<'a> Tick<'a> {
 mod tests {
     use open_shen_resources::{
         GcgCardAiRow, GcgCardType, GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow,
-        GcgChooseSort, GcgChooseSortType,
+        GcgChooseSort, GcgChooseSortType, GcgSkillAiRow,
     };
 
     use super::*;
@@ -747,6 +771,9 @@ mod tests {
 
     const FREE_SWITCH: u32 = 900_001;
     const BLOCKER: u32 = 900_002;
+    const SUMMON: u32 = 900_003;
+    /// The Cryo character's Elemental Skill.
+    const CRYO_SKILL: u32 = 11012;
 
     fn side(element: Element) -> u32 {
         DieFace::Of(element).wire()
@@ -1036,6 +1063,122 @@ mod tests {
         let plans = tick.switch_to_attack_plans(&bursts);
 
         assert!(plans.is_empty(), "{plans:?}");
+    }
+
+    fn holds_back(row: GcgSkillAiRow) -> CardCatalog {
+        with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::Summon, "")
+            .skill_ai(row)
+            .build()
+    }
+
+    fn plans_skill(plans: &[Plan], skill: u32) -> bool {
+        let attack = PlanAction::Attack {
+            skill: SkillId(skill),
+        };
+
+        plans.iter().any(|plan| plan.action == attack)
+    }
+
+    #[test]
+    fn a_skill_is_held_back_while_its_side_has_its_blocking_summon_count() {
+        let catalog = holds_back(GcgSkillAiRow {
+            skill_id: CRYO_SKILL,
+            blocking_summon_count: 1,
+            ..GcgSkillAiRow::default()
+        });
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let params = SkillPlanParams::default();
+        let plans =
+            Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action).attack_plans(&params);
+        assert!(plans_skill(&plans, CRYO_SKILL), "{plans:?}");
+
+        let summon = Place::Summon { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, SUMMON, summon);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.attack_plans(&params);
+
+        assert!(!plans_skill(&plans, CRYO_SKILL), "{plans:?}");
+        assert!(plans_skill(&plans, CRYO_SKILL - 1), "{plans:?}");
+    }
+
+    #[test]
+    fn an_opposing_summon_holds_nothing_back() {
+        let catalog = holds_back(GcgSkillAiRow {
+            skill_id: CRYO_SKILL,
+            blocking_summon_count: 1,
+            ..GcgSkillAiRow::default()
+        });
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let summon = Place::Summon { side: Side::Own };
+        create(&mut duel, &catalog, Controller::B, SUMMON, summon);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.attack_plans(&SkillPlanParams::default());
+
+        assert!(plans_skill(&plans, CRYO_SKILL), "{plans:?}");
+    }
+
+    #[test]
+    fn a_skill_is_held_back_once_its_blocking_cards_in_play_reach_the_count() {
+        let row = |count| GcgSkillAiRow {
+            skill_id: CRYO_SKILL,
+            blocking_card_ids: vec![TestCatalog::SUPPORT.0, SUMMON],
+            blocking_card_count: count,
+            ..GcgSkillAiRow::default()
+        };
+        let params = SkillPlanParams::default();
+        for (count, held_back) in [(1, true), (2, false)] {
+            let catalog = holds_back(row(count));
+            let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+            let support = Place::Support { side: Side::Own };
+            create(
+                &mut duel,
+                &catalog,
+                Controller::A,
+                TestCatalog::SUPPORT.0,
+                support,
+            );
+            let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+            let plans = tick.attack_plans(&params);
+
+            assert_eq!(
+                plans_skill(&plans, CRYO_SKILL),
+                !held_back,
+                "{count}: {plans:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_switch_to_attack_skips_a_held_back_skill() {
+        let catalog = holds_back(GcgSkillAiRow {
+            skill_id: 12012,
+            blocking_card_ids: vec![TestCatalog::SUPPORT.0],
+            blocking_card_count: 1,
+            ..GcgSkillAiRow::default()
+        });
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let elementals = SkillPlanParams {
+            skill_tags: vec![SkillTag::Elemental],
+            ..SkillPlanParams::default()
+        };
+        let before = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action)
+            .switch_to_attack_plans(&elementals)
+            .len();
+
+        let support = Place::Support { side: Side::Own };
+        create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            TestCatalog::SUPPORT.0,
+            support,
+        );
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        assert_eq!(tick.switch_to_attack_plans(&elementals).len(), before - 1);
     }
 
     #[test]
