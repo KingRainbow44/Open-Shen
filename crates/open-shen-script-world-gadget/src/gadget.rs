@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_player_quest::{QuestTrigger, trigger};
-use open_shen_script::{FrameSource, ScriptCx, ScriptError, bind};
+use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Vec3};
 use open_shen_world_gadget::consts::GadgetState;
 use open_shen_world_gadget::gather::Gather;
@@ -565,7 +565,7 @@ fn get_gadget_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptE
 
 /// Official `findGatherPointVec`: the frame group's gathers whose `owner` is the calling gadget.
 fn get_gather_config_id_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
-    let FrameSource::Gadget(caller) = cx.frame.source else {
+    let Ok(caller) = cx.context_gadget() else {
         debug!("GetGatherConfigIdList outside a gadget call answers no gathers");
         return Ok(Vec::new());
     };
