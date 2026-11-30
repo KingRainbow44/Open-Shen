@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
     ActOutcome, CastSource, ReactionKind, act_dungeon, act_team, act_under_way, arrive_in_act,
-    begin_act, count_reaction, leave_act, on_act_settled, season_over, surrender,
+    begin_act, count_reaction, has_run, leave_act, on_act_settled, season_over, surrender,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -133,6 +133,11 @@ fn end_run(world: &mut World, ctx: &HandlerCtx) {
 
 /// 25643, no reply: in the run's current act it restarts it, elsewhere it heads into the lounge.
 fn continue_fight(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatContinueFightReq) {
+    if !has_run(world, ctx.player) {
+        debug!("{} has no Theater run to continue", ctx.uid);
+        return;
+    }
+
     let standing = dungeon_of(world, ctx.player)
         .and_then(|scene| dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON));
     let act = act_dungeon(world, ctx.player)
@@ -1452,6 +1457,15 @@ mod tests {
         notify(&mut fixture, RoleCombatCheckEndReq::default());
 
         assert_eq!(surrender_retcodes(&mut fixture), [Retcode::FAIL.0]);
+        assert_eq!(destination(&fixture), None);
+    }
+
+    #[test]
+    fn continue_combat_without_a_run_moves_nothing() {
+        let mut fixture = fixture();
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+
         assert_eq!(destination(&fixture), None);
     }
 

@@ -19,7 +19,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
   open state is on, the run's season runs and the run waits on its fight, `season_over` (no
   season current, or not the run's, for the seam's lounge quit), `begin_act`,
-  `arrive_in_act`, `leave_act` and `act_under_way` (the act's fight for the seam), `act_team`
+  `arrive_in_act`, `leave_act`, `act_under_way` (the act's fight for the seam) and `has_run`
+  (a run kept, finished or not, for the seam's Continue Combat), `act_team`
   (the kept team as cast slots, none when one has no slot), `roll_levels` (each act's level by
   weight from `Server/RoleCombatActRoll.json`), `act_row` (the rolled level's row, else the
   first; the run's season, else season 0) and `act_coin` (the row's entries), `level_list` and

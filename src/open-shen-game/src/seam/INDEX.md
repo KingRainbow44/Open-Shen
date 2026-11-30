@@ -513,7 +513,7 @@ and info hooks, and the moderation callout.
   and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon (the latter also the
   lounge to where it was entered from, only once `season_over` holds), the unanswered
   `RoleCombatSurrenderReq` and `RoleCombatCheckEndReq` (feature-role-combat's `surrender`, then
-  into the lounge) and `RoleCombatContinueFightReq` (the run's
+  into the lounge) and `RoleCombatContinueFightReq` (nothing without a run (`has_run`), the run's
   act restarted in place, else into the lounge; a lounge
   restarts in place, another dungeon is left through `enter_from` with the way out kept), on joining a
   `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the run's `act_team` fielded as mirrors of own

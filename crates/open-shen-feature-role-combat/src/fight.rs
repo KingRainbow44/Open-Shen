@@ -115,6 +115,13 @@ fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) 
     }
 }
 
+/// For the game's seam: a run is kept, finished or not.
+pub fn has_run(world: &World, player: Entity) -> bool {
+    world
+        .get::<RoleCombat>(player)
+        .is_some_and(|role_combat| role_combat.run.is_some())
+}
+
 /// A won settle pays only while the fight 29804 entered is under way.
 pub fn act_under_way(world: &World, player: Entity) -> bool {
     world
