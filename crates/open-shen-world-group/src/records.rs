@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GroupScript, Replaceable};
 use open_shen_types::{ConfigId, UnixMillis};
+use open_shen_world_scene::scene::is_retired;
 
 use crate::event::GroupMonstersCleared;
 use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
@@ -71,7 +72,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
         return;
     };
     let script = group_ref.script.clone();
-    let scene_id = group_ref.scene_id;
+    let (scene, scene_id) = (group_ref.key.scene, group_ref.scene_id);
     let version = group_ref
         .entry
         .replaceable
@@ -92,7 +93,11 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     }
     on_tide_member_died(world, group, member);
     on_pool_member_died(world, group, member);
-    if death == DeathKind::Killed && from.kind == MemberKind::Monster && group_cleared(world, group)
+    // A retired scene's id finds the fresh instance, which this clear is not about.
+    if death == DeathKind::Killed
+        && from.kind == MemberKind::Monster
+        && group_cleared(world, group)
+        && !is_retired(world, scene)
     {
         let uid = None;
         let cleared = GroupMonstersCleared {

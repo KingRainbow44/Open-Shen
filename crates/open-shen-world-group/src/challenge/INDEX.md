@@ -27,7 +27,8 @@ finish and record notifies, the success, fail and pause events, father and child
   father's end (a still running child flagged `isSuccessWhenNotSettled` settles as a success, a
   best guess), view enters and exits (an effigy or amusement dungeon's `SceneDungeonType` keeps
   its challenges unless the last viewer leaves the scene), `finish_players_challenges` (official
-  `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`,
+  `finishAllPlayersChallengesInGroup`), `ChallengeStarted`, `ChallengeFinished` (neither raised
+  from a retired scene), `ChallengeError`,
   `ChallengeSettleHook` (official `challenge_settle_callback_`: each viewer gets its own finish
   notify once the hook fills one, else one notify goes to all), `StrengthenAdviceHook` and
   `strengthen_advice` (the seam's strengthen map, on the finish notify of a challenge not won

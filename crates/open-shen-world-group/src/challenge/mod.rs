@@ -28,7 +28,7 @@ use open_shen_world_combat::{
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{is_retired, scene_entity};
 use tracing::{debug, warn};
 
 use crate::challenge::cond::{Cond, Effect, FatherProperty, InitCx, RelaxKind};
@@ -1297,10 +1297,10 @@ fn group_id(world: &World, group: Entity) -> Option<GroupId> {
     world.get::<Group>(group).map(|held| held.key.group)
 }
 
+/// None on a retired scene: its id finds the fresh instance, which its events are not about.
 fn keys(world: &World, group: Entity) -> Option<(SceneId, GroupId)> {
-    world
-        .get::<Group>(group)
-        .map(|held| (held.scene_id, held.key.group))
+    let held = world.get::<Group>(group)?;
+    (!is_retired(world, held.key.scene)).then_some((held.scene_id, held.key.group))
 }
 
 fn group_viewers(world: &World, group: Entity) -> Vec<Uid> {

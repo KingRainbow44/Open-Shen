@@ -931,6 +931,7 @@ mod tests {
     use open_shen_world_combat::add_team_buff;
     use open_shen_world_gadget::GadgetType;
     use open_shen_world_gadget::monster::Monster;
+    use open_shen_world_group::challenge;
     use open_shen_world_group::challenge::cond::InitCx;
     use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeResult};
@@ -1663,6 +1664,32 @@ mod tests {
         assert_eq!(dungeon_of(&harness.world, player), Some(scene));
         let tower_scene = scene_of(&harness.world, TOWER).unwrap();
         assert_eq!(scene_entity(&harness.world, tower_scene), Some(scene));
+    }
+
+    #[test]
+    fn a_retired_levels_challenge_leaves_the_fresh_level_alone() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let group = harness.group(scene, SETTLE_GROUP_ID);
+        let params = vec![60, SETTLE_GROUP_ID.0, 2, 0];
+        challenge::begin(&mut harness.world, group, LOWER, ChallengeId(1), params).unwrap();
+        harness.settle();
+        let player = harness.player(OWNER);
+        let retry = TowerLevelPlan {
+            attempt: 2,
+            entry_point: None,
+            ..plan(TOWER, vec![LEFT_TIME])
+        };
+
+        let again = enter_level(&mut harness.world, player, retry).unwrap();
+        harness.settle();
+        challenge::stop(&mut harness.world, group, LOWER, false).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let instance = harness.world.get::<DungeonScene>(again).unwrap();
+        assert!(instance.challenge_left_times.0.is_empty());
+        assert!(run(&harness, again).timing.is_empty());
     }
 
     #[test]
