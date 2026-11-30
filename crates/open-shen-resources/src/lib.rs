@@ -145,6 +145,9 @@ pub use excel::craft::{
     CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUnlockMethod,
     ForgeUpdateRow, RecipeType, ReliquaryDecomposeRow,
 };
+pub use excel::crystal_link::{
+    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
+};
 pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,

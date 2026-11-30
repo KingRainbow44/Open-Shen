@@ -220,6 +220,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
   `CombineUnlockMethod` (`None` on a pack without the column); `ReliquaryDecomposeRow`, the
   strongbox recipe with the pack's 3.4-seeded `dropId` (0 on newer recipes).
+- `excel/crystal_link.rs`: 062's `CrystalLinkTables` (level, difficulty by schedule and id, cond
+  and effect buff rows), `schedule_levels` and `difficulty`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band

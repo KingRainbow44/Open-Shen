@@ -122,7 +122,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::SendMail => CondAction::SendMail(nth(params, 0)?),
         Action::SetScoreLimit => CondAction::SetScoreLimit(nth(params, 0)?),
         Action::ForbidGroup | Action::ActiveGroup => CondAction::Nothing,
-        Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
+        Action::UnlockFleurFairDungeon
+        | Action::FleurFairOpenDungeonSection
+        | Action::OpenCrystalLinkLevel => {
             return Err(ExecError::Unsupported);
         }
         Action::OpenWinterCampExplore

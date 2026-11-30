@@ -10,6 +10,7 @@ pub(crate) mod chess;
 pub(crate) mod combat;
 pub(crate) mod coop;
 pub(crate) mod craft;
+pub(crate) mod crystal_link;
 pub(crate) mod daily_task;
 pub(crate) mod delivery;
 pub(crate) mod dungeon;
