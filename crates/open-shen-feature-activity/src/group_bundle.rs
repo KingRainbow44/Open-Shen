@@ -15,11 +15,13 @@ pub struct RegisterGroupBundle {
 
 impl Intent for RegisterGroupBundle {}
 
-/// Official `unregisterGroupBundle(bundle_id, false)`; the seam runs 069's `unregister`.
+/// Official `unregisterGroupBundle(bundle_id, force)`; the seam runs 069's `unregister`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterGroupBundle {
     pub uid: Uid,
     pub bundle_id: u32,
+    /// The groups unload at once; only a Vintage hunting gallery's stop asks it.
+    pub force: bool,
 }
 
 impl Intent for UnregisterGroupBundle {}
@@ -72,7 +74,12 @@ pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
         return;
     };
 
-    request(world, UnregisterGroupBundle { uid, bundle_id });
+    let unregister = UnregisterGroupBundle {
+        uid,
+        bundle_id,
+        force: false,
+    };
+    request(world, unregister);
 }
 
 #[cfg(test)]

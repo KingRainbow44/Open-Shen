@@ -691,7 +691,7 @@ fn unregister_group_bundle(
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
-    if !group_link::unregister(world, player, intent.bundle_id, false) {
+    if !group_link::unregister(world, player, intent.bundle_id, intent.force) {
         debug!("{intent:?} refused");
     }
 }
