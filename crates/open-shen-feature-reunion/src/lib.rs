@@ -32,7 +32,6 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_mission_info);
     r.on_request(handlers::on_take_watcher);
     r.on_request(handlers::on_take_mission);
-    r.on_request(handlers::on_privilege_info);
 }
 
 /// Official `isReunionPrivilegeValid`: a running reunion with a use left today that covers it.

@@ -13,8 +13,7 @@ use open_shen_player_watcher::{
 };
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    ActionReasonType, GetReunionMissionInfoReq, GetReunionMissionInfoRsp,
-    GetReunionPrivilegeInfoReq, GetReunionPrivilegeInfoRsp, GetReunionSignInInfoReq,
+    ActionReasonType, GetReunionMissionInfoReq, GetReunionMissionInfoRsp, GetReunionSignInInfoReq,
     GetReunionSignInInfoRsp, ReunionActivateNotify, ReunionBriefInfo, ReunionBriefInfoReq,
     ReunionBriefInfoRsp, ReunionDailyRefreshNotify, ReunionMissionInfo,
     ReunionPrivilegeChangeNotify, ReunionPrivilegeInfo, ReunionSettleNotify, ReunionSignInInfo,
@@ -595,23 +594,6 @@ fn take_mission(world: &mut World, player: Entity, index: u32) -> Result<Active,
     let kept = active.clone();
     update(world, player, |stored| *stored = kept);
     Ok(active)
-}
-
-pub(crate) fn on_privilege_info(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    _req: GetReunionPrivilegeInfoReq,
-) -> GetReunionPrivilegeInfoRsp {
-    let Some(active) = record(world, ctx.player).active else {
-        return GetReunionPrivilegeInfoRsp {
-            retcode: Retcode::REUNION_NOT_ACTIVATED.0,
-            ..GetReunionPrivilegeInfoRsp::default()
-        };
-    };
-    GetReunionPrivilegeInfoRsp {
-        privilege_info: Some(privilege_info(&active)),
-        ..GetReunionPrivilegeInfoRsp::default()
-    }
 }
 
 /// Official `addPrivilegeCount` with its `ReunionPrivilegeChangeNotify`; false while none runs.
