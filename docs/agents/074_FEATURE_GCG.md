@@ -1879,9 +1879,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     is looked up by that schedule id (0x1478F7C80), so the rule set rotates with the calendar
     entry's schedule, not with a field the server sends.
   - "Is the mode open" (0x1478F75A0) is the activity detail's bool: `GCGFestivalDetailInfo`
-    (oneof 1632) `is_gcg_festival_mode_open`, or for the unmapped oneof 1700 (activity 5230's
-    detail) its bool at 0x38. While it is false the page shows the open date it computes as
-    `begin_time + 86400 * openDay - 86400` and hides the match buttons (0x14CB553C0).
+    (oneof 1632) `is_gcg_festival_mode_open`, or for oneof 1700 (activity 5230's detail) its
+    bool at 0x38, mapped as `is_mode_open` since 12-01. While it is false the page shows the
+    open date it computes as `begin_time + 86400 * openDay - 86400` and hides the match buttons
+    (0x14CB553C0).
   - The card game page router (0x150F2A730) opens the festival page by the row's mode: `PICK` and
     `RUSH_PICK` one page (0x150930E50, class `INIDLOPHEHJ`), `ABC` another (0x150F2AF60,
     `OICGEPMPIEJ`), the plain modes `IELOFBOADDK` (built from the schedule id, a

@@ -581,7 +581,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 command ids of the roguelike rune trigger and shikigami upgrade requests, built on the base schema, q368 assumed): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies, the Bartender, Vintage Market, coin collect skill, Effigy Challenge, Sea Lamp, Lantern Rite fireworks and Fleur Fair requests): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-174 (test), PRO-175 (test), PRO-177 (test), PRO-179 (test), PRO-180 (test)
 - [ ] client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify` have no 7.2 command id): FEA-283 (test)
-- [ ] client recovery (the 7.2 `RogueSwitchAvatarReq`, 1365, holds only the onstage list and the current avatar, so the room check refuses it; `RogueSwitchAvatarRsp` has no 7.2 command id): FEA-283 (test)
+- [ ] client recovery (`RogueSwitchAvatarRsp` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
@@ -662,6 +662,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347, WLD-386 (test)
 - [ ] human decision (053 open question: bind `StopReminder` and `SetLimitOptimization` with nothing sent, no 7.2 command reaching either): WLD-160 (test), WLD-365 (test)
+- [ ] human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer): FEA-283 (test), PRO-178 (test)
 - [ ] human decision (066 open question 1: retire FEA-92): FEA-92
 - [ ] human decision (068 Q3): FEA-106
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)

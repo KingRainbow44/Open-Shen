@@ -5416,8 +5416,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
   emptied when a run starts, passes or fails (official `clearCoinA`).
 - `RogueSwitchAvatarReq` (1246, base schema; 7.2 1365 carries only the onstage list and the
-  current avatar, no dungeon or room, so this check refuses it, 009 12-01): a spring room of the
-  running level, one to four copies onstage, the current one among them
+  current avatar, 009 12-01, so a request naming neither dungeon nor room takes the running
+  level's dungeon and the player's room, open question): a spring room of the running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
@@ -6002,10 +6002,10 @@ GCG-65) lives beside it as `gcg_festival::AUTO_BATTLE_CARD_KIND`. Its detail sel
 `is_mode_open` (7.2 1) is true while the record's schedule opens its mode, by the same rule as
 `is_gcg_festival_mode_open` (the 7.2 page's open check reads both flags alike). The message's
 other 7.2 fields (a list at 6, three messages at 9, 10 and 13) are not mapped and stay client
-recovery. The block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
-are the row's 1523001 to 1523003, registered by the base and stepped by feature-gcg from an
-Automatic Artistry duel's settle (074 "Heated Battle Mode", `watchers::report_settle`). Test:
-`automatic_artistry_s_mode_stays_closed_until_its_open_day`.
+recovery. The block goes out on every record of the kind, open day or not, as the PvE kinds'
+do. Its watchers are the row's 1523001 to 1523003, registered by the base and stepped by
+feature-gcg from an Automatic Artistry duel's settle (074 "Heated Battle Mode",
+`watchers::report_settle`). Test: `automatic_artistry_s_mode_stays_closed_until_its_open_day`.
 
 ### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
 
@@ -7340,6 +7340,10 @@ most need an operator calendar entry, set through admin:
   took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
   and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
   Answered (human, 11-28-2026): keep the official form, as built.
+- `RogueSwitchAvatarReq` on 7.2 (1365) carries no `dungeon_id` or `cell_id`: should a request
+  with both 0 take the running level's dungeon and the player's room and run official's spring
+  checks there? Without it the 7.2 client can never switch. Built meanwhile on that assumed
+  answer; a request naming either keeps official's comparison (FEA-283, PRO-178).
 
 ## Progress
 
@@ -8910,3 +8914,8 @@ most need an operator calendar entry, set through admin:
   roguelike detail now goes out on 7.2 at `ActivityInfo` 1468, and `RogueSwitchAvatarReq` decodes
   on 1365 without the dungeon and room the spring check reads (FEA-283, PRO-178). In-game checks
   under GCG-65, PRO-178 and PRO-320, not run.
+- [12-01-2026] FEA-283 on `fix/proto-v72-roguelike-detail-artistry-open`: `switch_avatar` takes
+  the running level's dungeon and the player's room when the request names neither, as the 7.2
+  `RogueSwitchAvatarReq` does. Built on the assumed answer to the open question
+  ("`RogueSwitchAvatarReq` on 7.2"). The test failed first. `RogueSwitchAvatarRsp` has no 7.2
+  command id, so nothing answers on 7.2. In-game checks under FEA-283 and PRO-178, not run.
