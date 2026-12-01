@@ -3580,3 +3580,14 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     unbuilt `CLEAR_FEATURE_TAG_VEHICLE` exec (7508303); only a forced accept reaches 7508304.
   - Tests first: the gate's widget refusal and `NoExhibitionData` unit tests and the real-pack
     7011 and 74025 refusals failed before the change.
+- [12-01-2026] (12:17:22) On `feat/feature-craft-cook-pot-quest`: `FINISH_ANY_FOOD_COOK` has its
+  producer. Main decodes the 7.2 `PlayerCookReq`'s pot (field 2 the group, 13 the config, base
+  `cooking_gadget_group_id` and `cooking_gadget_config_id`), so the 11-30 16:35:50 client pass's
+  open order is settled. feature-craft's `cook` publishes `FoodCooked` once per dish line cooked at
+  a named pot (068 Events and intents), the seam raises `QuestTrigger::FoodCooked`, and the
+  content needs `CRAFT` instead of `UNBUILT_QUEST_POT` (removed), so 76033 and 76059 open at
+  accept with feature-craft loaded. 3.4 has no quest pot; the content and its per-dish trigger
+  stay assumed readings. One auto cook with an assistant can finish and fail 7605906 in item id
+  order; the official order is unknown. Tests first: the gate unit test, the real-pack
+  `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks` and feature-craft's two publish
+  tests failed before the change. In-game checks under QST-59 and QST-286, not run.

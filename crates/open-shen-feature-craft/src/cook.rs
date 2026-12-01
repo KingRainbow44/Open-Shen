@@ -14,7 +14,7 @@ use open_shen_proto::game::{
     Retcode,
 };
 use open_shen_resources::{ConstValues, CookBonusRow, CookBonusType, CookRecipeRow, Table};
-use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, ConfigId, DropId, GroupId, ItemCount, ItemId, Uid, UnixMillis};
 use tracing::{error, warn};
 
 use crate::life::{EffectTarget, LifeEffect};
@@ -89,6 +89,17 @@ pub struct RecipeUnlocked {
 }
 
 impl Event for RecipeUnlocked {}
+
+/// Assumed: a dish cooked at a quest pot, the 7.2 request's pot gadget; the seam hands it on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FoodCooked {
+    pub uid: Uid,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub item_id: ItemId,
+}
+
+impl Event for FoodCooked {}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CookResult {
@@ -206,6 +217,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         count,
     };
     watchers::cooked(world, player, &report);
+    publish_pot_cook(world, player, req, &outputs.items);
 
     Ok(CookResult {
         qte_quality,
@@ -214,6 +226,28 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         items: outputs.items,
         extra: outputs.extra,
     })
+}
+
+/// One per dish line; a cook naming no pot gadget raises none.
+fn publish_pot_cook(world: &mut World, player: Entity, req: &PlayerCookReq, dishes: &[ItemCount]) {
+    let group_id = GroupId(req.cooking_gadget_group_id);
+    let config_id = ConfigId(req.cooking_gadget_config_id);
+    if group_id.0 == 0 || config_id.0 == 0 {
+        return;
+    }
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    for dish in dishes {
+        let cooked = FoodCooked {
+            uid,
+            group_id,
+            config_id,
+            item_id: dish.item,
+        };
+        emit(world, cooked);
+    }
 }
 
 /// Official `onPlayerCookArgsReq`: the widest `CookWidenJudgeArea`, 0 without one.
@@ -831,6 +865,37 @@ mod tests {
         assert_eq!(result.items, [line(PERFECT_DISH, 5)]);
         assert_eq!(harness.count(PERFECT_DISH), 5);
         assert_eq!(harness.count(RICE), 10);
+    }
+
+    #[test]
+    fn each_dish_cooked_at_a_pot_is_published_with_the_pot() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        let mut request = req(RECIPE, 2, 1);
+        request.cooking_gadget_group_id = 133601030;
+        request.cooking_gadget_config_id = 30001;
+
+        cook(&mut harness.world, harness.player, &request).unwrap();
+        harness.settle();
+
+        let cooked = FoodCooked {
+            uid: UID,
+            group_id: GroupId(133601030),
+            config_id: ConfigId(30001),
+            item_id: NORMAL_DISH,
+        };
+        assert_eq!(harness.world.resource::<PotCooks>().0, [cooked]);
+    }
+
+    #[test]
+    fn a_cook_naming_no_pot_publishes_nothing() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1)).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get_resource::<PotCooks>().is_none());
     }
 
     #[test]

@@ -473,11 +473,12 @@ mod tests {
             Startability::Startable
         );
         assert_eq!(
+            startability_with(&pot, None, MAIN, &[], &handlers),
+            needs(QuestContentType::FinishAnyFoodCook, "feature-craft")
+        );
+        assert_eq!(
             startability_with(&pot, None, MAIN, &loaded, &handlers),
-            needs(
-                QuestContentType::FinishAnyFoodCook,
-                "unbuilt-quest-pot-cook"
-            )
+            Startability::Startable
         );
         assert_eq!(
             startability_with(&widget, None, MAIN, &loaded, &handlers),

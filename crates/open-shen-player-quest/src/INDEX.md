@@ -87,7 +87,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
   while none is) and the assumed `FINISH_ANY_FOOD_COOK` (a dish at the pot's group and config,
-  any or one `param_str` lists; its trigger is unbuilt, so its mains stay refused).
+  any or one `param_str` lists; feature-craft's pot cooks raise it through the seam).
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
   that dungeon), `DUNGEON_OPEN_STATUE` (a statue claim of its dungeon), `FINISH_DAILY_DUNGEON`
@@ -462,8 +462,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal battle
   ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish,
   card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too,
-  the assumed sold out shops, achievement moves, exhibition writes and widget slot changes from the
-  seam, and the assumed avatar animal catches, quest pot dishes, misc renames and train calls
+  the assumed sold out shops, achievement moves, exhibition writes, widget slot changes and quest
+  pot dishes from the seam, and the assumed avatar animal catches, misc renames and train calls
   nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger` (a dungeon
   settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or
   another scene clears it; any scene entry registers the scene and room ranges again and re-checks

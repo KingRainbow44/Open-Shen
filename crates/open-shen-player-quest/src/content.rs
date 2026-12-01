@@ -25,7 +25,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 use crate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
     UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_PLAYER_TRAIN,
-    UNBUILT_QUEST_CHECK, UNBUILT_QUEST_POT, UNBUILT_WIDGET_ATTACH,
+    UNBUILT_QUEST_CHECK, UNBUILT_WIDGET_ATTACH,
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
@@ -671,7 +671,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(quest::parent_quest_state_equal_now),
     ),
     recovered_on(
-        UNBUILT_QUEST_POT,
+        CRAFT,
         QuestContentType::FinishAnyFoodCook,
         craft::finish_any_food_cook,
         None,

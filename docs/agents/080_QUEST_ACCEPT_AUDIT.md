@@ -1699,7 +1699,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `EVENTS_ITEM_STATUS` | 0 | 2 | - | no handler | not built: no system or sibling |
   | `EXHIBITION_ACCUMULATE_GT_EQ` | 0 | 4 | - | no handler | not built: no system or sibling |
   | `FAIL_DUNGEON` | 0 | 3 | the settle (a quit, a team wipe, the time out) | world-dungeon's `DungeonSettled` | matches `playerSettle` |
-  | `FINISH_ANY_FOOD_COOK` | 0 | 7 | - | no handler | not built: cooking at a quest pot is not modelled |
+  | `FINISH_ANY_FOOD_COOK` | 0 | 7 | `PlayerCookReq` naming a pot (7.2 fields 2 and 13) | feature-craft's `FoodCooked`, one per dish | assumed: 3.4 has no quest pot, the per-dish reading is ours |
   | `FINISH_DUNGEON` | 13 | 7 | the success settle | `DungeonSettled` | matches |
   | `FINISH_ITEM_GIVING` | 319 | 107 | `ItemGivingReq` | `giving::on_item_giving`, `ContentEvent::ItemGiving` | matches (`params[0]` the giving, set 1) |
   | `FISHING_SUCC` | 2 | 1 | `FishBattleEndReq` | seam `fishing.rs`, `FishingSucc` | matches (param 0 filters furniture fish) |

@@ -22,7 +22,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
-use crate::cook::{COOK_DROP_PARAM, Cooking, RecipeUnlocked};
+use crate::cook::{COOK_DROP_PARAM, Cooking, FoodCooked, RecipeUnlocked};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -432,12 +432,21 @@ fn record(world: &mut World, event: &RecipeUnlocked) {
     world.get_resource_or_init::<Published>().0.push(*event);
 }
 
+/// Every `FoodCooked` this test saw, in order.
+#[derive(Resource, Default)]
+pub(crate) struct PotCooks(pub Vec<FoodCooked>);
+
+fn record_pot_cook(world: &mut World, event: &FoodCooked) {
+    world.get_resource_or_init::<PotCooks>().0.push(*event);
+}
+
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-craft",
     api: 1,
     build: |registrar| {
         registrar.add(crate::PLUGIN);
         registrar.on_event(record);
+        registrar.on_event(record_pot_cook);
     },
 };
 

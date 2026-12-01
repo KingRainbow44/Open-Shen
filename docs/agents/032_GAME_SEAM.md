@@ -2169,3 +2169,7 @@ None.
     answer in 049); `SuiteRef::RandomOf` (player-quest draws the random suite itself,
     `refresh_group_suite_random_draws_only_from_the_listed_suites`); the duplicate equip and leaf
     row tasks.
+- [12-01-2026] (12:36:39) From 068 and 059 on `feat/feature-craft-cook-pot-quest`:
+  `seam/craft.rs` `register_quest`, with feature-craft and player-quest, also routes craft's
+  `cook::FoodCooked { uid, group_id, config_id, item_id }` to `QuestTrigger::FoodCooked` through
+  the `PlayerIndex` lookup, as it does `RecipeUnlocked`. Docs only.

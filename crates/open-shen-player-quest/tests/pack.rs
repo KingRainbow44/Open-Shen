@@ -469,14 +469,13 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 8] = [
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 7] = [
     (5011, "unbuilt-abyss-war-clear"),
     (7011, "unbuilt-widget-attach"),
     (7013, "unbuilt-player-train"),
     (19182, "unbuilt-quest-check"),
     (71139, "unbuilt-scenery-end"),
     (75000, "unbuilt-misc-rename"),
-    (76033, "unbuilt-quest-pot-cook"),
     (76189, "unbuilt-avatar-animal-catch"),
 ];
 
@@ -510,6 +509,28 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
     }
 
     assert!(open.is_empty(), "not refused for their producer: {open:?}");
+}
+
+/// 76033 (The Chef's Tale) and 76059 wait on dishes cooked at pot 30001 of group 133601030.
+const QUEST_POT_MAINS: [MainQuestId; 2] = [MainQuestId(76033), MainQuestId(76059)];
+
+#[test]
+fn the_quest_pot_mains_open_once_feature_craft_raises_their_cooks() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let needs_craft = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { plugin, .. } if *plugin == "feature-craft");
+
+    for main in QUEST_POT_MAINS {
+        let bare = startability(&data, main, &[]);
+        let with_craft = startability(&data, main, &["feature-craft"]);
+
+        let Startability::Blocked(reasons) = bare else {
+            panic!("{main:?} opens with no cook producer");
+        };
+        assert!(reasons.iter().any(needs_craft), "{main:?}: {reasons:?}");
+        assert_eq!(with_craft, Startability::Startable, "{main:?}");
+    }
 }
 
 /// Waits at 7402526 on exhibition 13502001's accumulable value.
