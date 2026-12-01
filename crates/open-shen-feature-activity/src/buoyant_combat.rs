@@ -114,11 +114,19 @@ pub fn gallery_settled(
     let mut detail =
         read_detail::<BuoyantCombatDetailBin>(world, player, activity).unwrap_or_default();
     let best = detail.best_scores.entry(level.day_index).or_default();
+    let old_level = level.score_level(*best);
     let is_new_record = settle.final_score > *best;
     if is_new_record {
         *best = settle.final_score;
     }
+    let new_level = level.score_level(*best);
     write_detail(world, player, activity, &detail);
+
+    if new_level > old_level {
+        let kind = WatcherTriggerType::BuoyantCombatReachNewScoreLevel;
+        let levels = (old_level, new_level);
+        watcher::report_with(world, player, kind, &levels, score_level_step);
+    }
 
     let notify = BuoyantCombatSettleNotify {
         gallery_id: settle.gallery_id,
@@ -144,6 +152,13 @@ fn reach_score_step(
         .is_some_and(|score| settle.final_score >= score);
 
     (gallery && reached).then_some(Step::Add(1))
+}
+
+/// Official `BuoyantCombatReachNewScoreLevelWatcher`: `param[0]` a level the best rose to or past.
+fn score_level_step(config: &WatcherConfig, &(old, new): &(u32, u32)) -> Option<Step> {
+    let level = config.param(0)?;
+
+    (old < level && level <= new).then_some(Step::Add(1))
 }
 
 /// Official `toClient`: each day's level with its start and its best.
@@ -190,6 +205,8 @@ mod tests {
     const LATE_GALLERY: u32 = 8001;
     /// Counts runs of `FIRST_GALLERY` scoring 250 or more.
     const SCORE_WATCHER: u32 = 1_503_004;
+    /// Counts new bests raising a day's score level from below 2 to 2 or more.
+    const LEVEL_WATCHER: u32 = 1_503_010;
 
     fn pack() -> ResourcePack {
         let mut tables = activity_tables();
@@ -197,7 +214,7 @@ mod tests {
         activities.push(NewActivityRow {
             activity_id: BUOYANT,
             activity_type: TypeName::Known(NewActivityType::BuoyantCombat),
-            watchers: vec![SCORE_WATCHER],
+            watchers: vec![SCORE_WATCHER, LEVEL_WATCHER],
             ..NewActivityRow::default()
         });
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
@@ -213,12 +230,24 @@ mod tests {
             progress: 10,
             ..ActivityWatcherRow::default()
         });
+        let mut params: [Box<str>; 5] = Default::default();
+        params[0] = "2".into();
+        watchers.push(ActivityWatcherRow {
+            id: LEVEL_WATCHER,
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::BuoyantCombatReachNewScoreLevel),
+                params,
+            },
+            progress: 10,
+            ..ActivityWatcherRow::default()
+        });
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let level = |id, day_index, gallery_id| BuoyantCombatLevelRow {
             id,
             day_index,
             gallery_id,
+            watcher_score: vec![100, 250, 400],
         };
         let listed = BuoyantCombatRow {
             activity_id: BUOYANT,
@@ -349,6 +378,17 @@ mod tests {
         );
         assert_eq!(bests(&harness), [300, 0]);
         assert_eq!(harness.watcher_cur(SCORE_WATCHER), 1);
+    }
+
+    #[test]
+    fn a_new_best_rising_past_a_score_level_moves_its_watcher() {
+        let mut harness = Harness::open_in(BUOYANT, pack());
+
+        for score in [120, 260, 200, 300, 500] {
+            settle(&mut harness, FIRST_GALLERY, score, Ok(()));
+        }
+
+        assert_eq!(harness.watcher_cur(LEVEL_WATCHER), 1);
     }
 
     #[test]

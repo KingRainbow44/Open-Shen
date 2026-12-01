@@ -766,6 +766,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::MainCoopVarEqual),
     leaf(T::FinishAllArenaChallengeWatcherInSchedule),
     leaf(T::GalleryBuoyantCombatReachScore),
+    leaf(T::BuoyantCombatReachNewScoreLevel),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -1204,6 +1205,7 @@ mod tests {
     fn the_gallery_settle_kinds_are_leaves_their_settles_report() {
         for kind in [
             T::GalleryBuoyantCombatReachScore,
+            T::BuoyantCombatReachNewScoreLevel,
             T::ElectroherculesBattleFinishLevel,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
