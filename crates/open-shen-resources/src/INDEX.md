@@ -507,7 +507,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RogueMonsterDifficulty`), `default_runes`, `content_days`, `level_weights`,
   `shikigami_max_level`, `shikigami_level`, `RogueDiaryStageRow::first_dungeon` and the room
   lookups `dungeon_cells`, `cell`, `cell_of_group`, `dungeon_sequences`, `monster_pools` and
-  `token`.
+  `token`; the card, curse and curse pool rows with `RoguelikeEffect`, the optional server-only
+  `Server/RoguelikeCardPool.json`, and the card lookups `card_depot_id`, `depot_cards`,
+  `card_type_odds`, `curse_pool`, `curse_weights`, `refresh_cost`, `card_of_sgv` and
+  `max_free_refreshes`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and

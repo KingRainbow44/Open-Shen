@@ -339,10 +339,12 @@ pub use excel::reunion::{
 };
 pub use excel::reward::RewardRow;
 pub use excel::roguelike::{
-    ActivityEntryRow, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow, RogueDungeonCellRow,
-    RogueMonsterDifficulty, RogueMonsterPoolRow, RogueSequenceCell, RogueSequenceRow,
-    RogueStageRow, RogueTokenRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
-    RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
+    ActivityEntryRow, CardDepot, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow,
+    RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow, RogueSequenceCell,
+    RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow, RoguelikeCardRow,
+    RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow, RoguelikeDungeonWeightRow,
+    RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables,
+    ShikigamiUnlockCond, ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

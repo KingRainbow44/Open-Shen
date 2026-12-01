@@ -1,5 +1,8 @@
 //! The roguelike dungeon and rogue diary tables, and the activity's content stay.
 
+use std::collections::BTreeMap;
+
+use open_shen_types::ElementType;
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -17,6 +20,13 @@ const SEQUENCE_EXCEL: &str = "ExcelBinOutput/RogueSequenceExcelConfigData.json";
 const CELL_WEIGHT_EXCEL: &str = "ExcelBinOutput/RogueCellWeightExcelConfigData.json";
 const MONSTER_POOL_EXCEL: &str = "ExcelBinOutput/RogueMonsterPoolExcelConfigData.json";
 const TOKEN_EXCEL: &str = "ExcelBinOutput/RogueTokenExcelConfigData.json";
+const CARD_EXCEL: &str = "ExcelBinOutput/RoguelikeCardExcelConfigData.json";
+const CURSE_EXCEL: &str = "ExcelBinOutput/RoguelikeCurseExcelConfigData.json";
+const CURSE_POOL_EXCEL: &str = "ExcelBinOutput/RoguelikeCursePoolExcelConfigData.json";
+const CARD_POOL_OVERLAY: &str = "Server/RoguelikeCardPool.json";
+
+/// A card depot's cards by type, each card with its draw weight.
+pub type CardDepot = BTreeMap<RoguelikeCardType, BTreeMap<u32, u32>>;
 
 /// `RogueStageExcelConfigData`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -33,6 +43,8 @@ pub struct RogueStageRow {
     pub unlock_rune_list: Vec<u32>,
     /// A `RewardExcelConfigData` id, taken once the stage is passed.
     pub first_pass_reward_id: u32,
+    /// Server-only: the draws without an SSR card after which the next one is SSR; 0 never.
+    pub ssr_max_rand_count: u32,
 }
 
 impl Row for RogueStageRow {
@@ -129,6 +141,18 @@ pub struct RoguelikeDungeonWeightRow {
     pub level: u32,
     pub dungeon_id: u32,
     pub weight: u32,
+    /// The card depots of the dungeon's rooms; 0 draws nothing there.
+    pub normal_card_pool_id: u32,
+    pub elite_card_pool_id: u32,
+    pub elite_hard_card_pool_id: u32,
+    pub shop_card_pool_id: u32,
+    pub boss_card_pool_id: u32,
+    /// A `RoguelikeCursePoolExcelConfigData` pool id.
+    pub curse_pool_id: u32,
+    /// Percent a store card's pick brings a curse.
+    pub shop_curse_prob: u32,
+    /// `[item id, count]` of one card refresh.
+    pub refresh_card_cost: Vec<u32>,
 }
 
 impl Row for RoguelikeDungeonWeightRow {
@@ -352,6 +376,222 @@ impl Row for RogueTokenRow {
     }
 }
 
+/// Official `RoguelikeCardType`; the excel spells it `TPYE`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+pub enum RoguelikeCardType {
+    #[serde(rename = "ROGUELIKE_CARD_TPYE_SSR")]
+    Ssr,
+    #[serde(rename = "ROGUELIKE_CARD_TPYE_SR")]
+    Sr,
+    #[serde(rename = "ROGUELIKE_CARD_TPYE_R")]
+    R,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+impl RoguelikeCardType {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Ssr => 1,
+            Self::Sr => 2,
+            Self::R => 3,
+        }
+    }
+
+    fn from_name(name: &str) -> Self {
+        match name {
+            "ROGUELIKE_CARD_TPYE_SSR" => Self::Ssr,
+            "ROGUELIKE_CARD_TPYE_SR" => Self::Sr,
+            "ROGUELIKE_CARD_TPYE_R" => Self::R,
+            _ => Self::None,
+        }
+    }
+}
+
+/// Official `RoguelikeEffectType`; the gadget, mist and talent kinds read as `Other`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RoguelikeEffectType {
+    #[serde(rename = "ROGUELIKE_EFFECT_STATIC_COMBAT")]
+    StaticCombat,
+    #[serde(rename = "ROGUELIKE_EFFECT_DYNAMIC_COMBAT")]
+    DynamicCombat,
+    #[serde(rename = "ROGUELIKE_EFFECT_RANDOM_CLEAR_A_CURSE")]
+    RandomClearACurse,
+    #[serde(rename = "ROGUELIKE_EFFECT_CLEAR_ALL_CURSE")]
+    ClearAllCurse,
+    #[serde(rename = "ROGUELIKE_EFFECT_ADD_RUNE_MAX_COUNT")]
+    AddRuneMaxCount,
+    #[serde(rename = "ROGUELIKE_EFFECT_ADD_RUNE_USE_COUNT")]
+    AddRuneUseCount,
+    #[serde(rename = "ROGUELIKE_EFFECT_FILL_RUNE_USE_COUNT")]
+    FillRuneUseCount,
+    #[serde(rename = "ROGUELIKE_EFFECT_USE_RUNE_PROB_NOT_SUB")]
+    UseRuneProbNotSub,
+    #[serde(rename = "ROGUELIKE_EFFECT_CLEAR_MIST")]
+    ClearMist,
+    #[serde(rename = "ROGUELIKE_EFFECT_ADD_RESOURCE")]
+    AddResource,
+    #[serde(rename = "ROGUELIKE_EFFECT_ADD_CARD_TYPE_WEIGHT")]
+    AddCardTypeWeight,
+    #[serde(rename = "ROGUELIKE_EFFECT_ADD_CARD_TYPE_WEIGHT_ROOM_FIRST")]
+    AddCardTypeWeightRoomFirst,
+    #[serde(rename = "ROGUELIKE_EFFECT_SUB_REFRESH_CARD_COST")]
+    SubRefreshCardCost,
+    #[serde(rename = "ROGUELIKE_EFFECT_SUB_CURSE_PROB")]
+    SubCurseProb,
+    #[serde(rename = "ROGUELIKE_EFFECT_PROB_FREE_REFRESH_CARD")]
+    ProbFreeRefreshCard,
+    #[serde(rename = "ROGUELIKE_EFFECT_RANDOM_AVATAR_NOHEAL")]
+    RandomAvatarNoheal,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// Official `RoguelikeEffectExcelConfig`, shared by cards and curses.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoguelikeEffect {
+    pub effect_type: RoguelikeEffectType,
+    pub effect_key: String,
+    pub effect_param: String,
+    /// Added to a dynamic value before the client shows it.
+    pub display_offset: i32,
+}
+
+impl RoguelikeEffect {
+    /// Official `strToNum` over the whole param.
+    pub fn number(&self) -> Option<u32> {
+        self.effect_param.trim().parse().ok()
+    }
+
+    pub fn float(&self) -> Option<f32> {
+        self.effect_param.trim().parse().ok()
+    }
+
+    /// Official `splitToList<unsigned int>`; `None` when any part does not parse.
+    pub fn numbers(&self) -> Option<Vec<u32>> {
+        let parts = self.effect_param.split(',');
+        parts.map(|part| part.trim().parse().ok()).collect()
+    }
+
+    /// `"<card type>,<weight>"` of the card type weight kinds.
+    pub fn card_type_weight(&self) -> Option<(RoguelikeCardType, u32)> {
+        let (name, weight) = self.effect_param.split_once(',')?;
+        let card_type = RoguelikeCardType::from_name(name.trim());
+        let weight = weight.trim().parse().ok()?;
+        (card_type != RoguelikeCardType::None).then_some((card_type, weight))
+    }
+}
+
+/// `RoguelikeCardExcelConfigData`; the last four columns are official 3.4's server-only ones.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoguelikeCardRow {
+    pub id: u32,
+    #[serde(rename = "type")]
+    pub card_type: RoguelikeCardType,
+    /// A card listing runes joins a depot only when the run chose one of them.
+    pub related_rune_list: Vec<u32>,
+    /// A card listing elements joins a depot only when the team holds all of them.
+    pub related_element_list: Vec<ElementType>,
+    pub effect_config: RoguelikeEffect,
+    pub is_clear_at_next_level: bool,
+    /// Picks a run may make of the card; 0 reads as official's 1.
+    pub stack_limit: u32,
+    /// A picked card takes the other cards of its group out of the run's depots.
+    pub exclusive_group_id: u32,
+    /// A picked card adds `related_add_weight` to each card of its group.
+    pub related_group_id: u32,
+    pub related_add_weight: u32,
+}
+
+impl Row for RoguelikeCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl RoguelikeCardRow {
+    pub fn stack_limit(&self) -> u32 {
+        self.stack_limit.max(1)
+    }
+
+    /// Official's element pattern: one bit per listed element's code.
+    pub fn element_mask(&self) -> u32 {
+        let bits = self.related_element_list.iter();
+        bits.fold(0, |mask, element| mask | 1 << element.code())
+    }
+}
+
+/// `RoguelikeCurseExcelConfigData`, one row per curse group; `level` is its stack limit.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoguelikeCurseRow {
+    pub group_id: u32,
+    pub level: u32,
+    pub effect_config: RoguelikeEffect,
+    pub is_clear_at_next_level: bool,
+}
+
+impl Row for RoguelikeCurseRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.group_id
+    }
+}
+
+/// `RoguelikeCursePoolExcelConfigData`; `weight` is official 3.4's server-only column.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoguelikeCursePoolRow {
+    #[serde(rename = "LDDDHCCLGPH")]
+    pub id: u32,
+    pub pool_id: u32,
+    pub group_id: u32,
+    pub weight: u32,
+}
+
+impl Row for RoguelikeCursePoolRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `Server/RoguelikeCardPool.json`: official 3.4's server-only `RogueCardPoolData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoguelikeCardPoolRow {
+    pub id: u32,
+    pub card_pool_id: u32,
+    pub card_type: RoguelikeCardType,
+    /// Percent of a draw the card type takes in this depot; every row of the type repeats it.
+    pub prob: u32,
+    pub card_id: u32,
+    pub weight: u32,
+}
+
+impl Row for RoguelikeCardPoolRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Official `mergeRoguelikeCardDepotMap`: a card already in the depot keeps its weight.
+fn add_card(depot: &mut CardDepot, row: &RoguelikeCardPoolRow) {
+    let cards = depot.entry(row.card_type).or_default();
+    cards.entry(row.card_id).or_insert(row.weight);
+}
+
 /// `RogueDiaryStageExcelConfigData`: a diary stage's dungeons by difficulty.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -397,6 +637,11 @@ pub struct RoguelikeTables {
     pub cell_weights: Table<RogueCellWeightRow>,
     pub monster_pools: Table<RogueMonsterPoolRow>,
     pub tokens: Table<RogueTokenRow>,
+    pub cards: Table<RoguelikeCardRow>,
+    pub curses: Table<RoguelikeCurseRow>,
+    pub curse_pools: Table<RoguelikeCursePoolRow>,
+    /// Empty when the pack has no `Server/RoguelikeCardPool.json`.
+    pub card_pools: Table<RoguelikeCardPoolRow>,
 }
 
 impl RoguelikeTables {
@@ -413,10 +658,14 @@ impl RoguelikeTables {
             cell_weights: super::activity::table(pack, CELL_WEIGHT_EXCEL, errors),
             monster_pools: super::activity::table(pack, MONSTER_POOL_EXCEL, errors),
             tokens: super::activity::table(pack, TOKEN_EXCEL, errors),
+            cards: super::activity::table(pack, CARD_EXCEL, errors),
+            curses: super::activity::table(pack, CURSE_EXCEL, errors),
+            curse_pools: super::activity::table(pack, CURSE_POOL_EXCEL, errors),
+            card_pools: super::activity::table(pack, CARD_POOL_OVERLAY, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 11] {
+    pub(crate) fn row_counts(&self) -> [usize; 15] {
         [
             self.stages.len(),
             self.runes.len(),
@@ -429,6 +678,10 @@ impl RoguelikeTables {
             self.cell_weights.len(),
             self.monster_pools.len(),
             self.tokens.len(),
+            self.cards.len(),
+            self.curses.len(),
+            self.curse_pools.len(),
+            self.card_pools.len(),
         ]
     }
 
@@ -507,6 +760,117 @@ impl RoguelikeTables {
     pub fn shikigami_level(&self, group_id: u32, level: u32) -> Option<&RoguelikeShikigamiRow> {
         let mut rows = self.shikigami.iter();
         rows.find(|row| row.group_id == group_id && row.level == level)
+    }
+
+    /// Official `getCellCardDepotId`: an elite room's depot follows the difficulty it was fought.
+    pub fn card_depot_id(
+        &self,
+        dungeon_id: u32,
+        cell_type: RogueCellType,
+        elite_hard: bool,
+    ) -> u32 {
+        let Some(row) = self.dungeon_weight(dungeon_id) else {
+            return 0;
+        };
+        match cell_type {
+            RogueCellType::Normal => row.normal_card_pool_id,
+            RogueCellType::Elite if elite_hard => row.elite_hard_card_pool_id,
+            RogueCellType::Elite => row.elite_card_pool_id,
+            RogueCellType::Store => row.shop_card_pool_id,
+            RogueCellType::Boss => row.boss_card_pool_id,
+            _ => 0,
+        }
+    }
+
+    /// Official `getRoguelikeDungeonCurseDataPair`: the curse pool and a store card's curse percent.
+    pub fn curse_pool(&self, dungeon_id: u32) -> Option<(u32, u32)> {
+        let row = self.dungeon_weight(dungeon_id)?;
+        (row.shop_curse_prob <= 100).then_some((row.curse_pool_id, row.shop_curse_prob))
+    }
+
+    /// Official `dungeon_refresh_cost_map`: the item and count one card refresh costs.
+    pub fn refresh_cost(&self, dungeon_id: u32) -> Option<(u32, u32)> {
+        match self.dungeon_weight(dungeon_id)?.refresh_card_cost[..] {
+            [item_id, count, ..] => Some((item_id, count)),
+            _ => None,
+        }
+    }
+
+    fn dungeon_weight(&self, dungeon_id: u32) -> Option<&RoguelikeDungeonWeightRow> {
+        let mut rows = self.weights.iter();
+        rows.find(|row| row.dungeon_id == dungeon_id)
+    }
+
+    /// Official `depot_card_type_prob_map` of one depot.
+    pub fn card_type_odds(&self, depot_id: u32) -> BTreeMap<RoguelikeCardType, u32> {
+        let rows = self.card_pools.iter();
+        let of_depot = rows.filter(|row| row.card_pool_id == depot_id);
+        of_depot.map(|row| (row.card_type, row.prob)).collect()
+    }
+
+    /// Official `initRoguelikeCardData`'s depot: its plain cards, then the chosen runes' and the
+    /// team elements' cards, each only in a depot that has plain cards.
+    pub fn depot_cards(&self, depot_id: u32, runes: &[u32], element_mask: u32) -> CardDepot {
+        let rows: Vec<(&RoguelikeCardPoolRow, &RoguelikeCardRow)> = self
+            .card_pools
+            .iter()
+            .filter(|row| row.card_pool_id == depot_id)
+            .filter_map(|row| Some((row, self.cards.get(row.card_id)?)))
+            .collect();
+        let plain = |card: &RoguelikeCardRow| {
+            card.related_rune_list.is_empty() && card.related_element_list.is_empty()
+        };
+        let mut depot = CardDepot::new();
+        let plain_rows = rows.iter().filter(|(_, card)| plain(card));
+        plain_rows.for_each(|(row, _)| add_card(&mut depot, row));
+        if depot.is_empty() {
+            return depot;
+        }
+        for rune in runes {
+            let of_rune = rows
+                .iter()
+                .filter(|(_, card)| card.related_rune_list.contains(rune));
+            of_rune.for_each(|(row, _)| add_card(&mut depot, row));
+        }
+        let of_team = rows.iter().filter(|(_, card)| {
+            let mask = card.element_mask();
+            card.related_rune_list.is_empty() && mask != 0 && element_mask & mask == mask
+        });
+        of_team.for_each(|(row, _)| add_card(&mut depot, row));
+
+        depot
+    }
+
+    /// Official `curse_pool_weight_map` of one pool: each curse group and its weight.
+    pub fn curse_weights(&self, pool_id: u32) -> Vec<(u32, u32)> {
+        let rows = self.curse_pools.iter();
+        let of_pool = rows.filter(|row| row.pool_id == pool_id);
+        of_pool.map(|row| (row.group_id, row.weight)).collect()
+    }
+
+    /// Official `sgv_to_card_map`: the combat card raising `sgv_key`, 0 for none.
+    pub fn card_of_sgv(&self, sgv_key: &str) -> u32 {
+        let mut cards = self.cards.iter();
+        let card = cards.find(|card| {
+            let effect = &card.effect_config;
+            let is_combat = matches!(
+                effect.effect_type,
+                RoguelikeEffectType::StaticCombat | RoguelikeEffectType::DynamicCombat
+            );
+            is_combat && effect.effect_key == sgv_key
+        });
+        card.map_or(0, |card| card.id)
+    }
+
+    /// Official `max_refresh_free_count`: the free refresh effect's second number, else 0.
+    pub fn max_free_refreshes(&self) -> u32 {
+        let cards = self.cards.iter().map(|card| &card.effect_config);
+        let curses = self.curses.iter().map(|curse| &curse.effect_config);
+        let mut effects = cards.chain(curses);
+        let free =
+            effects.find(|effect| effect.effect_type == RoguelikeEffectType::ProbFreeRefreshCard);
+        let numbers = free.and_then(RoguelikeEffect::numbers).unwrap_or_default();
+        numbers.get(1).copied().unwrap_or(0)
     }
 }
 
@@ -698,6 +1062,135 @@ mod tests {
             4
         );
         assert!(tables.token(1, 2, RogueMonsterDifficulty::Normal).is_none());
+    }
+
+    fn card_tables() -> RoguelikeTables {
+        RoguelikeTables {
+            weights: rows(
+                r#"[{"id": 1, "stage": 1, "level": 1, "dungeonId": 3017, "weight": 100,
+                    "normalCardPoolId": 1, "eliteCardPoolId": 2, "eliteHardCardPoolId": 3,
+                    "shopCardPoolId": 4, "bossCardPoolId": 5, "cursePoolId": 1,
+                    "shopCurseProb": 20, "trapCurseProb": 25, "refreshCardCost": [132, 120]},
+                    {"id": 2, "stage": 1, "level": 2, "dungeonId": 3020, "weight": 100}]"#,
+            ),
+            cards: rows(
+                r#"[{"id": 1, "type": "ROGUELIKE_CARD_TPYE_SSR", "effectConfig": {"effectKey": "",
+                    "effectParam": "4,1", "effectType": "ROGUELIKE_EFFECT_ADD_TALENT"}},
+                    {"id": 2, "type": "ROGUELIKE_CARD_TPYE_SSR", "effectConfig": {
+                    "effectKey": "SGV_ROGUE_ATTACKBYLEVELENTITY", "effectParam": "0",
+                    "effectType": "ROGUELIKE_EFFECT_DYNAMIC_COMBAT"}, "relatedGroupId": 11,
+                    "relatedAddWeight": 20},
+                    {"id": 15, "type": "ROGUELIKE_CARD_TPYE_R", "stackLimit": 3, "effectConfig":
+                    {"effectKey": "SGV_ROGUE_TRAPBLOCK", "effectParam": "2",
+                    "effectType": "ROGUELIKE_EFFECT_DYNAMIC_COMBAT"}},
+                    {"id": 23, "type": "ROGUELIKE_CARD_TPYE_SR", "relatedRuneList": [101, 102]},
+                    {"id": 73, "type": "ROGUELIKE_CARD_TPYE_SR",
+                    "relatedElementList": ["Ice", "Electric"]},
+                    {"id": 74, "type": "ROGUELIKE_CARD_TPYE_SSR", "relatedElementList": ["Electric"]},
+                    {"id": 90, "type": "ROGUELIKE_CARD_TPYE_R", "effectConfig": {
+                    "effectParam": "50,3", "effectType": "ROGUELIKE_EFFECT_PROB_FREE_REFRESH_CARD"}}]"#,
+            ),
+            card_pools: rows(
+                r#"[{"id": 1, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_SSR", "prob": 6,
+                    "cardId": 1, "weight": 30},
+                    {"id": 2, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_SSR", "prob": 6,
+                    "cardId": 2, "weight": 20},
+                    {"id": 3, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_R", "prob": 74,
+                    "cardId": 15, "weight": 10},
+                    {"id": 4, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_SR", "prob": 20,
+                    "cardId": 23, "weight": 5},
+                    {"id": 5, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_SR", "prob": 20,
+                    "cardId": 73, "weight": 7},
+                    {"id": 6, "cardPoolId": 1, "cardType": "ROGUELIKE_CARD_TPYE_SSR", "prob": 6,
+                    "cardId": 74, "weight": 9},
+                    {"id": 7, "cardPoolId": 9, "cardType": "ROGUELIKE_CARD_TPYE_SR", "prob": 94,
+                    "cardId": 23, "weight": 5}]"#,
+            ),
+            curse_pools: rows(
+                r#"[{"LDDDHCCLGPH": 1, "groupId": 1, "poolId": 1, "weight": 10},
+                    {"LDDDHCCLGPH": 2, "groupId": 2, "poolId": 1, "weight": 5},
+                    {"LDDDHCCLGPH": 7, "groupId": 1, "poolId": 2}]"#,
+            ),
+            curses: rows(
+                r#"[{"effectConfig": {"effectKey": "SGV_ROGUECURSE_MONSTERBUFF", "effectParam": "1",
+                    "effectType": "ROGUELIKE_EFFECT_STATIC_COMBAT"}, "groupId": 3,
+                    "isClearAtNextLevel": true, "level": 5}]"#,
+            ),
+            ..RoguelikeTables::default()
+        }
+    }
+
+    #[test]
+    fn a_dungeons_weight_row_names_its_room_depots_curse_pool_and_refresh_cost() {
+        let tables = card_tables();
+
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Normal, false), 1);
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Elite, false), 2);
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Elite, true), 3);
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Store, false), 4);
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Boss, false), 5);
+        assert_eq!(tables.card_depot_id(3017, RogueCellType::Chest, false), 0);
+        assert_eq!(tables.card_depot_id(3999, RogueCellType::Normal, false), 0);
+        assert_eq!(tables.curse_pool(3017), Some((1, 20)));
+        assert_eq!(tables.refresh_cost(3017), Some((132, 120)));
+        assert_eq!(tables.refresh_cost(3020), None);
+    }
+
+    #[test]
+    fn a_depot_takes_rune_and_element_cards_only_for_the_runs_runes_and_team() {
+        let tables = card_tables();
+        let ssr = RoguelikeCardType::Ssr;
+        let sr = RoguelikeCardType::Sr;
+        let electric = 1 << ElementType::Electric.code();
+        let ice = 1 << ElementType::Ice.code();
+
+        let plain = tables.depot_cards(1, &[], 0);
+        let cards = |depot: &CardDepot, card_type| -> Vec<(u32, u32)> {
+            let cards = depot.get(&card_type).into_iter().flatten();
+            cards.map(|(&card, &weight)| (card, weight)).collect()
+        };
+        assert_eq!(cards(&plain, ssr), [(1, 30), (2, 20)]);
+        assert_eq!(cards(&plain, sr), []);
+        let picked = tables.depot_cards(1, &[102], electric);
+        assert_eq!(cards(&picked, ssr), [(1, 30), (2, 20), (74, 9)]);
+        assert_eq!(cards(&picked, sr), [(23, 5)]);
+        let both = tables.depot_cards(1, &[], electric | ice);
+        assert_eq!(cards(&both, sr), [(73, 7)]);
+        assert!(tables.depot_cards(9, &[101], 0).is_empty());
+        let odds: Vec<_> = tables.card_type_odds(1).into_iter().collect();
+        assert_eq!(odds, [(ssr, 6), (sr, 20), (RoguelikeCardType::R, 74)]);
+    }
+
+    #[test]
+    fn the_card_and_curse_tables_read_their_effects_limits_and_pools() {
+        let tables = card_tables();
+
+        assert_eq!(tables.cards.get(15).unwrap().stack_limit(), 3);
+        assert_eq!(tables.cards.get(2).unwrap().stack_limit(), 1);
+        let related = tables.cards.get(2).unwrap();
+        assert_eq!(
+            (related.related_group_id, related.related_add_weight),
+            (11, 20)
+        );
+        let effect = &tables.cards.get(15).unwrap().effect_config;
+        assert_eq!(effect.effect_type, RoguelikeEffectType::DynamicCombat);
+        assert_eq!(effect.float(), Some(2.0));
+        assert_eq!(
+            tables.cards.get(1).unwrap().effect_config.effect_type,
+            RoguelikeEffectType::Other
+        );
+        assert_eq!(tables.card_of_sgv("SGV_ROGUE_TRAPBLOCK"), 15);
+        assert_eq!(tables.card_of_sgv("SGV_ROGUE_NONE"), 0);
+        assert_eq!(tables.max_free_refreshes(), 3);
+        assert_eq!(tables.curse_weights(1), [(1, 10), (2, 5)]);
+        assert_eq!(tables.curse_weights(2), [(1, 0)]);
+        let curse = tables.curses.get(3).unwrap();
+        assert_eq!((curse.level, curse.is_clear_at_next_level), (5, true));
+        let weight = RoguelikeEffect {
+            effect_param: "ROGUELIKE_CARD_TPYE_SR,15".into(),
+            ..RoguelikeEffect::default()
+        };
+        assert_eq!(weight.card_type_weight(), Some((RoguelikeCardType::Sr, 15)));
     }
 
     #[test]
