@@ -10,12 +10,12 @@ use open_shen_proto::game::{
     AsterMidCampInfo, AsterMidCampInfoNotify, SelectAsterMidDifficultyReq,
     SelectAsterMidDifficultyRsp, Vector,
 };
-use open_shen_types::{EntityId, GroupId, Retcode};
+use open_shen_types::{EntityId, GroupId, Retcode, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_group::scripts::SceneScripts;
-use open_shen_world_play::SealBattleEnded;
+use open_shen_world_play::{SealBattleEnded, SealKind};
 use open_shen_world_scene::ids::EntityIndex;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
@@ -95,9 +95,19 @@ fn select(
 }
 
 fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
-    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(uid) = battle_ender(event, owner) else {
+        return;
+    };
+
+    if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         mid_battle_ended(world, player, event.group_id);
     }
+}
+
+/// Official raises `SealEnergyChargeBattleEndEvent` for that kind alone, on the scene's owner.
+fn battle_ender(event: &SealBattleEnded, owner: Uid) -> Option<Uid> {
+    (event.kind == SealKind::EnergyCharge).then_some(owner)
 }
 
 /// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
@@ -131,4 +141,33 @@ fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
     };
 
     send(world, Recipient::World { except: None }, notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{ConfigId, SceneId};
+
+    use super::*;
+
+    const OWNER: Uid = Uid(10001);
+    const GUEST: Uid = Uid(10002);
+
+    #[test]
+    fn only_an_energy_charge_seal_ends_a_battle_and_on_the_scene_owner() {
+        let ended = |kind| SealBattleEnded {
+            uid: GUEST,
+            kind,
+            scene_id: SceneId(3),
+            group_id: GroupId(302_001_058),
+            config_id: ConfigId(1),
+            win: true,
+        };
+
+        assert_eq!(
+            battle_ender(&ended(SealKind::EnergyCharge), OWNER),
+            Some(OWNER)
+        );
+        assert_eq!(battle_ender(&ended(SealKind::KillMonster), OWNER), None);
+        assert_eq!(battle_ender(&ended(SealKind::KeepAlive), OWNER), None);
+    }
 }

@@ -5,6 +5,7 @@ use open_shen_resources::HideAndSeekCamp;
 use open_shen_types::{ConfigId, DungeonId, GroupId, RewardId, SceneId, Uid};
 
 use crate::gallery::{GalleryId, GalleryResult};
+use crate::seal::SealKind;
 
 /// Official `GalleryStartEvent`, once the gallery is past its prepare.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +37,7 @@ impl Event for GallerySettled {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SealBattleEnded {
     pub uid: Uid,
+    pub kind: SealKind,
     pub scene_id: SceneId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
