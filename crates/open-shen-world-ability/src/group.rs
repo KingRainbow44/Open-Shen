@@ -117,9 +117,9 @@ pub fn attach_avatar_ability_groups<'a>(
             continue;
         }
         let mut entity = world.entity_mut(player);
-        let mut groups = entity.entry::<AbilityGroups>().or_default().into_mut();
-        let held = groups.by_avatar.entry(avatar_id).or_default();
-        if held.insert(name.to_owned()) {
+        let mut held = entity.entry::<AbilityGroups>().or_default().into_mut();
+        let names = held.by_avatar.entry(avatar_id).or_default();
+        if names.insert(name.to_owned()) {
             added = true;
         } else {
             debug!("ability group {name} is already held for {avatar_id:?}, not attached again");
