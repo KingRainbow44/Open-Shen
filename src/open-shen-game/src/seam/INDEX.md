@@ -247,7 +247,8 @@ and info hooks, and the moderation callout.
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
-  feature-activity, the `GroupBundleReads` (with the hint group and player positions), the
+  feature-activity, the `GroupBundleReads` (with the hint group and player positions, the
+  latter the owner's main world place outside a big world scene), the
   `RegisterGroupBundle` and `ShowGroupBundleMark` executors and
   `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
