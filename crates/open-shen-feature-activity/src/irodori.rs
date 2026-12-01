@@ -62,6 +62,9 @@ fn on_exec(
     true
 }
 
+/// Official `IrodoriMasterLevelData::init`'s difficulties.
+const MASTER_DIFFICULTIES: [u32; 3] = [1, 2, 3];
+
 /// Official `execAction`'s `OPEN_IRODORI_MASTER_STAGE`: each new level gets every difficulty.
 pub(crate) fn open_master_levels(
     world: &mut World,
@@ -70,7 +73,7 @@ pub(crate) fn open_master_levels(
     level_ids: &[u32],
 ) {
     let data = world.resource::<GameData>().0.clone();
-    let masters = &data.activity().irodori_masters;
+    let master_levels = &data.activity().irodori_master_levels;
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
 
     for &level_id in level_ids {
@@ -82,13 +85,11 @@ pub(crate) fn open_master_levels(
             debug!("Irodori master level {level_id} is already open");
             continue;
         }
-        let rows = masters.iter().filter(|row| row.level_id == level_id);
-        let difficulties: BTreeSet<u32> = rows.map(|row| row.difficulty()).collect();
-        if difficulties.is_empty() {
+        if master_levels.get(level_id).is_none() {
             warn!("Irodori master level {level_id} has no row to open");
             continue;
         }
-        for difficulty in difficulties {
+        for difficulty in MASTER_DIFFICULTIES {
             detail.master_details.push(IrodoriMasterDetailBin {
                 level_id,
                 difficulty,

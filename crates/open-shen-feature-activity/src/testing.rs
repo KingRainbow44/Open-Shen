@@ -40,7 +40,7 @@ use open_shen_resources::{
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow, IrodoriChessLevelRow,
     IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow, IrodoriFlowerSlot,
-    IrodoriFlowerThemeRow, IrodoriMasterRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
+    IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
     IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
     LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
@@ -1691,7 +1691,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         irodori_flower_groups: Table::from_rows("flower groups", flower_groups()).unwrap(),
-        irodori_masters: Table::from_rows("irodori masters", irodori_masters()).unwrap(),
+        irodori_master_levels: Table::from_rows(
+            "irodori master levels",
+            vec![IrodoriMasterLevelRow { id: 1 }],
+        )
+        .unwrap(),
         irodori_poetry: poetry_tables(),
         irodori_chess: irodori_chess_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
@@ -1752,21 +1756,6 @@ fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
         flower_list,
     };
     vec![group(1, answer), group(2, Vec::new())]
-}
-
-/// Master level 1's three difficulties.
-fn irodori_masters() -> Vec<IrodoriMasterRow> {
-    let types = [
-        "IRODORI_MASTER_LEVEL_NORAML",
-        "IRODORI_MASTER_LEVEL_HARD",
-        "IRODORI_MASTER_LEVEL_MASTER",
-    ];
-    let master = |(id, level_type): (u32, &str)| IrodoriMasterRow {
-        id,
-        level_id: 1,
-        level_type: level_type.to_owned(),
-    };
-    (1..).zip(types).map(master).collect()
 }
 
 fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {

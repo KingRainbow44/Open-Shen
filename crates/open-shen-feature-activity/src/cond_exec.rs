@@ -70,7 +70,7 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
-    /// `IrodoriMasterExcelConfigData` level ids.
+    /// `IrodoriMasterLevelExcelConfigData` ids.
     OpenIrodoriMasterStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,

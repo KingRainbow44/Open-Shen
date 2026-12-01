@@ -113,7 +113,7 @@ pub use excel::activity::{
     ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
     InstableSprayLevelRow, IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow,
-    IrodoriMasterRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
+    IrodoriMasterLevelRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
     MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
     ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
     SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
