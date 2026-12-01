@@ -763,6 +763,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   by position reaches the 7.2 client with no target.
 - [x] Write `audit.ts` (algorithm step 13, PRO-148) and its tests; run it with `--export` and
   fix each mismatch it shows from the client, listing the rest under Progress.
+- [ ] Check against the 7.2 client the numbers only the single-file export gives (input 1):
+  `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
+  `GCGPlayerField` 623 (12-01-2026 entry). Until then feature-gcg sends no 188 (074). Blocked
+  (client recovery): GCG-103, PRO-319.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7186,12 +7190,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Numbers only the single-file export holds, in `overrides.json` with source `dump`:
     `GCGSettleNotify` 188 and its class's `level_id` 7, `score` 13 and `is_new_record` 12 (named
     there), and `GCGPlayerField` 623, which carries `BOIJOOLJPFE`, the obfuscated name of
-    `refresh_count` in both discover refresh messages. The field audit run with the export
-    passes every new field and enum value; nothing new differs.
-  - Settled from the client's requests: `PlayerCookReq` 2 is the pot's scene group id and 13
-    its config id in that group (a cook at the pot of group 133001160, config 160008, gadget
-    70310006, sends both); Starlight-Protocol's 7.0 dump names them `cooking_gadget_config_id`
-    and `cooking_gadget_group_id`.
+    `refresh_count` in both discover refresh messages. `GCGGameBusinessType` 16 to 18 come from
+    the export's enum too, as the per-topic files have none. The field audit run with the export
+    passes every new field and enum value; nothing new differs. Under input 1, 188 and 623 are
+    mapped but not yet checked against the client (Tasks), so 074's sender leaves 188 out
+    (`SEND_INFINITE_SETTLE`) and nothing sends 623.
+  - `PlayerCookReq`: Starlight-Protocol's 7.0 dump names the pot fields
+    `cooking_gadget_config_id` and `cooking_gadget_group_id`; 2 is the pot's scene group id, 13
+    its config id in that group.
   - Guessed (`names.toml`, `guessed = true`): `GCGPveInfiniteDetailInfo.level_best_score_map`
     (stage to best score) and `GCGPvePuzzleDetailInfo.passed_level_list` (won stages), read from
     the tables, no client reader traced.
