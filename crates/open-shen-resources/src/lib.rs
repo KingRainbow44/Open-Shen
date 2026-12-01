@@ -177,8 +177,9 @@ pub use excel::delivery::{
     DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
 };
 pub use excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
-    DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonLevelEntityRow,
+    DungeonPassCond, DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow,
+    DungeonSerialRow,
 };
 pub use excel::echo_shell::{
     EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,

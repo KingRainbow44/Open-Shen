@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, PointId, RewardId, SceneId};
 use serde::Deserialize;
@@ -59,6 +59,8 @@ pub struct DungeonRow {
     /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key; empty on most rows.
     #[serde(rename = "NLDNHHFINMF")]
     pub forbid_mp_type: String,
+    /// `DungeonLevelEntityConfigData` ids by weight; official picks one per instance.
+    pub level_config_map: BTreeMap<u32, u32>,
 }
 
 impl DungeonRow {
@@ -278,6 +280,23 @@ pub struct DungeonChallengeRow {
 }
 
 impl Row for DungeonChallengeRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `DungeonLevelEntityConfigData`: one level entity config of a level config id.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonLevelEntityRow {
+    pub id: u32,
+    /// A `BinOutput/LevelEntity` config name; some 7.2 rows hide the key.
+    #[serde(alias = "OGIFHDANOBP")]
+    pub level_config_name: String,
+}
+
+impl Row for DungeonLevelEntityRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -594,5 +613,30 @@ mod tests {
         assert_eq!(row.conds[0].cond_type, "DUNGEON_COND_KILL_TYPE_MONSTER");
         assert_eq!(row.conds[0].param, [2, 2, 0]);
         assert!(row.conds[1].cond_type.is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_its_level_config_weights() {
+        let rows: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 2, "levelConfigMap": {"1000": 100, "1001": 100, "1002": 50}}]"#,
+        )
+        .unwrap();
+
+        let weights: Vec<(u32, u32)> = rows[0].level_config_map.clone().into_iter().collect();
+        assert_eq!(weights, [(1000, 100), (1001, 100), (1002, 50)]);
+    }
+
+    #[test]
+    fn a_level_entity_row_reads_its_name_under_either_7_2_key() {
+        let rows: Vec<DungeonLevelEntityRow> = serde_json::from_str(
+            r#"[{"clientId": 10000, "id": 1, "levelConfigName": "Level_Avatar_DefenseDown",
+                "show": true},
+                {"OGIFHDANOBP": "LevelBuff_TowerBuff_TestFor53_3", "id": 2036}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].key(), 1);
+        assert_eq!(rows[0].level_config_name, "Level_Avatar_DefenseDown");
+        assert_eq!(rows[1].level_config_name, "LevelBuff_TowerBuff_TestFor53_3");
     }
 }

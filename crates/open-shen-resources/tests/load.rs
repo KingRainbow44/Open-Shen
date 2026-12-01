@@ -2063,6 +2063,31 @@ fn the_real_pack_lists_the_snezhnaya_area_ability_groups() {
 }
 
 #[test]
+fn the_real_pack_dungeon_level_entity_configs_load_by_id() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
+
+    let dungeon = resources.dungeon();
+    let names = |id: u32| -> Vec<&str> {
+        let rows = dungeon.level_entities.get(id);
+        rows.iter()
+            .map(|row| row.level_config_name.as_str())
+            .collect()
+    };
+    assert_eq!(names(1), ["Level_Avatar_DefenseDown"]);
+    // 7.2 hides the name's key on some rows.
+    assert_eq!(names(2036), ["LevelBuff_TowerBuff_TestFor53_3"]);
+    let weights = &dungeon.dungeons.get(DungeonId(2)).unwrap().level_config_map;
+    assert_eq!(
+        weights.keys().copied().collect::<Vec<_>>(),
+        [1000, 1001, 1002]
+    );
+}
+
+#[test]
 fn the_real_pack_carries_official_3_4_strengthen_points() {
     let Some(config) = real_pack() else {
         return;
