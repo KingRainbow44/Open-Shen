@@ -1,5 +1,7 @@
 //! The Irodori chess tables behind its play: maps, levels and the tower gears.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -26,6 +28,10 @@ pub struct IrodoriChessMapRow {
     pub card_pool: Vec<u32>,
     /// The most `costPoints` the equipped cards may sum to.
     pub total_card_points: u32,
+    /// By gear id, the most of that tower the map's foundations hold; a gear missing holds none.
+    pub single_gear_limits: BTreeMap<u32, u32>,
+    /// The most towers in all; 7.2 strips it (079 "Irodori chess gear costs and limits").
+    pub all_gear_limits: Option<u32>,
 }
 
 impl Row for IrodoriChessMapRow {
@@ -83,6 +89,11 @@ impl Row for IrodoriChessLevelRow {
 pub struct IrodoriChessGearRow {
     pub gear_id: u32,
     pub gadget_id: u32,
+    pub init_level: u32,
+    pub is_enable_rotate: bool,
+    /// 7.2 strips both (079 "Irodori chess gear costs and limits").
+    pub build_cost: Option<u32>,
+    pub demolition_refund: Option<u32>,
 }
 
 impl Row for IrodoriChessGearRow {
@@ -192,6 +203,33 @@ mod tests {
     }
 
     #[test]
+    fn the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset() {
+        let gear = r#"{"buildCost": 100, "demolitionRefund": 40, "gadgetId": 70350416,
+            "gearId": 4, "initLevel": 1, "isEnableRotate": true}"#;
+        let stripped = r#"{"gadgetId": 70350413, "gearId": 1, "initLevel": 1}"#;
+        let map = r#"{"allGearLimits": 14, "mapId": 1, "singleGearLimits": {"11": 5, "2": 4}}"#;
+        let stripped_map = r#"{"mapId": 2, "singleGearLimits": {"1": 4}}"#;
+
+        let gear: IrodoriChessGearRow = serde_json::from_str(gear).unwrap();
+        let stripped: IrodoriChessGearRow = serde_json::from_str(stripped).unwrap();
+        let map: IrodoriChessMapRow = serde_json::from_str(map).unwrap();
+        let stripped_map: IrodoriChessMapRow = serde_json::from_str(stripped_map).unwrap();
+
+        assert_eq!(
+            (gear.build_cost, gear.demolition_refund),
+            (Some(100), Some(40))
+        );
+        assert_eq!((gear.init_level, gear.is_enable_rotate), (1, true));
+        assert_eq!(
+            (stripped.build_cost, stripped.demolition_refund),
+            (None, None)
+        );
+        assert_eq!(map.all_gear_limits, Some(14));
+        assert_eq!(map.single_gear_limits, BTreeMap::from([(2, 4), (11, 5)]));
+        assert_eq!(stripped_map.all_gear_limits, None);
+    }
+
+    #[test]
     fn a_dungeon_finds_its_map_and_a_gear_gadget_is_a_tower() {
         let map = |map_id, dungeon_id| IrodoriChessMapRow {
             map_id,
@@ -201,6 +239,7 @@ mod tests {
         let gear = IrodoriChessGearRow {
             gear_id: 1,
             gadget_id: 70350413,
+            ..IrodoriChessGearRow::default()
         };
         let tables = IrodoriChessTables {
             maps: Table::from_rows(MAP_EXCEL, vec![map(1, 7500), map(5, 7504)]).unwrap(),

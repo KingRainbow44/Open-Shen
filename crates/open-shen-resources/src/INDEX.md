@@ -226,8 +226,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and the card columns,
-  schedule with `expUpLimit`, preview with `punishTime` and 051's card rows with their effects),
+- `excel/chess.rs`: 062's `ChessTables` (map with `buildGearLimit`, level with `expToNext` and
+  the card columns, schedule with `expUpLimit`, preview with `punishTime`, 051's card rows with
+  their effects and gear rows with their costs, bans, rotation, limit and level),
   `map_of_dungeon`, `max_level`, `max_day` and each level's `card_pools`, `curse_weights` and
   `quality_weights`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
@@ -420,7 +421,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/irodori_chess.rs`: 051's `IrodoriChessTables` (map rows with their dungeon, initial
   building points, entrance and exit points, card pool and card point cap, level rows with the
   normal and hard map, the hard map's unlock score and `open_day` (the level id where 7.2 strips
-  `openDays`, as official 3.4), gear rows, card rows with their cost), `map_of_dungeon`,
+  `openDays`, as official 3.4), the maps' gear limits and gear rows with their level and rotation
+  (7.2 strips `allGearLimits` and the gears' costs, left unset), card rows with their cost),
+  `map_of_dungeon`,
   `map_of_level` and `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,

@@ -17,14 +17,14 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityAbilityGroupRow, ActivityTables,
     AvatarTables, CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables,
     ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
-    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessTables, CoinCollectLevelRow,
-    CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables,
-    EntityAbility, FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow,
-    MonsterTables, MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack,
-    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow,
-    VintageHuntingRow, WeaponTables,
+    ChessCardTarget, ChessCardType, ChessGearRow, ChessLevelRow, ChessMapRow, ChessTables,
+    CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables, DungeonRow,
+    DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
+    HideAndSeekTables, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables,
+    MechanicusMapPointRow, MonsterTables, MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
+    VintageHuntingMonsterRow, VintageHuntingRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
@@ -139,6 +139,16 @@ pub(crate) const CHESS_REFRESH_CARD: u32 = 2;
 pub(crate) const CHESS_CURSE: u32 = 3;
 /// The tower gadget `CHESS_CARD` strengthens.
 pub(crate) const CHESS_TOWER: u32 = 70350281;
+/// Chess gears: 1 builds `CHESS_TOWER` for 500 (400 back), 4 a rotating tower once per map for
+/// 300 (100 back), 2 is banned in `DUNGEON`; the map holds `CHESS_TOWER_LIMIT` towers.
+pub(crate) const CHESS_GEARS: [u32; 3] = [1, 4, 2];
+pub(crate) const CHESS_ROTATING_TOWER: u32 = 70350284;
+pub(crate) const CHESS_TOWER_LIMIT: u32 = 2;
+/// Group 9's foundation gadgets, outside its suite, near the points 902 to 904.
+pub(crate) const FOUNDATIONS: [ConfigId; 3] = [ConfigId(93), ConfigId(94), ConfigId(95)];
+pub(crate) const FOUNDATION_GADGET: u32 = 70350280;
+/// Irodori gear 1 costs 100 (40 back), one per map; gear 2 is not in the map's limits.
+pub(crate) const IRODORI_GEAR_COST: u32 = 100;
 /// Each chess level's offer size and refresh cost; one refresh is free.
 pub(crate) const CHESS_OFFER: usize = 3;
 pub(crate) const CHESS_REFRESH_COST: u32 = 50;
@@ -183,7 +193,12 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 /// `dynamic_load` variants.
 const CONTROL_SCRIPT: &str = r#"
 variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
-gadgets = { { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 } }
+gadgets = {
+    { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 93, gadget_id = 70350280, pos = { x = 100, y = 1, z = 100 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 94, gadget_id = 70350280, pos = { x = 110, y = 1, z = 100 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 95, gadget_id = 70350280, pos = { x = 120, y = 1, z = 100 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+}
 points = {
     { config_id = 901, pos = { x = 30, y = 5, z = 40 }, rot = { x = 0, y = 180, z = 0 } },
     { config_id = 902, pos = { x = 100, y = 0, z = 100 }, rot = { x = 0, y = 90, z = 0 } },
@@ -635,6 +650,7 @@ fn chess() -> ChessTables {
         chess_map_id: CHESS_MAP,
         dungeon_id: DUNGEON.0,
         is_teach_map: true,
+        build_gear_limit: CHESS_TOWER_LIMIT,
         ..ChessMapRow::default()
     };
     let level = |level, initial_build, home_hp| ChessLevelRow {
@@ -656,8 +672,35 @@ fn chess() -> ChessTables {
         levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", levels).unwrap(),
         cards: ResourceTable::from_rows("ActivityChessCardExcelConfigData.json", chess_cards())
             .unwrap(),
+        gears: ResourceTable::from_rows("ActivityChessGearExcelConfigData.json", chess_gears())
+            .unwrap(),
         ..ChessTables::default()
     }
+}
+
+fn chess_gears() -> Vec<ChessGearRow> {
+    let gear = |gear_id, gadget_id, build_cost, demolition_refund| ChessGearRow {
+        gear_id,
+        gadget_id,
+        build_cost,
+        demolition_refund,
+        init_level: 1,
+        ..ChessGearRow::default()
+    };
+    let rotating = ChessGearRow {
+        is_enable_rotate: true,
+        build_limit: 1,
+        ..gear(CHESS_GEARS[1], CHESS_ROTATING_TOWER, 300, 100)
+    };
+    let banned = ChessGearRow {
+        ban_dungeon_list: vec![DUNGEON.0],
+        ..gear(CHESS_GEARS[2], 70350282, 500, 400)
+    };
+    vec![
+        gear(CHESS_GEARS[0], CHESS_TOWER, 500, 400),
+        rotating,
+        banned,
+    ]
 }
 
 fn chess_cards() -> Vec<ChessCardRow> {
@@ -757,9 +800,18 @@ fn irodori_chess() -> IrodoriChessTables {
         init_building_points: IRODORI_POINTS,
         entrance_point_list: vec![1, 2],
         exit_point_list: vec![3],
+        single_gear_limits: BTreeMap::from([(1, 1)]),
+        all_gear_limits: Some(14),
         ..IrodoriChessMapRow::default()
     };
-    let gear = |gear_id, gadget_id| IrodoriChessGearRow { gear_id, gadget_id };
+    let gear = |gear_id, gadget_id| IrodoriChessGearRow {
+        gear_id,
+        gadget_id,
+        init_level: 1,
+        build_cost: Some(IRODORI_GEAR_COST),
+        demolition_refund: Some(40),
+        ..IrodoriChessGearRow::default()
+    };
     let gears = vec![gear(1, IRODORI_TOWERS[0]), gear(2, IRODORI_TOWERS[1])];
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
@@ -799,6 +851,24 @@ fn dragon_spine_score() -> MpPlayScoreRow {
         is_calc_score: true,
         param: vec![600, 0, 0],
     }
+}
+
+/// The seal, the foundation and every chess and Irodori chess tower.
+fn gadget_rows(seal: GadgetRow) -> Vec<GadgetRow> {
+    let row = |id, gadget_type: &str| GadgetRow {
+        id: GadgetId(id),
+        gadget_type: gadget_type.to_owned(),
+        ..GadgetRow::default()
+    };
+    let towers = [
+        CHESS_TOWER,
+        CHESS_ROTATING_TOWER,
+        IRODORI_TOWERS[0],
+        IRODORI_TOWERS[1],
+    ];
+    let mut rows = vec![seal, row(FOUNDATION_GADGET, "Foundation")];
+    rows.extend(towers.map(|tower| row(tower, "Gear")));
+    rows
 }
 
 fn pack() -> ResourcePack {
@@ -849,7 +919,7 @@ fn pack() -> ResourcePack {
     });
     pack.set_scene(scene_tables());
     pack.set_gadget(GadgetTables {
-        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", vec![seal]).unwrap(),
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadget_rows(seal)).unwrap(),
         ..GadgetTables::default()
     });
     pack.set_monster(MonsterTables::default());

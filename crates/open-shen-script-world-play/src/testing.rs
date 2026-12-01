@@ -335,6 +335,7 @@ fn irodori_chess() -> IrodoriChessTables {
     let gear = IrodoriChessGearRow {
         gear_id: 1,
         gadget_id: 70210002,
+        ..IrodoriChessGearRow::default()
     };
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),

@@ -2985,7 +2985,7 @@ fn chess_tables() -> ChessTables {
         levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
         schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
         previews: Table::from_rows("chess previews", vec![preview]).unwrap(),
-        cards: Table::default(),
+        ..ChessTables::default()
     }
 }
 

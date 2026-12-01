@@ -1605,8 +1605,8 @@ pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
 - `CreateFoundations` (053): official finds `TowerDefensePlayBase`, which only the chess and
   Irodori chess plays carry; for each config id to point pair of the frame's group with both a
   gadget and a point entry, the gadget is spawned (a refused spawn logged), and the call answers
-  0. The foundation part of the gadget (`FoundationComp`, its notify) is not built.
-  `CreateFoundation` stays as batch 19 built it. `SetMechanicusChallengeState` still finds no
+  0. Each spawned gadget gets its foundation under the play, and `CreateFoundation`'s under no
+  play ("Foundations and `FoundationReq`" below). `SetMechanicusChallengeState` still finds no
   card.
 - Not built: the card half (stage cards, picks, confirms, curses, effects, auras, kill points),
   gears, a late player's `onPlayerEnter`, the dungeon settle and the monster list.
@@ -1619,6 +1619,73 @@ pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
   `the_stage_info_carries_the_mechanicus_stage_round_and_players`; 053's
   `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play` and
   `create_foundations_skips_a_gadget_without_its_point`. In-game: WLD-387.
+
+### Foundations and `FoundationReq` (agent, WLD-387, build-first sprint)
+
+Official 3.4 `GadgetHandler::onFoundationReq`, `FoundationComp` (`procInteract`, `procBuild`,
+`procDemolish`, `procRebuild`, `procRotate`, `procLock`, `createBuildingGadget`,
+`demolishBuildingGadget`, `toClient`, `broadcastFoundationInfo`) and the tower hooks of
+`TowerDefensePlay` (chess) and `IrodoriTowerDefensePlay` (`checkBuildTower`,
+`trySubTowerBuildPoints`, `fillTowerGadgetParam`, `checkDemolishTower`,
+`tryAddTowerRefundPoints`, `checkRebuildTower`, `checkRotateTower`, `getTowerCost`,
+`getTowerRefund`, `countTowerNum`, `getMaxTowerNum`, `getTowerLimit`, `getAllTowerLimit`).
+
+```rust
+// multistage/foundation.rs
+pub enum FoundationStatus { Init, Built }               // proto 1 and 3
+#[derive(Component)] pub struct Foundation { point_config_id: u32, play: Option<Entity>,
+    status, locked_by: Option<Uid>, only_op_uid: Option<Uid>, tower_id: u32,
+    gear: Option<Entity> }
+pub fn attach(world: &mut World, gadget: Entity, point_config_id: u32, play: Option<Entity>);
+pub(crate) fn on_foundation_req(world, ctx, FoundationReq) -> FoundationRsp;   // 7.2 21412/20266
+pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut SceneEntityInfo);
+// 017: ChessTables::gears (ActivityChessGearExcelConfigData), ChessMapRow::build_gear_limit;
+// IrodoriChessGearRow init_level, is_enable_rotate, build_cost, demolition_refund;
+// IrodoriChessMapRow single_gear_limits, all_gear_limits
+```
+
+- 053's `CreateFoundations` attaches a foundation under its chess or Irodori chess play to each
+  gadget it spawns, `CreateFoundation` one with no play under its mechanicus play (official's
+  mechanicus is no `TowerDefensePlayBase`, so its foundations answer 860 to every tower op). A
+  foundation with a play is announced with `FoundationNotify` (7.2 27524) to its viewers.
+- The request: the player's scene (`FAIL`), the gadget by entity id (504), the current avatar
+  (`FAIL`), the avatar within `InteractDistance::reject_m` of the gadget (520, official's
+  default check distance), a foundation on the gadget (504); then official's interact check,
+  then the same steps for real, then `FoundationNotify` to the gadget's viewers. The response
+  echoes the entity id and op.
+- Interact check: a uid outside the scene's players, or not the builder once one built, 9251;
+  every op but lock needs the foundation locked (9259) by this uid (9258), a lock needs it free
+  (9260); the gadget's group (513). Lock and unlock set and clear the locker; an op outside
+  build, demolish, rebuild, rotate, lock and unlock is 9256.
+- Build: status init (9253), a play (860), the gear row (5; chess: a gear its dungeon bans is 5
+  too), the gear's own limit (9265: chess `buildLimit` when not 0, Irodori the map's
+  `singleGearLimits`, a gear missing there holding none), every foundation's built towers below
+  the play's total (9264: chess the map's `buildGearLimit`, Irodori `allGearLimits`), the cost
+  within the player's points (9254). Then the points go, the gear spawns into the foundation's
+  group with the point's config id, position and rotation (else the foundation's own), the gear's
+  gadget and initial level and the play's server global values for that gadget, each at least 0
+  (chess: every tower's values plus the gadget's; Irodori: the gadget's); the foundation turns
+  built with the tower id and the builder.
+- Demolish: status built (9255), a play (860), the current gear row (5); the gear dies
+  (`HpReason::SubGear`), the foundation resets to init and the refund goes back without the
+  co-op factor. A gear already gone resets the foundation and answers `FAIL`.
+- Rebuild: status built (9255), a play (860), both gear rows (5), the new gear's limit unless it
+  is the same gadget (9265), the total at most the limit (9264), the cost less the refund within
+  the points (9254, nothing when the refund covers it); then a demolish and a build.
+- Rotate: status built (9255), a play (860), the gear row (5), rotation enabled (9263); the turn
+  itself, official's `PlatformComp::rotateBySpeedAndAngle` over the mechanicus rotation constants,
+  is not built, so a rotate past its checks answers `FAIL`, as official does for a gear with no
+  platform.
+- `foundation_info` (official `toClient`, only with a play): the status, the locker, the builder
+  alone once one built else every scene player, the tower id.
+- Costs and refunds are the rows' own: the chess card effects that scale them, change the tower
+  total or kill gears are not built (chess cards above), nor Irodori's refund-by-cost card.
+  Official's GM switches that skip the distance, limits and costs are not built.
+  `GlobalBuildingInfoNotify` has no 7.2 command id, so nothing is sent after a build or demolish.
+- Data: 7.2 strips Irodori's gear costs and total limit
+  (079#irodori-chess-gear-costs-and-limits); until the pack carries official 3.4's rows, a missing
+  cost or refund is 0 and a missing total is no limit.
+- Tests (`foundation.rs`) are listed under WLD-387. In-game: WLD-387.
 
 ### Fleur fair and Irodori chess kinds (053 batch 20)
 
@@ -2900,3 +2967,9 @@ None.
   `a_finish_stage_request_raises_the_end_stage_req_event_and_keeps_the_stage` and
   `a_finish_stage_request_for_no_play_answers_not_found` seen failing on `todo!()` first. In-game
   check under WLD-345, not run.
+- [12-01-2026] Foundations and `FoundationReq` on `feat/world-play-multistage-finish-foundation`,
+  as designed under "Foundations and `FoundationReq`": lock, unlock, build, demolish and rebuild
+  under the chess and Irodori chess plays with official's checks, the rotate's checks (its turn
+  not built), `FoundationNotify` and `foundation_info`; 017 reads the chess gears and the Irodori
+  gear and map columns. Tests seen failing on `todo!()` first. In-game checks under WLD-387, not
+  run.

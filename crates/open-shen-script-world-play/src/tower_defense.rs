@@ -7,6 +7,7 @@ use open_shen_types::{ConfigId, EntityId, GroupId, Uid};
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::{member, spawn_by_config};
 use open_shen_world_play::multistage::chess::{self, ChessMystery, ChessPlay};
+use open_shen_world_play::multistage::foundation::{self, Foundation};
 use open_shen_world_play::multistage::irodori_chess::{self, IrodoriChessPlay};
 use open_shen_world_play::multistage::{self, mechanicus};
 use tracing::warn;
@@ -119,10 +120,10 @@ fn set_challenge_state(
     })
 }
 
-/// `point_config_id` feeds the gadget's foundation part, which is not built.
+/// Official mechanicus is no tower play, so its foundation builds nothing.
 fn create_foundation(
     cx: &mut ScriptCx,
-    (_params, config_id, _point_config_id, main_group_id, play_index): (Value, u32, u32, u32, u32),
+    (_params, config_id, point_config_id, main_group_id, play_index): (Value, u32, u32, u32, u32),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     mechanicus_play(cx, main_group_id, play_index)?;
@@ -133,7 +134,8 @@ fn create_foundation(
             message: "already spawned".into(),
         });
     }
-    spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+    let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+    foundation::attach(cx.world, gadget, point_config_id, None);
     Ok(0)
 }
 
@@ -143,7 +145,7 @@ fn create_foundations(
     (config_to_point, main_group_id, play_index): (BTreeMap<u32, u32>, u32, u32),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
-    tower_defense_play(cx, main_group_id, play_index)?;
+    let play = tower_defense_play(cx, main_group_id, play_index)?;
     let script = cx
         .world
         .get::<Group>(group)
@@ -164,8 +166,9 @@ fn create_foundations(
             warn!("foundation {config_id:?} or its point {point_id} is not in the group");
             continue;
         }
-        if let Err(error) = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id) {
-            warn!("foundation {config_id:?} not created: {error}");
+        match spawn_by_config(cx.world, group, MemberKind::Gadget, config_id) {
+            Ok(gadget) => foundation::attach(cx.world, gadget, point_id, Some(play)),
+            Err(error) => warn!("foundation {config_id:?} not created: {error}"),
         }
     }
 
@@ -302,7 +305,7 @@ fn destroy_irodori_tower(
     Ok(0)
 }
 
-/// Official's foundation towers go through the gadget's foundation part, which is not built.
+/// Official `forceSetFoundationTowers` is not built.
 fn no_foundation_towers(_: &mut ScriptCx, _: MultiValue) -> Result<i64, ScriptError> {
     Err(ScriptError::BadArgument {
         name: "config_id_to_gear",
@@ -417,7 +420,9 @@ mod tests {
         harness.make_dungeon();
 
         assert_eq!(harness.call(), ["-1", "-1", "0", "-1", "-1"]);
-        harness.gadget(FOUNDATION);
+        let gadget = harness.gadget(FOUNDATION);
+        let foundation = harness.world.get::<Foundation>(gadget).unwrap();
+        assert_eq!((foundation.point_config_id, foundation.play), (0, None));
     }
 
     #[test]
@@ -533,7 +538,10 @@ mod tests {
         harness.make_chess_dungeon();
 
         assert_eq!(harness.call(), ["-1", "-1", "-1", "0"]);
-        harness.gadget(FOUNDATION);
+        let gadget = harness.gadget(FOUNDATION);
+        let foundation = harness.world.get::<Foundation>(gadget).unwrap();
+        assert_eq!(foundation.point_config_id, 901);
+        assert!(foundation.play.is_some());
     }
 
     #[test]

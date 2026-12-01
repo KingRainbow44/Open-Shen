@@ -160,6 +160,11 @@ seek, Irodori chess and mechanicus kinds.
   event, `FleurFairDungeonFinished` per scene player at the end (costs, least energy, galleries,
   uid values, buff count), and on a won dungeon settle `FleurFairDungeonWon` per settled player
   with the section's success reward (the play kept on its scene at the end).
+- `src/multistage/foundation.rs`: Official `FoundationComp` and the chess and Irodori chess tower
+  hooks: `Foundation` (point, play, status, locker, builder, tower, gear) by `attach`,
+  `FoundationReq` (lock, unlock, build, demolish, rebuild, the rotate's checks) with official's
+  codes, the gear spawned on the point with the play's tower values, `FoundationNotify` and the
+  `foundation_info` entity hook.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
@@ -226,14 +231,15 @@ seek, Irodori chess and mechanicus kinds.
   moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
-  back to revive point, scene play battle and will unload event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+  back to revive point, scene play battle, will unload and end stage request event probes, a
+  seal gadget, three foundation gadgets outside its suite, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), scene
   play 2's entry on group 9 around the born point with its match and dragon spine score rows,
   five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
   map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable, three chess
-  cards and the card const), hide and
+  cards and the card const, three chess gears, Irodori gear costs and limits), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
   default skills, Irodori chess map 1 on dungeon 5311 with two tower gears, fleur fair activity
   2003's section 1 (section 2 with a weightless room) and two of its named ability groups,

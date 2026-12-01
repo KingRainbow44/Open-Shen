@@ -5650,3 +5650,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
+
+### Irodori chess gear costs and limits
+
+- **Plans:** `051_WORLD_PLAY.md` ("Foundations and `FoundationReq`", `multistage/foundation.rs`;
+  017's `IrodoriChessGearRow::build_cost`, `demolition_refund` and
+  `IrodoriChessMapRow::all_gear_limits`).
+- **Missing:** `IrodoriChessGearExcelConfigData.buildCost` and `demolitionRefund`, and
+  `IrodoriChessMapExcelConfigData.allGearLimits`. Without them an Irodori tower costs and refunds
+  0 and a map holds any number of towers (each gear's own limit, `singleGearLimits`, is in 7.2).
+  Official 3.4's rows hold all three (every gear and map of the 3.4 Irodori chess); the next pack
+  should carry them.
+- **Why server-side:** the 7.2 client's rows drop these columns; only the server spends and
+  refunds building points and refuses a build past the map's total.
+- **Packets:** `FoundationReq` (up, 21412) and `FoundationRsp` (down, 20266) for each build,
+  demolish and rebuild in an Irodori chess dungeon, beside the `MultistagePlayInfoNotify` (down,
+  23302) whose `irodori_chess_info.building_points` follows each one.
+- **Derivation:** the points before and after a build of a gear give its cost, after a demolish
+  its refund; one build and one demolish per gear. The number of built towers at the first
+  `FoundationRsp` retcode 9264 on a map gives its total.
+- **Recoverable:** full from official 3.4's rows; a later gear or map has to be recorded.
+- **Recorded:** `[12-01-2026]` plan 051, WLD-387, `feat/world-play-multistage-finish-foundation`.

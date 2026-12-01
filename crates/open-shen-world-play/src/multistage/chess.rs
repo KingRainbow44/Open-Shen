@@ -448,6 +448,21 @@ pub fn add_building_points(
     added.unwrap_or(Err(Retcode::FAIL))
 }
 
+/// Official `addBuildingPoints` with `is_ignore_mp`, a tower's refund.
+pub(super) fn refund_points(
+    world: &mut World,
+    play: Entity,
+    uid: Uid,
+    refund: u32,
+) -> Result<(), Retcode> {
+    let delta = i32::try_from(refund).map_err(|_| Retcode::FAIL)?;
+    let added = with_cards(world, play, |chess, env| {
+        env.mp_factor = 1.0;
+        add_points(chess, uid, delta, env)
+    });
+    added.unwrap_or(Err(Retcode::FAIL))
+}
+
 /// A uid out of the scene changes nothing and passes, as official; a short subtraction is 9254.
 pub(super) fn add_points(
     chess: &mut ChessPlay,
