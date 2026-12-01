@@ -280,6 +280,14 @@ pub struct Duel {
     pub(crate) mode_cards: Vec<CardGuid>,
     /// The game mode's character statuses, placed again on a revived character.
     pub(crate) mode_character_statuses: Vec<CardId>,
+    /// Automatic Artistry: no hands or dice, and the battle's turns play themselves.
+    pub(crate) automatic: bool,
+    /// An automatic turn is owed; `apply` plays it once the operation is done.
+    pub(crate) auto_due: bool,
+    /// Automatic turns this battle has played.
+    pub(crate) auto_actions: u32,
+    /// Each side's slot from which its next actor is looked for.
+    pub(crate) auto_next: [usize; 2],
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -354,7 +362,14 @@ impl Duel {
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
             mode_character_statuses: setup.mode.character_statuses.clone(),
+            automatic: setup.mode.automatic,
+            auto_due: false,
+            auto_actions: 0,
+            auto_next: [0; 2],
         };
+        for field in &mut duel.fields {
+            field.discover_refreshes = setup.mode.discover_refreshes;
+        }
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
         }

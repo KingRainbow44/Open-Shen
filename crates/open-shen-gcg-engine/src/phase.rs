@@ -33,6 +33,12 @@ pub enum Phase {
     Redraw,
     Fin,
     Discover,
+    /// Automatic Artistry's opening, 7.2 `GCG_PHASE_AUTO_BATTLE_CARD_START`.
+    AutoBattleStart,
+    /// Automatic Artistry's battle, whose turns play themselves.
+    AutoBattleMain,
+    /// Automatic Artistry's preparation.
+    AutoBattlePreMain,
 }
 
 impl Phase {
@@ -51,6 +57,9 @@ impl Phase {
             Self::Reroll => 10,
             Self::Redraw => 11,
             Self::Discover => 12,
+            Self::AutoBattleStart => 13,
+            Self::AutoBattleMain => 14,
+            Self::AutoBattlePreMain => 15,
         }
     }
 }
@@ -80,6 +89,10 @@ pub enum Awaiting {
         who: Controller,
         offered: Vec<CardGuid>,
     },
+    /// Automatic Artistry's preparation: each side reorders, then passes to start the battle.
+    Prep {
+        who: BTreeSet<Controller>,
+    },
     Nothing,
 }
 
@@ -89,14 +102,15 @@ impl Awaiting {
             Self::Redraw { who }
             | Self::SelectOnStage { who }
             | Self::Reroll { who, .. }
-            | Self::DieSelect { who } => who.contains(&controller),
+            | Self::DieSelect { who }
+            | Self::Prep { who } => who.contains(&controller),
             Self::Action { who } | Self::Discover { who, .. } => *who == controller,
             Self::Nothing => false,
         }
     }
 }
 
-fn both() -> BTreeSet<Controller> {
+pub(crate) fn both() -> BTreeSet<Controller> {
     Controller::ALL.into_iter().collect()
 }
 
@@ -121,6 +135,10 @@ impl Duel {
             kind: PerformKind::FirstHand,
             params: vec![self.first.wire()],
         });
+        if self.automatic {
+            self.start_automatic();
+            return self.take_log();
+        }
         self.change_phase_in_pack(Phase::Draw, Vec::new());
 
         let hands = [self.rule.first_hand, self.rule.second_hand];
@@ -172,7 +190,7 @@ impl Duel {
         match self.awaiting {
             Awaiting::Redraw { .. } => Operation::Redraw { cards: Vec::new() },
             Awaiting::Reroll { .. } => Operation::Reroll { dice: Vec::new() },
-            Awaiting::Action { .. } | Awaiting::Nothing => Operation::Pass,
+            Awaiting::Action { .. } | Awaiting::Prep { .. } | Awaiting::Nothing => Operation::Pass,
             Awaiting::Discover { ref offered, .. } => Operation::Discover { card: offered[0] },
             Awaiting::SelectOnStage { .. } | Awaiting::DieSelect { .. } => {
                 Operation::SelectOnStage {
@@ -271,7 +289,8 @@ impl Duel {
             Awaiting::Redraw { who: set }
             | Awaiting::SelectOnStage { who: set }
             | Awaiting::Reroll { who: set, .. }
-            | Awaiting::DieSelect { who: set } => {
+            | Awaiting::DieSelect { who: set }
+            | Awaiting::Prep { who: set } => {
                 set.remove(&who);
                 set.iter().copied().collect()
             }
@@ -378,6 +397,10 @@ impl Duel {
 
     /// Waits for `current`, or first for every forced character choice, then granted rerolls.
     pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
+        if !self.die_queue.is_empty() && self.automatic {
+            self.replace_fallen(catalog);
+            return;
+        }
         if !self.die_queue.is_empty() {
             if self.phase != Phase::Die {
                 self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
@@ -433,7 +456,10 @@ impl Duel {
             self.phase,
             Phase::Die | Phase::Reroll | Phase::Discover | Phase::Redraw
         ) {
-            self.change_phase_in_pack(Phase::Main, vec![self.current]);
+            match self.automatic {
+                true => self.change_phase_in_pack(Phase::AutoBattleMain, Vec::new()),
+                false => self.change_phase_in_pack(Phase::Main, vec![self.current]),
+            }
         }
         if let Some((card, skill)) = self.preparing(catalog, self.current) {
             self.before_action_heard = false;
@@ -455,6 +481,11 @@ impl Duel {
         }
 
         self.before_action_heard = false;
+        if self.automatic {
+            self.wait(Awaiting::Nothing);
+            self.auto_due = true;
+            return;
+        }
         self.emit(Msg::UpdateController {
             allowed: vec![self.current],
         });
@@ -690,13 +721,17 @@ impl Duel {
     }
 
     /// Runs `point` for `current`, then the other side, in a `Trigger` pack; false if none fired.
-    fn run_phase_triggers(&mut self, catalog: &CardCatalog, point: TriggerPoint) -> bool {
+    pub(crate) fn run_phase_triggers(
+        &mut self,
+        catalog: &CardCatalog,
+        point: TriggerPoint,
+    ) -> bool {
         let sides = [self.current, self.current.other()];
         self.run_triggers(catalog, sides.map(|side| Event::at(point, side)).to_vec())
     }
 
     /// Fires `events` in order in a `Trigger` pack; false, and no pack, when none is heard.
-    fn run_triggers(&mut self, catalog: &CardCatalog, events: Vec<Event>) -> bool {
+    pub(crate) fn run_triggers(&mut self, catalog: &CardCatalog, events: Vec<Event>) -> bool {
         let any = events
             .iter()
             .any(|event| !self.collect(catalog, event).is_empty());
@@ -712,7 +747,7 @@ impl Duel {
     }
 
     /// Every character's `AddCharacter`, controller 1's then 2's, as official `onPhaseEnter`.
-    fn added_characters(&self) -> Vec<Event> {
+    pub(crate) fn added_characters(&self) -> Vec<Event> {
         let mut events = Vec::new();
         for side in Controller::ALL {
             for character in &self.fields[side.index()].characters {

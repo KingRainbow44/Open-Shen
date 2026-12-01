@@ -14,6 +14,9 @@ message DuelSetupBin {
   repeated uint32 mode_combat_statuses = 5;
   bool mode_skip_reroll = 6;
   repeated uint32 mode_character_statuses = 7;
+  // Automatic Artistry, and the Discover refreshes each side starts with.
+  bool mode_automatic = 8;
+  uint32 mode_discover_refreshes = 9;
 }
 
 message SeatSetupBin {

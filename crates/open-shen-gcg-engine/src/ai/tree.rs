@@ -61,7 +61,7 @@ impl PhaseKind {
             }
             Awaiting::Reroll { .. } => Some(Self::Reroll),
             Awaiting::Action { .. } => Some(Self::Action),
-            Awaiting::Discover { .. } | Awaiting::Nothing => None,
+            Awaiting::Discover { .. } | Awaiting::Prep { .. } | Awaiting::Nothing => None,
         }
     }
 }

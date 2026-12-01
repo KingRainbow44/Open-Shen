@@ -1025,6 +1025,7 @@ mod tests {
             combat_statuses: vec![CardId(PRACTICE)],
             character_statuses: vec![CardId(PRACTICE_PER_CHARACTER)],
             skip_reroll: false,
+            ..DuelMode::default()
         }
     }
 
