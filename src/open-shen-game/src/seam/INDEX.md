@@ -445,10 +445,12 @@ and info hooks, and the moderation callout.
 - `irodori_chess.rs`: With world-play and feature-activity, 051's `IrodoriChessRecord` over
   062's `chess_dungeon_settled`, the Irodori chess settle's level record.
 - `irodori_master.rs`: With world-play and feature-activity, `IrodoriMasterStartGalleryReq`
-  (062's checks, the level's scene, world-play's gallery, then a reason 82 jump; its reply has no
-  base command id), the arrival's dynamic group, trial (reason 8) and `EVENT_SELECT_DIFFICULTY`,
-  `IrodoriMasterGalleryCgEndNotify` (the clock and `EVENT_IRODORI_MASTER_READY`) and the
-  `GallerySettled` recycle, `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
+  (062's checks, the level's scene, official `checkCanStartGallery`'s owner-alone checks,
+  world-play's gallery, then a reason 82 jump to the level group's own point; its reply has no
+  base command id), the arrival's dynamic group registered and loaded, trial (reason 8), buffs
+  dropped and `EVENT_SELECT_DIFFICULTY`, `IrodoriMasterGalleryCgEndNotify` (the clock and
+  `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
+  the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
