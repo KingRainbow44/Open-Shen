@@ -2896,3 +2896,8 @@ achievements) under the feature each proves:
   moves only once something starts a level. Not run.
 - [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
   leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
+- [12-01-2026] `VINTAGE_HUNTING_FINISH_BOSS` (FEA-340) and `FUNGUS_FIGHTER_TRAINING_REACH_SCORE`
+  (FEA-267) on `feat/feature-activity-vintage-fungus-runtime`: both QST-181 kinds now have their
+  play. The boss kind was already reported by 062's hunting settle on the third stage's success;
+  the training score kind is reported by 062's new training runtime from the last round's settle,
+  its end-to-end test failing on `todo!()` first. Not run.

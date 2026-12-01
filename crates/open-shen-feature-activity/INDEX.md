@@ -267,8 +267,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   `FungusCultivateReq` and `FungusRenameReq` (official `fungusCultivate`, `fungusRename`), with
   `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus (the GM's
-  too); both requests answer 10410 once the record's content is closed. The training runtime
-  and round settle are not built.
+  too); both requests answer 10410 once the record's content is closed. `start_training`
+  resumes a dungeon's snapshot, and the detail lists each snapshot as progress.
+- `src/fungus_training.rs`: The fungus training runtime (official `FungusFighterRuntimeMgr`):
+  the `TrainingRuntime` component from the snapshot or fresh, `select_fungus` and `use_backup`
+  (the fungus spawned on the dungeon's points by the caller's spawner),
+  `FungusFighterRuntimeDataNotify`, `fungus_died` naming the gallery to stop once all are dead,
+  `training_gallery_settled` (each round's snapshot and transfer point, the last round's score,
+  `FungusFighterTrainingGallerySettleNotify`), `valid_backup_fungus` for Lua and
+  `clear_snapshot`.
 - `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
   saved at pre-start (or at login for a record opened without a detail, with its met conds'
   stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
@@ -552,7 +559,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
   race with the content closed flag and close time. Signals and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
+  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons (an attack
+  training dungeon of three rounds and a defend one), the
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
   trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
