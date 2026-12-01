@@ -7328,3 +7328,30 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     to that slot's two cached lists, stores the cache by avatar and raises client event 2344.
     The pages reading the cache were not traced, so the pair's two uint32s and the set entry's
     lists and maps stay unnamed.
+- [12-01-2026] `fix/proto-v72-roguelike-detail-artistry-open` (protocol 58a1ae0 to 1fa2da1):
+  follow-ups to the roguelike and card game recoveries above.
+  - `ActivityInfo.roguelike_dungeon_info` pairs with the dump's `roguelike_dungoen_info` at 1468
+    through an `overrides.json` entry with source `dump`, as `channeler_slab_info`'s spelling is
+    handled, so the roguelike detail goes out on 7.2 (FEA-283). Its rune lists stay unmapped (the
+    uint32 lists at 1 and 4), and so do `RogueStageInfo`'s other uint32s and its two bools at 5
+    and 14, `is_in_combat` among them.
+  - `RogueSwitchAvatarReq` is 7.2 1365, read statically from the 7.2 client: the class's cmd id
+    getter (0x14A84E240) returns 1365, its only fields are a repeated uint64 at 6 and the uint64 at
+    5 that carries `cur_avatar_guid`'s 7.2 name, its writer (0x14A84E2E0) puts 5 behind tag 40
+    unmasked, and its sender (0x153D34E00), called from two team pages (0x148C0D8E0, 0x149BB3270),
+    fills 6 with the page's onstage guid list after swapping one guid for the picked avatar and 5
+    with the current avatar's guid; AstaPS gives it 1365 too. The 7.2 request has no `cell_id`
+    or `dungeon_id`, so the spring check, which compares both with the running level, refuses
+    it; `RogueSwitchAvatarRsp` has no 7.2 command id (PRO-178).
+  - `GCGAutoBattleCardDetailInfo` gains base field `is_mode_open` (1), and `names.toml` maps it
+    to the 7.2 bool at 1 (`LLAGDOFKIEJ`, offset 0x38), the field 074's client recovery found the
+    mode page's open check reading for activity 5230 as it reads Heated Battle Mode's
+    `is_gcg_festival_mode_open`. The list at 6 and the messages at 9, 10 and 13 stay unmapped.
+    feature-activity's `GCG_AUTO_BATTLE_CARD` kind sets it while the schedule's mode is open
+    (GCG-65, PRO-320).
+  - Tests (proto-v72 golden, each failing before its mapping):
+    `v72_activity_info_takes_the_roguelike_detail_at_1468`,
+    `v72_rogue_switch_avatar_req_takes_the_onstage_list_at_6_and_the_current_avatar_at_5`,
+    `v72_automatic_artistry_detail_takes_its_mode_open_flag_at_1`. Generator `--check` passes;
+    the field audit with the export finds nothing new differing. In-game checks under FEA-283,
+    PRO-178, PRO-320 and GCG-65, not run.

@@ -1879,9 +1879,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     is looked up by that schedule id (0x1478F7C80), so the rule set rotates with the calendar
     entry's schedule, not with a field the server sends.
   - "Is the mode open" (0x1478F75A0) is the activity detail's bool: `GCGFestivalDetailInfo`
-    (oneof 1632) `is_gcg_festival_mode_open`, or for the unmapped oneof 1700 (activity 5230's
-    detail) its bool at 0x38. While it is false the page shows the open date it computes as
-    `begin_time + 86400 * openDay - 86400` and hides the match buttons (0x14CB553C0).
+    (oneof 1632) `is_gcg_festival_mode_open`, or for oneof 1700 (activity 5230's detail) its
+    bool at 0x38, mapped as `is_mode_open` since 12-01. While it is false the page shows the
+    open date it computes as `begin_time + 86400 * openDay - 86400` and hides the match buttons
+    (0x14CB553C0).
   - The card game page router (0x150F2A730) opens the festival page by the row's mode: `PICK` and
     `RUSH_PICK` one page (0x150930E50, class `INIDLOPHEHJ`), `ABC` another (0x150F2AF60,
     `OICGEPMPIEJ`), the plain modes `IELOFBOADDK` (built from the schedule id, a
@@ -1996,9 +1997,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   `GCG_FESTIVAL` detail's open flag still reads 5119's alone. Its game row names no `modeType`, so
   match 116 and an `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it
   as an automatic duel. With both activities open, a match plays the first open schedule naming
-  it, 5119's before 5230's (agent). Client recovery: activity 5230's detail is the unmapped oneof 1700
-  (`GCGAutoBattleCardDetailInfo`), so the open flag the `GCG_FESTIVAL` detail carries may not be
-  the one its page reads, and what the `ABC` page sends to start is not recovered.
+  it, 5119's before 5230's (agent). Activity 5230's detail (`GCGAutoBattleCardDetailInfo`, oneof
+  1700) carries the page's open flag at 1 (`is_mode_open`); what the `ABC` page sends to start is
+  not recovered.
 - Design and built (12-01-2026, agent, from activity 5230's watcher rows and the client's
   challenge text: "Play 10 matches", "Win 7 times", "Win at least 4 times in a single match",
   whose Chinese counts fights for the first and one run for the third): the trigger names count
@@ -2015,8 +2016,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Not built: `TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH` (1523003,
     param 0 `4`): it counts a whole run's wins at the run's end, and the run is server data (079
     "Automatic Artistry runs").
-  - The kind (062 "Card game festival detail") sends activity 5230's detail at 1700 empty; its
-    fields stay client recovery.
+  - The kind (062 "Card game festival detail") sends activity 5230's detail at 1700 with its mode
+    open flag (`is_mode_open`, 7.2 1) by the festival flag's rule; its other fields stay client
+    recovery.
   - Tests: feature-gcg `an_automatic_artistry_settle_steps_its_rounds_and_a_win_its_wins`,
     `only_a_param_0_of_0_takes_an_automatic_artistry_step`,
     `a_settled_artistry_or_festival_duel_steps_its_activity_watchers`; player-watcher
@@ -3582,3 +3584,7 @@ proves:
   and types are checked against the 7.2 client (009), so an Endless Swarm end's settle carries
   `pve_infinite_activity_settle`; the `SEND_INFINITE_SETTLE` switch is gone. Test seen failing
   first. In-game checks under GCG-103 and PRO-319, not run.
+- [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: activity 5230's detail
+  now carries its mode open flag (`GCGAutoBattleCardDetailInfo.is_mode_open`, 7.2 1, the bool
+  the page's open check reads at 0x38), true while its schedule opens the mode, as Heated Battle
+  Mode's flag (062). In-game check under GCG-65, not run.
