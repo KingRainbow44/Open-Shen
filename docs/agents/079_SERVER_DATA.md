@@ -5414,11 +5414,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`).
 - **Missing:** `ActivityAbilityGroupExcelConfigData`'s `abilityGroup` on activity 2001's rows,
   indexes 1 to 9 (avatars 10000031, 10000033, 10000006, 10000036, 10000024, 10000027,
-  10000034, 10000023 and 10000041). Official 3.4 names `ActivityAbility_Aster_SpecialAvatarDamageUp_60`
-  on each; the 7.2 rows carry only the activity, index, avatar and name. Without the column the
-  Aster kind has no group to give its avatars at the start and login (official
-  `initAbilityGroup`) nor to take back at the settle (`clearAbilityGroup`), so it builds none.
-  The group itself is defined in the pack's `BinOutput/AbilityGroup/AbilityGroup_Activity_Aster.json`.
+  10000034, 10000023 and 10000041). Official 3.4 names
+  `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on each; the 7.2 rows carry only the
+  activity, index, avatar and name. Without the column the Aster kind has no group to give its
+  avatars at the start and login (official `initAbilityGroup`) nor to take back at the settle
+  (`clearAbilityGroup`), so it builds none. The group itself is defined in the pack's
+  `BinOutput/AbilityGroup/AbilityGroup_Activity_Aster.json`.
 - **Why server-side:** official `AsterActivity::initAbilityGroup` reads the rule's `ability_group`
   from the server's config (hk4e-sources) and adds it through
   `addAvatarFilterAbilityGroup([avatar_id], [group])`; the client hears only the abilities.

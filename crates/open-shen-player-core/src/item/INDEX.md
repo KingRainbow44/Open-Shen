@@ -54,10 +54,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
   the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
-  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110. `grant` loses Genesis;
-  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
-  the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
-  added records its expiry batch, and `grant` checks the added ids for expiry.
+  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110. `grant`
+  loses Genesis; recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props
+  notify, no hint), the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same
+  way). A material added records its expiry batch, and `grant` checks the added ids for expiry.
   A currency grant repays its `CurrencyDebt` first; a resin grant calls 054's
   `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
