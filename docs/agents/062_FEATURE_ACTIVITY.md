@@ -1570,8 +1570,10 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   through its watcher. Every 7.2 camp row's `rewardId` is the `rewardID` of the watcher in its
   `watcherIds` (camp 1: 3057201 on watcher 12016018), and `VINTAGE_FINISH_CAMP` (under "Play
   watcher leaves") with `TakeActivityWatcherRewardReq` pays it. Nothing is built for it.
-- Not sent: `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify`, which have
-  no 7.2 command id (client recovery).
+- Sent on the base schema: `VintageCampGroupBundleRegisterNotify` (1588) with the next camp's
+  bundle, once its bundle registers (`group_bundle::register` answers whether it did). Not sent:
+  `VintageCampStageFinishNotify`, which has no command id in either schema. Neither has a 7.2
+  command id (client recovery). Test `a_registered_next_camp_is_told_to_the_client_once`.
 - Tests (each against a `todo!()` first): resources
   `the_cond_exec_names_read_as_their_actions` gains the booth name; `cond_exec.rs`
   `each_run_exec_reads_its_params` gains the booth exec; `vintage_booth.rs`
@@ -2069,10 +2071,15 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   delivery, updates the conds, sends the info and the coins.
 - Dividends: the helper's world gets `SendVintageDividend` (official `sendOfflineOp` with
   `max_length` the const row's `helpRewardCountLimit`); the game seam owns the friend check, the
-  offline op and its delivery. When wired, the seam must drop a dividend whose `to` is not a
+  offline op and its delivery. The seam (`seam/activity.rs`) drops a dividend whose `to` is not a
   friend of `from`: official `sendDividendByOfflineOp` logs and sends nothing for a non-friend
   (the settle itself still succeeds; `checkUseHelpModule` only logs). The settling player's own
-  uid is no friend, so it is dropped too; without this a client farms `helpReward` coin A. `receive_dividend` is official `onOfflineOpExec`: settled or closed
+  uid is no friend, and neither is the server contact, so both are dropped; without this a client
+  farms `helpReward` coin A. A friend gets the `VintageDividend` offline op (field 10), queued
+  through multi as any other, and its handler runs `receive_dividend`. Not built: official's
+  `max_length` queue cap, which `AddOfflineOpReq` has no field for. Tests
+  `a_dividend_to_anyone_but_a_friend_of_a_player_here_is_dropped`,
+  `a_dividend_handler_refuses_any_other_op`. `receive_dividend` is official `onOfflineOpExec`: settled or closed
   logs; another schedule logs; the result is 2 when the store content finished, 3 with
   `helpReward` coin A while under `helpRewardCountLimit`, else 1; the entry joins the list, the
   oldest dropped past `helpDisplayCountLimit`; conds and info. `VintageMarketDividendFinishNotify`
@@ -3232,9 +3239,9 @@ pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: U
   names, a camp of a stage not open, a camp not open, or a camp past the stage's highest finished
   `openOrder` plus one is ignored (logged). Otherwise the camp finishes, the stage's next camp
   (`openOrder` plus one, official's next row id in the same stage) opens and its bundle
-  registers, and the record's `ActivityInfoNotify` goes out. Not sent:
-  `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` (no 7.2 command id),
-  and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's reward is its
+  registers with its `VintageCampGroupBundleRegisterNotify`, and the record's
+  `ActivityInfoNotify` goes out. Not sent: `VintageCampStageFinishNotify` (no command id in either
+  schema), and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's reward is its
   watcher's (under "Vintage booth opening and camp rewards").
 - `detail`'s `camp_stage_map`, official `VintageCampChallengeStageData::toClient`: every stage of
   the rows by `openStageId` with `is_open`, `is_finish` (every camp of the stage finished),
@@ -4837,10 +4844,7 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   `IrodoriMasterLevelExcelConfigData` row gets difficulties 1, 2 and 3, as official
   `IrodoriMasterLevelData::init`; a level with no row is skipped with a warning. The info goes
   out.
-- Not built: the master galleries (official `IrodoriMasterGallery`: the trial avatars, the
-  cutscene, the timer and the settle that writes `is_finish`, `min_finish_time` and reports
-  `IRODORI_FINISH_MASTER_STAGE`), so `IrodoriMasterStartGalleryReq` stays unhandled and the
-  watcher has no leaf.
+- The master galleries are under "Irodori master galleries" below.
 - Detail (official `toClient`): `used_flower_list` sums every shelf; `chess_data` is open flag
   and one entry per level row (open time, both maps' ids, best scores and filtered equipped
   cards); `master_level_list` one entry per open level with its difficulties.
@@ -4859,6 +4863,94 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   `every_shelfs_flowers_must_be_held_at_once_and_the_detail_sums_them`,
   `an_unknown_shelf_a_locked_theme_or_a_closed_activity_is_refused`; `cond_exec.rs`'s parse
   tests; resources' row tests. In-game: FEA-358.
+
+### Irodori master galleries (`irodori_master.rs`, world-play, game seam, agent, FEA-358, build-first sprint)
+
+Official 3.4 `IrodoriMasterGallery` (`initDetailInfo`, `onStart`, `onPlayerEnter`,
+`updatePlayerScore`, `onCgEnd`, `onStop`, `getSettleReason`, `recycleGalleryResource`,
+`getIrodoriMasterTrialAvatarId`, `onAvatarDie`), `IrodoriActivity`'s
+`startIrodoriMasterGallery`, `isIrodoriMasterDetailLevelCanStart`,
+`onIrodoriMasterGalleryCgEnd`, `clearCurrentIrodoriMasterGallery` and
+`recordIrodoriMasterFinishData`, and `IrodoriFinishMasterStageWatcher`. The galleries are
+`GALLERY_TYPE_SWORD_WAY` (17001 to 17004); each level's group runs `Common/V2_6/IrodoriMaster`.
+
+```rust
+// 017: IrodoriMasterLevelRow gains scene_id, group_id, point_id, gallery_id, trial_avatar_list
+// (7.2 names; official 3.4's empty `GalleryAbilityGroupIndex` is not read)
+// feature-activity irodori_master.rs
+#[derive(Component)] pub struct CurrentMasterGallery { pub gallery_id: u32, pub level_id: u32 }
+pub struct MasterStart { pub gallery_id: u32, pub scene_id: SceneId, pub group_id: GroupId,
+    pub point_id: PointId, pub trial_avatar_list: Vec<u32>, pub is_cg_viewed: bool }
+pub fn start_master(world: &World, player: Entity, level_id: u32, difficulty: u32)
+    -> Result<MasterStart, Retcode>;
+pub fn master_gallery_started(world: &mut World, player: Entity, level_id: u32,
+    difficulty: u32, gallery_id: u32);
+pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_id: u32) -> bool;
+pub fn mark_master_cg_viewed(world: &mut World, player: Entity, level_id: u32);
+pub struct MasterSettled { pub gallery_id: u32, pub level_id: u32, pub difficulty: u32,
+    pub is_finish: bool, pub finish_time_s: u32, pub is_attempt: bool }
+pub fn master_settled(world: &mut World, player: Entity, settled: &MasterSettled);
+// world-play gallery/irodori_master.rs, kind `SwordWay`
+#[derive(Component)] pub struct IrodoriMaster { pub level_id, pub difficulty, pub is_cg_viewed, .. }
+pub enum MasterSettleReason { Finish = 1, Fail = 2, AvatarDie = 3, Timeout = 4 }
+pub fn init_detail(world: &mut World, gallery: Entity, level_id: u32, difficulty: u32,
+    is_cg_viewed: bool);
+pub fn cg_end(world: &mut World, gallery: Entity) -> bool;
+// SettleDetail gains IrodoriMaster(MasterSettle)
+// player-core TrialGrant gains IrodoriMaster (official grant reason 8)
+// world-scene TransferReason gains IrodoriMaster (ENTER_REASON_IRODORI_MASTER_TRANSFER, 82)
+```
+
+- Save: `IrodoriDetailBin` gains `repeated uint32 cg_viewed_levels = 8;` (official
+  `IrodoriMasterLevelData.is_cg_viewed`, ascending). The running gallery is runtime only.
+- `start_master`, in official order: no opening Irodori `ACTIVITY_CLOSE` (official's handler
+  answers 860); no level row, a difficulty outside 1 to 3, a level not open or a difficulty it
+  does not hold `FAIL`; `isIrodoriMasterDetailLevelCanStart` (difficulties 1 and 2 always,
+  difficulty 3 once 2 is finished) `FAIL`; a running master gallery `FAIL`.
+- The game seam's `IrodoriMasterStartGalleryReq` (base command 1795, 7.2 2142; its reply has no
+  command id in either schema, so a refusal is only logged, as `GCGPVEStartGameReq`): `start_master`, the current
+  scene the level's `sceneId` (else `FAIL`), world-play's `start_for` with the player alone,
+  `init_detail` (official `initDetailInfo`), then `master_gallery_started` (the running gallery
+  kept, the difficulty's `is_have_try` set, the info sent) and official `onStart`'s jump to the
+  level's `pointId` with reason 82; a refused jump stops the gallery `INIT_FAILED`.
+- On the jump's arrival (official `onPlayerEnter` with reason 82): the level's group
+  registered (world-group's `register_dynamic_group`), the listed trial of the chosen avatar's
+  id lent (`TrialGrant::IrodoriMaster`, force) and made the scene team, then
+  `EVENT_SELECT_DIFFICULTY` raised on the group (param1 the gallery, param2 the level, param3
+  the difficulty, param4 the cutscene flag, the owner's uid). Any failure stops it
+  `INIT_FAILED`; another transfer reason stops it `OWNER_LEAVE_SCENE`. Official also drops every
+  buff (`delAllBuffs`), which is not built.
+- `IrodoriMasterGalleryCgEndNotify` (base 927, no 7.2 command id): no opening Irodori is dropped; a gallery and level
+  that are not the running ones are dropped; else `cg_end` (once) keeps the scene clock as the
+  start and the seam raises `EVENT_IRODORI_MASTER_READY` on the group with the same params,
+  then `mark_master_cg_viewed`. No info goes out, as official.
+- `UpdatePlayerGalleryScore` (official `updatePlayerScore`): both `is_finish` and `timeout` must
+  be booleans (else -1); the finish time is the seconds since the cutscene ended, rounded up
+  (0 when the clock did not move); then the gallery stops `FINISHED`. An avatar death stops it
+  `AVATAR_DIE`. The gallery's own duration (420 s) times it out through the base timer.
+- Settle (official `onStop`): the trial removed, the team back and the group unregistered
+  (`recycleGalleryResource`), `IrodoriMasterGallerySettleNotify` (base 928, no 7.2 command id) to the owner with the
+  gallery id, level, difficulty, `is_finish`, finish time and stop reason, then
+  `master_settled`: a finish records `is_finish` and the least finish time, reports the watcher
+  with the finish and its time and sends the info; the running gallery is cleared; a settle
+  reason of finish, death or timeout (official `getSettleReason`: 1, 3, 4) also reports the
+  watcher unfinished with time 0.
+- `TRIGGER_IRODORI_FINISH_MASTER_STAGE` (061 leaf, official `IrodoriFinishMasterStageWatcher`):
+  `param[0]` the level and the difficulty at least `param[1]`; with `param[2]` set, a finish
+  within `param[3]` seconds (0 any) steps it, else an unfinished report does.
+- Tests (each against a `todo!()` first): resources
+  `the_irodori_flower_group_and_master_level_rows_read_their_shapes` gains the new columns;
+  `irodori_master.rs` `a_master_start_needs_the_opening_level_its_difficulty_and_no_running_gallery`,
+  `the_third_difficulty_needs_the_second_finished`,
+  `a_started_master_gallery_is_running_and_tried`,
+  `a_finished_settle_keeps_the_least_time_and_clears_the_running_gallery`,
+  `a_master_settle_reports_its_watchers_as_official`, `a_viewed_cutscene_is_kept_per_level`;
+  world-play `irodori_master.rs` `a_score_update_needs_both_flags_and_stops_finished`,
+  `the_finish_time_counts_whole_seconds_from_the_cutscene_end`,
+  `the_cutscene_ends_once`, `each_stop_reason_settles_as_official`,
+  `the_info_carries_the_level_difficulty_and_cutscene_flag`; player-watcher's leaf test.
+  The seam's scene, transfer and group steps need a loaded world, so they stay with the in-game
+  checks. In-game: FEA-358.
 
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
@@ -8165,3 +8257,10 @@ most need an operator calendar entry, set through admin:
   inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
   client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
   and QST-260, not run.
+- [12-01-2026] Activity kinds, the rest, on `feat/feature-activity-kinds-rest` (FEA-263, FEA-341,
+  FEA-358, build-first sprint): the next vintage camp's `VintageCampGroupBundleRegisterNotify`, the
+  dividend seam's `VintageDividend` offline op with its friend check, and the Irodori master
+  galleries ("Irodori master galleries" above), read against official 3.4. The camp notify and
+  the master cutscene and settle notifies are built on the base schema on the assumed answer
+  (q368). Each test failed on `todo!()` first. In-game checks under FEA-263, FEA-341 and FEA-358,
+  not run.
