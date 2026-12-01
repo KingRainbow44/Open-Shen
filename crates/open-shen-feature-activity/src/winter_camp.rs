@@ -223,7 +223,7 @@ pub fn check_snowman_group(
         .ok_or(Retcode::WINTER_CAMP_GADGET_INVALID)
 }
 
-/// Official `onEditSnowmanCombinationReq` past its scene, entity, group and tree checks.
+/// Official `onEditSnowmanCombinationReq` past the seam's checks, up to its info notify.
 pub fn edit_snowman(
     world: &mut World,
     player: Entity,
@@ -246,10 +246,18 @@ pub fn edit_snowman(
     detail.snowmen.insert(gadget_id.0, snowman);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+    Ok(())
+}
+
+/// Official `triggerWinterCampSnowmanEdit`, which runs after the edited tree is sent.
+pub fn report_snowman_edit(world: &mut World, player: Entity) {
+    let Some(activity) = opening_winter_camp(world, player) else {
+        return;
+    };
+    let detail = read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
 
     let kind = WatcherTriggerType::WinterCampSnowmanCompleiet;
     watcher::report_with(world, player, kind, &detail, snowman_step);
-    Ok(())
 }
 
 pub(crate) fn install_refresh(world: &mut World) {
@@ -883,6 +891,9 @@ mod tests {
         let player = harness.player;
         let used = parts.iter().copied().collect();
         let built = edit_snowman(&mut harness.world, player, GadgetId(gadget_id), &used);
+        if built.is_ok() {
+            report_snowman_edit(&mut harness.world, player);
+        }
         harness.settle();
         built
     }

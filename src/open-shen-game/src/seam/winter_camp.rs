@@ -3,7 +3,7 @@
 use open_shen_ecs::ids::PlayerUid;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::winter_camp::{
-    check_snowman_group, edit_snowman, opening_winter_camp,
+    check_snowman_group, edit_snowman, opening_winter_camp, report_snowman_edit,
 };
 use open_shen_proto::game::{CustomGadgetTreeInfo, WinterCampEditSnowmanCombinationReq};
 use open_shen_types::{EntityId, GadgetId, GroupId, Retcode};
@@ -101,6 +101,7 @@ fn edit(
 
     edit_snowman(world, player, root, &parts.needed)?;
     update_tree(world, snowman, nodes);
+    report_snowman_edit(world, player);
     Ok(())
 }
 

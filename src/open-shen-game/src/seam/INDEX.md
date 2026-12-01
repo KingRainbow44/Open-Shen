@@ -911,4 +911,4 @@ and info hooks, and the moderation callout.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
-  `update_tree`; the node words are `vintage.rs`'s `node_arg`.
+  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.

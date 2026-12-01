@@ -4219,6 +4219,7 @@ pub fn check_snowman_group(world: &World, player: Entity, group_id: GroupId)
     -> Result<(), Retcode>;
 pub fn edit_snowman(world: &mut World, player: Entity, gadget_id: GadgetId,
     used_items: &BTreeMap<ItemId, u32>) -> Result<(), Retcode>;
+pub fn report_snowman_edit(world: &mut World, player: Entity);
 ```
 
 - 017 reads `WinterCampSnowmanExcelConfigData` (`WinterCampSnowmanRow`, keyed by schedule: its
@@ -4229,11 +4230,12 @@ pub fn edit_snowman(world: &mut World, player: Entity, gadget_id: GadgetId,
   `ENTITY_NOT_EXIST`; a gadget with no custom tree, or whose group the schedule's snowman row
   does not list (`check_snowman_group`), `WINTER_CAMP_GADGET_INVALID`; a tree world-gadget's
   `check_tree` refuses `GADGET_CUSTOM_COMBINATION_INVALID`; then `edit_snowman`, then the
-  gadget's tree is replaced (`update_tree`, its `GadgetCustomTreeInfoNotify`).
+  gadget's tree is replaced (`update_tree`, its `GadgetCustomTreeInfoNotify`), then
+  `report_snowman_edit` (official `triggerWinterCampSnowmanEdit` comes last).
 - `edit_snowman`: the edited snowman's counted parts plus every other snowman's must all be held
   (`ITEM_COUNT_NOT_ENOUGH`); then the snowman's parts replace its old ones in
-  `WinterCampDetailBin.snowmen` (gadget id to `WinterCampSnowmanBin.used_items`), the info is
-  resent and `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET` is reported. Pass parts are not checked,
+  `WinterCampDetailBin.snowmen` (gadget id to `WinterCampSnowmanBin.used_items`) and the info is
+  resent. `report_snowman_edit` reports `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET`. Pass parts are not checked,
   as official. The settle and the content close do not refuse an edit, as official.
 - The watcher is set to the number of snowmen whose part counts sum to at least p0, never
   lowered, on each edit and when added (refreshable).
