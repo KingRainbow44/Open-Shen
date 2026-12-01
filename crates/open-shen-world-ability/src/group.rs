@@ -104,8 +104,7 @@ pub fn detach_ability_groups<'a>(
     removed
 }
 
-/// Official `addAvatarFilterAbilityGroup` (never duplicating) over each pair, then one refresh;
-/// false when none was added.
+/// Official `addAvatarFilterAbilityGroup` over each pair, then one refresh; false when none added.
 pub fn attach_avatar_ability_groups<'a>(
     world: &mut World,
     player: Entity,
@@ -133,7 +132,7 @@ pub fn attach_avatar_ability_groups<'a>(
     added
 }
 
-/// Official `delAvatarFilterAbilityGroup` over each pair, then one refresh; false when none was held.
+/// Official `delAvatarFilterAbilityGroup` over each pair, then one refresh; false when none held.
 pub fn detach_avatar_ability_groups<'a>(
     world: &mut World,
     player: Entity,
