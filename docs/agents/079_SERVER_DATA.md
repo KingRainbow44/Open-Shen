@@ -5252,3 +5252,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-409, CMB-116: the pack's `BinOutput/AbilityGroup/AbilityGroup_WorldArea.json`
   defines the other 44 groups the area rows name, `DynamicAbility_IceCreature_V7_0_Team` among
   them, so the Snezhnaya frigid attaches in areas 55 to 61.
+
+### Gacha activity targets
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Gacha activity"; resources `excel/gacha_activity.rs`,
+  feature-activity `gacha_activity.rs`).
+- **Missing:** `ActivityGachaTargetExcelConfig`: each target's type, id (a gathered item, an
+  element type or a monster id), stage groups, robot trait and value, weight and progress
+  scale. Without it no gather, element or monster counts toward a gacha activity stage, so the
+  stages never finish and robots are never weighted.
+- **Why server-side:** official `GachaActivity::checkAndUpdate` and `randWeightProduct` read it
+  from the server's config (hk4e-sources); the 7.2 client carries only the base, robot, stage
+  and stage text tables.
+- **Packets:**
+  - `ActivityInfoNotify` (down) of activity 5080 after each gather, element attunement or kill
+    with the widget slotted: `gacha_info.gacha_stage_data_list[].target_num_map` (7.2 field 3)
+    names the target id and its count.
+  - `GachaActivityPercentNotify` (down, base 620, unmapped in 7.2) carries the same map for the
+    current sub stage.
+- **Derivation:** a target id appearing under a stage gives its type (the stage's) and a group
+  of that stage; the count added per action gives the scale. Weight and trait need many robot
+  creations and stay a guess.
+- **Recoverable:** partial (ids, groups and scales; weights and traits stay a guess). Official
+  3.4's table covers activity 5080 in full and is the source.
+- **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-gacha-robots` (FEA-346).
+- [11-30-2026] The next pack carries official 3.4's 78 target rows as
+  `Server/ActivityGachaTarget.json` (`targetId`, `id`, `type`, `groupIdList`, `robotType`,
+  `robotNum`, `weight`, `scale`); 7.2's activity 5080 uses the same stage and group ids.

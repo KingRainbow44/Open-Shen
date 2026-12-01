@@ -4649,6 +4649,169 @@ message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_ti
   `blocked: client recovery`, since no start request has a command id and 7.2 has neither
   finish.
 
+### Gacha activity (`gacha_activity.rs`, agent, FEA-346)
+
+Official 3.4 `GachaActivity` (`NEW_ACTIVITY_GACHA`, 2703; activity 5080 in 7.2): the player
+gathers, attunes elements and defeats monsters with the activity's widget slotted, stage by
+stage; a finished stage builds a robot, and robots convert to furniture. Of its requests only
+`GachaActivityTakeRewardReq` (621) and `GachaActivityPercentNotify` (620) carry a base command
+id; `GachaActivityCreateRobotReq`, `GachaActivityResetReq`, `GachaActivityNextStageReq` and
+`GachaActivityUpdateElemNotify` carry none in either schema, and the 7.2 client has none of them
+(009's 11-27 census). So creation, reset, next stage and the element update are functions a
+handler will call once the ids are recovered (q369), the take-reward request is handled on the
+base schema, and the gift requests (`ActivityGiveFriendGiftReq` and the wish) are not built.
+
+```rust
+// open-shen-resources, excel/gacha_activity.rs: ActivityTables::gacha_activity
+pub struct GachaActivityTables { pub bases: Table<GachaBaseRow>, pub robots: Table<GachaRobotRow>,
+    pub stages: Table<GachaStageRow>, pub targets: Table<GachaTargetRow> }
+/// `ActivityGachaBaseExcelConfigData`, by `activityId`; scrambled names placed by value.
+pub struct GachaBaseRow { pub activity_id: u32, pub material_id: ItemId, pub task_content_id: u32,
+    pub robot_limit: u32, elem_time, max_convert, robot_guar_num, robot_hidden_first_guar_num,
+    robot_hidden_guar_num, robot_hidden_guar_rate }
+/// `ActivityGachaRobotExcelConfigData`, by `robotId`.
+pub struct GachaRobotRow { pub robot_id: u32, pub kind: GachaRobotKind, pub shape_list: Vec<u32>,
+    pub color_list: Vec<u32>, pub action_list: Vec<u32>, pub furniture_id: ItemId }
+/// `ActivityGachaStageExcelConfigData`, by `stageId`.
+pub struct GachaStageRow { pub stage_id: u32, pub next_stage_id: u32, pub target_type,
+    pub group_id_list, pub group_num_list, pub task_content_list, pub is_tech, pub is_need_finish }
+/// `Server/ActivityGachaTarget.json`, official 3.4's server-only target table, by `targetId`.
+pub struct GachaTargetRow { pub target_id: u32, pub target_type: GachaTargetType,
+    pub group_id_list: Vec<u32>, pub robot_trait: GachaRobotTrait, pub robot_num: u32,
+    pub weight: u32, pub scale: u32 }
+pub enum GachaTargetType { Gather, Elem, Monster }   // TARGET_TYPE_*
+pub enum GachaRobotKind { Normal, Hidden }           // ROBOT_TYPE_NORMAL, _HIDDEN
+pub enum GachaRobotTrait { Shape, Color, Action }    // ROBOT_TYPE_SHAPE, _COLOR, _ACTION
+impl GachaActivityTables {
+    /// Official `getTargetInfo`: the stage's first group whose targets hold it.
+    pub fn target_info(&self, stage_id: u32, target_id: u32) -> Option<GachaTargetInfo>;
+}
+pub struct GachaTargetInfo { pub group_id: u32, pub need: u32, pub index: u32,
+    pub group_count: u32, pub task_content: u32 }
+// cond_exec.rs: CondAction gains
+OpenGachaStages(Vec<u32>),
+// gacha_activity.rs
+pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, cond, detail
+pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]);
+/// Official `checkAndUpdate`; `quick_use` the player's slotted quick-use widget.
+pub fn update_target(world: &mut World, player: Entity, target_type: GachaTargetType,
+    target_id: u32, quick_use: Option<ItemId>);
+/// Official `calcWeightAndProduct` (`GachaActivityCreateRobotReq`).
+pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode>;
+/// Official `onTakeReward` (`GachaActivityTakeRewardReq`, 621).
+pub fn take_reward(world: &mut World, player: Entity, robots: &BTreeMap<u32, u32>)
+    -> Result<(), Retcode>;
+/// Official `resetStage` and `itemStageChange(false)` (`GachaActivityResetReq`, `...NextStageReq`).
+pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode>;
+pub fn next_stage(world: &mut World, player: Entity) -> Result<u32, Retcode>;
+pub(crate) fn on_take_reward(world: &mut World, ctx: &HandlerCtx,
+    req: GachaActivityTakeRewardReq) -> GachaActivityTakeRewardRsp;
+```
+
+```proto
+// ActivityRecordBin.detail of a gacha activity, official `GachaScheduleBin`.
+message GachaActivityDetailBin { map<uint32, uint32> robot_nums = 1;
+  repeated GachaStageBin stages = 2; repeated uint32 created_robots = 3;
+  map<uint32, uint32> rewarded_robot_nums = 4; repeated uint32 got_robots = 5;
+  uint32 item_stage = 6; uint32 sub_stage = 7; uint32 robot_finish_num = 8;
+  uint32 hidden_robot_finish_num = 9; uint32 first_hidden_robot_id = 10;
+  uint32 tech_robot_id = 11; }
+message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
+  map<uint32, uint32> target_nums = 3; }   // ascending stage id
+```
+
+- Start (official `onPreStart`): every robot row at 0 robots, every stage row closed with no
+  targets, stage 1, sub stage 0. Official's unsaved `group_num_map_` (rebuilt at `init` from the
+  current stage's target counts) and `scale_` (1 outside the GM) are not kept: a group's count is
+  the sum of the stage's target counts whose `target_info` names that group, the same number.
+- `open_stages`, the server conds' `NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE` (5080011 to 5080014,
+  stages 1 to 6), official `execAction`: every param must read (official `strVecToNumVec` fails
+  the whole exec), no param is refused at parse; each stage opens; a stage with no entry stops
+  the exec, those before it staying open. Then the stage change (below, no robot made) and the
+  info.
+- `update_target`, official `checkAndUpdate` from `GatherEvent` (the gather row's item),
+  `MonsterBeKilledByHateListEvent` (the monster id, each hater) and the element update: the
+  activity opening, its base row, the slotted quick-use widget its `material_id`, the current
+  stage's row with this target type, a target row and its `target_info` whose index is the sub
+  stage, and the group short of its need. Then `1 * elem_time` (element only) `* scale`, capped
+  at the group's shortfall, adds to the target's count; a group reaching its need steps the sub
+  stage (held at the last group) and counts its `task_content` with `update_quest_content` when
+  set. A tech stage tries the stage change; any other sends `GachaActivityPercentNotify` with the
+  sub percent. `TrifleEvent` (a picked trifle's item) is not wired: no 7.2 event carries it.
+- Percents (official `calcPercent`, `calcSubPercent`): the stage's groups' counts over their needs,
+  or the sub stage group's, `count * 100 / need`, 100 once reached, 0 without a need.
+- Stage change, official `itemStageChange(created)`: below 100 the sub percent goes and it fails;
+  at 100 the next stage must have an entry (else it fails), be open (else 100 goes and it fails),
+  and a stage needing a finish moves only when it is tech or a robot was just made (else 100 goes
+  and it fails). Moving reports `TRIGGER_GACHA_FINISH_STAGE_ID` (param 0 the stage left), takes
+  the next stage at sub stage 0, sends `GachaActivityPercentNotify` at 0, rechecks the conds and
+  sends the info.
+- `create_robot`, official `calcWeightAndProduct`: the stage row and base row, a stage needing a
+  finish, a tech stage only before any robot (`FAIL`), percent 100 (`FAIL`), room under
+  `robot_limit` (10316 `GACHA_ACTIVITY_HAVE_ROBOT_LIMIT`). Then official's pick:
+  - guarantee (`guarProduct`): newest first, with `robot_hidden_first_guar_num` made and no hidden
+    yet (else `robot_hidden_guar_num` made), none hidden among that many newest: a random hidden
+    robot, and the made list clears. Else the `robot_guar_num` newest all the same robot: a random
+    normal robot other than it.
+  - weight (`randWeightProduct`): each of the stage and the two before it picks a trait value by
+    its targets' `weight * count` (keyed by `robot_num`, its trait the first target's); a roll
+    0 to 99 below `robot_hidden_guar_rate` takes the hidden robot of that shape, else the normal
+    robot of that shape, color and action. 3.4's `robot_guar_rate` (a random normal robot below
+    it) is 0 and 7.2's row drops it, so that branch is not built.
+  - `finialProduct`: the first hidden robot is kept; the second is always another hidden one.
+  The robot is added, made and got; the first robot counts the base row's `task_content_id`
+  (7.2: 401) with `update_quest_content`, is the tech robot, rechecks the conds and sends the
+  info; a later one clears the counts of the stage and the two before it. Then
+  `TRIGGER_GACHA_MAKE_ROBOT_NUM` (+1), `TRIGGER_GACHA_GET_ROBOT_NUM` (+1) and the stage change
+  with a robot made. No robot `FAIL`.
+- `take_reward`, official `onTakeReward` (621): opening (else 860 from the handler) and base
+  row; the converted total below `max_convert` (else 10315 `GACHA_ACTIVITY_HAVE_REWARD_LIMIT`);
+  each robot known and held in that count (else `FAIL`); the furniture, one per robot, passes the
+  bag check with `ACTION_REASON_GACHA_ACTIVITY_ROBOT_REWARD` and `ITEM_LIMIT_ACTIVITY_GACHA`
+  (2700). Then the robots leave, the converted counts grow, the furniture is granted,
+  `TRIGGER_GACHA_CONVERT_ROBOT_NUM` moves by the total, the conds are rechecked and the info goes.
+  The reply echoes the map on success.
+- `reset_stage`, official `resetStage`: a known stage, not tech, at or below the current one;
+  clears the counts from it to the current stage, takes it at sub stage 0, sends the percent at 0
+  and the info. `next_stage` is the stage change with no robot made, answering the stage.
+- `cond`: `NEW_ACTIVITY_COND_GACHA_CAN_CREATE_ROBOT` (5080030) holds while the converted total
+  is below `max_convert` and any robot is held.
+- `on_login` sends the sub percent while opening; `on_daily_refresh` sends the info.
+- `detail`: `GachaActivityDetailInfo` with the robot counts, every stage in id order with its
+  target counts, the converted counts, the got robots, the finished robot count and the tech
+  robot.
+- Watchers: 061's table gains `TRIGGER_GACHA_FINISH_STAGE_ID`, `TRIGGER_GACHA_MAKE_ROBOT_NUM`,
+  `TRIGGER_GACHA_GET_ROBOT_NUM` and `TRIGGER_GACHA_CONVERT_ROBOT_NUM` as leaves;
+  `TRIGGER_GACHA_GIVE_ROBOT_NUM` (1508041) waits on the gifts.
+- The game seam feeds `Gathered` (the gatherer) and `BossKilledByHate` (each hater) with the
+  player's quick-use widget, with feature-widget and world-gadget present.
+- Data: the target table is server-only (`079#gacha-activity-targets`); official 3.4's covers
+  5080's six stages and goes into the next pack as `Server/ActivityGachaTarget.json`. Until then
+  no target counts. 7.2's base row scrambles its columns; they are placed by value against
+  3.4's row, and `robot_guar_num` and `robot_hidden_first_guar_num` (both 2) by key order, the
+  same either way on the one row (client recovery to tell them apart).
+- Tests (each against a `todo!()` first): resources
+  `the_gacha_activity_rows_read_their_7_2_and_server_shapes`,
+  `a_target_is_found_in_the_first_stage_group_holding_it`; feature-activity `gacha_activity.rs`
+  `a_started_record_holds_every_robot_and_stage_at_stage_one`,
+  `the_open_stage_exec_opens_its_stages_and_moves_a_finished_stage`,
+  `a_target_counts_only_with_the_widget_slotted_in_its_stage_and_sub_stage`,
+  `a_finished_group_steps_the_sub_stage_and_counts_its_task_content`,
+  `a_finished_tech_stage_moves_to_the_next_open_stage_and_reports_it`,
+  `the_first_robot_counts_the_task_content_and_is_the_tech_robot`,
+  `a_robot_is_refused_by_officials_checks`,
+  `the_guarantees_pick_a_hidden_robot_and_break_a_normal_streak`,
+  `a_later_robot_clears_the_last_three_stages_counts`,
+  `taking_rewards_converts_robots_to_furniture_up_to_the_limit`,
+  `the_reset_clears_the_stages_from_it_to_the_current_one`,
+  `the_can_create_robot_cond_needs_a_robot_and_room_to_convert`,
+  `the_detail_lists_robots_stages_and_conversions`; cond_exec `each_run_exec_reads_its_params`
+  and `a_bad_param_is_refused` (the new exec); player-watcher
+  `the_gacha_kinds_are_leaves_the_gacha_activity_reports`.
+- In-game, unticked under FEA-346: the detail and the stage opens run today; the gathering
+  carries `blocked: server data` until the next pack, and robot creation, reset and next stage
+  carry `blocked: client recovery`.
+
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
 Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
