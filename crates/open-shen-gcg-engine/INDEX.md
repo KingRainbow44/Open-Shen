@@ -38,6 +38,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/xml.rs`: The official `Server/Gcg/Ai/*.xml` reader: `Selector`, `Sequence`, the phase
   `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them,
   within the official depth limit.
+- `src/artistry.rs`: Automatic Artistry (`PVE_ABC`): `attack_of`, a character's ATK from its and its
+  attachments' `ABC_ATK_*` tokens (live, else the row's), and the `Effect_ABC_Damage*` hits.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117), their
   created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field), rule 3's
   (121 to 137, with Catalyzing Field, Perpetual Burn, Shields, Frostbite and Dendro Core) and the

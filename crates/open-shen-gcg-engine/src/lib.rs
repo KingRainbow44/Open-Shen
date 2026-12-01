@@ -1,6 +1,7 @@
 //! The card duel (Genius Invokation) as a pure, deterministic state machine.
 
 pub mod ai;
+mod artistry;
 mod builtin;
 mod catalog;
 mod damage;
@@ -31,8 +32,9 @@ mod trigger;
 mod view;
 
 pub use catalog::{
-    CardCatalog, CardDef, CardKind, CharacterDef, DeckLimits, GenericDamage, RULES_REVISION,
-    Reaction, ReactionTable, RuleConfig, SkillDef, SkillRun, SkillTag, generic_damage,
+    AttackDamage, AttackReach, CardCatalog, CardDef, CardKind, CharacterDef, DeckLimits,
+    GenericDamage, RULES_REVISION, Reaction, ReactionTable, RuleConfig, SkillDef, SkillRun,
+    SkillTag, attack_damage, generic_damage,
 };
 pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};

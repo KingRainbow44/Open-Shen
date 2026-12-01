@@ -439,6 +439,7 @@ impl Duel {
             };
             let guid = self.add_card(*id, controller, Zone::Character);
             let card = self.cards.get_mut(&guid).expect("just added");
+            card.tokens.clone_from(&def.abc_tokens);
             card.character = Some(CharacterState {
                 element: def.element,
                 hp,

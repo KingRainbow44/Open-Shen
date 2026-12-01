@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
     GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseCamp, GcgChooseCond, GcgChooseRow,
-    GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgRuleRow,
-    GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Table,
+    GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgRowToken,
+    GcgRuleRow, GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Table,
 };
 use serde::Deserialize;
 
@@ -11,7 +11,7 @@ use crate::builtin::with_builtins;
 use crate::damage::DamageElement;
 use crate::dice::{Cost, CostItem, CostKind, Element};
 use crate::error::CatalogError;
-use crate::ids::{CardId, DeckId, RuleId, SkillId};
+use crate::ids::{CardId, DeckId, RuleId, SkillId, TokenKey};
 use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
@@ -35,6 +35,8 @@ pub struct CharacterDef {
     pub element: Option<Element>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
+    /// Its row's Automatic Artistry tokens, placed on its card as the duel is set up.
+    pub abc_tokens: BTreeMap<TokenKey, i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -60,6 +62,8 @@ pub struct CardDef {
     pub tags: Vec<CardTag>,
     /// Its chosen target is one of its owner's defeated characters, not a card in play.
     pub targets_defeated: bool,
+    /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
+    pub abc_tokens: BTreeMap<TokenKey, i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
@@ -78,10 +82,26 @@ pub struct GenericDamage {
     pub amount: u32,
 }
 
+/// Who an `Effect_ABC_Damage*` skill hits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttackReach {
+    OpponentActive,
+    /// `Effect_ABC_DamageAll_<Element>`.
+    Opponents,
+}
+
+/// `Effect_ABC_Damage_<Element>`: the user's Automatic Artistry ATK of that element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackDamage {
+    pub element: DamageElement,
+    pub reach: AttackReach,
+}
+
 /// How a skill runs; a skill with neither a script nor a generic name is `Unwritten`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkillRun {
     Generic(GenericDamage),
+    Attack(AttackDamage),
     /// The parsed `Server/Gcg/Skill/` file named by `SkillDef::script`.
     Script,
     Unwritten,
@@ -516,6 +536,7 @@ impl CardCatalog {
             for tag in &def.tags {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
+            put_tokens(&mut out, &def.abc_tokens);
         }
         put_len(&mut out, self.cards.len());
         for def in self.cards.values() {
@@ -527,6 +548,7 @@ impl CardCatalog {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
             put(&mut out, u32::from(def.targets_defeated));
+            put_tokens(&mut out, &def.abc_tokens);
         }
         put_len(&mut out, self.skills.len());
         for def in self.skills.values() {
@@ -613,6 +635,14 @@ fn put_ids(out: &mut Vec<u8>, ids: impl ExactSizeIterator<Item = u32>) {
     ids.for_each(|id| put(out, id));
 }
 
+fn put_tokens(out: &mut Vec<u8>, tokens: &BTreeMap<TokenKey, i32>) {
+    put_len(out, tokens.len());
+    for (key, value) in tokens {
+        put(out, key.0);
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
 fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     put_len(out, bytes.len());
     out.extend_from_slice(bytes);
@@ -669,9 +699,17 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
         element,
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
+        abc_tokens: abc_tokens(&row.tokens),
     };
 
     (def.id, def)
+}
+
+fn abc_tokens(tokens: &[GcgRowToken]) -> BTreeMap<TokenKey, i32> {
+    tokens
+        .iter()
+        .filter_map(|token| Some((TokenKey::abc_named(&token.token)?, token.value)))
+        .collect()
 }
 
 fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
@@ -692,6 +730,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
+        abc_tokens: abc_tokens(&row.tokens),
     };
 
     (def.id, def)
@@ -742,7 +781,10 @@ fn skill_def(row: &GcgSkillRow, scripts: &BTreeMap<String, SkillScript>) -> Skil
     let run = if scripts.contains_key(&row.skill_json) {
         SkillRun::Script
     } else {
-        generic_damage(&row.skill_json).map_or(SkillRun::Unwritten, SkillRun::Generic)
+        generic_damage(&row.skill_json)
+            .map(SkillRun::Generic)
+            .or_else(|| attack_damage(&row.skill_json).map(SkillRun::Attack))
+            .unwrap_or(SkillRun::Unwritten)
     };
 
     SkillDef {
@@ -887,6 +929,26 @@ fn deck_limits(limits: GcgLimits) -> DeckLimits {
 pub fn generic_damage(name: &str) -> Option<GenericDamage> {
     let rest = name.strip_prefix("Effect_Damage_")?;
     let (element, amount) = rest.split_once('_')?;
+    let element = named_element(element)?;
+    let amount: u32 = amount.parse().ok().filter(|amount| *amount > 0)?;
+
+    Some(GenericDamage { element, amount })
+}
+
+/// `Some` for an `Effect_ABC_Damage_<Element>` or `Effect_ABC_DamageAll_<Element>` name.
+pub fn attack_damage(name: &str) -> Option<AttackDamage> {
+    let rest = name.strip_prefix("Effect_ABC_Damage")?;
+    let (reach, element) = match rest.strip_prefix("All_") {
+        Some(element) => (AttackReach::Opponents, element),
+        None => (AttackReach::OpponentActive, rest.strip_prefix('_')?),
+    };
+    let element = named_element(element)?;
+
+    Some(AttackDamage { element, reach })
+}
+
+/// The element a generic damage skill's name spells.
+fn named_element(element: &str) -> Option<DamageElement> {
     let element = match element {
         "Physic" => DamageElement::Physical,
         "Ice" => DamageElement::Of(Element::Cryo),
@@ -898,9 +960,8 @@ pub fn generic_damage(name: &str) -> Option<GenericDamage> {
         "Grass" => DamageElement::Of(Element::Dendro),
         _ => return None,
     };
-    let amount: u32 = amount.parse().ok().filter(|amount| *amount > 0)?;
 
-    Some(GenericDamage { element, amount })
+    Some(element)
 }
 
 #[cfg(test)]
@@ -909,6 +970,55 @@ mod tests {
 
     use super::*;
     use crate::testing::{TestCatalog, with_card};
+
+    #[test]
+    fn abc_damage_skill_names_hit_the_active_or_every_opponent_with_the_users_attack() {
+        let ice = attack_damage("Effect_ABC_Damage_Ice");
+        let water = attack_damage("Effect_ABC_DamageAll_Water");
+
+        assert_eq!(
+            ice,
+            Some(AttackDamage {
+                element: DamageElement::Of(Element::Cryo),
+                reach: AttackReach::OpponentActive
+            })
+        );
+        assert_eq!(
+            water,
+            Some(AttackDamage {
+                element: DamageElement::Of(Element::Hydro),
+                reach: AttackReach::Opponents
+            })
+        );
+        assert_eq!(
+            attack_damage("Effect_ABC_Damage_Physic").map(|damage| damage.element),
+            Some(DamageElement::Physical)
+        );
+        for name in [
+            "Effect_ABC_Damage_Lava",
+            "Effect_Damage_Ice_3",
+            "_Global_ABC_Empty",
+        ] {
+            assert_eq!(attack_damage(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_rows_automatic_artistry_tokens_load_and_the_rest_are_left_out() {
+        let catalog = CardCatalog::for_tests()
+            .row_tokens(
+                1101,
+                &[("GCG_TOKEN_ABC_ATK_BASE", 4), ("GCG_TOKEN_ATK_ELEMENT", 2)],
+            )
+            .row_tokens(TestCatalog::SUPPORT.0, &[("GCG_TOKEN_ABC_ATK_DOWN", 1)])
+            .build();
+
+        let character = &catalog.character(CardId(1101)).unwrap().abc_tokens;
+        let card = &catalog.card(TestCatalog::SUPPORT).unwrap().abc_tokens;
+
+        assert_eq!(character, &BTreeMap::from([(TokenKey::ABC_ATK_BASE, 4)]));
+        assert_eq!(card, &BTreeMap::from([(TokenKey::ABC_ATK_DOWN, 1)]));
+    }
 
     #[test]
     fn generic_damage_skill_names_synthesise_one_damage_effect() {
@@ -1298,7 +1408,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x9125_f999_272d_2851;
+    const GOLDEN_FINGERPRINT: u64 = 0xfdbf_26a9_f4f8_f3d5;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1347,6 +1457,10 @@ mod tests {
             base.fingerprint_at(RULES_REVISION + 1),
             declared(1),
             declared(2),
+            CardCatalog::for_tests()
+                .row_tokens(1101, &[("GCG_TOKEN_ABC_ATK_BASE", 1)])
+                .build()
+                .fingerprint(),
         ];
 
         for (index, fingerprint) in fingerprints.iter().enumerate() {

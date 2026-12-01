@@ -105,6 +105,26 @@ impl TokenKey {
     /// Automatic Artistry's Elemental Mastery, raised and lowered, as the 7.1 client numbers them.
     pub const ABC_ELEMENT_MASTERY_ADD: Self = Self(1001);
     pub const ABC_ELEMENT_MASTERY_DOWN: Self = Self(1002);
+    /// Automatic Artistry's ATK as the client shows it; the engine sums the three below.
+    pub const ABC_ATK: Self = Self(1003);
+    pub const ABC_ATK_BASE: Self = Self(1004);
+    pub const ABC_ATK_ADD: Self = Self(1005);
+    pub const ABC_ATK_DOWN: Self = Self(1006);
+
+    /// The Automatic Artistry token a row's `GCG_TOKEN_*` name stands for; `None` for the rest.
+    pub fn abc_named(name: &str) -> Option<Self> {
+        let key = match name.strip_prefix("GCG_TOKEN_ABC_")? {
+            "ELEMENT_MASTERY_ADD" => Self::ABC_ELEMENT_MASTERY_ADD,
+            "ELEMENT_MASTERY_DOWN" => Self::ABC_ELEMENT_MASTERY_DOWN,
+            "ATK" => Self::ABC_ATK,
+            "ATK_BASE" => Self::ABC_ATK_BASE,
+            "ATK_ADD" => Self::ABC_ATK_ADD,
+            "ATK_DOWN" => Self::ABC_ATK_DOWN,
+            _ => return None,
+        };
+
+        Some(key)
+    }
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.
@@ -154,6 +174,24 @@ mod tests {
         for (key, value) in client {
             assert_eq!(key, TokenKey(value));
         }
+    }
+
+    #[test]
+    fn automatic_artistry_token_names_take_the_7_1_client_numbers() {
+        let client = [
+            ("GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD", 1001),
+            ("GCG_TOKEN_ABC_ELEMENT_MASTERY_DOWN", 1002),
+            ("GCG_TOKEN_ABC_ATK", 1003),
+            ("GCG_TOKEN_ABC_ATK_BASE", 1004),
+            ("GCG_TOKEN_ABC_ATK_ADD", 1005),
+            ("GCG_TOKEN_ABC_ATK_DOWN", 1006),
+        ];
+
+        for (name, value) in client {
+            assert_eq!(TokenKey::abc_named(name), Some(TokenKey(value)), "{name}");
+        }
+        assert_eq!(TokenKey::abc_named("GCG_TOKEN_LIFE"), None);
+        assert_eq!(TokenKey::abc_named("GCG_TOKEN_ABC_CHARGE_UP"), None);
     }
 
     #[test]

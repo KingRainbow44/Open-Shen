@@ -251,6 +251,9 @@ impl Duel {
                     }));
                 }
             }
+            Some(SkillRun::Attack(attack)) => {
+                actions.extend(self.attack_hits(catalog, source, skill, from_seq, attack));
+            }
             Some(SkillRun::Script) => {
                 let script = catalog
                     .script(skill)
