@@ -1,4 +1,4 @@
-//! The miracle ring's deliverable items and the drop of each tag, official `MiracleRingExcelConfigMgr`.
+//! The miracle ring's deliverable items and each tag's drop, official `MiracleRingExcelConfigMgr`.
 
 use serde::{Deserialize, Deserializer};
 

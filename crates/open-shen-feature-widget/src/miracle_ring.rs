@@ -1,4 +1,4 @@
-//! The miracle ring, official `PlayerMiracleRingComp`: its checks, delivery, reward roll and notifies.
+//! The miracle ring, official `PlayerMiracleRingComp`: checks, delivery, reward roll and notifies.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

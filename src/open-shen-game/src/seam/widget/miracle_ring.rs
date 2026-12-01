@@ -1,4 +1,4 @@
-//! The miracle ring's world side, official `PlayerMiracleRingComp` and the gadget's `MiracleRingComp`.
+//! The miracle ring's world side: official `PlayerMiracleRingComp` and `MiracleRingComp`.
 
 use std::collections::BTreeSet;
 
