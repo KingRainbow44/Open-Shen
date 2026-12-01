@@ -37,6 +37,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const PAIMON: u32 = 1001;
 pub(crate) const CITY: u32 = 1002;
 pub(crate) const CARD_SHOP: u32 = 2000;
+pub(crate) const SELL_OUT_SHOP: u32 = 3000;
 pub(crate) const RECOMMEND: u32 = 900;
 /// `SHOP_TYPE_ACTIVITY_ASTER`, sold by an old and a current activity schedule.
 pub(crate) const ACTIVITY_SHOP: u32 = 1037;
@@ -76,6 +77,9 @@ pub(crate) const CITY_GOODS: u32 = 100_005;
 /// One gem each, unlimited.
 pub(crate) const CARD_A: u32 = 200_001;
 pub(crate) const CARD_B: u32 = 200_002;
+/// One gem each, one and two to buy.
+pub(crate) const SELL_OUT_A: u32 = 400_001;
+pub(crate) const SELL_OUT_B: u32 = 400_002;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -186,6 +190,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(PAIMON, 0),
         shop(CITY, CITY_OPEN_STATE),
         shop(CARD_SHOP, 0),
+        shop(SELL_OUT_SHOP, 0),
         shop(RECOMMEND, 0),
         shop(ACTIVITY_SHOP, 0),
     ];
@@ -222,6 +227,14 @@ pub(crate) fn shop_tables() -> ShopTables {
         goods(CITY_GOODS, CITY, LIMITED_ITEM),
         goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
         goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
+        ShopGoodsRow {
+            buy_limit: 1,
+            ..goods(SELL_OUT_A, SELL_OUT_SHOP, CARD_A_ITEM)
+        },
+        ShopGoodsRow {
+            buy_limit: 2,
+            ..goods(SELL_OUT_B, SELL_OUT_SHOP, CARD_B_ITEM)
+        },
         sheet_goods(ACTIVITY_GOODS, FIRST_SHEET),
         sheet_goods(LATER_GOODS, LATER_SHEET),
         sheet_goods(PREVIEW_GOODS, PREVIEW_SHEET),

@@ -3,15 +3,17 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
 use open_shen_player_core::basic::props::PlayerProp;
-use open_shen_player_watcher::table::{Cx, id_set};
-use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
+use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
+use open_shen_player_watcher::{
+    Step, WatcherConfig, report_with, report_with_cx, set_leaf_refresh,
+};
 use open_shen_resources::WatcherTriggerType;
 
 use crate::events::{
     BlossomProgressFinished, CityLevelChanged, HuntingOutcome, HuntingSettled,
     OfferingLevelChanged, ReputationRequestFinished, RoutineFinished,
 };
-use crate::{CityId, city, offering, reputation};
+use crate::{CityId, city, explore, offering, reputation};
 
 /// The refreshable leaves: a city, offering or reputation level reached earlier counts on add.
 pub(crate) fn install_refreshes(world: &mut World) {
@@ -22,6 +24,56 @@ pub(crate) fn install_refreshes(world: &mut World) {
         WatcherTriggerType::CityReputationLevel,
         city_reputation_level_now,
     );
+    for (kind, now) in EXPLORE_PERCENT_KINDS {
+        set_leaf_refresh(world, kind, now);
+    }
+}
+
+/// Recovered kinds on assumed readings (061), each re-read in full on every points add.
+const EXPLORE_PERCENT_KINDS: [(WatcherTriggerType, RefreshFn); 3] = [
+    (
+        WatcherTriggerType::Level1AreaExplorePercent,
+        level1_area_explore_percent_now,
+    ),
+    (
+        WatcherTriggerType::MultiSceneLevel1AreaExplorePercent,
+        multi_scene_level1_area_explore_percent_now,
+    ),
+    (
+        WatcherTriggerType::MultiAreaExplorePercent,
+        multi_area_explore_percent_now,
+    ),
+];
+
+pub(crate) fn on_explore_points_added(world: &mut World, player: Entity) {
+    for (kind, now) in EXPLORE_PERCENT_KINDS {
+        report_with_cx(world, player, kind, &now, |cx, config, now| now(cx, config));
+    }
+}
+
+/// Params `[areas]`, the progress the percent: the listed areas pooled, as the goal's "total".
+fn multi_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let percent = explore::pooled_areas_percent(cx.world, cx.player, &id_set(config, 0));
+    Some(Step::Max(percent))
+}
+
+/// Params `[scene, areas, percent]`; `scene` is unread, as area ids are unique across scenes.
+fn level1_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    any_area_reaches(cx, &id_set(config, 1), config.param(2)?)
+}
+
+/// Params `[areas, percent]`.
+fn multi_scene_level1_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    any_area_reaches(cx, &id_set(config, 0), config.param(1)?)
+}
+
+/// The goal texts read "A, B or C": one listed area alone at the percent finishes it.
+fn any_area_reaches(cx: &Cx, areas: &[u32], percent: u32) -> Option<Step> {
+    let reaches = |area: &u32| {
+        let own = std::slice::from_ref(area);
+        explore::pooled_areas_percent(cx.world, cx.player, own) >= percent
+    };
+    areas.iter().any(reaches).then_some(Step::Max(1))
 }
 
 pub(crate) fn on_city_level_changed(world: &mut World, event: &CityLevelChanged) {
@@ -247,7 +299,7 @@ mod tests {
     use crate::city::Cities;
     use crate::offering::Offerings;
     use crate::reputation::Reputation;
-    use crate::testing::{CITY, Harness, OCULUS, OFFERING_STEP};
+    use crate::testing::{AREA_1, AREA_2, CITY, Harness, OCULUS, OFFERING_STEP};
 
     const ACHIEVEMENT: WatcherId = WatcherId::new(WatcherKind::Achievement, 81001);
     const LATER: WatcherId = WatcherId::new(WatcherKind::Achievement, 81002);
@@ -584,5 +636,100 @@ mod tests {
         harness.settle();
 
         assert_eq!(cur(&harness, ACHIEVEMENT), 1);
+    }
+
+    fn explore_watcher(
+        kind: WatcherTriggerType,
+        params: [&str; 3],
+        progress: u32,
+    ) -> WatcherConfig {
+        WatcherConfig {
+            trigger: TypeName::Known(kind),
+            params: [params[0], params[1], params[2], "", ""].map(Box::from),
+            progress,
+        }
+    }
+
+    fn explore(harness: &mut Harness, area_id: u32, points: u32) {
+        let player = harness.player;
+        crate::explore::add_points(&mut harness.world, player, area_id, points);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_multi_area_watcher_shows_its_areas_pooled_percent() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::MultiAreaExplorePercent;
+        add(
+            &mut harness,
+            ACHIEVEMENT,
+            &explore_watcher(kind, ["1,2", "", ""], 40),
+        );
+
+        explore(&mut harness, AREA_1, 30);
+        let partial = cur(&harness, ACHIEVEMENT);
+        explore(&mut harness, AREA_2, 20);
+        explore(&mut harness, 7, 900);
+
+        assert_eq!(partial, 24);
+        assert_eq!(cur(&harness, ACHIEVEMENT), 40);
+    }
+
+    #[test]
+    fn a_level1_area_watcher_needs_one_listed_area_at_its_percent() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::Level1AreaExplorePercent;
+        add(
+            &mut harness,
+            ACHIEVEMENT,
+            &explore_watcher(kind, ["3", "1,2", "40"], 1),
+        );
+
+        explore(&mut harness, AREA_1, 39);
+        explore(&mut harness, AREA_2, 9);
+        let below = cur(&harness, ACHIEVEMENT);
+        explore(&mut harness, AREA_2, 1);
+
+        assert_eq!(below, 0);
+        assert_eq!(cur(&harness, ACHIEVEMENT), 1);
+    }
+
+    #[test]
+    fn a_multi_scene_level1_area_watcher_reads_its_areas_then_its_percent() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::MultiSceneLevel1AreaExplorePercent;
+        add(
+            &mut harness,
+            ACHIEVEMENT,
+            &explore_watcher(kind, ["1,2", "40", ""], 1),
+        );
+
+        explore(&mut harness, AREA_1, 39);
+        let below = cur(&harness, ACHIEVEMENT);
+        explore(&mut harness, AREA_1, 1);
+
+        assert_eq!(below, 0);
+        assert_eq!(cur(&harness, ACHIEVEMENT), 1);
+    }
+
+    #[test]
+    fn an_explore_percent_watcher_added_later_counts_the_points_already_earned() {
+        let mut harness = Harness::new();
+        explore(&mut harness, AREA_1, 50);
+        let multi = WatcherTriggerType::MultiAreaExplorePercent;
+        let level1 = WatcherTriggerType::Level1AreaExplorePercent;
+
+        let pooled = add(
+            &mut harness,
+            ACHIEVEMENT,
+            &explore_watcher(multi, ["1,2", "", ""], 60),
+        );
+        let reached = add(
+            &mut harness,
+            LATER,
+            &explore_watcher(level1, ["3", "1", "50"], 1),
+        );
+
+        assert_eq!((pooled, reached), (40, 1));
     }
 }

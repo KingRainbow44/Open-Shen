@@ -111,14 +111,20 @@ impl SkillScript {
                 | Value::Count { .. }
                 | Value::Card { .. }
                 | Value::InPlay { .. }
-                | Value::Event { .. } => None,
+                | Value::Event { .. }
+                | Value::Mastery { .. } => None,
             })
             .collect()
     }
 
     /// True for a `DamageRevise` in a trigger, a branch, or `on_use` of a skill no reaction names.
     pub(crate) fn misplaces_damage_revise(&self, reaction_skill: bool) -> bool {
-        let revise = |effect: &Effect| matches!(effect, Effect::DamageRevise { .. });
+        let revise = |effect: &Effect| {
+            matches!(
+                effect,
+                Effect::DamageRevise { .. } | Effect::DamageBonus { .. }
+            )
+        };
         let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
         triggered.any(|effect| effect.holds_damage_revise())
@@ -225,6 +231,12 @@ pub enum Effect {
     Heal {
         amount: Value,
         target: Target,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Only the one of them with the least HP, the first of a tie.
+        #[serde(default)]
+        lowest: bool,
     },
     Revive {
         hp: Value,
@@ -360,6 +372,10 @@ pub enum Effect {
     /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
         delta: Value,
+    },
+    /// As `DamageRevise`, another 100% of the hit per time, after every multiply.
+    DamageBonus {
+        times: Value,
     },
     FinishDuel {
         winner: Side,
@@ -558,6 +574,10 @@ const fn shield_token() -> TokenKey {
     TokenKey::SHIELD
 }
 
+const fn one_i32() -> i32 {
+    1
+}
+
 const fn one_damage() -> u32 {
     1
 }
@@ -625,7 +645,7 @@ impl Effect {
 
     fn holds_damage_revise(&self) -> bool {
         match self {
-            Self::DamageRevise { .. } => true,
+            Self::DamageRevise { .. } | Self::DamageBonus { .. } => true,
             _ => self.inner().any(Self::holds_damage_revise),
         }
     }
@@ -645,6 +665,7 @@ impl Effect {
             Self::AbsorbUnusedDice { max, .. } => out.push(*max),
             Self::ChangeCardVar { value, max, .. } => out.extend(max.iter().chain([value])),
             Self::DamageRevise { delta } => out.push(*delta),
+            Self::DamageBonus { times } => out.push(*times),
             Self::CreateCard {
                 max_stack,
                 duration,
@@ -1172,6 +1193,12 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// Energy of the first living character `target` names; never holds when none lives.
+    CharacterEnergy {
+        target: Target,
+        cmp: Cmp,
+        value: Value,
+    },
     /// The first character `target` names is its side's living active one.
     Active {
         target: Target,
@@ -1279,6 +1306,7 @@ impl Condition {
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
             | Self::CharacterHp { value, .. }
+            | Self::CharacterEnergy { value, .. }
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
             | Self::AnyCharacterHp { value, .. }
@@ -1369,6 +1397,9 @@ pub enum Value {
         token: TokenKey,
         #[serde(default)]
         side: Side,
+        /// Divides the token, rounding down.
+        #[serde(default = "one_i32")]
+        per: i32,
     },
     /// Untagged, so it comes after every other variant holding a `token`.
     Var {
@@ -1383,6 +1414,12 @@ pub enum Value {
     /// A number the firing event carries, 0 when it has none.
     Event {
         event: EventValue,
+    },
+    /// `mastery` raised by itself per `every` Elemental Mastery of the cur character.
+    Mastery {
+        mastery: i32,
+        #[serde(default = "one_i32")]
+        every: i32,
     },
 }
 
@@ -1456,6 +1493,14 @@ pub enum Target {
     OpponentPrevious,
     /// The opponent's living character with the most HP, the first of a tie.
     OpponentHighestHp,
+    /// The opponent's 2 living characters with the least HP, the first of a tie.
+    OpponentTwoLowestHp,
+    /// One of the opponent's living characters at random for a `Damage`; elsewhere all of them.
+    OpponentRandom,
+    /// The event character's side, it included.
+    EventCharacterSide,
+    /// The event character's side's living character before its active one, wrapping.
+    EventCharacterPrevious,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1574,6 +1619,8 @@ pub enum SwitchTo {
     OpponentPrevious,
     /// The event character's side, only while that character is its living active one.
     EventCharacterNext,
+    /// As `EventCharacterNext` to the previous one, which then takes the event character's place.
+    EventCharacterPreviousSwapping,
     /// The owner's living character of this id.
     Character(CardId),
     /// The played card's first target, the owner's living character.

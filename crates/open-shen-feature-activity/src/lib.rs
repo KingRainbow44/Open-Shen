@@ -42,6 +42,7 @@ pub mod luminance;
 pub mod mist_trial;
 mod op;
 pub mod play;
+pub mod play_level;
 pub mod proto;
 pub mod push_tips;
 pub mod quest_content;
@@ -142,6 +143,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
+    r.on_event::<PlayerEvent>(fleur_fair::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));

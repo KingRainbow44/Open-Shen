@@ -9,7 +9,7 @@ use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency,
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
 use open_shen_resources::ShopGoodsRow;
-use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
 use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
 use super::rotate::selling_item;
@@ -18,6 +18,15 @@ use super::watchers::{ShopBuy, report_buy};
 use super::{GoodsRecord, ShopRecords, ShopRules};
 
 const SHOP: ActionReasonType = ActionReasonType::SHOP;
+
+/// A buy left every goods of the shop type at its limit; the seam hands it to the quests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShopSoldOut {
+    pub uid: Uid,
+    pub shop_type: u32,
+}
+
+impl Event for ShopSoldOut {}
 
 /// Checked and priced; `apply_buy` runs it with no second check.
 #[derive(Debug)]
@@ -207,6 +216,22 @@ fn cost_of(row: &ShopGoodsRow, count: u32) -> Option<Cost> {
     Some(Cost(cost))
 }
 
+/// Every goods row of the shop type at its buy limit now; `None` for a type with no goods.
+pub fn is_sold_out(world: &World, player: Entity, shop_type: u32) -> Option<bool> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut rows = data
+        .shop()
+        .goods
+        .iter()
+        .filter(|row| row.shop_type == shop_type)
+        .peekable();
+    rows.peek()?;
+
+    let at_limit = |row: &ShopGoodsRow| view_of(world, player, row).remaining == Remaining::Left(0);
+
+    Some(rows.all(at_limit))
+}
+
 /// Pays, grants, counts the purchase and reports it; returns the goods id.
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     let BuyPlan {
@@ -231,6 +256,10 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
 
     report_buy(world, player, &bought);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        if is_sold_out(world, player, bought.shop_type) == Some(true) {
+            let shop_type = bought.shop_type;
+            emit(world, ShopSoldOut { uid, shop_type });
+        }
         request(world, RequestSave { uid });
     }
     bought.goods_id
@@ -264,6 +293,32 @@ mod tests {
         assert_eq!(harness.count(GEM), 10 - 2 * 3);
         assert_eq!(harness.count(LIMITED_ITEM), 2 * 2);
         assert_eq!(harness.record(LIMITED).map(|record| record.bought), Some(2));
+    }
+
+    #[test]
+    fn a_shop_sells_out_once_every_goods_of_it_is_at_its_limit() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let player = harness.player;
+        let buy = |harness: &mut Harness, goods_id, count| {
+            let goods = client(goods_id, harness);
+            let plan = check_buy(&mut harness.world, player, SELL_OUT_SHOP, &goods, count).unwrap();
+            apply_buy(&mut harness.world, player, plan);
+        };
+        let sold_out =
+            |harness: &Harness, shop_type| is_sold_out(&harness.world, player, shop_type);
+
+        let fresh = sold_out(&harness, SELL_OUT_SHOP);
+        buy(&mut harness, SELL_OUT_A, 1);
+        buy(&mut harness, SELL_OUT_B, 1);
+        let one_left = sold_out(&harness, SELL_OUT_SHOP);
+        buy(&mut harness, SELL_OUT_B, 1);
+
+        assert_eq!(fresh, Some(false));
+        assert_eq!(one_left, Some(false));
+        assert_eq!(sold_out(&harness, SELL_OUT_SHOP), Some(true));
+        assert_eq!(sold_out(&harness, CARD_SHOP), Some(false));
+        assert_eq!(sold_out(&harness, 4000), None);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Scene 3 and a second world scene from the real plugins, players entering through the handshake.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,12 +14,14 @@ use open_shen_proto::game::{
     PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
-    ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables,
-    DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, ActivityAbilityGroupRow, ActivityTables,
+    AvatarTables, CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
+    ChessMapRow, ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues,
+    DropTables, DungeonRow, DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow,
+    GadgetTables, GalleryRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessGearRow,
+    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow, MonsterTables,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
     WeaponTables,
 };
@@ -51,6 +54,11 @@ pub(crate) const REVIVE_POS: Vec3 = Vec3::new(30.0, 5.0, 40.0);
 pub(crate) const REVIVE_ROT: Vec3 = Vec3::new(0.0, 180.0, 0.0);
 pub(crate) const SEAL_CONFIG: ConfigId = ConfigId(91);
 pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
+/// Scene play 2 (Aster's id) with entry 2 on control group 9, centred on the born point.
+pub(crate) const SCENE_PLAY: u32 = 2;
+pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
+/// Entry 2's single prepare; one more than the count period, so the two never fire together.
+pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
 /// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
@@ -97,6 +105,23 @@ pub(crate) const UNTYPED_MONSTER: u32 = 28_030_505;
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// The chess map `DUNGEON` plays in the test pack, a teach map.
 pub(crate) const CHESS_MAP: u32 = 9999;
+/// The one `MechanicusMapPointExcelConfigData` row.
+pub(crate) const MECHANICUS_POINT: u32 = 3;
+/// `DUNGEON`'s Irodori chess map 1 starts its player at these points.
+pub(crate) const IRODORI_POINTS: u32 = 800;
+/// The gadgets of Irodori chess gears 1 and 2.
+pub(crate) const IRODORI_TOWERS: [u32; 2] = [70350413, 70350414];
+/// The fleur fair activity whose section 1 plays `DUNGEON`, energy 100 of 500.
+pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
+/// Section 1's one gallery per room.
+pub(crate) const FLEUR_FAIR_GALLERIES: [u32; 2] = [6006, 6003];
+/// Section 1's `successRewardId`.
+pub(crate) const FLEUR_FAIR_REWARD: u32 = 3_011_401;
+/// Ability group indexes 13 and 19, section 1's grades 100 and 200; 18 (300) has no name.
+pub(crate) const FLEUR_GROUPS: [&str; 2] = [
+    "ActivityAbility_FleurFair_Test0",
+    "ActivityAbility_FleurFair_Test1",
+];
 /// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
 pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -132,7 +157,7 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
     "ActivityAbility_CoinCollect_Range_Eff",
     "ActivityAbility_CoinCollect_RocketJump",
 ];
-const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
+pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 /// Group 9 records gallery, seal and multistage events with params; holds the seal gadget and the
@@ -162,11 +187,19 @@ triggers = {
     { config_id = 12, name = "all_enter", event = EventType.EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 13, name = "back", event = EventType.EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT, source = "", action = "action_back", trigger_count = 0 },
     { config_id = 14, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_record", trigger_count = 0 },
+    { config_id = 15, name = "fleur_all_enter", event = EventType.EVENT_FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 16, name = "play_state", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_STATE, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 17, name = "play_stage", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 18, name = "play_result", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_RESULT, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 19, name = "play_interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_play", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "back" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
+end
+function action_play(context, evt)
+    Record(context, "play " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.uid)
 end
 function action_back(context, evt)
     Record(context, "back " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
@@ -208,10 +241,14 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::CharAmusementEnded>);
         r.on_event(record::<crate::CharAmusementTeamSwitch>);
         r.on_event(record::<crate::ChessDungeonSettled>);
+        r.on_event(record::<crate::FleurFairDungeonFinished>);
+        r.on_event(record::<crate::FleurFairDungeonWon>);
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::HideAndSeekEnded>);
         r.on_event(record::<crate::HideAndSeekEntered>);
+        r.on_event(record::<crate::ScenePlayBattleSettled>);
+        r.on_event(record::<crate::ScenePlayBattleToggled>);
         r.on_event(record::<crate::SealBattleEnded>);
     },
 };
@@ -542,6 +579,8 @@ fn ability_groups() -> AbilityGroupTable {
         TEAM_PICK,
         COIN_SKILL_GROUPS[0],
         COIN_SKILL_GROUPS[1],
+        FLEUR_GROUPS[0],
+        FLEUR_GROUPS[1],
     ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
@@ -580,6 +619,99 @@ fn chess() -> ChessTables {
     }
 }
 
+/// Section 1 plays `DUNGEON` with one gallery per room; section 2's second room weighs nothing.
+fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
+    let section = FleurFairDungeonRow {
+        id: 20031,
+        activity_id: FLEUR_FAIR_ACTIVITY,
+        section_id: 1,
+        dungeon_id: DUNGEON,
+        energy_grade_list: vec![100, 200, 300],
+        initial_energy: 100,
+        energy_limit: 500,
+        success_reward_id: FLEUR_FAIR_REWARD,
+        gallery_weights: FLEUR_FAIR_GALLERIES
+            .map(|gallery| BTreeMap::from([(gallery, 50)]))
+            .to_vec(),
+        ability_groups: vec![vec![13], vec![19], vec![18]],
+        ..FleurFairDungeonRow::default()
+    };
+    let weightless_room = FleurFairDungeonRow {
+        id: 20032,
+        section_id: 2,
+        gallery_weights: vec![BTreeMap::from([(6006, 50)]), BTreeMap::from([(6003, 0)])],
+        ..section.clone()
+    };
+    let sections = vec![section, weightless_room];
+    ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", sections).unwrap()
+}
+
+fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
+    let row = |index, ability_group: &str| ActivityAbilityGroupRow {
+        index,
+        activity_id: FLEUR_FAIR_ACTIVITY,
+        ability_group: ability_group.to_owned(),
+    };
+    let rows = vec![
+        row(13, FLEUR_GROUPS[0]),
+        row(19, FLEUR_GROUPS[1]),
+        row(18, ""),
+    ];
+    ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
+}
+
+/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gears 1 and 2 are `IRODORI_TOWERS`.
+fn irodori_chess() -> IrodoriChessTables {
+    let map = IrodoriChessMapRow {
+        map_id: 1,
+        dungeon_id: DUNGEON.0,
+        init_building_points: IRODORI_POINTS,
+        entrance_point_list: vec![1, 2],
+        exit_point_list: vec![3],
+        ..IrodoriChessMapRow::default()
+    };
+    let gear = |gear_id, gadget_id| IrodoriChessGearRow { gear_id, gadget_id };
+    let gears = vec![gear(1, IRODORI_TOWERS[0]), gear(2, IRODORI_TOWERS[1])];
+    IrodoriChessTables {
+        maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
+        gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", gears).unwrap(),
+        ..IrodoriChessTables::default()
+    }
+}
+
+fn scene_play() -> MpPlayGroupRow {
+    MpPlayGroupRow {
+        entry_id: SCENE_PLAY_ENTRY,
+        play_id: SCENE_PLAY,
+        activate_group_list: vec![CONTROL_GROUP],
+        born_group_id: CONTROL_GROUP,
+        center_pos_list: vec![10.0, 0.0, 10.0],
+        center_radius: 250,
+        prepare_secs: 20,
+        single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
+        ..MpPlayGroupRow::default()
+    }
+}
+
+fn scene_play_match() -> MpPlayMatchRow {
+    MpPlayMatchRow {
+        id: SCENE_PLAY,
+        min_players: 2,
+        max_players: 4,
+        play_type: 3,
+        ..MpPlayMatchRow::default()
+    }
+}
+
+/// Dragon spine's: 600 seconds of budget.
+fn dragon_spine_score() -> MpPlayScoreRow {
+    MpPlayScoreRow {
+        play_type: 3,
+        is_calc_score: true,
+        param: vec![600, 0, 0],
+    }
+}
+
 fn pack() -> ResourcePack {
     let seal = GadgetRow {
         id: SEAL_GADGET,
@@ -598,9 +730,19 @@ fn pack() -> ResourcePack {
         hide_and_seek: hide_and_seek(),
         coin_collect_levels: coin_collect_levels(),
         chess: chess(),
+        irodori_chess: irodori_chess(),
+        fleur_fair_dungeons: fleur_fair_sections(),
+        ability_groups: activity_ability_groups(),
         coin_collect_skills: coin_collect_skills(),
         vintage_hunts: vintage_hunts(),
         vintage_hunting_monsters: vintage_hunting_monsters(),
+        mechanicus_map_points: ResourceTable::from_rows(
+            "MechanicusMapPointExcelConfigData.json",
+            vec![MechanicusMapPointRow {
+                id: MECHANICUS_POINT,
+            }],
+        )
+        .unwrap(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());
@@ -629,6 +771,21 @@ fn pack() -> ResourcePack {
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
+        mp_play_groups: ResourceTable::from_rows(
+            "MpPlayGroupExcelConfigData.json",
+            vec![scene_play()],
+        )
+        .unwrap(),
+        mp_play_matches: ResourceTable::from_rows(
+            "MpPlayMatchExcelConfigData.json",
+            vec![scene_play_match()],
+        )
+        .unwrap(),
+        mp_play_scores: ResourceTable::from_rows(
+            "MpPlayScoreExcelConfigData.json",
+            vec![dragon_spine_score()],
+        )
+        .unwrap(),
         ..DungeonTables::default()
     });
     pack
@@ -647,7 +804,12 @@ fn control_script(entry: ControlGroupEntry) -> String {
     match entry {
         ControlGroupEntry::Static => CONTROL_SCRIPT.to_owned(),
         ControlGroupEntry::Dynamic | ControlGroupEntry::DistantDynamic => {
-            CONTROL_SCRIPT.replace(r#""back" }"#, r#""back", "will_unload" }"#)
+            let suite_end = r#""play_interrupt" }"#;
+            assert!(
+                CONTROL_SCRIPT.contains(suite_end),
+                "the suite's trigger list moved"
+            );
+            CONTROL_SCRIPT.replace(suite_end, r#""play_interrupt", "will_unload" }"#)
         }
     }
 }

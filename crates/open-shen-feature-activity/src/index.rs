@@ -85,15 +85,23 @@ impl ActivityIndex {
     }
 }
 
-/// Official `BounceConjuringActivity::isContainsWatcher`: every chapter's, listed by no row.
+/// Official `isContainsWatcher` overrides of the kinds whose 7.2 rows list no such watcher.
 fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
-    if row.activity_type != TypeName::Known(NewActivityType::BounceConjuring) {
-        return Vec::new();
+    match row.activity_type {
+        TypeName::Known(NewActivityType::BounceConjuring) => {
+            let chapters = tables.bounce_conjuring.chapters.iter();
+            chapters
+                .flat_map(|chapter| chapter.watcher_id_list.iter().copied())
+                .collect()
+        }
+        TypeName::Known(NewActivityType::FleurFair) => {
+            let sections = tables.fleur_fair_dungeons.iter();
+            let own = sections.filter(|section| section.activity_id == row.activity_id);
+            own.flat_map(|section| section.watcher_id_list.iter().copied())
+                .collect()
+        }
+        _ => Vec::new(),
     }
-    let chapters = tables.bounce_conjuring.chapters.iter();
-    chapters
-        .flat_map(|chapter| chapter.watcher_id_list.iter().copied())
-        .collect()
 }
 
 /// Official `rewriteNewActivityExcelConfig`; a group the table lacks reads as a cond id.

@@ -16,6 +16,7 @@ use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
 use crate::expedition_path;
 use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
+use crate::kind::kind_of;
 use crate::record::Activities;
 use crate::score::reward_item_limit;
 use crate::send_to;
@@ -88,9 +89,13 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     let id = watcher_id.id;
     mark_finished(world, player, activity, &[id]);
     watcher::delete(world, player, watcher_id);
-    update_conds(world, player);
 
     let data = world.resource::<GameData>().0.clone();
+    if let Some(row) = data.activity().activities.get(activity.0) {
+        (kind_of(world, &row.activity_type).on_watcher_finished)(world, player, activity, id);
+    }
+    update_conds(world, player);
+
     let row = data.activity().watchers.get(id);
     if row.is_some_and(|row| row.is_auto_grant) {
         let reason = ActionReasonType::ACTIVITY_WATCHER;

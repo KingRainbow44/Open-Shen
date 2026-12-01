@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use crate::error::PackError;
 use crate::json::read_dir;
@@ -42,6 +43,8 @@ pub struct VehicleConfig {
     /// The team buff a rider holds while seated; none when the block's `serverBuffId` is 0.
     pub server_buff_id: Option<u32>,
     pub stamina: VehicleStamina,
+    /// False on the 7.2 client's remote-control vehicles, whose blocks list no `seats`.
+    pub has_seats: bool,
 }
 
 /// A vehicle block's `stamina`, what official `GadgetVehicleComp` spends and recovers.
@@ -127,6 +130,7 @@ struct ConfigVehicle {
     default_level: u32,
     server_buff_id: u32,
     stamina: VehicleStamina,
+    seats: Vec<IgnoredAny>,
 }
 
 impl ConfigVehicle {
@@ -140,6 +144,7 @@ impl ConfigVehicle {
             default_level: self.default_level,
             server_buff_id: Some(self.server_buff_id).filter(|id| *id != 0),
             stamina: self.stamina,
+            has_seats: !self.seats.is_empty(),
         })
     }
 }
@@ -442,8 +447,10 @@ mod tests {
                 "serverBuffId": 600201, "stamina": { "dashStaminaCost": 10.2,
                 "extraStaminaUpperLimit": 200.0, "sprintStaminaCost": 1.0,
                 "staminaRecoverSpeed": 25.0, "staminaRecoverWaitTime": 1.5,
-                "staminaUpperLimit": 240.0 }, "vehicleType": "Skiff" } },
+                "staminaUpperLimit": 240.0 }, "vehicleType": "Skiff",
+                "seats": [{ "attachTo": "seat0", "optionID": 1001 }] } },
             "Buffless": { "vehicle": { "serverBuffId": 0, "vehicleType": "Sorush" } },
+            "Seatless": { "vehicle": { "vehicleType": "Natsaurus" } },
             "Untyped": { "vehicle": { "defaultLevel": 30, "vehicleType": "None" } },
             "Plain": { "hasModel": true }
         }"#]);
@@ -460,10 +467,12 @@ mod tests {
             default_level: 30,
             server_buff_id: Some(600201),
             stamina,
+            has_seats: true,
         };
         assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
         let buffless = configs.vehicle("Buffless").unwrap();
         assert_eq!(buffless.server_buff_id, None);
+        assert!(!configs.vehicle("Seatless").unwrap().has_seats);
         assert_eq!(configs.vehicle("Untyped"), None);
         assert_eq!(configs.vehicle("Plain"), None);
         assert!(configs.is_empty());

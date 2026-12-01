@@ -188,8 +188,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
   minigame's settle by its `configId` gallery once its open day is reached, co-op runs too: the
   settle notify to every settled player in the world, the single owner's best score, the
-  owner's info) and the detail (chapters, minigames, sections, open times, unlock and content
-  close).
+  owner's info), the detail (chapters, minigames, sections, open times, unlock and content
+  close), each open section's watchers (added at the open exec and at login, listed in the
+  info), the dungeon mission count a finished section watcher raises, `DungeonFinish` and
+  `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watcher kinds on a
+  won play), `dungeon_won` (the section's success reward with the fleur fair open) and its
+  tokens (item 119 obtained, cut to the latest section's `obtainCoinLimit`, shown as the coin).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -242,22 +246,26 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
-  watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+  and a fleur fair's section watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes and poetry):
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry and
+  chess entry): `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
+  normal or hard map and the given cards, no level open or card points check),
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
   once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
-  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
-  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
+  `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
+  closed) and the detail's finished flower themes and poetry; the flower and poetry requests
+  have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
-  finish, kind exec, coin and listed watcher ones included, `base`), `ActivityKinds` from the
+  finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
@@ -347,6 +355,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
+- `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
+  play level watcher kinds on assumed readings (play, level, then the kind's check or the
+  `FINISH_ACTIVITY_PLAY_LEVEL` cond expression); no play on main calls it yet.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
@@ -411,7 +422,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs, three sections in two
   `DUNGEON_FLEUR_FAIR` dungeons, two chapters, four minigames and its preview among its rows, the
   `SUMMER_TIME` races on two groups with their medal watchers and day conds, a
-  `GRAVEN_INNOCENCE` with two camp stages over three single-group bundles, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `GRAVEN_INNOCENCE` with two camp stages over three single-group bundles, and a `DIG` whose `condGroupId` names a cond group, three weapon upgrade sales and Irodori chess
+  level 1 on dungeons 7500 and 7504);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.

@@ -7,7 +7,8 @@ use open_shen_types::{MainQuestId, QuestId};
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::api::{parent_state, state};
-use crate::state::ParentQuestState;
+use crate::state::{ParentQuestState, QuestState};
+use crate::tables;
 use crate::vars::{parent_var, quest_global_var};
 
 /// `params[0]` names a quest, `params[1]` a state code.
@@ -83,6 +84,37 @@ pub(super) fn parent_quest_state_equal_now(cx: &ContentCx, content: &QuestConten
     let (main, want) = named_main(content)?;
     let state = parent_state(cx.world, cx.player, main).unwrap_or(ParentQuestState::None);
     (i64::from(state.code()) == want).then_some(1)
+}
+
+/// Assumed, refresh only: `param_str` a `QuestPlaceConfigData` place, never moved by an event.
+pub(super) fn place_occupied(_: &ContentCx, _: &QuestContent, _: &ContentEvent) -> Option<Step> {
+    None
+}
+
+pub(super) fn place_occupied_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    occupied(cx, content).map(u32::from)
+}
+
+pub(super) fn place_not_occupied(
+    _: &ContentCx,
+    _: &QuestContent,
+    _: &ContentEvent,
+) -> Option<Step> {
+    None
+}
+
+pub(super) fn place_not_occupied_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    occupied(cx, content).map(|taken| u32::from(!taken))
+}
+
+/// A place is taken while a step it lists is running.
+fn occupied(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
+    let place: u32 = content.param_str.trim().parse().ok()?;
+    let data = tables(cx.world);
+    let row = data.quest().places.get(place)?;
+
+    let running = |&quest: &QuestId| state(cx.world, cx.player, quest) == QuestState::Unfinished;
+    Some(row.quests.iter().any(running))
 }
 
 pub(super) fn add_quest_progress(
@@ -240,7 +272,8 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        BRANCH_AND_QUEST, BRANCH_QUEST, BRANCH_VAR, Harness, MAIN, NEXT, QUEST, SIDE_VAR, content,
+        BRANCH_AND_QUEST, BRANCH_QUEST, BRANCH_VAR, EMPTY_PLACE, Harness, MAIN, NEXT, QUEST,
+        QUEST_PLACE, SIDE_VAR, content,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -272,6 +305,39 @@ mod tests {
             Some(Step::Add(2))
         );
         assert_eq!(add_quest_progress(&cx, &progress, &added(100006, 1)), None);
+    }
+
+    #[test]
+    fn a_place_is_occupied_while_a_step_it_lists_runs_and_never_when_it_lists_none() {
+        let mut harness = Harness::new();
+        let at = |kind, place: u32| QuestContent {
+            param_str: place.to_string().into(),
+            ..content(kind, &[0, 0])
+        };
+        let taken = at(QuestContentType::PlaceOccupied, QUEST_PLACE);
+        let free = at(QuestContentType::PlaceNotOccupied, QUEST_PLACE);
+        let empty = at(QuestContentType::PlaceNotOccupied, EMPTY_PLACE);
+        let unknown = at(QuestContentType::PlaceOccupied, 1);
+        let before = (
+            place_occupied_now(&cx(&harness), &taken),
+            place_not_occupied_now(&cx(&harness), &free),
+        );
+
+        harness.push(QuestOp::Accept {
+            quest: QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        assert_eq!(before, (Some(0), Some(1)));
+        assert_eq!(place_occupied_now(&cx(&harness), &taken), Some(1));
+        assert_eq!(place_not_occupied_now(&cx(&harness), &free), Some(0));
+        assert_eq!(place_not_occupied_now(&cx(&harness), &empty), Some(1));
+        assert_eq!(place_occupied_now(&cx(&harness), &unknown), None);
+        assert_eq!(
+            place_occupied(&cx(&harness), &taken, &ContentEvent::GlobalVar),
+            None
+        );
     }
 
     #[test]

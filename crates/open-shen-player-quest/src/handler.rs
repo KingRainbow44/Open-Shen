@@ -12,6 +12,9 @@ use crate::talk::talk_exec_handler;
 /// The plugin whose records the activity cond handlers read.
 pub(crate) const ACTIVITY: &str = "feature-activity";
 
+/// The plugin whose achievement moves the achievement contents hear.
+pub(crate) const ACHIEVEMENT: &str = "feature-achievement";
+
 /// The plugin whose recipes the recipe contents read.
 pub(crate) const CRAFT: &str = "feature-craft";
 
@@ -19,8 +22,18 @@ pub(crate) const CRAFT: &str = "feature-craft";
 pub(crate) const EXPLORATION: &str = "feature-exploration";
 /// The plugin whose Invokation level and settles the card game handlers hear.
 pub(crate) const GCG: &str = "feature-gcg";
+/// The plugin whose buys `SHOP_SELL_OUT` hears.
+pub(crate) const SHOP: &str = "feature-shop";
 /// The plugin that raises `FinishTowerLevel`.
 pub(crate) const TOWER: &str = "feature-tower";
+
+// No plugin has these names: each is a producer not built yet, so its mains stay refused.
+pub(crate) const UNBUILT_ABYSS_WAR_CLEAR: &str = "unbuilt-abyss-war-clear";
+pub(crate) const UNBUILT_AVATAR_CATCH: &str = "unbuilt-avatar-animal-catch";
+pub(crate) const UNBUILT_MISC_RENAME: &str = "unbuilt-misc-rename";
+pub(crate) const UNBUILT_QUEST_CHECK: &str = "unbuilt-quest-check";
+pub(crate) const UNBUILT_QUEST_POT: &str = "unbuilt-quest-pot-cook";
+pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";
 
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

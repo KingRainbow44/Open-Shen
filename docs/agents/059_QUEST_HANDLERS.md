@@ -3358,3 +3358,115 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     account add, talk skips) were seen failing first; world-dungeon's were written before the code
     but first run against it. Seam executors (`change_on_field_avatar`, `SetDungeonWeatherArea`)
     are wiring, checked in-game under QST-77, not run.
+- [11-30-2026] (15:49:02) QST-59 on `feat/player-quest-post34-contents`, build-first sprint, design
+  and build. None of these contents is in 3.4 and the 7.2 client runs none of them, so each is an
+  assumed reading, `Recovered` in the table like the execs it pairs with (11-30 12:15:34).
+  - On `ExecState` (`content/records.rs`), refreshed at start and login and moved by the new
+    `ContentEvent::ExecState`, which `ACTIVATE_SCENERY`, the Abyss war level, region and clear
+    execs and `UNLOCK_EVENTS_ITEM` (quest and talk) queue; each sets 1 while it holds, as
+    `QUEST_GLOBAL_VAR_EQUAL`: `SCENERY_STATE_EQUAL` (`[101001, 0]`, the client's
+    `QuestSceneryState` code in `param_str`; a primary never activated reads `NONE`),
+    `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (`[id, state]`, unset
+    reads 0) and `EVENTS_ITEM_STATUS` (`[event, status]` and a `,` entry list: every listed entry
+    unlocked for 1, none for 0; 400625's three entries come from three talks, so all of them).
+    Every one of the 36 Abyss war contents (on 32 steps) waits on state 3, which no exec writes to
+    a level or region a content reads (the execs write 1, 2 and 4, and 3 only to levels 130, 131,
+    133, 134, 136, 137 and 201): the Abyss war play sets it, so they wait on that.
+  - `QUEST_CHECK_EQUAL` (`[1005, 1]`): nothing records a check result (the 7.2 request is not on
+    main), so a check reads 0, as a quest with no record reads state 0; refresh only. 19182's
+    hidden 1918220 to 1918224 then fail beside their `QUEST_STATE_EQUAL` (the main path's stall
+    on the check talks, and the gate that follows, in the 11-30 16:35:50 entry).
+  - `UNLOCK_ANY_TRANS_POINT` (`[3, 0]` and a point list): how many listed points of the scene are
+    unlocked, refreshed and reset on each listed unlock; with the 7.2 count of 0 one point does,
+    so 7509702 and 7509703 still finish together (the count the export dropped, 11-27).
+  - `GCG_GUIDE_PROGRESS` (`[1, 0]`, count 1 to 4), needing feature-gcg: a won level sets the place
+    it holds in its `GCGGameGroupExcelConfigData` group (resources' new optional `game_groups`;
+    group 1 is 30101, 30102, 30104, 30105, the four levels 3.4's 7066505 played). 3.4 finished
+    7066505 on a win of 30105, which sets 4 here too.
+  - `PLACE_OCCUPIED` and `PLACE_NOT_OCCUPIED` (`param_str` a place): refresh only, taken while a
+    step the place lists in `QuestPlaceConfigData` (resources' new optional `places`) runs. 37210985, the
+    only place 7.2 contents name, lists none, so 7728001 to 7728201 pass and 7728002 to 7728202
+    never fail on it.
+  - On new `QuestTrigger`s nothing raises yet: `AVATAR_CAPTURE_ANIMAL` (`"10000130;28021403"`,
+    `AvatarCaptureAnimal`, Add 1), `FINISH_ANY_FOOD_COOK` (`[group, config]` of the pot, any dish
+    or one the `param_str` lists, `FoodCooked`, Add 1, needing feature-craft; 7605906 fails on the
+    unlisted 108895), `MISC_RENAME_COMPLETE` (`[2, 0]`, `MiscRenamed`), `SHOP_SELL_OUT` (`[1103,
+    1]`, a `ShopGoodsExcelConfigData` shop type, `ShopSoldOut`) and the `ACHIEVEMENT_*` pair
+    (`AchievementStatus` with the wire `Achievement.Status`: `ISACHIEVED` reads 2 and 3 as
+    achieved, `STATE_EQUAL` compares the code). Each is event only. Producers, outside this
+    crate: an avatar's own catch, the pot a 7.2 `PlayerCookReq` (no pot field) cooks at, the misc
+    rename request, the shop's buy and the achievement watcher (seam follow-ups).
+  - Not built: `TIME_VAR_PASS_REFRESH_POLICY` and the `*_FEATURE_TAG_VEHICLE` pair (client
+    recovery, as 11-27), `EXHIBITION_ACCUMULATE_GT_EQ`, `CALL_PLAYER_TRAIN_IN_RANGE` and
+    `SPECIFIC_WIDGET_ATTACHED` (outside the triage; no system on main to read).
+  - Tests: one per content in its file, and `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`
+    (harness main 979, 400625's shape) for the exec event; each was seen failing on a `todo!()`
+    stub first. Resources' `GcgGameGroupRow` real-pack test and `QuestPlaceRow` read test were
+    written with their rows. In-game checks under QST-59, not run; 079 "Post-3.4 quest, talk and
+    watcher server types" has the line on what settles these readings.
+- [11-30-2026] (16:35:50) QST-59 review fixes on `feat/player-quest-post34-contents`. The 11-30
+  15:49:02 contents had opened their mains at accept though nothing moved them; each now either
+  has its producer or keeps its mains refused (`gate.rs`, `UNBUILT_*` in `handler.rs`).
+  - Wired: `SHOP_SELL_OUT` needs feature-shop, whose `apply_buy` emits `ShopSoldOut` when the buy
+    leaves every goods row of the shop type at its buy limit (`is_sold_out`, the goods view's
+    remaining count, visibility not read); the `ACHIEVEMENT_*` pair needs feature-achievement,
+    whose finish and reward claim emit `AchievementMoved`. The game seam raises both triggers and
+    installs the `shop_sold_out` and `achievement_status` reads. All three now refresh at start
+    and login from those reads, as official refreshes its state contents (`QUEST_STATE_EQUAL`,
+    `CITY_LEVEL_UP`): an achievement with no entry reads `UNFINISHED` (1), so 80402
+    (`ACHIEVEMENT_STATE_EQUAL` 81233 1) finishes at its start under the wire-code reading unless
+    81230 was achieved first.
+  - Refused at accept, by a `Needs::Plugin` name no plugin carries: `AVATAR_CAPTURE_ANIMAL`
+    (76189 to 76191: Linnea's own catch is not built), `FINISH_ANY_FOOD_COOK` (76033, 76059: the
+    7.2 cook request's pot fields are not recovered), `MISC_RENAME_COMPLETE` (75000: the 7.2
+    request is not recovered), both `ABYSS_WAR_*_STATE_EQUAL` (5011 to 5013: nothing writes state 3
+    to a content's level or region) and `QUEST_CHECK_EQUAL` (19182, below).
+  - 19182: 3.4 has no quest check. 1918215 to 1918219 finish on talks such as 1918238 and 1918239,
+    whose begin conds are `QUEST_COND_QUEST_CHECK_RESULT` 1005 0 and 1005 1. The 7.2 client runs
+    the check itself (`ActorUtils.ActiveQuestCheck`, Genshin-Reverse 7.1 metadata) and reads the
+    result back through `ActorUtils.QuestCheckResult`, a record the server keeps; no request or
+    notify for it is in the base or 7.2 protocol. If the client offers neither talk without a
+    result, the main stalls at 1918214, so it stays refused until the check request and its
+    result are recovered from the client.
+  - `SCENERY_STATE_EQUAL`: a main with a step failing on `RUNNING` (2) is refused (only 71139:
+    7113902 to 7113906). `ACTIVATE_SCENERY` in 40223 and 40224 sets primary 101001 running and
+    nothing here moves it on, so on an account past those steps each step would fail at its
+    start and the rewind at login would loop. 7113908's fail on `PAUSING` or `FINISH` shows
+    official moves it on later; what does is server data (079 "Post-3.4 quest, talk and watcher
+    server types", 11-30 line). Steps finishing on `RUNNING` (40244 to 40246) and failing on
+    `PAUSING` stay open.
+  - Resources: `QuestPlaceConfigData` is read as optional, so a pack without it loads with no
+    places; the minimal fixture drops its copy.
+  - Tests: `a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does` (written
+    with the table change, so not seen failing), and on `todo!()` stubs first
+    `a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not`,
+    `the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now`, feature-shop
+    `a_shop_sells_out_once_every_goods_of_it_is_at_its_limit` and feature-achievement
+    `the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack`; on a real pack
+    `a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded`. The seam glue
+    is wiring, checked in-game under QST-59, not run.
+- [11-30-2026] QST-39 avatar kinds on `feat/client-recovery-gameplay-readers`, build-first sprint,
+  design. Built on a documented guess: the 7.2 client's cases 156 to 160 were not readable in this
+  pass, so their meaning is read from the 7.2 data.
+  - The 7.2.0 pack's 328 uses (talk begin conds, none in an accept row) give the params:
+    `params[0]` an avatar id (`10000119`) or 0, `params[1]` a feature tag (1011, 2201 to 2204) or
+    0, `params[2]` 0 or 1, `params[3]` 0 or empty. Every tag in use sits in the
+    `FeatureTagGroupExcelConfigData` group of exactly the avatars a reader expects (2201: 10000119
+    and 10000125; 1011: the two travelers 10000005 and 10000007, 10000134 and 10000135, and
+    11000134 and 11000135 standing in for those two), read through the avatar row's
+    `featureTagGroupID`, as `ByHasFeatureTag` reads it (045). So the excel pair is the
+    11-28 entry's per-avatar table, and no config table the pack lacks is needed.
+  - `AvatarCond` (`cond/player.rs`): `params[0]` wins when non-zero, else the tag; both 0 or
+    missing never holds. Guess: `params[2]` 1 lets a trial avatar count, 0 counts only the
+    player's own (mirrors included); `params[3]` is not read.
+  - `PLAYER_HAVE_AVATAR` reads the formal avatars and the granted trials; `PLAYER_CURRENT_AVATAR`
+    and `_NOT_AVATAR` the current avatar (none: both false); `PLAYER_TEAM_CONTAINS_AVATAR` and
+    `_NOT_CONTAINS_AVATAR` the team on the field (no team: both false). Each is `Recovered`,
+    `Needs::Core`. No accept row names one, so no team, avatar or trial change re-runs accept
+    checks for them (agent pick, none needed by the data).
+  - Tests per cond and for the param read and tag match; the real-pack talk test gains nothing,
+    since a fresh player's answers depend on the team.
+  - Built as designed; every new test was seen failing on a `todo!()` stub first. The in-game
+    check under QST-39 waits for an accept row naming one of the kinds and keeps the client
+    recovery blocker on the trial flag and the tag table.
+

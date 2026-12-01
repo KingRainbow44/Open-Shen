@@ -11,7 +11,6 @@ use tracing::{debug, warn};
 
 use crate::draft::StartRefusal;
 use crate::facts::MatchFacts;
-use crate::join::StartMatchedPlay;
 use crate::match_state::{MatchReply, MatchState, MatchTarget};
 use crate::play::{PlayRecord, PlayRecords};
 use crate::request;
@@ -26,6 +25,16 @@ pub struct MpPlayInvite {
     pub deadline: UnixMillis,
     pub is_skip_match: bool,
 }
+
+/// Official `jumpMpPlay`, which runs the mp play itself, never a scene play's match battle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JumpMpPlay {
+    pub host: Uid,
+    pub play_id: u32,
+    pub members: Vec<Uid>,
+}
+
+impl Intent for JumpMpPlay {}
 
 /// What one reply settles, counted against the world's players.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,21 +213,20 @@ fn start_play(
     is_skip_match: bool,
     members: Vec<Uid>,
 ) -> Retcode {
-    let target = MatchTarget::MpPlay(play_id);
     if is_skip_match {
-        let play = StartMatchedPlay {
+        let jump = JumpMpPlay {
             host: uid,
-            target,
+            play_id,
             members,
         };
-        request(world, play);
+        request(world, jump);
         return Retcode::SUCC;
     }
 
     if let Err(retcode) = request::check_availability(world, owner) {
         return retcode;
     }
-    request::begin(world, owner, uid, target);
+    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id));
 
     Retcode::SUCC
 }
@@ -550,12 +558,13 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         assert!(rsp.is_skip_match);
         let captured = harness.captured();
-        let play = StartMatchedPlay {
+        let jump = JumpMpPlay {
             host: HOST,
-            target: MatchTarget::MpPlay(MP_PLAY),
+            play_id: MP_PLAY,
             members: vec![HOST],
         };
-        assert_eq!(captured.plays, [play]);
+        assert_eq!(captured.jumps, [jump]);
+        assert!(captured.plays.is_empty());
         assert!(captured.starts.is_empty());
         assert!(harness.state().is_idle());
     }
@@ -669,12 +678,13 @@ mod tests {
         reply(&mut harness, GUEST, MP_PLAY, true);
 
         let captured = harness.captured();
-        let play = StartMatchedPlay {
+        let jump = JumpMpPlay {
             host: HOST,
-            target: MatchTarget::MpPlay(MP_PLAY),
+            play_id: MP_PLAY,
             members: vec![HOST, GUEST],
         };
-        assert_eq!(captured.plays, [play]);
+        assert_eq!(captured.jumps, [jump]);
+        assert!(captured.plays.is_empty());
         assert!(captured.starts.is_empty());
     }
 

@@ -9,6 +9,7 @@ use open_shen_player_watcher::{
 use open_shen_proto::game::achievement::Status as ProtoStatus;
 use open_shen_proto::game::{Achievement, AchievementAllDataNotify, AchievementUpdateNotify};
 use open_shen_resources::{AchievementRow, Table};
+use open_shen_types::Uid;
 use tracing::{debug, warn};
 
 use super::state::{AchievementId, Achievements, Entry, Status};
@@ -150,6 +151,22 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     send_update(world, player, &updated);
 }
 
+/// An achievement finished or had its reward taken; the seam hands it to the quests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AchievementMoved {
+    pub uid: Uid,
+    pub id: AchievementId,
+    pub status: Status,
+}
+
+impl Event for AchievementMoved {}
+
+pub(crate) fn report_moved(world: &mut World, player: Entity, id: AchievementId, status: Status) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        emit(world, AchievementMoved { uid, id, status });
+    }
+}
+
 /// Official `finishAchievement` minus the notify, which its caller sends.
 fn finish(world: &mut World, player: Entity, row: &AchievementRow) {
     let now = world.resource::<WallClock>().now();
@@ -161,10 +178,24 @@ fn finish(world: &mut World, player: Entity, row: &AchievementRow) {
     let mut state = entity.entry::<Achievements>().or_default().into_mut();
     state.entries.insert(AchievementId(row.id), entry);
 
+    report_moved(world, player, AchievementId(row.id), Status::Finished);
+
     if row.is_delete_watcher_after_finish {
         let watcher = shared_watcher(world, AchievementId(row.id));
         watcher::remove(world, player, watcher);
     }
+}
+
+/// The wire `Achievement.Status` code, unfinished with no entry; `None` for a row the pack lacks.
+pub fn status_code(world: &World, player: Entity, id: AchievementId) -> Option<u32> {
+    let data = &world.resource::<GameData>().0;
+    data.achievement().achievements.get(id.0)?;
+    let entry = world
+        .get::<Achievements>(player)
+        .and_then(|state| state.entries.get(&id));
+    let unfinished = ProtoStatus::UNFINISHED.0 as u32;
+
+    Some(entry.map_or(unfinished, |entry| entry.status.code()))
 }
 
 /// One `AchievementUpdateNotify` naming each id; nothing when `ids` is empty.
@@ -308,6 +339,20 @@ mod tests {
         let taken = harness.achievements().entries[&COLLECT];
         assert_eq!(taken.status, Status::RewardTaken);
         assert_eq!(taken.finished_at_secs, 1);
+    }
+
+    #[test]
+    fn the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack() {
+        let mut harness = Harness::new();
+        let code = |harness: &Harness, id| status_code(&harness.world, harness.player, id);
+
+        let unfinished = code(&harness, COLLECT);
+        harness.set_entry(COLLECT, Status::RewardTaken);
+
+        assert_eq!(unfinished, Some(ProtoStatus::UNFINISHED.0 as u32));
+        assert_eq!(code(&harness, ZERO), Some(Status::Finished.code()));
+        assert_eq!(code(&harness, COLLECT), Some(Status::RewardTaken.code()));
+        assert_eq!(code(&harness, AchievementId(1)), None);
     }
 
     #[test]

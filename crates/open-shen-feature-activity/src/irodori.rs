@@ -1,4 +1,4 @@
-//! Official `IrodoriActivity`'s flower themes and poetry; their requests lack 7.2 ids.
+//! Official `IrodoriActivity`'s flower themes, poetry and chess entry; their requests lack 7.2 ids.
 
 use std::collections::BTreeSet;
 
@@ -13,9 +13,9 @@ use open_shen_resources::{
     IrodoriPoetryEntityType, IrodoriPoetryRow, IrodoriPoetryTables, NewActivityType,
     WatcherTriggerType,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{DungeonId, Retcode};
 
-use crate::dungeon_context::opening_of_type;
+use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::event::{IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached};
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -28,6 +28,62 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::Irodori)
 };
+
+/// Official `enterChessDungeon` for the console; the level open check and card points cap are not made.
+pub fn start_irodori_chess(
+    world: &World,
+    player: Entity,
+    level_id: u32,
+    is_hard_map: bool,
+    card_ids: BTreeSet<u32>,
+) -> Result<DungeonStart, Retcode> {
+    opening_of_type(world, player, NewActivityType::Irodori).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = &world.resource::<GameData>().0;
+    let tables = &data.activity().irodori_chess;
+    let level = tables.levels.get(level_id).ok_or(Retcode::FAIL)?;
+    let map_id = if is_hard_map {
+        level.hard_map_id
+    } else {
+        level.normal_map_id
+    };
+    let map = tables.maps.get(map_id).ok_or(Retcode::FAIL)?;
+
+    Ok(DungeonStart {
+        dungeon_id: DungeonId(map.dungeon_id),
+        context: ActivityDungeon::IrodoriChess {
+            level_id,
+            is_hard_map,
+            card_ids,
+        },
+        revise_level: None,
+    })
+}
+
+/// Official `onChessDungeonSettle`: `Some(is_new_record)`, `None` with the Irodori closed.
+pub fn chess_dungeon_settled(
+    world: &mut World,
+    player: Entity,
+    level_id: u32,
+    is_hard_map: bool,
+    settle_score: u32,
+) -> Option<bool> {
+    let (activity, _) = opening_of_type(world, player, NewActivityType::Irodori)?;
+    let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
+    let level = detail.chess_levels.entry(level_id).or_default();
+    let best = if is_hard_map {
+        &mut level.hard_best_score
+    } else {
+        &mut level.normal_best_score
+    };
+    if settle_score <= *best {
+        return Some(false);
+    }
+
+    *best = settle_score;
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+    Some(true)
+}
 
 /// Official GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row, where official is silent.
 pub fn finish_flower_theme_by_gm(
@@ -260,6 +316,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_player_quest::quest_var;
     use open_shen_player_quest::state::{ParentQuest, QuestBook};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
@@ -269,7 +327,35 @@ mod tests {
     use open_shen_types::{MainQuestId, UnixMillis};
 
     use super::*;
+    use crate::proto::IrodoriChessLevelBin;
     use crate::testing::*;
+
+    #[test]
+    fn start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map() {
+        let closed = Harness::new();
+        let cards = BTreeSet::from([7, 9]);
+        let closed_start = start_irodori_chess(&closed.world, closed.player, 1, false, cards);
+        let harness = Harness::open(IRODORI);
+        let start = |level_id, is_hard_map| {
+            let cards = BTreeSet::from([7, 9]);
+            start_irodori_chess(&harness.world, harness.player, level_id, is_hard_map, cards)
+        };
+
+        assert_eq!(closed_start, Err(Retcode::ACTIVITY_CLOSE));
+        let expected = DungeonStart {
+            dungeon_id: IRODORI_DUNGEON,
+            context: ActivityDungeon::IrodoriChess {
+                level_id: 1,
+                is_hard_map: false,
+                card_ids: BTreeSet::from([7, 9]),
+            },
+            revise_level: None,
+        };
+        assert_eq!(start(1, false), Ok(expected));
+        let hard = start(1, true).map(|start| start.dungeon_id);
+        assert_eq!(hard, Ok(IRODORI_HARD_DUNGEON));
+        assert_eq!(start(404, false), Err(Retcode::FAIL));
+    }
 
     fn finish(harness: &mut Harness, theme_id: u32) -> Result<(), Retcode> {
         let player = harness.player;
@@ -565,5 +651,44 @@ mod tests {
         let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
         assert_eq!(cur(theme_1), Some(1));
         assert_eq!(cur(theme_2), Some(0));
+    }
+
+    fn chess_levels(harness: &Harness) -> BTreeMap<u32, IrodoriChessLevelBin> {
+        let detail =
+            read_detail::<IrodoriDetailBin>(&harness.world, harness.player, ActivityId(IRODORI));
+        detail.map(|detail| detail.chess_levels).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new() {
+        let mut harness = Harness::open(IRODORI);
+        let player = harness.player;
+        let world = &mut harness.world;
+
+        let first = chess_dungeon_settled(world, player, 1, false, 300);
+        let lower = chess_dungeon_settled(world, player, 1, false, 200);
+        let hard = chess_dungeon_settled(world, player, 1, true, 100);
+        let equal = chess_dungeon_settled(world, player, 1, false, 300);
+
+        assert_eq!(
+            (first, lower, hard, equal),
+            (Some(true), Some(false), Some(true), Some(false))
+        );
+        let level = IrodoriChessLevelBin {
+            normal_best_score: 300,
+            hard_best_score: 100,
+            ..IrodoriChessLevelBin::default()
+        };
+        assert_eq!(chess_levels(&harness), BTreeMap::from([(1, level)]));
+    }
+
+    #[test]
+    fn a_chess_settle_with_the_irodori_closed_records_nothing() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        let settled = chess_dungeon_settled(&mut harness.world, player, 1, false, 300);
+
+        assert_eq!(settled, None);
     }
 }

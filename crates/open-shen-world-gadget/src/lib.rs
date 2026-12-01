@@ -27,6 +27,7 @@ pub mod monster;
 pub mod npc;
 pub mod persist;
 pub mod platform;
+pub mod play;
 pub mod proto;
 pub mod reward;
 pub mod reward_point;
@@ -72,7 +73,8 @@ pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use equip_parts::EquipPart;
 pub use error::{
-    BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError, VehicleError,
+    BlossomChestError, GadgetError, NoEnvAnimalRefresh, PlayError, SpawnError, SubfieldError,
+    VehicleError,
 };
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, StatueClaims, TalkState,
@@ -189,6 +191,7 @@ fn init(world: &mut World, _: &WorldInit) {
         ability::ability_gadget_info,
         blossom_chest::blossom_chest_info,
         boss_chest::boss_chest_info,
+        play::play_info,
         monster::scene_monster_info,
         monster::summon::summon_info,
         npc::scene_npc_info,
@@ -198,10 +201,12 @@ fn init(world: &mut World, _: &WorldInit) {
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
     info_hooks.avatar_hidden.push(client::on_avatar_hidden);
+    info_hooks.avatar_hidden.push(vehicle::exit_on_far_transfer);
     info_hooks.player_leaving.push(vehicle::on_leaving);
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
     info_hooks.leaving.push(fish_pool::on_leaving);
+    info_hooks.leaving.push(play::on_leaving);
     info_hooks.leaving_with.push(ability::leaving_with_owner);
     info_hooks.leaving_with.push(monster::summons_alive_by);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
@@ -225,6 +230,10 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, riders::carry_riders);
+    routes.add(
+        CombatTypeArgument::ENTITY_MOVE,
+        vehicle::check_ride_distance,
+    );
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
@@ -287,6 +296,12 @@ fn init(world: &mut World, _: &WorldInit) {
         .action(
             ActionKind::SetCrystalShieldHpToOverrideMap,
             system_value::set_crystal_shield_hp_to_override_map,
+        )
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::SetOvergrowDamgeToGlobalValue,
+            system_value::set_overgrow_damage_to_global_value,
         )
         .expect("one executor per ability action kind");
     executors

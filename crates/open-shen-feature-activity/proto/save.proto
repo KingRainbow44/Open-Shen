@@ -452,6 +452,9 @@ message FleurFairDetailBin {
   repeated uint32 open_minigames = 3;
   // By minigame id: a balloon or fall minigame's best single player score.
   map<uint32, uint32> best_scores = 4;
+  // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
+  uint32 token = 5;
+  uint32 obtained_token = 6;
 }
 
 // `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
@@ -475,6 +478,14 @@ message IrodoriDetailBin {
   repeated uint32 satisfied_themes = 1;
   // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
+  // By chess level; official `ChessLevelData` without its map ids.
+  map<uint32, IrodoriChessLevelBin> chess_levels = 3;
+}
+
+// Official `ChessLevelData`'s two `ChessMapData` best scores.
+message IrodoriChessLevelBin {
+  uint32 normal_best_score = 1;
+  uint32 hard_best_score = 2;
 }
 
 // Official `IrodoriPoetryThemeBin`.

@@ -45,8 +45,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of
   `HpGuards::invincible`, own group).
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
-  `VmInstallers` after the core's, the request handler, the ability action, the gear tick and
-  the hurt.
+  `VmInstallers` after the core's, the request handler, the ability action, the gear tick, the
+  hurt and the gadget play's stage change.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
@@ -65,9 +65,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
   `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
   sets its route (world-gadget's `set_monster_route`).
-- `src/play.rs`: The nine gadget play calls (`StartGadgetPlay` to `GadgetPlayUidOp`), each
-  official's answer for a gadget without `GadgetPlayComp`: -1, 0 for `GetGadgetPlayUidValue`.
-  Official adds the component only from a group script crucible config no 7.2 group carries.
+- `src/play.rs`: The nine gadget play calls (`StartGadgetPlay` to `GadgetPlayUidOp`) over
+  world-gadget's `play` (config id 0 the context gadget), official's -1 for a gadget without
+  `GadgetPlay` (0 for `GetGadgetPlayUidValue`), and `on_stage_changed`, the controller's
+  `OnPlayStageChange` on `GadgetPlayStageChanged`. No 7.2 group carries a crucible config.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows,
   `MOLE`'s monster controller, the `Record` probe, the

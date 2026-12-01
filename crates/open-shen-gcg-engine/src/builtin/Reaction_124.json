@@ -1,0 +1,23 @@
+{
+  "name": "Reaction_124",
+  "on_use": [
+    {
+      "type": "ForEach",
+      "target": "EventCharacterSide",
+      "then": [
+        {
+          "type": "CreateCard",
+          "card": 150,
+          "place": {
+            "type": "Status",
+            "on": "Selected"
+          },
+          "usage": {
+            "mastery": 1
+          },
+          "max_stack": 2147483647
+        }
+      ]
+    }
+  ]
+}

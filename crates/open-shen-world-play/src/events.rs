@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
-use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid};
+use open_shen_types::{ConfigId, DungeonId, GroupId, RewardId, SceneId, Uid};
 
 use crate::gallery::{GalleryId, GalleryResult};
 
@@ -52,6 +54,32 @@ pub struct ChessDungeonSettled {
 
 impl Event for ChessDungeonSettled {}
 
+/// Official `FleurFairDungeonFinishEvent`, one per scene player at the fleur fair play's end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FleurFairDungeonFinished {
+    pub uid: Uid,
+    pub success: bool,
+    pub gallery_cost_s: u32,
+    pub boss_cost_s: u32,
+    pub min_energy: u32,
+    pub gallery_ids: Vec<u32>,
+    /// The play's uid values of this uid, the scripts' `watcher_*` counters among them.
+    pub uid_values: BTreeMap<String, i32>,
+    /// The boss stage's ability groups this uid got.
+    pub buff_num: u32,
+}
+
+impl Event for FleurFairDungeonFinished {}
+
+/// Official `onDungeonSettle` on a won dungeon, per settled player: the section's success reward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FleurFairDungeonWon {
+    pub uid: Uid,
+    pub reward_id: RewardId,
+}
+
+impl Event for FleurFairDungeonWon {}
+
 /// `switch_team` past its checks: the game seam lends each uid's slot of the scene's context.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharAmusementTeamSwitch {
@@ -91,3 +119,34 @@ pub struct HideAndSeekEntered {
 }
 
 impl Event for HideAndSeekEntered {}
+
+/// Official `ScenePlayBattleSettleEvent` to every world player, plus its result event on a win.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleSettled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub play_type: u32,
+    pub is_win: bool,
+    pub cost_time: u32,
+    pub score: u32,
+    pub players: Vec<SettledPlayer>,
+}
+
+impl Event for ScenePlayBattleSettled {}
+
+/// A scene play battle enabled or cleared, so the seam refreshes the match facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenePlayBattleToggled {
+    pub owner: Uid,
+    pub play_id: u32,
+    pub enabled: bool,
+}
+
+impl Event for ScenePlayBattleToggled {}
+
+/// A world player at the settle, with its battle uid values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettledPlayer {
+    pub uid: Uid,
+    pub values: BTreeMap<String, i64>,
+}

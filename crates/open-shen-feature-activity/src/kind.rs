@@ -38,6 +38,8 @@ pub struct ActivityKind {
     /// Official `execAction` override: a cond exec only the kind runs; false when it has none.
     pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
+    /// Official `onWatcherFinish`: after the finished set takes the watcher, before the conds.
+    pub on_watcher_finished: fn(&mut World, Entity, ActivityId, u32),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
     /// Official `fillWatcherProtoList` override: watchers the info lists before the row's.
     pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
@@ -62,6 +64,7 @@ impl ActivityKind {
             cond: |_, _, _, _| None,
             on_exec: |_, _, _, _| false,
             on_play: |_, _, _, _| {},
+            on_watcher_finished: |_, _, _, _| {},
             detail: |_, _, _| None,
             listed_watchers: |_, _, _| Vec::new(),
             coins: |_, _, _| BTreeMap::new(),

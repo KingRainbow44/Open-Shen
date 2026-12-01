@@ -1,5 +1,6 @@
 //! Stage 1 mixins the server runs: their invokes, their add and remove hooks, and their state.
 
+mod area_level;
 mod climate;
 mod combat;
 pub(crate) mod debt;
@@ -30,11 +31,13 @@ use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
+pub use area_level::area_level_override;
 pub(crate) use climate::climate_resist_ratio;
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 19] = [
+    let own: [(MixinKind, MixinHooks); 20] = [
+        (MixinKind::AreaLevelOverride, area_level::HOOKS),
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
         (MixinKind::ChangeSnezhnayaFrigidVar, frigid::CHANGE),

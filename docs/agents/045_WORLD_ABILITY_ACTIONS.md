@@ -566,8 +566,9 @@ fallback.
 - Zone attach: the 7.2 client's `WorldAreaConfigData` level 1 rows of Snezhnaya's areas 55 to 61
   name `DynamicAbility_IceCreature_V7_0_Team`, whose
   `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` is the frigid itself; "World area ability
-  groups" below holds them. The pack lacks the group definitions (`079#world-area-ability-groups`),
-  so nothing attaches until a pack carries them. Which zone adds `_Lv2`, `_Lv3`, the
+  groups" below holds them. The pack defines the group; areas 60 and 61's
+  `DynamicAbility_IceCreature_V7_2_Team` is still missing (`079#world-area-ability-groups`).
+  Which zone adds `_Lv2`, `_Lv3`, the
   `_HighPriority_*` and `_WarmArea` stays server data.
 - State, `exec/mixins/frigid.rs`: `FrigidMeter { frigid, energy }` on the player, runtime only,
   mirrored to the player's team entity as `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`
@@ -652,8 +653,9 @@ group adds and removes (044's `attach_ability_groups` and `detach_ability_groups
   as is.
 - Not built: the level 2 rows' groups. Official 3.4 has no rule for them, and whether the 7.2
   server holds them per level 2 area or with their level 1 area is not known.
-- The pack defines none of the groups the level 1 rows name (`079#world-area-ability-groups`);
-  each is warned about once per world and skipped until a pack carries them.
+- The pack defines every group the level 1 rows name but areas 60 and 61's
+  `DynamicAbility_IceCreature_V7_2_Team` (`079#world-area-ability-groups`), which is warned
+  about once per world and skipped until a pack carries it.
 
 Tests: the WLD-409 catalogue entry lists them (world-ability `area.rs`, resources
 `excel/scene.rs` and `tests/load.rs`); in-game, WLD-409's checks, one per region.
@@ -1712,7 +1714,9 @@ side) under the feature each proves:
   Partly recovered (Progress, 11-27-2026 and 11-28-2026 16:55:00): the reaction level
   coefficients read it, and so does `SetSystemValueToOverrideMap` (`ElementLevelCo`, level -1),
   whose values the attack damage of 860 7.2 abilities reads; its other readers are not traced.
-  Until answered, a hit whose actor's team entity holds it keeps the client's damage number.
+  Until answered, a hit whose actor's team entity holds it keeps the client's damage number. The
+  override itself is modelled (CMB-33, 11-30-2026): `SetSystemValueToOverrideMap` and the
+  overgrow level read it.
 - `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
   layout, and does the client send this invoke on top of the `HealHP` the server already
@@ -3265,3 +3269,76 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `*CostEnergy*` sites on energy alone, charges a playerless holder's tick to its modifier's
     applier, and reads the two shown keys from their const rows. CMB-116 is unticked with a
     partial line until a pack carries the groups.
+- [11-30-2026] (13:04:56) CMB-109 `SetOvergrowDamgeToGlobalValue`,
+  `feat/player-core-limits-and-vehicles`, build-first sprint, from official 3.4
+  `setOvergrowDamgeToGlobalValueHandler` and `getElementLevelCoForOvergrow`.
+  - Resources: action kind `SetOvergrowDamgeToGlobalValue` with `reactionTriggerType`
+    (`OvergrowTrigger`: none for Bloom, `Fire` Burgeon, `Electric` Hyperbloom,
+    `MushroomVariation`).
+  - World-combat: `MasteryCurve::ReactionAddHurt` reads the mastery const's slots 0 and 1, as
+    `calcElemMasteryReactionAddHurt`; the two overgrow variation delta properties pile as damage
+    props; `reaction_add_hurt_prop` is public.
+  - World-gadget `system_value.rs`: only on a gadget and from a player's invoke, as official. The
+    caster is the core's prop owner, or for Burgeon the running modifier's
+    applier; an avatar, or a caster whose top owner is one, is the avatar side and reads its own
+    level and `playerElementLevelCo`, any other caster the place's level as `ElementLevelCo` (the
+    dungeon revise level, an open-world monster's own level, else none) and `elementLevelCo`.
+    B1 is the reaction's add hurt property plus the mastery curve, and a variation core adds
+    both variation deltas; `(B1 + 1) * level co` goes to the core's server dynamic value
+    `ElementAbility_OverGrow[_Mushroom_Fire|_Mushroom_Electric]_BaseReactionDamage`
+    (world-ability's `set_server_dynamic_value` and `modifier_applier`, now public).
+  - Not built: the critical values; official reads `FIGHT_PROP_ELEM_REACT_*_CRITICAL` and
+    `_HURT` (3025 to 3044 in 3.4), which no 7.2 ability property names and nothing here sets,
+    so they are 0 and official writes nothing at 0.
+  - Tests seen failing on `todo!()` stubs first: resources
+    `the_overgrow_damage_action_reads_its_trigger_and_none_when_absent`; world-combat
+    `each_mastery_curve_reads_its_slot_pair` (renamed from the crystal shield one); world-gadget
+    `each_trigger_names_its_reaction_and_a_variation_core_bloom`,
+    `an_avatar_side_caster_reads_its_own_level_wherever_it_stands`,
+    `another_caster_reads_the_place_s_level_as_an_element_level_co`,
+    `the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas`,
+    `the_damage_is_one_plus_the_bonus_times_the_side_s_level_co`. The value is read only under
+    the code switch `use_server_dynamic_value`, so no in-game check.
+- [11-30-2026] Review fixes to CMB-109 on `feat/player-core-limits-and-vehicles`: the overgrow
+  caster is the core's prop owner only, never its owner, and the action needs the sender's
+  current avatar, as official `getPropOwner` and `setOvergrowDamgeToGlobalValueHandler`. Tests
+  world-gadget `a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it`, seen
+  failing on the owner fallback first, and
+  `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`, which
+  guards the top-owner swap.
+- [11-30-2026] CMB-54 on `feat/client-recovery-gameplay-readers`, build-first sprint, not built.
+  The argument a 7.2 `GenerateElemBall` invoke rides under is chosen in the client's invoke code,
+  which this static pass could not read, and the 7.2 config data does not show it. The human
+  answer (11-21-2026) keeps a raw body unread until a recorded 7.2 session shows one, so no code
+  changed and the prerequisite stays on the feature.
+- [11-30-2026] CMB-33 on `feat/client-recovery-gameplay-readers`, build-first sprint, built on the
+  11-20 and 11-28 16:55 client reads, the remaining readers a documented guess.
+  - resources: `MixinKind::AreaLevelOverride` with `AreaLevelOverrideParams` (`DIBHNMPHEKA` the
+    level, `IAMCMEKCMII` the flag the client lists it under; `JJGNJAJMCOL` unread).
+  - world-ability `exec/mixins/area_level.rs`: on add, a listed override joins its holder's
+    scene's `AreaLevelOverrides`; on remove it leaves; `area_level_override(scene)` answers the
+    last entry whose holder still stands in that scene, as the client's getter reads the last
+    entry of its list. Guess: the list is per scene, since the client's level manager is the
+    current scene's and every client runs the team entities' abilities.
+  - world-gadget `system_value.rs`: `Place::Overridden` sits after the dungeon revise level and
+    before the monster's own level, the client getter's order, so `SetSystemValueToOverrideMap`'s
+    `ElementLevelCo` at level -1 and a non-avatar overgrow core's level read the override. The
+    player level types still take the target's own level.
+  - Unchanged: a hit whose team holds the override keeps the client's number (CMB-133), since the
+    level getter's other readers are not traced; the pack grants the mixin to no team entity
+    (`AbilityGroup_TheGrey_AreaLevelOverride_Team` is not in it), so nothing reaches it on this
+    pack.
+  - Tests `the_area_level_override_mixin_reads_its_7_2_level_and_list_flag`, the four
+    `area_level.rs` tests and `an_element_level_co_reads_the_scene_s_area_level_override`, each
+    seen failing on a `todo!()` first; `a_player_level_type_ignores_the_area_level_override`
+    guards the player arm and passed before the change.
+- [11-30-2026] CMB-33 review fix on `feat/client-recovery-gameplay-readers`: `AreaLevelOverrides`
+  is one world resource instead of a list per scene, and `area_level_override(scene)` reads the
+  last entry whose holder now stands in that scene, so a holder that changes scene takes its
+  override along. Each add first drops the entries of despawned holders, so a team entity
+  respawned per scene entry without its remove hook no longer grows the list. Tests
+  `a_holder_despawned_without_its_remove_hook_is_dropped_on_the_next_add` and
+  `an_override_follows_its_holder_into_another_scene`, seen failing on a `todo!()` first. Still a
+  documented guess: one player's team override sets the level for every target in that scene,
+  co-op partners' monsters included.
+

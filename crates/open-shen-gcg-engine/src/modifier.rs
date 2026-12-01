@@ -230,19 +230,19 @@ impl Duel {
         &self,
         catalog: &CardCatalog,
         damage: &Damage,
-        reaction: Option<(SkillId, i32)>,
+        reaction: Option<(SkillId, i32, i32)>,
         aura: &[Element],
     ) -> HitRevision {
         let source_side = self.owner(damage.source);
         let target_side = self.owner(damage.target);
-        let bonus = reaction.map_or(0, |(_, bonus)| bonus);
+        let (bonus, times) = reaction.map_or((0, 0), |(_, bonus, times)| (bonus, times));
         let at = |sum: i64| Event {
             character: Some(damage.source),
             skill: Some(damage.skill),
             element: Some(damage.element),
             target: Some(damage.target),
             amount: Some(u32::try_from(sum.max(0)).unwrap_or(u32::MAX)),
-            reaction: reaction.map(|(skill, _)| skill),
+            reaction: reaction.map(|(skill, ..)| skill),
             aura: aura.to_vec(),
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
@@ -335,6 +335,7 @@ impl Duel {
         scaled.extend(halves);
 
         let factor = if factor == 0 { 1 } else { factor };
+        let factor = factor * (1 + i64::from(times));
         let multiplied = u32::try_from((sum * factor).max(0)).unwrap_or(u32::MAX);
         let amount = halve(multiplied, halvings);
 
@@ -1821,6 +1822,8 @@ mod tests {
         Effect::Heal {
             amount: Value::Const(amount),
             target: Target::Active,
+            tag: None,
+            lowest: false,
         }
     }
 

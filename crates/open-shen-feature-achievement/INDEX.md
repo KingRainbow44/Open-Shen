@@ -19,7 +19,9 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   `Status`, `Entry`.
 - `src/achievement/watch.rs`: `StageWatchers` (a stage chain on one trigger shares its root's
   watcher), the watchers added on spawn, finishing on `WatcherProgressed`,
-  `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
+  `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400), `status_code` (the
+  wire status, unfinished with no entry) and `AchievementMoved` (a finish or reward claim, for
+  the quests).
 - `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq` (newly viewed
   tutorials are read and their push tips rewarded together, official
   `tryReadPushTipsAndTakeReward`; the recent tutorials list, official

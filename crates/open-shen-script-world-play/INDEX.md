@@ -12,9 +12,11 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/ability.rs`: `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` and their team twins:
   the indexed selectable group onto or off the started gallery's players (`{}` for all), -1 for
   a missing or stopped gallery or an index past the row's list.
-- `src/fleur_fair.rs`: The fleur fair play calls answer official's no-play failure, as no fleur
-  fair play is built; `GetFleurFairDungeonSectionId` is script-feature-activity's. No in-game
-  check: no 7.2 script calls them.
+- `src/fleur_fair.rs`: The six fleur fair play calls over world-play's `multistage::fleur_fair`
+  keyed `(group_id, play_index)`: the galleries, buff energy set, add and read, the gallery
+  stage finish and the gallery temp value; `GetFleurFairDungeonSectionId` is
+  script-feature-activity's. Dungeon 5310's scripts call all six (`Common/WindFlora_Main`, the
+  `WindFlora*`, `BubbleGame` and `BulletGame` galleries); the in-game check is WLD-349's.
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
@@ -35,10 +37,15 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
   `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
   `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
-- `src/scene_play.rs`: The thirteen scene play battle calls (`PrestartScenePlayBattle` to
-  `CreateScenePlayGeneralRewardGadget`), each official's answer for a missing battle: -1, 0 for
-  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`. No battle can start: a battle needs
-  a scene play an activity action opens, and none opens in 7.2.
+- `src/scene_play.rs`: The thirteen scene play battle calls over world-play's `scene_play`,
+  each finding its battle as official `findScenePlayBattlePtr` (the group, 0 the frame's, the
+  scene owner in the world, the entry whose activate or open groups hold the group, then the
+  battle on the frame's scene), with official's failure value without one (-1, 0 for
+  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`); `PrestartScenePlayBattle` reads
+  its table as official (a 0 put first, rising thresholds), `AddScenePlayBattleProgress` cuts a
+  float toward 0 and subtracts a negative, `CreateScenePlayGeneralRewardGadget` spawns the
+  entry's own general reward config at its reward group, each player paid its own world level's
+  column.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain
@@ -47,11 +54,18 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   group lists and their groups, two coin collect skills and one instable spray buff, char amusement
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
   the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`; also chess map 1 at
-  level 1, `make_chess_dungeon` putting the owner on its team) and group 9 gadget 93
-  outside its suite.
+  level 1, `make_chess_dungeon` putting the owner on its team; fleur fair section 1 of activity
+  2003, `make_fleur_fair_dungeon` adding the owner's section read; Irodori chess map 1 with a gear on
+  gadget config 92's gadget, `make_irodori_dungeon` adding the entry context) and group 9
+  gadget 93 outside its suite (also scene play 2's entry on group 9, paying gadget 93 at two world
+  level columns).
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
   card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls
-  over `multistage::chess` (the points' own codes, the mystery table read whole); the Irodori
-  chess and `CreateFoundations` calls answer official's failure, as no Irodori play is built. No
-  in-game check here: no 7.2 script inits a mechanicus, chess or Irodori chess play (WLD-388).
+  over `multistage::chess` (the points' own codes, the mystery table read whole) and
+  `CreateFoundations` under a chess or Irodori chess play; the Irodori chess calls over
+  `multistage::irodori_chess` (the points' own codes, the selected cards, tower kills and kept
+  tower values, gadget 0 for every tower; `ForceSetIrodoriFoundationTowers` always -1). The
+  pack's `Common/TowerDefense_Challenge`, `V2_0/TowerDefense_Challenge_V2.0` and
+  `V2_6/TowerDefense_*_V3.0` modules call them; the in-game checks are WLD-387, WLD-388 and
+  WLD-389's.

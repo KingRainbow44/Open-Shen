@@ -154,6 +154,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
             upper_limit: 240.0,
             ..VehicleStamina::default()
         },
+        has_seats: true,
     };
     let flower = GatherRow {
         point_type: FLOWER_POINT,

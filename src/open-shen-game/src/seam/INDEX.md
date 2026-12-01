@@ -13,7 +13,9 @@ and info hooks, and the moderation callout.
   `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
   `CodexInput::ViewpointUnlocked` for the viewer, `EnvAnimalCaught` to `record_catch` for the
   catcher; `record_catch` (a `CodexInput`, skipped without the codex index) for the env animal
-  (`AnimalCaptured`), fishing (`FishCaught`) and capture (`AnimalNetted`) seams.
+  (`AnimalCaptured`), fishing (`FishCaught`) and capture (`AnimalNetted`) seams. With
+  player-quest, `AchievementMoved` as the `AchievementStatus` trigger and the
+  `achievement_status` `WorldReads` over feature-achievement's `status_code`.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
@@ -141,7 +143,8 @@ and info hooks, and the moderation callout.
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
   feature-activity's `entered`; with world-play
-  too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
+  too, a char amusement start's `CharAmusementContext` for the instance's team and an Irodori
+  chess start's cards as world-play's `IrodoriChessContext`), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
@@ -226,7 +229,8 @@ and info hooks, and the moderation callout.
   `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
-  home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
+  home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
+  battles) and `FieldAvatars`, rewritten for every
   player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
@@ -249,6 +253,10 @@ and info hooks, and the moderation callout.
   plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the fish's
   Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
   reports) and `ExitFishingReq`.
+- `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
+  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
+  `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
+  `dungeon_won`.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
@@ -345,8 +353,10 @@ and info hooks, and the moderation callout.
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
   `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to
   `hunting::on_guest_entered`, `GroupMonstersCleared` and `GroupsReplaced` to the world owner's
-  chase, `LeftScene` to `hunting::on_left_scene` and the owner's `EnteredScene` into their own
-  main scene to `hunting::on_entered_main_scene`.
+  chase, `LeftScene` to `hunting::on_left_scene` and `natlan_bounty::on_left_scene`, the owner's
+  `EnteredScene` into their own main scene to `hunting::on_entered_main_scene`, and the
+  `NatlanBountyMonster` executor (the Natlan bounty monster spawned in the main scene, removed,
+  its `MonsterDied` to `natlan_bounty::on_monster_killed`).
 - `intents.rs`: Intent executors: `SubmitAudit` and `SubmitRenameAudit` (deferred `POST`s off the
   world task, tracked by `RuntimeEnv::audits`), `RequestSave` (save's `request_save`),
   `TransferPlayer` (`map_dest`, `map_reason`, then world-scene's `begin_transfer`), and on an avatar
@@ -375,7 +385,8 @@ and info hooks, and the moderation callout.
   `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
   feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, one roll
   and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's item
-  notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's
+  notifies; without feature-activity `FAIL` for an uncovered source, else not open), a Reunion
+  privilege claim's use spent by feature-reunion's `use_privilege` after the same notifies, the statue's
   drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
@@ -383,7 +394,8 @@ and info hooks, and the moderation callout.
   world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`): `reachable`,
   `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official; Primogems
-  as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim, the drop rolled
+  as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim, `use_privilege`
+  for a Reunion privilege claim, the drop rolled
   once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`, then `pay`,
   `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A boss chest takes world-gadget's `boss_chest` path (`OPEN_CHEST`):
@@ -399,6 +411,8 @@ and info hooks, and the moderation callout.
   then under `TAKE_GENERAL_REWARD` the reward id's items through `check_grant` and `grant`, or the
   `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the gadget like a
   chest's, and each `drop_map` drop dropped there; then `pay` and `reward::apply`.
+- `irodori_chess.rs`: With world-play and feature-activity, 051's `IrodoriChessRecord` over
+  062's `chess_dungeon_settled`, the Irodori chess settle's level record.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
@@ -421,8 +435,10 @@ and info hooks, and the moderation callout.
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
-  `onHostUnitMatchSucc` and `onGeneralMatchSucc`): it only logs and sends nothing, as official for
-  a play that is not open; no mp play, scene play battle or general match activity opens here.
+  `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target goes to
+  `scene_play.rs`'s `on_match_succ`; anything else only logs, as official for a play that is not
+  open; no mp play or general match activity opens here. Also feature-match's `JumpMpPlay`, only
+  logged (no mp play is built).
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
@@ -544,7 +560,8 @@ and info hooks, and the moderation callout.
   `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`; an op
   that changed nothing is rejected with why (`verdict_applied`, `reset_applied`).
 - `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
-  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify.
+  (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify; and
+  world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -608,11 +625,21 @@ and info hooks, and the moderation callout.
   `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official
   `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
-  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  `check_create`, `create_player_vehicle` and `start_create_cooldown`).
+- `scene_play.rs`: With world-play, feature-match and world-group, official `PlayerScenePlayComp`
+  around 051's battles on the main world scene, only for a player in its own world:
+  feature-match's `EnableDirectBattle` executor (an open play only),
+  `on_match_succ` (an open play of the host without a battle gets a Match battle),
+  `enabled_battles` for `MatchFacts`, refreshed on each `ScenePlayBattleToggled`, the login reload
+  of an activated or open play's groups (`loadDynamicGroups`, the record's entry's `reviseId`; a
+  relogin and a disabled entry skip it), the logout
+  interrupt, and the GM `open_by_gm`, `close_by_gm` and `battle_by_gm` (`GmBattle`).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
-  calendar's entry times, so activity shop sheets list for an opening schedule.
+  calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
+  too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
+  feature-shop's `is_sold_out`.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's
@@ -723,7 +750,9 @@ and info hooks, and the moderation callout.
   report of the owner's score (p0 the gallery, p1 the least score), the owner's balloon or fall
   settle, co-op too, into feature-activity's fleur fair `minigame_settled`, and a coin collect settle to
   each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
-  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
+  level, p1 the most ms, p2 the least coins), and a `ScenePlayBattleSettled` to each settled
+  player as `ScenePlayBattleSettled` (its uid values) and, on a win, `ScenePlayBattleSettleResult`
+  (the owner's world level, no finished mp play watcher). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
   then `KilledWithoutVehicle` when it rides no vehicle. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
