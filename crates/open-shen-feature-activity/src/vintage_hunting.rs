@@ -89,7 +89,7 @@ pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32)
     update_quest_content(world, player, activity, row.quest_trigger_id);
 }
 
-/// Official `GalleryVintageHuntingStage*SettleEvent`: the notify's stage oneof and what it leaves out.
+/// Official `GalleryVintageHuntingStage*SettleEvent`: the notify's oneof and what it leaves out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HuntingSettled {
     pub stage_id: u32,
