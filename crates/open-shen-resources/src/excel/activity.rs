@@ -16,6 +16,7 @@ use crate::excel::fleur_fair::{
     check_fleur_fair_dungeons,
 };
 use crate::excel::fungus_fighter::FungusTables;
+use crate::excel::gacha_activity::GachaActivityTables;
 use crate::excel::gear::GearTables;
 use crate::excel::graven_innocence::{
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
@@ -1300,6 +1301,7 @@ pub struct ActivityTables {
     pub crystal_link: CrystalLinkTables,
     pub chess: ChessTables,
     pub fungus: FungusTables,
+    pub gacha_activity: GachaActivityTables,
     pub gear: GearTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
@@ -1408,6 +1410,7 @@ impl ActivityTables {
             crystal_link: CrystalLinkTables::load(pack, &mut errors),
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
+            gacha_activity: GachaActivityTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
@@ -1493,6 +1496,7 @@ impl ActivityTables {
         counts.extend(self.irodori_poetry.row_counts());
         counts.extend(self.irodori_chess.row_counts());
         counts.extend(self.fungus.row_counts());
+        counts.extend(self.gacha_activity.row_counts());
         counts.extend(self.gear.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());

@@ -205,6 +205,10 @@ pub use excel::gacha::{
     GachaRuleWeight, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
     GuaranteeReset, TokenOutcome,
 };
+pub use excel::gacha_activity::{
+    GachaActivityTables, GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait,
+    GachaStageRow, GachaTargetInfo, GachaTargetRow, GachaTargetType,
+};
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
     GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType, InteractAction, InteractCond,
