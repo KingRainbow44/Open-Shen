@@ -216,7 +216,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
-- `excel/bartender.rs`: 062's `BartenderTables` (basic material counts, affixes, formulas,
+- `excel/bartender.rs`: 062's `BartenderTables` (basic material counts and the official 3.4
+  `sceneId`, affixes, formulas,
   orders with their scores, story tasks and their quest orders, the material ids, the challenge
   levels) and official's rewritten maps,
   built on first use: `formula_of` a mix, `default_fail_formula`, `meet_order`.
@@ -380,7 +381,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/graven_innocence.rs`: 062's Graven Innocence rows: `GravenInnocenceCampStageRow` (its
   levels in play order), `GravenInnocenceCampLevelRow` (challenge index, bundle),
-  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow` and `GravenInnocenceCarveStageRow`.
+  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow`, `GravenInnocenceCarveStageRow`,
+  `GravenInnocenceRow` (with official 3.4's `photoGroupVarName`) and
+  `GravenInnocencePhotoObjectRow` (a photo object's bundle).
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
