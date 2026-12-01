@@ -115,7 +115,6 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last fifteen are the game seam's: dungeon starts, a play, the arena, rewards, a photo.
-
     const HANDLED: [&str; 42] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
