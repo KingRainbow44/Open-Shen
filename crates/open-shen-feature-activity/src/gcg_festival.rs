@@ -128,8 +128,15 @@ mod tests {
     }
 
     #[test]
+    fn the_automatic_artistry_schedule_opens_its_mode() {
+        let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, GcgFestivalMode::Abc));
+
+        assert_eq!(mode_open(&harness), Some(true));
+    }
+
+    #[test]
     fn a_mode_whose_rules_are_not_built_stays_closed() {
-        let pack = festival_pack(1, GcgFestivalMode::Abc);
+        let pack = festival_pack(1, GcgFestivalMode::Unknown);
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
         let schedule = open_mode_schedule(&harness.world, harness.player);

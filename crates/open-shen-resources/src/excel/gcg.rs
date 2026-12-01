@@ -975,7 +975,12 @@ impl GcgFestivalMode {
     pub const fn is_built(self) -> bool {
         matches!(
             self,
-            Self::Paimon | Self::CostReduction | Self::Fast | Self::Pick | Self::RushPick
+            Self::Paimon
+                | Self::CostReduction
+                | Self::Fast
+                | Self::Pick
+                | Self::RushPick
+                | Self::Abc
         )
     }
 

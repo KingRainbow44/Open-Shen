@@ -1,10 +1,13 @@
 //! Heated Battle Mode (7.2 `GCG_FESTIVAL`): which game a festival match plays.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::GcgTables;
+use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgTables};
 use open_shen_types::{ActivityScheduleId, Retcode};
 
 use crate::model::GameId;
+
+/// The `gameType` of Automatic Artistry's game, which names no `modeType`.
+const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
 
 /// Filled by the game seam; until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
@@ -48,10 +51,19 @@ fn festival_game(
     let mode = open_row
         .filter(|row| row.match_id == match_id && row.mode_type.is_built())
         .map(|row| row.mode_type);
-    let game = mode.and_then(|mode| tables.games.iter().find(|game| game.mode_type == mode));
+    let game = mode.and_then(|mode| mode_game_row(tables, mode));
 
     game.map(|game| GameId(game.id))
         .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
+}
+
+/// The game a mode plays; Automatic Artistry's names no mode, only its `PVE_ABC` game type.
+fn mode_game_row(tables: &GcgTables, mode: GcgFestivalMode) -> Option<&GcgGameRow> {
+    let mut games = tables.games.iter();
+    match mode {
+        GcgFestivalMode::Abc => games.find(|game| game.game_type == AUTOMATIC_ARTISTRY),
+        mode => games.find(|game| game.mode_type == mode),
+    }
 }
 
 /// The game an invite naming festival mode `mode` plays: 0, the default PvP game, for no mode.
@@ -80,7 +92,7 @@ fn mode_game(
     let mode = open_row
         .map(|row| row.mode_type)
         .filter(|open| open.number() == mode && open.is_built() && !open.is_pick());
-    let game = mode.and_then(|mode| tables.games.iter().find(|game| game.mode_type == mode));
+    let game = mode.and_then(|mode| mode_game_row(tables, mode));
 
     game.map(|game| GameId(game.id))
         .ok_or(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN)
@@ -88,7 +100,7 @@ fn mode_game(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgFestivalMode, GcgFestivalRow, GcgGameRow, Table};
+    use open_shen_resources::{GcgFestivalRow, Table};
 
     use super::*;
 
@@ -129,7 +141,10 @@ mod tests {
             game(23, GcgFestivalMode::Fast),
             game(24, GcgFestivalMode::Pick),
             game(25, GcgFestivalMode::RushPick),
-            game(26, GcgFestivalMode::Abc),
+            GcgGameRow {
+                game_type: "PVE_ABC".to_owned(),
+                ..game(26, GcgFestivalMode::None)
+            },
         ];
 
         GcgTables {
@@ -183,10 +198,17 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_set_not_built_yet_is_refused_as_not_open() {
-        let refused = festival_game(&tables(), Some(ARTISTRY), 116);
+    fn the_open_automatic_artistry_schedule_plays_the_pve_abc_game() {
+        let artistry = GcgFestivalMode::Abc.number();
 
-        assert_eq!(refused, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
+        assert_eq!(
+            festival_game(&tables(), Some(ARTISTRY), 116),
+            Ok(GameId(26))
+        );
+        assert_eq!(
+            mode_game(&tables(), Some(ARTISTRY), artistry),
+            Ok(GameId(26))
+        );
     }
 
     #[test]

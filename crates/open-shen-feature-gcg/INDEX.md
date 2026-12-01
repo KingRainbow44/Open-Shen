@@ -74,7 +74,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
   schedule, filled by the game seam) and `match_game`, the game a match plays: 0 unless a festival
   row names its id, else the open schedule's built mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`;
-  `invite_game`, the game an invite naming a mode plays (no pick mode).
+  `invite_game`, the game an invite naming a mode plays (no pick mode); Automatic Artistry's
+  game is the `PVE_ABC` one, as its row names no mode.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
