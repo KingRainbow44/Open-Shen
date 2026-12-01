@@ -108,12 +108,16 @@ scripts/v72/
   masks.ts      carry v70 masks over and check them against the hand-applied list
   shared.ts     check shared types keep their numbering in 7.2
   audit.ts      compare every emitted field with the 7.2 client class that reads it
+  readers.ts    read readers.json: the 7.2 classes no cmd id reaches
   emit.ts       write v72/*.proto
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
                   client (runtime or static), with how it was obtained: a field number, a
                   cmd id, a 7.2 mask, the dump message a base message is renamed to, or
                   `unpaired` when the dump's message of the same name is another message
+  readers.json  the obfuscated export class the 7.2 client reads or writes for each ability
+                  and combat invoke argument, and for each message sent outside a packet,
+                  each with how it was read
   main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] [--export <file>]
                   --out v72/proto [--check]
 ```
@@ -218,22 +222,31 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
 13. **Field audit** (`audit.ts`, PRO-148). Every emitted field is compared with the 7.2 client
     class that reads it: its number must exist there with the same shape (scalar type, enum,
     message, repeated, map key), and an enum-typed field's client enum must hold every value
-    number base emits. A run reaches the client classes from two seeds: each v72 command's cmd id
-    in the single-file export (`--export <file>`; read by the audit alone, never by the
-    generator), and each base message paired with a dump message, unless it is a command whose
-    v72 cmd id is not that dump message's (an override moved it to another class). A cmd id the
-    export gives to several classes seeds nothing. From each seed the audit follows every
-    message-typed field into the client's type at that number, so nested types are compared
-    through the field that holds them; a shared message is compared at its base numbers. The
-    dump seed only re-checks the pairing (pairing already required equal shapes), so it catches
-    override and AstaPS numbers that differ from the dump and nothing else. The report counts the
-    commands the export seeded and the emitted messages it reached, and lists each emitted field
-    that differs, each emitted message compared only against its own dump pair, each emitted
-    message and each shared message no seed reaches, and each cmd id the export shares. Not
-    compared: two same-typed fields at swapped numbers, enum value names, oneof membership (base
-    plain fields the client groups in one oneof, or the reverse), and client numbers base never
-    emits. The export is not an input (input 1): a mismatch it shows is fixed only from the
-    client (input 7), through `overrides.json`.
+    number base emits. A run reaches the client classes from three seeds: each v72 command's cmd
+    id in the single-file export (`--export <file>`; read by the audit alone, never by the
+    generator), the reader rows below, and each base message paired with a dump message, unless
+    it is a command whose v72 cmd id is not that dump message's (an override moved it to another
+    class). A cmd id the export gives to several classes seeds nothing. From each seed the audit
+    follows every message-typed field into the client's type at that number, so nested types are
+    compared through the field that holds them; a shared message is compared at its base
+    numbers. The dump seed only re-checks the pairing (pairing already required equal shapes), so
+    it catches override and AstaPS numbers that differ from the dump and nothing else.
+    The reader rows (`readers.json`) reach what no cmd id does: for each argument value of a
+    payload carrier enum (`AbilityInvokeArgument`, `CombatTypeArgument`) the class the client's
+    invoke dispatch reads for it (its parse switch case) or, for a payload the client only sends,
+    the class its sender allocates beside that argument; and for a message sent outside a packet
+    (`QueryCurrRegionHttpRsp`) the class its reader allocates. Each base enum value with an
+    `(open_shen.payload)` seeds that payload with its row's class in the obfuscated export. A
+    row no such value ties, or one naming a base type that is not a message, fails the run.
+    The report counts the commands and reader rows the export seeded and the emitted messages it
+    reached, and lists each emitted field that differs, each shared message no seed reaches, each
+    cmd id the export shares, and each emitted message no export seed reaches with its reason: a
+    command with no 7.2 cmd id, a cmd id the export lacks or gives to several classes, a payload
+    argument with no 7.2 class, or what holds it (nothing emitted, or only messages that are
+    themselves listed). Not compared: two same-typed fields at swapped numbers, enum value names,
+    oneof membership (base plain fields the client groups in one oneof, or the reverse), and
+    client numbers base never emits. The export is not an input (input 1): a mismatch it shows is
+    fixed only from the client (input 7), through `overrides.json`.
 
 The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
 `overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`,
@@ -7097,3 +7110,56 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     module, so its request is not reached statically.
   - Nothing recovered for FEA-223 (the UGC and custom dungeon requests' 7.2 ids) or PLT-287
     (018's name map rows the 7.2 values cannot place).
+- [11-30-2026] (21:40:17) `feat/proto-field-audit-rest`, PRO-148's reach (protocol 7274289): the
+  field audit now checks the messages no cmd id reaches, through the 7.2 client's own dispatch,
+  and names why each message it still cannot check stays out (algorithm step 13).
+  - Tool: `readers.json` holds one row per class the client allocates for an ability or combat
+    invoke argument, and per message no cmd id ties to one class, each saying how it was read.
+    Each base enum value with an `(open_shen.payload)` seeds its payload with its row's class in
+    the obfuscated export; a message row seeds its message. `dumpPairOnly`, `notCompared` and
+    `sharedCmdIds` give way to `unchecked`, one `Message: reason` line per emitted message the
+    export does not reach. Tests (bun), seen failing on the stub first: "follows the payload and
+    its nested types into the class of its argument", "names a row whose class the export lacks",
+    "seeds the root message with its row's class", "tells missing and shared cmd ids, unreached
+    holders and orphans apart", "reads payload rows by carrier and argument, root rows by
+    message", "fails a row without how, or one naming its argument twice"; "compares it with the
+    class a message row names" passed as written (no code of its own).
+  - Read statically from the 7.2 client and the maintainer-supplied 7.2 version dump: the ability
+    invoke parse switch 0x1475BBE20 (a jump table on the argument; 0x1475BC6E0 holds the same
+    classes) and the combat one 0x14D44EF30 (all 25 arguments; 0x14D44F370 agrees but lacks 27).
+    The ability payloads the client only sends (16, 19, 21, 25, 53, 57, 58, 59, 63, 103, 108)
+    come from their senders: each allocates the class and passes it with the argument to the
+    generic ability invoke send. 3 (`AbilityMetaSpecialFloatArgument`) and 9 (`AbilityFloatValue`)
+    have no case and no sender, and 115 is sent with two classes; none of the three is emitted
+    (9 is shared). `QueryCurrRegionHttpRsp` is the class the region dispatch's 0x151235C90
+    allocates for the reply, reading its retcode, key and region info at the offsets of 1, 11 and
+    3. `EnterSceneDoneReq`, whose cmd id the export gives to two classes, is the one the scene
+    entry's 0x151230A80 allocates: it stores the token through the v72 mask (xor 8244, minus
+    34313) at 0x18, field 12.
+  - Run with the obfuscated export over this tree: 1548 commands and 62 reader rows seeded, 2264
+    emitted messages reached, 86 not. Nothing new differs; the two enum additions stay as the
+    11-29 sweep left them. The 14 combat payloads the dump has no pair for and the 3 ability
+    payloads nothing reached now agree with their dispatch classes. A trial with combat 14's row
+    pointed at argument 27's class listed `EvtSyncTransform`'s three fields as absent; the row was
+    then restored. With the named export only the combat rows whose classes keep their
+    obfuscated names there (8 to 14, 18 to 21, 24 to 27) find a class; the rest say so.
+  - The 86 left are recorded with their reasons: 49 commands with no 7.2 cmd id (the gate never
+    sends them to a 7.2 client); the nine ability payloads base ties to no argument (official
+    3.4's parse table; nothing in the server builds them); types whose holding field v72 leaves
+    unmapped; and types held only by those. Nothing a 7.2 client can receive carries any of them.
+  - Same-typed fields of the newly reached messages: 96, of which 20 are pinned by client
+    overrides, 68 agree with the named export's field name at their number, and 8 neither.
+    `AbilityMetaTriggerElementReaction.trigger_entity_id` 6 is settled by the client override of
+    its sender, which writes the caster to 6; `QueryCurrRegionHttpRsp.force_update` 4 is the
+    client's own `force_udpate`. The shield mixins' floats (`AbilityMixinElementShield` 9 and 13,
+    `AbilityMixinGlobalShield` 8 and 10, `AbilityMixinShieldBar` 5 and 13) rest on the obfuscated
+    names the three messages share, not on a read of their handlers.
+  - Generator `--check` listed `cmd_tower.proto` as differing before this change: the committed
+    `RoleCombatData` held `won_round_count` 1, `cur_round` 7 and `team_avatar_list` 12 in
+    another order than the generator writes. Protocol ad5ed87 regenerates it; `--check` passes.
+  - Protocol 3d95ef8: a payload row whose carrier and argument tie no base payload, or a row
+    naming a base type that is not a message (a message row's missing path included), fails the
+    run with the row named. Tests (bun), seen failing first: "fails a payload row whose carrier or
+    argument ties no base payload", "fails a message row naming a message base lacks", "fails a
+    row whose class exists but whose base payload is not a message". The run over this tree is
+    unchanged.

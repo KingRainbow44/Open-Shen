@@ -322,8 +322,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
 
 
-- [ ] **PRO 15.22** The message catalogue (Final): PRO-148
-
 ## 3. Test batches
 
 Setup batches first, then the rest by sub-area.
