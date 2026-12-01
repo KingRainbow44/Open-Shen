@@ -23,7 +23,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{GroupId, Retcode, Uid};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise, raise_now};
 use open_shen_world_group::find_group;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::scene::players_in_scene;
@@ -486,7 +486,7 @@ pub(crate) fn on_finish_stage_req(
     }
 }
 
-/// Official `SceneMultistagePlay::onFinishStageReq`: the raw stage type, not hide and seek's own.
+/// Official `SceneMultistagePlay::onFinishStageReq`: the raw stage type, handled before the answer.
 fn request_stage_end(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -511,7 +511,7 @@ fn request_stage_end(
     let group = find_group(world, scene, group).ok_or(Retcode::FAIL)?;
 
     let kind = EventType::SceneMultistagePlayEndStageReq;
-    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 
     Ok(())
 }
