@@ -556,7 +556,6 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
-- [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345 (test), WLD-388 (test)
 - [ ] client recovery (the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (the 7.2 numbers only the single-file export gives: `GCGSettleNotify` 188 and its fields, not sent until checked, and `GCGPlayerField` 623): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -728,6 +727,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify` and `StartRogueDiaryPlayReq`, 009 12-01): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)

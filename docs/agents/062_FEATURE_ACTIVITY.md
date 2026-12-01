@@ -4297,8 +4297,9 @@ body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
 `DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
 client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
 and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
-`ChessSelectedCardsNotify`, the left and escaped monster notifies). The kind is built down to
-what official's activity half does without the play (agent):
+`ChessSelectedCardsNotify`, the left and escaped monster notifies). The client holds the entry
+and the notifies as classes without a command id, so none can reach it (client recovery, 009
+12-01). The kind is built down to what official's activity half does without the play (agent):
 
 ```rust
 // resources excel/chess.rs, as `ActivityTables::chess`; all three optional

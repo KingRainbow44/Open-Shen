@@ -6497,11 +6497,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     12, `ChessPickCardNotify` carries card 12 and its cost, `ChessSelectedCardsNotify` lists card
     12, and the player info shows the points less the cost and the second teach offer. A pick of
     a card costing more than the points left answers 9254.
-    - blocked: client recovery (`ChessPickCardReq` and the chess play notifies have no 7.2
-      command id; built on the base schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 client has no such command: the chess play notifies are
+      classes without a command id, and `ChessPickCardReq`'s shape is held by a command-less
+      pair, 009 12-01; built on the base schema, q368 assumed)
   - [ ] **In-game:** in the same run, kill a monster of the first wave; the next
     `ChessPlayerInfoNotify` shows every chess player's building points up by its kill score.
-    - blocked: client recovery (`ChessPlayerInfoNotify` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `ChessPlayerInfoNotify` is a
+      class without a command id, 009 12-01)
   - [ ] **In-game:** in the same run, refresh the cards on the chess page once more than the
     level's free refreshes; the first refreshes cost nothing, the next costs the level's
     `cardCost`, and each deals a new offer.
@@ -12678,14 +12680,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), a won settle of the type 5 play (WLD-388) finishing its map and teach flag, the coin (item 130), the punish window (leaving a running play, then a chess dungeon match refused with 9187) and the card picks (WLD-388's card half, a leaver's offer returned) / the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays")
   - unit-tested: feature-activity `chess_coins_obtained_while_open_show_as_item_130`, `chess_coins_without_an_opening_chess_are_lost`, `leaving_a_running_play_refuses_a_chess_match_for_the_punish_time`, `a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody`; world-play `a_guest_moving_out_of_a_running_chess_play_is_punished`, `the_last_player_leaving_the_world_mid_play_is_punished_before_the_scene_goes`, `leaving_after_the_settle_or_without_a_chess_play_punishes_nobody`; feature-match `a_chess_dungeon_start_asks_the_chess_check`; feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
-  - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
+  - blocked: prerequisite (the 7.2 client has no such command: `EnterChessDungeonReq`, its reply and the chess play notifies are classes without a command id, `ChessPickCardReq`'s shape is held by a command-less pair, and `ChessManualRefreshCardsReq` has a command in neither schema, 009 12-01)
   - see also: WLD-388, PRO-159
   - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
   - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
   - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
   - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the next `ActivityInfoNotify` for 5037 lists map 1 in `finished_map_id_list`, and losing it lists nothing new.
   - [ ] **In-game:** with the 5037 entry, open the chess event page and start the teach map; `EnterChessDungeonRsp` answers retcode 0, dungeon 7400 loads, and leaving it returns the avatar where it stood.
-    - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterChessDungeonReq` and its
+      reply are classes without a command id, 009 12-01)
   - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the
     chess page's settle shows the exp the run earned and the next `ActivityInfoNotify` for 5037
     carries it in `chess_info`.

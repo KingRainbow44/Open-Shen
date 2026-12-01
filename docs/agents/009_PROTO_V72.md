@@ -7255,3 +7255,17 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     1468 under official's own spelling, `roguelike_dungoen_info`, which the dump names; base's
     `roguelike_dungeon_info` does not pair with it, so v72 drops the field. A `names.toml` entry
     or base rename maps it (follow-up for the protocol repository).
+- [12-01-2026] (13:55:02) `docs/client-recovery-sweep`, client recovery for CHECKLIST section 4's
+  client recovery lines, read statically from the 7.2 client: its message classes by field shape
+  and by the 7.2 obfuscated names of known fields (a request and its reply share their fields'
+  names, the reply adding `retcode`'s), and its packet code. Nothing enters `overrides.json`.
+  - Chess (FEA-345, WLD-388): the 7.2 client has the classes and no command for any.
+    `EnterChessDungeonReq` and its reply are named by the dump without a cmd id; they are the one
+    pair holding `map_id`'s 7.2 name alone. `ChessPlayerInfoNotify` (one `ChessPlayerInfo`),
+    `ChessSelectedCardsNotify` (a `ChessCardInfo` list), the class of `ChessPickCardNotify`'s
+    shape (the one holder of a `ChessNormalCardInfo` outside the player info) and the two classes
+    holding `left_monsters`' 7.2 name alone carry no cmd id either. `ChessPickCardReq`'s shape
+    (`card_id`'s 7.2 name and a uint32) is held by a command-less pair; the one command pair of
+    that shape, 118 and 7165, is not the pick: 7165's handler (0x14ED698C0) toasts a non-zero
+    retcode, else raises client event 2774 without reading a card. `InBattleChessInfo` and
+    `InBattleChessSettleInfo` still ride `MultistagePlayInfo` (555) and the settle (1470).
