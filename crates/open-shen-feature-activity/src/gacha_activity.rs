@@ -318,11 +318,12 @@ fn change_stage(world: &mut World, player: Entity, made: Made) -> Result<(), Ret
     }
 
     let left = detail.item_stage;
-    let kind = WatcherTriggerType::GachaFinishStageId;
-    watcher::report_with(world, player, kind, &left, finished_stage);
     detail.item_stage = stage.next_stage_id;
     detail.sub_stage = 0;
     write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::GachaFinishStageId;
+    watcher::report_with(world, player, kind, &left, finished_stage);
     send_percent(world, player, &detail, 0);
     update_conds(world, player);
     send_info(world, player, activity);
@@ -690,6 +691,10 @@ fn tables(world: &World) -> &GachaActivityTables {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{
+        ActivityCondExec, ActivityCondRow, NewActivityActionType, NewActivityRow, ResourcePack,
+        Table,
+    };
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -698,10 +703,11 @@ mod tests {
         COND_GACHA_ROBOT, DAY_MS, GACHA, GACHA_CONVERT_WATCHER, GACHA_ELEM, GACHA_FURNITURE,
         GACHA_GATHER, GACHA_GATHER_B, GACHA_GET_WATCHER, GACHA_HIDDEN_ROBOTS, GACHA_MAKE_WATCHER,
         GACHA_MONSTER, GACHA_NORMAL_ROBOT, GACHA_OTHER_ROBOT, GACHA_STAGE_TASKS,
-        GACHA_STAGE_WATCHER, GACHA_TASK, GACHA_WIDGET, Harness, NOW,
+        GACHA_STAGE_WATCHER, GACHA_TASK, GACHA_WIDGET, Harness, NOW, activity_tables, test_pack,
     };
 
     const ACTIVITY: ActivityId = ActivityId(GACHA);
+    const COND_STAGE_LEFT: u32 = 5_080_040;
 
     fn saved(harness: &Harness) -> GachaActivityDetailBin {
         read_detail(&harness.world, harness.player, ACTIVITY).unwrap()
@@ -808,6 +814,34 @@ mod tests {
             .insert(GACHA_MONSTER, 2);
         save(harness, &detail);
         detail
+    }
+
+    /// The fixture with a cond opening stage 4 once stage 1's watcher finishes.
+    fn stage_watcher_pack() -> ResourcePack {
+        let mut tables = activity_tables();
+        let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
+        conds.push(ActivityCondRow {
+            cond_id: COND_STAGE_LEFT,
+            items: vec![ActivityCondItem {
+                cond_type: TypeName::Known(NewActivityCondType::FinishWatcher),
+                params: vec![GACHA_STAGE_WATCHER.to_string().into()],
+            }],
+            meet_exec: vec![ActivityCondExec {
+                exec_type: TypeName::Known(NewActivityActionType::OpenGachaStage),
+                param: vec!["4".into()],
+            }],
+            ..ActivityCondRow::default()
+        });
+        tables.conds = Table::from_rows("conds", conds).unwrap();
+
+        let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
+        let gacha = activities.iter_mut().find(|row| row.activity_id == GACHA);
+        gacha.unwrap().cond_group.push(COND_STAGE_LEFT);
+        tables.activities = Table::from_rows("activities", activities).unwrap();
+
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        pack
     }
 
     fn quest_count(harness: &Harness, key: u32) -> u32 {
@@ -1032,6 +1066,22 @@ mod tests {
         assert_eq!(counts(&detail, 3), BTreeMap::from([(GACHA_MONSTER, 2)]));
         assert_eq!(quest_count(&harness, GACHA_TASK), 1);
         assert_eq!(harness.watcher_cur(GACHA_MAKE_WATCHER), 2);
+    }
+
+    #[test]
+    fn a_stage_its_finish_watcher_opens_stays_open_past_the_stage_change() {
+        let mut harness = Harness::open_in(GACHA, stage_watcher_pack());
+        assert_eq!(opened(&saved(&harness)), [1, 2, 3]);
+
+        hit(&mut harness, GachaTargetType::Gather, GACHA_GATHER);
+        hit(&mut harness, GachaTargetType::Gather, GACHA_GATHER);
+        hit(&mut harness, GachaTargetType::Gather, GACHA_GATHER_B);
+
+        let detail = saved(&harness);
+        assert_eq!(detail.item_stage, 2);
+        assert_eq!(opened(&detail), [1, 2, 3, 4]);
+        let met = harness.record(GACHA).conds_in(CondState::Met);
+        assert!(met.contains(&COND_STAGE_LEFT));
     }
 
     #[test]
