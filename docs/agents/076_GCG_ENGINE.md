@@ -3834,3 +3834,48 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Electro-Charged reaction's own Piercing by 1, but Piercing takes no revise, so it stays a separate
   1 Piercing to the opposing standby characters: one more hit per character, and the wrong ones
   when the reaction lands on a standby character. In-game: three new GCG-81 checks, not run.
+- [11-30-2026] GCG-81 slice 4 on `feat/gcg-engine-card-authoring-4`: 17 more deck-buildable cards
+  authored from their 7.2 text: Wayward Hermetic Spiritspeaker, Eremite Floral Ring-Dancer,
+  Experimental Field Generator, Frost Operative, Lord of Eroded Primal Fire, Alhaitham, Nahida and
+  Emperor of Fire and Iron with their talents, and Elemental Transfiguration: Overload Blessing (63
+  scripts, pack content listed for the next pack; tests in `pack_cards.rs`, seen failing first).
+  Engine additions, each tested first: the `SkillDamage` count (Blood-Bonded Shadow), `side` on
+  `DiscardDeckTop` (Severing Primal Fire discards from both decks), the `Tuned` condition (a tune is
+  no discard for Resentment), `tag` and `except` on `DestroyCard` (Imperial Panoply) and the
+  `PlayHighest` effect (Overloaded: Pursuing Fire). 8 deck-buildable cards remain. Agent picks:
+  - A picked Radiant Hues enhancement becomes its owner's combat status and counts its own picks
+    in its counter; each Radiant Hues played then does each enhancement once per pick. How the
+    7.2 client shows these event cards once picked is unchecked (client recovery).
+  - Onslaught Stance, Evasion, Spirit-Serpent's Blessing and Resentment have no script: the
+    Frost Operative's passive pierces in the End Phase while the stance is held, Shock Blast skips
+    an Evasion holder, the Technique spends a Blessing stack instead of a usage, and the Lord's
+    passive adds the Resentment stacks.
+  - Blood-Bonded Shadow reads the skill's damage before shields, Piercing and reaction hits
+    included; its "Max 5" caps each attach at 5 usages.
+  - Lord of Eroded Primal Fire deals the 2, 3 and 1 its text names (its declared values are 1
+    lower); its discard count is the character's counter; past ten Resentment stacks the Burst's
+    Piercing stops growing.
+  - Particular Field adds 1 per mirror round consumed, 0 to 3.
+  - A reaction on a seeded character pierces every seeded character of that side for 1, the
+    reacted one included, and spends one usage of the reacted one's Seed. The talent's Hydro part
+    creates the 3-round Shrine (117033); its Pyro part sets the Shrine's counter, which the
+    opposing Seeds read. Shrine of Maya adds to characters' reactions only, not summons'.
+  - Imperial Panoply's "any action" is a skill, a played card, a switch, a declared end or a tune
+    of its side; a shield status is one tagged `GCG_TAG_SHEILD`. Molten Mail also counts a shield
+    the passive cancels. Past twenty stacks Searing Blast stops growing. Battle-Line Detonation
+    heals nobody, as its text names no heal.
+  - Low Gravity Background switches the side of the skill's user. Gravity Field's switch and its
+    Plunging Attack bonus sit on its two scripts, so the twice-a-round limit counts plunges only.
+  - Pursuing Fire counts every opposing switch, an effect's included, and counts afresh after it
+    fires. `PlayHighest` plays the costliest hand card that can be played, by current cost, on
+    the first target it takes: none, the owner's characters active first, then the opponent's.
+  - Hidden or effect-less scripts are written empty: `Char_Skill_23047`, `Char_Skill_23056`,
+    `Char_Skill_17032_Ex_3`, `Char_Skill_17032_Ex_5`, `Char_Skill_17062_Ex_3`,
+    `Char_Skill_21042_Talent_2` (Rimeflow Rapier's doubling sits on the passive) and
+    `Card_Event_3310123`.
+  - Not built: Skirk (the resources parser has no `GCG_COST_SKIRK_SPECIAL_ENERGY` cost kind and its
+    client wire value is not recovered: client recovery), Columbina (Lunar reactions, Moondrift
+    Harmony and her talent's free play of a Moondrift Harmony card), All-Devouring Narwhal (the
+    devouring holds three card costs and the highest one at once, more than a card's tokens hold)
+    and Azhdaha (a character gaining the skills of an absorbed element), with their talents.
+  In-game checks under GCG-81, not run.

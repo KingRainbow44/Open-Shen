@@ -2215,6 +2215,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
   character an "independent" Proliferated Organism or Half-Tulpa takes, and whether the blessings
   and Flamelord's Blessing read a card's current or printed cost.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-4` (GCG-81): slice 4 is authored from the
+  7.2 card text (eight characters, eight talents and Overload Blessing; 63 scripts); 8 of the 637
+  deck-buildable cards still name unwritten skills. Readings a recording of each would settle:
+  whether Blood-Bonded Shadow counts a skill's damage before or after shields, the Lord of Eroded
+  Primal Fire's base damage (its text or its declared values), and whether Pursuing Fire fires
+  again after three more opposing switches.
 
 ### GCG AI trees and timing
 
