@@ -578,7 +578,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
-- [ ] client recovery (`GravenInnocencePhotoFinishReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (the gear plays: neither start request has a command id, and 7.2 has neither finish): FEA-286 (test)
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
@@ -724,7 +723,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358
 - [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
-- [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181
+- [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181, FEA-285 (test)
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
 - [ ] prerequisite (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173

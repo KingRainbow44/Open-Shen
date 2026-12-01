@@ -16,7 +16,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
   passes, last picks in `SlabLoopPicksBin`, last difficulty), the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the Graven Innocence's `GravenInnocenceDetailBin` and `GravenCampStageBin`, the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  best scores), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
   touch, best score and last marks), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
   `ExpeditionPathBin`, the
   fungus fighter's
@@ -233,8 +233,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/graven_innocence.rs`: The `GRAVEN_INNOCENCE` kind (official `GravenInnocenceActivity`,
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
   world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
-  watchers) and opening the next, and the detail.
-  Photo objects, race scores, carve edits and coins are not built.
+  watchers) and opening the next, `finish_photo` (`GravenInnocencePhotoFinishReq`: kept photo
+  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
+  Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -312,8 +313,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   it follows an info carrying the detail, which the client's auto-pick needs: a
   `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
   `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
-- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
-  `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
+- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin,
+  `MAIN_WORLD_SCENE` (the big world, 3) and `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived (a settle, or the drop of an
   open record whose schedule ended, expires its met conds first), watchers added on open and spawn
@@ -415,8 +416,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`SpiceActivityFinishMakeSpiceReq`: materials for a spice, the two make watchers); the detail.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
-  dungeon starts and the trial avatar reward are the game seam's, the crystal link entry stubbed
-  too for builds without world-play.
+  dungeon starts, the trial avatar reward and the Graven photo are the game seam's, the crystal
+  link entry stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
