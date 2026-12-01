@@ -65,6 +65,7 @@ pub enum NewActivityActionType {
     CloseRoguelikeDungeonContent,
     OpenRogueDiaryStage,
     CloseRogueDiaryContent,
+    CloseLanternRiteContent,
     OpenIrodoriChessStage,
     OpenIrodoriMasterStage,
     OpenRegionSearch,
@@ -167,6 +168,7 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_ROGUE_DIARY_STAGE" => Self::OpenRogueDiaryStage,
             "NEW_ACTIVITY_ACTION_CLOSE_ROGUE_DIARY_CONTENT" => Self::CloseRogueDiaryContent,
+            "NEW_ACTIVITY_ACTION_CLOSE_LANTERN_RITE_CONTENT" => Self::CloseLanternRiteContent,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
@@ -367,6 +369,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD"),
             Some(NewActivityActionType::VintageShopRefreshHelpCd)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_LANTERN_RITE_CONTENT"),
+            Some(NewActivityActionType::CloseLanternRiteContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),
