@@ -256,6 +256,7 @@ pub enum CommandError {
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
+| `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
@@ -1580,3 +1581,9 @@ None.
   replying `started path <id>`, `recalled path <id>` or `took path <id>'s reward at level <n>`,
   else `the expedition refused: <retcode>`. `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`
   seen failing on a `todo!()` parser first. In-game checks under FEA-259, not run.
+- [11-30-2026] (16:29:59) `vintage booth|hunt` (node `command.vintage`, Online, custom, with
+  `world-play` and `feature-activity`): neither `VintageDecorateBoothReq` nor
+  `VintageHuntingStartGalleryReq` has a command id, so this runs the game seam's handlers as the
+  requests would, replying `decorated booth <id>` or `transferring to hunting stage <id>`, else
+  `<what> refused: <retcode>`. `the_console_line_reads_the_booth_entity_and_its_nodes` covers
+  the parser. In-game checks under FEA-263 and FEA-340, not run.

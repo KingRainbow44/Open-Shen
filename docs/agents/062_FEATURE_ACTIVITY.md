@@ -1483,10 +1483,11 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
 - `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` is designed under "Summer time sprint boat races".
 - Not built, each because its play or settle is not here:
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
-  `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play), the vintage hunting and
-  market kinds, and `VINTAGE_DECORATION_COMPLETE` (official's booth decoration,
-  `onVintageDecorateBoothReq`, not built; `VINTAGE_COLLECT_DECORATION_NUM` is under "Vintage booth
-  decorations"). `VINTAGE_POPULARITY` has no 7.2 row.
+  `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play) and the vintage market
+  kinds. `VINTAGE_DECORATION_COMPLETE` is under "Vintage booth decorating, the activity half",
+  the hunting kinds under "Vintage hunting, the gallery and the request" and
+  `VINTAGE_COLLECT_DECORATION_NUM` under "Vintage booth decorations". `VINTAGE_POPULARITY` has no
+  7.2 row.
 - Tests (each against a `todo!()` step first): `find_hilichurl.rs`
   `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`; `fungus_fighter.rs`
   `a_new_capture_moves_its_fungus_watcher_once`; `vintage_camp.rs`
@@ -1553,9 +1554,10 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   runs, as official; its param is unread, as official. It is no refresh exec.
 - `detail` always carries `booth_data` (official `mutable_booth_data`): `is_open` from
   `booth_open`, `gadget_id` 0 until a decoration is stored.
-- Not built: `VintageDecorateBoothReq`'s world half; its activity half (the stored booth gadget
-  and `VINTAGE_DECORATION_COMPLETE`, official raises it only from that request, with the tree's
-  node count) is under "Vintage booth decorating, the activity half". The request has no 7.2 command id: the maintainer-supplied 7.2 version dump has one
+- `VintageDecorateBoothReq`'s activity half (the stored booth gadget and
+  `VINTAGE_DECORATION_COMPLETE`, official raises it only from that request, with the tree's node
+  count) is under "Vintage booth decorating, the activity half", its world half under "Vintage
+  booth decorating, the world half". The request has no 7.2 command id: the maintainer-supplied 7.2 version dump has one
   unnamed `{CustomGadgetTreeInfo, entity id}` message without a command id that may be it, or
   one of the snowman, Irodori flower or carving edit requests of the same shape (client
   recovery). Official's checks for when it lands: content open, the player in their own scene
@@ -1633,7 +1635,8 @@ command id in either schema (client recovery), and the world half has no designe
 transfer with enter reason 87 (`ENTER_REASON_VINTAGE_HUNTING_TRANSFER`), the three hunting
 gallery kinds (051 designs none) and their settle events, which keep `record_value` and
 `is_finish` and send `SceneGalleryVintageHuntingSettleNotify`. So the stages open and show, the
-start's activity checks run, and the quest content counts from a call the world half will make.
+start's activity checks run, and the quest content counts from a call the world half makes. The
+world half is under "Vintage hunting, the gallery and the request".
 
 ```rust
 // open-shen-resources: ActivityTables::vintage_hunts, `ActivityVintageHuntingExcelConfigData`
@@ -1681,6 +1684,160 @@ message VintageDetailBin { ..; repeated uint32 open_hunting_stages = 12; } // as
   `start_hunting_is_refused_closed_or_unopened`,
   `a_started_hunting_gallery_counts_its_quest_trigger_each_time`,
   `the_detail_lists_every_hunting_stage`.
+- In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
+  sends the request.
+
+### Vintage booth decorating, the world half (agent, FEA-263)
+
+Official 3.4 `onVintageDecorateBoothReq`'s scene, entity and tree checks, `CustomGadgetComp`
+(`initCustomGadgetInfo`, `updateCustomGadgetInfo`, `toClient`, `toBin`) and the tree check
+moved to world-gadget's `custom_tree.rs` (world-home's furniture edit reads it there). The
+request has no command id in either schema (client recovery), so the console's `vintage booth`
+drives the handler; nothing in the 7.2 client sends it.
+
+```rust
+// open-shen-resources: CustomSlotRow gains
+pub init_parts_id: u32, // 7.2 `initPartsId`
+// world-gadget custom_tree.rs gains
+/// Official `convertCustomTreeInfo` alone: each node's parent is the root or an earlier node.
+pub fn converts(nodes: &[TreeNode]) -> bool;
+// world-gadget custom_gadget.rs
+/// Official `CustomGadgetComp`, on every `CustomGadget` gadget.
+#[derive(Component)] pub struct CustomGadgetTree(pub Vec<TreeNode>);
+/// Official `initCustomGadgetInfo`: each slot's `initPartsId`, breadth first from the gadget.
+pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -> Vec<TreeNode>;
+/// Official `updateCustomGadgetInfo`: the tree replaced, `GadgetCustomTreeInfoNotify` to viewers.
+pub fn update_tree(world: &mut World, gadget: Entity, nodes: Vec<TreeNode>);
+// feature-activity vintage_booth.rs gains, split out of `decorate_booth`
+pub fn check_content_open(world: &World, player: Entity) -> Result<(), Retcode>;
+pub fn check_edit_group(world: &World, player: Entity, group_id: GroupId) -> Result<(), Retcode>;
+// open-shen-types: Retcode::GADGET_CUSTOM_COMBINATION_INVALID (831)
+// game seam vintage.rs
+/// Official `onVintageDecorateBoothReq`, every check in its order.
+fn decorate(world: &mut World, player: Entity, req: &VintageDecorateBoothReq) -> Result<(), Retcode>;
+/// The conversion, the slot named twice and `check_tree`, in official order.
+fn check_booth_tree(home, gadgets, max_parts, root, nodes) -> Result<TreeParts, Retcode>;
+```
+
+```proto
+message GadgetPartBin { ..; CustomTreePartBin custom_tree = 109; }  // world-gadget save
+```
+
+- A `CustomGadget` (63) gadget spawns with its saved tree, else the default: for each slot of
+  the gadget config with an `initPartsId`, a node `{parent, initPartsId, slot}`; a part whose
+  gadget is a `CustomGadget` has its own slots walked next. A slot row missing stops the walk.
+  The appear's `SceneGadgetInfo.custom_gadget_tree_info` carries it; a persistent gadget saves it.
+- Checks in official order: no opening `VINTAGE` `ACTIVITY_CLOSE`; content closed `FAIL`; no
+  scene `555`, another's scene `512`; the entity no gadget `504`; no `CustomGadgetTree` `FAIL`;
+  no deco row or the gadget's group not in `editGroupIdList` `FAIL`; the tree does not convert
+  `FAIL`; two nodes with one slot identifier `FAIL`; `check_tree` refuses `831`
+  (`CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM` parts); then 062's `decorate_booth` (items `609`,
+  the booth closed `FAIL`); on success the gadget's tree is replaced and the node count reported.
+- Tests (each against a `todo!()` first): resources `the_real_pack_custom_slot_rows_read_their_init_part`;
+  world-gadget `custom_gadget.rs` `the_default_tree_walks_each_custom_part_breadth_first`,
+  `a_custom_gadget_spawns_with_its_default_tree_and_shows_it`,
+  `an_updated_tree_is_kept_and_shown_to_its_viewers`, `persist.rs`
+  `a_custom_tree_part_round_trips_its_nodes_in_order`, `custom_tree.rs`
+  `converts_needs_every_parent_earlier`, `a_node_reads_from_and_back_to_the_client_shape`;
+  feature-activity `the_split_checks_refuse_a_closed_vintage_and_another_group`; game seam
+  `vintage.rs` `a_booth_tree_is_refused_by_officials_tree_checks_in_order`,
+  `the_console_line_reads_the_booth_entity_and_its_nodes`. The scene and entity checks around
+  them only run against a world with the booth loaded, so they stay with the in-game check.
+- In-game, unticked under FEA-263: `vintage booth` on the booth gadget with five parts; the
+  gadget shows them, `booth_data.gadget_id` is set and watcher 12016015 finishes.
+
+### Vintage hunting, the gallery and the request (agent, FEA-340)
+
+Official 3.4 `onVintageHuntingStartGalleryReq`, `onEnterScene`, `onPostEnterSceneEvent`,
+`VintageHuntingGallery` (its three stage infos, `updatePlayerScore`, `onAvatarDie`, `onStop`,
+`recycleGalleryResource`) and the three `onGalleryVintageHuntingStage*SettleEvent`s. The request
+has no command id in either schema (client recovery), so the console's `vintage hunt` drives it.
+
+```rust
+// open-shen-resources: VintageHuntingRow gains
+pub trial_avatar_id_list: Vec<u32>, pub group_bundle_id_list: Vec<u32>,
+pub boar_score_list: Vec<u32>, pub watcher_ids: Vec<u32>,
+// ActivityTables::vintage_hunting_monsters, `ActivityVintageHuntingMonsterExcelConfigData`
+pub struct VintageHuntingMonsterRow { pub id: u32, pub monster_id_list: Vec<MonsterId> }
+// world-scene: TransferReason::VintageHunting (87, ENTER_REASON_VINTAGE_HUNTING_TRANSFER)
+// player-core: TrialGrant::VintageHunting (official grant reason 12, never saved)
+// world-play gallery/vintage_hunting.rs, the GALLERY_TYPE_VINTAGE_HUNTING kind
+pub enum HuntingStage { First(FirstStage), Second(SecondStage), Third(ThirdStage) }
+#[derive(Component)] pub struct VintageHunting { pub stage_id: u32, pub stage: HuntingStage, end_s: u32 }
+pub enum HuntingSettle { First(FirstStage),
+    Second { capture_animal_num, total_num, animal_count_map, capture_no_battle_num, capture_type_num },
+    Third { left_time_s, boss_weak_times, is_success } }
+// SettleDetail gains VintageHunting { stage_id, settle: HuntingSettle }
+// feature-activity vintage_hunting.rs gains (it does not link world-play, so its own shape)
+pub struct HuntingSettled { pub stage_id: u32, pub info: scene_gallery_vintage_hunting_settle_notify::Info,
+    pub capture_no_battle_num: u32, pub capture_type_num: u32, pub boss_weak_times: u32 }
+/// Official `onGalleryVintageHuntingStage*SettleEvent`: watchers, the notify, then the record.
+pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled);
+// feature-activity group_bundle.rs: UnregisterGroupBundle gains `force` (official's second arg)
+// game seam vintage.rs
+/// Official `onVintageHuntingStartGalleryReq` after the activity checks: scene 3, the transfer.
+fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode>;
+```
+
+```proto
+message VintageDetailBin { ..; map<uint32, VintageHuntingRecordBin> hunting_records = 13;
+  uint32 boss_weak_times = 14; }
+message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
+```
+
+- Request: `start_hunting`'s checks, the player's own world, scene 3 (`FAIL` elsewhere), no
+  gallery of that id running in the scene, then a transfer to the row's `pointId` with reason
+  87; the stage waits on the player (official `transfer_context_`). On that transfer's
+  `TransferFinished`, a waiting stage is taken: in scene 3 with reason 87 the gallery starts for
+  the player and the stage's `questTriggerId` counts; with another reason the stage's gallery
+  stops with `OWNER_LEAVE_SCENE`, interrupted.
+- The kind: the stage by the row whose `galleryId` is the gallery's (no row or a stage past 3
+  refuses the start); stage 1 scores `add_timid_cnt`, `add_brutal_cnt` and `add_elite_cnt` times
+  stage 1's `boarScoreList` (timid, brutal, elite) and counts them; stage 2 counts a
+  `monster_id` (its first capture adds the monster's `ActivityVintageHuntingMonsterExcelConfig`
+  type), `sneak_count` no-battle captures, and keeps `left_num` and `total_num` when sent;
+  stage 3 adds `go_weak`. Every update resends the info; a non-zero `is_finish` stops it
+  `FINISHED`. An avatar death of its player stops it `AVATAR_DIE`. The info oneof carries the
+  stage's counts.
+- Start and stop in the seam (official `onStart`, `recycleGalleryResource`): the trial in the
+  row's `trialAvatarIdList` of the player's chosen avatar (official `getChooseAvatarGuid`, the
+  traveller) is lent with reason 12 and is the scene team alone, and the row's bundles register
+  under the activity; no opening vintage, no trial or a refused grant stops the gallery
+  `INIT_FAILED`, interrupted. On the settle the bundles unregister forced, the team comes back
+  and the trial goes, then the settle reaches 062.
+- One departure: a hunting gallery whose id no stage row names is refused at `init`; official
+  starts it and stops it `INIT_FAILED` at once, with no settle either way.
+- Settle (any stop reason, the owner only, an opening unsettled vintage with an open stage):
+  stage 1 moves `VINTAGE_HUNTING_SCORE` by the score; stage 2 `..._CAPTURE_NUM`,
+  `..._CAPTURE_NO_BATTLE_NUM` and `..._CAPTURE_TYPE`; stage 3 adds the weak times to the
+  activity's total, moves `..._FINISH_BOSS` and `..._FINISH_BOSS_IN_TIME` (the left seconds) on
+  a success and `..._BOSS_GO_WEAK` by the total. The notify's `is_new_record` compares the
+  settle's value (score, captures, left seconds) with the record; `has_new_watcher` with
+  `finished_watcher_num` and `total_watcher_num` when a row watcher finished on this settle;
+  then the record keeps the max, the stage is finished and the info goes out.
+- Watcher steps (061 leaves): score, capture number, no-battle number and type number: `Add(1)`
+  once the value is at least `param[0]`; finish boss `Add(1)`; in time `Add(1)` with at least
+  `param[0]` seconds left; go weak: at least `param[0]` weak times.
+- Tests (each against a `todo!()` first): resources
+  `the_real_pack_vintage_hunting_rows_match_the_7_2_data` gains the lists and monster rows;
+  world-play `vintage_hunting.rs` `the_first_stage_scores_each_boar_kind`,
+  `the_second_stage_counts_captures_types_and_sneaks`, `the_third_stage_adds_weak_times`,
+  `is_finish_stops_the_gallery_finished_with_its_settle`,
+  `an_avatar_death_stops_it_and_settles_the_counts`,
+  `a_hunting_gallery_without_a_stage_row_does_not_start`; feature-activity
+  `a_first_stage_settle_keeps_the_best_score_and_notifies_a_new_record`,
+  `a_settle_finishing_a_row_watcher_reports_the_watcher_counts`,
+  `a_third_stage_settle_adds_weak_times_and_counts_a_success`,
+  `a_second_stage_settle_records_its_captures`,
+  `a_settle_of_an_unopened_stage_or_closed_vintage_does_nothing`,
+  `the_detail_shows_each_stage_record`; player-watcher
+  `the_vintage_hunting_triggers_are_leaves_the_activity_reports`; player-core
+  `a_vintage_hunting_grant_claims_reason_12_and_is_never_saved`; world-scene
+  `reason_codes_match_the_enter_reason_values`; game seam
+  `the_lent_trial_is_the_listed_one_of_the_chosen_avatar`,
+  `each_stage_settle_reaches_the_activity_in_its_notify_shape`,
+  `the_console_line_reads_the_booth_entity_and_its_nodes`. The request's scene checks, the
+  transfer and the start and stop on it need a loaded scene 3 and stay with the in-game check.
 - In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
   sends the request.
 
