@@ -17,6 +17,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{RogueDiaryDetailBin, RogueDiaryProgressBin, RogueDiaryStageBin};
 use crate::record::{read_detail, write_detail};
+use crate::rogue_diary_run;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_login,
@@ -139,20 +140,23 @@ pub fn start_play(
 
     if let Some(progress) = &detail.progress {
         let resumable = !progress.is_have_enter_dungeon && progress.stage_id == stage_id;
-        return if resumable {
-            Ok(())
-        } else {
-            Err(Retcode::FAIL)
-        };
+        if !resumable {
+            return Err(Retcode::FAIL);
+        }
+        rogue_diary_run::send_repair_info(world, player, progress);
+        return Ok(());
     }
     let dungeon_id = row.first_dungeon(difficulty).ok_or(Retcode::FAIL)?;
     stage.is_have_try = true;
-    detail.progress = Some(RogueDiaryProgressBin {
+    let mut progress = RogueDiaryProgressBin {
         stage_id,
         difficulty,
         dungeon_id,
         ..RogueDiaryProgressBin::default()
-    });
+    };
+    rogue_diary_run::fill_new_progress(world, &mut progress);
+    rogue_diary_run::send_repair_info(world, player, &progress);
+    detail.progress = Some(progress);
 
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -258,6 +262,7 @@ mod tests {
             normal_dungeon_id_list,
             hard_dungeon_id_list,
             insane_dungeon_id_list: vec![7616],
+            ..RogueDiaryStageRow::default()
         };
         let stages = vec![
             stage(1, vec![7601], vec![7604]),

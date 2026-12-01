@@ -3164,6 +3164,33 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `refresh_card_cost` and gadget counts, and official `RogueCardPoolData` (each card pool's
   cards and weights). Official 3.4 data holds all of them.
 
+### Rogue diary card pools
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Rogue diary dungeon runtime"; resources'
+  `excel/rogue_diary.rs`).
+- **Missing:** official `RogueDiaryCardDepotExcelConfig` (per row `id`, `depot_id`, `buff_id`,
+  `buff_type` 1 R or 2 SR, `weight`) and `RogueDiaryStageExcelConfig.card_depot_id`, the depot
+  each stage draws from. Official `randNextRoundCardInfo` draws a round's offered cards from the
+  stage's depot by `weight`; without a depot no card is offered, so the entry and the repair can
+  only take no card.
+- **Why server-side:** the 7.2 client carries `RogueDiaryBuffDataExcelConfigData` (each card's
+  look and effect) and `RogueDiaryCardWeightExcelConfigData` (the SR count weights), but no table
+  that lists which cards a stage's depot holds, and its stage rows have no depot column.
+- **Packets:**
+  - `RogueDiaryRepairInfoNotify` (down, unmapped in 7.2): `stage_id` and `rand_card_list` after a
+    start and after each round's repair, the cards one draw offered from that stage's depot.
+  - `RefreshRogueDiaryCardRsp` (down, unmapped): `rand_card_list` after a redraw, from the same
+    depot.
+- **Derivation:** the union of the cards drawn for a stage gives its depot's cards; each card's
+  type is its `RogueDiaryBuffDataExcelConfigData` `type`. Weights need many draws per stage.
+- **Recoverable:** partial (the depot's cards and types; weights an estimate), once the notifies'
+  7.2 command ids are recovered.
+- [12-01-2026] plan 062 (FEA-283): official 3.4 data holds the depot rows (depots 601 to 604,
+  every card at weight 10) and stage 1 to 4's depots 601 to 604. Resources reads them from the
+  optional server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`,
+  `weight`) and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack
+  will).
+
 ### Hide and seek skill gallery indexes
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`hide_and_seek.rs`' `skill_gallery_indexes`),

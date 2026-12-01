@@ -38,10 +38,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
-  finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin` and
   `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs,
   `RoguelikeRuneCountBin` rune counts, `RoguelikeCellBin` rooms and `RoguelikeChallengeCountBin`
   won challenges, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
+  `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, repair drawn, coins, time),
+  `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
+  `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
@@ -456,7 +459,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   progress): opened stages with their records, its own content close flag and the progress in
   `RogueDiaryDetailBin`, the stage open and content close execs with their login catch-up and
   the closed content dropping the progress at login, `StartRogueDiaryPlayReq` (`start_play`,
-  the difficulty's first dungeon), `progress_stage` and the detail.
+  the difficulty's first dungeon with its first draw and `RogueDiaryRepairInfoNotify`),
+  `progress_stage` and the detail.
+- `src/rogue_diary_run.rs`: Official `RogueDiaryRuntimeMgr` past the start, as `pub fn`s with no
+  handler (no command ids): the card draws and round rooms, `enter_dungeon`, `on_dungeon_loaded`
+  and `on_dungeon_left` for a seam, `start_room` and `finish_room`, the round end, `repair_info`,
+  `reserve_avatars` and `finish_repair` with tiredness, the settle with its records and watchers,
+  `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
   stages, unlocked and equipped runes, shikigami levels, coins B and C and its own content close
   flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content

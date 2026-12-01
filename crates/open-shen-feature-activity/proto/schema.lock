@@ -311,6 +311,13 @@ message OpActivityRecordBin
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
   field 4 bonus_drops uint32 implicit
+message RogueDiaryAvatarBin
+  field 1 key RogueDiaryAvatarKeyBin implicit
+  field 2 tired_round uint32 implicit
+  field 3 is_ban bool implicit
+message RogueDiaryAvatarKeyBin
+  field 1 avatar_id uint32 implicit
+  field 2 is_trial bool implicit
 message RogueDiaryDetailBin
   field 1 stages RogueDiaryStageBin repeated
   field 2 is_content_closed bool implicit
@@ -322,6 +329,21 @@ message RogueDiaryProgressBin
   field 4 cur_round uint32 implicit
   field 5 is_have_enter_dungeon bool implicit
   field 6 optional_cards uint32 repeated
+  field 7 rooms RogueDiaryRoomPairBin repeated
+  field 8 chosen_cards uint32 repeated
+  field 9 onstage RogueDiaryAvatarKeyBin repeated
+  field 10 avatars RogueDiaryAvatarBin repeated
+  field 11 optional_tired RogueDiaryAvatarKeyBin repeated
+  field 12 is_round_fight_finished bool implicit
+  field 13 is_round_repair_finished bool implicit
+  field 14 coin uint32 implicit
+  field 15 time uint32 implicit
+  field 16 resume_optional_cards uint32 repeated
+  field 17 resume_chosen_cards uint32 repeated
+  field 18 is_repair_drawn bool implicit
+message RogueDiaryRoomPairBin
+  field 1 room_config_id uint32 implicit
+  field 2 is_can_hard bool implicit
 message RogueDiaryStageBin
   field 1 stage_id uint32 implicit
   field 2 is_have_try bool implicit

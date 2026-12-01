@@ -819,6 +819,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GachaMakeRobotNum),
     leaf(T::GachaGetRobotNum),
     leaf(T::GachaConvertRobotNum),
+    leaf(T::FinishRogueDiaryStage),
+    leaf(T::FinishRogueDiaryStageRound),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocencePhotoCompleteNum),
