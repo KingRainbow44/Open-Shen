@@ -227,7 +227,7 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
     Ok(())
 }
 
-/// The owner's own world, scene 3, then official `checkCanStartGallery` for its gallery type.
+/// The owner's own world, scene 3, then official `checkCanStartGallery`'s vintage hunting branch.
 fn check_scene(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
