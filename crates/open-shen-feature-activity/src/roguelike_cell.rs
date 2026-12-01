@@ -401,6 +401,20 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
     borders.iter().any(|cell_id| seen.contains(cell_id))
 }
 
+/// Official `clearWhenTempLeave`: a combat room left mid-fight is fought again from the start.
+pub(crate) fn clear_when_temp_leave(stage: &mut RoguelikeStageBin) {
+    for cell in &mut stage.cells {
+        let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
+        let is_combat = matches!(
+            kind,
+            RogueCellType::Elite | RogueCellType::Normal | RogueCellType::Boss
+        );
+        if is_combat && cell.state == BATTLE {
+            cell.state = NONE;
+        }
+    }
+}
+
 /// Official `RogueCell::isCellPassed`.
 fn is_passed(cell: &RoguelikeCellBin) -> bool {
     let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
@@ -1073,6 +1087,36 @@ mod tests {
         let detail = detail.unwrap();
         assert_eq!((detail.coin_a, detail.coin_c), (0, 100));
         assert!(detail.stages[0].cells.is_empty());
+    }
+
+    #[test]
+    fn a_temporary_leave_sets_a_fought_combat_room_back_to_none() {
+        let (mut harness, run) = in_level();
+        let player = harness.player;
+        edit_cell(&mut harness, NORMAL, BATTLE);
+        edit_cell(&mut harness, BOSS, BATTLE);
+        edit_cell(&mut harness, SPRING, BATTLE);
+        edit_cell(&mut harness, ELITE, SUCCESS);
+
+        settle_level(&mut harness.world, player, &run, LevelEnd::Left).unwrap();
+
+        let states: Vec<(u32, u32)> = stage(&harness)
+            .cells
+            .iter()
+            .map(|cell| (cell.cell_id, cell.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                (INIT, NONE),
+                (ELITE, SUCCESS),
+                (SPRING, BATTLE),
+                (NORMAL, NONE),
+                (CHEST, NONE),
+                (BOSS, NONE),
+                (SECOND_NORMAL, NONE),
+            ]
+        );
     }
 
     #[test]

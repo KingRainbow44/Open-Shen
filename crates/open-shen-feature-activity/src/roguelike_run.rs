@@ -18,7 +18,7 @@ use crate::proto::{
     RoguelikeChallengeCountBin, RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin,
 };
 use crate::record::{Activities, read_detail, write_detail};
-use crate::roguelike_cell::construct;
+use crate::roguelike_cell::{clear_when_temp_leave, construct};
 
 /// Official `RogueDungeonContext` with the run's picks, kept on the level's dungeon scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -331,7 +331,10 @@ pub fn settle_level(
     let stage = stage_bin(&mut detail, run.stage_id);
     let mut coins = (0, 0);
     match end {
-        LevelEnd::Left => stage.has_temp_leaved = true,
+        LevelEnd::Left => {
+            stage.has_temp_leaved = true;
+            clear_when_temp_leave(stage);
+        }
         LevelEnd::Won if run.level < stage_row.max_level => {
             stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
             stage.is_entering_next_level = true;
