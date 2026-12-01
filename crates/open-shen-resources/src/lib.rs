@@ -112,11 +112,12 @@ pub use excel::activity::{
     CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
     ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
-    InstableSprayLevelRow, IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow,
-    MechanicusMapPointRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
-    OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
-    SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
-    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    InstableSprayLevelRow, IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow,
+    IrodoriMasterLevelRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
+    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
+    ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
+    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
+    VintageDecoRow, VintageHuntingMonsterRow, VintageHuntingRow, VintagePresentRow,
     VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
@@ -138,7 +139,9 @@ pub use excel::buoyant_combat::{BuoyantCombatLevelRow, BuoyantCombatRow, Buoyant
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
-pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
+pub use excel::chess::{
+    ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables,
+};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
     LevelSuppressRow,
@@ -165,6 +168,9 @@ pub use excel::delivery::{
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
     DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+};
+pub use excel::echo_shell::{
+    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,
 };
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
@@ -264,7 +270,8 @@ pub use excel::irodori::{
     IrodoriPoetryTables,
 };
 pub use excel::irodori_chess::{
-    IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
+    IrodoriChessCardRow, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
+    IrodoriChessTables,
 };
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
@@ -342,6 +349,7 @@ pub use excel::shop::{
     ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
     ShopmallRecommendRow,
 };
+pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
@@ -358,6 +366,13 @@ pub use excel::tribal::{
     CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,
+};
+pub use excel::vintage_market::{
+    VintageAttrFactorRow, VintageAttrTemplateRow, VintageAttrUpgradeCost, VintageAttrUpgradeRow,
+    VintageEnvEventRow, VintageEventKind, VintageEventRow, VintageEventTrigger,
+    VintageHelpSkillRow, VintageMarketConstRow, VintageMarketEffect, VintageMarketEffectType,
+    VintageMarketTables, VintageNpcEventBranch, VintageNpcEventRow, VintageRoundRow,
+    VintageRoundStore, VintageSkillRow, VintageStoreAttr, VintageStoreRow,
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,

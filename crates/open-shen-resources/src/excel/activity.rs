@@ -1,5 +1,5 @@
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, PointId, RewardId, Vec3,
+    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId, Vec3,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -11,6 +11,7 @@ use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::crystal_link::CrystalLinkTables;
 use crate::excel::delivery::DeliveryTables;
+use crate::excel::echo_shell::EchoShellTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::electrohercules::ElectroherculesTables;
 use crate::excel::fleur_fair::{
@@ -33,8 +34,10 @@ use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
 use crate::excel::roguelike::RoguelikeTables;
 use crate::excel::salvage::SalvageTables;
+use crate::excel::spice::SpiceTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
+use crate::excel::vintage_market::VintageMarketTables;
 use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
@@ -72,6 +75,8 @@ const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelC
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
 const VINTAGE_HUNTING_EXCEL: &str = "ExcelBinOutput/ActivityVintageHuntingExcelConfigData.json";
+const VINTAGE_HUNTING_MONSTER_EXCEL: &str =
+    "ExcelBinOutput/ActivityVintageHuntingMonsterExcelConfigData.json";
 const VINTAGE_BARGAIN_EXCEL: &str = "ExcelBinOutput/VintageMarketBargainExcelConfigData.json";
 const VINTAGE_DEAL_EXCEL: &str = "ExcelBinOutput/VintageMarketDealExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
@@ -106,6 +111,8 @@ const GRAVEN_PHOTO_STAGE_EXCEL: &str =
 const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
+const IRODORI_FLOWER_GROUP_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerGroupExcelConfigData.json";
+const IRODORI_MASTER_LEVEL_EXCEL: &str = "ExcelBinOutput/IrodoriMasterLevelExcelConfigData.json";
 const ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/ActivityAbilityGroupExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
@@ -804,9 +811,32 @@ pub struct VintageHuntingRow {
     /// The `ACTIVITY_TRIGGER_UPDATE` key each started gallery counts.
     pub quest_trigger_id: u32,
     pub open_day: u32,
+    /// The gallery lends the one whose avatar is the player's current avatar.
+    pub trial_avatar_id_list: Vec<u32>,
+    /// Registered under the activity while the stage's gallery runs.
+    pub group_bundle_id_list: Vec<u32>,
+    /// Stage 1 only: the timid, brutal and elite boar scores.
+    pub boar_score_list: Vec<u32>,
+    pub watcher_ids: Vec<u32>,
 }
 
 impl Row for VintageHuntingRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityVintageHuntingMonsterExcelConfigData`: a captured animal type and its monsters.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageHuntingMonsterRow {
+    pub id: u32,
+    pub monster_id_list: Vec<MonsterId>,
+}
+
+impl Row for VintageHuntingMonsterRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -854,12 +884,13 @@ impl Row for VintageDealRow {
     }
 }
 
-/// One trader's demand for a deal item; official's `price` serves the delivery, unbuilt.
+/// One trader's demand for a deal item; `price` is coin A per item delivered.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct VintageTraderDemand {
     pub id: u32,
     pub num: u32,
+    pub price: u32,
 }
 
 /// The 7.2 rows pad each trader list to two slots with `{}`.
@@ -1147,6 +1178,61 @@ impl Row for ActivityAbilityGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriFlowerThemeRow {
     pub theme_id: u32,
+    /// The flower shelf gadget the theme is arranged on.
+    pub gadget_id: u32,
+    pub unlock_day: u32,
+    /// 7.2 strips it.
+    pub flower_group_id: u32,
+}
+
+impl IrodoriFlowerThemeRow {
+    /// `flowerGroupId`, else official 3.4's value: each theme's group is its own id.
+    pub fn group_id(&self) -> u32 {
+        if self.flower_group_id == 0 {
+            self.theme_id
+        } else {
+            self.flower_group_id
+        }
+    }
+}
+
+/// One slot of an `IrodoriFlowerGroupExcelConfigData` row's answer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriFlowerSlot {
+    pub slot_identifier: String,
+    pub config_id: u32,
+}
+
+/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme; 7.2 strips it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriFlowerGroupRow {
+    pub group_id: u32,
+    pub flower_list: Vec<IrodoriFlowerSlot>,
+}
+
+impl Row for IrodoriFlowerGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.group_id
+    }
+}
+
+/// `IrodoriMasterLevelExcelConfigData`; official opens a level only with its row.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriMasterLevelRow {
+    pub id: u32,
+}
+
+impl Row for IrodoriMasterLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
 }
 
 impl Row for IrodoriFlowerThemeRow {
@@ -1258,8 +1344,10 @@ pub struct ActivityTables {
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
     pub vintage_hunts: Table<VintageHuntingRow>,
+    pub vintage_hunting_monsters: Table<VintageHuntingMonsterRow>,
     pub vintage_bargains: Table<VintageBargainRow>,
     pub vintage_deals: Table<VintageDealRow>,
+    pub vintage_market: VintageMarketTables,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub luminance_overalls: Table<LuminanceOverallRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
@@ -1289,6 +1377,8 @@ pub struct ActivityTables {
     pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
+    pub irodori_flower_groups: Table<IrodoriFlowerGroupRow>,
+    pub irodori_master_levels: Table<IrodoriMasterLevelRow>,
     /// Official `findAbilityGroupRuleConfigByIndex`'s rows.
     pub ability_groups: Table<ActivityAbilityGroupRow>,
     pub irodori_poetry: IrodoriPoetryTables,
@@ -1316,6 +1406,8 @@ pub struct ActivityTables {
     pub reunion: ReunionTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
+    pub echo_shell: EchoShellTables,
+    pub spice: SpiceTables,
     pub trial_avatar: TrialAvatarActivityTables,
     pub op: OpActivityTables,
 }
@@ -1373,8 +1465,10 @@ impl ActivityTables {
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
             vintage_hunts: table(pack, VINTAGE_HUNTING_EXCEL, &mut errors),
+            vintage_hunting_monsters: table(pack, VINTAGE_HUNTING_MONSTER_EXCEL, &mut errors),
             vintage_bargains: table(pack, VINTAGE_BARGAIN_EXCEL, &mut errors),
             vintage_deals: table(pack, VINTAGE_DEAL_EXCEL, &mut errors),
+            vintage_market: VintageMarketTables::load(pack, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             luminance_overalls: table(pack, LUMINANCE_OVERALL_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
@@ -1401,6 +1495,8 @@ impl ActivityTables {
             graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
+            irodori_flower_groups: table(pack, IRODORI_FLOWER_GROUP_EXCEL, &mut errors),
+            irodori_master_levels: table(pack, IRODORI_MASTER_LEVEL_EXCEL, &mut errors),
             ability_groups: table(pack, ABILITY_GROUP_EXCEL, &mut errors),
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             irodori_chess: IrodoriChessTables::load(pack, &mut errors),
@@ -1426,6 +1522,8 @@ impl ActivityTables {
             reunion: ReunionTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
+            echo_shell: EchoShellTables::load(pack, &mut errors),
+            spice: SpiceTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
             op: OpActivityTables::load(pack, &mut errors),
         };
@@ -1461,6 +1559,7 @@ impl ActivityTables {
             self.vintage_camps.len(),
             self.vintage_decos.len(),
             self.vintage_hunts.len(),
+            self.vintage_hunting_monsters.len(),
             self.vintage_bargains.len(),
             self.vintage_deals.len(),
             self.luminance_stages.len(),
@@ -1488,6 +1587,8 @@ impl ActivityTables {
             self.graven_photo_stages.len(),
             self.graven_carve_stages.len(),
             self.irodori_flower_themes.len(),
+            self.irodori_flower_groups.len(),
+            self.irodori_master_levels.len(),
             self.ability_groups.len(),
             self.sales.len(),
             self.arena_challenges.len(),
@@ -1514,7 +1615,10 @@ impl ActivityTables {
         counts.extend(self.reunion.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
+        counts.extend(self.echo_shell.row_counts());
+        counts.extend(self.spice.row_counts());
         counts.extend(self.trial_avatar.row_counts());
+        counts.extend(self.vintage_market.row_counts());
         counts.extend(self.op.row_counts());
         counts
     }
@@ -1646,10 +1750,12 @@ mod tests {
         let row: VintageDealRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.item_id, ItemId(100016));
-        assert_eq!(
-            row.trader_config,
-            [VintageTraderDemand { id: 30236, num: 5 }]
-        );
+        let demand = VintageTraderDemand {
+            id: 30236,
+            num: 5,
+            price: 140,
+        };
+        assert_eq!(row.trader_config, [demand]);
     }
 
     #[test]
@@ -2023,6 +2129,28 @@ mod tests {
 
         assert!(themes.get(1).is_some());
         assert!(themes.get(72687).is_none());
+        let theme = themes.get(1).unwrap();
+        assert_eq!(
+            (theme.gadget_id, theme.unlock_day, theme.group_id()),
+            (70290313, 5, 1)
+        );
+    }
+
+    #[test]
+    fn the_irodori_flower_group_and_master_level_rows_read_their_shapes() {
+        let group = r#"{"groupId": 2, "flowerList": [{"slotIdentifier": "FrontScene",
+            "configId": 10002}, {"slotIdentifier": "VitalFlower1", "configId": 10021}]}"#;
+        let stripped = r#"{"groupId": 1}"#;
+        let master = r#"{"galleryId": 17001, "id": 2, "pointId": 75001}"#;
+
+        let group: IrodoriFlowerGroupRow = serde_json::from_str(group).unwrap();
+        let stripped: IrodoriFlowerGroupRow = serde_json::from_str(stripped).unwrap();
+        let master: IrodoriMasterLevelRow = serde_json::from_str(master).unwrap();
+
+        assert_eq!(group.flower_list[1].slot_identifier, "VitalFlower1");
+        assert_eq!(group.flower_list[1].config_id, 10021);
+        assert!(stripped.flower_list.is_empty());
+        assert_eq!(master.id, 2);
     }
 
     #[test]

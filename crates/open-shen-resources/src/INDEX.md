@@ -176,7 +176,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `VintageHuntingRow`, `VintageBargainRow` (the scrambled bargain id, quest
-  item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
+  item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped, coin A price),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
   and final gallery), `SummerTimeFloatSignalRow`, `SummerTimeRaceRow` (medal watchers, gold and time factors),
@@ -186,10 +186,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
   `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name),
-  `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
+  `IrodoriFlowerThemeRow` (keyed by `themeId`; its shelf gadget, unlock day and `group_id`, the
+  theme id where 7.2 strips `flowerGroupId`), `IrodoriFlowerGroupRow` (keyed by `groupId`, its
+  `flowerList` of `IrodoriFlowerSlot`s; 7.2 strips the list), `IrodoriMasterLevelRow` (keyed by
+  `id`, the master level), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -211,8 +214,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with
-  `expUpLimit` rows), `map_of_dungeon`,
+- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext`, schedule with
+  `expUpLimit` and preview with `punishTime` rows), `map_of_dungeon`,
   `max_level` and `max_day`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and
@@ -250,6 +253,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
+- `excel/echo_shell.rs`: 062's `EchoShellTables` (`EchoShellExcelConfigData` with its related
+  dungeon, the rewards by shell count, the summer time dungeons with their scrambled chest and
+  shell totals) and `is_related_dungeon`.
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
   (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
@@ -293,7 +299,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   grades fail the load. `FleurFairChapterRow`, `FleurFairMiniGameRow` (a balloon or fall
   minigame's `configId` is its gallery) and `FleurFairPreviewRow` (the stay in days).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
-  with its min step and quest task, base, training dungeon and plot dungeon rows, every file optional) and
+  with its min step and quest task, base, training dungeon (with its final score terms) and plot dungeon
+  rows, every file optional) and
   `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
   `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an
@@ -389,8 +396,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   line rows with the quest var a filled line writes), `lists_index` and `inspiration` (official
   3.4's values where the 7.2 pack lacks the columns).
 - `excel/irodori_chess.rs`: 051's `IrodoriChessTables` (map rows with their dungeon, initial
-  building points and entrance and exit points, level rows with the normal and hard map, gear rows), `map_of_dungeon` and
-  `is_tower_gadget`.
+  building points, entrance and exit points, card pool and card point cap, level rows with the
+  normal and hard map, the hard map's unlock score and `open_day` (the level id where 7.2 strips
+  `openDays`, as official 3.4), gear rows, card rows with their cost), `map_of_dungeon`,
+  `map_of_level` and `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use
@@ -518,6 +527,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
   with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
+- `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
+  stage rows' materials, fetter limit and open day).
 - `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding,
   the client's begin conds as `TalkCond` with trailing blank params dropped, and their comb),
   `TalkExec`, `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
@@ -542,6 +553,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`HuntingV2MonsterBundle`), `DonationRow` (`ReputationDonation`) and `CityTotalRewardRow`
   (`ReputationCityTotalReward`, `finish_num` read from the obfuscated key); `TribeRow` reads the
   bounty and donation reward ids from obfuscated keys (agent).
+- `excel/vintage_market.rs`: 062's `VintageMarketTables`, the market store rows (stores, rounds,
+  attr upgrades, random templates, attr factors, events, env and npc events, strategies, help
+  skills, const) with official's cumulative attr cost, attr factor, round event and talk lookups
+  (agent).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`

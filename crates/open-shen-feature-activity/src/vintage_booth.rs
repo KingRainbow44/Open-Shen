@@ -12,7 +12,7 @@ use open_shen_types::{GroupId, ItemId, Retcode};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
-use crate::ids::ActivityId;
+use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
 use crate::proto::VintageDetailBin;
 use crate::record::{read_detail, write_detail};
@@ -36,21 +36,44 @@ pub struct BoothDecoration {
     pub node_count: u32,
 }
 
+/// Official `onVintageDecorateBoothReq`'s first checks: the activity opening, content open.
+pub fn check_content_open(world: &World, player: Entity) -> Result<(), Retcode> {
+    opened_content(world, player).map(|_| ())
+}
+
+/// Official's schedule deco row, with the gadget's group in its `editGroupIdList`.
+pub fn check_edit_group(world: &World, player: Entity, group_id: GroupId) -> Result<(), Retcode> {
+    let (_, schedule) = opened_content(world, player)?;
+    let data = &world.resource::<GameData>().0;
+    let booth = data.activity().vintage_decos.get(schedule.0);
+    let editable = booth.is_some_and(|row| row.edit_group_id_list.contains(&group_id));
+
+    editable.then_some(()).ok_or(Retcode::FAIL)
+}
+
+fn opened_content(
+    world: &World,
+    player: Entity,
+) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::Vintage);
+    let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
+    if detail.is_content_closed {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok((activity, schedule))
+}
+
 /// Official `onVintageDecorateBoothReq` after its scene, entity and tree checks.
 pub fn decorate_booth(
     world: &mut World,
     player: Entity,
     decoration: &BoothDecoration,
 ) -> Result<(), Retcode> {
-    let opening = opening_of_type(world, player, NewActivityType::Vintage);
-    let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let (activity, _) = opened_content(world, player)?;
+    check_edit_group(world, player, decoration.group_id)?;
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
-    let data = world.resource::<GameData>().0.clone();
-    let booth = data.activity().vintage_decos.get(schedule.0);
-    let editable = booth.is_some_and(|row| row.edit_group_id_list.contains(&decoration.group_id));
-    if detail.is_content_closed || !editable {
-        return Err(Retcode::FAIL);
-    }
 
     let held = |(&item_id, &count): (&ItemId, &u32)| item::count(world, player, item_id) >= count;
     if !decoration.used_items.iter().all(held) {
@@ -302,6 +325,21 @@ mod tests {
         assert_eq!(decorate(&mut harness, &too_many), short);
         assert_eq!(harness.watcher_cur(VINTAGE_DECORATION_WATCHER), 0);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 0);
+    }
+
+    #[test]
+    fn the_split_checks_refuse_a_closed_vintage_and_another_group() {
+        let closed = Harness::new();
+        let refused = check_content_open(&closed.world, closed.player);
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
+
+        let harness = Harness::open(VINTAGE);
+        let (world, player) = (&harness.world, harness.player);
+
+        assert_eq!(check_content_open(world, player), Ok(()));
+        assert_eq!(check_edit_group(world, player, BOOTH_GROUP), Ok(()));
+        let other = check_edit_group(world, player, GroupId(133_002_150));
+        assert_eq!(other, Err(Retcode::FAIL));
     }
 
     #[test]

@@ -15,11 +15,13 @@ pub struct RegisterGroupBundle {
 
 impl Intent for RegisterGroupBundle {}
 
-/// Official `unregisterGroupBundle(bundle_id, false)`; the seam runs 069's `unregister`.
+/// Official `unregisterGroupBundle(bundle_id, force)`; the seam runs 069's `unregister`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterGroupBundle {
     pub uid: Uid,
     pub bundle_id: u32,
+    /// The groups unload at once; only Vintage hunting's stop and login ask it.
+    pub force: bool,
 }
 
 impl Intent for UnregisterGroupBundle {}
@@ -30,6 +32,8 @@ pub struct GroupBundleReads {
     pub is_registered: fn(&World, Entity, u32) -> bool,
     /// Official `isGroupBundleFinish`: the activity id, then the bundle id.
     pub is_finished: fn(&World, Entity, u32, u32) -> bool,
+    /// Official `Player::isRelogin`: a held player taken back, its bundles still current.
+    pub is_relogin: fn(&World, Entity) -> bool,
 }
 
 impl Default for GroupBundleReads {
@@ -37,6 +41,7 @@ impl Default for GroupBundleReads {
         Self {
             is_registered: |_, _, _| false,
             is_finished: |_, _, _, _| false,
+            is_relogin: |_, _| false,
         }
     }
 }
@@ -72,7 +77,12 @@ pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
         return;
     };
 
-    request(world, UnregisterGroupBundle { uid, bundle_id });
+    let unregister = UnregisterGroupBundle {
+        uid,
+        bundle_id,
+        force: false,
+    };
+    request(world, unregister);
 }
 
 #[cfg(test)]

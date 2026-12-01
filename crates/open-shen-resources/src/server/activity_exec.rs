@@ -45,14 +45,29 @@ pub enum NewActivityActionType {
     OpenFungusFighterFungusCaltivate,
     OpenGearStage,
     OpenVintageHuntingStage,
+    CloseVintageContent,
+    VintageOpenMarketContent,
+    VintageCloseMarketContent,
+    VintageFinishMarketContent,
+    VintageOpenMarketShop,
+    VintageOpenMarketShopContent,
+    VintageInterruptMarketShopContent,
+    VintageFinishMarketShopContent,
+    VintageShopUnlockStrategyModule,
+    VintageShopUnlockHelpModule,
+    VintageShopRefreshHelpCd,
     CommonCloseContent,
     OpenCrystalLinkLevel,
     OpenCoinCollectLevel,
     ElectroherculesBattleOpenLevel,
     OpenRoguelikeDungeonStage,
     CloseRoguelikeDungeonContent,
+    OpenIrodoriChessStage,
+    OpenIrodoriMasterStage,
     OpenRegionSearch,
     CloseRegionSearch,
+    OpenSpiceStage,
+    CloseBartenderContent,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -109,6 +124,27 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_VINTAGE_CONTENT" => Self::CloseVintageContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT" => Self::VintageOpenMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_CLOSE_MARKET_CONTENT" => Self::VintageCloseMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_FINISH_MARKET_CONTENT" => Self::VintageFinishMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP" => Self::VintageOpenMarketShop,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP_CONTENT" => {
+                Self::VintageOpenMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_INTERRUPT_MARKET_SHOP_CONTENT" => {
+                Self::VintageInterruptMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_FINISH_MARKET_SHOP_CONTENT" => {
+                Self::VintageFinishMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_UNLOCK_STRATEGY_MODULE" => {
+                Self::VintageShopUnlockStrategyModule
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_UNLOCK_HELP_MODULE" => {
+                Self::VintageShopUnlockHelpModule
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD" => Self::VintageShopRefreshHelpCd,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL" => Self::OpenCoinCollectLevel,
@@ -119,8 +155,12 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT" => {
                 Self::CloseRoguelikeDungeonContent
             }
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
+            "NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE" => Self::OpenSpiceStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT" => Self::CloseBartenderContent,
             _ => return None,
         };
 
@@ -265,6 +305,30 @@ mod tests {
             Some(NewActivityActionType::OpenVintageHuntingStage)
         );
         assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),
+            Some(NewActivityActionType::CloseBartenderContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE"),
+            Some(NewActivityActionType::OpenSpiceStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_VINTAGE_CONTENT"),
+            Some(NewActivityActionType::CloseVintageContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP"),
+            Some(NewActivityActionType::VintageOpenMarketShop)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_INTERRUPT_MARKET_SHOP_CONTENT"),
+            Some(NewActivityActionType::VintageInterruptMarketShopContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD"),
+            Some(NewActivityActionType::VintageShopRefreshHelpCd)
+        );
+        assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),
             Some(NewActivityActionType::CommonCloseContent)
         );
@@ -303,6 +367,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT"),
             Some(NewActivityActionType::CloseRoguelikeDungeonContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriChessStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriMasterStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

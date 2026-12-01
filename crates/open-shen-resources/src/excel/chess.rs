@@ -9,6 +9,7 @@ use crate::table::{Row, Table};
 const MAP_EXCEL: &str = "ExcelBinOutput/ActivityChessMapExcelConfigData.json";
 const LEVEL_EXCEL: &str = "ExcelBinOutput/ActivityChessLevelExcelConfigData.json";
 const SCHEDULE_EXCEL: &str = "ExcelBinOutput/ActivityChessScheduleExcelConfigData.json";
+const PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivityChessPreviewExcelConfigData.json";
 
 /// `ActivityChessMapExcelConfigData`; the id columns keep their upper case `ID`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -72,11 +73,30 @@ impl Row for ChessScheduleRow {
     }
 }
 
+/// `ActivityChessPreviewExcelConfigData`, keyed by activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChessPreviewRow {
+    #[serde(rename = "activityID")]
+    pub activity_id: u32,
+    /// Seconds a player who leaves a running chess play waits before matching one again.
+    pub punish_time: u32,
+}
+
+impl Row for ChessPreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ChessTables {
     pub maps: Table<ChessMapRow>,
     pub levels: Table<ChessLevelRow>,
     pub schedules: Table<ChessScheduleRow>,
+    pub previews: Table<ChessPreviewRow>,
 }
 
 impl ChessTables {
@@ -85,11 +105,17 @@ impl ChessTables {
             maps: super::activity::table(pack, MAP_EXCEL, errors),
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
+            previews: super::activity::table(pack, PREVIEW_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 3] {
-        [self.maps.len(), self.levels.len(), self.schedules.len()]
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.maps.len(),
+            self.levels.len(),
+            self.schedules.len(),
+            self.previews.len(),
+        ]
     }
 
     /// Official `getMapConfigByDungeonId`.
@@ -131,6 +157,7 @@ mod tests {
             maps: Table::from_rows(MAP_EXCEL, maps).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),
             schedules: Table::from_rows(SCHEDULE_EXCEL, schedules.to_vec()).unwrap(),
+            previews: Table::default(),
         }
     }
 
@@ -143,11 +170,14 @@ mod tests {
         let level = r#"{"KCBONHGLMJD": true, "cardCost": 50, "expToNext": 500, "homeHP": 20,
             "initialBuild": 3500, "level": 2}"#;
         let schedule = r#"{"day": 2, "expUpLimit": 2000, "openMapList": [1, 2, 3, 4, 5, 6]}"#;
+        let preview = r#"{"activityID": 5037, "coinID": 129, "punishTime": 600,
+            "seriesID": 10301, "teachDungeonID": 7400, "teachMapID": 9999}"#;
 
         let teach: ChessMapRow = serde_json::from_str(teach).unwrap();
         let later: ChessMapRow = serde_json::from_str(later).unwrap();
         let level: ChessLevelRow = serde_json::from_str(level).unwrap();
         let schedule: ChessScheduleRow = serde_json::from_str(schedule).unwrap();
+        let preview: ChessPreviewRow = serde_json::from_str(preview).unwrap();
 
         let read = |map: &ChessMapRow| {
             (
@@ -169,6 +199,7 @@ mod tests {
         );
         assert_eq!(level, (2, 500, 3500, 20));
         assert_eq!((schedule.day, schedule.exp_up_limit), (2, 2000));
+        assert_eq!((preview.activity_id, preview.punish_time), (5037, 600));
     }
 
     #[test]

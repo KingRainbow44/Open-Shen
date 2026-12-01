@@ -9,9 +9,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{HomeTables, ResourcePack};
 use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid};
+use open_shen_world_gadget::custom_tree::{TreeNode, TreeParts, check_tree};
 
 use crate::arrangement::SceneArrangement;
-use crate::custom_tree::{TreeNode, TreeParts, check_tree};
 use crate::module::HomeModules;
 use crate::root::home_root;
 use crate::visitors::{HomeRole, role};

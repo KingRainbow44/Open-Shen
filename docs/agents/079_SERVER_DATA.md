@@ -1959,6 +1959,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
   (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
   store's opening cond and starting slots; the content flags have no 7.2 field.
+- `[11-30-2026]` The pack's cond overlay carries the vintage market execs for conds 2016023 to
+  2016033, and 062 "Vintage market store" runs them (FEA-341).
 - `[11-27-2026]` The schedules' resource is the optional `Server/ActivitySchedule.json` (pack
   format 2.17, 036 and 062): `{"scheduleId", "activityId", "beginTime", "endTime"}`, times RFC
   3339 UTC, keyed by `scheduleId`. Multi serves each row as a pack calendar entry; an operator
@@ -5269,3 +5271,48 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-409, CMB-116: the pack's `BinOutput/AbilityGroup/AbilityGroup_WorldArea.json`
   defines the other 44 groups the area rows name, `DynamicAbility_IceCreature_V7_0_Team` among
   them, so the Snezhnaya frigid attaches in areas 55 to 61.
+
+### Irodori flower answers and chess level days
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Irodori chess cards, flower arranging and master
+  levels", `irodori.rs`; 017's `IrodoriFlowerGroupRow`, `IrodoriFlowerThemeRow::group_id` and
+  `IrodoriChessLevelRow::open_day`).
+- **Missing:** `IrodoriFlowerGroupExcelConfigData.flowerList` (each slot's `slotIdentifier` and
+  `configId`: the arrangement that satisfies a flower theme), `IrodoriFlowerThemeExcelConfigData`'s
+  group id and `IrodoriChessLevelExcelConfigData.openDays`. Without the slot list no arrangement
+  satisfies a theme through the edit request (the GM finish still does). A theme without a group
+  id takes its own id and a level without `openDays` its level id, as every official 3.4 row has
+  them. Official 3.4's four group rows hold eight slots each (`FrontScene`, `BehindScene` and
+  `VitalFlower1` to `VitalFlower6`); the next pack should carry them.
+- **Why server-side:** the 7.2 client's rows drop these columns; only the server compares an
+  arrangement with its group and gates a chess level by day.
+- **Packets:** `ActivityInfoNotify` (down, mapped) or `GetActivityInfoRsp` for an open Irodori:
+  `irodori_info.chess_data.level_data_list[].open_time` per level. The flower answer never
+  leaves the server; `IrodoriEditFlowerCombinationRsp` (down, unmapped) only says whether an
+  arrangement satisfied its theme.
+- **Derivation:** each level's `open_time` against the schedule's day starts and the chess open
+  cond's day gives `openDays`; one recording covers every level. The slot answers can only be
+  confirmed one arrangement at a time from `is_can_take_reward`.
+- **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
+  the flower answers are guess only.
+- **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
+
+### Spice stage opens
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 1"; `open-shen-feature-activity`
+  `spice.rs`).
+- **Missing:** the server conds of spice activity 5125 (cond group 512501): which cond opens each
+  `ActivitySpiceStageDataExcelConfigData` stage through `NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE`, and
+  what it waits on (a day, a quest). Without them the stand-in opens a stage on the row's
+  `openDayIndex`, which ignores any quest gate.
+- **Why server-side:** official opens a stage only from that cond exec (`SpiceActivity::execAction`
+  in hk4e-sources); the conds' `meetExec` lives in the server cond table, which 7.2 strips. Official
+  3.4 carries them for the earlier run, 5066 (5066003 to 5066009: day N and quest 7166302 finished).
+- **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for activity 5125:
+  `spice_info.spice_stage_data_list` (`stage_id`, `is_open`), each time it changes, with the
+  login's day index and the player's finished quests around the change.
+- **Derivation:** the first info listing a stage open gives its cond: `DAYS_GREAT_EQUAL` the day
+  index, plus `QUEST_FINISH` of a quest finished just before when the day alone came earlier; one
+  cond row per stage with an `OPEN_SPICE_STAGE` exec naming it.
+- **Recoverable:** full for the day; the quest gate only when a quest finish precedes the open.
+- **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-1` (FEA-285).

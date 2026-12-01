@@ -14,13 +14,16 @@ use tracing::debug;
 use crate::blossom_chest::BlossomChest;
 use crate::boss_chest::BossChest;
 use crate::chest::Chest;
+use crate::custom_gadget::CustomGadgetTree;
+use crate::custom_tree::TreeNode;
 use crate::fish_pool::{FishPoolSave, FishStock};
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
-    BlossomChestPartBin, BossChestPartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin,
-    GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
+    BlossomChestPartBin, BossChestPartBin, CustomTreeNodePartBin, CustomTreePartBin,
+    FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin,
+    MonsterPartBin, PlatformPartBin, WorktopPartBin,
 };
 use crate::worktop::Worktop;
 
@@ -61,6 +64,7 @@ pub struct GadgetPart {
     pub blossom_chest: Option<BlossomChest>,
     pub boss_chest: Option<BossChest>,
     pub fish_pool: Option<FishPoolSave>,
+    pub custom_tree: Option<Vec<TreeNode>>,
 }
 
 /// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
@@ -91,6 +95,9 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
         blossom_chest,
         boss_chest: world.get::<BossChest>(gadget).cloned(),
         fish_pool: world.get::<FishPoolSave>(gadget).cloned(),
+        custom_tree: world
+            .get::<CustomGadgetTree>(gadget)
+            .map(|tree| tree.0.clone()),
     };
     Some((from.config_id, part))
 }
@@ -180,10 +187,20 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let blossom_chest = changed_on_entities::<BlossomChest>(cx, &members);
     let boss_chest = changed_on_entities::<BossChest>(cx, &members);
     let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
+    let custom_tree = changed_on_entities::<CustomGadgetTree>(cx, &members);
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
-    state | interact | worktop | platform | talk | blossom_chest | boss_chest | fish_pool | moving
+    state
+        | interact
+        | worktop
+        | platform
+        | talk
+        | blossom_chest
+        | boss_chest
+        | fish_pool
+        | custom_tree
+        | moving
 }
 
 /// Its saved index is simulated to the save, so it changes with no write to `Platform`.
@@ -297,8 +314,33 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
         blossom_chest: part.blossom_chest.map(blossom_chest_bin),
         boss_chest: part.boss_chest.map(boss_chest_bin),
         fish_pool: part.fish_pool.map(fish_pool_bin),
+        custom_tree: part.custom_tree.map(custom_tree_bin),
         ..GadgetPartBin::default()
     }
+}
+
+fn custom_tree_bin(nodes: Vec<TreeNode>) -> CustomTreePartBin {
+    let node_bin = |node: TreeNode| CustomTreeNodePartBin {
+        parent_index: node.parent_index,
+        config_id: node.config_id,
+        slot_identifier: node.slot,
+        ..CustomTreeNodePartBin::default()
+    };
+
+    CustomTreePartBin {
+        node_list: nodes.into_iter().map(node_bin).collect(),
+        ..CustomTreePartBin::default()
+    }
+}
+
+fn custom_tree_from_bin(bin: CustomTreePartBin) -> Vec<TreeNode> {
+    let node = |bin: CustomTreeNodePartBin| TreeNode {
+        parent_index: bin.parent_index,
+        config_id: bin.config_id,
+        slot: bin.slot_identifier,
+    };
+
+    bin.node_list.into_iter().map(node).collect()
 }
 
 fn fish_pool_bin(save: FishPoolSave) -> FishPoolPartBin {
@@ -410,6 +452,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
         blossom_chest: bin.blossom_chest.map(blossom_chest_from_bin),
         boss_chest: bin.boss_chest.map(boss_chest_from_bin),
         fish_pool: bin.fish_pool.map(fish_pool_from_bin),
+        custom_tree: bin.custom_tree.map(custom_tree_from_bin),
     }
 }
 
@@ -1050,6 +1093,7 @@ mod tests {
             blossom_chest: None,
             boss_chest: None,
             fish_pool: None,
+            custom_tree: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);
@@ -1231,5 +1275,21 @@ mod tests {
         assert_eq!(back.stocks, save.stocks);
         assert_eq!((back.today, back.today_refreshed_s), (12, 1_700_000_000));
         assert_eq!(back.cached, BTreeMap::from([(1, 2)]));
+    }
+
+    #[test]
+    fn a_custom_tree_part_round_trips_its_nodes_in_order() {
+        let node = |parent_index, config_id, slot: &str| TreeNode {
+            parent_index,
+            config_id,
+            slot: slot.to_owned(),
+        };
+        let tree = vec![node(-1, 10092, "Shed"), node(0, 374702, "Deco2")];
+
+        let bin = custom_tree_bin(tree.clone());
+
+        assert_eq!(bin.node_list[1].parent_index, 0);
+        assert_eq!(bin.node_list[1].slot_identifier, "Deco2");
+        assert_eq!(custom_tree_from_bin(bin), tree);
     }
 }

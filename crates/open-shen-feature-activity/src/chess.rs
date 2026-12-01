@@ -1,5 +1,7 @@
 //! Official `ChessActivity` without its play: map unlocks, finished maps, exp, level and detail.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -16,7 +18,7 @@ use tracing::{debug, warn};
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::{ActivityId, ActivityScheduleId};
-use crate::info::send_info;
+use crate::info::{send_coin_info, send_info};
 use crate::kind::ActivityKind;
 use crate::proto::ChessDetailBin;
 use crate::record::{Activities, CondState, read_detail, write_detail};
@@ -27,6 +29,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_daily_refresh: send_info,
     on_exec,
     detail,
+    coins,
     ..ActivityKind::base(NewActivityType::Chess)
 };
 
@@ -65,6 +68,40 @@ pub(crate) fn check_enter_dungeon(
     }
 
     Ok(())
+}
+
+/// Official `PlayerMatchComp`'s chess case and `checkMatchDungeon`: the punish window first.
+pub fn check_match_dungeon(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::Chess);
+    let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    if now_s < u64::from(detail.punish_over_time) {
+        return Err(Retcode::CHESS_IN_PUNISH_TIME);
+    }
+
+    check_enter_dungeon(world, player, activity, schedule, dungeon_id)
+}
+
+/// Official `dealPunish`, for a player leaving a chess play before its dungeon settles.
+pub fn deal_punish(world: &mut World, player: Entity) {
+    let Ok(activity) = opening_chess(world, player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(preview) = data.activity().chess.previews.get(activity.0) else {
+        return warn!("chess {} has no preview row to punish by", activity.0);
+    };
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let over_s = now_s.saturating_add(u64::from(preview.punish_time));
+
+    update(world, player, activity, |detail| {
+        detail.punish_over_time = u32::try_from(over_s).unwrap_or(u32::MAX);
+    });
 }
 
 /// Official `onEnterChessDungeonReq` and `enterChessDungeon`'s checks.
@@ -162,19 +199,49 @@ fn finish_map(detail: &mut ChessDetailBin, map: &ChessMapRow) {
     }
 }
 
-/// Official `addVirtualItem`'s item 129: chess exp obtained while a chess is open.
+/// Official `addVirtualItem`'s items 129 and 130: chess exp and coins obtained while open.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
-    let exp_item = AppliedVirtual::ChessExp.item_id();
-    let count = items
-        .iter()
-        .filter(|item| item.item_id == exp_item)
-        .fold(0, |sum: u32, item| sum.saturating_add(item.count));
-    if count > 0 {
-        add_exp(world, event.player, count);
+    let obtained = |applied: AppliedVirtual| {
+        let id = applied.item_id();
+        let counts = items.iter().filter(|item| item.item_id == id);
+        counts.fold(0, |sum: u32, item| sum.saturating_add(item.count))
+    };
+    let exp = obtained(AppliedVirtual::ChessExp);
+    let coin = obtained(AppliedVirtual::ChessCoin);
+
+    if exp > 0 {
+        add_exp(world, event.player, exp);
     }
+    if coin > 0 {
+        add_coin(world, event.player, coin);
+    }
+}
+
+/// Official `addCoin`, its `checkAddCoin` overflow refused as 9185 is.
+fn add_coin(world: &mut World, player: Entity, count: u32) {
+    let Ok(activity) = opening_chess(world, player) else {
+        return debug!("{count} chess coins lost: no chess is open");
+    };
+    let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
+    let Some(coin) = detail.coin.checked_add(count) else {
+        return warn!(
+            "{count} chess coins lost: {} held would overflow",
+            detail.coin
+        );
+    };
+
+    detail.coin = coin;
+    write_detail(world, player, activity, &detail);
+    send_coin_info(world, player, activity);
+}
+
+/// Official `fillActivityCoinInfo`.
+fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
+    let coin = read_detail::<ChessDetailBin>(world, player, activity).map_or(0, |held| held.coin);
+    BTreeMap::from([(AppliedVirtual::ChessCoin.item_id().0, coin)])
 }
 
 /// Official `addVirtualItem`'s cap by `getRemainExp`, then `addExp`.
@@ -331,7 +398,7 @@ fn on_exec(
     true
 }
 
-/// Official `toClient`; 7.2 has no obtained or available exp, nor the punish end.
+/// Official `toClient`; 7.2 drops the obtained and available exp and the punish end.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<ChessDetailBin>(world, player, activity)?;
@@ -345,6 +412,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_teach_dungeon_finished: saved.is_teach_dungeon_finished,
         content_close_time: begin_secs_by_open_day(close_day, record.begin, rules),
         is_content_closed: saved.is_content_closed,
+        punish_over_time: saved.punish_over_time,
         ..ChessActivityDetailInfo::default()
     }))
 }
@@ -352,7 +420,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{self, ActionReason};
-    use open_shen_proto::game::{ActionReasonType, ActivityInfoNotify};
+    use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify, ActivityInfoNotify};
     use open_shen_types::{ItemCount, UnixMillis};
 
     use super::*;
@@ -401,6 +469,92 @@ mod tests {
     fn level_and_exp(harness: &Harness) -> (u32, u32) {
         let info = chess_info(harness);
         (info.level, info.exp)
+    }
+
+    fn give_coins(harness: &mut Harness, count: u32) {
+        let items = [ItemCount {
+            item: AppliedVirtual::ChessCoin.item_id(),
+            count,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+
+        item::grant(&mut harness.world, harness.player, &items, reason);
+        harness.settle();
+    }
+
+    fn match_check(harness: &Harness, dungeon: DungeonId) -> Result<(), Retcode> {
+        check_match_dungeon(&harness.world, harness.player, dungeon)
+    }
+
+    #[test]
+    fn chess_coins_obtained_while_open_show_as_item_130() {
+        let mut harness = Harness::open(CHESS);
+        harness.sent();
+
+        give_coins(&mut harness, 30);
+        give_coins(&mut harness, 20);
+
+        let coins = BTreeMap::from([(130, 50)]);
+        let notifies: Vec<ActivityCoinInfoNotify> = harness.sent_of();
+        assert_eq!(notifies.len(), 2);
+        assert_eq!(notifies[1].activity_coin_map, coins);
+        let held = coins_of(&harness);
+        assert_eq!(held, coins);
+        harness.relog();
+        assert_eq!(coins_of(&harness), coins);
+    }
+
+    fn coins_of(harness: &Harness) -> BTreeMap<u32, u32> {
+        coins(&harness.world, harness.player, ActivityId(CHESS))
+    }
+
+    #[test]
+    fn chess_coins_without_an_opening_chess_are_lost() {
+        let mut harness = Harness::open(CHESS);
+        harness.apply_next(Vec::new());
+
+        give_coins(&mut harness, 30);
+
+        let saved =
+            read_detail::<ChessDetailBin>(&harness.world, harness.player, ActivityId(CHESS));
+        assert_eq!(saved.unwrap_or_default().coin, 0);
+    }
+
+    #[test]
+    fn leaving_a_running_play_refuses_a_chess_match_for_the_punish_time() {
+        let mut harness = Harness::open(CHESS);
+        let player = harness.player;
+        assert_eq!(match_check(&harness, CHESS_DUNGEON), Ok(()));
+        let left_at = harness.world.resource::<WallClock>().now();
+
+        deal_punish(&mut harness.world, player);
+
+        let over_s = left_at.as_secs() + CHESS_PUNISH_S;
+        assert_eq!(chess_info(&harness).punish_over_time, over_s as u32);
+        let punished = Err(Retcode::CHESS_IN_PUNISH_TIME);
+        assert_eq!(match_check(&harness, CHESS_DUNGEON), punished);
+        harness.advance_to(UnixMillis(over_s * 1000 - 1000));
+        assert_eq!(match_check(&harness, CHESS_DUNGEON), punished);
+        harness.advance_to(UnixMillis(over_s * 1000));
+        assert_eq!(match_check(&harness, CHESS_DUNGEON), Ok(()));
+        assert_eq!(
+            match_check(&harness, CHESS_FIRST_DUNGEON),
+            Err(Retcode::CHESS_TEACH_MAP_UNFINISHED)
+        );
+    }
+
+    #[test]
+    fn a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody() {
+        let mut harness = Harness::open(CHESS);
+        let player = harness.player;
+        harness.apply_next(Vec::new());
+
+        deal_punish(&mut harness.world, player);
+
+        let closed = Err(Retcode::ACTIVITY_CLOSE);
+        assert_eq!(match_check(&harness, CHESS_DUNGEON), closed);
+        let saved = read_detail::<ChessDetailBin>(&harness.world, player, ActivityId(CHESS));
+        assert_eq!(saved.unwrap_or_default().punish_over_time, 0);
     }
 
     #[test]

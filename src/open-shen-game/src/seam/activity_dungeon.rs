@@ -6,6 +6,7 @@ use open_shen_feature_activity::dungeon_context::{
     ChallengeEnd, DungeonEnd, challenge_settle_detail, check_enter_activity_dungeon,
     dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
 };
+use open_shen_feature_activity::irodori::enter_irodori_chess;
 use open_shen_feature_activity::mist_trial::start_mist_trial;
 use open_shen_feature_activity::slab_buff::{loop_scheme, on_loop_scene_entered};
 use open_shen_feature_activity::trial_avatar::start_trial_avatar;
@@ -15,7 +16,8 @@ use open_shen_proto::game::dungeon_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
     EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp, EnterChessDungeonReq,
-    EnterChessDungeonRsp, EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
+    EnterChessDungeonRsp, EnterIrodoriChessDungeonReq, EnterIrodoriChessDungeonRsp,
+    EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
@@ -41,6 +43,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
     r.on_request(enter_chess_dungeon);
+    r.on_request(enter_irodori_chess_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
     r.on_request(enter_trial_avatar_activity_dungeon);
     r.on_event(loop_scheme_on_scene_init_finished);
@@ -251,6 +254,28 @@ fn enter_chess_dungeon(
         retcode: enter(world, ctx, start, point_id),
         map_id: req.map_id,
         ..EnterChessDungeonRsp::default()
+    }
+}
+
+/// Official `onEnterIrodoriChessDungeonReq`, its return point the map's as for the chess.
+fn enter_irodori_chess_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterIrodoriChessDungeonReq,
+) -> EnterIrodoriChessDungeonRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().irodori_chess;
+    let map = tables.map_of_level(req.level_id, req.is_hard_map);
+    let entry_point_id = map.map_or(0, |map| map.entry_point_id);
+    let entry = entry_point(world, ctx.player, PointId(entry_point_id));
+    let point_id = chess_return_point(entry, entry_point_id);
+    let start = enter_irodori_chess(world, ctx.player, req.level_id, req.is_hard_map);
+
+    EnterIrodoriChessDungeonRsp {
+        retcode: enter(world, ctx, start, point_id),
+        is_hard_map: req.is_hard_map,
+        level_id: req.level_id,
+        ..EnterIrodoriChessDungeonRsp::default()
     }
 }
 

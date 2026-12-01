@@ -21,8 +21,9 @@ use open_shen_resources::{
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
     ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
     StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    VintageTraderDemand, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
-    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
+    VintageEventKind, VintageMarketEffectType, VintageTraderDemand, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
+    monster_base_props, read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -5014,6 +5015,35 @@ fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
         (3, 27_003, PointId(68_106), 103, 7),
     ];
     assert_eq!(stages, expected);
+
+    let first = hunts.get(1).unwrap();
+    assert_eq!(first.trial_avatar_id_list, [10_002, 10_003]);
+    assert_eq!(first.group_bundle_id_list, [20_160_101]);
+    assert_eq!(first.boar_score_list, [50, 100, 300]);
+    assert_eq!(first.watcher_ids, [12_016_006, 12_016_007, 12_016_008]);
+    let second = hunts.get(2).unwrap();
+    assert_eq!(second.group_bundle_id_list.len(), 3);
+    assert!(second.boar_score_list.is_empty());
+
+    let monsters = &resources.activity().vintage_hunting_monsters;
+    assert_eq!(monsters.len(), 4);
+    let boars = &monsters.get(2).unwrap().monster_id_list;
+    assert_eq!(boars, &[MonsterId(28_020_310), MonsterId(28_020_311)]);
+}
+
+#[test]
+fn the_real_pack_custom_slot_rows_read_their_init_part() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Home]).unwrap();
+
+    let slots = &resources.home().custom_slots;
+    assert_eq!(slots.get(41).unwrap().init_parts_id, 10_092);
+    assert_eq!(slots.get(1000).unwrap().init_parts_id, 373_702);
+    let without = slots.iter().filter(|slot| slot.init_parts_id == 0).count();
+    assert_eq!(without, slots.len() - 5);
 }
 
 #[test]
@@ -5046,7 +5076,47 @@ fn the_real_pack_vintage_market_rows_match_the_7_2_data() {
         .get(ItemId(100016))
         .unwrap()
         .trader_config;
-    assert_eq!(deal, &[VintageTraderDemand { id: 30236, num: 5 }]);
+    let demand = VintageTraderDemand {
+        id: 30236,
+        num: 5,
+        price: 140,
+    };
+    assert_eq!(deal, &[demand]);
+}
+
+#[test]
+fn the_real_pack_vintage_market_store_tables_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let market = &resources.activity().vintage_market;
+    assert_eq!(market.max_round(), 45);
+    assert_eq!(
+        market.stores.get(2).unwrap().attr_list[1].default_value,
+        200
+    );
+    assert_eq!(market.round_store(45, 1).unwrap().fixed_income, 60_000);
+    assert_eq!(market.round_store(1, 3).unwrap().random_template_id, 301);
+    assert_eq!(market.attr_cost(1, 0, 5), Some(400));
+    assert_eq!(market.attr_factor(500), 35.0);
+    assert_eq!(market.template_pool(999).len(), 1);
+    assert_eq!(market.round_events(12, VintageEventKind::Npc), [304]);
+    assert_eq!(market.round_events(17, VintageEventKind::Env), [204]);
+    assert_eq!(
+        market.talk_event(TalkId(4_008_834)),
+        Some((303, RewardId(3_057_411)))
+    );
+    let strategy = &market.skills.get(114).unwrap().effect_list[0];
+    let prob = VintageMarketEffectType::ProbReturnCostWhenAttrGeAim;
+    assert_eq!(
+        (strategy.effect_type.known(), &strategy.params[..]),
+        (Some(prob), &[1, 20, 5][..])
+    );
+    assert_eq!(market.help_skills.len(), 3);
+    assert_eq!(market.consts.get(2016).unwrap().help_reward_count_limit, 10);
 }
 
 #[test]
