@@ -5679,3 +5679,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
+
+### Co-op scaling row 1 attack
+
+- **Plans:** `042_WORLD_COMBAT_PROPS.md` (world-combat `props/init.rs`, resources
+  `excel/monster.rs`).
+- **Missing:** the 7.2 server's `FIGHT_PROP_ATTACK_MP_PERCENT` values of
+  `EntityMultiPlayerExcelConfigData` row 1, the row most open world monsters name. Official 3.4
+  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The next pack seeds the 3.4 values.
+- **Why server-side:** official reads its own copy of the table (`EntityMutiPlayerFixData` in
+  hk4e-sources), which the client never receives.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) of a row 1 monster (a hilichurl) while
+  alone, then `EntityFightPropUpdateNotify` (down, 23211) for it as a second, third and fourth
+  player join the world.
+- **Derivation:** `FIGHT_PROP_CUR_ATTACK` after each join over the value alone, minus 1, is the
+  row's ATK percent for that player count; one recording per count from 2 to 4.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).

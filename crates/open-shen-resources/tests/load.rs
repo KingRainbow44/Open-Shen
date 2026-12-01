@@ -3217,6 +3217,46 @@ fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
 }
 
 #[test]
+fn the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(
+        &config,
+        &[Area::Monster, Area::Npc, Area::Scene, Area::Dungeon],
+    )
+    .unwrap();
+
+    let monster = resources.monster();
+    assert_eq!(monster.multi_players.len(), 15);
+    let unscaled: Vec<MonsterId> = monster
+        .monsters
+        .iter()
+        .filter(|row| row.mp_prop_id != 0 && !monster.multi_players.contains(row.mp_prop_id))
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(unscaled, []);
+    let centaur = monster.monsters.get(MonsterId(26140105)).unwrap();
+    assert_eq!(centaur.mp_prop_id, 106);
+    let percents: Vec<(FightProp, &[f32])> = monster
+        .multi_players
+        .get(106)
+        .unwrap()
+        .prop_per
+        .iter()
+        .map(|prop| (prop.prop_type, prop.prop_value.as_slice()))
+        .collect();
+    assert_eq!(
+        percents,
+        [
+            (FightProp::HpMpPercent, &[0.7, 1.35, 1.95][..]),
+            (FightProp::AttackMpPercent, &[0.15, 0.3, 0.45][..]),
+        ]
+    );
+}
+
+#[test]
 fn the_real_pack_monster_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3272,7 +3312,6 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     );
     assert!(!monster.affixes.get(1001).unwrap().pre_add);
     assert!(monster.affixes.get(1006).unwrap().pre_add);
-    assert_eq!(monster.multi_players.len(), 5);
     assert_eq!(monster.env_animal_gathers.len(), 64);
     let lizard = monster
         .env_animal_gathers
