@@ -224,12 +224,7 @@ fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome,
     }
 
     if next.reward_id.0 != 0 {
-        reward::check(
-            world,
-            player,
-            next.reward_id,
-            ActionReasonType::OFFERING_LEVEL,
-        )?;
+        reward::check(world, player, next.reward_id, level_reason(&row))?;
     }
     if let Err(retcode) = offer_step(world, player, &row) {
         return Ok(Outcome {
@@ -549,6 +544,10 @@ fn chain_param(param: &str) -> Option<(u32, u32)> {
     }
 }
 
+fn level_reason(row: &OfferingOpenStateRow) -> ActionReason {
+    ActionReason::limited(ActionReasonType::OFFERING_LEVEL, row.item_limit)
+}
+
 /// Official `takeLevelReward`; it clears the new cap flag before any check, as official.
 fn take_level_reward(
     world: &mut World,
@@ -556,7 +555,7 @@ fn take_level_reward(
     offering_id: u32,
     level: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    check_access(world, player, offering_id)?;
+    let open_row = check_access(world, player, offering_id)?;
     update(world, player, offering_id, |record| {
         record.new_max_level = false
     });
@@ -576,8 +575,7 @@ fn take_level_reward(
 
     let mut items = Vec::new();
     if row.reward_id.0 != 0 {
-        let reason = ActionReasonType::OFFERING_LEVEL;
-        let plan = reward::check(world, player, row.reward_id, reason)?;
+        let plan = reward::check(world, player, row.reward_id, level_reason(&open_row))?;
         reward::pay(world, player, &plan);
         items = plan.shown;
     }
@@ -672,6 +670,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 mod tests {
     use open_shen_player_core::basic::cond::CondKind;
     use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
+    use open_shen_player_core::item::ItemLimitRecords;
     use open_shen_player_core::scene_progress::{chain_level, is_point_unlocked};
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_player_quest::intent::{SetSceneTag, TagOp};
@@ -680,7 +679,7 @@ mod tests {
     use open_shen_proto::game::{
         CutSceneBeginNotify, GadgetChainLevelChangeNotify, PlayerOfferingDataNotify,
     };
-    use open_shen_types::{GroupId, Retcode};
+    use open_shen_types::{GroupId, ItemLimitType, Retcode};
 
     use super::*;
     use crate::events::NotifyOfferingGroup;
@@ -835,6 +834,26 @@ mod tests {
         assert_eq!(harness.count(GEM), OFFERING_GEMS);
         assert_eq!(again.retcode, Retcode::OFFERING_LEVEL_HAS_TAKEN.0);
         assert_eq!(harness.count(GEM), OFFERING_GEMS);
+    }
+
+    #[test]
+    fn level_rewards_count_under_their_open_state_rows_limit_type() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 3);
+        harness.offer(OFFERING_STEP);
+
+        harness.take_offering_reward(OFFERING_STEP, 2);
+        harness.offer(OFFERING_AUTO);
+
+        let records = harness.world.get::<ItemLimitRecords>(harness.player);
+        let counted = |limit| Some(records?.0.get(&limit)?.counts.values().sum::<u32>());
+        let (tree, lumen) = (
+            ItemLimitType::SNOW_MOUNTAIN_TREE_LEVEL,
+            ItemLimitType::LUMEN_STONE_LEVEL,
+        );
+        assert_eq!(counted(tree), Some(OFFERING_GEMS));
+        assert_eq!(counted(lumen), Some(OFFERING_GEMS));
     }
 
     #[test]
