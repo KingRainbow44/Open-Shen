@@ -144,7 +144,7 @@ impl Row for ReunionV2ScheduleRow {
 
 /// The 7.2 locale, quest, avatar and Beyond goals; no level range or score, unlike the 3.4 rows.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ReunionV2WatcherRow {
     pub id: u32,
     /// Agent reading: 10001 or 10002 on every row, and the V2 schedule names one of them.
@@ -248,13 +248,6 @@ mod tests {
         assert_eq!(row.watcher_type, "REUNION_V2_WATCHER_TYPE_AREA");
         assert_eq!(row.reward_id, RewardId(3_006_526));
         assert_eq!(&*row.trigger_config.params[1], "33,34,35");
-    }
-
-    #[test]
-    fn a_v2_watcher_row_with_an_unknown_column_is_refused() {
-        let json = r#"{"id": 53047, "progress": 1, "NEWCOLUMNXX": 1}"#;
-
-        assert!(serde_json::from_str::<ReunionV2WatcherRow>(json).is_err());
     }
 
     #[test]

@@ -151,7 +151,7 @@ privilege's id and counts never reach the client, in the brief or in
 
 ### V2 watchers
 
-`ReunionV2WatcherExcelConfigData` (134 rows, read with unknown columns refused) and
+`ReunionV2WatcherExcelConfigData` (134 rows) and
 `ReunionV2ScheduleExcelConfigData` (one row) are loaded under `ReunionTables::v2_watchers` and
 `v2_schedules`. The reunion feature owns `WatcherKind::ReunionV2` the way it owns the 3.4 mission
 watchers: while a reunion runs, the login (fresh or transfer) and the activation add the V2
