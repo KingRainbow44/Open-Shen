@@ -345,15 +345,19 @@ impl Duel {
                 let draws = self.draw_events(owner, before);
                 draws.into_iter().map(Action::Fire).collect()
             }
-            Effect::DiscardDeckTop { then } => {
-                let Some(top) = self.fields[owner.index()].deck.pop() else {
+            Effect::DiscardDeckTop { then, side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let Some(top) = self.fields[whose.index()].deck.pop() else {
                     return Vec::new();
                 };
                 let dice = self.current_dice(catalog, top);
-                self.fields[owner.index()].round_vars.discards += 1;
+                self.fields[whose.index()].round_vars.discards += 1;
                 self.cards.get_mut(&top).expect("deck cards exist").zone = Zone::Removed;
                 self.emit(Msg::RemoveCards {
-                    controller: owner,
+                    controller: whose,
                     zone: Zone::Deck,
                     cards: vec![top],
                     reason: Reason::Effect,
@@ -362,7 +366,7 @@ impl Duel {
                     card: Some(top),
                     skill: Some(ctx.skill),
                     amount: Some(u32::try_from(dice).unwrap_or(u32::MAX)),
-                    ..Event::at(TriggerPoint::Discard, owner)
+                    ..Event::at(TriggerPoint::Discard, whose)
                 };
                 let heard = ScriptCtx {
                     event: Some(discarded.clone()),
@@ -4261,6 +4265,29 @@ mod tests {
         assert_eq!(duel.cards[&copy].id, CardId(costly));
         assert_eq!(duel.character(b).unwrap().hp, 7);
         assert_eq!(duel.field(Controller::A).round_vars.discards, 1);
+    }
+
+    #[test]
+    fn discard_deck_top_of_the_opponent_takes_their_top_card_and_counts_their_discard() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let (ours, theirs) = (
+            duel.field(Controller::A).deck.clone(),
+            duel.field(Controller::B).deck.clone(),
+        );
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardDeckTop", "side": "Opponent"}"#),
+        );
+
+        assert_eq!(duel.field(Controller::A).deck, ours);
+        assert_eq!(duel.field(Controller::B).deck, theirs[..theirs.len() - 1]);
+        assert_eq!(duel.cards[theirs.last().unwrap()].zone, Zone::Removed);
+        assert_eq!(duel.field(Controller::B).round_vars.discards, 1);
     }
 
     #[test]

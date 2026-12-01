@@ -449,6 +449,9 @@ pub enum Effect {
     DiscardDeckTop {
         #[serde(default)]
         then: Vec<Effect>,
+        /// Whose deck, from this card's owner.
+        #[serde(default)]
+        side: Side,
     },
     /// A copy of the event's card goes to the owner's hand.
     CopyEventCard,
@@ -611,7 +614,7 @@ impl Effect {
                 then, otherwise, ..
             } => (then, otherwise),
             Self::ForEach { then, .. }
-            | Self::DiscardDeckTop { then }
+            | Self::DiscardDeckTop { then, .. }
             | Self::Chance { then, .. }
             | Self::PickRandom { options: then, .. } => (then, &[]),
             _ => (&[], &[]),
