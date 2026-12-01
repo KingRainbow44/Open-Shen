@@ -1,10 +1,11 @@
 use std::collections::{BTreeSet, HashMap};
+use std::fmt::Display;
 use std::hash::Hash;
 use std::ops::Bound;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{DropCountLimits, NewActivityType, ResourcePack, TypeName};
-use open_shen_types::{DropId, ItemLimitType, UnixMillis};
+use open_shen_types::{DropId, ItemLimitType, RewardId, UnixMillis};
 use tracing::debug;
 
 use crate::basic::daily::{DailyRules, last_boundary};
@@ -34,6 +35,9 @@ pub type DropCounts = OutputCounts<DropId>;
 
 /// Outputs per limit type, official `output_control_record_map_[OUTPUT_CONTROL_NONE]`.
 pub type LimitTypeCounts = OutputCounts<ItemLimitType>;
+
+/// Grants per reward row, official `output_control_record_map_[OUTPUT_CONTROL_REWARD]`.
+pub type RewardCounts = OutputCounts<RewardId>;
 
 /// Counts since `last_refresh`, cleared at the first count after one of the type's schedules begins.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +73,63 @@ pub(super) fn check_and_record(
     let Some(row) = data.drops().drops.get(drop) else {
         return true;
     };
+    let control = Control {
+        kind: "drop",
+        source: row.source_type,
+        caps: row.count_limits,
+    };
+
+    check_and_record_output(world, player, drop, rolls, limit, control)
+}
+
+/// Official `checkAndRecordBeforeReward` for one reward: false, counting nothing, when refused.
+pub fn check_and_record_reward(
+    world: &mut World,
+    player: Entity,
+    reward: RewardId,
+    limit: ItemLimitType,
+) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let drops = data.drops();
+    if drops.rewards.get(reward).is_none() {
+        debug!("reward {reward} refused: it has no row");
+        return false;
+    }
+    let row = drops
+        .reward_controls
+        .get(reward)
+        .copied()
+        .unwrap_or_default();
+    let control = Control {
+        kind: "reward",
+        source: row.source_type,
+        caps: row.count_limits,
+    };
+
+    check_and_record_output(world, player, reward, 1, limit, control)
+}
+
+/// A drop or reward row's source type and count caps.
+#[derive(Clone, Copy)]
+struct Control {
+    kind: &'static str,
+    source: ItemLimitType,
+    caps: DropCountLimits,
+}
+
+/// Official `internalCheckBeforeDrop` or `internalCheckBeforeReward`, then the records.
+fn check_and_record_output<K>(
+    world: &mut World,
+    player: Entity,
+    key: K,
+    rolls: u32,
+    limit: ItemLimitType,
+    control: Control,
+) -> bool
+where
+    K: Hash + Eq + Copy + Display + Send + Sync + 'static,
+{
+    let data = world.resource::<GameData>().0.clone();
     let type_caps = limit_type_caps(&data, limit);
     let checked = limit != ItemLimitType::GM;
     if checked
@@ -80,25 +141,34 @@ pub(super) fn check_and_record(
             |counts: &mut LimitTypeCounts, activity| refuses(counts, activity, limit, 1, caps),
         )
     {
-        debug!("drop {drop} refused: limit type {limit} handed out its count");
-        return false;
-    }
-    if !source_admits(row.source_type, limit) {
         debug!(
-            "drop {drop} refused: rolled under {limit}, its row's source is {}",
-            row.source_type
+            "{} {key} refused: limit type {limit} handed out its count",
+            control.kind
         );
         return false;
     }
-    let caps = row.count_limits;
+    if !source_admits(control.source, limit) {
+        debug!(
+            "{} {key} refused: given under {limit}, its row's source is {}",
+            control.kind, control.source
+        );
+        return false;
+    }
+    let caps = control.caps;
     let counted = !caps.is_unlimited();
     if checked
         && counted
-        && with_counts(world, player, limit, |counts: &mut DropCounts, activity| {
-            refuses(counts, activity, drop, rolls, caps)
-        })
+        && with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut OutputCounts<K>, activity| refuses(counts, activity, key, rolls, caps),
+        )
     {
-        debug!("drop {drop} refused: {rolls} more rolls pass its row's counts");
+        debug!(
+            "{} {key} refused: {rolls} more pass its row's counts",
+            control.kind
+        );
         return false;
     }
 
@@ -113,9 +183,14 @@ pub(super) fn check_and_record(
         );
     }
     if counted {
-        with_counts(world, player, limit, |counts: &mut DropCounts, activity| {
-            add_all(counts, activity, drop, rolls);
-        });
+        with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut OutputCounts<K>, activity| {
+                add_all(counts, activity, key, rolls);
+            },
+        );
     }
 
     true
@@ -256,8 +331,9 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LOOT_CHEST_DROP, NOW,
-        OUTPUT_COUNTED_LIMIT, SOURCED_DROP, SOURCED_DROP_LIMIT, test_pack,
+        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LEVEL_2_REWARD, LOOT_CHEST_DROP, NOW,
+        ONCE_REWARD, OUTPUT_COUNTED_LIMIT, SOURCED_DROP, SOURCED_DROP_LIMIT, SOURCED_REWARD,
+        test_pack,
     };
     use crate::item::{RollError, roll_drop};
 
@@ -439,6 +515,80 @@ mod tests {
         assert!(gm_passes && uncounted);
         let counts = harness.world.get::<LimitTypeCounts>(player).unwrap();
         assert_eq!(counts.daily, [(counted, 2)].into());
+    }
+
+    fn reward(harness: &mut Harness, reward: RewardId, limit: ItemLimitType) -> bool {
+        let player = harness.player;
+        check_and_record_reward(&mut harness.world, player, reward, limit)
+    }
+
+    #[test]
+    fn a_reward_s_history_limit_refuses_its_second_grant_and_counts_nothing() {
+        let mut harness = harness();
+        let none = ItemLimitType::NONE;
+
+        assert!(reward(&mut harness, ONCE_REWARD, none));
+        assert!(!reward(&mut harness, ONCE_REWARD, none));
+        harness.set_now(NOW.saturating_add(DAY * 400));
+
+        assert!(!reward(&mut harness, ONCE_REWARD, none));
+        let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
+        assert_eq!(counts.history, [(ONCE_REWARD, 1)].into());
+    }
+
+    #[test]
+    fn a_reward_under_another_limit_type_than_its_source_type_is_refused() {
+        let mut harness = harness();
+
+        assert!(!reward(
+            &mut harness,
+            SOURCED_REWARD,
+            ItemLimitType::MONSTER_EXCEL_DROP
+        ));
+        assert!(reward(&mut harness, SOURCED_REWARD, SOURCED_DROP_LIMIT));
+        assert!(reward(&mut harness, SOURCED_REWARD, ItemLimitType::GM));
+
+        assert!(reward(&mut harness, SOURCED_REWARD, ItemLimitType::NONE));
+    }
+
+    #[test]
+    fn a_reward_counts_once_under_its_limit_type_and_is_refused_past_twice_the_daily_cap() {
+        let mut harness = harness();
+        let counted = OUTPUT_COUNTED_LIMIT;
+
+        assert!(reward(&mut harness, LEVEL_2_REWARD, counted));
+        assert!(reward(&mut harness, LEVEL_2_REWARD, counted));
+        assert!(!reward(&mut harness, LEVEL_2_REWARD, counted));
+
+        let counts = harness.world.get::<LimitTypeCounts>(harness.player);
+        assert_eq!(counts.unwrap().daily, [(counted, 2)].into());
+        assert!(harness.world.get::<RewardCounts>(harness.player).is_none());
+    }
+
+    #[test]
+    fn a_gm_reward_skips_the_check_but_counts_and_an_unknown_one_is_refused() {
+        let mut harness = harness();
+
+        assert!(reward(&mut harness, ONCE_REWARD, ItemLimitType::GM));
+        assert!(reward(&mut harness, ONCE_REWARD, ItemLimitType::GM));
+        assert!(!reward(&mut harness, ONCE_REWARD, ItemLimitType::NONE));
+
+        assert!(!reward(&mut harness, RewardId(1), ItemLimitType::NONE));
+        let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
+        assert_eq!(counts.history, [(ONCE_REWARD, 2)].into());
+    }
+
+    #[test]
+    fn the_reward_counts_survive_a_save() {
+        let mut harness = harness();
+        reward(&mut harness, ONCE_REWARD, ItemLimitType::NONE);
+        let counts = harness.world.get::<RewardCounts>(harness.player).cloned();
+
+        let restored = Harness::restored_on(pack(), &harness.snapshot(), NOW, false);
+
+        let reloaded = restored.world.get::<RewardCounts>(restored.player).cloned();
+        assert_eq!(reloaded, counts);
+        assert!(counts.is_some());
     }
 
     #[test]

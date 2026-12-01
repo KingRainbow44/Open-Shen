@@ -34,7 +34,7 @@ pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
 pub use drop_count::{
     ActivityBeginTimes, ActivityCounts, ActivityDropCounts, DropCounts, LimitTypeCounts,
-    OutputCounts, check_and_record_output_count,
+    OutputCounts, RewardCounts, check_and_record_output_count, check_and_record_reward,
 };
 pub use equipment::{
     EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon,
