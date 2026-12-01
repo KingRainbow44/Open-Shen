@@ -6120,24 +6120,29 @@ pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, loc
   invalid (its smallest object's stage). The stage's bundles are its objects' nonzero
   `groupBundleID`s in id order. A held bundle unregisters when the stage holds its
   `objectLimitNum` photos, or when every object of the bundle is kept. Otherwise its hint group
-  is read in the player's own main world scene: a bundle without one, or with the group not
-  loaded, is left alone; a group lacking the `photoGroupVarName` variable reads 0. The first
+  is found in the player's own main world scene, loaded there when it is not (official
+  `Scene::findGroup`): a bundle without one, or whose group is not found, is left alone; a group
+  lacking the `photoGroupVarName` variable reads 0. The first
   bundle neither cleared (the variable nonzero, or the invalid one) nor following a target is
   the target; every later one, and a cleared one in the player's own world, has its mark hidden
   and is deactivated. With no target the first held bundle left is the target and
   `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` (3001) is raised with the player's uid on each of its groups
   active in its scene. The target's mark shows and it activates. A guest's hint groups are not
-  in this world, so they read as not loaded. `GravenInnocencePhotoReminderNotify` has no
+  in this world, so they read as not found. `GravenInnocencePhotoReminderNotify` has no
   command id in either schema, so the success and fail reminders are not sent.
   `photoGroupVarName` is an official 3.4 server column the pack lacks (079 "Group link bundle
   server fields").
 - Bartender room lock: the kind's start unlocks the basic row's `sceneId`, and
   `CLOSE_BARTENDER_CONTENT` locks it after the level settles, before the info. The seam runs
-  world-scene's `set_room_locked`, which refuses (official -1, logged) the main scene, a player
-  outside its own big world, a scene never entered (official has no scene object for it), a
-  scene that is not a room and a second lock. The flag is saved with the scene. Every second a
-  locked room holding its owner, not in a transfer, sends the owner to the main scene at its
-  saved place there (official `jumpToScene` with `ENTER_REASON_FORCE_QUIT_SCENE`). Official's
+  world-scene's `set_room_locked` on the player's own world from wherever it stands, as
+  official `getMyPlayerWorld` does. It refuses (official -1, logged) the main scene, a scene
+  that is not a room, a scene never entered (official has no scene object for it) and a second
+  lock; a refusal leaves the save untouched. A guest in another's world keeps the lock with its
+  presence (`PendingRoomLocks`, saved), and it lands, with the same refusals, on the next second
+  the player holds its own world. The flag is saved with the scene. Every second a locked room
+  holding its owner, not in a transfer, sends the owner to the main scene at its last valid
+  place there, else the scene's born point (official `getPlayerLocation`, then `jumpToScene`
+  with `ENTER_REASON_FORCE_QUIT_SCENE`). Official's
   guest branch (`backMyWorld`) is not built: the bar's room 1068 is a single player scene, so no
   guest stands in it. `sceneId` is an official 3.4 server column the pack lacks (079 "Bartender
   formula unlocks").
