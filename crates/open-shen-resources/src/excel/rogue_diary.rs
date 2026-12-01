@@ -303,13 +303,18 @@ impl RogueDiaryTables {
     }
 }
 
-/// Official `dungeon_round_count_map`.
+/// Official `dungeon_round_count_map`: stage 4's dungeons end on an empty round that isn't one.
 fn round_count(dungeon: &RogueDiaryDungeonRow) -> u32 {
-    u32::try_from(dungeon.round_list.len()).unwrap_or(u32::MAX)
+    let rounds = dungeon.round_list.iter();
+    let with_rooms = rounds.take_while(|config| config.room_count > 0).count();
+    u32::try_from(with_rooms).unwrap_or(u32::MAX)
 }
 
 /// A 1-based round's room count, none for a round the dungeon lacks.
 fn round_room_count(dungeon: &RogueDiaryDungeonRow, round: u32) -> Option<u32> {
+    if round > round_count(dungeon) {
+        return None;
+    }
     let index = usize::try_from(round.checked_sub(1)?).ok()?;
     dungeon
         .round_list
@@ -330,7 +335,8 @@ mod tests {
             dungeons: rows(
                 r#"[{"dungeonId": 7607, "groupList": [246207001, 246207002], "roundList": [
                     {"hpCorrection": 10, "roomCount": 3, "roundRoomConfigList": [1001]},
-                    {"hpCorrection": 10, "roomCount": 2, "roundRoomConfigList": [1002, 1003]}]},
+                    {"hpCorrection": 10, "roomCount": 2, "roundRoomConfigList": [1002, 1003]},
+                    {"roundRoomConfigList": []}]},
                     {"dungeonId": 7608, "groupList": [246208001], "roundList": [
                     {"roomCount": 1, "roundRoomConfigList": [1004]}]}]"#,
             ),
@@ -376,6 +382,21 @@ mod tests {
         assert!(!tables.is_dungeon_final_room(7607, 1, 3));
         assert!(tables.is_dungeon_final_room(7607, 2, 2));
         assert!(!tables.is_dungeon_final_room(7607, 0, 0));
+    }
+
+    #[test]
+    fn a_trailing_round_without_rooms_is_not_one_of_the_dungeons_rounds() {
+        let tables = tables();
+        let stage = RogueDiaryStageRow {
+            id: 4,
+            normal_dungeon_id_list: vec![7607, 7608],
+            ..RogueDiaryStageRow::default()
+        };
+
+        assert!(tables.is_dungeon_final_room(7607, 2, 2));
+        assert_eq!(tables.next_round_and_room(7607, 2, 2), None);
+        assert!(!tables.is_round_final_room(7607, 3, 0));
+        assert_eq!(tables.pre_round_count(&stage, 1, 7608), 2);
     }
 
     #[test]
