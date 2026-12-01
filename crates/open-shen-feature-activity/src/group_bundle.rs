@@ -68,9 +68,8 @@ pub struct GroupBundleReads {
     pub hint_pos: fn(&World, u32) -> Option<Vec3>,
     /// Official `getPlayerLocation` in the player's scene; None without a world.
     pub player_pos: fn(&World, Entity) -> Option<Vec3>,
-    /// The bundle's hint group variable in the player's main world scene, 0 when the group lacks
-    /// it; None without a hint group or with the group not loaded there.
-    pub hint_group_var: fn(&World, Entity, u32, &str) -> Option<i64>,
+    /// Hint group variable in the main scene, loaded as `Scene::findGroup` does; None if not found.
+    pub hint_group_var: fn(&mut World, Entity, u32, &str) -> Option<i64>,
 }
 
 impl Default for GroupBundleReads {

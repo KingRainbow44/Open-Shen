@@ -259,7 +259,7 @@ and info hooks, and the moderation callout.
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
   feature-activity, the `GroupBundleReads` (with the hint group and player positions, the
   latter the owner's main world place outside a big world scene, and the hint group's variable
-  in the owner's main scene), the `RegisterGroupBundle` executor (sending its `BundleTold`
+  in the owner's main scene, loading the group when it is not), the `RegisterGroupBundle` executor (sending its `BundleTold`
   notify only after a register that succeeded), the `ShowGroupBundleMark` and
   `ActivateGroupBundle` executors and `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,

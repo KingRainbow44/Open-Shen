@@ -835,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_bundle_with_its_hint_group_unloaded_is_left_alone() {
+    fn a_photo_bundle_whose_hint_group_is_not_found_is_left_alone() {
         let mut harness = Harness::open(GRAVEN);
         let [_, second] = GRAVEN_PHOTO_BUNDLES;
 

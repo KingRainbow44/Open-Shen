@@ -57,7 +57,8 @@ use open_shen_world_gadget::trifle::{
     DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
 };
 use open_shen_world_group::api::{
-    can_register_groups, find_group, notify_lua, remove_by_config, spawn_by_config,
+    can_register_groups, find_group, find_or_load_group, notify_lua, remove_by_config,
+    spawn_by_config,
 };
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;
@@ -704,9 +705,9 @@ fn bundle_hint_pos(world: &World, bundle_id: u32) -> Option<Vec3> {
     group_place(world, row.hint_group).map(|(_, pos)| pos)
 }
 
-/// Official reads the player's own main world scene; a guest's is not in this world.
+/// Official `Scene::findGroup` on the player's own main world scene; a guest's is elsewhere.
 #[cfg(feature = "feature-activity")]
-fn bundle_hint_var(world: &World, player: Entity, bundle_id: u32, name: &str) -> Option<i64> {
+fn bundle_hint_var(world: &mut World, player: Entity, bundle_id: u32, name: &str) -> Option<i64> {
     let state = world.resource::<WorldState>();
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(state.owner)) {
         return None;
@@ -718,7 +719,7 @@ fn bundle_hint_var(world: &World, player: Entity, bundle_id: u32, name: &str) ->
         .get(bundle_id)?
         .hint_group;
     let scene = scene_entity(world, state.main_scene?)?;
-    let group = find_group(world, scene, hint_group)?;
+    let group = find_or_load_group(world, scene, hint_group)?;
 
     let value = open_shen_world_group::variable::variable(world, group, name);
     Some(value.unwrap_or(0))
