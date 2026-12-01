@@ -54,14 +54,6 @@ pub struct ChessDungeonSettled {
 
 impl Event for ChessDungeonSettled {}
 
-/// Official `ChessMultistagePlay::onLeaveScene` before its dungeon settles: 062 punishes the uid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChessPlayLeft {
-    pub uid: Uid,
-}
-
-impl Event for ChessPlayLeft {}
-
 /// Official `FleurFairDungeonFinishEvent`, one per scene player at the fleur fair play's end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FleurFairDungeonFinished {
