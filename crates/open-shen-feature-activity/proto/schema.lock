@@ -73,6 +73,14 @@ message CrystalLinkTeamBin
 message DeliveryDetailBin
   field 1 day_index uint32 implicit
   field 2 finished_quest_indexes uint32 repeated
+message EchoShellDetailBin
+  field 1 taken_rewards uint32 repeated
+  field 2 taken_shells uint32 repeated
+  field 3 dungeons map<uint32,EchoShellDungeonBin> repeated
+  field 4 passed_dungeons uint32 repeated
+message EchoShellDungeonBin
+  field 1 taken_chests uint32 implicit
+  field 2 taken_shells uint32 implicit
 message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
 message ExhibitionBin
@@ -225,6 +233,10 @@ message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
   field 3 active_camp_index uint32 implicit
+message SpiceDetailBin
+  field 1 open_stages uint32 repeated
+  field 2 success_times map<uint32,uint32> repeated
+  field 3 fetter_limit_times uint32 implicit
 message SprintBoatBin
   field 1 is_touched bool implicit
   field 2 best_score uint32 implicit

@@ -691,7 +691,7 @@ pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
 const WATCHER_REWARD: RewardId = RewardId(50_001);
-const FIVE_GEMS: RewardId = RewardId(50_002);
+pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 

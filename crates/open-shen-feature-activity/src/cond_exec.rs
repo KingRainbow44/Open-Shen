@@ -26,6 +26,7 @@ use crate::record::{Activities, CondState};
 use crate::region_search;
 use crate::sale::{self, SaleChange};
 use crate::score;
+use crate::spice;
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
@@ -69,6 +70,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// `ActivitySpiceStageDataExcelConfigData` ids.
+    OpenSpiceStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -164,7 +167,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::OpenSpiceStage => CondAction::OpenSpiceStages(readable(params)?),
         Action::CommonCloseContent
+        | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
@@ -366,6 +371,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
         }
+        CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
@@ -624,6 +630,14 @@ mod tests {
             (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
+            ),
+            (
+                exec(Action::CloseBartenderContent, &[]),
+                CondAction::CloseContent,
+            ),
+            (
+                exec(Action::OpenSpiceStage, &["2", "x", "3"]),
+                CondAction::OpenSpiceStages(vec![2, 3]),
             ),
             (
                 exec(Action::OpenRegionSearch, &["1001"]),

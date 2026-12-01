@@ -24,7 +24,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
   bargains, the booth gadget, the open hunting stages) and `VintageBargainBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
-  `LanternRiteDetailBin` (salvage stages),
+  `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
+  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
@@ -51,6 +52,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
+- `src/bartender.rs`: Official `BartenderActivity`'s order cancel (`BartenderCancelOrderReq`):
+  `ACTIVITY_CLOSE` without an opening bartender, `FAIL` once its content closed, else 0.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -137,6 +140,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   candidate team); `ChallengeEnd`, `DungeonEnd`, `challenge_settle_detail` and
   `dungeon_settle_detail`, which route an effigy or slab loop context to its settle; `entered`,
   which keeps a slab loop entry's picks.
+- `src/echo_shell.rs`: The `ECHO_SHELL` kind (official `EchoShellActivity`): `EchoShellDetailBin`'s
+  taken rewards and shells, summer time dungeon chests and shells and passed dungeons;
+  `take_reward` (`EchoShellTakeRewardReq`), `take_shell` with `EchoShellUpdateNotify`,
+  `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
   `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
@@ -372,6 +379,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
   player-core's `WeaponSaleRatio`.
+- `src/salesman.rs`: Official `onSalesmanTakeRewardReq`: answers 0 with nothing done.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
@@ -397,6 +405,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,
   `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
+- `src/spice.rs`: The `SPICE` kind (official `SpiceActivity`): stages opened by the
+  `OPEN_SPICE_STAGE` exec, else on the row's open day (079), and `finish_make_spice`
+  (`SpiceActivityFinishMakeSpiceReq`: materials for a spice, the two make watchers); the detail.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts and the trial avatar reward are the game seam's, the crystal link entry stubbed

@@ -2,6 +2,7 @@
 
 pub mod arena_challenge;
 pub mod assist;
+mod bartender;
 pub mod bounce_conjuring;
 pub mod calendar;
 mod channeller_slab;
@@ -14,6 +15,7 @@ pub mod crystal_link;
 mod delivery;
 pub mod dig;
 pub mod dungeon_context;
+pub mod echo_shell;
 mod effigy;
 pub mod effigy_v2;
 pub mod event;
@@ -50,11 +52,13 @@ pub mod record;
 pub mod region_search;
 mod retired_page;
 mod sale;
+mod salesman;
 mod save;
 pub mod score;
 mod sign_in;
 pub mod slab_buff;
 mod slab_loop;
+mod spice;
 mod stubs;
 pub mod summer_time;
 #[cfg(test)]
@@ -167,7 +171,11 @@ fn build(r: &mut Registrar) {
     r.on_request(ley_line::on_set_reliquary);
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
+    r.on_request(bartender::on_cancel_order);
+    r.on_request(echo_shell::on_take_reward);
     r.on_request(gear::on_finish_play_picture);
+    r.on_request(salesman::on_take_reward);
+    r.on_request(spice::on_finish_make_spice);
     r.on_request(slab_loop::on_select_condition);
     r.on_request(slab_loop::on_take_first_pass_reward);
     r.on_request(slab_loop::on_take_score_reward);
