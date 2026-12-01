@@ -18,6 +18,7 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::ley_line::LeyLineFight;
 use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
+use crate::roguelike_run::RoguelikeRun;
 use crate::slab_loop::{LoopRun, loop_score};
 
 /// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
@@ -67,6 +68,7 @@ pub enum ActivityDungeon {
     },
     LeyLine(LeyLineFight),
     CrystalLink(CrystalLinkRun),
+    Roguelike(RoguelikeRun),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,7 +171,7 @@ pub fn dungeon_settle_detail(
     }
 }
 
-/// What official's starts keep on the activity once the dungeon is entered: slab loop, crystal link.
+/// What official's starts keep once the dungeon is entered: slab loop, crystal link, roguelike.
 pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
     match context {
         ActivityDungeon::SlabLoop {
@@ -187,6 +189,7 @@ pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
         ActivityDungeon::CrystalLink(run) => {
             crate::crystal_link::remember_entry(world, player, run)
         }
+        ActivityDungeon::Roguelike(run) => crate::roguelike_run::remember_entry(world, player, run),
         _ => {}
     }
 }

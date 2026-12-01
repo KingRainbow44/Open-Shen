@@ -570,6 +570,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (the 7.2 command ids of the coin collect skill, electrohercules difficulty, buoyant combat gallery, 3.4 arena level start and roguelike rune equip requests, built on the base schema, q369 assumed): FEA-283 (test), FEA-285 (test)
 - [ ] client recovery (the v72 `ActivityInfo` has no roguelike detail field, its `RoguelikeDungeonActivityDetailInfo` no rune lists): FEA-283 (test)
+- [ ] client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields): FEA-283 (test), QST-260 (test)
+- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger, shikigami upgrade and rogue diary start requests, built on the base schema, q368 assumed): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
@@ -733,14 +735,14 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
-- [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): FEA-283, PRO-178
+- [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): PRO-178
 - [ ] prerequisite (the 7.2 client lacks the three Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
-- [ ] prerequisite (the roguelike dungeon runtime, FEA-283): QST-260 (test)
+- [ ] prerequisite (the roguelike cell runtime the levels' groups walk to their exit): FEA-283 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256, WLD-325 (test), WLD-326 (test), WLD-329 (test), WLD-335
@@ -823,7 +825,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption): QST-276 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
-- [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260 (test)
+- [ ] server data (079 "Roguelike dungeon weights"): FEA-283 (test), QST-260 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105

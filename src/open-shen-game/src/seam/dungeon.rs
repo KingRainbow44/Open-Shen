@@ -211,6 +211,13 @@ pub(crate) fn enter_activity_dungeon(
 ) -> Result<Entity, Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
     let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
+    attach_start(world, player, scene, start);
+    Ok(scene)
+}
+
+/// The start's picks and monster level on the entered scene, the entry recorded.
+#[cfg(feature = "feature-activity")]
+pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, start: DungeonStart) {
     #[cfg(feature = "world-play")]
     if let open_shen_feature_activity::ActivityDungeon::CharAmusement { stage_id } = start.context {
         use open_shen_world_play::multistage::char_amusement::insert_context;
@@ -239,7 +246,6 @@ pub(crate) fn enter_activity_dungeon(
     if let Some(level) = start.revise_level {
         held.insert(open_shen_world_gadget::SceneReviseLevel(level));
     }
-    Ok(scene)
 }
 
 /// Official GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
@@ -417,6 +423,10 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         #[cfg(feature = "feature-activity")]
         if notify.detail.is_none() {
             notify.detail = super::activity_dungeon::settle_detail(world, settled);
+        }
+        #[cfg(feature = "feature-activity")]
+        if notify.detail.is_none() {
+            notify.detail = super::roguelike::settle_detail(world, settled);
         }
         #[cfg(feature = "feature-role-combat")]
         if notify.detail.is_none() {

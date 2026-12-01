@@ -3079,7 +3079,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Roguelike dungeon weights
 
-- **Plans:** `062_FEATURE_ACTIVITY.md` (a `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built),
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Roguelike runs and the rogue diary start"),
   `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `roguelike.rs`).
 - **Missing:** official `RoguelikeDungeonWeightExcelConfig`: per row `id`, `stage`, `level`,
   `dungeon_id`, `weight`, `revise_level_id`, the card pools (`normal_card_pool_id`,
@@ -3116,6 +3116,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (dungeon ids now; row ids and revise levels once the notify is mapped;
   weights, pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
+- [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
+  stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). Resources
+  reads them from the optional `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
+  `dungeonId`, `weight`), which no pack carries yet (the next pack will); without it a stage
+  start is refused. The card pools, curse pool and gadget counts wait on the cell runtime, not
+  built.
 
 ### Hide and seek skill gallery indexes
 

@@ -63,6 +63,8 @@ pub enum NewActivityActionType {
     ElectroherculesBattleOpenLevel,
     OpenRoguelikeDungeonStage,
     CloseRoguelikeDungeonContent,
+    OpenRogueDiaryStage,
+    CloseRogueDiaryContent,
     OpenIrodoriChessStage,
     OpenIrodoriMasterStage,
     OpenRegionSearch,
@@ -157,6 +159,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT" => {
                 Self::CloseRoguelikeDungeonContent
             }
+            "NEW_ACTIVITY_ACTION_OPEN_ROGUE_DIARY_STAGE" => Self::OpenRogueDiaryStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_ROGUE_DIARY_CONTENT" => Self::CloseRogueDiaryContent,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
@@ -373,6 +377,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT"),
             Some(NewActivityActionType::CloseRoguelikeDungeonContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_ROGUE_DIARY_STAGE"),
+            Some(NewActivityActionType::OpenRogueDiaryStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_ROGUE_DIARY_CONTENT"),
+            Some(NewActivityActionType::CloseRogueDiaryContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE"),
