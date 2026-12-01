@@ -2896,3 +2896,15 @@ achievements) under the feature each proves:
   moves only once something starts a level. Not run.
 - [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
   leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
+- [12-01-2026] `IRODORI_CHESS_STAGE_REACH_SCORE` (FEA-358) and `WINTER_CAMP_SNOWMAN_COMPLEIET`
+  (FEA-343) on `feat/feature-activity-snowman-chess-gallery`: no longer waiting on a part of their
+  play. Both are leaves with a refresh their owner installs, as both official classes are
+  refreshable. The chess kind is reported by 062's `chess_dungeon_settled` on a new best (official
+  `IrodoriChessStageReachScoreWatcher`: 1 once the best of level p0's map, hard when p1 is 1,
+  reaches p2), which 051's Irodori chess settle runs. The snowman kind is reported by 062's
+  snowman edit (official `WinterCampSnowmanCompleteWatcher`: the snowmen of at least p0 parts,
+  never lowered); `WinterCampEditSnowmanCombinationReq` has no 7.2 command id, so only the
+  console's `wintercamp snowman` runs it. Tests
+  `irodori_chess_stage_reach_score_is_a_leaf_the_chess_settle_reports` and
+  `winter_camp_snowman_compleiet_is_a_leaf_the_snowman_edit_reports`; 062's settle and edit
+  tests failed on the dropped report first. Not run.

@@ -257,6 +257,7 @@ pub enum CommandError {
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
+| `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
@@ -1599,3 +1600,9 @@ None.
   requests would, replying `decorated booth <id>` or `transferring to hunting stage <id>`, else
   `<what> refused: <retcode>`. `the_console_line_reads_the_booth_entity_and_its_nodes` covers
   the parser. In-game checks under FEA-263 and FEA-340, not run.
+- [12-01-2026] `wintercamp snowman` (node `command.wintercamp`, Online, custom, with `world-play`
+  and `feature-activity`): `WinterCampEditSnowmanCombinationReq` has no command id, so this runs
+  the game seam's handler as the request would (062 "Winter camp snowmen"), replying `edited
+  snowman <id>`, else `snowman <id> refused: <retcode>`. The node words are `vintage booth`'s.
+  `the_console_line_reads_the_snowman_entity_and_its_nodes` covers the parser. In-game check
+  under FEA-343, not run.
