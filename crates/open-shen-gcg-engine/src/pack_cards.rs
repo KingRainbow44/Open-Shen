@@ -8952,3 +8952,686 @@ fn pursuing_fire_draws_and_plays_the_costliest_card_free_after_three_opposing_sw
     assert_eq!((hand_size(&duel, A), dice(&duel, A)), (cards, rolled));
     assert_eq!(token(&duel, fire, COUNTER), 0);
 }
+
+const SKIRK: [u32; 3] = [1116, 1201, 1301];
+const SEVEN_PHASE_SKIRK: u32 = 6605;
+const MENTORSHIP: u32 = 111161;
+const SEVEN_PHASE_FLASH: u32 = 111162;
+const VOID_RIFT: u32 = 111163;
+const FAR_TO_FALL: u32 = 211161;
+const HAVOC_RUIN: u32 = 11163;
+const HAVOC_EXTINCTION: u32 = 11165;
+
+fn subtlety(duel: &Duel) -> i32 {
+    token(duel, character(duel, A, 0), TokenKey::SKIRK_SPECIAL_ENERGY)
+}
+
+fn set_subtlety(duel: &mut Duel, value: i32) {
+    let skirk = character(duel, A, 0);
+    let tokens = &mut duel.cards.get_mut(&skirk).unwrap().tokens;
+    tokens.insert(TokenKey::SKIRK_SPECIAL_ENERGY, value);
+}
+
+/// A's Skirk takes Seven-Phase Flash from a Mutual Weapons Mentorship.
+fn seven_phase(duel: &mut Duel, catalog: &CardCatalog) {
+    let skirk = character(duel, A, 0);
+    play_new(duel, catalog, A, MENTORSHIP, &[skirk]);
+}
+
+#[test]
+fn havoc_warp_gains_two_subtlety_up_to_seven_and_a_mentorship_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    let skirk = character(&duel, A, 0);
+    let gauge = token(&duel, skirk, TokenKey::MAX_SKIRK_SPECIAL_ENERGY);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    let gained = subtlety(&duel);
+    let again = usable(&duel, catalog, 11162);
+    a_ends_round(&mut duel, catalog);
+    b_passes(&mut duel, catalog);
+    set_subtlety(&mut duel, 6);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!((gauge, gained, again), (7, 2, false));
+    assert_eq!(hand_cards(&duel, A, MENTORSHIP), 1);
+    assert_eq!(subtlety(&duel), 7);
+    assert_eq!(duel.character(skirk).unwrap().energy, 0);
+}
+
+#[test]
+fn havoc_ruin_needs_two_subtlety_and_deals_all_of_it_piercing_three_at_seven() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    set_subtlety(&mut duel, 1);
+    let short = usable(&duel, catalog, HAVOC_RUIN);
+    set_subtlety(&mut duel, 2);
+    let enough = usable(&duel, catalog, HAVOC_RUIN);
+    set_subtlety(&mut duel, 7);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+
+    assert_eq!((short, enough), (false, true));
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 7);
+    assert_eq!((hp(&duel, B, 1), hp(&duel, B, 2)), (FOE_HP - 3, FOE_HP - 3));
+    assert_eq!(subtlety(&duel), 0);
+}
+
+#[test]
+fn havoc_ruin_below_seven_subtlety_pierces_standby_foes_for_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    set_subtlety(&mut duel, 4);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 4);
+    assert_eq!(hp(&duel, B, 1), FOE_HP - 2);
+}
+
+#[test]
+fn reason_beyond_reason_makes_a_void_rift_after_an_own_cryo_reaction_three_times_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+
+    for _ in 0..4 {
+        aura(&mut duel, B, Element::Hydro);
+        effect(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
+    }
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
+
+    assert_eq!(hand_cards(&duel, A, VOID_RIFT), 3);
+}
+
+#[test]
+fn mutual_weapons_mentorship_turns_skirk_to_seven_phase_flash_for_the_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    let skirk = character(&duel, A, 0);
+
+    seven_phase(&mut duel, catalog);
+    let form = duel.cards[&skirk].id;
+    let burst = skill_of(catalog, form, SkillTag::Burst);
+    set_subtlety(&mut duel, 3);
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+    let (left, hit) = (subtlety(&duel), FOE_HP - hp(&duel, B, 0));
+    let aura = duel
+        .character(character(&duel, B, 0))
+        .unwrap()
+        .aura
+        .elements()
+        .to_vec();
+    next_round(&mut duel, catalog);
+
+    assert_eq!(form, CardId(SEVEN_PHASE_SKIRK));
+    assert_eq!(burst, SkillId(HAVOC_EXTINCTION));
+    assert_eq!((cost, left, hit), (1, 1, 2));
+    assert_eq!(aura, [Element::Cryo]);
+    assert!(in_play(&duel, A, SEVEN_PHASE_FLASH).is_empty());
+    assert_eq!(duel.cards[&skirk].id, CardId(1116));
+}
+
+#[test]
+fn seven_phase_flash_cuts_one_die_for_a_last_point_of_subtlety() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    seven_phase(&mut duel, catalog);
+    set_subtlety(&mut duel, 1);
+
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((cost, subtlety(&duel)), (2, 0));
+}
+
+#[test]
+fn a_mentorship_in_hand_is_discarded_for_a_subtlety_after_a_switch_and_as_a_round_starts() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    hand(&mut duel, A, MENTORSHIP);
+
+    switch_to(&mut duel, catalog, 1);
+    let (held, gained) = (hand_cards(&duel, A, MENTORSHIP), subtlety(&duel));
+    hand(&mut duel, A, MENTORSHIP);
+    next_round(&mut duel, catalog);
+
+    assert_eq!((held, gained), (0, 1));
+    assert_eq!(hand_cards(&duel, A, MENTORSHIP), 0);
+    assert_eq!(subtlety(&duel), 2);
+}
+
+#[test]
+fn havoc_extinction_turns_two_dice_cryo_and_discards_two_free_cards_for_subtlety() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    seven_phase(&mut duel, catalog);
+    for _ in 0..3 {
+        hand(&mut duel, A, VOID_RIFT);
+    }
+    let costly = hand_cards(&duel, A, FILLER);
+    let mut faces = vec![DieFace::Of(Element::Pyro); 4];
+    faces.insert(0, DieFace::Of(Element::Cryo));
+    duel.fields[0].dice = Dice::new(faces);
+
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Burst);
+
+    let cryo = duel.fields[0]
+        .dice
+        .faces()
+        .iter()
+        .filter(|face| **face == DieFace::Of(Element::Cryo))
+        .count();
+    assert_eq!((cost, cryo), (1, 2));
+    assert_eq!(hand_cards(&duel, A, VOID_RIFT), 1);
+    assert_eq!(hand_cards(&duel, A, FILLER), costly);
+    assert_eq!(subtlety(&duel), 2);
+}
+
+#[test]
+fn void_rift_discards_a_card_costing_three_for_two_subtlety() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    duel.fields[0].hand.clear();
+    hand(&mut duel, A, FILLER);
+
+    play_new(&mut duel, catalog, A, VOID_RIFT, &[]);
+    let (left, gained) = (hand_size(&duel, A), subtlety(&duel));
+    b_passes(&mut duel, catalog);
+    play_new(&mut duel, catalog, A, VOID_RIFT, &[]);
+
+    assert_eq!((left, gained), (0, 2));
+    assert_eq!(subtlety(&duel), 2);
+}
+
+#[test]
+fn far_to_fall_strikes_once_a_round_when_a_void_rift_is_played_or_discarded() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    equip(&mut duel, catalog, FAR_TO_FALL, 0);
+
+    play_new(&mut duel, catalog, A, VOID_RIFT, &[]);
+    let first = FOE_HP - hp(&duel, B, 0);
+    b_passes(&mut duel, catalog);
+    play_new(&mut duel, catalog, A, VOID_RIFT, &[]);
+    let second = FOE_HP - hp(&duel, B, 0);
+    a_ends_round(&mut duel, catalog);
+    hand(&mut duel, A, VOID_RIFT);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DiscardHand", "random": 1, "cost": 0}"#,
+    );
+
+    assert_eq!((first, second), (1, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 2);
+}
+
+#[test]
+fn the_gcg81_slice_five_skirk_is_playable() {
+    let catalog = pack!();
+
+    for id in [SKIRK[0], FAR_TO_FALL] {
+        assert!(catalog.is_playable(CardId(id)), "{id}");
+    }
+}
+
+const AZHDAHA: [u32; 3] = [2602, 1201, 1301];
+const CRYO_AZHDAHA: u32 = 6601;
+const HYDRO_AZHDAHA: u32 = 6602;
+const ABSORPTION: u32 = 126021;
+const CRYSTALLIZATION: u32 = 126022;
+const LUNAR_CYCLES_UNENDING: u32 = 226022;
+
+fn dice_of(duel: &Duel, who: Controller, element: Element) -> usize {
+    let faces = duel.fields[who.index()].dice.faces();
+
+    faces
+        .iter()
+        .filter(|face| **face == DieFace::Of(element))
+        .count()
+}
+
+fn holds_card(duel: &Duel, holder: CardGuid, id: u32) -> bool {
+    let attachments = &duel.character(holder).unwrap().attachments;
+
+    attachments
+        .iter()
+        .any(|card| duel.cards[card].id == CardId(id))
+}
+
+/// The elements Azhdaha's Elemental Absorption has recorded.
+fn absorbed(duel: &Duel) -> i32 {
+    token(duel, in_play(duel, A, ABSORPTION)[0], COUNTER)
+}
+
+#[test]
+fn aura_of_majesty_absorbs_the_element_it_crystallizes_and_gains_its_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AZHDAHA, FOES);
+    let azhdaha = character(&duel, A, 0);
+    aura(&mut duel, B, Element::Cryo);
+    let cryo = dice_of(&duel, A, Element::Cryo);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    let skills = &catalog.character(duel.cards[&azhdaha].id).unwrap().skills;
+    assert_eq!(duel.cards[&azhdaha].id, CardId(CRYO_AZHDAHA));
+    assert!(skills.contains(&SkillId(66013)));
+    assert_eq!(dice_of(&duel, A, Element::Cryo), cryo + 1);
+    assert_eq!(absorbed(&duel), 1);
+    assert!(!holds_card(&duel, azhdaha, CRYSTALLIZATION));
+}
+
+#[test]
+fn aura_of_majesty_without_a_crystallize_attaches_crystallization_which_absorbs_a_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AZHDAHA, FOES);
+    let azhdaha = character(&duel, A, 0);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let attached = holds_card(&duel, azhdaha, CRYSTALLIZATION);
+    let hydro = dice_of(&duel, A, Element::Hydro);
+    effect(&mut duel, catalog, B, &damage("Hydro", 1, "OpponentActive"));
+
+    assert!(attached);
+    assert!(!holds_card(&duel, azhdaha, CRYSTALLIZATION));
+    assert_eq!(duel.cards[&azhdaha].id, CardId(HYDRO_AZHDAHA));
+    assert_eq!(dice_of(&duel, A, Element::Hydro), hydro + 1);
+}
+
+#[test]
+fn decimating_rockfall_deals_one_more_per_element_absorbed_and_a_repeat_counts_once() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AZHDAHA, FOES);
+    let azhdaha = character(&duel, A, 0);
+    let foe = character(&duel, B, 0);
+    aura(&mut duel, B, Element::Cryo);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    for (skill, element) in [(66013, "Hydro"), (66023, "Cryo")] {
+        pay(&mut duel, catalog, A, |dice| Operation::Attack {
+            skill: SkillId(skill),
+            dice,
+        });
+        duel.character_mut(azhdaha).unwrap().aura.clear();
+        effect(&mut duel, catalog, B, &damage(element, 1, "OpponentActive"));
+    }
+    let form = duel.cards[&azhdaha].id;
+    duel.character_mut(foe).unwrap().aura.clear();
+    let before = hp(&duel, B, 0);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+
+    assert_eq!(form, CardId(CRYO_AZHDAHA));
+    assert_eq!(absorbed(&duel), 2);
+    assert_eq!(before - hp(&duel, B, 0), 6);
+}
+
+#[test]
+fn lunar_cycles_unending_attaches_crystallization_and_gives_a_die_per_party_element() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AZHDAHA, FOES);
+    let azhdaha = character(&duel, A, 0);
+    duel.fields[0].dice = Dice::new(vec![DieFace::Omni; 8]);
+    let before = [Element::Geo, Element::Hydro, Element::Pyro, Element::Cryo]
+        .map(|element| dice_of(&duel, A, element));
+
+    play_new(&mut duel, catalog, A, LUNAR_CYCLES_UNENDING, &[azhdaha]);
+
+    let after = [Element::Geo, Element::Hydro, Element::Pyro, Element::Cryo]
+        .map(|element| dice_of(&duel, A, element));
+    assert!(holds_card(&duel, azhdaha, CRYSTALLIZATION));
+    assert_eq!(
+        after[..3],
+        before[..3]
+            .iter()
+            .map(|count| count + 1)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(after[3], before[3]);
+}
+
+#[test]
+fn the_gcg81_slice_five_azhdaha_is_playable() {
+    let catalog = pack!();
+
+    for id in [AZHDAHA[0], LUNAR_CYCLES_UNENDING] {
+        assert!(catalog.is_playable(CardId(id)), "{id}");
+    }
+}
+
+const NARWHAL: [u32; 3] = [2204, 1201, 1301];
+const DOMAIN: u32 = 122041;
+const ANATOMY: u32 = 122042;
+const DARK_SHADOW: u32 = 122043;
+const LIGHTLESS_FEEDING: u32 = 222041;
+/// Toss-Up, Strategize and Magic Guide: no dice, one and two.
+const COSTING: [u32; 3] = [332003, 332004, 311101];
+
+/// `ids` become A's whole hand, then an effect discards all of it.
+fn devour(duel: &mut Duel, catalog: &CardCatalog, ids: &[u32]) {
+    duel.fields[0].hand.clear();
+    for id in ids {
+        hand(duel, A, *id);
+    }
+
+    effect(duel, catalog, A, r#"{"type": "DiscardHand"}"#);
+}
+
+fn domain_pending(duel: &Duel) -> i32 {
+    token(duel, in_play(duel, A, DOMAIN)[0], TokenKey::SHIELD)
+}
+
+#[test]
+fn the_domain_devours_three_discards_of_one_cost_into_three_max_hp_as_the_round_ends() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    let narwhal = character(&duel, A, 0);
+    let max_hp = duel.character(narwhal).unwrap().max_hp;
+
+    devour(&mut duel, catalog, &[FILLER; 3]);
+    let pending = domain_pending(&duel);
+    let highest = [21, 22].map(|key| token(&duel, narwhal, TokenKey(key)));
+    next_round(&mut duel, catalog);
+
+    let anatomy = in_play(&duel, A, ANATOMY);
+    assert_eq!((pending, highest), (3, [3, 3]));
+    assert_eq!(duel.character(narwhal).unwrap().max_hp, max_hp + 3);
+    assert_eq!(hp(&duel, A, 0), max_hp + 3);
+    assert_eq!(token(&duel, anatomy[0], TokenKey::LIFE), 3);
+    assert_eq!(domain_pending(&duel), 0);
+}
+
+#[test]
+fn the_domain_grows_one_for_three_costs_apart_and_two_for_a_pair() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+
+    devour(&mut duel, catalog, &COSTING);
+    let apart = domain_pending(&duel);
+    devour(
+        &mut duel,
+        catalog,
+        &[FILLER, COSTING[1], FILLER, COSTING[0]],
+    );
+
+    assert_eq!(apart, 1);
+    assert_eq!(domain_pending(&duel), 3);
+}
+
+#[test]
+fn a_tuned_card_is_devoured_too() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    duel.fields[0].hand.clear();
+    let card = hand(&mut duel, A, FILLER);
+    duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Pyro)]);
+
+    let tune = Operation::Tune { card, die: 0 };
+    duel.apply(catalog, A, tune, T0).unwrap();
+
+    let narwhal = character(&duel, A, 0);
+    assert_eq!(token(&duel, narwhal, TokenKey(21)), 3);
+}
+
+#[test]
+fn starfall_shower_deals_one_more_per_three_anatomy_stacks_and_discards_the_costliest() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    duel.fields[0].hand.clear();
+    for id in [COSTING[0], FILLER, COSTING[1]] {
+        hand(&mut duel, A, id);
+    }
+    let anatomy = create(
+        &mut duel,
+        catalog,
+        A,
+        ANATOMY,
+        Place::Status { on: Target::Active },
+    );
+    duel.cards
+        .get_mut(&anatomy)
+        .unwrap()
+        .tokens
+        .insert(TokenKey::LIFE, 7);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 3);
+    assert_eq!(hand_cards(&duel, A, FILLER), 0);
+    assert_eq!(hand_size(&duel, A), 2);
+}
+
+#[test]
+fn ravaging_devourer_summons_a_dark_shadow_from_the_costliest_devoured_cards() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    devour(&mut duel, catalog, &[FILLER, COSTING[2], FILLER]);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let shadow = in_play(&duel, A, DARK_SHADOW)[0];
+    let (power, usages) = (
+        token(&duel, shadow, COUNTER),
+        token(&duel, shadow, TokenKey::LIFE),
+    );
+    let pierced = FOE_HP - hp(&duel, B, 1);
+    let taken = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 2, "OpponentActive"),
+    );
+
+    assert_eq!((power, usages, pierced), (3, 2, 1));
+    assert_eq!(taken, 1);
+    assert!(in_play(&duel, A, DARK_SHADOW).is_empty());
+}
+
+#[test]
+fn dark_shadow_deals_its_attack_power_as_electro_in_the_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    devour(&mut duel, catalog, &[FILLER, FILLER, FILLER]);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let foe = character(&duel, B, 0);
+    duel.character_mut(foe).unwrap().aura.clear();
+    let before = hp(&duel, B, 0);
+
+    next_round(&mut duel, catalog);
+
+    let shadow = in_play(&duel, A, DARK_SHADOW)[0];
+    assert_eq!(before - hp(&duel, B, 0), 3);
+    assert_eq!(token(&duel, shadow, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn lightless_feeding_heals_the_narwhal_by_the_cost_of_the_card_starfall_shower_discards() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    let narwhal = character(&duel, A, 0);
+    duel.character_mut(narwhal).unwrap().hp = 1;
+    duel.fields[0].hand.clear();
+    for id in [FILLER, COSTING[0], FILLER] {
+        hand(&mut duel, A, id);
+    }
+
+    equip(&mut duel, catalog, LIGHTLESS_FEEDING, 0);
+    let healed = hp(&duel, A, 0);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!(healed, 4);
+    assert_eq!(hp(&duel, A, 0), 4);
+    assert_eq!(hand_size(&duel, A), 1);
+}
+
+#[test]
+fn the_gcg81_slice_five_narwhal_is_playable() {
+    let catalog = pack!();
+
+    for id in [NARWHAL[0], LIGHTLESS_FEEDING] {
+        assert!(catalog.is_playable(CardId(id)), "{id}");
+    }
+}
+
+const COLUMBINA: [u32; 3] = [1217, 1201, 1301];
+const LUNAR_DOMAIN: u32 = 112171;
+const GRAVITY_RIPPLE: u32 = 112172;
+const COLUMBINA_RES: u32 = 112173;
+const MOONDRIFT_HARMONY: u32 = 211;
+const MOONDRIFT: u32 = 212;
+const RADIANCE_OVER_BLOSSOMS: u32 = 212171;
+
+/// HP B's active character loses when A's active one hits it with `element` over Hydro.
+fn lunar_hit(duel: &mut Duel, catalog: &CardCatalog, element: &str) -> u32 {
+    aura(duel, B, Element::Hydro);
+
+    loss(duel, catalog, A, &damage(element, 1, "OpponentActive"))
+}
+
+#[test]
+fn columbina_turns_a_foes_hydro_crystallize_into_lunar_crystallize_and_a_moondrift_harmony() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    let columbina = character(&duel, A, 0);
+
+    let lost = lunar_hit(&mut duel, catalog, "Geo");
+
+    assert_eq!(lost, 3);
+    assert_eq!(hand_cards(&duel, A, MOONDRIFT_HARMONY), 1);
+    assert_eq!(token(&duel, columbina, TokenKey(19)), 1);
+}
+
+#[test]
+fn moonsign_benediction_strikes_after_a_lunar_reaction_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+
+    let first = lunar_hit(&mut duel, catalog, "Electro");
+    let second = lunar_hit(&mut duel, catalog, "Electro");
+
+    assert_eq!((first, second), (2, 1));
+    assert_eq!(in_play(&duel, A, THUNDERCLOUD).len(), 1);
+}
+
+#[test]
+fn lunar_domain_raises_lunar_charged_by_two_with_three_more_shocks_and_thundercloud_to_three() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let domain = in_play(&duel, A, LUNAR_DOMAIN)[0];
+
+    let lost = lunar_hit(&mut duel, catalog, "Electro");
+    let shocks = marks(&duel, B, CardMark::ElectricShock).0;
+    let left = token(&duel, domain, TokenKey::LIFE);
+    let before = hp(&duel, B, 0);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "TriggerEndPhase", "target": "Summons"}"#,
+    );
+
+    assert_eq!((lost, shocks, left), (4, 4, 2));
+    assert_eq!(before - hp(&duel, B, 0), 3);
+}
+
+#[test]
+fn lunar_domain_makes_lunar_bloom_reduce_three_cards_and_lunar_crystallize_make_three_harmonies() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let domain = in_play(&duel, A, LUNAR_DOMAIN)[0];
+    let reduced = marks(&duel, A, CardMark::CostReduction).0;
+
+    lunar_hit(&mut duel, catalog, "Dendro");
+    let bloomed = marks(&duel, A, CardMark::CostReduction).0;
+    lunar_hit(&mut duel, catalog, "Geo");
+
+    assert_eq!(bloomed - reduced, 3);
+    assert_eq!(hand_cards(&duel, A, MOONDRIFT_HARMONY), 3);
+    assert_eq!(token(&duel, domain, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn eternal_tides_leaves_gravity_ripple_dealing_one_hydro_each_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let ripple = in_play(&duel, A, GRAVITY_RIPPLE)[0];
+    let before = hp(&duel, B, 0);
+
+    next_round(&mut duel, catalog);
+
+    assert_eq!(before - hp(&duel, B, 0), 1);
+    assert_eq!(token(&duel, ripple, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn moondrift_harmony_summons_moondrift_and_its_third_effect_deals_three_geo() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+
+    play_new(&mut duel, catalog, A, MOONDRIFT_HARMONY, &[]);
+    let moondrift = in_play(&duel, A, MOONDRIFT)[0];
+    let first = (
+        token(&duel, moondrift, COUNTER),
+        token(&duel, moondrift, TokenKey::LIFE),
+    );
+    play_new(&mut duel, catalog, A, MOONDRIFT_HARMONY, &[]);
+    let before = hp(&duel, B, 0);
+    play_new(&mut duel, catalog, A, MOONDRIFT_HARMONY, &[]);
+
+    assert_eq!(first, (1, 2));
+    assert_eq!(before - hp(&duel, B, 0), 3);
+    assert_eq!(token(&duel, moondrift, COUNTER), 1);
+}
+
+#[test]
+fn moondew_cascade_tops_the_deck_with_a_reduced_card_and_strikes_from_the_third_lunar_reaction() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+
+    let hits = [0; 4].map(|_| lunar_hit(&mut duel, catalog, "Dendro"));
+
+    assert_eq!(hits, [3, 2, 3, 2]);
+    assert!(marks(&duel, A, CardMark::CostReduction).1 > 0);
+}
+
+#[test]
+fn radiance_over_blossoms_and_peaks_answers_each_lunar_reaction() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    equip(&mut duel, catalog, RADIANCE_OVER_BLOSSOMS, 0);
+    let ripple = in_play(&duel, A, GRAVITY_RIPPLE).len();
+    let charged = energy(&duel, A);
+
+    lunar_hit(&mut duel, catalog, "Electro");
+    let charged = energy(&duel, A) - charged;
+    lunar_hit(&mut duel, catalog, "Dendro");
+    let res = in_play(&duel, A, COLUMBINA_RES).len();
+    let taken = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 2, "OpponentActive"),
+    );
+    for _ in 0..3 {
+        lunar_hit(&mut duel, catalog, "Geo");
+    }
+
+    assert_eq!((ripple, charged, res, taken), (1, 1, 1, 1));
+    assert_eq!(in_play(&duel, A, MOONDRIFT).len(), 1);
+    assert_eq!(hand_cards(&duel, A, MOONDRIFT_HARMONY), 1);
+}
+
+#[test]
+fn the_gcg81_slice_five_columbina_is_playable() {
+    let catalog = pack!();
+
+    for id in [COLUMBINA[0], RADIANCE_OVER_BLOSSOMS, MOONDRIFT_HARMONY] {
+        assert!(catalog.is_playable(CardId(id)), "{id}");
+    }
+}
