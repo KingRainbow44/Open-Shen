@@ -450,7 +450,8 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     let difficulty = match RogueCellType::from_code(cell.cell_type).unwrap_or_default() {
         RogueCellType::Boss => RogueMonsterDifficulty::Boss,
         RogueCellType::Elite => elite.unwrap_or_default(),
-        _ => RogueMonsterDifficulty::Normal,
+        RogueCellType::Normal => RogueMonsterDifficulty::Normal,
+        _ => return debug!("roguelike room {} has no challenge", cell.cell_id),
     };
     let Some(stage_row) = tables.stages.get(stage.stage_id) else {
         return;
@@ -1117,6 +1118,23 @@ mod tests {
                 (SECOND_NORMAL, NONE),
             ]
         );
+    }
+
+    #[test]
+    fn a_challenge_won_outside_a_combat_room_pays_nothing() {
+        let (mut harness, _) = in_level();
+        let player = harness.player;
+
+        settle_challenge(&mut harness.world, player, group(SPRING));
+        settle_challenge(&mut harness.world, player, group(CHEST));
+        settle_challenge(&mut harness.world, player, group(INIT));
+
+        let unpaid = stage(&harness);
+        assert_eq!((unpaid.cached_coin_b_num, unpaid.cached_coin_c_num), (0, 0));
+        assert!(unpaid.finished_challenges.is_empty());
+        let activity = ActivityId(ROGUELIKE);
+        let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        assert_eq!(detail.unwrap().coin_a, 0);
     }
 
     #[test]
