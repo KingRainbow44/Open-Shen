@@ -3488,5 +3488,5 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `a_parentless_miss_succeeds_and_a_miss_under_a_parent_still_fails`, seen failing on a
     `todo!()` stub first.
   - Client recovery: whether the 7.2 client wants retcode 0 for every NPC it destroys, Paimon's
-    included. QST-81's Paimon check is unticked (its code changed) and the new popup check
-    carries that blocker.
+    included. QST-81's Paimon check is unticked (its code changed) and carries that question as a
+    note; the new popup check runs today.
