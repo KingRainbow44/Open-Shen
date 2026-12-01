@@ -15845,42 +15845,52 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
   - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`)
   - blocked: prerequisite (the 7.2 client lacks `StartArenaChallengeLevelReq` too: it starts an arena level with the 7.2-only `CheckArenaChallengeLevelReq` and `EnterArenaChallengeLevelReq`, DUN-113)
+  - partial: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `CrystalLinkEnterDungeonReq` and `EnterChessDungeonReq` are answered by their handlers on the base schema, as the 7.2 client has no command for them / `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq`, `SelectAsterMidDifficultyReq` and `StartArenaChallengeLevelReq` have no handler on main, only the closed-activity stub's `ACTIVITY_CLOSE`
   - [ ] **In-game:** with a character trial event scheduled, enter a trial from its page; the gate trace shows `EnterTrialAvatarActivityDungeonReq` (20741) decoded, never undecodable, and answered on 29493.
 - [ ] **PRO-160** The Effigy Challenge requests have 7.2 commands: `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks the three requests)
+  - blocked: prerequisite (no handler on main answers the three requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
 - [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
     - blocked: client recovery (the 7.2 command ids of the four requests)
 - [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply, 009 11-27 third pass).
   - blocked: prerequisite (the 7.2 client lacks the three requests)
+  - blocked: prerequisite (no handler on main answers the three requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
 - [ ] **PRO-174** The Sea Lamp requests have 7.2 commands: `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq`)
   - blocked: prerequisite (the 7.2 client lacks `SeaLampTakePhaseRewardReq`: of the two unmapped requests holding `activity_id` and one other uint32, 34102 sits above 30000 with the post-3.4 commands and 25678 is an activity module request eight activity pages send, 009 11-27 second pass)
+  - blocked: prerequisite (no handler on main answers the three requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.
 - [ ] **PRO-175** The Vintage Market requests have 7.2 commands: `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`.
   - blocked: prerequisite (the 7.2 client lacks the six Vintage Market requests)
+  - blocked: prerequisite (no handler on main answers the six requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Vintage Market event scheduled, start a store round and deliver an item; the gate trace shows `VintageMarketStartStorePlayReq` and `VintageMarketDeliverItemReq` decoded, never undecodable.
 - [x] **PRO-176** The Fungus Fighters requests `FungusCultivateReq` and `FungusRenameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - [ ] **In-game:** with the Fungus Fighters event scheduled, cultivate a fungus and rename it; the gate trace shows both requests decoded, never undecodable.
     - blocked: client recovery (the 7.2 command ids of both requests)
 - [ ] **PRO-177** The Lantern Rite fireworks reform has a 7.2 command: `LanternRiteDoFireworksReformReq`.
   - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`)
+  - blocked: prerequisite (no handler on main answers it on the base schema: the closed-activity stub answers it with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
 - [ ] **PRO-178** The roguelike and rogue diary requests have 7.2 commands: `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`.
   - blocked: prerequisite (the 7.2 client lacks `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`)
   - blocked: prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` and their replies: only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass)
+  - blocked: prerequisite (no handler on main answers the five requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
 - [ ] **PRO-179** The Fleur Fair requests have 7.2 commands: `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`.
   - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
+  - blocked: prerequisite (no handler on main answers the three requests on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
   - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
+  - blocked: prerequisite (no handler on main answers it on the base schema: the closed-activity stub answers it with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
 - [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped. `GearActivityFinishPlayPictureReq` is not listed: the 7.2 client has no command for it (FEA-286).
   - partial: `ReceivedTrialAvatarActivityRewardReq` is 20742 (`trial_avatar_index_id` 2, 009 11-27 third pass)
   - blocked: prerequisite (the 7.2 client lacks `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no cmd id in the export, 009 11-27 census)
+  - blocked: prerequisite (no handler on main answers the seven requests or `SalesmanTakeRewardReq` on the base schema: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [x] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon` and `received_reward`, and `TrialAvatarInDungeonIndexNotify`.
@@ -15905,6 +15915,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
   - partial: `MistTrialFloorLevelNotify` is 29696 (`dungeon_scene_id` 2, `floor_level` 13)
   - blocked: prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`)
+  - blocked: prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`: the dig script's widget retract logs it as not sent)
   - [ ] **In-game:** with a mist trial activity open, clear a floor; the trial page shows the next floor unlocked without a relog, from `MistTrialFloorLevelNotify`.
 - [x] **PRO-184** The seven gallery score notifies `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`: the server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-344
