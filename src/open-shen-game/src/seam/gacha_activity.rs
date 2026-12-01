@@ -1,4 +1,4 @@
-//! With feature-activity and feature-widget, gathers and boss kills reach the gacha activity's targets.
+//! With feature-activity and feature-widget, gathers and boss kills reach gacha targets.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::gacha_activity::update_target;
