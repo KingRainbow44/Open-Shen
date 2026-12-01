@@ -54,12 +54,16 @@ pub(crate) fn on_projector_option(
     }
 }
 
-/// Official order: the scene, the owner, the entity, its type and group, then the op.
+/// Official order: the scene, a big world, the owner, the gadget, its type and group, the op.
 fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(ctx.player)
         .ok_or(Retcode::FAIL)?
         .scene;
+
+    if world.resource::<WorldOwner>().kind == WorldKind::Home {
+        return Err(Retcode::FAIL);
+    }
     if is_guest(world, ctx.uid) {
         if world.resource::<ProjectorRules>().owner_only {
             return Err(Retcode::MP_NOT_IN_MY_WORLD);
@@ -68,9 +72,10 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     }
 
     let id = EntityId::from_raw(req.entity_id);
-    let gadget = entity_by_id(world, scene, id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
-    let kind = world.get::<Gadget>(gadget).map(|held| held.kind);
-    if kind != Some(GadgetType::Projector) || world.get::<FromGroup>(gadget).is_none() {
+    let (gadget, kind) = entity_by_id(world, scene, id)
+        .and_then(|entity| Some((entity, world.get::<Gadget>(entity)?.kind)))
+        .ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    if kind != GadgetType::Projector || world.get::<FromGroup>(gadget).is_none() {
         return Err(Retcode::FAIL);
     }
 
@@ -161,6 +166,38 @@ mod tests {
         let id = harness.entity_id(plain).raw();
         assert_eq!(option(&mut harness, OWNER, id, CREATE), Retcode::FAIL);
         assert_eq!(state(&harness, plain), GadgetState::DEFAULT);
+    }
+
+    #[test]
+    fn an_entity_that_is_not_a_gadget_does_not_exist() {
+        let (mut harness, _) = with_gadget(PROJECTOR);
+        let scene = harness.big_world();
+        harness.add_guest();
+        let avatar = harness.enter(GUEST, scene, AT);
+        let id = harness.entity_id(avatar).raw();
+
+        assert_eq!(
+            option(&mut harness, OWNER, id, CREATE),
+            Retcode::ENTITY_NOT_EXIST
+        );
+    }
+
+    #[test]
+    fn a_home_world_refuses_before_the_owner_check() {
+        let (mut harness, projector) = with_gadget(PROJECTOR);
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(GUEST, scene, AT);
+        let id = harness.entity_id(projector).raw();
+
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+        harness
+            .world
+            .insert_resource(ProjectorRules { owner_only: true });
+
+        assert_eq!(option(&mut harness, OWNER, id, CREATE), Retcode::FAIL);
+        assert_eq!(option(&mut harness, GUEST, id, CREATE), Retcode::FAIL);
+        assert_eq!(state(&harness, projector), GadgetState::DEFAULT);
     }
 
     #[test]
