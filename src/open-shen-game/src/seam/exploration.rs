@@ -1567,7 +1567,7 @@ mod tests {
         HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
         MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
         RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
-        WeaponTables, WorldAreaAction,
+        WatcherTables, WeaponTables, WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -1757,6 +1757,7 @@ suites = {
             city_levelups: Table::from_rows("city levels", vec![level_2]).unwrap(),
             ..ExplorationTables::default()
         });
+        pack.set_watcher(WatcherTables::default());
         pack.set_quest(QuestTables::default());
         pack
     }

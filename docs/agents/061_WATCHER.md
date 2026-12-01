@@ -80,6 +80,7 @@ crates/open-shen-player-watcher/
                     stats.rs
   src/stats.rs      the skill collector, the 1 s interval flags, records, motion times
   src/global.rs     global watchers and predicates
+  src/world_watcher.rs  world watchers: every row not disused, live from spawn
   src/push_tips.rs  PushTips, start, the all-data notify, GetPushTipsRewardReq
   src/client.rs     WatcherEventNotify, the change and all-data notifies, the ability grant
   src/persist.rs    the PersistEntry
@@ -102,10 +103,10 @@ pub enum WatcherKind {
     BattlePass = 3,       // BattlePassMissionExcelConfigData (064)
     Investigation = 4,    // InvestigationTargetConfigData (069)
     Global = 5,           // GlobalWatcherConfigData (this crate)
-    World = 6,            // WorldWatcherConfigData (062)
+    World = 6,            // WorldWatcherConfigData (this crate)
     H5Activity = 7,       // H5ActivityWatcherExcelConfigData (062)
-    Reunion = 8,          // ReunionWatcherExcelConfigData (062)
-    ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (062)
+    Reunion = 8,          // ReunionWatcherExcelConfigData (084)
+    ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (084)
     MpPlay = 10,          // MpPlayWatcherConfigData (062)
     TrialAvatar = 11,     // TrialAvatarActivityDataExcelConfigData (062)
     Beyond = 12,          // the Beyond* watcher tables (062)
@@ -385,6 +386,41 @@ impl PushTips {
     /// Every held tip and its state, ascending id.
     pub fn iter(&self) -> impl Iterator<Item = (u32, PushTipsState)> + '_;
 }
+```
+
+### World watchers (`world_watcher.rs`)
+
+`WorldWatcherConfigData` (147 7.2 rows, 3 `isDisuse`) is post-3.4: neither the 3.4 server nor
+the 3.4 or 4.0 data has it, so this design follows the 7.2 data and the 7.2 messages' shapes.
+Its rows are open-world goals (offering quests, local legends, the holiday memory book):
+`FINISH_QUEST_AND` (54), `COMBAT_CONFIG_COMMON` (47), `FINISH_PARENT_QUEST_AND` (42),
+`FINISH_QUEST_OR` (2), `FINISH_DIFF_GALLERY` (1) and `COMBAT_MULTICOND_CONFIG_COMMON` (1). All but
+`FINISH_DIFF_GALLERY` run on the existing handlers; that kind has none yet (QST-145's post-3.4
+kinds), so its one row, the holiday memory book 100000000, is added but never moves. The combat
+rows name a level ability's modifier, whose `ServerFinishWatcherMixin` steps them through
+`add_raw` like any other kind.
+
+1. Owner: this crate, as for global watchers. At `PlayerPhase::Spawned` every row not
+   `isDisuse` is added as `WatcherId::new(WatcherKind::World, row id)` with its
+   `triggerConfig` and `progress` (`add_all`), so a world move re-adds them as achievements do.
+   No row has predicates; `condId` is not read (open question 3).
+2. A finished world watcher stays live: unlike a global one it is not retired, since its reward
+   is taken later (below) and the client reads its progress.
+3. Not built, client recovery: what consumes a finished world watcher. The 7.x messages are
+   `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `WorldWatcherInfoUpdateNotify`
+   (`WorldWatcherInfo`: total progress, reward taken, a gallery state map),
+   `TakeWorldWatcherRewardReq` and `TakeWorldWatcherRewardBatchReq` with their replies, refused
+   with `RETCODE_WORLD_WATCHER_REWARD_NOT_FINISHED` (14451) or `_TAKEN` (14452); the reward is the
+   row's `rewardID` under the item limit type of its `WorldWatcherRewardedGoalConfigData` group.
+   The v65, v66 and v70 `name_translation.toml` in the protocol crate name them (v70 also the
+   batch forms and `WorldWatcherInfoUpdateNotify`), but neither the base schema nor the 7.2 dump
+   does, so their 7.2 command ids are not recovered; the reward's action reason and item limit
+   types have no base code either. The take, its saved taken flag and the notifies wait on that
+   recovery (QST-292).
+
+```rust
+/// Every row not disused, added as `WatcherKind::World`; a world move re-adds them.
+pub(crate) fn on_spawned(world: &mut World, player: Entity);
 ```
 
 ### Stat collectors and records (`stats.rs`)
@@ -827,7 +863,9 @@ built on that reading and marked as an assumption pending the maintainer. Built 
 and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
 pass schedule runs). Built so (11-30, build-first sprint, built on the assumed answer):
 the three `*_AREA_EXPLORE_PERCENT` kinds and the six activity play level kinds (Progress 11-30
-15:50). Each recovered type gets a catalog note naming
+15:50); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds, `ANY_AVATAR_UPGRADE_LEVEL`,
+`ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` (Progress 12-01). Each recovered
+type gets a catalog note naming
 its evidence and an in-game check on one goal that uses it.
 
 Recovery order (agent; a work list, not a ruling on meaning): client-mode types first (one static
@@ -922,7 +960,7 @@ then `PushTipsAllDataNotify`. Not built: `WatcherEventStageNotify` (client secti
 | `BattlePassMissionExcelConfigData` | 590 | 064 | present |
 | `InvestigationTargetConfigData` | 254 | 069 | present |
 | `H5ActivityWatcherExcelConfigData`, `ReunionWatcherExcelConfigData`, `ReunionV2WatcherExcelConfigData`, `MpPlayWatcherConfigData`, `TrialAvatarActivityDataExcelConfigData`, the `Beyond*` watcher tables | 1,005 together | 062 | present |
-| `WorldWatcherConfigData` | 147 | 062 | present (`condId`, `rewardID`) |
+| `WorldWatcherConfigData` | 147 | 061 | loaded as `WatcherTables::worlds`; `condId` and `rewardID` not read |
 
 Across these the 7.2 data uses 686 trigger types in 9,855 watcher rows: 357 types (6,445 rows)
 exist in 3.4, 329 types (3,410 rows) do not. The 3.4 code defines 383 trigger names: 368 server
@@ -956,6 +994,8 @@ Unit tests:
 - `table/quest.rs`: `finish_quest_and_counts_each_listed_quest_once`,
   `finish_quest_or_finishes_on_any_listed_quest`,
   `an_and_watcher_added_after_its_quests_finished_is_done_at_once`.
+- `world_watcher.rs`: `every_world_watcher_row_not_disused_is_live_from_spawn`,
+  `a_finish_quest_and_world_watcher_steps_once_its_quests_finish_and_stays_live`.
 - `table/item.rs`: `obtain_material_num_counts_only_the_named_materials`,
   `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`,
   `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`.
@@ -1072,8 +1112,8 @@ achievements) under the feature each proves:
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
     assumed readings (Progress 11-26), the `*_AREA_EXPLORE_PERCENT` and activity play level kinds
-    too (Progress 11-30 15:50). The rest wait on 079 "Post-3.4 quest, talk and watcher server
-    types" (QST-145).
+    too (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds (Progress 12-01). The rest
+    wait on 079 "Post-3.4 quest, talk and watcher server types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
@@ -1196,6 +1236,9 @@ achievements) under the feature each proves:
    check.
    Answered (human, 11-28-2026): build with p0 the level, p1 the avatars, p2 the dungeons, as
    built.
+3. World watchers: what does `condId` (1001 to 1005 on 101 of the 147 rows) gate? No 7.2 table
+   holds those ids and 3.4 has no world watchers. Recommended: nothing server-side, read as the
+   client's grouping, so every row not disused is live from spawn, as built.
 
 ## Progress
 
@@ -2896,3 +2939,44 @@ achievements) under the feature each proves:
   moves only once something starts a level. Not run.
 - [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
   leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
+- [12-01-2026] (13:33:20) World watchers on `fix/player-watcher-world-watchers` (QST-291): an
+  audit of main found `WorldWatcherConfigData` never loaded and `WatcherKind::World` never
+  added, so QST-139's "world watchers run on the engine" did not hold. Resources load the table
+  (017, same date); `world_watcher.rs` owns it ("World watchers"): every row not disused is
+  added at `Spawned` and steps through the existing handlers (`FINISH_DIFF_GALLERY` has none, so
+  its one row never moves), a finished one stays live. 3.4 has no world watchers, so the owner
+  and the live-from-spawn rule follow the 7.2 data; `condId` is open question 3, built on the
+  assumed answer (every row live). The reward take and the world watcher notifies (QST-292) are
+  not built: the v65, v66 and v70 name translations name their messages, but their 7.2 command
+  ids are not recovered. Tests seen failing on a `todo!()` stub first. Not run.
+- [12-01-2026] `WatcherKind::ReunionV2` gets its owner on `feat/feature-reunion-v2-watchers`:
+  feature-reunion adds the V2 schedule's watcher group while a reunion runs and drops every
+  `ReunionV2` watcher at the settle with the new `delete_kind` (084 "V2 watchers"), so the
+  explore percent kinds and `FINISH_CHAPTER` move those rows. Its unlock area, avatar and weapon
+  level and Beyond kinds still have no route (QST-145). Not run.
+- [12-01-2026] The five kinds the Stellar Reunion V2 rows use and no code moved (QST-145), on
+  `feat/player-watcher-area-level-kinds`, build-first sprint. All are post-3.4, so no official
+  class exists; built on the assumed answer, each reading taken from the 7.2 rows' params and goal
+  texts and the nearest 3.4 class (agent picks, pending the maintainer; 079 "Post-3.4 quest, talk
+  and watcher server types" names what settles them). The four with an event on main are
+  `Recovered` server entries on the events player-core already raises, so no new reporter:
+  - `UNLOCK_ANY_SPECIFIC_AREA` (5 7.2 reunion rows, p0 the scene, p1 the areas, progress 1) and
+    `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (12 rows, p0 the areas): official `UnlockAreaWatcher`
+    with "any" for "all", as the goal texts' "any Statue of The Seven in A, B or C" read, on
+    `AreaUnlocked`. The watcher event carries player-core's scene, which only
+    `UNLOCK_ANY_SPECIFIC_AREA` reads (p0); the multi-scene kind matches the area alone, as level 1
+    area ids are unique across scenes in the 7.2 data. The refreshes count an area unlocked
+    before the add, in scene p0 or in the scene its `WorldAreaConfigData` level 1 row names, as
+    `UNLOCK_AREA`'s does.
+  - `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (3 rows each, no params, progress 20
+    to 60): every level a character or weapon gains adds one, as "level up any characters a total
+    of N levels" reads and as `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` counts; on `AvatarLevelUp`
+    and `WeaponUpgraded`, an upgrade that gains no level adding nothing. No refresh: levels gained
+    before the add do not count.
+  - `BEYOND_FINISH_PLAY_CNT_REACH` (27 rows over the Beyond and reunion tables, no params): a
+    `Recovered` leaf, one per Miliastra Wonderland play finished ("Play N Wonderland stages"),
+    through `report` with param 0 and delta 1; the nearest 3.4 shape is `HUNTING_FINISH_NUM`'s
+    param-free count per finish. Nothing on main runs a Wonderland play and main lacks its 7.2
+    messages, so its check keeps a prerequisite and client recovery.
+  - Tests seen failing first on `todo!()` stubs and, for the leaf, on the missing entry. In-game
+    checks under QST-145, not run.

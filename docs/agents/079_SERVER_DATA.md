@@ -742,6 +742,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,169 entries in 1,803 groups
   (1,744 in scene 3): 1,007 give a chest whose script has no drop its tag, and 1,162 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
+  (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1456,6 +1459,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,080 of the 34,249 sub quests, on every
   step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,091 of the 34,249 sub quests, on every
+  step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1648,6 +1653,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (series, key type, trigger key) and its series row. Through 74025, the step's progress in
   `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
   play scored, gives what each id accumulates and which play writes it.
+- [12-01-2026] `UNREGISTER_DYNAMIC_GROUP`'s 7.2 third param (QST-71, 059 Progress 12-01
+  13:49:41) names a `QuestPlaceConfigData` place; 3.4 never reads it, so it is ignored. Missing:
+  what the out-of-range unregister does with the place (waits while it is occupied, frees it,
+  or something else). Through 77226 (7722609 on group 133719012, place 37190978) and 22030
+  (2203011 on groups 133220391, 133209020 and 133209022, place 32200839), the down packets that
+  remove the groups' entities after the step finishes, once while the player stays in range and
+  once after walking out, set against the place's other running steps, settle it.
+- [12-01-2026] Five more watcher kinds built on assumed readings (061 Progress 12-01): the two
+  `*_UNLOCK_ANY_SPECIFIC_AREA` kinds (any listed area unlocked finishes them, areas unlocked before
+  the add count), `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (each level gained adds
+  one, none before the add) and `BEYOND_FINISH_PLAY_CNT_REACH` (one per Wonderland play finished).
+  What settles them: the reunion watcher update notifies (down) after a statue unlocks an area of
+  53046's or 53058's list, and on an account that unlocked one before the reunion starts; after a
+  character level-up of several levels at once and an exp add that gains none (53040), and the
+  same for a weapon (53043); and after a finished Wonderland stage, set against 53095 to 53097.
 
 ### Random tasks and encounter quests
 
@@ -3177,21 +3197,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
     `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
     `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
-  - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2), usable only once its 7.2 command id is
-    recovered: sent on the same entries, with `stage_id`, `cur_level`, `dungeon_id`,
-    `dungeon_weight_config_id`, `revise_monster_level`, `refresh_cost_item_id`,
-    `refresh_cost_item_count` and `cell_info_map` (each cell's `cell_type`).
-  - `RoguelikeCardGachaNotify` (down, unmapped): `card_list` after a cell's card draw, for the
-    card pool of that cell type.
-  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down): the curse records after
-    a trap or shop curse.
+  - `DoRoguelikeDungeonCardGachaRsp` (down, 29382, mapped): `card_list` after a cell's card
+    draw, for the card pool of that cell type; the only card draw message the 7.2 client reads.
+  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down, `ActivityInfo` 1468): the
+    stage records after each level.
+  - Not recordable: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level, refresh
+    cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
+    12-01).
 - **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
-  id and `revise_level_id` wait on `EnterRoguelikeDungeonNotify`'s 7.2 command id. `weight`
+  id and `revise_level_id` have no 7.2 message to come from. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
   (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
-- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; revise levels once
-  the notify is mapped; pools and counts estimates).
+- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; pools and counts
+  estimates; revise levels not, as the 7.2 client has no message carrying them).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 - [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
   stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). The pack
@@ -3228,6 +3247,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `weight` per row (rows 1 to 10: 10, 5, 10, 20, 10, 10, 10, 10, 25, 15).
   - `ExcelBinOutput/RogueStageExcelConfigData.json`: official `ssrMaxRandCount` (14 on every
     stage).
+- [12-01-2026] Filled: the pack carries every column listed above, all official 3.4: the ten
+  weight rows' card pools, curse pool, `shopCurseProb` and `refreshCardCost`,
+  `Server/RoguelikeCardPool.json` (1,211 rows, pools 1 to 20), the cards' four server-only
+  columns, the curse pools' `weight` and the stages' `ssrMaxRandCount`.
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the packets list drops
+  `EnterRoguelikeDungeonNotify` and `RoguelikeCardGachaNotify`, which the 7.2 client lacks; a
+  draw is recordable from `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
+  detail, now mapped at `ActivityInfo` 1468.
 
 ### Rogue diary card pools
 
@@ -3257,6 +3284,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   will).
 - [12-01-2026] Filled: the pack carries `Server/RogueDiaryCardPool.json` (88 rows, official 3.4's
   depots 601 to 604) and stages 1 to 4's `cardDepotId`.
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the 7.2 client has no such
+  message as `RogueDiaryRepairInfoNotify`, nor any other message holding `RogueDiaryAvatar`, so
+  the depots stay the official 3.4 rows the pack carries.
 
 ### Hide and seek skill gallery indexes
 
@@ -3793,6 +3823,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   5021 its base scores (385 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives talent domain 4697
   and artifact domain 5025 their base scores (387 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 168
+  and talent domain 4691 their base scores (389 dungeons).
 
 ### Encounter point amounts
 
@@ -4183,6 +4215,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   newer than 3.4 (chapters 101501, 107401, 107601 and 108301), 26 with an `endQuestList` and 10
   end points with an `endMainCoop`. The other 78 newer points still have no row, and the quests'
   `coopPointList` is still missing.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds three more
+  points newer than 3.4: 10810101 (chapter 108101) and 10150112 with an `endQuestList`, and
+  10150193, chapter 101501's second end point, with an `endMainCoop`. The other 75 newer points
+  still have no row, and the quests' `coopPointList` is still missing.
 
 ### Avatar rename mails
 
@@ -4741,6 +4777,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   duel never reached.
 - **Recoverable:** partial (one observed run per game, not the generator).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
+- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds 55 rows for 11 world and
+  tutorial PvE games (11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
+  50101). The PvE activity levels still have none.
 
 ### Hide and seek end transfer positions
 
@@ -5011,6 +5050,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   season 4 difficulty 6's act 2 have a row for each of two levels. `Server/RoleCombatActRoll.json`
   weights two levels for each of 13 acts. Still missing: every other act's place (`actIndex`)
   and level (`levelId`), and the coin a run opens with.
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 14 act rows, adding act 1 of
+  season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
+  waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
+  and the coin a run opens with.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -5650,3 +5693,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
+
+### Co-op scaling row 1 attack
+
+- **Plans:** `042_WORLD_COMBAT_PROPS.md` (world-combat `props/init.rs`, resources
+  `excel/monster.rs`).
+- **Missing:** the 7.2 server's `FIGHT_PROP_ATTACK_MP_PERCENT` values of
+  `EntityMultiPlayerExcelConfigData` row 1, the row most open world monsters name. Official 3.4
+  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The next pack seeds the 3.4 values.
+- **Why server-side:** official reads its own copy of the table (`EntityMutiPlayerFixData` in
+  hk4e-sources), which the client never receives.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) of a row 1 monster (a hilichurl) while
+  alone, then `EntityFightPropUpdateNotify` (down, 23211) for it as a second, third and fourth
+  player join the world.
+- **Derivation:** `FIGHT_PROP_CUR_ATTACK` after each join over the value alone, minus 1, is the
+  row's ATK percent for that player count; one recording per count from 2 to 4.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).

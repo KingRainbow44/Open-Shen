@@ -4297,8 +4297,9 @@ body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
 `DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
 client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
 and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
-`ChessSelectedCardsNotify`, the left and escaped monster notifies). The kind is built down to
-what official's activity half does without the play (agent):
+`ChessSelectedCardsNotify`, the left and escaped monster notifies). The client holds the entry
+and the notifies as classes without a command id, so none can reach it (client recovery, 009
+12-01). The kind is built down to what official's activity half does without the play (agent):
 
 ```rust
 // resources excel/chess.rs, as `ActivityTables::chess`; all three optional
@@ -4520,8 +4521,9 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
-  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
-  the 7.2 client never inits 051's Irodori chess play. Its flowers, poetry and master galleries
+  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass; no
+  other 7.2 command pair has either one's fields, 009 12-01), so the 7.2 client never inits 051's
+  Irodori chess play. Its flowers, poetry and master galleries
   are out of this batch; the flowers are designed under "Irodori flower themes".
 - Since WLD-389, `irodori.rs`'s `start_irodori_chess(world, player, level_id, is_hard_map,
   card_ids)` stands in for `enterChessDungeon` behind 034's `actdungeon irodori <level_id>
@@ -5415,8 +5417,9 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   coin B to the cached coins, coin C to them up to the stage's `maxCoin`, and the difficulty's
   count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
   emptied when a run starts, passes or fails (official `clearCoinA`).
-- `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
-  running level, one to four copies onstage, the current one among them
+- `RogueSwitchAvatarReq` (1246, base schema; 7.2 1365 carries only the onstage list and the
+  current avatar, 009 12-01, so a request naming neither dungeon nor room takes the running
+  level's dungeon and the player's room, open question): a spring room of the running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
@@ -5556,6 +5559,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
 - [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
   columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the
   assumed answer to q368 for the requests without a 7.2 command id.
+- [12-01-2026] the pack carries those columns and `Server/RoguelikeCardPool.json`, all official
+  3.4, so the FEA-283 checks no longer wait on server data.
 - [12-01-2026] client recovery (009 12-01, `docs/roguelike-v72-message-recovery`): the 7.2 client
   has no `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `EnterRoguelikeDungeonNotify`
   or `StartRogueDiaryPlayReq`, and no command of `TriggerRoguelikeCurseNotify`'s fields; the
@@ -5997,13 +6002,14 @@ record at the open day (agent); `closeDay` is not read.
 
 The `GCG_AUTO_BATTLE_CARD` kind (activity 5230, 7.2 client code 5201, Automatic Artistry; agent,
 GCG-65) lives beside it as `gcg_festival::AUTO_BATTLE_CARD_KIND`. Its detail selects
-`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`) with
-nothing in it: the 7.2 message's fields (a list at 6, a bool at 1, three messages at 9, 10 and
-13; the bool is likely the page's open flag) are not mapped, so they stay client recovery. The
-block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
-are the row's 1523001 to 1523003, registered by the base and stepped by feature-gcg from an
-Automatic Artistry duel's settle (074 "Heated Battle Mode", `watchers::report_settle`). Test:
-`automatic_artistry_s_record_sends_its_detail_empty`.
+`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`):
+`is_mode_open` (7.2 1) is true while the record's schedule opens its mode, by the same rule as
+`is_gcg_festival_mode_open` (the 7.2 page's open check reads both flags alike). The message's
+other 7.2 fields (a list at 6, three messages at 9, 10 and 13) are not mapped and stay client
+recovery. The block goes out on every record of the kind, open day or not, as the PvE kinds'
+do. Its watchers are the row's 1523001 to 1523003, registered by the base and stepped by
+feature-gcg from an Automatic Artistry duel's settle (074 "Heated Battle Mode",
+`watchers::report_settle`). Test: `automatic_artistry_s_mode_stays_closed_until_its_open_day`.
 
 ### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
 
@@ -7338,6 +7344,10 @@ most need an operator calendar entry, set through admin:
   took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
   and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
   Answered (human, 11-28-2026): keep the official form, as built.
+- `RogueSwitchAvatarReq` on 7.2 (1365) carries no `dungeon_id` or `cell_id`: should a request
+  with both 0 take the running level's dungeon and the player's room and run official's spring
+  checks there? Without it the 7.2 client can never switch. Built meanwhile on that assumed
+  answer; a request naming either keeps official's comparison (FEA-283, PRO-178).
 
 ## Progress
 
@@ -8902,3 +8912,14 @@ most need an operator calendar entry, set through admin:
   kind (activity 5230) sends its detail at 1700 empty, as "Card game festival detail" says; its
   watchers are stepped by feature-gcg (074). The test failed on `todo!()` first. In-game checks
   under GCG-65 and PRO-320, not run.
+- [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: the
+  `GCG_AUTO_BATTLE_CARD` kind sets the detail's `is_mode_open` (7.2 1) while its schedule's mode is
+  open, by the festival flag's rule ("Card game festival detail"). The test failed first. The
+  roguelike detail now goes out on 7.2 at `ActivityInfo` 1468, and `RogueSwitchAvatarReq` decodes
+  on 1365 without the dungeon and room the spring check reads (FEA-283, PRO-178). In-game checks
+  under GCG-65, PRO-178 and PRO-320, not run.
+- [12-01-2026] FEA-283 on `fix/proto-v72-roguelike-detail-artistry-open`: `switch_avatar` takes
+  the running level's dungeon and the player's room when the request names neither, as the 7.2
+  `RogueSwitchAvatarReq` does. Built on the assumed answer to the open question
+  ("`RogueSwitchAvatarReq` on 7.2"). The test failed first. `RogueSwitchAvatarRsp` has no 7.2
+  command id, so nothing answers on 7.2. In-game checks under FEA-283 and PRO-178, not run.

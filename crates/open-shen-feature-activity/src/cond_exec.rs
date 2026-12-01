@@ -941,6 +941,15 @@ mod tests {
     }
 
     #[test]
+    fn an_open_section_exec_without_a_section_number_is_refused() {
+        let bad: [&[&str]; 4] = [&[], &[""], &["section"], &["-1"]];
+        for params in bad {
+            let exec = exec(Action::FleurFairOpenDungeonSection, params);
+            assert_eq!(parse(&exec), Err(ExecError::BadParams), "{params:?}");
+        }
+    }
+
+    #[test]
     fn a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs() {
         let row = camp_cond();
         let group = GroupId(133_002_165);

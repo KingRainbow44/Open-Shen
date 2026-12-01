@@ -242,6 +242,8 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
     assert!(watcher.globals.get(902).unwrap().is_disuse);
     assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
+    assert_eq!(watcher.worlds.get(100001001).unwrap().reward_id, 221001);
+    assert!(watcher.worlds.get(100302003).unwrap().is_disuse);
     assert_fixture_achievement_rows(resources);
     assert_fixture_gcg_rows(resources);
     assert_fixture_tower_rows(resources);
@@ -3215,6 +3217,46 @@ fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
 }
 
 #[test]
+fn the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(
+        &config,
+        &[Area::Monster, Area::Npc, Area::Scene, Area::Dungeon],
+    )
+    .unwrap();
+
+    let monster = resources.monster();
+    assert_eq!(monster.multi_players.len(), 15);
+    let unscaled: Vec<MonsterId> = monster
+        .monsters
+        .iter()
+        .filter(|row| row.mp_prop_id != 0 && !monster.multi_players.contains(row.mp_prop_id))
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(unscaled, []);
+    let centaur = monster.monsters.get(MonsterId(26140105)).unwrap();
+    assert_eq!(centaur.mp_prop_id, 106);
+    let percents: Vec<(FightProp, &[f32])> = monster
+        .multi_players
+        .get(106)
+        .unwrap()
+        .prop_per
+        .iter()
+        .map(|prop| (prop.prop_type, prop.prop_value.as_slice()))
+        .collect();
+    assert_eq!(
+        percents,
+        [
+            (FightProp::HpMpPercent, &[0.7, 1.35, 1.95][..]),
+            (FightProp::AttackMpPercent, &[0.15, 0.3, 0.45][..]),
+        ]
+    );
+}
+
+#[test]
 fn the_real_pack_monster_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3270,7 +3312,6 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     );
     assert!(!monster.affixes.get(1001).unwrap().pre_add);
     assert!(monster.affixes.get(1006).unwrap().pre_add);
-    assert_eq!(monster.multi_players.len(), 5);
     assert_eq!(monster.env_animal_gathers.len(), 64);
     let lizard = monster
         .env_animal_gathers
@@ -4153,6 +4194,31 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
     assert_eq!((tip.watcher_id, tip.reward_id), (1001, 300001));
     let unknown = watcher
         .globals
+        .iter()
+        .filter(|row| row.trigger_config.trigger.known().is_none())
+        .count();
+    assert_eq!(unknown, 0);
+}
+
+#[test]
+fn the_real_pack_world_watcher_rows_load() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Watcher]).unwrap();
+
+    let worlds = &resources.watcher().worlds;
+    assert_eq!(worlds.len(), 147);
+    assert_eq!(worlds.iter().filter(|row| row.is_disuse).count(), 3);
+    let offering = worlds.get(100001001).unwrap();
+    assert_eq!(
+        offering.trigger_config.trigger,
+        TypeName::Known(WatcherTriggerType::FinishQuestAnd)
+    );
+    assert_eq!(&*offering.trigger_config.params[0], "7600341");
+    assert_eq!((offering.progress, offering.reward_id), (1, 221001));
+    let unknown = worlds
         .iter()
         .filter(|row| row.trigger_config.trigger.known().is_none())
         .count();
@@ -5395,6 +5461,23 @@ fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
     assert!(!deleting(3));
     let flagged = scenes.iter().filter(|row| row.is_delete_map_mark_point);
     assert_eq!(flagged.count(), 77);
+}
+
+#[test]
+fn the_real_pack_s_element_trials_all_enter_at_scene_3_point_22() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let trials = &resources.dungeon().element_trials;
+    let entrances = &resources.scene().dungeon_entrances;
+    let ids: Vec<u32> = trials.iter().map(|row| row.dungeon_id.0).collect();
+    assert_eq!(ids, (4022..=4029).collect::<Vec<_>>());
+    for row in trials.iter() {
+        assert_eq!(entrances.get(&row.dungeon_id), Some(&PointId(22)));
+    }
 }
 
 #[test]

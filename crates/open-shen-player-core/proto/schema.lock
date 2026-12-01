@@ -192,6 +192,7 @@ message SceneProgressCompBin
   field 5 obtained_wood_types uint32 repeated
   field 6 unlocked_map_layers uint32 repeated
   field 7 unlocked_map_layer_groups uint32 repeated
+  field 8 seen_monsters uint32 repeated
 message SerialBossChestBin
   field 1 take_num uint32 implicit
   field 2 take_ms fixed64 implicit

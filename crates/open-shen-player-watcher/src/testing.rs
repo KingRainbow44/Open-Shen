@@ -25,7 +25,7 @@ use open_shen_resources::{
     MaterialRow, MonsterCategory, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint,
     ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType, TriggerConfig,
     TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables, WorldAreaRow, WorldAreaType,
+    WeaponTables, WorldAreaRow, WorldAreaType, WorldWatcherRow,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ElementType, EquipType, GadgetId, Guid, ItemCount, ItemId,
@@ -108,9 +108,10 @@ pub(crate) const FAR_WAYPOINT: PointId = PointId(551);
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA: u32 = 1;
 pub(crate) const FAR_AREA: u32 = 2;
-/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint.
+/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint, `ISLAND_AREA` its area.
 pub(crate) const ISLAND: SceneId = SceneId(5);
 pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
+pub(crate) const ISLAND_AREA: u32 = 600;
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(4001);
 
 pub(crate) const CHEST: GadgetId = GadgetId(70_210_001);
@@ -228,6 +229,7 @@ fn watcher_tables() -> WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
         catalogs: Table::from_rows("CatalogExcelConfigData.json", catalogs).unwrap(),
+        ..WatcherTables::default()
     }
 }
 
@@ -314,14 +316,19 @@ fn scene_tables() -> SceneTables {
     let file = |points: Vec<(PointId, ScenePoint)>| ScenePoints {
         points: points.into_iter().collect(),
     };
-    let area = |id| WorldAreaRow {
+    let area = |id, scene_id| WorldAreaRow {
         id,
-        scene_id: TEYVAT,
+        scene_id,
         area_type: WorldAreaType::Level1,
         area_id1: id,
         area_id2: 0,
         ..Default::default()
     };
+    let areas = vec![
+        area(AREA, TEYVAT),
+        area(FAR_AREA, TEYVAT),
+        area(ISLAND_AREA, ISLAND),
+    ];
     let city = CityRow {
         city_id: CITY,
         area_id_vec: vec![AREA, FAR_AREA],
@@ -340,8 +347,7 @@ fn scene_tables() -> SceneTables {
         points: [(TEYVAT, file(points)), (ISLAND, file(island))]
             .into_iter()
             .collect(),
-        world_areas: Table::from_rows("WorldAreaConfigData.json", vec![area(AREA), area(FAR_AREA)])
-            .unwrap(),
+        world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         cities: Table::from_rows("CityConfigData.json", vec![city]).unwrap(),
         ..SceneTables::default()
     }
@@ -532,6 +538,21 @@ pub(crate) struct Harness {
 impl Harness {
     /// A first login with an empty save, settled, packets dropped, the burst not yet run.
     pub fn new() -> Self {
+        Self::with_pack(test_pack())
+    }
+
+    /// `new` over the test pack with `rows` as its world watcher table.
+    pub fn with_world_watchers(rows: Vec<WorldWatcherRow>) -> Self {
+        let mut pack = test_pack();
+        pack.set_watcher(WatcherTables {
+            worlds: Table::from_rows("WorldWatcherConfigData.json", rows).unwrap(),
+            ..watcher_tables()
+        });
+
+        Self::with_pack(pack)
+    }
+
+    fn with_pack(pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -539,7 +560,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(pack),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});
