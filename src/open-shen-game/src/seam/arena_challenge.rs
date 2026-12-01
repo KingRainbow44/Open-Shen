@@ -8,7 +8,7 @@ use open_shen_feature_activity::{ActivityScheduleId, ActivitySettled};
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
     CheckArenaChallengeLevelReq, CheckArenaChallengeLevelRsp, EnterArenaChallengeLevelReq,
-    EnterArenaChallengeLevelRsp,
+    EnterArenaChallengeLevelRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ConfigId, EntityId, Retcode, Uid, Vec3};
@@ -19,7 +19,7 @@ use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_play::gallery::{raise_on_control_group, start_for, stop};
 use open_shen_world_play::{Gallery, GalleryId, StopReason};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{EntityIndex, InScene};
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::debug;
@@ -30,6 +30,7 @@ const PREVIEW_CENTER_RADIUS_M: f32 = 1.0;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(check_arena_challenge_level);
     r.on_request(enter_arena_challenge_level);
+    r.on_request(start_arena_challenge_level);
     r.on_event(challenge_finished);
     r.on_event(activity_settled);
     r.on_player(PlayerPhase::Login, login);
@@ -39,10 +40,10 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component, Clone, Copy, Debug)]
 struct ArenaGallery(Entity);
 
-/// What the checks found: the main world scene, the level's gallery, its listener, the centre.
+/// What the checks found: the schedule, the main world scene, the level's gallery, its listener.
 #[derive(Clone, Copy, Debug)]
 struct ArenaStart {
-    center: Vec3,
+    schedule: ActivityScheduleId,
     scene: Entity,
     gallery_id: GalleryId,
     listener: DifficultyListener,
@@ -73,7 +74,10 @@ fn check_arena_challenge_level(
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
     };
-    let checked = check_start(world, ctx, level).map(|_| ());
+    let data = world.resource::<GameData>().0.clone();
+    let checked = check_start(world, ctx, level)
+        .and_then(|start| preview_center(&data, start.schedule))
+        .map(drop);
 
     CheckArenaChallengeLevelRsp {
         retcode: retcode_of(ctx, checked),
@@ -93,13 +97,51 @@ fn enter_arena_challenge_level(
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
     };
-    let entered = check_start(world, ctx, level).and_then(|start| enter(world, ctx, level, start));
+    let entered = check_start(world, ctx, level).and_then(|start| {
+        let data = world.resource::<GameData>().0.clone();
+        let center = preview_center(&data, start.schedule)?;
+        let gadget = arena_gadget(world, start.scene, center);
+        let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
+        enter(world, ctx, level, start, gadget)
+    });
 
     EnterArenaChallengeLevelRsp {
         retcode: retcode_of(ctx, entered),
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
         ..EnterArenaChallengeLevelRsp::default()
+    }
+}
+
+/// Official 3.4 `onStartArenaChallengeLevelReq`: the selector gadget comes with the request.
+fn start_arena_challenge_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: StartArenaChallengeLevelReq,
+) -> StartArenaChallengeLevelRsp {
+    let level = ArenaLevel {
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+    };
+    let opening = opening_arena(world, ctx.player).is_ok();
+    let started = check_start(world, ctx, level).and_then(|start| {
+        let gadget = gadget_by_id(world, start.scene, EntityId::from_raw(req.gadget_entity_id));
+        let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
+        enter(world, ctx, level, start, gadget)
+    });
+    if !opening {
+        return StartArenaChallengeLevelRsp {
+            retcode: retcode_of(ctx, started),
+            ..StartArenaChallengeLevelRsp::default()
+        };
+    }
+
+    StartArenaChallengeLevelRsp {
+        retcode: retcode_of(ctx, started),
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+        gadget_entity_id: req.gadget_entity_id,
+        ..StartArenaChallengeLevelRsp::default()
     }
 }
 
@@ -113,7 +155,7 @@ fn retcode_of(ctx: &HandlerCtx, result: Result<(), Retcode>) -> i32 {
     }
 }
 
-/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order, then the centre.
+/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order.
 fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<ArenaStart, Retcode> {
     let opening = opening_arena(world, ctx.player)?;
     let (_, schedule) = opening;
@@ -128,10 +170,9 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
     if held.is_some_and(|held| world.get::<Gallery>(held.0).is_some()) {
         return Err(Retcode::ARENA_ACTIVITY_ALREADY_STARTED);
     }
-    let center = preview_center(&world.resource::<GameData>().0, schedule)?;
 
     Ok(ArenaStart {
-        center,
+        schedule,
         scene,
         gallery_id,
         listener,
@@ -153,7 +194,7 @@ fn difficulty_listener(
     Ok(DifficultyListener::SelectorGroup)
 }
 
-/// The selector's spot; without one the check refuses as `enter`'s gadget lookup would.
+/// The 7.2 selector's spot; without one the check refuses as the gadget lookup would.
 fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<Vec3, Retcode> {
     let preview = data.activity().arena_challenge_previews.get(schedule.0);
     preview
@@ -177,16 +218,14 @@ pub(super) fn in_own_single_world(
     Ok(())
 }
 
-/// The rest of official `startArenaChallengeLevel`: the gadget, the gallery, then the event.
+/// The rest of official `startArenaChallengeLevel` once the gadget is found: gallery, event.
 fn enter(
     world: &mut World,
     ctx: &HandlerCtx,
     level: ArenaLevel,
     start: ArenaStart,
+    gadget: ArenaGadget,
 ) -> Result<(), Retcode> {
-    let gadget = arena_gadget(world, start.scene, start.center);
-    let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
-
     let players = players_in_scene(world, start.scene);
     let gallery = start_for(world, start.scene, start.gallery_id, players).map_err(|error| {
         debug!("arena gallery {:?} not started: {error}", start.gallery_id);
@@ -275,6 +314,19 @@ fn arena_gadget(world: &mut World, scene: Entity, center: Vec3) -> Option<ArenaG
         });
 
     nearest_within(center, candidates)
+}
+
+/// Official `findEntity<Gadget>`: a group gadget of the scene by its entity id.
+fn gadget_by_id(world: &World, scene: Entity, id: EntityId) -> Option<ArenaGadget> {
+    let entity = world.resource::<EntityIndex>().get(scene, id)?;
+    let from = world.get::<FromGroup>(entity)?;
+    let gadget = ArenaGadget {
+        id,
+        config: from.config_id,
+        group: from.group,
+    };
+
+    (from.kind == MemberKind::Gadget).then_some(gadget)
 }
 
 /// The candidate closest to `center`, when one stands within `PREVIEW_CENTER_RADIUS_M` of it.
