@@ -104,8 +104,7 @@ const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const IRODORI_FLOWER_GROUP_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerGroupExcelConfigData.json";
-const IRODORI_MASTER_LEVEL_EXCEL: &str =
-    "ExcelBinOutput/IrodoriMasterLevelExcelConfigData.json";
+const IRODORI_MASTER_LEVEL_EXCEL: &str = "ExcelBinOutput/IrodoriMasterLevelExcelConfigData.json";
 const ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/ActivityAbilityGroupExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";

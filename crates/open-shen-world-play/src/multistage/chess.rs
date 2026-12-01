@@ -738,7 +738,10 @@ mod tests {
     fn punish_leaver(world: &mut World, player: Entity) {
         let uid = world.get::<PlayerUid>(player).unwrap().0;
         if leaves_running_play(world, player) {
-            world.get_resource_or_insert_with(Punished::default).0.push(uid);
+            world
+                .get_resource_or_insert_with(Punished::default)
+                .0
+                .push(uid);
         }
     }
 

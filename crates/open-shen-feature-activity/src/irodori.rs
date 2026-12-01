@@ -47,7 +47,10 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<IrodoriDetailBin>(world, player, activity) else {
         return;
     };
-    let Some(record) = world.get::<Activities>(player).and_then(|all| all.get(activity)) else {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
         return;
     };
     let met = record.conds_in(CondState::Met);
@@ -1628,7 +1631,9 @@ mod tests {
         let mut harness = Harness::open(IRODORI);
         let player = harness.player;
         // Theme 1 satisfied and level 1's normal best 300, main's fields 1 and 3 only.
-        let main_saved = [0x0a, 0x01, 0x01, 0x1a, 0x07, 0x08, 0x01, 0x12, 0x03, 0x08, 0xac, 0x02];
+        let main_saved = [
+            0x0a, 0x01, 0x01, 0x1a, 0x07, 0x08, 0x01, 0x12, 0x03, 0x08, 0xac, 0x02,
+        ];
 
         let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
         let record = activities.records.get_mut(&ActivityId(IRODORI)).unwrap();
