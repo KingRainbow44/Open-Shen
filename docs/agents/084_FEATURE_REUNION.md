@@ -115,6 +115,7 @@ checks pass, so it is built with the `feature-reunion` cargo feature only.
   (`ReunionDailyRefreshNotify`), the settle timer (armed again when a clock set back makes it
   fire early), `WatcherProgressed` for `Reunion` watchers (`UpdateReunionWatcherNotify`), and
   six request handlers. A step that changes nothing is not written back, so the save stays clean.
+- `config.rs` also has `v2_watcher_set`: the V2 schedule's watcher group (see "V2 watchers").
 - `persist.rs`: the `feature-reunion/reunion` save part, official `PlayerReunionCompBin` fields.
 - `lib.rs`: `ReunionReads`, and `privilege_valid` and `use_privilege` for the game seam.
   World crates may not call a feature crate, so world-gadget holds a `ReunionPrivilegeRead`
@@ -148,13 +149,44 @@ privilege's id and counts never reach the client, in the brief or in
 `ReunionPrivilegeChangeNotify` (504). The brief's `privilege_id`, `sign_in_has_reward`,
 `mission_has_reward`, `first_gift_*` and `first_day_start_time` are not mapped in v72 either.
 
+### V2 watchers
+
+`ReunionV2WatcherExcelConfigData` (134 rows, read with unknown columns refused) and
+`ReunionV2ScheduleExcelConfigData` (one row) are loaded under `ReunionTables::v2_watchers` and
+`v2_schedules`. The reunion feature owns `WatcherKind::ReunionV2` the way it owns the 3.4 mission
+watchers: while a reunion runs, the login (fresh or transfer) and the activation add the V2
+schedule's watchers next to the mission's, and the settle deletes them. The watcher engine then
+steps them by trigger type like any other owner's, so the explore percent kinds (069) and
+`FINISH_CHAPTER` move them. Nothing is saved for them beyond the engine's own progress: the set
+is the schedule's group, which a 3.4-style level range does not narrow.
+
+Agent picks, built on 3.4's reunion watcher handling where 7.2's V2 rules are unknown:
+
+- The scrambled `EHALPDHMKBF` is the watcher group: every V2 watcher row holds 10001 or 10002,
+  and the V2 schedule row holds the same key (10002). The live set is the only V2 schedule's
+  group, as 3.4's single schedule names its mission's group; several schedules mean none.
+  Group 10002 is the one matching the wiki's 7.2 page (locales from Fontaine on, six goals each
+  at 10% to 50%); group 10001 (Mondstadt to Sumeru, three goals per locale) is not added.
+- V2 watchers have no level range or disuse flag, so the whole group is added at any level.
+- A finished V2 watcher sends nothing and is not claimable: the 7.2 V2 notify and claim
+  messages are unrecovered (open question 2).
+- The settle deletes the V2 watchers' progress, as official `internalDeactivateReunion` does
+  for the mission's.
+- Of the group's trigger kinds, `UNLOCK_ANY_SPECIFIC_AREA`, `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA`,
+  `ANY_AVATAR_UPGRADE_LEVEL`, `ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` have
+  no route on main (061, QST-145), so those watchers are held but never move yet.
+
+Not built: `ReunionV2WPWatcher` (the Reunion Gifts tasks, their own level, absence and cooldown
+from `CONST_VALUE_REUNION_WP_PARAM`), and the V2 area, quest, role and Beyond tables, which only
+the page reads.
+
 ### Pack row fix
 
 The 7.2 client's schedule row 1005 has its sign-in and mission ids swapped against official
 3.4 (official: `dailySignInId` 3, `reunionMissionId` 5). Mission 3's watcher group cannot reach
 the 200 and 400 breakpoints at any level. The pack fixes the row to official 3.4's values; the
 code reads the row as it is, with no overlay. `the_real_packs_schedule_mission_can_reach_its_last_breakpoint`
-(run with `OPEN_SHEN_TEST_PACK`) fails until the pack carries the fix.
+(run with `OPEN_SHEN_TEST_PACK`) passes on the live pack, which carries the fix.
 
 ## In-game checks
 
@@ -192,3 +224,8 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   (`checkDropBonus` for bonus source 1) is not built: the privilege's daily count (3) keeps a
   day's extra rolls below twice either cap. Whether the 7.2 page offers the claim at all stays
   client recovery on the in-game checks.
+- [12-01-2026] (13:40:00) `feat/feature-reunion-v2-watchers`: the V2 schedule and watcher
+  tables loaded, and `WatcherKind::ReunionV2` owned by this crate ("V2 watchers"; agent picks
+  listed there). Built on the assumed answer to open question 1 for everything else. Tests seen
+  failing first (`v2_watcher_set` on `todo!()`, the row tests before the scrambled keys were
+  read). In-game checks under FUT-13 and QST-145, not run.

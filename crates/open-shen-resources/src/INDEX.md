@@ -505,7 +505,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/reunion.rs`: 084's `ReunionTables`: the official 3.4 Stellar Reunion tables the 7.2
   client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
   `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
-  count), every file optional.
+  count) and the V2 schedule and watcher tables (`ReunionV2ScheduleRow`, `ReunionV2WatcherRow`
+  with unknown columns refused, both with the scrambled watcher group), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/rogue_diary.rs`: 062's `RogueDiaryTables` (dungeons with their groups and rounds, round
