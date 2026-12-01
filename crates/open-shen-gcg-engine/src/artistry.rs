@@ -132,20 +132,36 @@ impl Duel {
             if self.outcome.is_some() {
                 return;
             }
+            // A turn handed on by an earlier replacement may have replaced this side already.
+            if !self.die_queue.contains(&side) {
+                continue;
+            }
             let Some(slot) = self.leftmost_living(side) else {
-                self.die_queue.retain(|queued| *queued != side);
+                self.drop_fallen(catalog, side);
                 continue;
             };
             let character = self.fields[side.index()].characters[slot];
             if let Err(error) = self.choose_after_defeat(catalog, side, character, &[]) {
                 warn!("automatic replacement of {side:?}'s fallen character refused: {error}");
-                self.die_queue.retain(|queued| *queued != side);
+                self.drop_fallen(catalog, side);
             }
+        }
+    }
+
+    /// Gives up on replacing `side`, handing the turn on as `choose_after_defeat` would.
+    fn drop_fallen(&mut self, catalog: &CardCatalog, side: Controller) {
+        self.die_queue.retain(|queued| *queued != side);
+        if self.die_queue.is_empty() {
+            self.hand_turn(catalog);
         }
     }
 
     /// Plays every owed automatic turn, until one waits on a player or the battle ends.
     pub(crate) fn play_automatic_turns(&mut self, catalog: &CardCatalog) {
+        if !self.auto_due {
+            return;
+        }
+
         while self.auto_due && self.outcome.is_none() {
             self.auto_due = false;
             if self.auto_actions >= AUTO_ACTIONS_MAX {
@@ -634,6 +650,21 @@ mod tests {
         assert!(msgs(&packs).contains(&&replaced));
         assert_eq!(skills_used(&packs)[1].0, b[1]);
         assert!(duel.outcome().is_some());
+    }
+
+    #[test]
+    fn a_side_that_cannot_be_replaced_still_hands_the_turn_on() {
+        let catalog = CardCatalog::for_tests().build();
+        let (mut duel, _) = prepared(&catalog);
+        for guid in duel.field(Controller::B).characters.clone() {
+            duel.character_mut(guid).unwrap().life = Life::Defeated;
+        }
+        duel.die_queue = vec![Controller::B];
+
+        duel.replace_fallen(&catalog);
+
+        assert!(duel.die_queue.is_empty());
+        assert!(duel.auto_due);
     }
 
     #[test]
