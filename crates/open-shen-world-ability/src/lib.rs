@@ -91,6 +91,11 @@ fn build(r: &mut Registrar) {
                 .before(ResonanceResend),
         );
         schedule.add_systems(
+            team::sync_scene_level_configs
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
+        schedule.add_systems(
             area::sync_area_groups
                 .in_set(Phase::World)
                 .before(CombatSet::Recalc)

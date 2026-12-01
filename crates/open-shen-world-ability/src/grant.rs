@@ -4,11 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AbilityKey, ConfigEntity, EntityAbility, ResourcePack, TalentMixin, key_hash,
+    AbilityKey, ConfigEntity, EntityAbility, LevelEntity, ResourcePack, TalentMixin, key_hash,
 };
 use open_shen_types::{AbilityHash, GadgetId, MonsterId};
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::level_config::LevelConfigs;
 use tracing::{debug, warn};
 
 use crate::exec::mixins::attach_ability;
@@ -82,13 +82,10 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     {
         wanted.extend(config_wanted(config, Origin::Config));
     }
-    if let Some(level) = world
-        .get::<InScene>(avatar)
-        .and_then(|in_scene| world.get::<SceneRoot>(in_scene.scene))
-        .and_then(|root| data.scene().scenes.get(root.id))
-        .and_then(|row| data.ability().level_entities.get(&row.level_entity_config))
-    {
-        wanted.extend(entries_wanted(&level.avatar_abilities, Origin::Default));
+    if let Some(in_scene) = world.get::<InScene>(avatar) {
+        for level in scene_levels(world, &data, in_scene.scene) {
+            wanted.extend(entries_wanted(&level.avatar_abilities, Origin::Default));
+        }
     }
     wanted.extend(default_wanted(
         &data.ability().defaults.default_avatar_abilities,
@@ -106,6 +103,24 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
         wanted.extend(avatar_group_wanted(world, player, id));
     }
     wanted
+}
+
+/// Official `findConfigLevelEntityPtrVec`: the scene's level entity configs in the order added.
+pub(crate) fn scene_levels<'a>(
+    world: &World,
+    data: &'a ResourcePack,
+    scene: Entity,
+) -> Vec<&'a LevelEntity> {
+    let Some(configs) = world.get::<LevelConfigs>(scene) else {
+        return Vec::new();
+    };
+    let levels = &data.ability().level_entities;
+
+    configs
+        .0
+        .iter()
+        .filter_map(|name| levels.get(name))
+        .collect()
 }
 
 /// Diffs the entity's embryo list against `wanted`, returning whether it changed; new
@@ -535,15 +550,16 @@ mod tests {
         SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
     };
     use open_shen_world_scene::info::InfoHooks;
+    use open_shen_world_scene::level_config::add_level_config;
     use open_shen_world_scene::team::{OnField, sync_player_team};
 
     use super::*;
     use crate::group::{GroupTarget, attach_ability_groups};
     use crate::instance::AbilityInstance;
     use crate::testing::{
-        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED, GUARDED,
-        HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER, OWNER, POST_AFFIX, PRE_AFFIX,
-        ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD,
+        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, EXTRA_AVATAR_ABILITY,
+        EXTRA_LEVEL, GRANTED, GUARDED, HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER,
+        OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD,
     };
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
@@ -1060,6 +1076,27 @@ mod tests {
         };
         spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
         harness.settle();
+    }
+
+    #[test]
+    fn an_avatar_holds_every_level_configs_avatar_abilities_in_order() {
+        let mut harness = Harness::new();
+        let big_world = harness.big_world();
+        let dungeon = harness.level_dungeon();
+        add_level_config(&mut harness.world, dungeon, EXTRA_LEVEL);
+        let avatar = harness.enter(OWNER, big_world, Vec3::ZERO);
+
+        move_to(&mut harness, avatar, dungeon);
+
+        assert_eq!(
+            names(&harness, avatar),
+            [
+                (1, AVATAR_CONFIG_ABILITY, Origin::Config),
+                (2, LEVEL_AVATAR_ABILITY, Origin::Default),
+                (3, EXTRA_AVATAR_ABILITY, Origin::Default),
+                (4, DEFAULT_AVATAR_ABILITY, Origin::Default)
+            ]
+        );
     }
 
     #[test]
