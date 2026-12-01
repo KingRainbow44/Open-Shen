@@ -3110,8 +3110,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Roguelike dungeon weights
 
-- **Plans:** `062_FEATURE_ACTIVITY.md` ("Roguelike runs and the rogue diary start"),
-  `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `roguelike.rs`).
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Roguelike runs and the rogue diary start", "Roguelike
+  cards and curses"), `053_SCRIPT_LIB.md` (`open-shen-script-feature-activity`'s `roguelike.rs`).
 - **Missing:** official `RoguelikeDungeonWeightExcelConfig`: per row `id`, `stage`, `level`,
   `dungeon_id`, `weight`, `revise_level_id`, the card pools (`normal_card_pool_id`,
   `elite_card_pool_id`, `elite_hard_card_pool_id`, `shop_card_pool_id`, `boss_card_pool_id`),
@@ -3121,8 +3121,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stage level's dungeon by `weight` from it, `constructDungeon` refuses without it, and
   `getCellCardDepotId` and `getRoguelikeDungeonCurseDataPair` read it. Without it no roguelike
   dungeon is entered: `EnterRogueCell`, `SetRogueCellState`, `EnterRogueDungeonNextLevel` and
-  `DoRoguelikeCardGachaByLua` answer -1, `GetRogueCellState` 0, and `TriggerRoguelikeCurseByLua`
-  triggers nothing.
+  `DoRoguelikeCardGachaByLua` and `TriggerRoguelikeCurseByLua` answer -1, and
+  `GetRogueCellState` 0.
 - **Why server-side:** no 7.2 client excel carries it: of the `Rogue*` and `Roguelike*` tables
   in the pack and in AstaPS-Resource, none maps a stage level to its dungeon or a dungeon to its
   card and curse pools, and no reference server loads it.
@@ -3163,6 +3163,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   built: the weight row's card pools, `curse_pool_id`, `shop_curse_prob`, `trap_curse_prob`,
   `refresh_card_cost` and gadget counts, and official `RogueCardPoolData` (each card pool's
   cards and weights). Official 3.4 data holds all of them.
+- [12-01-2026] plan 062 (FEA-283, "Roguelike cards and curses"): the cards, curses and trap
+  disable are built and read these optional columns, which the next pack needs from official 3.4
+  data. Without them no depot has cards and no curse triggers:
+  - `Server/RoguelikeDungeonWeight.json`, each of the ten rows: `normalCardPoolId`,
+    `eliteCardPoolId`, `eliteHardCardPoolId`, `shopCardPoolId`, `bossCardPoolId`,
+    `cursePoolId`, `shopCurseProb` and `refreshCardCost` (`[item, count]`). Official 3.4: stage
+    1 pools 1 to 5, stage 2 6 to 10, stage 3 11 to 15, stages 4 and 5 16 to 20; curse pool 1
+    (stage 5: 2); `shopCurseProb` 20 (stage 5: 50); `refreshCardCost` `[132, 120]`.
+    `trapCurseProb` (official 25) and the gadget counts are not read: official never reads the
+    first, and the gadgets are not built.
+  - `Server/RoguelikeCardPool.json`, new: official `RogueCardPoolData`, every row with `id`,
+    `cardPoolId`, `cardType`, `prob`, `cardId` and `weight` (pools 1 to 20).
+  - `ExcelBinOutput/RoguelikeCardExcelConfigData.json`: official's server-only `stackLimit`,
+    `exclusiveGroupId`, `relatedGroupId` and `relatedAddWeight` on each card row; the 7.2 rows
+    otherwise match official 3.4's.
+  - `ExcelBinOutput/RoguelikeCursePoolExcelConfigData.json`: official `RogueCursePoolData`'s
+    `weight` per row (rows 1 to 10: 10, 5, 10, 20, 10, 10, 10, 10, 25, 15).
+  - `ExcelBinOutput/RogueStageExcelConfigData.json`: official `ssrMaxRandCount` (14 on every
+    stage).
 
 ### Hide and seek skill gallery indexes
 

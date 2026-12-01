@@ -5390,10 +5390,10 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
 - Coins: a won challenge in an elite, normal or boss room's group (`ChallengeSettleHook`; any
   other room pays nothing, as official `onChallengeSettle`) rolls the token row of the
   stage, level and difficulty (normal, the elite's started one, boss): coin A goes to the detail
-  (official item 132; the resource bonus of cards is not built, so it is 1), coin B to the cached
-  coins, coin C to them up to the stage's `maxCoin`, and the difficulty's count and uncapped
-  coins to the settle info's `finished_challenge_cell_num_map`. Coin A is emptied when a run
-  starts, passes or fails (official `clearCoinA`).
+  (official item 132, times one plus the run's resource bonus, "Roguelike cards and curses"),
+  coin B to the cached coins, coin C to them up to the stage's `maxCoin`, and the difficulty's
+  count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
+  emptied when a run starts, passes or fails (official `clearCoinA`).
 - `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
   running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
@@ -5413,19 +5413,97 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
   `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
   command id.
-- Not built: card draws (official `afterDrawCard` sets a won combat room's `FINISH`, so until
-  then it stays at `SUCCESS` and `IsRogueBossCellPrevCellFinish` is false past combat rooms),
-  refreshes, selection and their effects, curses and traps (the card and
-  curse pools, curse probabilities and refresh cost are server-only, 079 "Roguelike dungeon
-  weights"; the card and curse effects are a system of their own), the spring ban, and every
-  room gadget. `DoRoguelikeCardGachaByLua`, `TriggerRoguelikeCurseByLua` and
-  `DisableRoguelikeTrapBySgv` keep their answers.
+- Not built: the spring ban and every room gadget. The cards, curses and trap disable are built
+  in "Roguelike cards and curses".
 - Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
   `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
   reward (2); script-feature-activity
   `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run` and
   `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`. The construct events,
   room states, coins, switch and notifies are in-game checks under FEA-283.
+
+### Roguelike cards and curses (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RoguelikeMiscMgr` (`doRoguelikeDungeonCardByLua`, `doRoguelikeGacha`,
+`randRoguelikeCardVec`, `getRandRoguelikeCard`, `initRoguelikeCardData`,
+`modifyBySelectCardMap`, `refreshRoguelikeCard`, `selectRoguelikeCard`, `afterSelectCard`,
+`giveUpRoguelikeCard`, `triggerRoguelikeCurseByLua`, `triggetRoguelikeCurse`,
+`doRoguelikeEffectAndGetParamVec`, `clearRoguelikeEffect`, `clearLevelRelatedData`,
+`notifyRoguelikeEffectData`), `RogueLikeDungeonRuntimeMgr::afterDrawCard` and
+`ActivityRogueExcelConfigMgr`. Requests with no 7.2 command id are functions only, on the base
+schema (q368, built on the assumed answer).
+
+```rust
+// roguelike_card.rs
+pub struct RoguelikeValues { pub team: Vec<(String, f32)>, pub avatars: Vec<(Guid, String, f32)> }
+pub struct CardRoomDone { pub cell_id: u32, pub group_id: u32, pub state: Option<CellStateEvent> }
+pub struct CardsDrawn { pub cards: Vec<u32>, pub replaced: Option<CardRoomDone> }
+pub struct CardPicked { pub room: CardRoomDone, pub values: RoguelikeValues }
+pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<CardsDrawn, Retcode>;
+pub fn refresh_cards(world: &mut World, player: Entity) -> Result<Vec<u32>, Retcode>;
+pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<CardPicked, Retcode>;
+pub fn give_up_cards(world: &mut World, player: Entity) -> Result<CardRoomDone, Retcode>;
+pub fn trigger_curse(world: &mut World, player: Entity) -> Result<RoguelikeValues, Retcode>;
+pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues;
+```
+
+- Rows (017, `excel/roguelike.rs`): the 7.2 client's `RoguelikeCardExcelConfigData`,
+  `RoguelikeCurseExcelConfigData` and `RoguelikeCursePoolExcelConfigData`, plus official 3.4's
+  server-only columns, all optional: the card's `stackLimit`, `exclusiveGroupId`,
+  `relatedGroupId` and `relatedAddWeight`, the curse pool's `weight`, the stage's
+  `ssrMaxRandCount`, the weight row's card pools, `cursePoolId`, `shopCurseProb` and
+  `refreshCardCost`, and `Server/RoguelikeCardPool.json` (official `RogueCardPoolData`). Without
+  them no depot has cards, so draws answer -1, and curses trigger nothing (079 "Roguelike dungeon
+  weights").
+- Saved run state (`RoguelikeStageBin` 22 to 32): picked cards and curses with their counts, the
+  open offer (cards, depot, refreshable, room), the refresh count, the rooms that drew, the draws
+  since the last SSR, the level's free refreshes and the no-heal marks. The effect sums (team
+  values, rune free percent, resource bonus, card type weights, refresh and curse reductions,
+  free refresh percent, cleared mist) are rebuilt from the picks, so a resumed run keeps them.
+- Draw (`DoRoguelikeCardGachaByLua`): the frame group's room of the running level, won
+  (`SUCCESS`), with a depot (normal, elite or the hard elite's by its fought difficulty, store,
+  boss; any other room -1). An open offer of the same room comes back as is; another room's
+  offer refuses unless it is a store offer this room has not replaced, which finishes the store
+  room first. Three distinct cards come from the depot: its plain cards, the chosen runes' and
+  the team elements' cards, minus picked cards at their stack limit and their exclusive groups,
+  plus each picked card's related weight. Type odds are the pool's plus the type weight effects
+  (and the room-first ones on a store's first draw); official adds the R odds to themselves, kept.
+  The stage's `ssrMaxRandCount` forces an SSR once that many draws went without one.
+  `RoguelikeCardGachaNotify` carries the cards.
+- Refresh (`refresh_cards`, no 7.2 command id): only a store offer; the cost is
+  `refreshCardCost` less the reduction effects, rounded up, coin A only
+  (`ROGUELIKE_COIN_A_NOT_ENOUGH`); a free refresh rolls the free percent up to the effect's
+  count per level. The cards are drawn again without the room-first weights.
+- Pick (`select_card`, no 7.2 command id) and give-up (`give_up_cards`): a card of the offer
+  applies its effect once, counts, moves `TRIGGER_ROGUE_SELECT_CARD_NUM` by its type and sends
+  the effect notify; a store pick then rolls `shopCurseProb` less the curse reduction for a curse.
+  Both close the offer and finish the room (`CardRoomDone`: elite and normal rooms only once won,
+  store and boss always): the caller raises `EVENT_ROGUE_CELL_STATE_CHANGE`, applies `FINISH`, then
+  raises `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id.
+- Curses (`TriggerRoguelikeCurseByLua`): -1 without the dungeon's curse pool, else a weighted
+  curse below its `level` stack limit (none left: 0 and nothing). Official reads
+  `trapCurseProb` nowhere, so a trap curse always triggers. `TriggerRoguelikeCurseNotify` has no
+  command id in either schema, so it only logs.
+- Effects: combat cards and curses add their float to a team value (the binding and the seam set
+  them on the scene's team entity); rune cards raise, refill or top up every chosen rune
+  (`RoguelikeRuneRecordUpdateNotify`); the rune free percent skips a trigger's use; the resource
+  bonus raises coin A (`RoguelikeResourceBonusPropUpdateNotify`); clear cards clear one weighted
+  curse or all (`ClearRoguelikeCurseNotify`); the no-heal curse marks a fielded copy (else a
+  waiting one) and sets its value on fielded copies. The gadget kinds (spring ban, traps, guards,
+  gadget counts), the mist clear notify and `ADD_TALENT` are not built.
+- Level entry (game seam): `EnterRoguelikeDungeonNotify` gains the mist flag, resource bonus and
+  refresh cost; `RoguelikeEffectDataNotify` and the open offer (with `is_can_refresh`) follow,
+  then the team and no-heal values are set. 7.2 has no view request, so every entry reads new.
+  The next level drops the offer, the drawn rooms, the free refreshes and the cards and curses
+  marked `isClearAtNextLevel`.
+- `DisableRoguelikeTrapBySgv`: official sends `DisableRoguelikeTrapNotify` with the key's combat
+  card, which has no command id in either schema, so it only logs the card.
+- Tests: feature-activity `roguelike_card.rs` (14); resources `roguelike.rs` card table tests;
+  player-watcher `the_rogue_card_pick_kind_is_a_leaf_the_roguelike_reports`. The draws, picks,
+  curses and values are in-game checks under FEA-283.
+- [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
+  columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the
+  assumed answer to q368 for the requests without a 7.2 command id.
 
 ### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
 
