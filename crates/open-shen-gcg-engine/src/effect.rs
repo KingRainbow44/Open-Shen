@@ -2642,6 +2642,21 @@ mod tests {
     }
 
     #[test]
+    fn a_lowest_heal_takes_the_first_in_field_order_of_a_tie() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 5);
+        set_hp(&mut duel, own[1], 3);
+        set_hp(&mut duel, own[2], 3);
+
+        let any = r#"{"type": "Heal", "amount": 1, "target": "AllCharacters", "lowest": true}"#;
+        run(&mut duel, &catalog, own[0], effect(any));
+
+        assert_eq!(hp(&duel, &own), [5, 4, 3]);
+    }
+
+    #[test]
     fn revive_brings_back_only_defeated_characters_with_its_hp() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
