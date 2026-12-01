@@ -314,7 +314,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352 and the fleur fair dungeon mission count with FEA-281's section watchers included; the kinds left wait on 073's custom dungeons, the miracle ring widget, an activity score source and the 062 plays of the other battle pass kinds)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request and their detail and settle messages, a protocol change; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
 
@@ -554,6 +554,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
+- [ ] client recovery (the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test)
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13

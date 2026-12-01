@@ -1303,7 +1303,8 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
 `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds' level, score and reward tables. The client sends
 `GCGPVEStartGameReq` (7.2 330: `level_id`, `game_id`, `affix_list`) and reads the activity's
 `GCGPVEDetailInfo` (`level_data_list`: level, game, best score, affixes; `is_gcg_pve_mode_open`).
-`GCG_PVE_INFINITE` (5148) and `GCG_PVE_PUZZLE` (5152) are separate activities, not built.
+`GCG_PVE_INFINITE` (5148) and `GCG_PVE_PUZZLE` (5152) are separate activities ("Endless Swarm and
+puzzle stages" below).
 - Start (built, 11-28-2026; official 3.4 has no PvE activity, so the shape is its
   `startSingleGame` with this design's checks): the game seam's `seam/gcg_pve.rs` finds the
   opening `NEW_ACTIVITY_GCG_PVE` record (`opening_of_type`, `NewActivityType::GcgPve` at its 7.2
@@ -1441,6 +1442,69 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
   packet either one receives after 330 goes out.
 - Not built: the affixes' effects (the skill affixes wait on their recording).
   `GCGPVEStartGameRsp` has no 7.2 id (live trace above); it only matters for a refusal's toast.
+
+**Endless Swarm and puzzle stages (GCG-103, activity types `GCG_PVE_INFINITE` 3803 and
+`GCG_PVE_PUZZLE` 4003, business types 16 and 17).** Official 3.4 has neither; the 7.2 client and
+the Fandom wiki ("The Forge Realm's Temper: Endless Swarm" and ": Game of Wits") give the shape.
+Data: `ActivityGCGPVEInfiniteLevelExcelConfigData` (44 stages: `scheduleId`, the game id as
+`FJDFELKKGJG`, three rule texts and an unplaced number `MIAEMIBMCNM`, 3 to 5),
+`ActivityGCGPVEInfiniteMonsterScoreExcelConfigData` (per game id, an enemy character card and the
+score its defeat earns, the wiki's "Points" column), `ActivityGCGPVEInfiniteScoreLevelExcelConfigData`
+(medal thresholds 1000 to 4500), `ActivityGCGPVEInfiniteRewardExcelConfigData` (the stages'
+`TRIGGER_GCG_PVE_INFINITE_SCROE_REACH` watchers: stage and score), and
+`ActivityGCGPVEPuzzleLevelExcelConfigData` (37 stages: `scheduleId`, the game id as
+`FJDFELKKGJG`, the enemy deck's characters then its reserve as `PKLBKIDOIFD`) with
+`ActivityGCGPVEPuzzleRewardExcelConfigData` (one `TRIGGER_GCG_PVE_PUZZLE_WIN` watcher per stage,
+param the stage). The enemy decks' reserve lineups sit in `GCGDeckExcelConfigData` under a
+scrambled key, each with a repeat count.
+- Client recovery (static, 12-01-2026), the 7.2 dump:
+  - `GCGLevelType` adds `GCG_LEVEL_PVE_INFINITE` (12) and `GCG_LEVEL_PVE_PUZZLE` (13), and
+    `GCGGameBusinessType` adds `GCG_GAME_ACTIVITY_PVE_INFINITE` (16), `_PUZZLE` (17) and
+    `_AUTO_BATTLE_CARD` (18); the base schema stops at `PVE` and `ARENA`.
+  - The activity detail is `gcg_pve_infinite_info` (7.2 1059: a `uint32` to `uint32` map at 4 and
+    `is_gcg_pve_mode_open` at 13) and `gcg_pve_puzzle_info` (7.2 1374: a `uint32` list at 12 and
+    `is_gcg_pve_mode_open` at 9). That the map is stage id to best score and the list the won
+    stages is an agent reading of the tables; no static reader was traced.
+  - `GCGSettleNotify` carries `pve_infinite_activity_settle` (7.2 188,
+    `GCGPVEInfiniteActivitySettle`: `level_id` 7, `score` 13, `is_new_record` 12).
+  - Neither kind starts through `GCGPVEStartGameReq`: 330's one sender (0x14ED4DF20) has one
+    caller, the `GCG_PVE` start button. The level start (`EFKFMKDLOLG.PGOGLLEJNBO`, 0x1505D6480,
+    which sends `GCGStartChallengeByCheckRewardReq` and, through its closure, `GCGStartChallengeReq`)
+    has five static callers, passing level types 4, 5, 8 and a table of 1, 2, 3, 6 and 9; none
+    passes 12 or 13. Which request starts a stage is not recovered.
+- Start (built 12-01-2026, agent pick on the banked q368 rule: no 7.2 request found, so the base
+  schema's): `GCGStartChallengeReq` with level type 12 or 13 and `level_id` the stage id.
+  `create_level` hands it to `pve::plan_stage` instead of `plan_start`: the opening activity of
+  the kind (`GcgPveHooks::opening_schedule`, which the game seam fills from `opening_of_type`)
+  else `ACTIVITY_CLOSE`; a stage of another schedule or none `FAIL`; then a duel being created
+  `GCG_ALREADY_IN_DUEL`, an unknown game `GCG_GAME_ID_INVALID` and the deck checks of a level
+  start. The duel is the stage's game with business type `PveInfinite` (16) or `PvePuzzle` (17),
+  answered with `GCGStartChallengeRsp` (7.2 20162) and kept as the level to restart. The stage
+  rides on `DuelPlan::pve` (no affixes) into `GcgPve::running`, as a `GCG_PVE` start's does.
+- Settle (built 12-01-2026): multi lists the other seat's characters defeated at the end
+  (`GcgSettle.defeated_opponent_cards`, a card per defeated character), and the game's `Settle`
+  carries them.
+  - Endless Swarm (`pve::on_infinite_settle`): the score is each defeated card's monster score row
+    for the settled game, a card without a row scoring 0, so the wiki's "points based on the
+    number of opponents defeated". Every end of the running duel scores, a loss or a give up
+    included (agent pick: the stage ends at its round limit, not with a win). The stage keeps its
+    best (`GcgPve::infinite_bests`), and the best goes to its
+    `TRIGGER_GCG_PVE_INFINITE_SCROE_REACH` watchers as the `GCG_PVE` score does (param 0 the
+    stage, param 1 the score; agent pick, not recovered).
+  - Puzzle (`pve::on_puzzle_settle`): a win keeps the stage (`GcgPve::puzzles_won`) and steps its
+    `TRIGGER_GCG_PVE_PUZZLE_WIN` watchers whose param 0 is the stage (agent pick); a loss keeps
+    nothing.
+  - Save: `GcgPveCompBin` gains `infinite_bests` (stage, best) and `puzzles_won`.
+- Not built:
+  - The detail blocks and `pve_infinite_activity_settle`: the base schema has none of the three
+    messages, business types 16 and 17 or level types 12 and 13, so they wait on a protocol
+    change (base messages and the 7.2 numbers above). Until then the activity pages show no best,
+    and a won stage's settle page its plain layout.
+  - The Endless Swarm duel itself: the reserve lineup entering as each enemy falls and the round
+    limit (`MIAEMIBMCNM` is the likely count, unplaced) are engine rules; the duel runs as a plain
+    PvE duel of the active lineup, so the score caps at the active lineup's cards.
+  - The puzzles' own victory and defeat conditions (the wiki's "special victory and defeat
+    conditions") are the games' rules in the engine.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -3385,3 +3449,13 @@ proves:
   built (official 3.4 has neither) and `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`
   stay unrecovered. GCG-30 and GCG-65 are unticked too, as no duel reaches them until Automatic
   Artistry is built (q372). Tests seen failing first.
+- [12-01-2026] GCG-103 on `feat/feature-gcg-pve-infinite-puzzle`: the `GCG_PVE_INFINITE` and
+  `GCG_PVE_PUZZLE` kinds, server side ("Endless Swarm and puzzle stages"). Static recovery of the
+  7.2 dump placed the level types, business types, detail blocks and the Endless Swarm settle, but
+  found no request that starts a stage, so the start is built on `GCGStartChallengeReq` (banked
+  q368). `NewActivityType` gains both kinds at 3803 and 4003; resources read the stage and
+  monster score tables; multi's settle lists the defeated opposing cards (`GcgSettle` field 13).
+  Built on agent picks: every Endless Swarm end scores, the two watcher kinds' params. Not built:
+  the detail blocks and the infinite settle (protocol change), the reserve lineup, round limit and
+  puzzle conditions (engine). Tests seen failing on `todo!()` first. Three in-game checks under
+  GCG-103, not run.
