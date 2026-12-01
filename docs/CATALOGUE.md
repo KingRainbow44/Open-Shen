@@ -12392,7 +12392,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     spring, stores and elites where the sequences picked them, the rest normal) and the copies'
     guids, and each room group's `EVENT_ROGUE_CELL_CONSTRUCT` sets its room type (no
     `RG_LOG` error in the script log).
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12400,27 +12399,22 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     names it, its challenge starts with the room's monster pool, and winning it sends
     `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
     stage 1's cached coin B and C raised by the level 1 token row.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify`
       have no 7.2 command id)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
     and resume stage 1; walking back into the room starts its challenge again.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
     again; the start and boss rooms still hold one destination gadget each.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
     on entry, so its group learned its room type though it loaded after the level's entry.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
     team changes to those two led by the former backstage copy.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`RogueSwitchAvatarReq` has no 7.2 command id; built on the base
       schema, q368 assumed)
   - [ ] **In-game:** pass stage 1, then take its first pass reward; reward 3025101's items arrive
@@ -12431,7 +12425,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** start stage 1 and win a normal room's challenge; its group's
     `DoRoguelikeCardGachaByLua` answers 0 and the gate trace shows `RoguelikeCardGachaNotify` with
     three distinct cards of pool 1, the room staying at `SUCCESS`.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
       reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12439,7 +12432,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
     buff active in combat).
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
       placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
@@ -12447,7 +12439,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with 150 coin A, draw in a store room and refresh its offer; three new cards
     come and coin A drops by 120. Pick one; one time in five on stage 1 a curse of pool 1 joins
     `RoguelikeEffectDataNotify`'s curse list.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id
       and no base one)
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
@@ -12459,7 +12450,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** in a stage 1 level, step on a trap whose group calls
     `TriggerRoguelikeCurseByLua`; it answers 0, the curse list gains a curse of pool 1 and its
     team value applies; a curse at its level limit no longer comes.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12467,7 +12457,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
     the bonus.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
@@ -12478,7 +12467,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `AddTeamServerGlobalValue` takes one `SGV_ROGUE_TRAPBLOCK` charge);
     `RoguelikeEffectDataNotify` shows one charge less. Pick another card and pass to the next
     level; the team's `SGV_ROGUE_TRAPBLOCK` and the notify still show the used charge.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
       placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,

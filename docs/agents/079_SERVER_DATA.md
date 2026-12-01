@@ -3228,6 +3228,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `weight` per row (rows 1 to 10: 10, 5, 10, 20, 10, 10, 10, 10, 25, 15).
   - `ExcelBinOutput/RogueStageExcelConfigData.json`: official `ssrMaxRandCount` (14 on every
     stage).
+- [12-01-2026] Filled: the pack carries every column listed above, all official 3.4: the ten
+  weight rows' card pools, curse pool, `shopCurseProb` and `refreshCardCost`,
+  `Server/RoguelikeCardPool.json` (1,211 rows, pools 1 to 20), the cards' four server-only
+  columns, the curse pools' `weight` and the stages' `ssrMaxRandCount`.
 
 ### Rogue diary card pools
 
