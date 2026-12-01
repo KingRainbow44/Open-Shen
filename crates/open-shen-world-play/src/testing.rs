@@ -667,6 +667,7 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
         index,
         activity_id: FLEUR_FAIR_ACTIVITY,
         ability_group: ability_group.to_owned(),
+        ..ActivityAbilityGroupRow::default()
     };
     let rows = vec![
         row(13, FLEUR_GROUPS[0]),

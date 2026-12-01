@@ -186,7 +186,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level and world levels for the pick),
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
-  `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name),
+  `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name, its
+  `avatarId` 0 on a row drawn by index),
   `IrodoriFlowerThemeRow` (keyed by `themeId`; its shelf gadget, unlock day and `group_id`, the
   theme id where 7.2 strips `flowerGroupId`), `IrodoriFlowerGroupRow` (keyed by `groupId`, its
   `flowerList` of `IrodoriFlowerSlot`s; 7.2 strips the list), `IrodoriMasterLevelRow` (keyed by

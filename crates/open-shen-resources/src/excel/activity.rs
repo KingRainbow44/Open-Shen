@@ -1,5 +1,6 @@
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId,
+    RewardId, Vec3,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -1165,6 +1166,8 @@ impl Row for FindHilichurlAssignmentRow {
 pub struct ActivityAbilityGroupRow {
     pub index: u32,
     pub activity_id: u32,
+    /// 0 on a row official draws by index (fleur fair, dragonspine) rather than per avatar.
+    pub avatar_id: AvatarId,
     pub ability_group: String,
 }
 
@@ -1981,6 +1984,18 @@ mod tests {
 
         assert_eq!((row.index, row.activity_id), (13, 2003));
         assert_eq!(row.ability_group, "ActivityAbility_FleurFair_FireSubHurtUp");
+        assert_eq!(row.avatar_id, AvatarId(0));
+    }
+
+    #[test]
+    fn an_aster_ability_group_row_reads_its_avatar() {
+        let json = r#"{"activityId": 2001, "avatarId": 10000031, "index": 1,
+            "nameTextMapHash": 3008118725}"#;
+
+        let row: ActivityAbilityGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.index, row.avatar_id), (1, AvatarId(10_000_031)));
+        assert!(row.ability_group.is_empty());
     }
 
     #[test]
