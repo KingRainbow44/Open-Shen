@@ -613,8 +613,10 @@ and info hooks, and the moderation callout.
   leaving the run or at a logout, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
   settle detail and the `EnterRoguelikeNextLevel` executor (the next level entered from inside
   the settled one through world-dungeon's `enter_from`, keeping the stage's return point, or out
-  once passed); with player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's
-  level.
+  once passed), each room group's construct event and `EnterRoguelikeDungeonNotify` on arriving
+  in a level, a room's won challenge paying its coins (`room_challenge_settled`, from
+  `activity_dungeon.rs`'s challenge hook) and `RogueSwitchAvatarReq` (base command 1246); with
+  player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's level.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`

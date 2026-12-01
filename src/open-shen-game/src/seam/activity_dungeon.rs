@@ -60,6 +60,10 @@ pub(super) fn register(r: &mut Registrar) {
 fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Option<FinishDetail> {
     let context = world.get::<ActivityDungeon>(settle.scene)?.clone();
     let player = world.resource::<PlayerIndex>().get(uid)?;
+    if let ActivityDungeon::Roguelike(_) = context {
+        super::roguelike::room_challenge_settled(world, settle, player);
+        return None;
+    }
     let in_limit_time = variable(world, settle.group, "IS_IN_LIMIT_TIME").unwrap_or(0);
 
     let end = ChallengeEnd {
