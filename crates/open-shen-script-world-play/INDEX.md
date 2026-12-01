@@ -34,10 +34,10 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   after the core's.
 - `src/multistage.rs`: The multistage play and char amusement calls over world-play's
   `multistage`: init (with the param table's number lists), stage start and end, play end and
-  values on the frame group's play; uid
-  values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
-  `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
-  `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
+  values on the frame group's play; uid values through `Scene::findGroup`;
+  `CharAmusementMultistagePlaySwitchTeam`, `CharAmusementUpdateScore` (always nil),
+  `GetCharAmusementGalleryTarget` and `GetCharAmusementMultistagePlayGalleryIdVec` by the key
+  alone; official failure values.
 - `src/scene_play.rs`: The thirteen scene play battle calls over world-play's `scene_play`,
   each finding its battle as official `findScenePlayBattlePtr` (the group, 0 the frame's, the
   scene owner in the world, the entry whose activate or open groups hold the group, then the
@@ -56,11 +56,10 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
   the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`; also chess map 1 at
   level 1 with a card and a curse, `make_chess_dungeon` putting the owner on its team; fleur fair
-  section 1 of activity
-  2003, `make_fleur_fair_dungeon` adding the owner's section read; Irodori chess map 1 with a gear on
-  gadget config 92's gadget, `make_irodori_dungeon` adding the entry context) and group 9
-  gadget 93 outside its suite (also scene play 2's entry on group 9, paying gadget 93 at two world
-  level columns).
+  section 1 of activity 2003, `make_fleur_fair_dungeon` adding the owner's section read; Irodori
+  chess map 1 with a gear on gadget config 92's gadget, `make_irodori_dungeon` adding the entry
+  context) and group 9 gadget 93 outside its suite (also scene play 2's entry on group 9, paying
+  gadget 93 at two world level columns).
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
   card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls
