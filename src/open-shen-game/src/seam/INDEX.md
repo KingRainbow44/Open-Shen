@@ -96,8 +96,9 @@ and info hooks, and the moderation callout.
   `gallery_settled` with each player's settle info.
 - `buoyant_combat.rs`: With world-play and feature-activity, `StartBuoyantCombatGalleryReq`
   (official `startBuoyantCombatGallery`: 062's checks, the own big world, the level count, the
-  gallery for the player; the ids echoed whenever the activity is opening) and the activity
-  settle's stop of its level galleries.
+  gallery for the player, prepared, levelled, then started; the ids echoed whenever the activity
+  is opening), the activity settle's stop of its level galleries, and the gallery's settle handed
+  to the owner's activity with its own world check.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of

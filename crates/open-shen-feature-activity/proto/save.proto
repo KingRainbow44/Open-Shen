@@ -522,6 +522,12 @@ message BartenderLevelBin {
   uint32 max_score = 2;
 }
 
+// `ActivityRecordBin.detail` of a buoyant combat: official `daily_record_vec_`'s bests.
+message BuoyantCombatDetailBin {
+  // Level day index, from 1, to its best final score.
+  map<uint32, uint32> best_scores = 1;
+}
+
 // `ActivityRecordBin.detail` of a coin collect: official `CoinCollectScheduleBin` but its bests.
 message CoinCollectDetailBin {
   // Ascending level id; a level neither opened nor chosen for is absent.

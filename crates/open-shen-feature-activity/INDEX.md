@@ -63,9 +63,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
   `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
-- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity` without
-  its gallery's settle): `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
-  `StartBuoyantCombatGalleryReq` and settle stop, the detail of each day's level and start.
+- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity`):
+  `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
+  `StartBuoyantCombatGalleryReq` and settle stop, `gallery_settled` (the reach score watcher,
+  each day's best in `BuoyantCombatDetailBin`, `BuoyantCombatSettleNotify`), the detail of each
+  day's level, start and best.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an

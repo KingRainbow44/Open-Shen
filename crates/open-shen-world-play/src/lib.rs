@@ -76,6 +76,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);
     register_gallery_kind(world, gallery::bounce_conjuring::DEF);
+    register_gallery_kind(world, gallery::buoyant_combat::DEF);
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }

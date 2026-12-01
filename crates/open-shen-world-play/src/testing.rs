@@ -89,6 +89,8 @@ pub(crate) const BULLET: GalleryId = GalleryId(6005);
 pub(crate) const COIN_COLLECT: GalleryId = GalleryId(33001);
 /// Scene 3, 120 s, a coin collect gallery no level names.
 pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
+/// Scene 3, 210 s, a buoyant combat row: 7 scores 55, 8 scores 125, levels 44/64/84 at x1/x2/x3.
+pub(crate) const BUOYANT_COMBAT: GalleryId = GalleryId(8003);
 /// Scene 3, 180 s, a bounce conjuring row.
 pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
@@ -412,6 +414,12 @@ fn galleries() -> Vec<GalleryRow> {
             "GALLERY_TYPE_BOUNCE_CONJURING",
             180,
             ["", "", "", ""],
+        ),
+        timed(
+            BUOYANT_COMBAT,
+            "GALLERY_TYPE_BUOYANT_COMBAT",
+            210,
+            ["7:55", "8:125", "44,64,84", "1,2,3"],
         ),
         timed(HUNT_FIRST, HUNTING, 300, ["", "", "", ""]),
         timed(HUNT_SECOND, HUNTING, 300, ["", "", "", ""]),

@@ -765,6 +765,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::MainCoopSavePointOr),
     leaf(T::MainCoopVarEqual),
     leaf(T::FinishAllArenaChallengeWatcherInSchedule),
+    leaf(T::GalleryBuoyantCombatReachScore),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -1193,6 +1194,14 @@ mod tests {
             T::GachaConvertRobotNum,
         ];
         for kind in kinds {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_gallery_settle_kinds_are_leaves_their_settles_report() {
+        for kind in [T::GalleryBuoyantCombatReachScore] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

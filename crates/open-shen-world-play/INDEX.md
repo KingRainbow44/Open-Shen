@@ -35,6 +35,10 @@ seek, Irodori chess and mechanicus kinds.
   `BounceConjuringPlayer` (score, machines, damage, hits, fevers, caught gadgets), the score keys,
   `GalleryBounceConjuringHitNotify` to the scorer, `bounce_conjuring_info` totals and the
   settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
+- `src/gallery/buoyant_combat.rs`: Official `BuoyantCombatGallery`: `BuoyantCombat` (the row's
+  revise levels and score multiples, the level the start set, kills and score), `set_level`, the
+  kill score keys, `buoyant_combat_info`, the stop on an avatar death and the settle's
+  `SettleDetail::BuoyantCombat` on any stop.
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into

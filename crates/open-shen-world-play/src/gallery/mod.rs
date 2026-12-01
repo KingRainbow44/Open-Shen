@@ -3,6 +3,7 @@
 pub mod ability;
 pub mod balloon;
 pub mod bounce_conjuring;
+pub mod buoyant_combat;
 pub mod char_amusement;
 pub mod coin_collect;
 pub mod counts;
@@ -25,9 +26,9 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    GalleryPreStartNotify, GalleryStageType, GalleryStartNotify, GalleryStopNotify,
-    GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo,
-    SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
+    BuoyantCombatGallerySettleInfo, GalleryPreStartNotify, GalleryStageType, GalleryStartNotify,
+    GalleryStopNotify, GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo,
+    SceneGalleryInfo, SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
 };
 use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
@@ -196,6 +197,7 @@ pub enum SettleDetail {
     Fall(PlayerScores),
     CoinCollect(CoinCollectResult),
     BounceConjuring(BounceConjuringSettle),
+    BuoyantCombat(BuoyantCombatGallerySettleInfo),
     VintageHunting {
         stage_id: u32,
         settle: HuntingSettle,
@@ -212,6 +214,7 @@ impl SettleDetail {
             | Self::CoinCollect(_)
             | Self::VintageHunting { .. } => 0,
             Self::LuminanceStone(info) => info.final_score,
+            Self::BuoyantCombat(info) => info.final_score,
             Self::BounceConjuring(settle) => settle.total_score,
         }
     }
