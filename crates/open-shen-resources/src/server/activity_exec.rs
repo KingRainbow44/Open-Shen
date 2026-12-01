@@ -45,6 +45,7 @@ pub enum NewActivityActionType {
     OpenFungusFighterFungusCaltivate,
     OpenGearStage,
     OpenVintageHuntingStage,
+    OpenGachaStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
     OpenRegionSearch,
@@ -105,6 +106,7 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
+            "NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE" => Self::OpenGachaStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
@@ -251,6 +253,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE"),
             Some(NewActivityActionType::OpenVintageHuntingStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE"),
+            Some(NewActivityActionType::OpenGachaStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),
