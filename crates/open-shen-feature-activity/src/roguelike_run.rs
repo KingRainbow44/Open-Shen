@@ -37,6 +37,15 @@ pub enum LevelEnd {
     Left,
 }
 
+/// Official `giveUpRoguelikeDungeon`'s two ends of a run.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GiveUp {
+    /// The player stands in the level: the seam settles it failed, which ends the run.
+    SettleLevel,
+    /// A left run, or one between two levels, ended here.
+    Ended(RoguelikeDungeonSettleInfo),
+}
+
 /// Official `EnterRogueDungeonNextLevel`'s second half, after the level's success settle.
 #[derive(Clone, Copy, Debug)]
 pub struct EnterRoguelikeNextLevel {
@@ -73,11 +82,8 @@ pub fn start_stage(
     let stage = data.activity().roguelike.stages.get(stage_id);
     let stage = stage.ok_or(Retcode::FAIL)?;
     let running = detail.stages.iter().find(|bin| bin.stage_id == stage_id);
-    if let Some(running) = running.filter(|bin| bin.is_in_combat) {
-        if world.get::<InRoguelikeLevel>(player).is_some() {
-            return Err(Retcode::FAIL);
-        }
-        return resume(world, player, activity, &data, stage, running);
+    if running.is_some_and(|bin| bin.is_in_combat) {
+        return resume_stage(world, player, stage_id);
     }
     check_can_start(world, player, &data, &detail, stage)?;
     check_team(world, player, onstage, backstage)?;
@@ -101,7 +107,30 @@ pub fn start_stage(
     })
 }
 
-/// Official `resumeRoguelikeDungeon`: the saved level's dungeon, a fresh pick between two levels.
+/// Official `resumeRoguelikeDungeon` past the world checks; 7.2 has no `RogueResumeDungeonReq`.
+pub fn resume_stage(
+    world: &mut World,
+    player: Entity,
+    stage_id: u32,
+) -> Result<DungeonStart, Retcode> {
+    let (activity, detail) = roguelike_detail(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    if detail.is_content_closed {
+        return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
+    }
+    if world.get::<InRoguelikeLevel>(player).is_some() {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().roguelike.stages.get(stage_id);
+    let stage = detail.stages.iter().find(|bin| bin.stage_id == stage_id);
+    let (Some(row), Some(stage)) = (row, stage.filter(|bin| bin.is_in_combat)) else {
+        return Err(Retcode::FAIL);
+    };
+
+    resume(world, player, activity, &data, row, stage)
+}
+
+/// Official `resumeRogueDungeon` and `enterDungeonLevel`: the saved level, or the next one picked.
 fn resume(
     world: &mut World,
     player: Entity,
@@ -384,6 +413,42 @@ pub fn next_level_start(
     let row = row.ok_or(Retcode::FAIL)?;
 
     resume(world, player, activity, &data, row, stage).map(Some)
+}
+
+/// Official `giveUpRoguelikeDungeon`; 7.2 has no `RoguelikeGiveUpReq`.
+pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveUp, Retcode> {
+    let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let running = detail.stages.iter().find(|bin| bin.is_in_combat);
+    let in_level = running.is_some_and(|bin| !bin.is_entering_next_level);
+    if in_level && world.get::<InRoguelikeLevel>(player).is_some() {
+        return Ok(GiveUp::SettleLevel);
+    }
+    let ended_id = match running {
+        Some(bin) if in_level => bin.stage_id,
+        _ => stage_id,
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().roguelike.stages.get(ended_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+    let stage = stage_bin(&mut detail, ended_id);
+    if !stage.is_in_combat {
+        return Err(Retcode::FAIL);
+    }
+
+    let mut info = RoguelikeDungeonSettleInfo {
+        stage_id,
+        cur_level: stage.cur_level,
+        ..RoguelikeDungeonSettleInfo::default()
+    };
+    fill_settle_info(stage, row, &mut info);
+    let (coin_b, coin_c) = flush_coins(stage, row);
+    clear_runtime(stage);
+    detail.coin_b = detail.coin_b.saturating_add(coin_b);
+    detail.coin_c = detail.coin_c.saturating_add(coin_c);
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(GiveUp::Ended(info))
 }
 
 /// Official `triggerRoguelikeRune` in a running level: a chosen rune with uses left loses one.
@@ -750,6 +815,134 @@ mod tests {
         harness.world.entity_mut(player).insert(InRoguelikeLevel);
 
         assert_eq!(start(&mut harness, 1, &guids[..1]), Err(Retcode::FAIL));
+    }
+
+    fn give_up_stage(harness: &mut Harness, stage_id: u32) -> Result<GiveUp, Retcode> {
+        let player = harness.player;
+        give_up(&mut harness.world, player, stage_id)
+    }
+
+    fn cache_coins(harness: &mut Harness, coin_b: u32, coin_c: u32) {
+        let (player, activity) = (harness.player, ActivityId(ROGUELIKE));
+        let mut detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let detail = detail.get_or_insert_default();
+        let stage = stage_bin(detail, 1);
+        stage.cached_coin_b_num = coin_b;
+        stage.cached_coin_c_num = coin_c;
+        write_detail(&mut harness.world, player, activity, detail);
+    }
+
+    fn held_coins(harness: &Harness) -> (u32, u32) {
+        let activity = ActivityId(ROGUELIKE);
+        let detail = read_detail::<RoguelikeDetailBin>(&harness.world, harness.player, activity);
+        let detail = detail.unwrap_or_default();
+        (detail.coin_b, detail.coin_c)
+    }
+
+    #[test]
+    fn giving_up_a_left_run_ends_it_and_flushes_its_coins() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        cache_coins(&mut harness, 30, 150);
+        settle(&mut harness, &run, LevelEnd::Left);
+
+        let Ok(GiveUp::Ended(info)) = give_up_stage(&mut harness, 1) else {
+            panic!("a left run did not end");
+        };
+
+        assert_eq!((info.stage_id, info.cur_level), (1, 1));
+        assert_eq!((info.total_coin_b_num, info.total_coin_c_num), (30, 150));
+        assert!(info.is_coin_c_reach_limit && !info.is_final_level);
+        assert_eq!(held_coins(&harness), (30, 100));
+        let ended = stage(&harness, 1);
+        assert!(!ended.is_in_combat && !ended.has_temp_leaved);
+        assert_eq!(ended.cur_level, 0);
+        assert!(start(&mut harness, 1, &guids[..1]).is_ok());
+    }
+
+    #[test]
+    fn giving_up_between_two_levels_ends_the_run_at_the_next_level() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        let ended = give_up_stage(&mut harness, 1);
+
+        let Ok(GiveUp::Ended(info)) = ended else {
+            panic!("the run between two levels did not end");
+        };
+        assert_eq!(info.cur_level, 2);
+        assert!(!stage(&harness, 1).is_in_combat);
+        assert_eq!(stage(&harness, 1).max_passed_level, 1);
+    }
+
+    #[test]
+    fn giving_up_inside_a_level_leaves_the_run_to_its_failed_settle() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        enter(&mut harness, &first);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(InRoguelikeLevel);
+
+        assert_eq!(give_up_stage(&mut harness, 3), Ok(GiveUp::SettleLevel));
+        assert!(stage(&harness, 1).is_in_combat);
+    }
+
+    #[test]
+    fn giving_up_needs_the_activity_and_a_run_of_the_stage() {
+        let (mut harness, _) = harness();
+        assert_eq!(give_up_stage(&mut harness, 1), Err(Retcode::FAIL));
+        assert_eq!(give_up_stage(&mut harness, 9), Err(Retcode::FAIL));
+
+        let mut closed = Harness::new();
+        assert_eq!(give_up_stage(&mut closed, 1), Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    fn resume_one(harness: &mut Harness) -> Result<DungeonStart, Retcode> {
+        let player = harness.player;
+        resume_stage(&mut harness.world, player, 1)
+    }
+
+    #[test]
+    fn resuming_picks_the_left_level_or_the_next_one_of_the_run() {
+        let (mut harness, guids) = harness();
+        assert_eq!(resume_one(&mut harness), Err(Retcode::FAIL));
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Left);
+
+        let left = resume_one(&mut harness).unwrap();
+        assert_eq!(left.dungeon_id, DungeonId(3017));
+        let run = enter(&mut harness, &left);
+        settle(&mut harness, &run, LevelEnd::Won);
+        let next = resume_one(&mut harness).unwrap();
+        assert_eq!(next.dungeon_id, DungeonId(3020));
+        let ActivityDungeon::Roguelike(run) = next.context else {
+            panic!("not a roguelike start");
+        };
+        assert_eq!((run.level, run.onstage), (2, guids[..1].to_vec()));
+    }
+
+    #[test]
+    fn resuming_is_refused_inside_a_level_and_after_the_content_closed() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        enter(&mut harness, &first);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(InRoguelikeLevel);
+        assert_eq!(resume_one(&mut harness), Err(Retcode::FAIL));
+
+        harness
+            .world
+            .entity_mut(player)
+            .remove::<InRoguelikeLevel>();
+        let (activity, mut detail) = roguelike_detail(&harness.world, player).unwrap();
+        detail.is_content_closed = true;
+        write_detail(&mut harness.world, player, activity, &detail);
+        let closed = resume_one(&mut harness);
+        assert_eq!(closed, Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED));
     }
 
     #[test]
