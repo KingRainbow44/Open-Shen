@@ -53,16 +53,21 @@ pub(crate) fn reads(world: &World) -> GroupBundleReads {
         .unwrap_or_default()
 }
 
-/// Official kinds check first: a bundle held, or finished under the activity, is skipped.
-pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32) {
+/// Official kinds check first: a bundle held, or finished under the activity, is skipped (false).
+pub(crate) fn register(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    bundle_id: u32,
+) -> bool {
     let reads = reads(world);
     let held = (reads.is_registered)(world, player, bundle_id);
     if held || (reads.is_finished)(world, player, activity.0, bundle_id) {
-        return;
+        return false;
     }
 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
-        return;
+        return false;
     };
     let register = RegisterGroupBundle {
         uid,
@@ -70,6 +75,8 @@ pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, 
         activity_id: activity.0,
     };
     request(world, register);
+
+    true
 }
 
 pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {

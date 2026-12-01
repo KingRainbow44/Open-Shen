@@ -546,7 +546,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
-  `camp_stage_map`. Camp rewards and the camp notifies are not built.
+  `camp_stage_map`; a newly registered next camp is told by `VintageCampGroupBundleRegisterNotify`.
+  The stage finish notify has no base command id.
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
   `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
   `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
