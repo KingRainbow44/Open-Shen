@@ -12207,13 +12207,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `GroupLinkChangeNotify` for battle 2's bundle, and after a relog `battle_info` reads id 2.
   - [ ] **In-game:** with the entry beginning 19 days before today, finish quest 4002615 and
     relog; `winter_camp_info` reads `is_content_closed` true (cond 2009014) and no stage starts.
-  - [ ] **In-game:** with the 2009 entry, `give 374009 6` and stand by a snowman gadget of
-    group 133001059; `wintercamp snowman <its entity id>` with six part nodes
-    (`<parent_index>:<config_id>:<slot>`, one 374009 part each) replies `edited snowman <id>`,
-    the snowman shows its parts (`GadgetCustomTreeInfoNotify`), the next `ActivityInfoNotify`'s
-    `winter_camp_info.used_item_list` holds 374009 at 6, and activity watchers 12009301 and
-    12009302 show 1 of 1 and 1 of 2. A second snowman needing more 374009 than are held is
-    refused with `ITEM_COUNT_NOT_ENOUGH`.
+  - [ ] **In-game:** with the 2009 entry, give one each of 374005, 374009, 374013, 374017,
+    374021 and 374025 and stand by snowman gadget 70290197 of group 133001059;
+    `wintercamp snowman <its entity id> -1:374005:Head 0:374013:Hat 0:374017:Scarf
+    0:374021:Eye 0:374025:Nose -1:374009:Hand` replies `edited snowman <id>`, the snowman shows
+    its parts (`GadgetCustomTreeInfoNotify`), the next `ActivityInfoNotify`'s
+    `winter_camp_info.used_item_list` lists those six items at 1 each, and activity watchers
+    12009301 and 12009302 show 1 of 1 and 1 of 2. A second snowman wanting 374009 while only
+    one is held is refused with `ITEM_COUNT_NOT_ENOUGH`.
   - [ ] **In-game:** edit a snowman of group 133001059 from the client's snowman page; the
     client sends `WinterCampEditSnowmanCombinationReq` and the parts stay after a relog.
     - blocked: client recovery (`WinterCampEditSnowmanCombinationReq` has no 7.2 command)
