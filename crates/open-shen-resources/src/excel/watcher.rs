@@ -78,7 +78,7 @@ impl Row for GlobalWatcherRow {
 
 /// `WorldWatcherConfigData`, a 7.2 open-world goal; 3.4 has no such table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default)]
 pub struct WorldWatcherRow {
     pub id: u32,
     /// Not read: no 7.2 table holds these ids (061 open question 3).
@@ -245,13 +245,6 @@ mod tests {
         );
         assert!(!row.is_disuse);
         assert!(disused.is_disuse && disused.unnamed_flag);
-    }
-
-    #[test]
-    fn a_world_watcher_row_refuses_an_unknown_field() {
-        let json = r#"{"id": 100001001, "watcherType": 1}"#;
-
-        assert!(serde_json::from_str::<WorldWatcherRow>(json).is_err());
     }
 
     #[test]

@@ -597,8 +597,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
-  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`, unknown
-  fields refused).
+  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon

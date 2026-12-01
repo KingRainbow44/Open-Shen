@@ -1874,5 +1874,5 @@ character's stats at level 1 and after a level and ascension).
 - [12-01-2026] (13:24:51) For 061's world watchers on `fix/player-watcher-world-watchers`:
   `WorldWatcherConfigData` loads as `WatcherTables::worlds` (`WorldWatcherRow`: id, `condId`,
   `triggerConfig`, `progress`, `rewardID`, `titleTextMapHash`, `isDisuse` and the unnamed
-  `AHGCLKBLKAB` flag, unknown fields refused). Tests `the_real_pack_world_watcher_rows_load`,
+  `AHGCLKBLKAB` flag; unknown fields are ignored like any client excel row). Tests `the_real_pack_world_watcher_rows_load`,
   seen failing on an unread table first, and the row tests in `excel/watcher.rs`.
