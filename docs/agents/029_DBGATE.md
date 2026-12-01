@@ -722,8 +722,10 @@ pub enum DbgateError {
 
 `run`:
 
-1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30 (human: 30 stays;
-   011 raised the broker's one payload cap, every route's, to 10 MiB), `first_uid > 0`,
+1. `load_config` has already validated (`max_connections`, when set, above 0, `lanes > 0` and at
+   most a set `max_connections`,
+   `block_page` in 1..=30 (human: 30 stays; 011 raised the broker's one payload cap, every
+   route's, to 10 MiB), `first_uid > 0`,
    `delete_grace_secs > 0`, `max_blocks_per_save`, `max_blocks_per_delete` and `max_node_hold_ms`
    above 0; `ConfigError::Invalid`).
 2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
@@ -930,7 +932,9 @@ each proves:
 3. `load_config` refuses `lanes = 0` but sets no ceiling, and each lane is a worker task that may
    hold a database connection. Cap `lanes` (at what), tie it to `max_connections`, or leave it
    unbounded? Built unbounded.
-   Answered (human, 11-26-2026): tie `lanes` to `max_connections`. Not built yet (PLT-114).
+   Answered (human, 11-26-2026): tie `lanes` to `max_connections`. Built: `load_config` refuses
+   `lanes` above a set `[dbgate.database] max_connections`, and a `max_connections` of 0 under
+   its own key (PLT-114).
 
 ## Progress
 
@@ -1052,3 +1056,15 @@ each proves:
     holds under PLT-100, PLT-111, PLT-112, PLT-114 and PLT-116 to PLT-119, where their state lives
     (PLT-111's new uid and PLT-112's three chests are ticked there; none was run in this task).
     The list now names the catalogue features per file.
+- [12-01-2026] (06:34:18) Open question 3 built on `feat/dbgate-lanes-max-connections`:
+  `load_config` refuses, as `ConfigError::Invalid` on `lanes`, a `lanes` above a set
+  `[dbgate.database] max_connections`, naming both values; refused rather than clamped, like every
+  other `[dbgate]` value `validate` checks. An unset `max_connections` is not checked, since the
+  default 16 lanes are above SQLite's default pool of 4 and every SQLite config without `lanes`
+  would stop loading. Test `lanes_above_the_pool_max_connections_fail_to_load_naming_both` failed
+  on a `todo!()` first. No in-game check: config loading only.
+- [12-01-2026] (11:18:12) Review fixes on `feat/dbgate-lanes-max-connections`: `load_config`
+  refuses `max_connections = 0` as `ConfigError::Invalid` on `[dbgate.database]`
+  `max_connections`, before the `lanes` check, which had named `lanes` for it. The `lanes` test
+  now loads a file SQLite URL, since an in-memory one always gets a pool of 1. Test
+  `a_zero_max_connections_fails_to_load_under_its_own_key` failed first, on the `lanes` key.

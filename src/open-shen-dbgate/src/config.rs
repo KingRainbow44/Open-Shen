@@ -55,6 +55,13 @@ impl Default for DbgateConfig {
 /// Reads `[dbgate]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
     let mut config: DbgateConfig = doc.section("dbgate")?;
+    if config.database.max_connections == Some(0) {
+        return Err(ConfigError::Invalid {
+            path: "dbgate.database".into(),
+            key: "max_connections",
+            detail: "must be above 0".into(),
+        });
+    }
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "dbgate".into(),
         key,
@@ -86,6 +93,15 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
+    }
+    if let Some(max) = config.database.max_connections
+        && config.lanes > max as usize
+    {
+        let detail = format!(
+            "{} is above [dbgate.database] max_connections {max}",
+            config.lanes
+        );
+        return Err(("lanes", detail));
     }
     if config.lane_queue > Semaphore::MAX_PERMITS {
         let detail = format!("must be at most {}", Semaphore::MAX_PERMITS);
@@ -178,6 +194,40 @@ mod tests {
     fn zero_lanes_queue_uid_and_grace_fail_to_load() {
         for key in ["lanes", "lane_queue", "first_uid", "delete_grace_secs"] {
             assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
+        }
+    }
+
+    fn load_with_pool(lanes: usize, max_connections: u32) -> Result<DbgateConfig, ConfigError> {
+        let text = format!(
+            "[dbgate]\nlanes = {lanes}\n[dbgate.database]\nurl = \"sqlite://never-opened.db\"\n\
+             max_connections = {max_connections}\n[broker]\nkind = \"in_process\"\n"
+        );
+        load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+    }
+
+    #[test]
+    fn lanes_above_the_pool_max_connections_fail_to_load_naming_both() {
+        assert_eq!(load_with_pool(4, 4).unwrap().lanes, 4);
+        match load_with_pool(5, 4) {
+            Err(ConfigError::Invalid { key, detail, .. }) => {
+                assert_eq!(key, "lanes");
+                assert!(
+                    detail.contains('5') && detail.contains("max_connections 4"),
+                    "{detail}"
+                );
+            }
+            other => panic!("expected lanes refused, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_zero_max_connections_fails_to_load_under_its_own_key() {
+        match load_with_pool(1, 0) {
+            Err(ConfigError::Invalid { path, key, detail }) => {
+                assert_eq!((path.as_str(), key), ("dbgate.database", "max_connections"));
+                assert_eq!(detail, "must be above 0");
+            }
+            other => panic!("expected max_connections refused, got {other:?}"),
         }
     }
 
