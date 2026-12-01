@@ -475,6 +475,9 @@ pub enum Effect {
         face: DiceGen,
         #[serde(default)]
         count: Option<Value>,
+        /// Omni dice stay as they are, so fewer convert when too few others are held.
+        #[serde(default)]
+        keep_omni: bool,
     },
     /// Living targets gain that much maximum HP and as much HP.
     IncreaseMaxHp {

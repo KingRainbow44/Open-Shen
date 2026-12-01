@@ -413,8 +413,14 @@ impl Duel {
 
                 actions
             }
-            Effect::ConvertDice { face, count } => {
-                let held = self.fields[owner.index()].dice.len();
+            Effect::ConvertDice {
+                face,
+                count,
+                keep_omni,
+            } => {
+                let dice = self.fields[owner.index()].dice.faces();
+                let convertible = |face: &&DieFace| !keep_omni || **face != DieFace::Omni;
+                let held = dice.iter().filter(convertible).count();
                 let count = count.map_or(held, |count| amount(self, count).unsigned_abs() as usize);
                 let faces = self.dice_faces(ctx, *face, count.min(held));
                 self.convert_dice(owner, faces);
@@ -4445,6 +4451,32 @@ mod tests {
 
         assert_eq!(one, 1);
         assert_eq!(omni(&duel), 4);
+    }
+
+    #[test]
+    fn convert_dice_keeping_omni_turns_only_the_other_dice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let mut faces = vec![DieFace::Omni; 2];
+        faces.push(DieFace::Of(Element::Pyro));
+        duel.fields[0].dice = Dice::new(faces);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(
+                r#"{"type": "ConvertDice", "face": {"Of": "Cryo"}, "count": 2, "keep_omni": true}"#,
+            ),
+        );
+
+        let mut faces = duel.field(Controller::A).dice.faces().to_vec();
+        faces.sort_by_key(|face| *face == DieFace::Omni);
+        assert_eq!(
+            faces,
+            [DieFace::Of(Element::Cryo), DieFace::Omni, DieFace::Omni]
+        );
     }
 
     #[test]
