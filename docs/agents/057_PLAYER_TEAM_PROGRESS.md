@@ -1505,3 +1505,32 @@ None.
   (079#dungeon-first-pass-rewards). Tests seen failing first: player-core
   `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources
   `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`.
+- [12-01-2026] (13:52:08) `feat/world-scene-map-tips-seen-monster`: two requests the 7.2 client
+  sends in normal play went unanswered.
+  - ACC-295, `GetMapMarkTipsReq` (20856, sent on every map open), official 3.4
+    `SceneHandler::onGetMapMarkTipsReq`: one `MapMarkTipsInfo` of type
+    `DUNGEON_ELEMENT_TRIAL`, sent even when empty, listing once each the entrance point of every
+    dungeon in `DungeonElementChallengeExcelConfigData` (official
+    `getElementTrialDungeonIdVec`). A dungeon's entrance is official
+    `DungeonJsonConfig::entry_point_id`, built at load from each `DungeonExit` point's
+    `entryPointId`: the `DungeonEntry` of the same scene it names, for every dungeon that entry
+    lists; a trial with none is skipped (official logs it). Design: resources
+    `ScenePoint::entry_point_id`, `dungeon_entrances` filling `SceneTables::dungeon_entrances`,
+    `DungeonElementChallengeRow` in the optional `DungeonTables::element_trials`; player-core
+    `scene_progress/mark_tips.rs` with `element_trial_points` and the handler. The 7.2 pack holds
+    both files (client data, no 079 entry); its eight trials 4022 to 4029 all enter at scene 3's
+    point 22. Unit tests on a hand-built pack and the handler on the harness, seen failing on
+    `todo!()` stubs first, and real-pack tests in resources and player-core. In-game check under
+    ACC-295.
+  - QST-293, `SeeMonsterReq` (1882), official `PlayerSceneComp::addSeenMonster`: a monster id
+    without a `MonsterExcelConfigData` row answers `RET_FAIL`; a seen id answers 0 with nothing
+    sent; a new one is kept in `SeenMonsters` (official `monster_seen_set_`, saved as
+    `SceneProgressCompBin.seen_monsters`, field 8, official `monster_seen_list`), raises
+    `PlayerEventKind::MonsterSeen` (official `SeeAnimalEvent`, whose only 3.4 consumer is the
+    codex; 067's `CodexInput::AnimalSeen`) and sends `AddSeenMonsterNotify` (4537). Official
+    `notifyAllData` sends `AllSeenMonsterNotify` (22409) first of the scene component's burst,
+    every id ascending and also when empty, so it is registered at the scene rank before the
+    gadget chains. Both notify ids come with the version dump's names. Unit tests: the add, the
+    request retcodes and the login notify (seen failing on `todo!()` stubs) and the save round
+    trip in player-core; 067's end-to-end request test in feature-achievement. In-game checks
+    under QST-293.

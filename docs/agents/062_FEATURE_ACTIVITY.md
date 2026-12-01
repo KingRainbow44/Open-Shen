@@ -604,6 +604,8 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `onContentClosed`: `commonCloseContent` closed the record, before its info goes out.
+    pub on_content_closed: fn(&mut World, Entity, ActivityId),
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
@@ -3487,8 +3489,8 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   row `FAIL`; a stage not open `FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN` (10414). The context's
   `candidates` are the row's `validFungusIdList` entries held and cultivated (official
   `isFungusValidForDungeon`), `cur_round` 1 when there is one, else 0; born at the dungeon's born
-  point. Not built: official's per-dungeon snapshot (written only by a round settle, which needs
-  the fungus select request), so every entry starts afresh.
+  point. A dungeon with a snapshot fills the context from it instead (under "Fungus training
+  runtime").
 - `start_plot`: no opening activity `ACTIVITY_CLOSE`; no base row for the activity id, a list
   whose length is not the base row's `fungusFighterTeamNum`, or no
   `FungusPlotDungeonExcelConfigData` row `FAIL`; a stage not open
@@ -3498,11 +3500,11 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   `FUNGUS_FIGHTER_FUNGUS_NOT_CULTIVATED` (10413). Every locked id must be picked, else `FAIL`. The
   context keeps the ids and their `configId`s in the request's order.
 - `detail`: `FungusFighterDetailInfo` with every held fungus (`fungus_id`, `is_cultivate`,
-  `name_id` 0), every plot stage and training dungeon with its open state; no progress list.
-- Not built: the training runtime (fungus select, backups, monster spawning, round settle and
-  score), coins, the training watchers and the capture gallery's settle notify. Their requests
-  stay stubbed, their command ids not in the maintainer-supplied 7.2 version dump. Cultivation
-  and renaming by request are under "Fungus cultivation and renaming".
+  `name_id` 0), every plot stage and training dungeon with its open state; the progress list is
+  under "Fungus training runtime".
+- Not built: coins and the capture gallery's settle notify. Cultivation and renaming by request
+  are under "Fungus cultivation and renaming", the training runtime under "Fungus training
+  runtime".
 - Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
   `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
   `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
@@ -3583,13 +3585,13 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
 - Content close: the base runs `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (official
   `commonCloseContent`; 7.2's only row is cond 2017501, day 19 of 2017): once per schedule it
   sets `ActivityRecord::content_closed` (`ActivityRecordBin` 22) and resends the info, whose
-  `is_common_content_closed` carries it (7.2 maps no such field). Official's kind hook
-  `onContentClosed` (the fungus fighter's training observers and runtime) has nothing built to
-  clear. The training and plot entries' content close checks are not built.
-- Not built: the training runtime (fungus select, backups, monster rounds, round settle and the
-  per-dungeon snapshot): its three requests have no 7.2 command id, and its monster spawning
-  needs 050's dungeon play hooks no plan has designed for it. The final score and best score
-  are built (below).
+  `is_common_content_closed` carries it (7.2 maps no such field). Between the two, the kind's
+  `ActivityKind::on_content_closed` hook runs (official `onContentClosed`); the fungus fighter's
+  clears the training runtime and every snapshot ("Fungus training runtime"). The training and
+  plot entries' content close checks are not built.
+- The training runtime (fungus select, backups, monster rounds, round settle and the
+  per-dungeon snapshot) is under "Fungus training runtime"; the final score and best score are
+  built (below).
 - Tests (each against a `todo!()` first): resources `the_cond_exec_names_read_as_their_actions`
   gains the cultivate name; `cond_exec.rs` `each_run_exec_reads_its_params` gains the exec;
   `fungus_fighter.rs` `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`,
@@ -3629,15 +3631,158 @@ pub fn settle_training(world: &mut World, player: Entity, dungeon_id: DungeonId,
   061 gains the leaf for 7.2's activity watchers from 1201731 and battle pass mission 76803),
   and the info goes out. Answers the score and whether it was a new best.
 - Detail: each training dungeon's `best_score`.
-- Not built: the caller. The training gallery and its settle
-  (`onFungusFighterTrainingGallerySettleEvent`) wait on the runtime above, so nothing settles a
-  run on main yet.
+- The caller is the last round's settle under "Fungus training runtime" (12-01).
 - Tests (each against a `todo!()` first): `fungus_fighter.rs`
   `the_training_score_is_officials_base_time_defence_and_death_terms`,
   `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`,
   `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources
   `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher
   `fungus_training_reach_score_is_a_leaf_the_training_settle_reports`. In-game: FEA-267.
+
+### Fungus training runtime (`fungus_training.rs`, agent, FEA-267, build-first sprint)
+
+Official 3.4 `FungusFighterRuntimeMgr` and `FungusFighterTrainingGallery`: the fungus a player
+picks for a training dungeon, the backup, the rounds and the per-dungeon snapshot, closing with the
+final score above. The select, backup and clear requests have no 7.2 command id, so they run on
+the base schema from the console's `fungustrain` verbs; built on the assumed answer (q368).
+
+```rust
+// 017: FungusBaseRow gains skill_name, initial_skill_count; FungusTrainingDungeonRow gains
+// training_type (FungusTrainingType: Attack, Defend, Unknown), round_count, gallery_id,
+// fungus_group_id, point_config_id_list, transfer_point_config_id, backup_fungus_num,
+// defend_config_id
+// fungus_training.rs
+#[derive(Component)] pub struct TrainingRuntime { .. } // on the player while running
+pub struct FungusSpawn { pub fungus_id: u32, pub group: GroupId, pub config_id: ConfigId,
+    pub point: u32, pub hp_percentage: f32 }
+pub type Spawner<'a> = dyn FnMut(&mut World, &FungusSpawn) -> Option<EntityId> + 'a;
+pub struct SkillCount { pub key: String, pub count: u32 }
+pub fn training_entered(world: &mut World, player: Entity, scene: Entity, dungeon_id: DungeonId)
+    -> Option<SkillCount>;
+pub fn training_left(world: &mut World, player: Entity);
+pub fn select_fungus(world: &mut World, player: Entity, dungeon_id: DungeonId, fight: &[u32],
+    backup: &[u32], spawn: &mut Spawner) -> Result<Option<u32>, Retcode>;
+pub fn use_backup(world: &mut World, player: Entity, backup: &[u32], spawn: &mut Spawner)
+    -> Result<(), Retcode>;
+pub fn valid_backup_fungus(world: &World, player: Entity) -> Vec<u32>;
+pub fn alive_fungus(world: &World, player: Entity) -> Vec<EntityId>;
+pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Option<u32>;
+pub struct RoundEnd { pub gallery_id: u32, pub used_time: u32, pub reason: GalleryStopReason,
+    pub dungeon_settled: bool, pub skill_count: Option<u32>, pub gadget_life_percentage: u32,
+    pub hp_percentages: BTreeMap<EntityId, f32> }
+pub enum RoundOutcome { Unsettled, Won(FungusFighterTrainingGallerySettleNotify),
+    NextRound { group: GroupId, point: u32 }, Lost }
+pub struct RoundSettled { pub outcome: RoundOutcome, pub removed: Vec<EntityId> }
+pub fn training_gallery_settled(world: &mut World, player: Entity, scene: Entity,
+    dungeon_id: DungeonId, end: &RoundEnd) -> Option<RoundSettled>;
+pub fn clear_snapshot(world: &mut World, player: Entity, dungeon_id: DungeonId)
+    -> Result<(), Retcode>;
+```
+
+```proto
+message FungusFighterDetailBin { ..; map<uint32, FungusTrainingSnapshotBin> training_snapshots = 5; }
+message FungusTrainingSnapshotBin { uint32 dungeon_id = 1; uint32 skill_count = 2;
+  uint32 cur_round = 3; repeated FungusFighterMonsterBin monsters = 4; repeated uint32 chosen = 5;
+  repeated uint32 backup = 6; uint32 total_used_time = 7; uint32 rand_index = 8;
+  repeated uint32 monster_pool = 9; }
+message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage = 2;
+  bool is_alive = 3; }
+```
+
+- Entry (`training_entered`, official `onPostEnterSceneEvent` and `init`): an opening fungus
+  fighter whose content is not closed (official unregisters the entry's observer on the close)
+  and the scene's `FungusFighter` context. Not running: the dungeon's snapshot, else a
+  fresh run (the base row's `initialSkillCount`, round 1, every candidate alive at 100, no picks,
+  the context's rand index and pool); no snapshot and no candidate starts nothing. A fresh or
+  restored run answers the base row's `skillName` and the run's skill count, which the seam sets
+  on the team entity (official `setServerGlobalValue`). Running in another dungeon does nothing;
+  in the same one it only resends. Every start or resend sends `FungusFighterRuntimeDataNotify`.
+- `training_left` (official `onLeaveSceneEvent`): a running runtime clears and sends the empty
+  runtime data.
+- `select_fungus` (official `onFungusFighterTrainingSelectFungusReq`): the content closed 10410;
+  not running or already picked answers 0 and does nothing, as official; the current dungeon not
+  the run's, no training or base row, more fighters than `fungusFighterTeamNum`, more backups
+  than `backupFungusNum`, a fungus not alive in the run, a repeat across both lists or no fighter
+  `FAIL`. Then the picks are kept, the fighters spawn (below), the run is picked, and the answer
+  names the training row's gallery, whose control group the seam raises
+  `EVENT_TRAINING_FUNGUS_SELECT_DONE` (3202) on; the runtime data goes out.
+- Spawning (official `createFungusMonsters`): more fungus than the row's points `FAIL`; the i-th
+  fungus takes the i-th point; no fungus row `NOT_FOUND_CONFIG` (5); a fungus not alive in the
+  run `FAIL`; the seam spawns the fungus row's `configId` from the row's `fungusGroupId` on that
+  group point at the run's hp percentage, else `FAIL`. Each spawned entity joins the alive map.
+- `use_backup` (official `onFungusFighterUseBackupFungusReq`): the content closed 10410; not
+  running, no pick yet or a backup already used answers 0 and does nothing; no training or base
+  row, or a list not exactly one long `FAIL`. The backup must be in the backup list and alive,
+  and swaps places with the first dead fighter (none `FAIL`); it spawns on the first point, then
+  the lists are kept, the backup used and the runtime data sent.
+- `valid_backup_fungus` (Lua `GetCurFungusFighterTrainingValidBackupFungusIdList`): the backup
+  list's alive fungus.
+- `fungus_died` (official `onFungusTrainingDungeonMonsterDie`, the content open, so after the
+  close a death stops nothing, as official): a spawned
+  fungus is marked dead (hp 0), leaves the alive map and the runtime data goes out; the last one
+  answers the row's gallery, which the seam force-stops with `GALLERY_STOP_FUNGUS_ALL_DIE`.
+- `training_gallery_settled` (official `onFungusFighterTrainingGallerySettleEvent`): the current
+  dungeon the run's, its training row and the row's gallery, else `None`. A dungeon already
+  settled only removes the fungus. Else on `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`: an attack
+  round adds the gallery's used time to `total_used_time`, a defend one sets it and keeps the
+  defended gadget's life percentage. The last round (`roundCount`) counts the dead fungus,
+  scores through `settle_training`'s path, drops the snapshot and answers `Won` with
+  `FungusFighterTrainingGallerySettleNotify` (`is_final_settle`, score, new record, time, dead,
+  life, reason); the seam settles the dungeon a success first and sends the notify after, in
+  official's order. An earlier round steps `cur_round` (the scene's context too), an attack
+  dungeon snapshots the run (skill count and each alive fungus's hp, capped at 100, then the
+  info, as official `saveShapshot`) and answers `NextRound` with the row's fungus group and
+  transfer point, which the seam jumps the player to with `ENTER_REASON_FUNGUS_FIGHTER_TRANSFER`
+  (88), the entry resending the runtime data; a row with no point resends it at once. The round
+  state clears. Any other stop answers `Lost` (the seam settles the dungeon a failure). Every
+  answered settle removes the spawned fungus.
+- `clear_snapshot` (official `onFungusFighterClearTrainingRuntimeDataReq`): the content closed
+  10410, running `FAIL`, else the dungeon's snapshot goes and the info is resent if there was
+  one.
+- `start_training` fills the context from the dungeon's snapshot when there is one (rand index,
+  pool, round), as official `fillTrainingDungeonContext`.
+- Detail: `training_dungeon_progress_detail_list`, one per snapshot (official
+  `FungusTrainingShapshotData::toClient`), without the pool previews.
+- Content close (`ActivityKind::on_content_closed`, official `onContentClosed`'s `clearAll`):
+  the runtime clears with the empty runtime data sent, every snapshot goes and the info is sent;
+  the spawned fungus stay, as official.
+- Seam (`seam/fungus_training.rs`): the `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (official
+  `FungusFighterTrainingGallery`: `updatePlayerScore` keeps `killed_monster_count`,
+  `buff_last_time` with `buff_id` and the scene time as `buff_start_time` (no last time clears
+  both), `max_monster_count`, `rest_skill_count` and `max_skill_count`, then
+  `FungusFighterTrainingInfoNotify` to the gallery's players; `fill_info` the same fields), the
+  entry on `SceneEnterDone` in a `DUNGEON_FUNGUS_FIGHTER_TRAINING` scene, `LeftScene`,
+  `MonsterDied`, `GallerySettled` (used time the gallery's duration, reason its stop), the spawner
+  (the group's script monster at the point's position and rotation, its hp ratio set) and the
+  console `fungustrain select`, `fungustrain backup` and `fungustrain clear` verbs. The select
+  finds the gallery's control group before anything spawns; none refuses `FAIL` with no fungus
+  up.
+- Not built: `FungusFighterRestartTrainingDungeonReq` (050's dungeon restart is a stub), the
+  snapshot re-entry at the transfer point (official `getTrainingDungeonEnterOpt`; the entry uses
+  the born point), the pool previews (official `findMonsterPoolPreviewByPoolId`), the lone
+  entering avatar (official `initEnterSceneAvatar`) and the plot dungeon's
+  `FungusFighterPlotInfoNotify`. The 7.2 training rows lack `transferPointConfigId`; the pack
+  tool seeds official 3.4's value (2006 on 8101 to 8105, a point of group 247101002's 7.2 Lua),
+  and a pack without it ends a round in place with the runtime resent.
+- Tests (each against a `todo!()` first, `fungus_training.rs`):
+  `a_fresh_entry_starts_every_candidate_alive_and_answers_the_skill_count`,
+  `an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends`,
+  `select_spawns_the_fighters_on_their_points_and_names_the_gallery`,
+  `select_refuses_officials_bad_picks_and_ignores_a_second_pick`,
+  `a_backup_takes_the_first_dead_fighters_place_once`,
+  `the_last_fungus_death_names_the_gallery_to_stop`,
+  `an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round`,
+  `the_last_round_won_scores_the_run_and_steps_its_reach_score_watcher`,
+  `a_round_with_no_transfer_point_resends_the_runtime_and_one_with_a_point_waits`,
+  `closing_the_content_clears_the_run_and_every_snapshot`,
+  `a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus`,
+  `a_defend_round_won_keeps_the_gadget_life_and_ends_the_run`,
+  `clear_snapshot_is_refused_while_running`, `start_training_resumes_from_the_snapshot`,
+  `the_detail_lists_each_snapshot_as_progress`; game seam
+  `a_score_update_keeps_named_fields_and_times_a_buff_from_the_scene_clock` and
+  `the_console_parses_each_request_and_refuses_a_bad_line`; script-feature-activity
+  `valid_backup_fungus_lists_the_running_picks_alive_backups`; resources `the_7_2_dungeon_and_camp_rows_read_their_named_fields` gains the runtime columns.
+- In-game, unticked under FEA-267; the console stands in for the three requests.
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
@@ -3720,9 +3865,8 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
   check here, so a closed content still finishes its level.
 - Detail: every camp stage (its level, the first while closed), race level, photo and carve
   stage with its open state; `is_content_closed`.
-- Not built: photo tracking marks (they need the server-only `photoGroupVarName`), race scores
-  (no race gallery settle), carve edits and coins. The photo objects are under "Stubbed requests,
-  part 2".
+- Not built: race scores (no race gallery settle), carve edits and coins. The photo objects are
+  under "Stubbed requests, part 2", their tracking marks under "Stubbed kinds, part 7".
 - Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
   `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
   `a_finished_camp_level_moves_its_own_watcher_only`,
@@ -4196,16 +4340,57 @@ fn detail_info(tables: &ActivityTables, activity: ActivityId, saved: &FindHilich
 - Detail, official `toClient`: `is_content_closed`; `explore_info` with `id`, `is_finished` and,
   for a stage with a row, `cur_progress` (drifts taken) and `total_progress`; `battle_info` with
   `cur_progress` 0 or 1 of 1; `race_info_list` with `id` and `max_score`. 7.2's detail has no
-  taken reward or wish lists; `used_item_list` stays empty (snowmen not built).
+  taken reward or wish lists; `used_item_list` sums the snowmen's parts (below).
 - Not sent: `WinterCampStageInfoChangeNotify` (official `sendStageInfoNotify` after every stage
   change and daily refresh) and `WinterCampRaceScoreNotify`, neither with a 7.2 command.
-- Not built, each because the 7.2 client has no command for its request: snowmen
-  (`WinterCampEditSnowmanCombinationReq`; the home furniture path needs it first), gifts and
+- Snowmen, official `onEditSnowmanCombinationReq` ("Winter camp snowmen" below). Not built,
+  each because the 7.2 client has no command for its request: gifts and
   wishes (`WinterCampGiveFriendItemReq`, `WinterCampAcceptGiveItemReq`,
   `WinterCampAcceptAllGiveItemReq`, `WinterCampSetWishListReq`, `WinterCampGetFriendWishListReq`,
   `WinterCampGetCanGiveFriendItemReq`, `WinterCampGetRecvItemListReq`), the explore and battle
   rewards (`WinterCampTakeExploreRewardReq`, `WinterCampTakeBattleRewardReq`) and
-  `WinterCampTriathlonRestartReq`. The activity coins go with them.
+  `WinterCampTriathlonRestartReq`. The activity coins go with them, as does the home furniture
+  snowman count (official `onHomeCustomFurnitureChangeEvent`), which only the gifts read.
+
+### Winter camp snowmen (`winter_camp.rs`, game seam `winter_camp.rs`, agent)
+
+Official 3.4 `WinterCampActivity::onEditSnowmanCombinationReq`, `checkUsedItemNumLimit`,
+`updateActivityUsedItemInfo`, `getSnowmanCompleteNum` and `WinterCampSnowmanCompleteWatcher`.
+
+```rust
+// winter_camp.rs
+pub fn check_snowman_group(world: &World, player: Entity, group_id: GroupId)
+    -> Result<(), Retcode>;
+pub fn edit_snowman(world: &mut World, player: Entity, gadget_id: GadgetId,
+    used_items: &BTreeMap<ItemId, u32>) -> Result<(), Retcode>;
+pub fn report_snowman_edit(world: &mut World, player: Entity);
+```
+
+- 017 reads `WinterCampSnowmanExcelConfigData` (`WinterCampSnowmanRow`, keyed by schedule: its
+  `groupIdList` and `itemIdList`); the 7.2 client holds the row.
+- The request, in official order (game seam, console `wintercamp snowman`, as the 7.2 client has
+  no command id for it): no opening winter camp `ACTIVITY_CLOSE`; no scene
+  `CUR_SCENE_IS_NULL`; not the world owner `NOT_IN_SELF_SCENE`; no gadget of the entity id
+  `ENTITY_NOT_EXIST`; a gadget with no custom tree, or whose group the schedule's snowman row
+  does not list (`check_snowman_group`), `WINTER_CAMP_GADGET_INVALID`; a tree world-gadget's
+  `check_tree` refuses `GADGET_CUSTOM_COMBINATION_INVALID`; then `edit_snowman`, then the
+  gadget's tree is replaced (`update_tree`, its `GadgetCustomTreeInfoNotify`), then
+  `report_snowman_edit` (official `triggerWinterCampSnowmanEdit` comes last).
+- `edit_snowman`: the edited snowman's counted parts plus every other snowman's must all be held
+  (`ITEM_COUNT_NOT_ENOUGH`); then the snowman's parts replace its old ones in
+  `WinterCampDetailBin.snowmen` (gadget id to `WinterCampSnowmanBin.used_items`) and the info is
+  resent. `report_snowman_edit` reports `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET`. Pass parts are not checked,
+  as official. The settle and the content close do not refuse an edit, as official.
+- The watcher is set to the number of snowmen whose part counts sum to at least p0, never
+  lowered, on each edit and when added (refreshable).
+- The detail's `used_item_list` is every snowman's parts summed by item, ascending.
+- Tests (`winter_camp.rs`): `a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists`,
+  `every_snowmans_parts_must_be_held_at_once`, `the_detail_sums_every_snowmans_parts_by_item`,
+  `the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts`,
+  `a_snowman_watcher_counts_the_snowmen_built_before_it_was_added`; 017
+  `a_snowman_row_reads_its_schedule_groups_and_items`; the seam
+  `the_console_line_reads_the_snowman_entity_and_its_nodes`. In-game under FEA-343, blocked on
+  client recovery for the request itself.
 - Find hilichurl assignments, official `FindHilichurlLevelInfo.quest_id_vec`: 017's
   `FindHilichurlAssignmentExcelConfigData` rows (`dayIndex`, `index`, `questID`) the activity's
   `assignmentIdList` names. Their quests are accepted by the base `ACCEPT_QUEST` cond execs;
@@ -4537,10 +4722,15 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   level's normal or hard best score (`IrodoriDetailBin.chess_levels`, an
   `IrodoriChessLevelBin` per level) takes a higher score, resends the info and answers
   `Some(true)`; an equal or lower one `Some(false)`. The detail's maps show these bests and a hard
-  map opens against the normal one (below). Not built: official's
-  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report. Tests
+  map opens against the normal one (below). A new best reports
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` before the info, as official
+  `triggerIrodoriChessSettleNewRecord`; the watcher (p0 the level, p1 1 for the hard map, p2 the
+  score) goes to 1 once that map's best reaches p2, and as a refreshable watcher reads the best
+  held when added. Tests
   `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
-  `a_chess_settle_with_the_irodori_closed_records_nothing`.
+  `a_chess_settle_with_the_irodori_closed_records_nothing`,
+  `a_new_chess_record_moves_the_score_watchers_of_its_map_once_it_reaches_theirs`,
+  `a_chess_score_watcher_counts_a_best_already_held_when_it_is_added`.
 
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 
@@ -4849,8 +5039,8 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   (base command 1868; no 7.2 command id) enters it with the map's `entryPointId` as the return
   point where the current scene has it, as `EnterChessDungeonReq` does; the dungeon entry checks
   (MP mode among them) are `enter_activity_dungeon`'s. The console's `actdungeon irodori` keeps its explicit cards.
-- The chess settle's best scores are `chess_dungeon_settled`'s ("Fleur fair and Irodori");
-  `IRODORI_CHESS_STAGE_REACH_SCORE` still has no leaf.
+- The chess settle's best scores and its `IRODORI_CHESS_STAGE_REACH_SCORE` report are
+  `chess_dungeon_settled`'s ("Fleur fair and Irodori").
 - Flower edit, the activity half (official past the handler's scene, entity and world-home
   `check_tree` checks, which wait on the request's command id): no opening Irodori
   `ACTIVITY_CLOSE`; no theme with the shelf's gadget id or a day index below its `unlockDay` -1;
@@ -5047,15 +5237,14 @@ class cut to its stubbed request and the state that request reads; the rows leav
   `ACTIVITY_CLOSE` (the reply then echoes no id); no reward row, fewer taken shells than its
   `shellCount`, or a reward taken is `FAIL`; then `check_grant` of the row's reward
   (`ECHO_SHELL_REWARD`, limit 1602), grant, record, info. `take_shell` (official `addVoice`,
-  for the shell gadget, not built): no row is `FAIL`, a taken shell is `Ok` with nothing done,
+  for the shell gadget, part 7): no row is `FAIL`, a taken shell is `Ok` with nothing done,
   else it is recorded, counted in its summer time dungeon when the player is in one, and
   `EchoShellUpdateNotify` (403) goes out, then the info. `on_chest_opened` and
   `on_dungeon_finished` (official `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a
   summer time dungeon row, and a pass of a dungeon some shell names (`relatedDungeonID`), are
   recorded and the info sent. The detail lists every summer time dungeon row (7.2 scrambles its
   counts: `GDLGGMDMIOO` the chests, `NNDJLCLCJPD` the shells, read against official 3.4's
-  table). Not wired: the game seam does not yet call the three entry points (no shell gadget,
-  chest or dungeon hook). Not
+  table). The game seam calls the three entry points under "Stubbed kinds, part 7". Not
   built: official `initEventObserver`'s `ClimateMeterFullEvent` half (`onClimateMeterFullEvent`:
   `triggerHeroCourseTransfer`, `triggerSeaMistSurroundTransfer`).
 - Spice (`NEW_ACTIVITY_SPICE`, 2602; 5066 and 5125): `SpiceDetailBin` keeps the open stages,
@@ -5077,7 +5266,7 @@ class cut to its stubbed request and the state that request reads; the rows leav
 - Bartender (`NEW_ACTIVITY_BARTENDER`, 2502; 5062): only `onBartenderCancelOrderReq`, which
   undoes nothing: no opening bartender is `ACTIVITY_CLOSE`, a closed content `FAIL`, else 0,
   the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` is the kind's own exec (part 4: the
-  content closed, a running level settled, then the info; its room scene lock is not built).
+  content closed, a running level settled, then the info; its room scene lock is part 7).
   Not built: the formula table and order matching behind
   `BartenderGetFormulaReq` and `BartenderCompleteOrderReq` (official
   `internalGetFormulaAndAffix`, the material-to-formula map with its affix expansion,
@@ -5122,7 +5311,8 @@ assumed). Each built request leaves `stubs.rs` in its own hunk.
   `GravenInnocenceDetailBin`), `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` (061's leaf, official
   `GravenInnocencePhotoFinishWatcher`: one step when `param[0]`'s id list holds the object) is
   reported and the info resent; the detail lists every kept object. Official never sets a photo
-  stage finished, so `is_finished` stays false. The tracking marks are not built (above).
+  stage finished, so `is_finished` stays false. The tracking marks are under "Stubbed kinds,
+  part 7".
   Tests: `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`,
   `a_stage_takes_photos_up_to_its_object_limit`,
   `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`,
@@ -5417,8 +5607,9 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   coin B to the cached coins, coin C to them up to the stage's `maxCoin`, and the difficulty's
   count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
   emptied when a run starts, passes or fails (official `clearCoinA`).
-- `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
-  running level, one to four copies onstage, the current one among them
+- `RogueSwitchAvatarReq` (1246, base schema; 7.2 1365 carries only the onstage list and the
+  current avatar, 009 12-01, so a request naming neither dungeon nor room takes the running
+  level's dungeon and the player's room, open question): a spring room of the running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
@@ -5720,7 +5911,8 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   columns are official 3.4 server values the pack carries, read as optional; 1023 and 1024 have
   none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
-  level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+  level runtime (no base command id starts a level) and the stat logs; the room's scene lock is
+  part 7.
   columns are official 3.4 server values the pack carries from the next pack on, read as
   optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
@@ -5737,9 +5929,8 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   `finish_level` take the handlers' checks first, as `start_level` does: no opening bartender
   is `ACTIVITY_CLOSE` (860), a closed content `FAIL`. `BartenderStartLevelReq`,
   `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema,
-  so no handler calls the three functions yet. Not built: the room's scene lock (open-shen has
-  no locked room scene, nor the force quit that empties one) and the stat logs (no stat log
-  sink).
+  so no handler calls the three functions yet. The room's scene lock is part 7. Not built: the
+  stat logs (no stat log sink).
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
@@ -5861,6 +6052,102 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   handles nowhere (no handler, no activity logic) and no reference builds; their rows stay in
   `stubs.rs`. `SumoSwitchTeamReq` stays as part 4 says. Official `openMinigame` adding the
   minigame row's `watcherIdList` is not built (FEA-279).
+
+### Stubbed kinds, part 7 (agent, FEA-285, build-first sprint)
+
+The world hooks parts 1, 2 and 4 left out, read against official 3.4 `EchoShellComp`,
+`EchoShellActivity::onChestOpenEvent` and `onFinishDungeonEvent`,
+`GravenInnocenceActivity::updatePhotoBundleTrackingMark` and `invaildGravenPhotoBundleMark`,
+`PlayerGroupLinkComp::broadcastActiveGroupLuaEvent`, `BartenderActivity::unlockRoomSceneOnStart`
+and `lockRoomSceneWhenContentClosed`, `PlayerSceneComp::lockPlayerRoomScene` and
+`unlockPlayerRoomScene`, and `PlayerRoomScene::onTimer`.
+
+```rust
+// resources excel/echo_shell.rs
+pub enum EchoShellType { SpecialEcho = 1, NormalImage = 2, SpecialImage = 3,
+    NormalInteract = 4, NormalEcho = 0 }                  // a row without one is NormalEcho
+pub struct EchoShellRow { .., pub echo_shell_type: EchoShellType, pub reminder_list: Vec<u32> }
+// world-gadget echo_shell.rs
+#[derive(Component)] pub struct EchoShell { pub voice_id: u32 }  // the script's first argument
+pub enum ShellAct { Picked, Played { shell_type: u32, reminder: u32 } }
+// InteractKind::EchoShell (INTERACT_TYPE_ECHO_SHELL), InteractEffect::EchoShell(ShellAct)
+// feature-activity echo_shell.rs
+pub struct ShellInteract { pub shell_type: EchoShellType, pub reminder: u32 }
+pub fn check_shell_interact(world: &World, player: Entity) -> Result<(), Retcode>;
+pub fn interact_shell(world: &mut World, player: Entity, shell_id: u32,
+    dungeon: Option<DungeonId>) -> Result<ShellInteract, Retcode>;
+// resources excel/graven_innocence.rs, excel/bartender.rs
+pub struct GravenInnocenceRow { pub activity_id: u32, pub photo_succ_reminder_id: u32,
+    pub photo_fail_reminder_id: u32, pub photo_group_var_name: String }
+pub struct GravenInnocencePhotoObjectRow { pub id: u32, pub group_bundle_id: u32 }
+pub struct BartenderBasicRow { .., pub scene_id: u32 }
+// feature-activity group_bundle.rs, graven_innocence.rs, bartender.rs
+pub struct ActivateGroupBundle { pub uid: Uid, pub bundle_id: u32, pub activated: bool }
+// GroupBundleReads gains hint_group_var: fn(&World, Entity, u32, &str) -> Option<i64>
+pub struct RefreshPhotoGroups { pub uid: Uid, pub bundle_id: u32 }
+pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32);
+pub struct LockRoomScene { pub uid: Uid, pub scene_id: SceneId, pub locked: bool }
+// world-scene room_lock.rs; OwnedScene gains room_locked (save field 8)
+pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool)
+    -> bool;
+// TransferReason::ForceQuitScene (ENTER_REASON_FORCE_QUIT_SCENE, 71)
+```
+
+- Tests: the row reads, the gadget's shell id, its owner check and both acts, the activity's
+  interact, the photo marks, the bartender's lock requests and the room lock and its expulsion
+  are unit tests; the seam's routing is an in-game check.
+- Echo shell gadget: an `EchoShell` gadget (excel type 56) without an interact row carries
+  `EchoShell` with the script's first argument (official `modifyGadgetParamByArgs`, 0 without
+  one) and shows it as `SceneGadgetInfo.shell_info`. `GadgetInteractReq` on it answers
+  `INTERACT_TYPE_ECHO_SHELL`: past the interactable check (802), a guest is refused with -1
+  (official: only the scene's owner), then the seam asks the activity on both ops (no opening
+  echo shell is 860). On a Finish a gadget outside a group is -1, then `interact_shell`: no
+  shell row is -1, no opening echo shell 860, a shell of any type but `NORMAL_INTERACT` is taken
+  (`take_shell`, official `addVoice`, counted in the player's summer time dungeon). A
+  `NORMAL_ECHO` shell then dies out of its group (`ANY_GADGET_DIE`, dead, `VISION_DIE`); any
+  other type raises `EVENT_ECHO_SHELL_INTERACT` on its group with the gadget's config id, the
+  type, the row's first reminder (0 without one) and the player's uid, and stays. Official
+  raises one more group event after a `NORMAL_ECHO` death whose type the 3.4 binary does not
+  name; it is not raised until that type is recovered.
+- Chests and passes: world-gadget's `ChestOpened` reaches the world owner's `on_chest_opened`
+  with the opener's current dungeon (official `ChestOpenEvent` to the scene's own player, its
+  `dungeon_id` from the chest's dungeon scene; a chest outside a dungeon counts nothing), and a
+  won `DungeonSettled` reaches each settled player's `on_dungeon_finished` (official
+  `FinishDungeonEvent` of a win).
+- Photo tracking marks: opening a photo stage marks its bundles once the cond's queued
+  registers have run (`MarkPhotoStage`, as lantern rite's salvage marks), a kept photo marks
+  again, and `InvaildGravenPhotoBundleMark` marks for the scene's own player with that bundle
+  invalid (its smallest object's stage). The stage's bundles are its objects' nonzero
+  `groupBundleID`s in id order. A held bundle unregisters when the stage holds its
+  `objectLimitNum` photos, or when every object of the bundle is kept. Otherwise its hint group
+  is found in the player's own main world scene, loaded there when it is not (official
+  `Scene::findGroup`): a bundle without one, or whose group is not found, is left alone; a group
+  lacking the `photoGroupVarName` variable reads 0. The first
+  bundle neither cleared (the variable nonzero, or the invalid one) nor following a target is
+  the target; every later one, and a cleared one in the player's own world, has its mark hidden
+  and is deactivated. With no target the first held bundle left is the target and
+  `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` (3001) is raised with the player's uid on each of its groups
+  active in its scene. The target's mark shows and it activates. A guest's hint groups are not
+  in this world, so they read as not found. `GravenInnocencePhotoReminderNotify` has no
+  command id in either schema, so the success and fail reminders are not sent.
+  `photoGroupVarName` is an official 3.4 server column the pack lacks (079 "Group link bundle
+  server fields").
+- Bartender room lock: the kind's start unlocks the basic row's `sceneId`, and
+  `CLOSE_BARTENDER_CONTENT` locks it after the level settles, before the info. The seam runs
+  world-scene's `set_room_locked` on the player's own world from wherever it stands, as
+  official `getMyPlayerWorld` does. It refuses (official -1, logged) the main scene, a scene
+  that is not a room, a scene never entered (official has no scene object for it) and a second
+  lock; a refusal leaves the save untouched. A guest in another's world keeps the lock with its
+  presence (`PendingRoomLocks`, saved), and it lands, with the same refusals, on the next second
+  the player holds its own world. The flag is saved with the scene. Every second a locked room
+  holding its owner, not in a transfer, sends the owner to the main scene at its last valid
+  place there, else the scene's born point (official `getPlayerLocation`, then `jumpToScene`
+  with `ENTER_REASON_FORCE_QUIT_SCENE`). Official's
+  guest branch (`backMyWorld`) is not built: the bar's room 1068 is a single player scene, so no
+  guest stands in it. `sceneId` is an official 3.4 server column the pack lacks (079 "Bartender
+  formula unlocks").
+- Not built: the stat logs (log output), the climate meter half (part 1), the photo reminders
+  (no command id) and official base activity's skipped suite refresh in a locked room.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -6001,13 +6288,14 @@ record at the open day (agent); `closeDay` is not read.
 
 The `GCG_AUTO_BATTLE_CARD` kind (activity 5230, 7.2 client code 5201, Automatic Artistry; agent,
 GCG-65) lives beside it as `gcg_festival::AUTO_BATTLE_CARD_KIND`. Its detail selects
-`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`) with
-nothing in it: the 7.2 message's fields (a list at 6, a bool at 1, three messages at 9, 10 and
-13; the bool is likely the page's open flag) are not mapped, so they stay client recovery. The
-block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
-are the row's 1523001 to 1523003, registered by the base and stepped by feature-gcg from an
-Automatic Artistry duel's settle (074 "Heated Battle Mode", `watchers::report_settle`). Test:
-`automatic_artistry_s_record_sends_its_detail_empty`.
+`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`):
+`is_mode_open` (7.2 1) is true while the record's schedule opens its mode, by the same rule as
+`is_gcg_festival_mode_open` (the 7.2 page's open check reads both flags alike). The message's
+other 7.2 fields (a list at 6, three messages at 9, 10 and 13) are not mapped and stay client
+recovery. The block goes out on every record of the kind, open day or not, as the PvE kinds'
+do. Its watchers are the row's 1523001 to 1523003, registered by the base and stepped by
+feature-gcg from an Automatic Artistry duel's settle (074 "Heated Battle Mode",
+`watchers::report_settle`). Test: `automatic_artistry_s_mode_stays_closed_until_its_open_day`.
 
 ### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
 
@@ -7342,6 +7630,10 @@ most need an operator calendar entry, set through admin:
   took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
   and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
   Answered (human, 11-28-2026): keep the official form, as built.
+- `RogueSwitchAvatarReq` on 7.2 (1365) carries no `dungeon_id` or `cell_id`: should a request
+  with both 0 take the running level's dungeon and the player's room and run official's spring
+  checks there? Without it the 7.2 client can never switch. Built meanwhile on that assumed
+  answer; a request naming either keeps official's comparison (FEA-283, PRO-178).
 
 ## Progress
 
@@ -8906,3 +9198,38 @@ most need an operator calendar entry, set through admin:
   kind (activity 5230) sends its detail at 1700 empty, as "Card game festival detail" says; its
   watchers are stepped by feature-gcg (074). The test failed on `todo!()` first. In-game checks
   under GCG-65 and PRO-320, not run.
+- [12-01-2026] (21:18:44) FEA-285 on `feat/feature-activity-stub-hooks`: "Stubbed kinds, part 7",
+  the echo shell gadget, chest and dungeon hooks, the Graven Innocence photo tracking marks and
+  the bartender room lock. Each test failed on `todo!()` first. The photo variable and the room
+  scene wait on the next pack (079). In-game checks under FEA-285, not run.
+- [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: the
+  `GCG_AUTO_BATTLE_CARD` kind sets the detail's `is_mode_open` (7.2 1) while its schedule's mode is
+  open, by the festival flag's rule ("Card game festival detail"). The test failed first. The
+  roguelike detail now goes out on 7.2 at `ActivityInfo` 1468, and `RogueSwitchAvatarReq` decodes
+  on 1365 without the dungeon and room the spring check reads (FEA-283, PRO-178). In-game checks
+  under GCG-65, PRO-178 and PRO-320, not run.
+- [12-01-2026] FEA-283 on `fix/proto-v72-roguelike-detail-artistry-open`: `switch_avatar` takes
+  the running level's dungeon and the player's room when the request names neither, as the 7.2
+  `RogueSwitchAvatarReq` does. Built on the assumed answer to the open question
+  ("`RogueSwitchAvatarReq` on 7.2"). The test failed first. `RogueSwitchAvatarRsp` has no 7.2
+  command id, so nothing answers on 7.2. In-game checks under FEA-283 and PRO-178, not run.
+- [12-01-2026] FEA-267 and FEA-340 on `feat/feature-activity-vintage-fungus-runtime`: the fungus
+  training runtime ("Fungus training runtime"): fungus select, backups, rounds, the per-dungeon
+  snapshot and the last round's score, which steps `FUNGUS_FIGHTER_TRAINING_REACH_SCORE`. Built
+  on the assumed answer of q368 (select, backup and clear on their base schema shapes). Vintage
+  hunting's `VINTAGE_HUNTING_FINISH_BOSS` needed no code: "Vintage hunting" already reports it
+  from the third stage's settle. The tests failed on `todo!()` first. In-game checks under
+  FEA-267 and FEA-340, not run.
+- [12-01-2026] FEA-267 review fixes: the content close clears the training runtime and every
+  snapshot through the new `ActivityKind::on_content_closed` hook (official `clearAll`), and a
+  closed content starts no run; the last round's settle notify goes out after the dungeon's
+  settle; a round with no transfer point resends the runtime data; the console's select finds
+  the control group before spawning. The transfer point is a seeded 3.4 value, not server data.
+  The new tests failed first. In-game checks under FEA-267 reworded for 8102, not run.
+- [12-01-2026] FEA-358 and FEA-343 on `feat/feature-activity-snowman-chess-gallery`: the Irodori
+  chess settle's new best reports `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` ("Fleur fair and
+  Irodori"), and the winter camp snowmen are built ("Winter camp snowmen"): the request's checks
+  in the game seam, run by the console's `wintercamp snowman` as the 7.2 client has no command id
+  for it, the held part limit, the saved parts, the detail's used items and the snowman watcher.
+  Tests failed on `todo!()` or the dropped report first. In-game checks under FEA-358 and
+  FEA-343, not run.

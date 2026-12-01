@@ -334,11 +334,12 @@ pub struct SceneReviseLevel(pub u32);
   `divisor = min(L + m, B) - 1` and returns `(m - n) / divisor * (base - 1) + L + n` truncated, or
   the base level when that is not positive. Grasscutter uses `max(base, L)`. 042 ports the
   official formula and pins it with a golden test; this plan only calls it.
-- Co-op: 042 applies `MonsterMultiPlayerExcelConfigData` (7.2: 5 rows of HP and ATK percents per
-  extra player) at spawn from 042's `MpScale { players }`, the world's `PlayerIndex` count,
-  held guests included, clamped to 1..=4 (`level::mp_scale`). When the world's player count
-  changes, every living group monster already in its big world scenes rescales to the new count
-  (official `PlayerWorld::onPlayerCountChange` walks `SCENE_WORLD` scenes only, then
+- Co-op: 042 applies `EntityMultiPlayerExcelConfigData` (7.2: 15 rows of HP and ATK percents per
+  extra player, the ids 101-109 among them; official reads no other table for `mpPropID`) at spawn
+  from 042's `MpScale { players }`, the world's `PlayerIndex` count, held guests included, clamped
+  to 1..=4 (`level::mp_scale`). When the world's player count changes, every living group monster
+  already in its big world scenes rescales to the new count (official
+  `PlayerWorld::onPlayerCountChange` walks `SCENE_WORLD` scenes only, then
   `Group::refreshMonsterMpProp`, `Monster::refreshMpProp`), through 042's `refresh_mp_props`:
   `level::rescale_monsters`, which the game seam calls on 033's `PlayerJoinedWorld` and
   `PlayerLeftWorld`. A monster already dead and waiting for its death pipeline is skipped, so it
@@ -806,7 +807,7 @@ Present in animegamedata2 at 7.2:
   defense_base, prop_grow_curves, equips, affix, kill_drop_id, hp_drops, combat_config_hash,
   describe_id, is_invisible_reset }` (017 M2 fields plus `kill_drop_id`, `hp_drops`, `affix`).
 - `MonsterCurveExcelConfigData`, `MonsterAffixExcelConfigData` (1,795), `WorldLevelExcelConfigData`
-  (9), `MonsterMultiPlayerExcelConfigData` (5), `NpcExcelConfigData` (15,494),
+  (9), `EntityMultiPlayerExcelConfigData` (15), `NpcExcelConfigData` (15,494),
   `CaptureExcelConfigData` (151, partly obfuscated), `EnvAnimalGatherExcelConfigData` (64),
   `EnvAnimalWeightExcelConfigData` (15).
 - `BinOutput/Monster` configs through 018's path index (abilities, AI config).
@@ -930,7 +931,7 @@ feature each proves:
   `server/packet/recv/HandlerMonsterAlertChangeNotify.java`.
 - AstaPS-Resource: `Server/MonsterMapping.json`, `Server/DropTableExcelConfigData.json`.
 - animegamedata2: `ExcelBinOutput/MonsterExcelConfigData.json`, `MonsterAffixExcelConfigData.json`,
-  `WorldLevelExcelConfigData.json`, `MonsterMultiPlayerExcelConfigData.json`,
+  `WorldLevelExcelConfigData.json`, `EntityMultiPlayerExcelConfigData.json`,
   `NpcExcelConfigData.json`, `CaptureExcelConfigData.json`, `EnvAnimalGatherExcelConfigData.json`.
 - Starlight-Protocol: `Starlight.Protocol.Base/define.proto` (`SceneMonsterInfo`, `SceneNpcInfo`,
   `MonsterBornType`), `cmd_fight.proto` (`MonsterAlertChangeNotify`).
@@ -938,7 +939,8 @@ feature each proves:
 ## Tasks
 
 - [x] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
-  `MonsterMultiPlayerRow`, with parse tests.
+  `EntityMultiPlayerRow` (first built as `MonsterMultiPlayerRow`; see 042's 12-01 entry), with
+  parse tests.
 - [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
 - [x] `monster/affix.rs` `affix_abilities` (044). Built in 044 instead:
   `crates/open-shen-world-ability/src/grant.rs` `init_monster_abilities` adds the affix abilities,

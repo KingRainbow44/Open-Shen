@@ -14,10 +14,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
-  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
-  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
+  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
@@ -107,7 +107,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
-  `forbidSimpleUnlock`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `forbidSimpleUnlock`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`, whose `ConfigFishpondScenePoint` local entities
   (`entities`) split off as `FishpondPoint`s into `SceneTables::fishpond_points`.
@@ -216,7 +216,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
-- `excel/bartender.rs`: 062's `BartenderTables` (basic material counts, affixes, formulas,
+- `excel/bartender.rs`: 062's `BartenderTables` (basic material counts and the official 3.4
+  `sceneId`, affixes, formulas,
   orders with their scores, story tasks and their quest orders, the material ids, the challenge
   levels) and official's rewritten maps,
   built on first use: `formula_of` a mix, `default_fail_formula`, `meet_order`.
@@ -226,8 +227,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and the card columns,
-  schedule with `expUpLimit`, preview with `punishTime` and 051's card rows with their effects),
+- `excel/chess.rs`: 062's `ChessTables` (map with `buildGearLimit`, level with `expToNext` and
+  the card columns, schedule with `expUpLimit`, preview with `punishTime`, 051's card rows with
+  their effects and gear rows with their costs, bans, rotation, limit and level),
   `map_of_dungeon`, `max_level`, `max_day` and each level's `card_pools`, `curse_weights` and
   `quality_weights`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
@@ -261,13 +263,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `forbid_mp_type`, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
-  explore conditions, `DungeonEntryCond`, with their `condComb`),
+  explore conditions, `DungeonEntryCond`, with their `condComb`, and the unlock `rewardDataId`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
-  `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
-  minutes).
+  `CHGDPBMNDEF`), `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
+  minutes) and `DungeonElementChallengeRow` (an element trial dungeon, its id alone).
 - `excel/echo_shell.rs`: 062's `EchoShellTables` (`EchoShellExcelConfigData` with its related
-  dungeon, the rewards by shell count, the summer time dungeons with their scrambled chest and
+  dungeon, `EchoShellType` and reminders, the rewards by shell count, the summer time dungeons with their scrambled chest and
   shell totals) and `is_related_dungeon`.
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge with its first pass reward, difficulty, limiting condition, V2 level
   (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
@@ -380,7 +382,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/graven_innocence.rs`: 062's Graven Innocence rows: `GravenInnocenceCampStageRow` (its
   levels in play order), `GravenInnocenceCampLevelRow` (challenge index, bundle),
-  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow` and `GravenInnocenceCarveStageRow`.
+  `GravenInnocenceRaceLevelRow`, `GravenInnocencePhotoStageRow`, `GravenInnocenceCarveStageRow`,
+  `GravenInnocenceRow` (with official 3.4's `photoGroupVarName`) and
+  `GravenInnocencePhotoObjectRow` (a photo object's bundle).
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
@@ -420,7 +424,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/irodori_chess.rs`: 051's `IrodoriChessTables` (map rows with their dungeon, initial
   building points, entrance and exit points, card pool and card point cap, level rows with the
   normal and hard map, the hard map's unlock score and `open_day` (the level id where 7.2 strips
-  `openDays`, as official 3.4), gear rows, card rows with their cost), `map_of_dungeon`,
+  `openDays`, as official 3.4), the maps' gear limits and gear rows with their level and rotation
+  (7.2 strips `allGearLimits` and the gears' costs, left unset), card rows with their cost and
+  the effects on the towers),
+  `map_of_dungeon`,
   `map_of_level` and `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
@@ -461,7 +468,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
   `serverScript`), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `EntityMultiPlayerRow` (`EntityMultiPlayerExcelConfigData`, every `mpPropID`) with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
@@ -538,7 +545,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
-  `WorldAreaType`, `CityRow` (`CityConfigData`),
+  `WorldAreaType`, `CityRow` (`CityConfigData`), `TransPointRewardRow`
+  (`TransPointRewardConfigData`, keyed by scene and point),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
@@ -604,8 +612,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
-  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index)
-  and `WinterCampRaceRow` (gallery, bundle, open day); every file optional.
+  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index),
+  `WinterCampRaceRow` (gallery, bundle, open day) and `WinterCampSnowmanRow` (by schedule, the
+  snowman groups and part items); every file optional.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the

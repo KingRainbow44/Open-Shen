@@ -1,10 +1,11 @@
 use open_shen_player_core::avatar::props::depot_abilities;
 use open_shen_player_core::item::{ItemClass, classify};
+use open_shen_player_core::scene_progress::element_trial_points;
 use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{
     Area, FetterCond, FetterCondType, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig,
 };
-use open_shen_types::{AbilityHash, AvatarId, ItemId, SkillDepotId};
+use open_shen_types::{AbilityHash, AvatarId, ItemId, PointId, SkillDepotId};
 
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
@@ -273,4 +274,18 @@ fn every_7_2_level_reward_item_classifies() {
     }
     assert_eq!(rewarded, 59);
     assert!(unclassified.is_empty(), "{unclassified:?}");
+}
+
+#[test]
+fn the_real_pack_tips_every_element_trial_at_the_mondstadt_door() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let points = element_trial_points(&data);
+
+    assert_eq!(points.into_iter().collect::<Vec<_>>(), [PointId(22)]);
 }

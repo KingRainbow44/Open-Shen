@@ -7,7 +7,7 @@ use open_shen_proto::game::{
     ActionReasonType, EchoShellDetailInfo, EchoShellTakeRewardReq, EchoShellTakeRewardRsp,
     EchoShellUpdateNotify, SummerTimeDungeonInfo,
 };
-use open_shen_resources::{EchoShellDungeonRow, NewActivityType, reward};
+use open_shen_resources::{EchoShellDungeonRow, EchoShellType, NewActivityType, reward};
 use open_shen_types::{DungeonId, ItemLimitType, Retcode, RewardId};
 use tracing::{debug, warn};
 
@@ -75,6 +75,43 @@ pub(crate) fn on_take_reward(
         },
         ..EchoShellTakeRewardRsp::default()
     }
+}
+
+/// What a shell's row makes of an interact, for its gadget's group event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShellInteract {
+    pub shell_type: EchoShellType,
+    /// The row's first reminder, 0 without one.
+    pub reminder: u32,
+}
+
+/// Official `EchoShellComp::interactCheck`'s activity half.
+pub fn check_shell_interact(world: &World, player: Entity) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::EchoShell);
+    opening.map(|_| ()).ok_or(Retcode::ACTIVITY_CLOSE)
+}
+
+/// Official `EchoShellComp::interact` past its group check: the row, the activity, `addVoice`.
+pub fn interact_shell(
+    world: &mut World,
+    player: Entity,
+    shell_id: u32,
+    dungeon: Option<DungeonId>,
+) -> Result<ShellInteract, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().echo_shell.shells.get(shell_id) else {
+        debug!("echo shell {shell_id} has no row");
+        return Err(Retcode::FAIL);
+    };
+    check_shell_interact(world, player)?;
+    if row.echo_shell_type != EchoShellType::NormalInteract {
+        take_shell(world, player, shell_id, dungeon).map_err(|_| Retcode::FAIL)?;
+    }
+
+    Ok(ShellInteract {
+        shell_type: row.echo_shell_type,
+        reminder: row.reminder_list.first().copied().unwrap_or(0),
+    })
 }
 
 /// Official `addVoice`, for the shell gadget; `dungeon` is the player's current one.
@@ -195,6 +232,8 @@ mod tests {
     const SHELLS: [u32; 3] = [1, 2, 3];
     const TWO_SHELL_REWARD: u32 = 10;
     const FOUR_SHELL_REWARD: u32 = 11;
+    const IMAGE_SHELL: u32 = 40;
+    const INTERACT_SHELL: u32 = 53;
     const SHELL_DUNGEON: DungeonId = DungeonId(1144);
     const CHEST_DUNGEON: DungeonId = DungeonId(1146);
 
@@ -211,8 +250,25 @@ mod tests {
         let shell = |id, related_dungeon_id| EchoShellRow {
             id,
             related_dungeon_id,
+            ..EchoShellRow::default()
         };
-        let shells = vec![shell(1, 0), shell(2, SHELL_DUNGEON.0), shell(3, 0)];
+        let typed = |id, echo_shell_type, reminder_list| EchoShellRow {
+            id,
+            echo_shell_type,
+            reminder_list,
+            ..EchoShellRow::default()
+        };
+        let shells = vec![
+            shell(1, 0),
+            shell(2, SHELL_DUNGEON.0),
+            shell(3, 0),
+            typed(
+                IMAGE_SHELL,
+                EchoShellType::SpecialImage,
+                vec![1111271, 1111272],
+            ),
+            typed(INTERACT_SHELL, EchoShellType::NormalInteract, vec![]),
+        ];
         let reward = |id, shell_count| EchoShellRewardRow {
             id,
             reward_id: FIVE_GEMS.0,
@@ -367,6 +423,68 @@ mod tests {
         assert_eq!(
             dungeons,
             [(SHELL_DUNGEON.0, 9, 0, 1, 0), (CHEST_DUNGEON.0, 9, 1, 0, 0)]
+        );
+    }
+
+    #[test]
+    fn an_interact_takes_the_shell_and_names_its_type_and_first_reminder() {
+        let mut harness = open();
+        let player = harness.player;
+
+        let plain = interact_shell(&mut harness.world, player, SHELLS[1], Some(SHELL_DUNGEON));
+        let image = interact_shell(&mut harness.world, player, IMAGE_SHELL, None);
+        harness.settle();
+
+        assert_eq!(
+            plain,
+            Ok(ShellInteract {
+                shell_type: EchoShellType::NormalEcho,
+                reminder: 0,
+            })
+        );
+        assert_eq!(
+            image,
+            Ok(ShellInteract {
+                shell_type: EchoShellType::SpecialImage,
+                reminder: 1111271,
+            })
+        );
+        let stored = stored(&harness);
+        assert_eq!(stored.taken_shells, [SHELLS[1], IMAGE_SHELL]);
+        assert_eq!(stored.dungeons[&SHELL_DUNGEON.0].taken_shells, 1);
+    }
+
+    #[test]
+    fn a_normal_interact_shell_is_answered_but_never_taken() {
+        let mut harness = open();
+        let player = harness.player;
+
+        let interacted = interact_shell(&mut harness.world, player, INTERACT_SHELL, None);
+        harness.settle();
+
+        assert_eq!(
+            interacted.map(|shell| shell.shell_type),
+            Ok(EchoShellType::NormalInteract)
+        );
+        assert!(stored(&harness).taken_shells.is_empty());
+        assert!(harness.sent_of::<EchoShellUpdateNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_interact_without_a_row_or_an_opening_echo_shell_is_refused() {
+        let mut harness = open();
+        let mut closed = Harness::open_in(BANNER, pack());
+        let (player, closed_player) = (harness.player, closed.player);
+
+        let rowless = interact_shell(&mut harness.world, player, 404, None);
+        let shut = interact_shell(&mut closed.world, closed_player, SHELLS[0], None);
+
+        assert_eq!(rowless, Err(Retcode::FAIL));
+        assert_eq!(shut, Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(check_shell_interact(&harness.world, player), Ok(()));
+        assert_eq!(
+            check_shell_interact(&closed.world, closed_player),
+            Err(Retcode::ACTIVITY_CLOSE)
         );
     }
 }

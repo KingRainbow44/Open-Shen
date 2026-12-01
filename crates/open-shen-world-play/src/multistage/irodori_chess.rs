@@ -284,7 +284,7 @@ pub fn destroy_tower(world: &mut World, gadget: Entity) -> Result<(), PlayError>
     Ok(())
 }
 
-/// Kept per tower gadget id, 0 meaning every tower; the foundation part that reads them is unbuilt.
+/// Kept per tower gadget id, 0 meaning every tower; a gear built afterwards starts with them.
 pub fn add_tower_values(
     world: &mut World,
     play: Entity,

@@ -1050,7 +1050,7 @@ Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_l
 `inherent_proud_skill_list`, `proud_skill_extra_level_map`, `fetter_info`, `expedition_state`,
 `avatar_type` (1 formal, 2 trial, 3 mirror), `wearing_flycloak_id`, `born_time`,
 `pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `unlocked_skill_depot_id_list`,
-`team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
+`team_resonance_list` (057), `is_focus`, `anim_hash`, and the 7.2 fields for the trace effect, the weapon skin, the extra
 level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
 `life_state`, `fight_prop_map`, `equip_affix_list`. `equip_affix_list` is world-ability's
 `equip_affix_list(world, avatar)`: each affix of the seam's `AffixCooldowns` (045 starts them,
@@ -1078,11 +1078,25 @@ then `AvatarExpeditionDataNotify` (the skin notify's place is AstaPS's, to verif
 sends
 `AvatarSatiationDataNotify` itself.
 
+### Focus and anim hash (`focus.rs`, `anim.rs`)
+
+`FocusAvatarReq` (official `onFocusAvatarReq`): the formal avatar of the guid (a trial or mirror
+one is not found, `CAN_NOT_FIND_AVATAR` with nothing echoed) takes `AvatarFocus(is_focus)`, saved
+as `AvatarBin.is_focus` (official `FormalAvatarBin.is_focus`) and sent in `AvatarInfo.is_focus`
+(official `FormalAvatar::toClient`); the answer echoes the guid and the flag. No notify follows.
+
+`AvatarChangeAnimHashReq` (official `onAvatarChangeAnimHashReq`): any avatar of the player,
+trial and mirror ones too (official `findAvatar`), takes `AnimHash`, sent in `AvatarInfo` and
+`SceneAvatarInfo` (official `Avatar::toClient` and the scene info); the answer echoes the guid
+either way and the hash on success. Runtime only: official `AvatarBin` has no anim hash and the
+avatar constructor zeroes it, so it is not saved (the triage note asked for a save; official
+wins). No notify follows; the next appear carries it.
+
 ## Persistence
 
 Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `changed_on_objects` for `AvatarCore`, `RosterKind`, `AvatarDepots`, `AvatarEquip`,
-`AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
+`AvatarFashion`, `AvatarFocus`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
 `changed_on_root::<Wardrobe>`, `ChooseAvatar` and `AvatarRenames`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
 equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
@@ -1119,6 +1133,7 @@ message AvatarBin {
   MirrorBin mirror = 21;                                         // set only for mirror avatars
   map<uint32, SkillCdBin> skill_cds = 22;
   repeated EquipAffixCdBin equip_affix_cds = 23;                 // still cooling, ascending id
+  bool is_focus = 24;                                            // AvatarFocus
 }
 // Official `AvatarEquipAffixBin` keeps the passed time; the player clock stops offline, so a start holds.
 message EquipAffixCdBin { uint32 id = 1; uint32 cd_ms = 2; fixed64 cd_start_ms = 3; }
@@ -1166,7 +1181,7 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `AvatarWearFlycloakReq`, `AvatarFetterLevelRewardReq`, `AvatarExpeditionAllDataReq`,
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
 `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`,
-`ItemRenameAvatarReq`, and the 7.2 character screen's `GetAvatarRecommendationReq` (answered
+`ItemRenameAvatarReq`, `FocusAvatarReq` and `AvatarChangeAnimHashReq` (below), and the 7.2 character screen's `GetAvatarRecommendationReq` (answered
 empty) and `GetReliquaryRecommendationReq` (each slot's recommended main stats, below), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
 entry refused, below).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
@@ -2535,6 +2550,18 @@ feature each proves:
   `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element` and
   `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, seen failing on a
   `todo!()` stub. In-game check under ACC-177, not run.
+- [12-01-2026] `feat/player-avatar-focus-anim-projector` (ACC-296, ACC-297): `FocusAvatarReq`
+  (618) and `AvatarChangeAnimHashReq` (26420) are answered (7543, 22911) as official, as "Focus
+  and anim hash" above says: the focus flag saved at `AvatarBin` 24 and sent in `AvatarInfo`, the
+  anim hash runtime only in `AvatarInfo` and `SceneAvatarInfo`. Which 7.2 screens send the two
+  requests is not recovered. Tests seen failing on `todo!()` stubs: player-core
+  `a_focus_change_shows_in_the_avatar_info_and_is_echoed`,
+  `an_unknown_guid_is_can_not_find_avatar_with_nothing_echoed`,
+  `an_anim_hash_rides_in_the_avatar_info_and_the_scene_info`,
+  `a_trial_avatar_takes_an_anim_hash_too`,
+  `an_unknown_guid_is_can_not_find_avatar_with_the_guid_echoed`,
+  `the_focus_mark_round_trips_and_the_anim_hash_does_not`. In-game checks under ACC-296 and
+  ACC-297, not run.
 - [12-01-2026] (14:02:11) Client recovery for ACC-177 on `docs/client-recovery-sweep` (009 12-01):
   the 7.2 sets and weapons are now partly placed, with no code change yet. Recovered: the
   request's set and weapon variants (`reliquary_set_request` 802, empty;

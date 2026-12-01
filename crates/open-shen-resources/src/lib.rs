@@ -79,7 +79,7 @@ pub use binout::level_entity::LevelEntity;
 pub use binout::quest::{QuestShowType, SubQuestRow};
 pub use binout::scene_npc_born::NpcBornGroups;
 pub use binout::scene_point::{
-    FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType,
+    FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType, dungeon_entrances,
 };
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{
@@ -150,8 +150,8 @@ pub use excel::char_amusement::{
 };
 pub use excel::chess::{
     ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
-    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
-    ChessTables,
+    ChessCardTarget, ChessCardType, ChessGearRow, ChessLevelRow, ChessMapRow, ChessPreviewRow,
+    ChessScheduleRow, ChessTables,
 };
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
@@ -177,11 +177,12 @@ pub use excel::delivery::{
     DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
 };
 pub use excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
-    DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryCond,
+    DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool, DungeonRosterRow,
+    DungeonRow, DungeonSerialRow,
 };
 pub use excel::echo_shell::{
-    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,
+    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables, EchoShellType,
 };
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
@@ -219,7 +220,7 @@ pub use excel::fleur_fair::{
 };
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow,
+    FungusTables, FungusTrainingDungeonRow, FungusTrainingType,
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
@@ -256,7 +257,8 @@ pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::graven_innocence::{
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
-    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocenceRow,
 };
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::hide_and_seek::{
@@ -287,7 +289,8 @@ pub use excel::irodori::{
     IrodoriPoetryTables,
 };
 pub use excel::irodori_chess::{
-    IrodoriChessCardRow, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
+    IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
+    IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
     IrodoriChessTables,
 };
 pub use excel::item::{
@@ -306,10 +309,10 @@ pub use excel::matching::{
     MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
 pub use excel::monster::{
-    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EnvAnimalGatherRow,
-    EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow,
-    MonsterDescribeRow, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow,
-    MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
+    EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
+    MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{
@@ -366,7 +369,8 @@ pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, RefreshType,
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
-    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
@@ -411,7 +415,7 @@ pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use excel::winter_camp::{
     WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    WinterCampSnowmanRow, WinterCampTables,
 };
 pub use formula::{
     BaseProps, avatar_base_props, drop, gcg_pick, monster_base_props, reward, weapon_base_props,

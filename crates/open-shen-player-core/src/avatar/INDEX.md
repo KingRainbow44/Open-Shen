@@ -9,6 +9,9 @@ the avatar save part and the avatar login notifies.
 
 ---
 
+- `anim.rs`: `AnimHash` (official `Avatar::anim_hash`, runtime only, never saved) and the
+  `AvatarChangeAnimHashReq` handler (any avatar of the player, trial and mirror ones too; the guid
+  echoed either way), the hash written into `AvatarInfo` and `AvatarSceneInfo`.
 - `depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
   player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
   `check_change_element_to` and `change_element` (official `changeElemType` and
@@ -65,12 +68,14 @@ the avatar save part and the avatar login notifies.
   `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point, pose) and the
   level, promote and point unlock listener, one notify per avatar whose entries changed;
   `unlock_photograph_pose` (`ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`).
+- `focus.rs`: `AvatarFocus` (official `FormalAvatar::is_focus`, sent in `AvatarInfo`) and the
+  `FocusAvatarReq` handler (formal avatars only, `CAN_NOT_FIND_AVATAR` with nothing echoed).
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
-  `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, equip guids, the
+  `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, the focus flag and anim hash, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields; its `life_state` read, alive without one),
   `avatar_data_notify` (team fields from
@@ -119,7 +124,7 @@ the avatar save part and the avatar login notifies.
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; skill cooldowns with
   at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); equip affix cooldowns
   still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`); costumes, friendship,
-  taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
+  taken promote rewards, expeditions, renames and the focus flag; mirrors with their kind, source and gear by value
   (`MirrorBin`), a mirror being removed left out.
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,

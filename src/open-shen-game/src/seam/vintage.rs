@@ -42,7 +42,7 @@ use tracing::debug;
 use super::irodori_master::check_can_start;
 use crate::console::args::ArgReader;
 
-const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
+pub(super) const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
 /// Official `getDefaultWorldMainSceneId`.
 const MAIN_SCENE: SceneId = SceneId(3);
 
@@ -128,7 +128,7 @@ fn console_arg(args: &[String]) -> Result<VintageAction, String> {
     }))
 }
 
-fn node_arg(word: &str) -> Result<TreeNode, String> {
+pub(super) fn node_arg(word: &str) -> Result<TreeNode, String> {
     let bad = || format!("node must look like <parent_index>:<config_id>:<slot>, got {word}");
     let mut parts = word.splitn(3, ':');
     let (Some(parent), Some(config), Some(slot)) = (parts.next(), parts.next(), parts.next())

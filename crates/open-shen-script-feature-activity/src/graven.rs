@@ -1,3 +1,5 @@
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::graven_innocence::invalid_photo_bundle;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 
@@ -25,8 +27,13 @@ impl IntoLua for Nil {
     }
 }
 
-/// Official's path with no Graven Innocence activity opening; that kind is not built here.
-fn invaild_photo_bundle_mark(_: &mut ScriptCx, _group_bundle_id: u32) -> Result<Nil, ScriptError> {
+/// Official `Scene::getOwnPlayer`, then its opening Graven Innocence, which marks the bundle.
+fn invaild_photo_bundle_mark(cx: &mut ScriptCx, group_bundle_id: u32) -> Result<Nil, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    if let Some(owner) = cx.world.resource::<PlayerIndex>().get(uid) {
+        invalid_photo_bundle(cx.world, owner, group_bundle_id);
+    }
+
     Ok(Nil)
 }
 

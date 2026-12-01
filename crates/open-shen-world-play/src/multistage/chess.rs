@@ -26,6 +26,7 @@ use tracing::warn;
 
 use super::chess_card::{self, CandidateCard, CardConfig, ChessCards};
 use super::chess_effect;
+use super::foundation;
 use super::{MultistagePlay, SceneMultistagePlays, notify_stage, take_ended};
 use crate::error::PlayError;
 use crate::events::ChessDungeonSettled;
@@ -132,6 +133,8 @@ pub(super) struct Outbox {
     pub picks: Vec<(Uid, ChessPickCardNotify)>,
     /// Each card taken: the picker, its pick index and the card.
     pub taken: Vec<(Uid, u32, u32)>,
+    /// The towers a `KILL_GEARS` card kills at random.
+    pub kill_gears: u32,
 }
 
 /// Official `initByParamTable`; the offers are dealt once the play is keyed.
@@ -257,7 +260,9 @@ pub(super) fn with_cards<R>(
     });
 
     world.entity_mut(play).insert(chess);
+    let kill_gears = out.kill_gears;
     send_outbox(world, play, out);
+    foundation::kill_random_gears(world, play, kill_gears);
     Some(result)
 }
 
@@ -445,6 +450,21 @@ pub fn add_building_points(
     delta: i32,
 ) -> Result<(), Retcode> {
     let added = with_cards(world, play, |chess, env| add_points(chess, uid, delta, env));
+    added.unwrap_or(Err(Retcode::FAIL))
+}
+
+/// Official `addBuildingPoints` with `is_ignore_mp`, a tower's refund.
+pub(super) fn refund_points(
+    world: &mut World,
+    play: Entity,
+    uid: Uid,
+    refund: u32,
+) -> Result<(), Retcode> {
+    let delta = i32::try_from(refund).map_err(|_| Retcode::FAIL)?;
+    let added = with_cards(world, play, |chess, env| {
+        env.mp_factor = 1.0;
+        add_points(chess, uid, delta, env)
+    });
     added.unwrap_or(Err(Retcode::FAIL))
 }
 

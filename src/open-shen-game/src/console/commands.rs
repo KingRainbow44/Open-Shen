@@ -485,6 +485,16 @@ pub fn stock() -> Vec<CommandSpec> {
     });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
+        name: "fungustrain",
+        aliases: &[],
+        usage: crate::seam::fungus_training::TRAINING_USAGE,
+        summary: "pick, back up or clear a fungus training run, as the requests would",
+        node: Some("command.fungustrain"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::fungus_training::console),
+    });
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    specs.push(CommandSpec {
         name: "vintage",
         aliases: &[],
         usage: crate::seam::vintage::VINTAGE_USAGE,
@@ -492,6 +502,16 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.vintage"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(crate::seam::vintage::console),
+    });
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    specs.push(CommandSpec {
+        name: "wintercamp",
+        aliases: &[],
+        usage: crate::seam::winter_camp::WINTERCAMP_USAGE,
+        summary: "edit a winter camp snowman, as the request would",
+        node: Some("command.wintercamp"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::winter_camp::console),
     });
     specs
 }

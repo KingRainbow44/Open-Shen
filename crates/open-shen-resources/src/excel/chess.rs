@@ -13,6 +13,7 @@ const LEVEL_EXCEL: &str = "ExcelBinOutput/ActivityChessLevelExcelConfigData.json
 const SCHEDULE_EXCEL: &str = "ExcelBinOutput/ActivityChessScheduleExcelConfigData.json";
 const PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivityChessPreviewExcelConfigData.json";
 const CARD_EXCEL: &str = "ExcelBinOutput/ActivityChessCardExcelConfigData.json";
+const GEAR_EXCEL: &str = "ExcelBinOutput/ActivityChessGearExcelConfigData.json";
 
 /// `ActivityChessMapExcelConfigData`; the id columns keep their upper case `ID`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -29,6 +30,8 @@ pub struct ChessMapRow {
     pub prev_map_id: u32,
     /// The return point, in the scene left, that `EnterChessDungeonReq` hands the dungeon entry.
     pub entry_point_id: u32,
+    /// Official `queryMaxTowerNumByDungeonId`: the most towers the map's foundations hold.
+    pub build_gear_limit: u32,
 }
 
 impl Row for ChessMapRow {
@@ -36,6 +39,31 @@ impl Row for ChessMapRow {
 
     fn key(&self) -> u32 {
         self.chess_map_id
+    }
+}
+
+/// `ActivityChessGearExcelConfigData`: a tower a chess foundation builds.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChessGearRow {
+    #[serde(rename = "gearID")]
+    pub gear_id: u32,
+    pub gadget_id: u32,
+    pub build_cost: u32,
+    pub demolition_refund: u32,
+    /// The dungeons that refuse the tower, official `isTowerBannedInDungeon`.
+    pub ban_dungeon_list: Vec<u32>,
+    pub is_enable_rotate: bool,
+    /// 0 for no limit.
+    pub build_limit: u32,
+    pub init_level: u32,
+}
+
+impl Row for ChessGearRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.gear_id
     }
 }
 
@@ -294,6 +322,7 @@ pub struct ChessTables {
     pub schedules: Table<ChessScheduleRow>,
     pub previews: Table<ChessPreviewRow>,
     pub cards: Table<ChessCardRow>,
+    pub gears: Table<ChessGearRow>,
 }
 
 impl ChessTables {
@@ -304,16 +333,18 @@ impl ChessTables {
             schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
             previews: super::activity::table(pack, PREVIEW_EXCEL, errors),
             cards: super::activity::table(pack, CARD_EXCEL, errors),
+            gears: super::activity::table(pack, GEAR_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 5] {
+    pub(crate) fn row_counts(&self) -> [usize; 6] {
         [
             self.maps.len(),
             self.levels.len(),
             self.schedules.len(),
             self.previews.len(),
             self.cards.len(),
+            self.gears.len(),
         ]
     }
 
@@ -398,6 +429,7 @@ mod tests {
             schedules: Table::from_rows(SCHEDULE_EXCEL, schedules.to_vec()).unwrap(),
             previews: Table::default(),
             cards: Table::from_rows(CARD_EXCEL, cards()).unwrap(),
+            gears: Table::default(),
         }
     }
 
@@ -459,6 +491,31 @@ mod tests {
         assert_eq!(level, (2, 500, 3500, 20));
         assert_eq!((schedule.day, schedule.exp_up_limit), (2, 2000));
         assert_eq!((preview.activity_id, preview.punish_time), (5037, 600));
+    }
+
+    #[test]
+    fn a_chess_gear_and_the_map_limit_read_their_7_2_shapes() {
+        let gear = r#"{"attack": 10000, "banDungeonList": [7400], "buildCost": 250,
+            "demolitionRefund": 200, "gadgetId": 70350305, "gearID": 11, "initLevel": 1,
+            "isEnableRotate": true, "needChessLevel": 1}"#;
+        let plain = r#"{"buildCost": 500, "gadgetId": 70350284, "gearID": 4}"#;
+        let map = r#"{"buildGearLimit": 14, "chessMapID": 9999, "dungeonID": 7400}"#;
+
+        let gear: ChessGearRow = serde_json::from_str(gear).unwrap();
+        let plain: ChessGearRow = serde_json::from_str(plain).unwrap();
+        let map: ChessMapRow = serde_json::from_str(map).unwrap();
+
+        let costs = (
+            gear.gear_id,
+            gear.gadget_id,
+            gear.build_cost,
+            gear.demolition_refund,
+        );
+        assert_eq!(costs, (11, 70350305, 250, 200));
+        assert_eq!(gear.ban_dungeon_list, [7400]);
+        assert_eq!((gear.is_enable_rotate, gear.init_level), (true, 1));
+        assert!(plain.ban_dungeon_list.is_empty() && !plain.is_enable_rotate);
+        assert_eq!((plain.build_limit, map.build_gear_limit), (0, 14));
     }
 
     #[test]

@@ -673,6 +673,21 @@ fn op_activity_rolls(world: &mut World, _: Entity, of: BonusOf) -> Result<Rolls,
     Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
+#[cfg(feature = "feature-activity")]
+fn interact_echo_shell(
+    world: &mut World,
+    player: Entity,
+    plan: InteractPlan,
+) -> Result<(), Retcode> {
+    super::echo_shell::interact(world, player, plan)
+}
+
+/// Without feature-activity no echo shell activity opens, so official's check answers 860.
+#[cfg(not(feature = "feature-activity"))]
+fn interact_echo_shell(_: &mut World, _: Entity, _: InteractPlan) -> Result<(), Retcode> {
+    Err(Retcode::ACTIVITY_CLOSE)
+}
+
 /// Official `addUseBonusCount`, right after the claim's `addItemBatch`.
 #[cfg(feature = "feature-activity")]
 fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
@@ -739,6 +754,9 @@ pub(super) fn pay_claim(world: &mut World, player: Entity, payment: ClaimPayment
 
 /// A full bag answers before `apply`, so a chest stays closed until there is room.
 fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retcode> {
+    if plan.kind == InteractKind::EchoShell {
+        return interact_echo_shell(world, player, plan);
+    }
     let token = match &plan.cost {
         Some(cost) => Some(check_cost(
             world,
@@ -961,9 +979,10 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
-        InteractKind::Consume | InteractKind::QuestGadget | InteractKind::View => {
-            ActionReasonType::GADGET_INTERACT
-        }
+        InteractKind::Consume
+        | InteractKind::EchoShell
+        | InteractKind::QuestGadget
+        | InteractKind::View => ActionReasonType::GADGET_INTERACT,
         InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
         InteractKind::GadgetEnvAnimal => ActionReasonType::GADGET_ENV_ANIMAL,
         InteractKind::PickItem => ActionReasonType::TRIFLE,

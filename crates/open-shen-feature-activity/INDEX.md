@@ -75,11 +75,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
-  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
-  story tasks a parent quest finishes, the default and quest formula unlocks,
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
+  level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
+  finishes, the default and quest formula unlocks,
   `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
-  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, `LockRoomScene` (the
+  bar's room unlocked at the start and locked at the content close), the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
   gives a picture, so the accept finds none and answers -1, echoing the sender and index.
@@ -183,6 +184,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/echo_shell.rs`: The `ECHO_SHELL` kind (official `EchoShellActivity`): `EchoShellDetailBin`'s
   taken rewards and shells, summer time dungeon chests and shells and passed dungeons;
   `take_reward` (`EchoShellTakeRewardReq`), `take_shell` with `EchoShellUpdateNotify`,
+  the shell gadget's `check_shell_interact` and `interact_shell` (`ShellInteract`),
   `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
@@ -267,8 +269,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   `FungusCultivateReq` and `FungusRenameReq` (official `fungusCultivate`, `fungusRename`), with
   `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus (the GM's
-  too); both requests answer 10410 once the record's content is closed. The training runtime
-  and round settle are not built.
+  too); both requests answer 10410 once the record's content is closed. `start_training`
+  resumes a dungeon's snapshot, and the detail lists each snapshot as progress.
+- `src/fungus_training.rs`: The fungus training runtime (official `FungusFighterRuntimeMgr`):
+  the `TrainingRuntime` component from the snapshot or fresh, `select_fungus` and `use_backup`
+  (the fungus spawned on the dungeon's points by the caller's spawner),
+  `FungusFighterRuntimeDataNotify`, `fungus_died` naming the gallery to stop once all are dead,
+  `training_gallery_settled` (each round's snapshot and transfer point, the last round's score,
+  `FungusFighterTrainingGallerySettleNotify` for the seam to send after the dungeon's settle),
+  `valid_backup_fungus` for Lua, `clear_snapshot` and the content close's `content_closed`.
 - `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
   saved at pre-start (or at login for a record opened without a detail, with its met conds'
   stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
@@ -300,17 +309,18 @@ activity records, open and per-activity conds, activity watchers and score rewar
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
   world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
   watchers) and opening the next, `finish_photo` (`GravenInnocencePhotoFinishReq`: kept photo
-  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
-  Photo tracking marks, race scores, carve edits and coins are not built.
+  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), the photo tracking marks
+  (`MarkPhotoStage` after a stage opens, after each photo and from `invalid_photo_bundle`;
+  `RefreshPhotoGroups` when no bundle is left to mark), and the detail. Race scores, carve edits
+  and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
-  (the notify the seam sends once a register succeeds), `GroupBundleReads` (069's held and
-  finished answers, and the relogin read), the kinds' `register` and `register_telling`, which
-  skip a bundle held or finished under the activity, and `unregister`.
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login),
-  `ShowGroupBundleMark` (069's `set_mark_shown`), `GroupBundleReads` (069's held and finished
-  answers, the relogin read, the hint group and player positions), the kinds' `register`, which
-  skips a bundle held or finished under the activity, `unregister` and `show_mark`.
+  (the notify the seam sends once a register succeeds), `ShowGroupBundleMark` (069's
+  `set_mark_shown`), `ActivateGroupBundle` (069's `activate` and `deactivate`),
+  `GroupBundleReads` (069's held and finished answers, the relogin read, the hint group and
+  player positions, the hint group's variable), the kinds' `register` and `register_telling`,
+  which skip a bundle held or finished under the activity, `unregister`, `show_mark` and
+  `activate`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
@@ -347,14 +357,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
-  closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
+  closed, a new best stepping the map's `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watchers, which
+  also count the best held when added) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
 - `src/irodori_master.rs`: The Irodori master galleries' activity half (official
   `IrodoriActivity`): `start_master` (the level, difficulty and running gallery checks,
   `MasterStart`), `master_gallery_started` (`CurrentMasterGallery`, the tried flag),
   `is_current_master`, `mark_master_cg_viewed` and `master_settled` (`MasterSettled`: the least
   finish time and the `TRIGGER_IRODORI_FINISH_MASTER_STAGE` watchers).
-- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
+- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, content close, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, gacha activity, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
@@ -552,7 +563,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
   race with the content closed flag and close time. Signals and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
+  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons (an attack
+  training dungeon of three rounds and a defend one), the
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
   trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
@@ -641,7 +653,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a finished one unregistered; `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked
   among the stage group's unused ones, granted, the stage finished at its last drift),
   `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
-  group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
-  Snowmen, gifts, wishes and rewards are not built.
+  group's gadgets, the explore's total), `check_snowman_group`, `edit_snowman` (official
+  `onEditSnowmanCombinationReq` past the seam's checks: every snowman's parts held, the parts
+  saved, the info sent) and `report_snowman_edit` (the `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET`
+  watchers, run after the seam's tree update, refreshed on add), the detail
+  with the snowmen's used items, and `opening_winter_camp` for 053. Gifts, wishes and rewards
+  are not built.
 - `tests/pack.rs`: Real-pack tests of the 7.2 activity tables, 5049's cond group and the 7.2
   sign-in and op activity rows, run with `OPEN_SHEN_TEST_PACK`.

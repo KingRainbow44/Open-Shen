@@ -36,6 +36,19 @@ pub(super) fn avatar_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
     Some(Step::Max(count_avatars(cx, |_, core| core.level >= level)))
 }
 
+/// Recovered, assumed: no params, each level any avatar gains adds one.
+pub(super) fn any_avatar_upgrade_level(
+    _: &Cx,
+    _: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::AvatarLevelUp { old, new } = *event else {
+        return None;
+    };
+    let gained = new.saturating_sub(old);
+    (gained > 0).then_some(Step::Add(gained))
+}
+
 /// Official `AvatarPromoteWatcher`: p0 a promote level, the main character counted too.
 pub(super) fn avatar_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarPromoted { old, new, .. } = *event else {
@@ -281,6 +294,29 @@ mod tests {
     use crate::testing::{BOWMAN, FIRE, Harness, SWORDSMAN, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Investigation, 1);
+
+    #[test]
+    fn any_avatar_upgrade_level_adds_every_level_any_avatar_gains() {
+        let mut harness = Harness::new();
+        let bowman = harness.field(BOWMAN);
+        let swordsman = harness.field(SWORDSMAN);
+        let watcher = config(
+            WatcherTriggerType::AnyAvatarUpgradeLevel,
+            ["", "", "", "", ""],
+            20,
+        );
+        harness.add(ID, &watcher);
+
+        for (guid, old_level, new_level) in [(bowman, 1, 5), (swordsman, 10, 12), (bowman, 5, 5)] {
+            harness.emit(PlayerEventKind::AvatarLevelUp {
+                guid,
+                old_level,
+                new_level,
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 6);
+    }
 
     #[test]
     fn player_level_steps_once_when_the_rank_is_crossed() {

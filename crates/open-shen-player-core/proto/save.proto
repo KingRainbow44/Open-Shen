@@ -143,6 +143,8 @@ message AvatarBin {
   map<uint32, SkillCdBin> skill_cds = 22;
   // Equip affixes still cooling, ascending by id, official `avatar_equip_affix_list`.
   repeated EquipAffixCdBin equip_affix_cds = 23;
+  // Official `FormalAvatarBin.is_focus`.
+  bool is_focus = 24;
 }
 
 // Official `AvatarEquipAffixBin` keeps the passed time; as for `SkillCdBin`, a start holds.
@@ -306,6 +308,8 @@ message SceneProgressCompBin {
   repeated uint32 unlocked_map_layers = 6;
   // Map layer groups the client asked to unlock.
   repeated uint32 unlocked_map_layer_groups = 7;
+  // Official `monster_seen_list`: monster ids a `SeeMonsterReq` recorded.
+  repeated uint32 seen_monsters = 8;
 }
 
 message ScenePointsBin {

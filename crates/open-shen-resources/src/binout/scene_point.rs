@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use open_shen_types::{DungeonId, GadgetId, PointId, SceneId, Vec3};
 use serde::Deserialize;
@@ -86,6 +86,8 @@ pub struct ScenePoint {
     pub dungeon_random_list: Vec<u32>,
     /// On a weekly trial's `DungeonEntry`: `DungeonRosterConfigData` ids, listed after the rest.
     pub dungeon_roster_list: Vec<u32>,
+    /// On a `DungeonExit`: the `DungeonEntry` of its own scene that it stands beside.
+    pub entry_point_id: PointId,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -133,6 +135,29 @@ impl ScenePoints {
     }
 }
 
+/// Official `DungeonJsonConfig::entry_point_id`: an exit's entry, for each dungeon it lists.
+pub fn dungeon_entrances(scenes: &HashMap<SceneId, ScenePoints>) -> BTreeMap<DungeonId, PointId> {
+    let mut scenes: Vec<_> = scenes.iter().collect();
+    scenes.sort_by_key(|(scene, _)| **scene);
+
+    let mut entrances = BTreeMap::new();
+    for (_, file) in scenes {
+        let exits = file.points.values();
+        for exit in exits.filter(|point| point.kind == ScenePointKind::DungeonExit) {
+            let Some(entry) = file.get(exit.entry_point_id) else {
+                continue;
+            };
+            if entry.kind == ScenePointKind::DungeonEntry {
+                for &dungeon in &entry.dungeon_ids {
+                    entrances.insert(dungeon, exit.entry_point_id);
+                }
+            }
+        }
+    }
+
+    entrances
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,7 +177,10 @@ mod tests {
             "9": {"alias": "", "pos": {"z": 2.0}},
             "10": {"$type": "DungeonWayPoint", "tranPos": {"x": 3.0}, "unlocked": true},
             "11": {"$type": "DungeonSlipRevivePoint"},
-            "12": {"$type": "DungeonEntry", "dungeonIds": [], "dungeonRosterList": [1]}
+            "12": {"$type": "DungeonEntry", "dungeonIds": [], "dungeonRosterList": [1]},
+            "13": {"$type": "DungeonExit", "entryPointId": 5},
+            "14": {"$type": "DungeonExit", "entryPointId": 1},
+            "15": {"$type": "DungeonExit", "entryPointId": 99}
         },
         "IFNMLHIOCPN": {}
     }"#;
@@ -261,6 +289,17 @@ mod tests {
         assert_eq!(trial.dungeon_roster_list, [1]);
         let daily = points.get(PointId(6)).unwrap();
         assert!(daily.dungeon_roster_list.is_empty());
+    }
+
+    #[test]
+    fn each_dungeon_of_an_entry_an_exit_names_enters_at_that_entry() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+        let scenes = HashMap::from([(SceneId(3), points)]);
+
+        let entrances = dungeon_entrances(&scenes);
+
+        let expected = [(DungeonId(5008), PointId(5)), (DungeonId(5010), PointId(5))];
+        assert_eq!(entrances, BTreeMap::from(expected));
     }
 
     #[test]

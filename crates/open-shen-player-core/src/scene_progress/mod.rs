@@ -2,8 +2,10 @@
 
 mod chains;
 mod map_layers;
+mod mark_tips;
 mod marks;
 mod persist;
+mod seen_monsters;
 mod trees;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,8 +31,10 @@ pub use chains::{
 pub use map_layers::{
     MapLayers, map_layer_group_scenes, map_layer_scenes, set_map_layers, unlock_map_layer_group,
 };
+pub use mark_tips::element_trial_points;
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
+pub use seen_monsters::{SeenMonsters, add_seen_monster};
 pub use trees::{
     HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, QuickHitLimits, hit, quick_hit,
 };
@@ -757,10 +761,13 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_request(mark_tips::on_get_map_mark_tips);
+    registrar.on_request(seen_monsters::on_see_monster);
     registrar.on_request(map_layers::on_unlock_map_layer_group);
     registrar.on_request(map_layers::on_enter_map_layer);
     registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
     registrar.on_player(PlayerPhase::Login, chains::init_chains);
+    registrar.login_notify(CHAIN_RANK, seen_monsters::notify_all);
     registrar.login_notify(CHAIN_RANK, chains::notify_all);
 }
 
@@ -770,11 +777,12 @@ pub(crate) mod tests {
 
     use open_shen_resources::{
         DungeonEntryRow, DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow,
-        MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, QuestContent, QuestContentType, QuestExec,
-        QuestExecType, QuestTables, ScenePoints as PointFile, SceneRow, SceneTables, SubQuestRow,
-        TeamResonanceCond, TeamResonanceRow, TypeName, WorldAreaRow, WorldLevelRow,
+        MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MonsterRow, MonsterTables, QuestContent,
+        QuestContentType, QuestExec, QuestExecType, QuestTables, ScenePoints as PointFile,
+        SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
+        WorldAreaRow, WorldLevelRow,
     };
-    use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, QuestId, Vec3};
+    use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, MonsterId, QuestId, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
@@ -959,6 +967,21 @@ pub(crate) mod tests {
     fn map_layer_groups() -> Vec<MapLayerGroupRow> {
         let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list };
         vec![group(TEYVAT_GROUP, vec![1]), group(CHASM_GROUP, vec![20])]
+    }
+
+    pub(crate) const SLIME: MonsterId = MonsterId(20_010_101);
+    pub(crate) const CRANE: MonsterId = MonsterId(28_020_301);
+
+    pub(crate) fn monster_tables() -> MonsterTables {
+        let monster = |id| MonsterRow {
+            id,
+            ..MonsterRow::default()
+        };
+        let monsters = vec![monster(SLIME), monster(CRANE)];
+        MonsterTables {
+            monsters: Table::from_rows("monsters", monsters).unwrap(),
+            ..MonsterTables::default()
+        }
     }
 
     /// The rows behind `PLOT_DOOR` and `DOMAIN`.

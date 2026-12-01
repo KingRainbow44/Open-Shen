@@ -77,10 +77,12 @@ pub enum TransferReason {
     GalleryBack,
     VintageHunting,
     IrodoriMaster,
+    ForceQuitScene,
+    FungusFighter,
 }
 
 impl TransferReason {
-    const ALL: [Self; 35] = [
+    const ALL: [Self; 37] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -116,6 +118,8 @@ impl TransferReason {
         Self::GalleryBack,
         Self::VintageHunting,
         Self::IrodoriMaster,
+        Self::ForceQuitScene,
+        Self::FungusFighter,
     ];
 
     pub const fn code(self) -> u32 {
@@ -155,6 +159,8 @@ impl TransferReason {
             Self::GalleryBack => EnterReason::GALLERY_BACK,
             Self::VintageHunting => EnterReason::VINTAGE_HUNTING_TRANSFER,
             Self::IrodoriMaster => EnterReason::IRODORI_MASTER_TRANSFER,
+            Self::ForceQuitScene => EnterReason::FORCE_QUIT_SCENE,
+            Self::FungusFighter => EnterReason::FUNGUS_FIGHTER_TRANSFER,
         };
         reason.0 as u32
     }
@@ -848,6 +854,7 @@ mod tests {
             (IrodoriMaster, 82),
             (GalleryBack, 83),
             (VintageHunting, 87),
+            (FungusFighter, 88),
         ];
         for (reason, code) in codes {
             assert_eq!(reason.code(), code, "{reason:?}");

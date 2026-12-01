@@ -2263,9 +2263,8 @@ without one), matching official 3.4 `script_lib.cpp`:
   Every outcome is -1 or 0, so a bound name answers what official does for each.
 - `InvaildGravenPhotoBundleMark(group_bundle_id)` (official `GravenInnocenceActivity::
   invaildGravenPhotoBundleMark`, returns nothing) is bound in `open-shen-script-feature-activity`
-  (`graven.rs`) on official's not-opening path: nil, nothing changed. The photo marks it moves
-  need the Graven Innocence kind's photo records and its server-only `photoGroupVarName`
-  (`079#group-link-bundle-server-fields`); neither is built.
+  (`graven.rs`): the scene owner's opening Graven Innocence marks the bundle invalid, as 062
+  "Stubbed kinds, part 7" builds it; nil either way.
 - Catalogue: the seven move from `stub only` to `open-shen-script-feature-exploration` and fall
   back to -1, official's failure value, when the crate is compiled out;
   `InvaildGravenPhotoBundleMark` moves to `open-shen-script-feature-activity`, still nil.

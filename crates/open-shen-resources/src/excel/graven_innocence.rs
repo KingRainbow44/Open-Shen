@@ -44,6 +44,35 @@ pub struct GravenInnocencePhotoStageRow {
     pub open_day: u32,
 }
 
+/// `GravenInnocenceExcelConfigData`; `photoGroupVarName` is an official 3.4 server column.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GravenInnocenceRow {
+    pub activity_id: u32,
+    pub photo_succ_reminder_id: u32,
+    pub photo_fail_reminder_id: u32,
+    /// The hint group's variable set once its monsters are cleared; empty without the column.
+    pub photo_group_var_name: String,
+}
+
+impl Row for GravenInnocenceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
+/// `GravenInnocenceObjectDataExcelConfigData`: a photo object and the bundle holding it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GravenInnocencePhotoObjectRow {
+    pub id: u32,
+    /// 0 for none.
+    #[serde(rename = "groupBundleID")]
+    pub group_bundle_id: u32,
+}
+
 /// `GravenInnocenceCarveStageExcelConfigData`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -69,6 +98,7 @@ keyed_by_id!(
     GravenInnocenceCampLevelRow,
     GravenInnocenceRaceLevelRow,
     GravenInnocencePhotoStageRow,
+    GravenInnocencePhotoObjectRow,
     GravenInnocenceCarveStageRow
 );
 
@@ -87,12 +117,19 @@ mod tests {
         let photo = r#"{"id": 1, "objectIdList": [22, 23], "objectLimitNum": 4, "openDay": 1,
             "preQuestID": [], "watcherList": [12015401]}"#;
         let carve = r#"{"carveAddCount": 1, "id": 2, "openDay": 3, "watcherId": 12015001}"#;
+        let overall = r#"{"activityId": 2015, "photoFailReminderId": 600141,
+            "photoSuccReminderId": 600140, "storyOpenDay": 8}"#;
+        let object = r#"{"groupBundleID": 20150132, "id": 1, "watcher": 12015404}"#;
+        let loose = r#"{"id": 3, "watcher": 12015404}"#;
 
         let camp_stage: GravenInnocenceCampStageRow = serde_json::from_str(camp_stage).unwrap();
         let camp_level: GravenInnocenceCampLevelRow = serde_json::from_str(camp_level).unwrap();
         let race: GravenInnocenceRaceLevelRow = serde_json::from_str(race).unwrap();
         let photo: GravenInnocencePhotoStageRow = serde_json::from_str(photo).unwrap();
         let carve: GravenInnocenceCarveStageRow = serde_json::from_str(carve).unwrap();
+        let overall: GravenInnocenceRow = serde_json::from_str(overall).unwrap();
+        let object: GravenInnocencePhotoObjectRow = serde_json::from_str(object).unwrap();
+        let loose: GravenInnocencePhotoObjectRow = serde_json::from_str(loose).unwrap();
 
         assert_eq!(
             (camp_stage.level_id_list, camp_stage.open_day),
@@ -111,5 +148,16 @@ mod tests {
             (vec![22, 23], 4)
         );
         assert_eq!((carve.id, carve.open_day), (2, 3));
+        assert_eq!(
+            (
+                overall.activity_id,
+                overall.photo_succ_reminder_id,
+                overall.photo_fail_reminder_id,
+                overall.photo_group_var_name.as_str()
+            ),
+            (2015, 600_140, 600_141, "")
+        );
+        assert_eq!((object.id, object.group_bundle_id), (1, 20_150_132));
+        assert_eq!(loose.group_bundle_id, 0);
     }
 }
