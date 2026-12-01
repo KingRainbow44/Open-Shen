@@ -53,7 +53,7 @@ pub(crate) fn on_room_lock_timer(world: &mut World, _: Fired) {
     expel_from_locked_room(world);
 }
 
-/// Official `PlayerRoomScene::onTimer`'s host branch: to its saved place in the main scene.
+/// Official `PlayerRoomScene::onTimer`'s host branch: back to the main scene.
 fn expel_from_locked_room(world: &mut World) {
     let state = world.resource::<WorldState>();
     let (owner, main_scene) = (state.owner, state.main_scene);
@@ -81,11 +81,16 @@ fn expel_from_locked_room(world: &mut World) {
         .scenes
         .get(&main_scene)
         .and_then(|scene| scene.owner_location);
-    let saved = saved.unwrap_or_default();
-    let dest = TransferDest::Pos {
-        scene_id: main_scene,
-        pos: saved.pos,
-        rot: Some(saved.rot),
+    // Official `getPlayerLocation`: the last valid place, else the scene's born point.
+    let dest = match saved {
+        Some(saved) => TransferDest::Pos {
+            scene_id: main_scene,
+            pos: saved.last_valid_pos,
+            rot: Some(saved.last_valid_rot),
+        },
+        None => TransferDest::Born {
+            scene_id: main_scene,
+        },
     };
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::ForceQuitScene) {
         debug!("{owner} stays in locked room {scene_id}: {code:?}");
@@ -164,13 +169,14 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_room_sends_its_owner_to_the_main_scenes_saved_place() {
+    fn a_locked_room_sends_its_owner_to_the_main_scenes_last_valid_place() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let saved = SceneLocation {
             pos: Vec3::new(10.0, 20.0, 30.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
-            ..SceneLocation::default()
+            last_valid_pos: Vec3::new(11.0, 2.0, 3.0),
+            last_valid_rot: Vec3::new(0.0, 45.0, 0.0),
         };
         harness.transfer(owner, room(), TransferReason::PersonalScene);
         let mut owned = harness.world.get_mut::<OwnedWorld>(owner).unwrap();
@@ -191,7 +197,28 @@ mod tests {
         assert_eq!(entering.dest.scene_id, BIG_WORLD_MAIN_SCENE);
         assert_eq!(
             (entering.dest.pos, entering.dest.rot),
-            (saved.pos, saved.rot)
+            (saved.last_valid_pos, saved.last_valid_rot)
+        );
+    }
+
+    #[test]
+    fn a_locked_room_with_no_saved_main_scene_place_sends_its_owner_to_the_born_point() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.transfer(owner, room(), TransferReason::PersonalScene);
+        let mut owned = harness.world.get_mut::<OwnedWorld>(owner).unwrap();
+        let main = owned.scenes.get_mut(&BIG_WORLD_MAIN_SCENE).unwrap();
+        main.owner_location = None;
+        set_room_locked(&mut harness.world, owner, testing::ROOM, true);
+
+        expel_from_locked_room(&mut harness.world);
+
+        let entering = harness.world.get::<Entering>(owner).unwrap();
+        let layout = testing::layout();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD_MAIN_SCENE);
+        assert_eq!(
+            (entering.dest.pos, entering.dest.rot),
+            (layout.born_pos, layout.born_rot)
         );
     }
 }
