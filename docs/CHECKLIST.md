@@ -273,13 +273,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
-- [ ] **L32-3** In co-op a monster kill moves the `BATTLE_FOR_MONSTER_DIE` achievements (82056,
-  82057) only for the killer, or for the world owner on a console kill, never for every player in
-  the world (11-30 L32-3). Tests: QST-166.
-- [ ] **L32-1** On a new account that never picked a Stygian Onslaught artifact domain, the 7.2
-  client never sends 7624 by itself: every login sends 8055 and 5027 before the 5269 detail
-  arrives in `GetActivityInfoRsp`, so no 5027 lands after the detail and nothing is picked until a
-  manual pick (11-30 L32-1). Tests: FUT-12.
+- [ ] **L32-3** (fixed for rerun) In co-op a monster kill moved the `BATTLE_FOR_MONSTER_DIE`
+  achievements (82056, 82057) only for the killer, or for the world owner on a console kill, never
+  for every player in the world (11-30 L32-3). Official 3.4 credits only the killer, the players on
+  the monster's alert set and those it killed, and the run never showed the second player on that
+  set; the check now has both players fight the monster first. Tests: QST-166.
+- [ ] **L32-1** (fixed for rerun) On a new account that never picked a Stygian Onslaught
+  artifact domain, the 7.2 client never sent 7624 by itself: every login sent 8055 and 5027 before
+  the 5269 detail arrived in `GetActivityInfoRsp`, and its 5027 handler auto-picks only once it
+  holds the detail. 5027 now also follows each `GetActivityInfoRsp` carrying activity 5269 (083,
+  11-29 entry). Tests: FUT-12.
 - [ ] **L33-1** (fixed for rerun) A random card game match never reached the duel table: on
   accepting, both 7.2 clients answered `PlayerMatchAgreedResultNotify` (both naming one player as
   target) with `JoinPlayerSceneReq`, which moved both out of the duel scene (11-30 L33-1). Official
