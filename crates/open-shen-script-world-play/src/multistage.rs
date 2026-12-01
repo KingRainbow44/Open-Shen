@@ -121,7 +121,8 @@ fn number_lists(table: &Table) -> BTreeMap<String, Vec<u32>> {
         let (Value::String(key), Value::Table(list)) = (key, value) else {
             continue;
         };
-        let numbers = list.sequence_values::<u32>().flatten().collect();
+        let entries = list.pairs::<Value, u32>().flatten();
+        let numbers = entries.map(|(_, number)| number).collect();
         lists.insert(key.to_string_lossy(), numbers);
     }
     lists

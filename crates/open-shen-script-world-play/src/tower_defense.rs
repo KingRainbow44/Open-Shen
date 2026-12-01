@@ -481,6 +481,22 @@ mod tests {
     }
 
     #[test]
+    fn a_sparse_chess_ban_card_tag_list_keeps_every_tag() {
+        let mut harness = Harness::new(
+            r#"
+            ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3, ban_card_tag_list = { [2] = 4 } }, { 1 })
+            "#,
+        );
+        harness.make_chess_dungeon();
+        harness.call();
+
+        let scene = harness.scene();
+        let play = multistage::find(&harness.world, scene, CONTROL_GROUP, 1).unwrap();
+        let chess = harness.world.get::<ChessPlay>(play).unwrap();
+        assert_eq!(chess.ban_card_tags, [4].into());
+    }
+
+    #[test]
     fn the_chess_mystery_gives_each_rounds_pools_and_needs_every_key() {
         let mut harness = chess_dungeon(
             r#"
