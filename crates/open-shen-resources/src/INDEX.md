@@ -496,11 +496,17 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
+- `excel/rogue_diary.rs`: 062's `RogueDiaryTables` (dungeons with their groups and rounds, round
+  rooms and room pools on their 7.2 obfuscated keys, rooms, card weights, coin costs, the optional
+  server-only `Server/RogueDiaryCardPool.json`) and official's navigation: `next_round_and_room`,
+  `is_dungeon_final_room`, `is_round_final_room`, `pre_round_count`, `depot_cards`,
+  `sr_count_weights` and `resource_cost`.
 - `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage with its run columns, roguelike rune
   with its use count, activity entry, shikigami with `ShikigamiUnlockCond`, rogue diary stage rows
-  and the optional server-only `Server/RoguelikeDungeonWeight.json`), `default_runes`,
-  `content_days`, `level_weights`, `shikigami_max_level`, `shikigami_level` and
-  `RogueDiaryStageRow::first_dungeon`.
+  with their card counts, `RogueDiaryTiredType`, trials and server `cardDepotId`, and the
+  optional server-only `Server/RoguelikeDungeonWeight.json`), `default_runes`, `content_days`,
+  `level_weights`, `shikigami_max_level`, `shikigami_level` and `RogueDiaryStageRow`'s
+  `first_dungeon` and `dungeons`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and

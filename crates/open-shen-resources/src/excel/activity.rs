@@ -35,6 +35,7 @@ use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
+use crate::excel::rogue_diary::RogueDiaryTables;
 use crate::excel::roguelike::RoguelikeTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
@@ -1405,6 +1406,7 @@ pub struct ActivityTables {
     pub buoyant_combat: BuoyantCombatTables,
     pub electrohercules: ElectroherculesTables,
     pub roguelike: RoguelikeTables,
+    pub rogue_diary: RogueDiaryTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
@@ -1525,6 +1527,7 @@ impl ActivityTables {
             buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
             electrohercules: ElectroherculesTables::load(pack, &mut errors),
             roguelike: RoguelikeTables::load(pack, &mut errors),
+            rogue_diary: RogueDiaryTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
@@ -1621,6 +1624,7 @@ impl ActivityTables {
         counts.extend(self.buoyant_combat.row_counts());
         counts.extend(self.electrohercules.row_counts());
         counts.extend(self.roguelike.row_counts());
+        counts.extend(self.rogue_diary.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());

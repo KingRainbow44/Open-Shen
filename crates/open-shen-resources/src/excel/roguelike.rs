@@ -140,6 +140,32 @@ pub struct RogueDiaryStageRow {
     pub normal_dungeon_id_list: Vec<u32>,
     pub hard_dungeon_id_list: Vec<u32>,
     pub insane_dungeon_id_list: Vec<u32>,
+    /// The most cards a team takes in.
+    pub chosen_card_count: u32,
+    /// The cards a draw offers.
+    pub optional_card_count: u32,
+    pub tired_type: RogueDiaryTiredType,
+    pub tired_reserve_avatar_count: u32,
+    /// Rounds a tired avatar sits out; 0 tires it for the rest of the run.
+    pub tired_round_count: u32,
+    /// `TrialAvatarExcelConfigData` ids.
+    pub trial_avatar_list: Vec<u32>,
+    /// Official 3.4's server column: the `Server/RogueDiaryCardPool.json` depot its draws use.
+    pub card_depot_id: u32,
+}
+
+/// Official `RogueDiaryTiredType`: how a round's end tires the team.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RogueDiaryTiredType {
+    #[serde(rename = "ROGUE_DIARY_TIRED_SELECT")]
+    Select,
+    #[serde(rename = "ROGUE_DIARY_TIRED_RANDOM")]
+    Random,
+    #[serde(rename = "ROGUE_DIARY_TIRED_ALL")]
+    All,
+    #[default]
+    #[serde(other)]
+    None,
 }
 
 impl Row for RogueDiaryStageRow {
@@ -153,13 +179,17 @@ impl Row for RogueDiaryStageRow {
 impl RogueDiaryStageRow {
     /// Official `tryGetRogueDiaryStageFirstDungeon`: difficulty 1 normal, 2 hard, 3 insane.
     pub fn first_dungeon(&self, difficulty: u32) -> Option<u32> {
-        let dungeons = match difficulty {
+        self.dungeons(difficulty).first().copied()
+    }
+
+    /// A difficulty's dungeons in play order, none for a difficulty outside 1 to 3.
+    pub fn dungeons(&self, difficulty: u32) -> &[u32] {
+        match difficulty {
             1 => &self.normal_dungeon_id_list,
             2 => &self.hard_dungeon_id_list,
             3 => &self.insane_dungeon_id_list,
-            _ => return None,
-        };
-        dungeons.first().copied()
+            _ => &[],
+        }
     }
 }
 
@@ -346,5 +376,27 @@ mod tests {
         assert_eq!(stage.first_dungeon(0), None);
         assert_eq!(stage.first_dungeon(4), None);
         assert_eq!(stages.get(5).unwrap().first_dungeon(2), None);
+    }
+
+    #[test]
+    fn a_diary_stage_reads_its_card_counts_tiredness_trials_and_server_depot() {
+        let stages: Table<RogueDiaryStageRow> = rows(
+            r#"[{"cardDepotId": 604, "chosenCardCount": 3, "id": 4, "optionalCardCount": 5,
+                "tiredReserveAvatarCount": 1, "tiredRoundCount": 2,
+                "tiredType": "ROGUE_DIARY_TIRED_SELECT", "trialAvatarList": [6000, 6036]},
+                {"id": 3, "tiredType": "ROGUE_DIARY_TIRED_ALL"}]"#,
+        );
+        let stage = stages.get(4).unwrap();
+
+        assert_eq!((stage.chosen_card_count, stage.optional_card_count), (3, 5));
+        assert_eq!(stage.tired_type, RogueDiaryTiredType::Select);
+        assert_eq!(
+            (stage.tired_reserve_avatar_count, stage.tired_round_count),
+            (1, 2)
+        );
+        assert_eq!(stage.trial_avatar_list, [6000, 6036]);
+        assert_eq!(stage.card_depot_id, 604);
+        assert_eq!(stages.get(3).unwrap().tired_type, RogueDiaryTiredType::All);
+        assert_eq!(stages.get(3).unwrap().card_depot_id, 0);
     }
 }

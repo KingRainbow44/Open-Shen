@@ -336,10 +336,15 @@ pub use excel::reunion::{
     ReunionSignInRow, ReunionTables, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
+pub use excel::rogue_diary::{
+    RogueDiaryBuffType, RogueDiaryCardPoolRow, RogueDiaryCardWeightRow, RogueDiaryDungeonRow,
+    RogueDiaryResourceRow, RogueDiaryResourceType, RogueDiaryRoomPools, RogueDiaryRoomRow,
+    RogueDiaryRoundConfig, RogueDiaryRoundRoomRow, RogueDiaryTables,
+};
 pub use excel::roguelike::{
-    ActivityEntryRow, RogueDiaryStageRow, RogueStageRow, RoguelikeDungeonWeightRow,
-    RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond,
-    ShikigamiUnlockType,
+    ActivityEntryRow, RogueDiaryStageRow, RogueDiaryTiredType, RogueStageRow,
+    RoguelikeDungeonWeightRow, RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables,
+    ShikigamiUnlockCond, ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
