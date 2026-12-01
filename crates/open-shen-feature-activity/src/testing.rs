@@ -59,8 +59,9 @@ use open_shen_resources::{
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    VintageTraderDemand, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -3702,6 +3703,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
     pack.set_activity(activity_tables());
     pack.set_dungeon(dungeon_tables());
+    pack.set_watcher(WatcherTables::default());
     pack.set_exploration(exploration_tables());
     pack
 }
@@ -3988,7 +3990,7 @@ impl Harness {
         self.settle();
     }
 
-    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst reads watcher tables not here.
+    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst adds other crates' packets.
     pub(crate) fn burst(&mut self) -> Vec<Packet> {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
