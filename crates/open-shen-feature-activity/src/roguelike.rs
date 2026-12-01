@@ -233,8 +233,13 @@ mod tests {
         let rune = |id, is_default_unlock| RoguelikeRuneRow {
             id,
             is_default_unlock,
+            default_use_count: 3,
         };
-        let stages = vec![RogueStageRow { stage_id: 1 }, RogueStageRow { stage_id: 2 }];
+        let stage = |stage_id| RogueStageRow {
+            stage_id,
+            ..RogueStageRow::default()
+        };
+        let stages = vec![stage(1), stage(2)];
         let runes = vec![
             rune(101, true),
             rune(102, true),
@@ -250,6 +255,7 @@ mod tests {
             stages: Table::from_rows("stages", stages).unwrap(),
             runes: Table::from_rows("runes", runes).unwrap(),
             entries: Table::from_rows("entries", vec![entry]).unwrap(),
+            ..RoguelikeTables::default()
         };
         edit(&mut tables);
 

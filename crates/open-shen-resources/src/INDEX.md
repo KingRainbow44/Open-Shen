@@ -489,8 +489,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
-- `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage, roguelike rune and activity entry
-  rows), `default_runes` and `content_days`.
+- `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage with its run columns, roguelike rune
+  with its use count, activity entry, shikigami with `ShikigamiUnlockCond`, rogue diary stage rows
+  and the optional server-only `Server/RoguelikeDungeonWeight.json`), `default_runes`,
+  `content_days`, `level_weights`, `shikigami_max_level`, `shikigami_level` and
+  `RogueDiaryStageRow::first_dungeon`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and
