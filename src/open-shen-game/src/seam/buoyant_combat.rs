@@ -47,7 +47,7 @@ fn start_buoyant_combat_gallery(
     }
 }
 
-/// Official `startBuoyantCombatGallery`: init, the level, then the start; the level is checked first.
+/// Official `startBuoyantCombatGallery`: init, set the level, start; the level is checked first.
 fn start(world: &mut World, ctx: &HandlerCtx, gallery_id: u32, level: u32) -> Result<(), Retcode> {
     check_gallery(world, ctx.player, gallery_id)?;
     let mode = world.resource::<WorldState>().mode;
