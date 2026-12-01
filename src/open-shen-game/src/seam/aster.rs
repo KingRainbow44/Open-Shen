@@ -117,11 +117,14 @@ fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
     }
 }
 
-/// Official raises `GeneralRewardDestroyEvent` on the scene's owner, whoever took the reward.
+/// Official `GeneralRewardDestroyEvent`, on the scene owner; camps broadcast before the Lua.
 fn on_reward_destroyed(world: &mut World, event: &GeneralRewardDestroyed) {
     let owner = world.resource::<WorldOwner>().uid;
-    if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
-        mid_reward_destroyed(world, player, event.group_id);
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    if mid_reward_destroyed(world, player, event.group_id) {
+        broadcast_camps(world, player);
     }
 }
 
@@ -130,11 +133,14 @@ fn battle_ender(event: &SealBattleEnded, owner: Uid) -> Option<Uid> {
     (event.kind == SealKind::EnergyCharge).then_some(owner)
 }
 
-/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
 fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        broadcast_camps(world, player);
+    }
+}
+
+/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
+fn broadcast_camps(world: &mut World, player: Entity) {
     let camps = mid_camps(world, player);
     let scripts = world.resource::<SceneScripts>();
     let pos = |group: GroupId| {

@@ -784,26 +784,27 @@ pub fn mid_battle_ended(world: &mut World, player: Entity, group_id: GroupId) {
     }
 }
 
-/// Official `onGeneralRewardDestroy`: a valid camp's reward gone finishes the camp.
-pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId) {
+/// Official `onGeneralRewardDestroy`; true on a finished camp, the caller broadcasts the camps.
+pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId) -> bool {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
-        return;
+        return false;
     };
     let data = world.resource::<GameData>().0.clone();
     let Some(camp_id) = data.activity().aster.camp_of_group(group_id.0) else {
-        return;
+        return false;
     };
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
-        return;
+        return false;
     };
     let open = !detail.is_content_closed && detail.is_mid_open;
     if !open || !is_camp_valid(world, &detail, camp_id) {
-        return debug!("aster mid camp {camp_id} is not valid");
+        debug!("aster mid camp {camp_id} is not valid");
+        return false;
     }
 
     vintage::insert_sorted(&mut detail.mid_finished_camps, camp_id);
     write_detail(world, player, activity, &detail);
-    camps_changed(world, player);
+    true
 }
 
 /// Official `onTakeGeneralReward`: a camp's reward taken counts toward the mid's collect count.
@@ -1192,6 +1193,21 @@ mod tests {
         talk(&mut harness, TALK);
         assert_eq!(camps(&harness), [1011, 1012]);
         assert_eq!(harness.caught().unregistered.len(), 1);
+    }
+
+    #[test]
+    fn a_destroyed_camp_reward_says_so_and_leaves_the_camp_broadcast_to_its_caller() {
+        let mut harness = open_mid_with_camps();
+        let player = harness.player;
+        harness.settle();
+
+        let finished = mid_reward_destroyed(&mut harness.world, player, GroupId(CAMP_GROUP));
+        let stranger = mid_reward_destroyed(&mut harness.world, player, GroupId(302_001_099));
+
+        assert!(finished);
+        assert!(!stranger);
+        assert_eq!(camps(&harness), [1012]);
+        assert!(harness.world.resource::<SignalQueue>().is_empty());
     }
 
     #[test]
