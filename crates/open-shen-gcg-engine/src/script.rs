@@ -500,6 +500,8 @@ pub enum Effect {
     StealHand {
         highest: Value,
     },
+    /// The owner's costliest playable hand card is played free, on the first target it takes.
+    PlayHighest,
     /// The owner's spot among `spots` gains an Adventure Experience, else `spots` are offered.
     Adventure {
         spots: Vec<CardId>,
@@ -749,6 +751,7 @@ impl Effect {
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
             | Self::RemoveAura { .. }
+            | Self::PlayHighest
             | Self::TriggerEndPhase { .. } => {}
         }
     }

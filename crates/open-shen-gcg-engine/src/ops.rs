@@ -714,6 +714,41 @@ impl Duel {
         Ok(())
     }
 
+    /// Plays a hand card for free from an effect, on its first target that takes it; no turn end.
+    pub(crate) fn play_free(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+    ) -> Option<Vec<Action>> {
+        let mut candidates = vec![Vec::new()];
+        for side in [who, who.other()] {
+            let active = self.active(side).into_iter();
+            let characters = self.fields[side.index()].characters.iter().copied();
+            for character in active.chain(characters) {
+                if self.life(character) == Some(Life::Alive)
+                    && !candidates.contains(&vec![character])
+                {
+                    candidates.push(vec![character]);
+                }
+            }
+        }
+        let (def, placement) = candidates.iter().find_map(|targets| {
+            let (def, _, placement) = self.checked_play(catalog, who, card, targets, None).ok()?;
+            Some((def, placement))
+        })?;
+
+        let mut actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
+        actions.push(Action::Fire(Event {
+            card: Some(card),
+            created_before: Some(self.next_guid),
+            ..Event::at(TriggerPoint::AfterPlayCard, who)
+        }));
+        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
+
+        Some(actions)
+    }
+
     /// Official `GCGActionPlayCard` as a preview runs it: no dice, energy, after-play or turn end.
     pub(crate) fn preview_play(
         &mut self,

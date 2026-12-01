@@ -166,6 +166,16 @@ impl Duel {
                     .collect()
             }
 
+            Effect::PlayHighest => {
+                let hand = self.fields[owner.index()].hand.clone();
+                let count = hand.len();
+                let by_cost = self.highest_cost(catalog, hand, count);
+                by_cost
+                    .into_iter()
+                    .find_map(|card| self.play_free(catalog, owner, card))
+                    .unwrap_or_default()
+            }
+
             Effect::StealHand { highest } => {
                 let count = amount(self, *highest).unsigned_abs() as usize;
                 let hand = self.fields[owner.other().index()].hand.clone();
@@ -4521,6 +4531,39 @@ mod tests {
         let reduced = [(CardMark::CostReduction, 1), (CardMark::Empowerment, 1)];
         assert_eq!(marks(&duel, dear), reduced);
         assert_eq!(marked(&duel, &hand), [dear]);
+    }
+
+    #[test]
+    fn play_highest_plays_the_costliest_hand_card_for_free_without_ending_the_turn() {
+        const DEAR: u32 = 330_900;
+        let catalog = CardCatalog::for_tests()
+            .card(
+                DEAR,
+                GcgCardType::Event,
+                &[(CostKind::Matching, 3)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let dear = duel.add_card(CardId(DEAR), Controller::A, Zone::Hand);
+        duel.fields[0].hand.insert(0, dear);
+        let hand = duel.field(Controller::A).hand.len();
+        let hp = duel.character(b).unwrap().hp;
+
+        run(&mut duel, &catalog, a, effect(r#"{"type": "PlayHighest"}"#));
+
+        let field = duel.field(Controller::A);
+        assert_eq!(
+            (field.hand.len(), duel.cards[&dear].zone),
+            (hand - 1, Zone::Removed)
+        );
+        assert_eq!(field.played.get(&CardId(DEAR)), Some(&1));
+        assert_eq!(field.dice.len(), 2);
+        assert_eq!(duel.character(b).unwrap().hp, hp - 1);
+        assert_eq!(duel.current, Controller::A);
     }
 
     #[test]
