@@ -162,7 +162,7 @@ pub(super) fn drop_for(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     use std::sync::Arc;
 
     use open_shen_player_core::basic::daily::DailyRules;
@@ -273,7 +273,7 @@ mod tests {
         OutputLimit {
             refresh: ItemLimitRefresh::Persistent,
             caps: HashMap::from([(material_key(item), 100)]),
-            forbiddable: HashSet::new(),
+            ..OutputLimit::default()
         }
     }
 

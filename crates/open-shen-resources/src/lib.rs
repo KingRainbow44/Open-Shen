@@ -29,10 +29,10 @@ pub use area::{
     WorldSpawnTables,
 };
 pub use binout::ability::action::{
-    AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
-    AvatarStageType, CampTargetType, ChangeFrigidParams, ChangeTagParams, ClearShareCdParams,
-    ClimateMeterParams, ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin,
-    ConfigTypeName, CopyGlobalValueParams, CostStaminaParams, CrashDamageParams,
+    AbilityFormula, ActionKind, ActionParams, AffixStartParams, AreaLevelOverrideParams,
+    AttackByEnergyParams, AvatarStageType, CampTargetType, ChangeFrigidParams, ChangeTagParams,
+    ClearShareCdParams, ClimateMeterParams, ClimateSourceType, ClimateTrendType, ConfigAction,
+    ConfigMixin, ConfigTypeName, CopyGlobalValueParams, CostStaminaParams, CrashDamageParams,
     CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, DropElemBallType,
     DropEquipPartsParams, ElemBallParams, ElementShieldParams, EnviroWeatherParams,
     EquipPartParams, FightPropSource, FightPropertyParams, FinishWatcherParams, FrigidCostType,
@@ -40,10 +40,10 @@ pub use binout::ability::action::{
     GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
     KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
     MixinKind, MixinParams, ModifySkillCdByModifierCountParams, ModifySkillCdParams,
-    REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
-    ResistClimateParams, ResistFrigidParams, ReviveDeadParams, ReviveElemEnergyParams,
-    ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
-    SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
+    OvergrowDamageParams, OvergrowTrigger, REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams,
+    ResetAbilitySpecialParams, ResistClimateParams, ResistFrigidParams, ReviveDeadParams,
+    ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
+    ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
     TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
@@ -106,13 +106,14 @@ pub use excel::achievement::{
     WeaponCodexRow,
 };
 pub use excel::activity::{
-    ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
-    ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
-    CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow,
-    ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
-    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    ActivityAbilityGroupRow, ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow,
+    ActivityMistTrialLevelRow, ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables,
+    ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
+    CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
+    ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
+    InstableSprayLevelRow, IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow,
+    MechanicusMapPointRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow,
     SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
@@ -216,10 +217,10 @@ pub use excel::gcg::{
     GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
     GcgChooseSortType, GcgCost, GcgCostRow, GcgCostType, GcgDeckCardRow, GcgDeckCosmeticRow,
     GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgFestivalMode, GcgFestivalRow,
-    GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond, GcgLevelLockRow,
-    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow, GcgPickStageRow,
-    GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow,
-    GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond,
+    GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
+    GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
     GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
     GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
     GcgWeekRefreshRow, GcgWorldLevelRow,
@@ -258,6 +259,9 @@ pub use excel::irodori::{
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables,
 };
+pub use excel::irodori_chess::{
+    IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
+};
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
     FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
@@ -270,7 +274,8 @@ pub use excel::ley_line::{
 };
 pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
 pub use excel::matching::{
-    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
+    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow,
+    MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EnvAnimalGatherRow,
@@ -291,6 +296,7 @@ pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
     QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
+pub use excel::quest_place::QuestPlaceRow;
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::random_quest::{
@@ -344,8 +350,9 @@ pub use excel::trial_avatar_activity::{
     TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
 };
 pub use excel::tribal::{
-    CityTotalRewardRow, NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
-    TribeQuestRow, TribeRow,
+    CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,

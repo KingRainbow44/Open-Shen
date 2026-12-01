@@ -950,9 +950,11 @@ four now") are feature-match's (071, FEA-215), which answers them as official 3.
 and `is_skip_match` echoed, `RET_MP_PLAY_NOT_ACTIVE` (1219) naming the requester while it holds
 no open mp play. The co-op plugin registers neither; a second handler fails the build.
 
-`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` get no handler: no client version
-here has their ids (009 open question 5). Official answers both with `RET_MP_NOT_PS_PLAYER`
-(1218) for every non-PlayStation player, so that is their handler once an id is recovered.
+`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` (`playstation.rs`) answer on base
+commands 1991 and 1992 alone: the 7.2 client builds neither (009 open question 5). Official
+answers both with `RET_MP_NOT_PS_PLAYER` (1218) for every non-PlayStation player, the target id or
+the flag echoed first. The PSN platform path (`LoginPlatform` types 4 and 8) is not built, so
+every player is answered as official answers a non-PSN one.
 
 ### Searching and listing online players (`search.rs`, `multi/mp.rs`)
 
@@ -1071,12 +1073,15 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   enterable flips), and the first pass that passes again republishes it even when unchanged, as
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
+- A battle with a direct type (1227, `MP_ENTER_MAIN_PLAYER_IN_MP_PLAY`, official
+  `checkHasBattleWithDirectType`), after the leaving check (1215) and before the active draft
+  (1235): 051's direct scene play battle, in any state but `None`, on the owner's main world
+  scene.
 - Off, no fact on this server for them: the gallery transfer awaiter (1233, official
   `isForbidPlayerEnterBySceneTransferAwaiter`, which only the island party galleries set), the
-  transfer guard (1251), the mp block (1226) and a battle with a direct type (1227). Each waits on
-  a feature this server lacks (Progress 11-26): island party galleries, a play that starts a
-  transfer guard, an operator co-op block and scene play battles. 1212 (the owner missing from its
-  own world) cannot fail here.
+  transfer guard (1251) and the mp block (1226). Each waits on a feature this server lacks
+  (Progress 11-26): island party galleries, a play that starts a transfer guard and an operator
+  co-op block. 1212 (the owner missing from its own world) cannot fail here.
 
 The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 
@@ -2504,4 +2509,17 @@ the feature each proves:
     starts no guard.
   - 1226: still no operator feature block (`FeatureBlockInfo` type 2, `ServerBlockPlayerMpNotify`).
   - 1227: scene play battles still cannot start on 7.2 (051 Progress 11-22, client recovery).
-
+- [11-30-2026] MP-7 on `feat/world-play-scene-play-battles`: 1227 is built, official 3.4
+  `checkMyWorldEnterable`'s `checkHasBattleWithDirectType` after 1215 and before 1235, reading
+  051's direct scene play battle on the owner's main world scene. Test
+  `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`, seen failing
+  on `todo!()` first. 1226 stays off: official sets the mp block end only from an operator feature
+  block (`FeatureBlockInfo` type 2 at login, `ServerBlockPlayerMpNotify`, which also removes the
+  match unit, sends the guests or the player home and sends `MpBlockNotify`), and no plan says
+  how an operator sets one here. In-game check under MP-7, not run.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers` (PRO-81): `coop/playstation.rs`
+  answers `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` on base commands 1991 and
+  1992 (`PlayerSetOnlyMPWithPSPlayerRsp` 1993) with 1218 and the id or flag echoed, as official
+  `onPSPlayerApplyEnterMpReq` and `onPlayerSetOnlyMPWithPSPlayerReq` answer a non-PlayStation
+  player. No 7.2 command reaches them (009, same date); built on the assumed answer of q368, with
+  the in-game check kept on its client recovery blocker. Tests seen failing on `todo!()` stubs.

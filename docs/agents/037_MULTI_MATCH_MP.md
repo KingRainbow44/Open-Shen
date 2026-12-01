@@ -853,17 +853,21 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
     that may hold a refresh count is `ActivityGCGPVPABCOverallExcelConfigData`, whose columns
     are unnamed.
 
-Design: both operations wait on Automatic Artistry (GCG-65's prerequisite). In every duel the
-engine runs, nothing grants a refresh count and no phase takes a reorder, so the wire keeps
-refusing both (GCG-30). With that mode, `Operation::DiscoverRefresh` is allowed in a `Discover`
-wait of its side while the detail's `is_can_refresh` (2) is set and the side's count is above
-0; it takes one off the count, draws a new offer and sends `discover_refresh` (the new guids
-for the picker, the count only for the opponent, as the client keeps only the count) then
-`discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone to
-the list (the zone's card guids in their new order, a permutation of the current zone) and sends
-`change_character_index` to both sides. Still to recover with the mode: which wire phase takes
-op 3 (the client checks only its controller permission), which overall column is the refresh
-count, and whether a refresh costs anything.
+Design: both operations are Automatic Artistry's (GCG-65's prerequisite). Built on the base
+schema (GCG-30, 11-30-2026): `Operation::DiscoverRefresh` is taken in a `Discover` wait of its
+side while the side's `Field.discover_refreshes` is above 0, and the detail's `is_can_refresh`
+(2) is set from that count; it takes one off the count, draws a new offer of the same size from
+the whole pool and sends `discover_refresh` (the new guids for the picker, the count only for the
+opponent, as the client keeps only the count) then `discover_refresh_count`, and the old offer's
+cards leave the duel. With no count left, or outside a discover, it is refused
+(`GCG_OP_NOT_ALLOW`). Nothing grants a count yet, as no
+duel the engine runs is Automatic Artistry's. `Operation::ChangeCharacterIndex` is parsed and
+stored but refused in every phase, as no recovered phase takes it; the engine sends
+`change_character_index` (the side's guids in their new order) when an effect swaps places
+(rule 3's Overloaded, 076 "Rule 3 reactions (7.2)"). Still to recover with the mode: which wire
+phase takes op 3 (the client checks only its controller permission), which overall column is
+the refresh count, whether a refresh costs anything, and the player field's count (623), which
+the base snapshot has no field for.
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1594,3 +1598,18 @@ each proves:
   `change_character_index`, `discover_refresh_count` and `discover_refresh` (7.2 248, 1137 and
   1539, named by the dump), their count as `refresh_count`; nothing sends them until Automatic
   Artistry (GCG-65) lands.
+- [11-30-2026] GCG-103 on `feat/gcg-engine-reactions-pve`: a seat's challenges
+  (`GcgPlayerData.challenges`, kept in `SeatBin` 8) show in its `GCGDuel.challenge_list`, and as
+  a round begins each round challenge gets `GCGChallengeUpdateNotify` (official
+  `GCGChallengeRoundNum`) after that broadcast's packs, on the seat's next server sequence; a
+  replayed room starts at its current round, so a restart resends none (074 "In-duel
+  challenges"). Tests seen failing first. In-game check under GCG-103, not run.
+- [11-30-2026] GCG-30 on `feat/gcg-engine-reactions-pve`: discover refresh is built ("Discover
+  refresh and character order (7.2)": op 13 in a discover wait while the side has a refresh,
+  `discover_refresh` then `discover_refresh_count`, `is_can_refresh` from the count, a refusal
+  as `GCG_OP_NOT_ALLOW`), op 3 is parsed, stored and refused in every phase, and a place swap
+  goes out as `change_character_index`. Tests seen failing first. In-game checks under GCG-30,
+  not run.
+- [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a room's first round challenge
+  update waits for the first round change, as official `onRoundChange`, instead of riding the
+  start broadcast (074 "In-duel challenges"). Test seen failing first.

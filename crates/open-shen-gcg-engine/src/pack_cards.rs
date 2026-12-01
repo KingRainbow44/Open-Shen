@@ -11,7 +11,7 @@ use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
 use crate::ops::Operation;
 use crate::output::{Pack, Reason};
 use crate::phase::Awaiting;
-use crate::script::{CardMark, DeckSpot, Effect, Place, Side, Target};
+use crate::script::{CardMark, Condition, DeckSpot, Effect, Place, Side, Target};
 use crate::setup::{DeckList, DuelMode, DuelSetup, FirstHand, SeatKind, SeatSetup};
 use crate::state::{Duel, Life, Zone};
 use crate::testing::{T0, create, give_omni, pass_round, run, set_hp, to_main};
@@ -6181,6 +6181,22 @@ fn watery_rebirth_saves_at_four_then_physical_hits_turn_hydro_with_one_more() {
 }
 
 #[test]
+fn surging_undercurrent_curses_the_foe_when_the_herald_is_defeated() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WICKED_TORRENTS, FOES);
+    let clear = r#"{"type": "DestroyCard", "target": "CombatStatuses"}"#;
+
+    equip(&mut duel, catalog, SURGING_UNDERCURRENT, 0);
+    effect(&mut duel, catalog, B, LETHAL);
+    effect(&mut duel, catalog, B, clear);
+    let cleared = in_play(&duel, B, CURSE_OF_THE_UNDERCURRENT).len();
+    effect(&mut duel, catalog, B, LETHAL);
+
+    assert_eq!((cleared, hp(&duel, A, 0)), (0, 0));
+    assert_eq!(in_play(&duel, B, CURSE_OF_THE_UNDERCURRENT).len(), 1);
+}
+
+#[test]
 fn hydro_hypostasis_prepares_overflow_and_water_droplet_restores_its_core_or_hits() {
     let catalog = pack!();
     let mut duel = table(catalog, HYDRO_HYPOSTASIS, FOES);
@@ -6742,6 +6758,27 @@ fn grieving_echo_draws_when_the_rod_holder_takes_damage() {
 }
 
 #[test]
+fn grieving_echo_draws_on_a_rod_holder_hit_while_the_holders_side_is_acting() {
+    let catalog = pack!();
+    let mut duel = table(catalog, THUNDER_MANIFESTATION, FOES);
+
+    equip(&mut duel, catalog, GRIEVING_ECHO, 0);
+    attack(&mut duel, catalog, B, SkillTag::Normal);
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+    let cards = hand_size(&duel, A);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Electro", 1, "OpponentActive"),
+    );
+
+    assert_eq!(duel.current, B);
+    assert_eq!(in_play(&duel, B, LIGHTNING_ROD), []);
+    assert_eq!(hand_size(&duel, A), cards + 1);
+}
+
+#[test]
 fn stone_stance_prepares_greataxe_strike_then_masters_strike() {
     let catalog = pack!();
     let mut duel = table(catalog, ROCKBREAKER_AX, FOES);
@@ -6871,6 +6908,45 @@ fn pain_for_pain_gives_three_dice_and_negates_one_of_the_first_big_hit_a_round()
 }
 
 #[test]
+fn pain_for_pain_chills_even_when_a_shield_takes_the_whole_negated_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LA_SIGNORA, FOES);
+    let ward = r#"{"type": "CreateCard", "card": 111, "shield": 2,
+        "place": {"type": "CombatStatus", "side": "Own"}}"#;
+    let hit = damage("Physical", 3, "OpponentActive");
+
+    equip(&mut duel, catalog, PAIN_FOR_PAIN, 0);
+    effect(&mut duel, catalog, A, ward);
+    let shielded = loss(&mut duel, catalog, B, &hit);
+    let chilled = in_play(&duel, B, SHEER_COLD).len();
+    let second = loss(&mut duel, catalog, B, &hit);
+
+    assert_eq!((shielded, chilled, second), (0, 1, 3));
+}
+
+#[test]
+fn pain_for_pain_burns_the_foe_once_la_signora_is_the_crimson_witch() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LA_SIGNORA, FOES);
+    let signora = character(&duel, A, 0);
+
+    equip(&mut duel, catalog, PAIN_FOR_PAIN, 0);
+    set_hp(&mut duel, signora, 4);
+    next_round(&mut duel, catalog);
+    let witch = duel.cards[&signora].id;
+    let first = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+
+    assert_eq!((witch, first), (CardId(CRIMSON_WITCH_OF_EMBERS), 2));
+    assert_eq!(in_play(&duel, B, BLAZING_HEAT).len(), 1);
+    assert_eq!(in_play(&duel, B, SHEER_COLD), []);
+}
+
+#[test]
 fn musou_shinsetsu_charges_the_others_and_spends_resolve_from_their_bursts() {
     let catalog = pack!();
     let mut duel = table(catalog, RAIDEN_SHOGUN, FOES);
@@ -6952,6 +7028,23 @@ fn gales_of_reverie_turns_a_favored_charged_attack_into_a_cheaper_striking_switc
 }
 
 #[test]
+fn gales_of_reverie_descends_after_a_charged_attack_on_windfavoreds_last_usage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, WANDERER, FOES);
+
+    equip(&mut duel, catalog, GALES_OF_REVERIE, 0);
+    b_passes(&mut duel, catalog);
+    give_omni(&mut duel, A, DICE - 1);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let plain = in_play(&duel, A, DESCENT).len();
+    charged_loss(&mut duel, catalog);
+
+    assert_eq!(plain, 0);
+    assert_eq!(in_play(&duel, A, WINDFAVORED), []);
+    assert_eq!(in_play(&duel, A, DESCENT).len(), 1);
+}
+
+#[test]
 fn violet_lightning_steals_energy_from_an_electro_foe_and_bursts_harder_on_an_empty_one() {
     let catalog = pack!();
     let mut duel = table(catalog, VIOLET_LIGHTNING, FOES);
@@ -6997,6 +7090,21 @@ fn electric_rebirth_saves_at_four_then_hones_electro_and_chain_lightning_drains_
 }
 
 #[test]
+fn chain_lightning_cascade_drains_a_point_when_violet_lightning_is_defeated() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VIOLET_LIGHTNING, FOES);
+
+    effect(&mut duel, catalog, B, LETHAL);
+    set_energy_of(&mut duel, B, 0, 2);
+    equip(&mut duel, catalog, CHAIN_LIGHTNING_CASCADE, 0);
+    let played = character_energy(&duel, B, 0);
+    effect(&mut duel, catalog, B, LETHAL);
+
+    assert_eq!((played, hp(&duel, A, 0)), (1, 0));
+    assert_eq!(character_energy(&duel, B, 0), 0);
+}
+
+#[test]
 fn treacherous_torrent_heals_the_lowest_hp_monster_after_the_hypostasis_deals_damage() {
     let catalog = pack!();
     let mut duel = table(catalog, HYPOSTASES, FOES);
@@ -7008,6 +7116,36 @@ fn treacherous_torrent_heals_the_lowest_hp_monster_after_the_hypostasis_deals_da
     attack(&mut duel, catalog, A, SkillTag::Normal);
 
     assert_eq!((hp(&duel, A, 1), hp(&duel, A, 2)), (5, 2));
+}
+
+#[test]
+fn treacherous_torrent_heals_three_times_a_round_and_after_a_water_droplet_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, HYPOSTASES, FOES);
+    let monster = character(&duel, A, 1);
+    let hit = damage("Physical", 1, "OpponentActive");
+    let droplet_hit = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
+
+    equip(&mut duel, catalog, TREACHEROUS_TORRENT, 0);
+    set_hp(&mut duel, monster, 2);
+    for _ in 0..4 {
+        effect(&mut duel, catalog, A, &hit);
+    }
+    let capped = hp(&duel, A, 1);
+    next_round(&mut duel, catalog);
+    create(
+        &mut duel,
+        catalog,
+        A,
+        WATER_DROPLET,
+        Place::Summon { side: Side::Own },
+    );
+    let (before, foe) = (hp(&duel, A, 1), hp(&duel, B, 0));
+    effect(&mut duel, catalog, A, droplet_hit);
+
+    assert_eq!(capped, 2 + 3);
+    assert_eq!(foe - hp(&duel, B, 0), 2);
+    assert_eq!(hp(&duel, A, 1), before + 1);
 }
 
 #[test]
@@ -7053,6 +7191,39 @@ fn vanguard_momentum_draws_once_a_round_on_a_swirl_or_a_lost_foe_combat_status()
     assert_eq!(swirled, cards + 2);
     assert_eq!(hand_size(&duel, A), swirled + 1);
     assert_eq!(hand_size(&guarded, A), before + 1);
+}
+
+#[test]
+fn vanguard_momentum_names_the_swirl_of_every_rule() {
+    let catalog = pack!();
+    let script = catalog.script(SkillId(25044)).unwrap();
+    let Condition::All { of } = &script.triggers[0].when else {
+        panic!("Vanguard Momentum's Swirl trigger checks its side and the reaction");
+    };
+    let named = of
+        .iter()
+        .find_map(|condition| match condition {
+            Condition::CurSkillIn { skills } => Some(skills.clone()),
+            _ => None,
+        })
+        .unwrap();
+
+    let swirled = [
+        Element::Cryo,
+        Element::Hydro,
+        Element::Pyro,
+        Element::Electro,
+    ];
+    for rule in 1..=3 {
+        let enabled = &catalog.rule(RuleId(rule)).unwrap().reactions;
+        for element in swirled {
+            let swirl = catalog
+                .reactions()
+                .find(element, Element::Anemo, enabled)
+                .unwrap();
+            assert!(named.contains(&swirl.skill), "rule {rule}: {swirl:?}");
+        }
+    }
 }
 
 #[test]
@@ -7124,15 +7295,43 @@ fn swirling_school_adds_a_pearl_usage_once_a_round_and_the_pearl_draws_on_a_decl
 }
 
 #[test]
+fn swirling_school_adds_its_pearl_usage_on_the_rounds_first_use_with_a_pearl() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PEARL_SEAHORSE, FOES);
+    let drop_pearl = r#"{"type": "DestroyCard", "target": "Character", "card": 124032}"#;
+
+    effect(&mut duel, catalog, A, drop_pearl);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let pearl = in_play(&duel, A, FONTEMER_PEARL)[0];
+    let fresh = token(&duel, pearl, TokenKey::LIFE);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!((fresh, token(&duel, pearl, TokenKey::LIFE)), (2, 3));
+}
+
+#[test]
 fn pearl_solidification_adds_a_usage_and_a_second_spared_summon_hit() {
     let catalog = pack!();
     let mut duel = table(catalog, PEARL_SEAHORSE, FOES);
     let pearl = in_play(&duel, A, FONTEMER_PEARL)[0];
+    let orb = Place::Summon { side: Side::Own };
+    let orb_hit = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
 
     equip(&mut duel, catalog, PEARL_SOLIDIFICATION, 0);
+    let usages = token(&duel, pearl, TokenKey::LIFE);
+    let spares = token(&duel, pearl, COUNTER);
+    create(&mut duel, catalog, B, RESONANT_CORAL_ORB, orb);
+    effect(&mut duel, catalog, B, orb_hit);
+    effect(&mut duel, catalog, B, orb_hit);
+    let spared = (hp(&duel, A, 0), token(&duel, pearl, TokenKey::LIFE));
+    create(&mut duel, catalog, B, RESONANT_CORAL_ORB, orb);
+    effect(&mut duel, catalog, B, orb_hit);
 
-    assert_eq!(token(&duel, pearl, TokenKey::LIFE), 3);
-    assert_eq!(token(&duel, pearl, COUNTER), 2);
+    assert_eq!((usages, spares), (3, 2));
+    assert_eq!(spared, (8, 3));
+    assert_eq!(token(&duel, pearl, TokenKey::LIFE), 2);
 }
 
 const SUPERCONDUCT_BLESSING: u32 = 331004;

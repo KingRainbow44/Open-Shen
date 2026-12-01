@@ -7,7 +7,7 @@ use open_shen_gcg_engine::{
 };
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_transport::ServerId;
-use open_shen_transport::proto::{GcgDuelStats, GcgSettle};
+use open_shen_transport::proto::{GcgDuelChallenge, GcgDuelStats, GcgSettle};
 use open_shen_types::Uid;
 use tracing::error;
 
@@ -80,6 +80,7 @@ fn seat_bin(seat: &Seat, show: &SeatShow) -> SeatBin {
         head_avatar_id: show.head_avatar_id,
         head_costume_id: show.head_costume_id,
         forbid_finish_challenges: show.forbid_finish_challenges.clone(),
+        challenges: show.challenges.iter().map(Message::encode_to_vec).collect(),
         ..SeatBin::default()
     }
 }
@@ -231,7 +232,21 @@ fn show(bin: &SeatBin) -> SeatShow {
         head_avatar_id: bin.head_avatar_id,
         head_costume_id: bin.head_costume_id,
         forbid_finish_challenges: bin.forbid_finish_challenges.clone(),
+        challenges: challenges(&bin.challenges),
     }
+}
+
+/// Skips an undecodable challenge alone; the duel goes on without showing it.
+fn challenges(bins: &[Vec<u8>]) -> Vec<GcgDuelChallenge> {
+    let mut challenges = Vec::with_capacity(bins.len());
+    for bin in bins {
+        match GcgDuelChallenge::decode(bin.as_slice()) {
+            Ok(challenge) => challenges.push(challenge),
+            Err(error) => error!("stored card game challenge dropped: {error}"),
+        }
+    }
+
+    challenges
 }
 
 #[cfg(test)]
@@ -241,7 +256,7 @@ mod tests {
     use open_shen_gcg_engine::CardCatalog;
 
     use super::*;
-    use crate::gcg::room::tests::{pvp, redraw, times};
+    use crate::gcg::room::tests::{pvp, redraw, round_challenge, times};
 
     fn restored(
         bin: RoomBin,
@@ -344,6 +359,7 @@ mod tests {
         let now = Instant::now();
         let mut room = pvp(&catalog, now);
         room.meta.seats[0].forbid_finish_challenges = vec![13, 14];
+        room.meta.seats[0].challenges = vec![round_challenge()];
 
         let restored = replay(room_bin(&room), &catalog, now).unwrap();
         let shown = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel);

@@ -26,7 +26,7 @@ pub enum Origin {
     Reference,
     /// Post-3.4, read from its 7.1-era call sites.
     Recovered,
-    /// Post-3.4 and ambiguous at its call sites: a stub until the 7.2 client settles it.
+    /// Post-3.4 and ambiguous at its call sites: a stub or a neutral binding until it is settled.
     Unrecovered,
 }
 

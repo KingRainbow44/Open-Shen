@@ -32,7 +32,10 @@ use tracing::warn;
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
-pub use drop_count::{ActivityBeginTimes, ActivityDropCounts, DropCounts};
+pub use drop_count::{
+    ActivityBeginTimes, ActivityCounts, ActivityDropCounts, DropCounts, LimitTypeCounts,
+    OutputCounts, check_and_record_output_count,
+};
 pub use equipment::{
     EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon,
     on_set_is_auto_unlock_specific_equip, set_lock, set_locks,
@@ -153,13 +156,15 @@ pub enum AppliedVirtual {
     ChessExp,
     /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
     SlabToken,
+    /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
+    FleurFairToken,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -168,6 +173,7 @@ impl AppliedVirtual {
         Self::TreasureMapToken,
         Self::ChessExp,
         Self::SlabToken,
+        Self::FleurFairToken,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -181,6 +187,7 @@ impl AppliedVirtual {
             Self::TreasureMapToken => 114,
             Self::ChessExp => 129,
             Self::SlabToken => 122,
+            Self::FleurFairToken => 119,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -382,6 +389,10 @@ mod tests {
         assert_eq!(
             class(122),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken))
+        );
+        assert_eq!(
+            class(119),
+            Some(ItemClass::Applied(AppliedVirtual::FleurFairToken))
         );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));

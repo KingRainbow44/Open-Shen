@@ -1657,16 +1657,39 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
 - `CreateVehicleReq` is the seam's (032, `seam/scene.rs`), since the point record is player-core's:
   the sender in a scene (-1), the point unlocked on the world owner's record
   (`VEHICLE_POINT_NOT_UNLOCK`), then `vehicle_id` echoed, the point's config in that scene (-1),
-  `create_player_vehicle` (-1 on a refusal) and the new `entity_id`. Not built: official's plane
-  distance from the point (`CREATE_VEHICLE_POS_INVALID`) and the per-player cooldown
-  (`CREATE_VEHICLE_IN_CD`), both `CONST_VALUE_VEHICLE_CONFIG` slots
-  (`079#vehicle-const-slot-order`); the replace rule keeps one vehicle per gadget meanwhile.
+  `check_create` (official's plane distance from the request position to the point,
+  `CREATE_VEHICLE_POS_INVALID` past `VehicleLimits.create_m`, then the player's cooldown,
+  `CREATE_VEHICLE_IN_CD` while the wall clock is before `LastVehicleCreate` plus `create_cd_s`),
+  `create_player_vehicle` (-1 on a refusal), `start_create_cooldown` (official stamps only a
+  summon that succeeded; runtime only, as official never saves it) and the new `entity_id`. A
+  script's `CreateVehicle` neither checks nor stamps, as official `Scene::createPlayerVehicle`.
 - 053's `CreateVehicle` (`open-shen-script-world-gadget`, `vehicle.rs`) calls
   `create_player_vehicle` for a uid in the frame's scene.
-- Not built either: the exit on a far teleport (`onDisappearInCurScene`,
-  `getVehicleTransferMaxDistance`) and the exit when the rider drifts from the vehicle
-  (`checkVehicleDistance`, `getVehicleMaxDistance`), two more unrecovered slots
-  (`079#vehicle-const-slot-order`); `VehicleDashEvent` and `VehicleFriendsEvent`; and
+- The ride distance (`check_ride_distance`, an `ENTITY_MOVE` route after `carry_riders`):
+  official `Avatar::checkMoveSpeed` runs `checkVehicleDistance` on every move of the player's
+  current avatar, so a move of the rider's current avatar whose plane distance from its vehicle
+  passes `VehicleLimits.ride_m` gets the rider off. The vehicle's own moves carry the avatar onto
+  the vehicle, so only the avatar's own moves can trip it. Official checks a move the speed check
+  refused too; here 039 drops such a move first (speed checks are off by default). Official
+  `setMotionInfo` runs no check on a `NONE`, `FIGHT` or `LAND_SPEED` move, and checks the
+  avatar's current position for a `FALL_ON_GROUND` move whose x and z are 0; here those moves are
+  skipped, as 039 has already applied the zero position. A vehicle whose config lists no `seats`
+  (the 7.2 client's remote-control vehicles; 3.4 had none) is never checked, so it cannot be
+  stricter than official. The exit's `VehicleInteractRsp` carries `interact_reason`
+  `SPEED_CHECK`, as 7.2 official tags its forced exits.
+- The transfer exit (`exit_on_far_transfer`, 039's `InfoHooks::avatar_hidden`): official
+  `disappearInCurScene` runs `onDisappearInCurScene` when a same-scene entry hides the avatar at
+  `EnterSceneReadyReq`, so a rider whose `Entering` destination lies farther than
+  `VehicleLimits.transfer_m` from its vehicle in 3D gets off, its reply carrying
+  `interact_reason` `ENTER_SCENE`. A team switch hides the avatar with no entry running, so it
+  gets nobody off. Official skips the check on a client relogin; a login's entry is never
+  same-scene here, so the same holds.
+- The slots: `enter_m` (slot 0, 30 m) and `create_m` (slot 3, 50 m) are recorded. Of the three
+  left (`[5, 1, 10]`), `ride_m` takes 10 m (slot 4) and `create_cd_s` 1 s (slot 2), the most
+  lenient values the recorded checks leave, so neither refuses more than official;
+  `transfer_m` takes the slot left over (slot 1, 5 m), which refuses more than official if
+  official's transfer distance is slot 4 (`079#vehicle-const-slot-order`).
+- Not built: `VehicleDashEvent` and `VehicleFriendsEvent`; and
   `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
 
 ### General rewards (`reward.rs`)
@@ -1681,6 +1704,7 @@ blossom chest: the seam finds it before `interact::plan`.
 pub struct GeneralReward {
     pub reward_id: RewardId,
     pub drop: Option<RewardDrop>,
+    pub player_drops: BTreeMap<Uid, RewardDrop>, // official `qualify_info_map`, over `drop`
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
     pub resin: u32,       // original resin per take, 0 for none
@@ -1706,7 +1730,9 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   no creator gives a material cost (official's -1 for an empty `item_param`); any other cost type
   costs `resin` original resin, which the seam checks as `RESIN_NOT_ENOUGH` (660).
   `auto_pick` is the gadget's script `autopick` (official copies `is_auto_pick` from the script
-  config at creation).
+  config at creation). The planned drop is the taker's own `player_drops` entry when it has one
+  (official keeps a `GeneralRewardBin` per qualified uid; 051's scene play reward pays each
+  player its own world level's column), else `drop`.
 - The seam's take, official `interact` in order: on `Start` only the checks. On `Finish`, under
   `ACTION_REASON_TAKE_GENERAL_REWARD`: with no `drop_id`, the reward id's items through a strict
   bag check and `grant` (a refusal answers before anything is paid; reward id 0 grants nothing,
@@ -2036,7 +2062,8 @@ All present in animegamedata2 at 7.2 unless stated:
   transfer distance (`getCreateVehicleMaxDistance`, `getCreateVehicleCD`,
   `getEnterVehicleMaxDistance`, `getVehicleMaxDistance`, `getVehicleTransferMaxDistance`); the 3.4
   source dump holds none of the getters' bodies and the 7.2 client never reads the row, so which
-  slot is which is unrecovered and nothing reads the row (`079#vehicle-const-slot-order`).
+  slot is which is unrecovered: slot 0 is the enter distance, the other four are guessed
+  (`079#vehicle-const-slot-order`).
 - `BinOutput/Gadget` `vehicle` blocks' `serverBuffId` and `stamina` block, and their
   `ServerBuffExcelConfigData` rows (Skiff 600201, Sorush 600301, Natsaurus 600401, all team buffs
   of time -1 that leave with the scene).
@@ -2433,10 +2460,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `CreateVehicle`, as designed under "Player vehicles"; tests first.
 - [x] The enter distance check: slot 0 of `CONST_VALUE_VEHICLE_CONFIG`, recorded
   (`VehicleLimits.enter_m`, avatar to vehicle in 3D, `FAIL` past it, as official `enterVehicle`).
-- [ ] Recover which slot official reads for the other four vehicle getters, then add the create
-  distance and cooldown checks to `CreateVehicleReq`, the exit on a far teleport and the exit when
-  the rider drifts away. Blocked: neither the 3.4 source dump, the 7.2 client nor the recordings
-  so far give the order (`079#vehicle-const-slot-order`).
+- [x] The create distance and cooldown checks in `CreateVehicleReq`, the exit on a far teleport
+  and the exit when the rider drifts away, on guessed slots for the four getters other than the
+  enter distance (`079#vehicle-const-slot-order`).
 - [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
   codes; tests first.
 - [x] Vehicle exits that reach 061 before a leaving player's save: `VehicleExitHooks` in place
@@ -4029,3 +4055,28 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   summons keep the 3.4 fallback; the gap stays in `079#summon-drop-and-elite-flags` and on
   WLD-265's new in-game check. Test `an_elite_summon_spawns_elite`, seen failing with the summon
   passing false.
+- [11-30-2026] (16:40:00) WLD-294 ticked as built on `feat/player-core-limits-and-vehicles`,
+  build-first sprint: the create distance and cooldown (`check_create`,
+  `start_create_cooldown`), the ride distance exit (`check_ride_distance`) and the transfer exit
+  (`exit_on_far_transfer`), as "Player vehicles" says. The create distance's slot is recorded,
+  the other three guessed as "Player vehicles" says (`079#vehicle-const-slot-order`), so the
+  in-game checks carry the server data blocker. Tests
+  `a_summon_past_the_create_distance_on_the_ground_is_a_bad_position`,
+  `a_summon_inside_the_cooldown_is_refused_and_one_after_it_passes`,
+  `a_rider_whose_avatar_moves_past_the_ride_distance_gets_off`,
+  `the_vehicle_s_own_move_never_trips_the_ride_distance`,
+  `a_same_scene_teleport_ending_past_the_transfer_distance_gets_the_rider_off` and
+  `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`, seen failing on
+  `todo!()` stubs first; `vehicle_limits_read_only_the_recorded_enter_slot` is now
+  `vehicle_limits_read_each_getter_from_its_slot`.
+- [11-30-2026] Review fixes on `feat/player-core-limits-and-vehicles` (WLD-294).
+  - The ride check skips the moves official `setMotionInfo` never checks (`NONE`, `FIGHT`,
+    `LAND_SPEED`, a `FALL_ON_GROUND` at x and z 0) and any vehicle with no `seats`
+    (`VehicleConfig.has_seats`); forced exits carry `interact_reason` `SPEED_CHECK` (ride) and
+    `ENTER_SCENE` (transfer). The slot comments and docs state the recorded and guessed slots.
+  - Tests `a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance` and
+    `a_seatless_vehicle_s_rider_never_trips_the_ride_distance` seen failing on the code before
+    the fix, as were the reason asserts added to the ride and transfer tests.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`: `GeneralReward` gains
+  `player_drops`, official `qualify_info_map`'s drop per uid, which `plan` takes over `drop`. Test
+  `a_players_own_drop_is_planned_over_the_shared_one`.

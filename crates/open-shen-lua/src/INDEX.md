@@ -16,7 +16,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   triggers, variables, suites, `InitConfig` with its `SubFlowType`, garbage gadgets, flow
   `suite_disk`, `GroupMonsterPool` entries of `monster_pools`, `pos_follow` from the monsters',
   gadgets' and regions' `follow_entity`); suite and duplicate id cleanup;
-  `MonsterPoolScript` from a scene's `monster.pool.lua`.
+  `MonsterPoolScript` from a scene's `monster.pool.lua`; a gadget's `CrucibleConfig`, read only
+  with a `progress_stage`.
 - `config/scene.rs`: `SceneScript` (with `born_point_list` as `born_points`), `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
   `BlockScript`, `BlockGroupEntry`, `Replaceable`, `VisionTypeMutex` (a
   `scene<N>_vision_type_mutex.lua` `mutex_table`, duplicates and cycles refused), and the

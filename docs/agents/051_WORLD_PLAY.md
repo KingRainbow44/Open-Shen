@@ -359,12 +359,67 @@ counts time while a player stays inside the radius. Win at `max_progress`, loss 
 or every player leaves the radius or dies; `SealBattleEndNotify { is_win }`, raise
 `SealBattleEnd`, emit `SealBattleEnded`. Milestone 5 (world quest content, agent).
 
-### Scene play battles
+### Scene play battles (agent, WLD-352, build-first sprint)
 
-Listed, not designed: scene play battles (official `PlayerScenePlayComp`, `ScenePlayBattle*`)
-are limited-time activity content, stub-only per 062's stub rule. Their `ScriptLib` calls are
-053 stubs and their requests answer per 062; no play team entity is spawned (041's burst sends an
-empty `SyncScenePlayTeamEntityNotify`).
+Official 3.4 `BaseScenePlayBattle` in `scene_play.rs`, on the owner's main world scene (scene 3,
+official `getMainWorldScene`), one `ScenePlayBattle` per play id in the scene's
+`ScenePlayBattles`; a cleared battle stays at state `None` with its play and owner, as official
+keeps its battle object.
+
+- `enable(scene, play, Direct | Match)`: refused until the play's last battle is cleared (official
+  `onBattleInit` needs state `None`). Each enable builds a new battle, as official `enableBattle`
+  does, so uid values and the team gadget start empty; before the first enable the calls answer
+  official's no-battle failure. Init starts the
+  5 s player count: a direct battle with more than one world player is interrupted; in Init the
+  battle prepares once its minimum (direct 1, match the `MpPlayMatchExcelConfigData` row's
+  `minPlayers`) stands inside the entry's centre and radius. A direct battle with its owner inside
+  prepares at once. The prepare lasts `prepareTime`, or a direct battle's non-zero
+  `singlePrepareTime`, then Ready.
+- Lua's `prestart` (Ready only) reads `duration`, `start_cd`, the stage thresholds and `mode`;
+  Prestart, then Start after `start_cd`, then a Lose stop after `duration`.
+- `add_progress` only in Start and not while interrupting; a stage change raises
+  `EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE` (old, new, last stage) and the last threshold wins.
+  `sub_progress` in any state, floored at 0.
+- `stop`: the settle event (`ScenePlayBattleSettled`, every world player with its uid values),
+  the score (a win of a play type whose `MpPlayScoreExcelConfigData` row has `isCalcScore` and
+  type 1 or 3: `param[0]` minus the cost time, floored at 0), the group result event, the result
+  notify to the scene, then the clear. `interrupt` raises its event and notify, then reads the
+  state again, as official: stops as Interrupt from Ready, Prestart or Start, else clears, so a
+  handler that failed the battle leaves one settle.
+- Group events go to the entry's activate, open, born, reborn and reward groups (each found or
+  loaded, official `Scene::findGroup`), with the owner as `uid`. Outside Lua they run at once
+  (`Group::handleEvent`); under a Lua call they queue, and the clear that follows queues behind
+  them, so a result handler of a win from Lua (Aster's `UpdateAsterProgress`) still reads the uid
+  values, as official runs it before `onBattleClear`. Every state change also sends
+  `ScenePlayBattleInfoNotify` to the scene.
+- `ScenePlayBattleToggled` on each enable and clear lets the seam refresh 071's `MatchFacts`.
+- `direct_battle_running` answers 033's listing check 1227.
+
+The game seam (`seam/scene_play.rs`) is official `PlayerScenePlayComp` around it, acting only for
+a player in its own world (official `isInMyPlayerWorld`; every play and battle lives on the own
+world's scene 3) and reading a play's entry from its record's `entry_id`: the skipped match's
+`EnableDirectBattle` (071, an open play only, as `enableBattle`), `onMatchSucc` from
+`StartMatchedPlay` (an open play of the host with no battle gets a Match battle; an mp play's
+skip is official `jumpMpPlay`, 071's `JumpMpPlay`, and never reaches it), the login reload of an
+activated or open play's groups (`loadDynamicGroups` with the entry's `reviseId`; a relogin and a
+disabled entry skip it, as official `onLogin`), the logout interrupt, and the GM opener
+`sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` (record, both group
+lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the activate groups) and resends
+`ScenePlayInfoListNotify` for the GM (official sends it only at login), `close` interrupts and
+unloads, `battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
+`enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
+settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
+
+Not built: the play team entity and `SyncScenePlayTeamEntityNotify` (only its gadget id is
+kept), moving the players to the born point at the prepare, the reborn point and the safe point
+on an interrupt, joining players to the battle, its combat statistics, the direct-to-bag reward at
+the settle (`tryGrantReward`), cancelling the owner's match at the clear, the all-avatar-die and
+mp-mode observers, official's immediate interrupt of a direct battle when a player joins the
+world (here the 5 s count finds it), and the `MpPlayWatcherConfigData` watchers whose finished set
+`REACH_MP_PLAY_RECORD` reads (the set is empty). The logout interrupt's settle reaches no watcher
+of the leaving owner: the `Leaving` hooks only queue, and the queue drains after the extract
+(official feeds it before the save); no owned watcher counts an interrupt today. No activity
+action opens a scene play yet; only `sceneplay open` does.
 
 ### As built against official 3.4 (agent)
 
@@ -527,8 +582,9 @@ state a bound name reads. Each is checked against official 3.4.
   is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
   is still found; the stop also takes the groups off a player with no scene yet (a leave whose
   `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
-- `INSTABLE_SPRAY` stays on the base: `InstableSprayRandomBuffs` needs the server-only gacha
-  table (079#instable-spray-buff-gacha) and `InstableSprayGetSGVByBuffId` reads only its excel.
+- `INSTABLE_SPRAY` runs on the base; `InstableSprayRandomBuffs` rolls through
+  `gallery/instable_spray.rs` ("Instable spray buff gacha" below) and
+  `InstableSprayGetSGVByBuffId` reads only its excel.
 
 ### Ability groups (agent, 053 batch 8)
 
@@ -1258,8 +1314,11 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   `SetSceneMultiStagePlayValue` stays refused), a late player's `onPlayerEnter` (points for a
   uid outside the init set), the dungeon settle callback, foundations,
   and the card, gear, aura and kill point effects.
-- Chess (type 5) is built under "Chess kind" below. No source holds the scripts that init type 1
-  or 5 (079#tower-defense-controller-scripts).
+- Chess (type 5) is built under "Chess kind" below. The pack's `Common/TowerDefense_Challenge`
+  inits type 1 and `Common/V2_0/TowerDefense_Challenge_V2.0` type 5
+  (079#tower-defense-controller-scripts).
+- Stages, value setters and foundations: "Mechanicus stages and values" below replaces the stage
+  init, `setChallengeState` and "Not built" points above where they differ.
 - Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
   `building_points_add_and_subtract_with_officials_refusals`,
   `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
@@ -1357,16 +1416,73 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
   `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
   `the_stage_info_carries_the_rounds_points_and_mystery`,
-  `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`; 053's
+  `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
+  `a_restart_in_place_settles_without_the_last_runs_chess`; 053's
   `chess_points_start_at_the_level_row_and_answer_officials_codes`,
   `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
 
-### Fleur fair and Irodori chess kinds (not built, 053 batch 20)
+### Mechanicus stages and values (agent, WLD-387, build-first sprint)
+
+Official 3.4 `MechanicusMultistagePlay` (`initStage`, `startBuildStage`, `startKillStage`,
+`onStageStart`, `onStageEnd`, `regValueSetters` and its twelve setters, `toClient`,
+`convertToInBattleStage`) and `TowerDefensePlayBase::createFoundations`, checked against the
+pack's `Common/TowerDefense_Challenge` (079#tower-defense-controller-scripts).
+
+```rust
+// multistage/mechanicus.rs
+pub(super) const VALUE_KEYS: [&str; 12];   // official regValueSetters
+pub struct MechanicusPlay { /* + */ round, left_monsters, escaped_monsters,
+    max_escapable_monsters, round_escaped, stage_bonus_building_points, card_flip_wait_seconds,
+    building_stage_seconds, entrances, exits, can_use_skill, stage_begin_ms }
+// 017: ActivityTables::mechanicus_map_points (MechanicusMapPointExcelConfigData, by id)
+```
+
+- Stages: official's build and kill starts only log, so both run on the base timer; each stage
+  start keeps the scene clock's milliseconds. A kill stage's end adds `stage_bonus_building_points`
+  (when not 0) to every play player through `add_building_points`, a refusal logged. The card
+  stage runs as official's `startFlipCardStage` with nobody picking: no stage cards are dealt
+  (the picks, `InBattleMechanicusPickCardReq` and `InBattleMechanicusConfirmCardReq`, have no 7.2
+  command id), a `card_flip_wait_seconds` of 0 becomes official's 5, and the stage's timer ends
+  it, so the script's card stage end starts the next round's build.
+- Value setters, all keys official registers: `max_escapable_monsters`, `left_monsters`, `rounds`,
+  `stage_bonus_building_points`, `card_flip_wait_seconds` and `building_stage_seconds` store the
+  value; `round` only rises (a lower value logs); `escaped_monsters` also adds a rise to the
+  current round's escapes; `add_entrance_point` and `add_exit_point` need a
+  `MechanicusMapPointExcelConfigData` row (else only a log); `clear_all_points` empties both;
+  `can_use_skill` stores `value != 0` and, on a change, sends `CanUseSkillNotify` to the scene.
+  The escape and left monster notifies have no command in either numbering, so nothing is sent.
+  `set_values` checks every key against these first, as chess.
+- `mechanicus_info`: the stage (build 1, card 2, kill 3, else 0), the stage start in
+  milliseconds, the duration, round, total round, left, escaped and maximum escapable monsters,
+  each play player's uid and points, then each dungeon team uid outside the play at the initial
+  points, the building stage seconds, the entrances and exits, and in a card stage the wait
+  seconds. The 7.2 schema keeps only the stage, round, player list and monster list. Not filled:
+  the card lists, each player's gears (048's unbuilt `FoundationComp`) and the monster list,
+  which official counts from the main world scene's monster pools.
+- `CreateFoundations` (053): official finds `TowerDefensePlayBase`, which only the chess and
+  Irodori chess plays carry; for each config id to point pair of the frame's group with both a
+  gadget and a point entry, the gadget is spawned (a refused spawn logged), and the call answers
+  0. The foundation part of the gadget (`FoundationComp`, its notify) is not built.
+  `CreateFoundation` stays as batch 19 built it. `SetMechanicusChallengeState` still finds no
+  card.
+- Not built: the card half (stage cards, picks, confirms, curses, effects, auras, kill points),
+  gears, a late player's `onPlayerEnter`, the dungeon settle and the monster list.
+- Tests (`mechanicus.rs`): `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`
+  (replacing `mechanicus_own_stage_types_are_refused`),
+  `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
+  `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
+  `entrance_and_exit_points_need_a_map_point_row_and_clear_together`,
+  `can_use_skill_tells_the_scene_only_on_a_change`,
+  `the_stage_info_carries_the_mechanicus_stage_round_and_players`; 053's
+  `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play` and
+  `create_foundations_skips_a_gadget_without_its_point`. In-game: WLD-387.
+
+### Fleur fair and Irodori chess kinds (053 batch 20)
 
 Read for 053's fleur fair and Irodori chess names against official 3.4
 `FleurFairMultistagePlay` and `IrodoriChessMultistagePlay` with its `IrodoriTowerDefensePlay`.
-Neither kind is built (agent, pending review): `MultistageKind::from_code` keeps refusing types 2
-and 6, so no play of either exists and the bindings answer official's failure.
+Both kinds are built: fleur fair under "Fleur fair play" (WLD-349) and Irodori chess under
+"Irodori chess play" (WLD-389), below.
 
 - Fleur fair (type 2): official `initByParamTable` takes the scene owner's opening
   `FleurFairActivity` and its `initDungeonParam`, which draws the room galleries
@@ -1375,19 +1491,210 @@ and 6, so no play of either exists and the bindings answer official's failure.
   (079#fleur-fair-dungeon-params-and-section-execs). The player energy (`addPlayerEnergy`,
   `subPlayerEnergy` floored at 0, `setPlayerEnergy` capped at the row's `energyLimit`), the GM
   gallery temp values and the preview, gallery and boss stages hang off that init. Its
-  controller, `WindFlora_Main`, is empty in the pack (same entry). 017 now loads the two columns
-  as `FleurFairDungeonRow::gallery_weights` and `ability_groups` when a pack carries them; the
-  kind stays unbuilt on the controller.
+  controller is the pack's `Common/WindFlora_Main` (same entry). 017 now loads the two columns
+  as `FleurFairDungeonRow::gallery_weights` and `ability_groups` when a pack carries them.
 - Irodori chess (type 6): official `initByParamTable` adds `IrodoriTowerDefensePlay`, whose
   `init` needs a dungeon scene, the `IrodoriChessMapExcelConfigData` row of its dungeon, a
   one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
   `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq` (no 7.2 command: the
-  22129 once taken for it is a puzzle fighter request, 009 11-27 third pass), and its controller
-  modules are empty (079#tower-defense-controller-scripts). The building points, selected cards,
-  tower kills, forced foundation towers and tower server global values need that play and 048's
-  unbuilt `FoundationComp`.
-- The client excels both kinds read (`IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
-  `isIrodoriTowerGadget`, the card tables) stay unloaded until a kind reads them (017).
+  22129 once taken for it is a puzzle fighter request, 009 11-27 third pass). Its controller
+  modules are the pack's `Common/V2_6/TowerDefense_*_V3.0` (079#tower-defense-controller-scripts).
+
+### Fleur fair play (WLD-349)
+
+Built from official 3.4 `FleurFairMultistagePlay` and `FleurFairActivity::initDungeonParam`, in
+`multistage/fleur_fair.rs`, checked against the pack's `Common/WindFlora_Main`, which dungeon
+5310's main group 235800001 requires (079 "Fleur fair dungeon params and section execs").
+
+```rust
+// multistage/fleur_fair.rs
+pub const GALLERY: u32 = 4;
+pub const BOSS: u32 = 5;
+pub const PREVIEW: u32 = 6;
+/// The seam's read of a uid's opening FLEUR_FAIR activity id and latest open section.
+pub struct FleurFairReads { pub section: fn(&World, Uid) -> Option<(u32, u32)> }
+pub struct FleurFairPlayer { pub energy: u32, pub min_energy: u32, pub ability_groups: Vec<String> }
+pub struct FleurFairPlay { pub activity_id: u32, pub section_id: u32, pub gallery_ids: Vec<u32>,
+    pub ability_groups: BTreeMap<u32, u32>, pub initial_energy: u32, pub energy_limit: u32,
+    pub players: BTreeMap<Uid, FleurFairPlayer>, pub team: BTreeSet<Uid>,
+    pub preview_stage_index: u32, pub preview_display_duration: u32, pub gallery_stage_index: u32,
+    pub preview_entered: BTreeSet<Uid>, pub gallery_cost_s: u32, pub boss_cost_s: u32,
+    pub gallery_temp_values: BTreeMap<String, i32> }
+pub fn energy(world: &World, play: Entity, uid: Uid) -> u32;
+pub fn add_energy(world: &mut World, play: Entity, uid: Uid, delta: i32);
+pub fn set_energy(world: &mut World, play: Entity, uid: Uid, energy: u32);
+pub fn gallery_ids(world: &World, play: Entity) -> Vec<u32>;
+pub fn gallery_temp_value(world: &World, play: Entity, key: &str) -> i32;
+pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(), PlayError>;
+
+// open-shen-resources (017)
+pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub ability_group: String }
+// FleurFairDungeonRow gains initial_energy and energy_limit.
+```
+
+- Init: the scene owner, or else the first scene player, must have an opening `FLEUR_FAIR`
+  (`FleurFairReads`, the game seam over 062's `latest_dungeon_section`); its section's dungeon row
+  must carry both server columns; the scene must be a dungeon and every play uid in it. One
+  gallery is drawn per room by weight (a room drawing none refuses the init, as official's
+  failed `weightSelectOne`) and one ability group index per energy grade, uniformly. Each play
+  uid starts at the row's `initialEnergy`, which is also its least energy. The team is the
+  dungeon team.
+- Stages: a preview needs `preview_stage_index` and `preview_display_duration`, the index kept
+  even when the duration is missing; a gallery stage needs `gallery_stage_index` from 1 to the
+  room count, set even when refused; both as official. The
+  boss stage's init gives each scene player the names of the grades their energy reached, and
+  its start attaches them to every avatar (the none filter). Any other type runs as the base.
+  A preview with index 0 counts every scene player as entered. In a co-op dungeon
+  (`DungeonScene::multi_player`), the whole team entering a preview raises
+  `EVENT_FLEUR_FAIR_DUNGEON_ALL_PLAYER_ENTER` with the play index and stage type.
+- Ends: a preview's end forgets the entries; a gallery stage adds its scene seconds to the
+  gallery cost, a boss stage sets the boss cost. A boss stage running out on its timer fails;
+  every other timer passes. The play's end and a player leaving the scene detach the groups; a
+  leaving player also drops out of the team. The leave runs as world-scene's `player_leaving`
+  hook, as official's synchronous `onLeaveScene`: a last leaver's dungeon despawns before any
+  `LeftScene` event is read.
+- Energy: an add saturates and a negative delta subtracts, floored at 0. Every write is capped at
+  the row's `energyLimit`, lowers the least energy, and sends `FleurFairBuffEnergyNotify` to the
+  player while in the scene. It has a base command and no 7.2 one. An entering player gets their
+  info at the initial energy if new, the energy notify and the stage info.
+- `FinishFleurFairGalleryStageByUid`: -1 outside a gallery stage or for a uid not in the scene,
+  else 0. `FleurFairFinishGalleryStageNotify` has no command, so nothing is sent.
+- `GetFleurFairMultistagePlayGalleryTempValue` reads official's map, which only the unbuilt GM
+  overrides fill, so it answers 0.
+- `fleur_fair_info`: the drawn ability group indexes in grade order, the galleries and the three
+  stage values. The 7.2 `InBattleFleurFairInfo` (field 1631) has none of these fields in the
+  maintainer-supplied 7.2 version dump; the 6.5 one (field 835) names only the three stage values.
+- The ability group names are a server column of `ActivityAbilityGroupExcelConfigData`
+  (`abilityGroup`), which the 7.2 rows lack. A row without a name gives no group (079 "Fleur fair
+  dungeon params and section execs").
+- End (official `onEnd`): per scene player, its groups come off, then
+  `FleurFairDungeonFinished` (official `FleurFairDungeonFinishEvent`: success, gallery and boss
+  cost, least energy, the drawn galleries, the play's uid values of that uid and `buff_num`).
+  `buff_num` is official `ability_group_vec`'s size: every reached grade whose index has an
+  `ActivityAbilityGroupExcelConfigData` row, named or not, so a 7.2 row without its server name
+  still counts while giving no group. The play's success reward id is kept on the scene
+  (`EndedFleurFair`) until the dungeon settle takes it, so a restart in place starts clean.
+- Dungeon settle (official `onDungeonSettle`): on a won dungeon, each settled player gets
+  `FleurFairDungeonWon` with the section's `successRewardId`, read from the running play or the
+  one kept at its end; a loss or cancel grants nothing. The game seam hands both events to 062
+  (`dungeon_finished`, `dungeon_won`, "Fleur fair kind").
+  (`abilityGroup`), which the 7.2 rows lack; the pack carries official 3.4's names on activity
+  2003's rows 13 to 26 (079 "Fleur fair dungeon params and section execs"). A row without a name
+  gives no group.
+- Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
+  group stats, `reward_token_num`), the monster hurt stats and the GM overrides.
+- Tests (`fleur_fair.rs`):
+  `init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene`,
+  `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
+  `the_preview_keeps_its_index_before_its_duration_and_a_gallery_needs_a_room`,
+  `the_boss_stage_gives_the_groups_the_energy_reached_and_the_end_takes_them`,
+  `a_boss_stage_running_out_fails_and_each_stage_counts_its_seconds`,
+  `finishing_a_gallery_stage_needs_that_stage_and_the_player_in_the_scene`,
+  `the_info_carries_the_galleries_groups_and_stage_indexes`,
+  `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`,
+  `a_player_leaving_mid_boss_drops_from_the_team_and_loses_its_groups`,
+  `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`,
+  `the_end_tells_each_scene_player_its_costs_energy_galleries_values_and_buffs`,
+  `a_player_who_missed_the_boss_stage_finishes_with_no_buffs`,
+  `a_won_dungeon_grants_each_settled_player_the_sections_reward_and_a_loss_none`,
+  `a_win_while_the_play_runs_grants_the_reward_too`,
+  `a_restart_in_place_pays_nothing_from_the_last_runs_play`; 053's
+  `the_fleur_fair_calls_read_and_change_the_play`. In-game: WLD-349.
+
+### Irodori chess play (WLD-389)
+
+Built from official 3.4 `IrodoriChessMultistagePlay` and `IrodoriTowerDefensePlay`, in
+`multistage/irodori_chess.rs`, checked against the pack's `Common/V2_6/TowerDefense_Challenge_V3.0`
+and `TowerDefense_Gear_V3.0`, which dungeons 7500 to 7507's main groups require (079 "Tower
+defense controller scripts").
+
+```rust
+// multistage/irodori_chess.rs
+pub const BUILD: u32 = 9;
+pub const KILL: u32 = 10;
+/// On the dungeon scene; the console entry sets it.
+pub struct IrodoriChessContext { pub card_ids: BTreeSet<u32>, pub level_id: u32, pub is_hard_map: bool }
+pub struct IrodoriChessPlay { pub player: Uid, pub building_points: u32, pub map_id: u32,
+    pub entrances: Vec<u32>, pub exits: Vec<u32>, pub context: IrodoriChessContext,
+    pub left_monsters: u32, pub max_monsters: u32,
+    pub tower_values: BTreeMap<u32, BTreeMap<String, f32>> }
+pub fn building_points(world: &World, play: Entity) -> u32;
+pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Result<(), Retcode>;
+pub fn selected_cards(world: &World, play: Entity) -> Vec<u32>;
+pub fn destroy_tower(world: &mut World, gadget: Entity) -> Result<(), PlayError>;
+pub fn add_tower_values(world: &mut World, play: Entity, gadget_id: u32,
+    values: BTreeMap<String, f32>) -> Result<(), PlayError>;
+
+// open-shen-resources excel/irodori_chess.rs (017)
+pub struct IrodoriChessTables { pub maps, pub levels, pub gears }
+impl IrodoriChessTables {
+    pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&IrodoriChessMapRow>;
+    pub fn is_tower_gadget(&self, gadget_id: u32) -> bool;
+}
+```
+
+- Init: a dungeon scene with an Irodori chess map row, a dungeon team of exactly one uid and the
+  scene's `IrodoriChessContext`, else refused. The play takes the map's initial building points
+  and its entrance and exit lists (official's mystery info).
+- Stages: only build (9) and kill (10) run; any other type is refused. Nothing runs at a stage's
+  start or end. The end passes the dungeon's end multistage condition, as mechanicus.
+- Value setter: only `left_monsters`, which also keeps the most ever held (official
+  `max_monsters_`). Its notify has no 7.2 command.
+- Building points: a negative delta subtracts. Too few answers 9254; an add past `u32::MAX`
+  answers -1. When the player is out of the scene, nothing changes and the call passes.
+- `DestroyIrodoriChessTower` kills the entity with `HpReason::SubScript` only when its gadget id
+  is a gear's gadget (official `isIrodoriTowerGadget`).
+- `AddIrodoriChessTowerServerGlobalValue` adds each value per tower gadget id, refusing a gadget
+  outside the gears; gadget 0 adds to every gear's gadget, as official's empty gadget set (the
+  V3.0 script's four calls all pass 0). A key hashing to 0 is refused: official refuses a key
+  outside its ability string table, which is not loaded here. Official applies the values to
+  the towers through the gadget's foundation part (048's unbuilt `FoundationComp`), so they are
+  only kept. `ForceSetIrodoriFoundationTowers` needs that part and still answers -1.
+- `irodori_chess_info`: the building points, left monsters, the context's cards in order and the
+  mystery's entrance and exit lists. The 7.2 `InBattleIrodoriChessInfo` keeps only the mystery
+  info and the cards; the points and monsters reach only a base-schema client. The settle score
+  and entrance details are not filled.
+- Console entry: `actdungeon irodori <level_id> [--hard] [card_id...]` stands in for
+  `EnterIrodoriChessDungeonReq`. 062's `start_irodori_chess` needs the opening Irodori activity
+  and the level's normal or hard map; the game seam puts the cards on the scene as
+  `IrodoriChessContext`. Official's level open check, equipped card set and card points cap are
+  not made: the level scores and card picks have no 7.2 command.
+- Kills (official `onMonsterDie`): every `MonsterDied` of the scene adds one to
+  `kill_monsters` and its `kill_score` (the script's, a pool monster keeping its pool row's) to
+  `settle_score`, both saturating.
+- Settle (official `onDungeonSettle`, every result as official checks none): each settled player
+  gets `MultistagePlaySettleNotify` with `irodori_chess_settle_info` (7.2 field 489): the kill
+  count, the settle score, the scene time, `is_perfect` (kills equal to the most monsters held)
+  and the level record. The record is the game seam's `IrodoriChessRecord` over 062's
+  `chess_dungeon_settled` (official `IrodoriTowerDefensePlay::onDungeonSettle`): with the
+  player's Irodori open, `is_new_record` when the score beats the level's map best; closed,
+  `is_activity_end`. The 7.2 message keeps only `is_new_record` and `scene_time_ms`. The play is
+  kept on its scene at its end (`EndedIrodoriChess`), as the dungeon pass its end feeds settles
+  after the play is gone; the settle takes it, as does the chess settle its `EndedChess`.
+
+```rust
+pub struct IrodoriChessRecord {
+    pub settle: fn(&mut World, Uid, &IrodoriChessContext, u32) -> Option<bool>,
+}
+```
+
+- Not built: the cards and their effects, the kill stage time, the player info and left monster
+  notifies (no 7.2 command), the foundation towers, and the record's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher (official
+  `triggerIrodoriChessSettleNewRecord`, a refreshable watcher over the level bests).
+- Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
+  `building_points_add_subtract_and_answer_officials_codes`,
+  `only_the_build_and_kill_stages_run`,
+  `left_monsters_is_its_only_value_and_the_most_held_is_kept`,
+  `the_stage_info_carries_the_points_cards_and_map_points`,
+  `tower_values_add_up_for_a_tower_gadget_only`,
+  `gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused`,
+  `destroying_a_gadget_outside_the_tower_gears_is_refused`,
+  `each_kill_counts_and_adds_its_kill_score`,
+  `a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run`,
+  `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`,
+  `a_restart_in_place_settles_without_the_last_runs_play`. In-game: WLD-389.
+
 ### M8 sweep fixes (agent)
 
 Three official 3.4 calls the M8 coverage sweep found missing, read against `SceneGalleryComp`,
@@ -1737,6 +2044,81 @@ normal, perfect and fever hits, caught gadget counts).
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
 - Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
 
+### Gadget plays (agent, WLD-202, build-first sprint)
+
+Official 3.4 `GadgetPlayComp` with its only play, `GadgetCruciblePlay` (play type 1), in
+world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, not this crate).
+
+- `open-shen-lua` reads a group gadget's `crucible_config = { duration, start_cd,
+  progress_stage, mp_play_id }` as `CrucibleConfig`, only with a non-empty `progress_stage`
+  (official `EntityMgr::addGadgetComp`). A malformed one logs a warning and the gadget gets no
+  play; the group still loads.
+- `GadgetPlay::from_config` is official `initCrucible`: a nonzero duration and two or more stages
+  starting at 0, else no play (official fails the gadget's creation; the gadget still spawns
+  here, with a warning). The appear carries `play_info` (`GadgetPlayInfo` with the crucible
+  info, `prepare_end_time` from the open mp play).
+- `start`: refused while started, and without the scene owner's open mp play of the config's
+  id (official `checkBattleStart`, through `MpPlayRead`, which nothing installs: Open Shen runs
+  no mp play battle, so every start answers -1 as official does with none open). Then the
+  countdown timer (`start_cd`), the stop timer (`start_cd + duration`), `start_time`, progress
+  0, `GadgetPlayStartNotify` to the viewers and `EVENT_GADGET_PLAY_START`.
+- The countdown's end raises `EVENT_GADGET_PLAY_START_CD`; the stop timer stops as a loss.
+- `add_progress` (started only): up to the last stage, which wins; a negative amount takes
+  progress away down to 0, and `AddGadgetPlayProgress` refuses a zero amount first, as official.
+  A stage change emits `GadgetPlayStageChanged`, which script-world-gadget runs as the
+  controller's `OnPlayStageChange(context, old, cur, final)` after the calling script returns
+  (official runs it inline); then `GadgetPlayDataNotify`. On a win the handler so runs after the
+  stop has reset the play, where official runs it at the last stage before stopping; running it
+  inline needs a nested controller call from the binding, not built.
+- Stop (`StopGadgetPlay`, the stop timer, a win, the gadget leaving the scene): cost time since
+  the countdown's end (the whole duration inside it), `GadgetPlayStopNotify` with each world
+  player's uid, then progress, start time, timers and uid values reset and
+  `EVENT_GADGET_PLAY_STOP` with `param3` the win.
+- Every play event carries the play type, the gadget's config id as `param2` and
+  `source_name`, and the gadget as source.
+- Uid values (`Get`/`SetGadgetPlayUidValue`) work on a stopped play too, refused past the int32
+  range; `GadgetPlayUidOp` tells the viewers `GadgetPlayUidOpNotify` (an empty uid list is -1).
+
+Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
+score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
+carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
+server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
+`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
+(client recovery).
+
+### Instable spray buff gacha (build-first sprint, WLD-343)
+
+Official 3.4 `InstableSprayGallery::doBuffGacha`, `doBuffGachaInternal` and
+`ActivityInstableSprayExcelConfigMgr::getGachaStageByGalleryTime`.
+
+```rust
+// gallery/instable_spray.rs
+#[derive(Component)] pub struct InstableSprayBuffs(pub Vec<u32>);   // official buff_id_vec_
+pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>>;
+// 017: ActivityTables::instable_spray_levels (InstableSprayLevelRow, the 7.2 excel) and
+// instable_spray_gacha (InstableSprayGachaRow, the pack's Server/InstableSprayGacha.json)
+```
+
+- The gacha stage is the first stage from 1 whose `stage_end_time` the gallery's seconds since
+  its start have not passed; past the last, or with a gap in the numbering, it is 0 and the roll
+  fails. Before the start the start time reads 0, as official's `start_time_`.
+- The roll: the stage's `buff_count_weight_list` picks slot `n` for `n + 1` buffs; each buff of
+  the last roll that the level lists weighs `(100 - weight_down_percent)` percent, truncated;
+  then that many buffs are drawn without repeats (a drawn buff's weight drops to 0). Any failed
+  pick (every weight 0, a slot past the buff list) answers `None` and keeps the last roll, as
+  official's -1. A success replaces `InstableSprayBuffs`.
+- The level is the `InstableSprayLevelExcelConfigData` row whose `galleryId` is the gallery's
+  (each 7.2 level has its own gallery). Official reads it from the dungeon context's stage and
+  round (`updateCacheParams`), which 062 does not keep; the context's score ratio and the
+  gallery's score, ability groups and level notifies are not built here.
+- `weight_down_percent` is official 3.4's overall row (50); the 7.2 overall excel has no such
+  column (079#instable-spray-buff-gacha).
+- Tests (`instable_spray.rs`): `the_stage_is_the_first_whose_end_is_not_past_and_none_after_the_last`,
+  `a_roll_draws_the_weighed_count_of_distinct_level_buffs`,
+  `a_roll_fails_without_a_count_weight_or_with_more_buffs_than_weights`,
+  `the_last_rolls_buffs_weigh_half_as_much_next_time`,
+  `a_previous_buff_outside_the_level_is_ignored`. In-game: WLD-343.
+
 ### Errors
 
 ```rust
@@ -1952,14 +2334,12 @@ feature each proves:
 - [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
-- [ ] The mechanicus stages, value setters and foundations, once a script inits type 1, and the
-  chess kind's card half (079#tower-defense-controller-scripts; built otherwise, "Chess kind").
-  Blocked: server data (079 "Tower defense controller scripts").
-- [ ] The fleur fair kind (type 2), once its controller is recovered (its dungeon params load
-  from 017's `fleur_fair_dungeons`; 079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
-  062's `IRODORI` chess state, which `EnterIrodoriChessDungeonReq` sets (no 7.2 command yet).
-  Blocked: server data (079 "Fleur fair dungeon params and section execs") and client recovery
-  of `EnterIrodoriChessDungeonReq`'s 7.2 command.
+- [x] The mechanicus stages, value setters and foundations ("Mechanicus stages and values",
+  WLD-387), with the card stage running out on its timer; the cards and the chess kind's card
+  half stay unbuilt (no 7.2 command for the picks).
+- [x] The fleur fair kind (type 2, "Fleur fair play", WLD-349) and the Irodori chess kind (type
+  6, "Irodori chess play", WLD-389), the second entered through `actdungeon irodori` while
+  `EnterIrodoriChessDungeonReq` has no 7.2 command.
 - [x] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
   receives the end.
@@ -1973,6 +2353,10 @@ feature each proves:
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
   match punish is not built.
+- [x] Scene play battles and the seam's `PlayerScenePlayComp`, as designed under "Scene play
+  battles" (WLD-352).
+- [ ] The scene play battle's team entity, born and safe point moves, joins, combat statistics,
+  per-player rewards and the mp play watchers, listed as not built under "Scene play battles".
 
 ## Open questions
 
@@ -2283,7 +2667,71 @@ None.
   `a_registered_control_group_beyond_the_owners_range_still_hears_the_start` and
   `the_control_group_hears_the_stop_before_it_unloads`, seen failing first; new in-game check
   under FEA-280, not run.
+- [11-30-2026] WLD-343 on `feat/world-play-multistage-kinds`: the instable spray buff gacha as
+  "Instable spray buff gacha" above, reading the pack's `Server/InstableSprayGacha.json` and the
+  level excel. Tests seen failing on `todo!()` first. In-game check under WLD-343, not run.
+- [11-30-2026] WLD-387 on `feat/world-play-multistage-kinds`: the mechanicus build and kill
+  stages, value setters, `mechanicus_info` and `CreateFoundations` as "Mechanicus stages and
+  values" above. The `CreateFoundations` tests were seen failing first; the mechanicus tests
+  first ran against the implementation (the stubs did not compile alongside a renamed enum
+  constant). In-game check under WLD-387, not run.
+- [11-30-2026] WLD-389 on `feat/world-play-multistage-kinds`: the Irodori chess play (type 6),
+  its six calls and the `actdungeon irodori` console entry as "Irodori chess play" above. Tests
+  seen failing on `todo!()` first, except `destroying_a_gadget_outside_the_tower_gears_is_refused`,
+  written after. In-game checks under WLD-389, not run.
+- [11-30-2026] WLD-349 on `feat/world-play-multistage-kinds`: the fleur fair play (type 2) and
+  its six calls as "Fleur fair play" above; the ability group names wait on a server column.
+  Tests seen failing on `todo!()` first. In-game check under WLD-349, not run.
+- [11-30-2026] Review fixes of WLD-349, WLD-387 and WLD-389, checked against the pack's
+  `Common/TowerDefense_Challenge`, `Common/V2_6/TowerDefense_*_V3.0` and `Common/WindFlora_Main`
+  and official 3.4: the mechanicus card stage runs out on its timer so the next round builds,
+  Irodori tower values take gadget 0 as every tower and refuse a key hashing to 0, the fleur
+  fair leave runs as a `player_leaving` hook so a last leaver's despawning dungeon still takes
+  the boss groups, a room drawing no gallery refuses the init, and a preview keeps its index
+  before the duration check. The five new or changed world-play tests were seen failing first;
+  the guest leave test passed on the old event path too, as it covers the path the hook keeps,
+  and 053's gadget 0 call was added after the fix. WLD-349 goes back to unbuilt: its finish
+  event and success reward stay open.
 - [11-30-2026] (12:18:44) The fleur fair half of the type 2 and type 6 task no longer waits on
   server data: the pack carries the dungeon params, the section execs and `Common/WindFlora_Main`
   (079 "Fleur fair dungeon params and section execs"), so WLD-349 is unbuilt work; the Irodori
   chess half still waits on `EnterIrodoriChessDungeonReq`'s 7.2 command (`docs/wave68-unblocks`).
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: scene play battles as "Scene play
+  battles" above, official 3.4 `BaseScenePlayBattle` and `PlayerScenePlayComp`, with 017's
+  `MpPlayGroupExcelConfigData` and `MpPlayScoreExcelConfigData` (both optional), 053's thirteen
+  calls answering from the running battle, 071's direct battle and match battle, 061's four
+  `MP_PLAY_*` kinds and 033's 1227. Tests seen failing on `todo!()` first. The control group
+  fixture's dynamic variant lost its unload trigger when the play triggers joined its suite;
+  fixed. In-game checks under WLD-352, not run.
+- [11-30-2026] WLD-352 review fixes on `feat/world-play-scene-play-battles`, against official 3.4
+  `BaseScenePlayBattle`, `BaseScenePlay` and `PlayerScenePlayComp`: a stop or interrupt under a
+  Lua call queues its clear behind the result handlers it queued, so a win from Lua lets the
+  handlers read the uid values; `interrupt` reads the state again after its handlers; `enable`
+  waits for the clear (`onBattleInit` needs `None`); the prepare stores its ready timer before it
+  raises the state; the seam acts only in the own world, enables a direct battle only for an open
+  play, reads the record's `entry_id` and skips the login reload on a relogin or a disabled
+  entry. Checked and left as official: each enable builds a new battle (`enableBattle`), so uid
+  values and the team gadget do not carry over; `addProgress` while interrupting answers -1; the
+  GM win and lose stop with no state check. The logout settle still misses the leaver's
+  watchers (listed above). Tests
+  `a_win_from_lua_lets_the_result_handlers_read_the_uid_values_before_the_clear` and
+  `an_interrupt_handler_failing_the_battle_settles_it_once`, seen failing first; two in-game
+  checks under WLD-352 reworded and one added, not run.
+- [11-30-2026] (17:20:00) WLD-202 built (build-first sprint): world-gadget's `GadgetPlay` and
+  the nine calls over it ("Gadget plays" above); a crucible start waits on an mp play battle no
+  crate runs yet, and the configs stay on 079.
+- [11-30-2026] WLD-349 on `feat/world-play-fleur-fair-finish-irodori-settle`: the fleur fair
+  play's end raises `FleurFairDungeonFinished` per scene player and a won dungeon settle
+  `FleurFairDungeonWon` with the section's success reward, as "Fleur fair play" above; 062 feeds
+  the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds and pays the reward. Tests seen failing on
+  `todo!()` first. In-game checks under WLD-349, not run.
+- [11-30-2026] WLD-389 on `feat/world-play-fleur-fair-finish-irodori-settle`: the Irodori chess
+  kills, settle score and dungeon settle notify with 062's level record, as "Irodori chess play"
+  above. Tests seen failing on `todo!()` first. In-game check under WLD-389, not run; it is
+  entered through `actdungeon irodori` while `EnterIrodoriChessDungeonReq` has no 7.2 command
+  (built on the assumed answer: the base schema, the client check kept on client recovery).
+- [11-30-2026] Review fixes on `feat/world-play-fleur-fair-finish-irodori-settle`: the dungeon
+  settle takes the chess, fleur fair and Irodori chess play kept on the scene at its end, so a
+  restart in place never reads the last run's; `FleurFairDungeonWon` carries a `RewardId`. The
+  three `a_restart_in_place_*` tests seen failing first. Left: a fleur fair loss settles before
+  its end, so that end's kept reward id waits for the next settle.

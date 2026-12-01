@@ -49,7 +49,7 @@ type Tasks = JoinSet<(MultiService, Partition)>;
 enum Command {
     Create {
         id: DuelId,
-        request: CreateGcgDuelReq,
+        request: Box<CreateGcgDuelReq>,
         sender: ServerId,
         reply: oneshot::Sender<CreateGcgDuelRsp>,
     },
@@ -237,7 +237,7 @@ async fn serve(
             let sender = from.id;
             let command = Command::Create {
                 id,
-                request,
+                request: Box::new(request),
                 sender,
                 reply,
             };
@@ -382,7 +382,7 @@ async fn handle(shard: &mut Shard, command: Command) {
             sender,
             reply,
         } => {
-            let _ = reply.send(shard.create(id, request, sender).await);
+            let _ = reply.send(shard.create(id, *request, sender).await);
         }
         Command::Init(notify) => shard.init(notify).await,
         Command::Operate(notify) => shard.operate(notify).await,

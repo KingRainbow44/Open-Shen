@@ -213,6 +213,25 @@ pub(super) fn capture_succ(
     listed(content, monster_id.0).then_some(Step::Add(1))
 }
 
+/// Assumed: `"10000130;28021403"`, the avatar, then the animal it catches.
+pub(super) fn avatar_capture_animal(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::AvatarCaptureAnimal {
+        avatar_id,
+        monster_id,
+    }) = *event
+    else {
+        return None;
+    };
+    let (avatar, monster) = content.param_str.split_once(';')?;
+    let named: (u32, u32) = (avatar.trim().parse().ok()?, monster.trim().parse().ok()?);
+
+    (named == (avatar_id.0, monster_id.0)).then_some(Step::Add(1))
+}
+
 /// Official `CAPTURE_USE_MATERIAL_LIST`: one per capture with a listed widget.
 pub(super) fn capture_use_material_list(
     _: &ContentCx,
@@ -285,7 +304,7 @@ mod tests {
     use open_shen_player_core::item::{Cost, check_cost, grant, pay};
     use open_shen_proto::game::ActionReasonType;
     use open_shen_resources::QuestContentType;
-    use open_shen_types::{ItemCount, MonsterId};
+    use open_shen_types::{AvatarId, ItemCount, MonsterId};
 
     use super::*;
     use crate::content::{ContentCx, content_handler};
@@ -589,5 +608,30 @@ mod tests {
         assert!(!tag_listed(&tags(&[1002]), &[1001, 0, 1003], &shared));
         assert!(!tag_listed(&tags(&[1003]), &[1001, 0, 1003], &shared));
         assert!(tag_listed(&tags(&[]), &[], &shared));
+    }
+
+    #[test]
+    fn avatar_capture_animal_counts_a_catch_of_its_animal_by_its_avatar() {
+        let harness = Harness::new();
+        let named = |text: &str| QuestContent {
+            param_str: text.into(),
+            ..content(QuestContentType::AvatarCaptureAnimal, &[0, 0])
+        };
+        let badger = named("10000130;28021403");
+        let caught = |avatar, monster| {
+            ContentEvent::World(QuestTrigger::AvatarCaptureAnimal {
+                avatar_id: AvatarId(avatar),
+                monster_id: MonsterId(monster),
+            })
+        };
+
+        let step = |content, event| avatar_capture_animal(&cx(&harness), content, &event);
+        assert_eq!(
+            step(&badger, caught(10000130, 28021403)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(step(&badger, caught(10000130, 28010223)), None);
+        assert_eq!(step(&badger, caught(10000002, 28021403)), None);
+        assert_eq!(step(&named("10000130"), caught(10000130, 28021403)), None);
     }
 }

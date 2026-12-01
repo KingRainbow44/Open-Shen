@@ -726,6 +726,7 @@ mod tests {
             fishing_id: None,
             fishing_areas: Vec::new(),
             guest_ban_drop: 0,
+            crucible_config: None,
         }
     }
 

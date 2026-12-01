@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use open_shen_ecs::prelude::World;
 use open_shen_resources::TalkExecType;
 use open_shen_resources::{
-    QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack, SubQuestRow,
-    TypeName,
+    QuestCondType, QuestContent, QuestContentType, QuestExecType, QuestTables, ResourcePack,
+    SubQuestRow, TypeName,
 };
 use open_shen_types::{MainQuestId, QuestId};
 
-use crate::handler::{Handlers, Needs};
+use crate::exec_state::SceneryState;
+use crate::handler::{Handlers, Needs, UNBUILT_SCENERY_END};
 use crate::{plugins, tables};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -131,6 +132,18 @@ fn check_row(
             reasons.insert(reason);
         }
     });
+    if row.fail_cond.iter().any(fails_on_running_scenery) {
+        reasons.insert(BlockReason::NeedsPlugin {
+            kind: HandlerKind::Content(QuestContentType::SceneryStateEqual),
+            plugin: UNBUILT_SCENERY_END,
+        });
+    }
+}
+
+/// Nothing here moves a scenery on from `RUNNING`, so such a step would fail at every start.
+fn fails_on_running_scenery(content: &QuestContent) -> bool {
+    let scenery = TypeName::Known(QuestContentType::SceneryStateEqual);
+    content.kind == scenery && content.param_str.trim().parse() == Ok(SceneryState::Running.code())
 }
 
 /// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
@@ -387,6 +400,77 @@ mod tests {
         );
         assert_eq!(
             startability_with(&tables(vec![placed]), MAIN, &[], &handlers),
+            Startability::Startable
+        );
+    }
+
+    fn with_content(finish: QuestContentType, fail: Option<QuestContent>) -> QuestTables {
+        let mut sub = accepted(35100, vec![]);
+        sub.finish_cond.push(QuestContent {
+            kind: TypeName::Known(finish),
+            ..QuestContent::default()
+        });
+        sub.fail_cond.extend(fail);
+        tables(vec![sub])
+    }
+
+    #[test]
+    fn a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does() {
+        let handlers = Handlers {
+            contents: crate::content::CONTENTS,
+            ..TEST_HANDLERS
+        };
+        let shop = with_content(QuestContentType::ShopSellOut, None);
+        let pot = with_content(QuestContentType::FinishAnyFoodCook, None);
+        let loaded = ["feature-craft", "feature-shop"];
+        let needs = |kind, plugin| {
+            Startability::Blocked(vec![BlockReason::NeedsPlugin {
+                kind: HandlerKind::Content(kind),
+                plugin,
+            }])
+        };
+
+        assert_eq!(
+            startability_with(&shop, MAIN, &[], &handlers),
+            needs(QuestContentType::ShopSellOut, "feature-shop")
+        );
+        assert_eq!(
+            startability_with(&shop, MAIN, &loaded, &handlers),
+            Startability::Startable
+        );
+        assert_eq!(
+            startability_with(&pot, MAIN, &loaded, &handlers),
+            needs(
+                QuestContentType::FinishAnyFoodCook,
+                "unbuilt-quest-pot-cook"
+            )
+        );
+    }
+
+    #[test]
+    fn a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not() {
+        let handlers = Handlers {
+            contents: crate::content::CONTENTS,
+            ..TEST_HANDLERS
+        };
+        let scenery = |state: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::SceneryStateEqual),
+            params: vec![101001, 0],
+            param_str: state.into(),
+            ..QuestContent::default()
+        };
+        let running = with_content(QuestContentType::FinishPlot, Some(scenery("2")));
+        let pausing = with_content(QuestContentType::SceneryStateEqual, Some(scenery("1")));
+
+        assert_eq!(
+            startability_with(&running, MAIN, &[], &handlers),
+            Startability::Blocked(vec![BlockReason::NeedsPlugin {
+                kind: HandlerKind::Content(QuestContentType::SceneryStateEqual),
+                plugin: "unbuilt-scenery-end",
+            }])
+        );
+        assert_eq!(
+            startability_with(&pausing, MAIN, &[], &handlers),
             Startability::Startable
         );
     }

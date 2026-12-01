@@ -1,0 +1,19 @@
+{
+  "name": "Reaction_130",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": {
+        "mastery": 1
+      }
+    },
+    {
+      "type": "Damage",
+      "element": {
+        "Of": "Electro"
+      },
+      "amount": 1,
+      "target": "EventCharacterOthers"
+    }
+  ]
+}

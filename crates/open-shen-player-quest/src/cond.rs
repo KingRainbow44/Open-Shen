@@ -195,6 +195,23 @@ pub(crate) static CONDS: &[CondHandler] = &[
         player::present_at_specific_scene,
     ),
     recovered(QuestCondType::WorldLevelReach, player::world_level_reach),
+    recovered(QuestCondType::PlayerHaveAvatar, player::player_have_avatar),
+    recovered(
+        QuestCondType::PlayerCurrentAvatar,
+        player::player_current_avatar,
+    ),
+    recovered(
+        QuestCondType::PlayerCurrentNotAvatar,
+        player::player_current_not_avatar,
+    ),
+    recovered(
+        QuestCondType::PlayerTeamContainsAvatar,
+        player::player_team_contains_avatar,
+    ),
+    recovered(
+        QuestCondType::PlayerTeamNotContainsAvatar,
+        player::player_team_not_contains_avatar,
+    ),
 ];
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
@@ -366,20 +383,35 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 9] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 24] = [
+        QuestContentType::GcgGuideProgress,
+        QuestContentType::AchievementIsachieved,
+        QuestContentType::EventsItemStatus,
+        QuestContentType::AchievementStateEqual,
+        QuestContentType::UnlockAnyTransPoint,
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,
         QuestContentType::ItemNumLess,
         QuestContentType::QuestVarNotEqual,
         QuestContentType::QuestGlobalVarNotEqual,
+        QuestContentType::ShopSellOut,
+        QuestContentType::QuestCheckEqual,
         QuestContentType::PresentAtSpecificScene,
+        QuestContentType::MiscRenameComplete,
         QuestContentType::LeaveVehicle,
+        QuestContentType::AbyssWarLevelStateEqual,
+        QuestContentType::AbyssWarLimitReigonStateEqual,
         QuestContentType::ParentQuestStateEqual,
+        QuestContentType::FinishAnyFoodCook,
+        QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
+        QuestContentType::AvatarCaptureAnimal,
+        QuestContentType::PlaceOccupied,
+        QuestContentType::PlaceNotOccupied,
     ];
 
     /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.
-    const RECOVERED_CONDS: [QuestCondType; 10] = [
+    const RECOVERED_CONDS: [QuestCondType; 15] = [
         QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
@@ -390,6 +422,11 @@ mod tests {
         QuestCondType::QuestStateNotEqual,
         QuestCondType::PresentAtSpecificScene,
         QuestCondType::WorldLevelReach,
+        QuestCondType::PlayerHaveAvatar,
+        QuestCondType::PlayerCurrentAvatar,
+        QuestCondType::PlayerCurrentNotAvatar,
+        QuestCondType::PlayerTeamContainsAvatar,
+        QuestCondType::PlayerTeamNotContainsAvatar,
     ];
 
     /// Plan 059's M8+ rows over feature-exploration's records.

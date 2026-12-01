@@ -493,6 +493,7 @@ pub(crate) fn capped_token_pack() -> ResourcePack {
         refresh: ItemLimitRefresh::Persistent,
         caps: HashMap::from([(key, 10)]),
         forbiddable: HashSet::from([key]),
+        ..OutputLimit::default()
     };
     let mut pack = test_pack();
     pack.set_item(ItemTables {

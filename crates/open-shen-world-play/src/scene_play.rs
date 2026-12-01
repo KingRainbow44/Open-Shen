@@ -1,0 +1,1251 @@
+//! Official `BaseScenePlayBattle`: a scene play's battle phases, progress, uid values and settle.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    ScenePlayBattleInfo, ScenePlayBattleInfoNotify, ScenePlayBattleInterruptNotify,
+    ScenePlayBattleResultNotify, ScenePlayBattleUidOpNotify,
+};
+use open_shen_resources::MpPlayGroupRow;
+use open_shen_types::{ConfigId, GadgetId, Uid};
+use open_shen_world_group::api::member;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::find_or_load_group;
+use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::vm::lua_running;
+use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::current_avatar;
+use tracing::debug;
+
+use crate::error::PlayError;
+use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
+
+/// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
+const COUNT_PERIOD: Duration = Duration::from_secs(5);
+
+/// Official `MpPlayType` codes whose wins `calcBattleScore` scores: crucible and dragon spine.
+const SCORED_PLAY_TYPES: [u32; 2] = [1, 3];
+
+/// Official `ScenePlayBattleType`; scripts read 1 as a lone owner's run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BattleKind {
+    Direct,
+    Match,
+}
+
+impl BattleKind {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Direct => 1,
+            Self::Match => 2,
+        }
+    }
+}
+
+/// Official `ScenePlayBattleState`, raised to the play's groups as `param3`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BattleState {
+    #[default]
+    None,
+    Init,
+    Prepare,
+    Ready,
+    Prestart,
+    Start,
+    Stop,
+}
+
+impl BattleState {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Init => 1,
+            Self::Prepare => 2,
+            Self::Ready => 3,
+            Self::Prestart => 4,
+            Self::Start => 5,
+            Self::Stop => 6,
+        }
+    }
+
+    const fn is_running(self) -> bool {
+        !matches!(self, Self::None | Self::Stop)
+    }
+}
+
+/// Official `ScenePlayBattleStopReason`, the result event's `param3`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BattleEnd {
+    Lose,
+    Win,
+    Interrupt,
+}
+
+impl BattleEnd {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Lose => 0,
+            Self::Win => 1,
+            Self::Interrupt => 2,
+        }
+    }
+}
+
+/// `PrestartScenePlayBattle`'s table; stage thresholds rise strictly from 0.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BattleParam {
+    pub duration: u32,
+    pub start_cd: u32,
+    pub progress_stages: Vec<u32>,
+    pub mode: u32,
+}
+
+impl BattleParam {
+    /// Official `getCurStage`: the last stage whose threshold `progress` reached, -1 without any.
+    pub fn stage(&self, progress: u32) -> i64 {
+        if self.progress_stages.is_empty() {
+            return -1;
+        }
+        let below = self.progress_stages[1..]
+            .iter()
+            .position(|&threshold| progress < threshold);
+        let index = below.unwrap_or(self.progress_stages.len() - 1);
+
+        index as i64
+    }
+
+    /// Official `getCurStageBeginProgress`: that stage's threshold, -1 without stages.
+    pub fn stage_begin(&self, progress: u32) -> i64 {
+        match usize::try_from(self.stage(progress)) {
+            Ok(index) => i64::from(self.progress_stages[index]),
+            Err(_) => -1,
+        }
+    }
+
+    /// Official `isBattleWin`: the last threshold reached.
+    fn is_won(&self, progress: u32) -> bool {
+        self.progress_stages
+            .last()
+            .is_some_and(|&last| progress >= last)
+    }
+}
+
+/// The owner's scene play a battle runs for, as feature-match's record holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenePlayRef {
+    pub play_id: u32,
+    pub play_type: u32,
+    pub entry_id: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScenePlayBattle {
+    pub play: ScenePlayRef,
+    pub kind: BattleKind,
+    pub owner: Uid,
+    pub state: BattleState,
+    /// Unix seconds.
+    pub prepare_end_s: u64,
+    /// Unix seconds; the countdown's end, set at the prestart.
+    pub start_s: u64,
+    pub progress: u32,
+    pub param: BattleParam,
+    pub uid_values: BTreeMap<Uid, BTreeMap<String, i64>>,
+    pub team_entity_gadget: GadgetId,
+    interrupting: bool,
+    timers: BattleTimers,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct BattleTimers {
+    count: Option<TimerId>,
+    ready: Option<TimerId>,
+    start: Option<TimerId>,
+    stop: Option<TimerId>,
+}
+
+impl ScenePlayBattle {
+    /// Official `getUidValue`: 0 for a uid or key never set.
+    pub fn uid_value(&self, uid: Uid, key: &str) -> i64 {
+        self.uid_values
+            .get(&uid)
+            .and_then(|values| values.get(key))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn info(&self) -> ScenePlayBattleInfo {
+        ScenePlayBattleInfo {
+            play_type: self.play.play_type,
+            play_id: self.play.play_id,
+            state: self.state.code(),
+            prepare_end_time: whole_seconds(self.prepare_end_s),
+            start_time: whole_seconds(self.start_s),
+            duration: self.param.duration,
+            progress_stage_list: self.param.progress_stages.clone(),
+            progress: self.progress,
+            mode: self.param.mode,
+            r#type: self.kind.code(),
+            ..ScenePlayBattleInfo::default()
+        }
+    }
+}
+
+/// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`.
+#[derive(Component, Clone, Debug, Default)]
+pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
+
+/// `ScenePlayBattleUidOp`'s arguments past the battle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UidOp {
+    pub config_id: ConfigId,
+    pub uids: Vec<Uid>,
+    pub op: u32,
+    pub param_str: String,
+    pub params: Vec<u32>,
+    pub targets: Vec<u32>,
+    pub index: u32,
+    pub duration: u32,
+}
+
+pub fn battle(world: &World, scene: Entity, play_id: u32) -> Option<&ScenePlayBattle> {
+    world.get::<ScenePlayBattles>(scene)?.0.get(&play_id)
+}
+
+/// Official `checkHasBattleWithDirectType`, the co-op listing's 1227.
+pub fn direct_battle_running(world: &World, scene: Entity) -> bool {
+    world.get::<ScenePlayBattles>(scene).is_some_and(|battles| {
+        battles
+            .0
+            .values()
+            .any(|battle| battle.state != BattleState::None && battle.kind == BattleKind::Direct)
+    })
+}
+
+/// Official `BaseScenePlay::enableBattle` and `onBattleInit`: a new battle once the last clears.
+pub fn enable(
+    world: &mut World,
+    scene: Entity,
+    play: ScenePlayRef,
+    kind: BattleKind,
+) -> Result<(), PlayError> {
+    let owner = world
+        .get::<SceneRoot>(scene)
+        .map(|root| root.owner)
+        .ok_or(PlayError::NoScenePlayBattle(play.play_id))?;
+    let busy =
+        battle(world, scene, play.play_id).is_some_and(|held| held.state != BattleState::None);
+    if busy {
+        return Err(PlayError::ScenePlayBattleState(play.play_id));
+    }
+    if entry(world, play.entry_id).is_none() {
+        return Err(PlayError::UnknownScenePlayEntry(play.entry_id));
+    }
+
+    let count = TimerSpec {
+        clock: Clock::Wall,
+        delay: COUNT_PERIOD,
+        repeat: Repeat::Every(COUNT_PERIOD),
+        owner: scene,
+        callback: on_count_timer,
+        payload: play.play_id.into(),
+    };
+    let timers = BattleTimers {
+        count: schedule(world, count).ok(),
+        ..BattleTimers::default()
+    };
+    let battle = ScenePlayBattle {
+        play,
+        kind,
+        owner,
+        state: BattleState::Init,
+        prepare_end_s: 0,
+        start_s: 0,
+        progress: 0,
+        param: BattleParam::default(),
+        uid_values: BTreeMap::new(),
+        team_entity_gadget: GadgetId(0),
+        interrupting: false,
+        timers,
+    };
+    let mut battles = world.entity_mut(scene);
+    let mut battles = battles.entry::<ScenePlayBattles>().or_default();
+    battles.get_mut().0.insert(play.play_id, battle);
+    toggled(world, owner, play.play_id, true);
+
+    if kind == BattleKind::Direct && in_area(world, scene, play.entry_id, owner) {
+        prepare(world, scene, play.play_id);
+    }
+    Ok(())
+}
+
+/// Official `onBattlePrestart`, from Lua once the battle is ready.
+pub fn prestart(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    param: BattleParam,
+) -> Result<(), PlayError> {
+    let state = battle(world, scene, play_id).map(|held| held.state);
+    if state != Some(BattleState::Ready) {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+    let gadget = battle(world, scene, play_id).map_or(GadgetId(0), |held| held.team_entity_gadget);
+    if gadget.0 != 0 {
+        debug!("scene play {play_id}: play team entities of gadget {gadget} are not built");
+    }
+
+    let start_s = now_s(world) + u64::from(param.start_cd);
+    let timer = schedule_once(world, scene, play_id, param.start_cd, on_start_timer);
+    with_battle(world, scene, play_id, |held| {
+        held.state = BattleState::Prestart;
+        held.param = param;
+        held.start_s = start_s;
+        held.timers.start = timer;
+    });
+
+    raise_state(world, scene, play_id);
+    broadcast_info(world, scene, play_id);
+    Ok(())
+}
+
+/// Official `addProgress`: only a started battle that is not being interrupted moves.
+pub fn add_progress(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    add: u32,
+) -> Result<(), PlayError> {
+    let Some(held) = battle(world, scene, play_id) else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+    if held.state != BattleState::Start || held.interrupting {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+    if add == 0 {
+        return Ok(());
+    }
+    if held.param.progress_stages.is_empty() {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+
+    let progress = held.progress.saturating_add(add);
+    move_progress(world, scene, play_id, progress);
+
+    let won = battle(world, scene, play_id).is_some_and(|held| held.param.is_won(held.progress));
+    if won {
+        stop(world, scene, play_id, BattleEnd::Win)?;
+    }
+    Ok(())
+}
+
+/// Official `subProgress`: any state, floored at 0.
+pub fn sub_progress(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    sub: u32,
+) -> Result<(), PlayError> {
+    let Some(held) = battle(world, scene, play_id) else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+    if sub == 0 {
+        return Ok(());
+    }
+
+    let progress = held.progress.saturating_sub(sub);
+    move_progress(world, scene, play_id, progress);
+    Ok(())
+}
+
+/// Official `failBattle`.
+pub fn fail(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
+    let running = battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
+    if !running {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+    stop(world, scene, play_id, BattleEnd::Lose)
+}
+
+pub fn set_uid_value(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    uid: Uid,
+    key: &str,
+    value: i64,
+) -> Result<(), PlayError> {
+    let held = with_battle(world, scene, play_id, |held| {
+        let values = held.uid_values.entry(uid).or_default();
+        values.insert(key.to_owned(), value);
+    });
+    held.ok_or(PlayError::NoScenePlayBattle(play_id))
+}
+
+/// Official `setPlayTeamEntityGadgetId`: the gadget must be in the pack.
+pub fn set_team_entity_gadget(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    gadget: GadgetId,
+) -> Result<(), PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    if data.gadget().gadgets.get(gadget).is_none() {
+        return Err(PlayError::UnknownGadget(gadget));
+    }
+    let held = with_battle(world, scene, play_id, |held| {
+        held.team_entity_gadget = gadget
+    });
+    held.ok_or(PlayError::NoScenePlayBattle(play_id))
+}
+
+/// Official `notifyUidOp`: to the viewers of the group's gadget of that config.
+pub fn uid_op(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    group: Entity,
+    op: UidOp,
+) -> Result<(), PlayError> {
+    let Some(held) = battle(world, scene, play_id) else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+    let play = held.play;
+    let gadget = member(world, group, MemberKind::Gadget, op.config_id);
+    let Some((gadget, at)) =
+        gadget.and_then(|gadget| Some((gadget, *world.get::<InScene>(gadget)?)))
+    else {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    };
+    if op.uids.is_empty() {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+
+    let notify = ScenePlayBattleUidOpNotify {
+        play_id: play.play_id,
+        play_type: play.play_type,
+        entity_id: at.id.raw(),
+        uid_list: op.uids.iter().map(|uid| uid.0).collect(),
+        op: op.op,
+        param_str: op.param_str,
+        param_list: op.params,
+        param_target_list: op.targets,
+        param_index: op.index,
+        param_duration: op.duration,
+        ..ScenePlayBattleUidOpNotify::default()
+    };
+    send(world, Recipient::Players(viewers_of(world, gadget)), notify);
+    Ok(())
+}
+
+/// Official `interruptBattle`; the state is read again after the handlers, which may stop it.
+pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
+    let Some(state) = battle(world, scene, play_id).map(|held| held.state) else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+    if !state.is_running() {
+        return Err(PlayError::ScenePlayBattleState(play_id));
+    }
+    let play = with_battle(world, scene, play_id, |held| {
+        held.interrupting = true;
+        held.play
+    });
+    let Some(play) = play else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+
+    raise_on_groups(
+        world,
+        scene,
+        play,
+        EventType::SceneMpPlayBattleInterrupt,
+        state.code(),
+    );
+    let notify = ScenePlayBattleInterruptNotify {
+        play_id,
+        play_type: play.play_type,
+        interrupt_state: state.code(),
+        ..ScenePlayBattleInterruptNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+
+    let state = battle(world, scene, play_id).map(|held| held.state);
+    match state {
+        Some(BattleState::Ready | BattleState::Prestart | BattleState::Start) => {
+            stop(world, scene, play_id, BattleEnd::Interrupt)
+        }
+        _ => {
+            clear(world, scene, play_id);
+            Ok(())
+        }
+    }
+}
+
+/// Official `onBattleStop`, which checks no state: the settle, the result, then the clear.
+pub fn stop(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    end: BattleEnd,
+) -> Result<(), PlayError> {
+    let now = now_s(world);
+    let held = with_battle(world, scene, play_id, |held| {
+        held.state = BattleState::Stop;
+        held.clone()
+    });
+    let Some(held) = held else {
+        return Err(PlayError::NoScenePlayBattle(play_id));
+    };
+
+    let is_win = end == BattleEnd::Win;
+    let cost_time = match held.start_s {
+        0 => 0,
+        start if now > start => whole_seconds(now - start),
+        _ => 0,
+    };
+    let score = score(world, held.play.play_type, is_win, cost_time);
+    let players = world_players(world)
+        .into_iter()
+        .map(|uid| SettledPlayer {
+            uid,
+            values: held.uid_values.get(&uid).cloned().unwrap_or_default(),
+        })
+        .collect();
+    let settled = ScenePlayBattleSettled {
+        owner: held.owner,
+        play_id,
+        play_type: held.play.play_type,
+        is_win,
+        cost_time,
+        score,
+        players,
+    };
+    emit(world, settled);
+
+    raise_on_groups(
+        world,
+        scene,
+        held.play,
+        EventType::SceneMpPlayBattleResult,
+        end.code(),
+    );
+    let result = ScenePlayBattleResultNotify {
+        play_id,
+        play_type: held.play.play_type,
+        is_win,
+        cost_time,
+        ..ScenePlayBattleResultNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        result,
+    );
+
+    clear(world, scene, play_id);
+    Ok(())
+}
+
+/// Official `calcBattleScore`: a scored type's time budget left on a win, else 0.
+fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let row = data.dungeon().mp_play_scores.get(play_type);
+    let Some(row) = row.filter(|row| is_win && row.is_calc_score) else {
+        return 0;
+    };
+    if !SCORED_PLAY_TYPES.contains(&play_type) {
+        return 0;
+    }
+
+    let budget = row.param.first().copied().unwrap_or(0);
+    budget.saturating_sub(cost_time)
+}
+
+/// Queued behind the result handlers a Lua call queued, which official runs before the clear.
+#[derive(Debug)]
+pub(crate) struct ClearQueued {
+    scene: Entity,
+    play_id: u32,
+}
+
+impl Event for ClearQueued {
+    fn subject(&self) -> Option<Entity> {
+        Some(self.scene)
+    }
+}
+
+/// Skips a battle enabled again since, which is neither stopping nor interrupting.
+pub(crate) fn on_clear_queued(world: &mut World, queued: &ClearQueued) {
+    let ending = battle(world, queued.scene, queued.play_id)
+        .is_some_and(|held| held.state == BattleState::Stop || held.interrupting);
+    if ending {
+        clear_now(world, queued.scene, queued.play_id);
+    }
+}
+
+fn clear(world: &mut World, scene: Entity, play_id: u32) {
+    if lua_running(world) {
+        emit(world, ClearQueued { scene, play_id });
+    } else {
+        clear_now(world, scene, play_id);
+    }
+}
+
+/// Official `onBattleClear`'s reset; the kind, owner and team gadget stay until the next enable.
+fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
+    let cleared = with_battle(world, scene, play_id, |held| {
+        if held.state == BattleState::None {
+            return None;
+        }
+        held.state = BattleState::None;
+        held.prepare_end_s = 0;
+        held.start_s = 0;
+        held.progress = 0;
+        held.param = BattleParam::default();
+        held.uid_values.clear();
+        held.interrupting = false;
+        Some((held.owner, std::mem::take(&mut held.timers)))
+    });
+
+    let Some((owner, timers)) = cleared.flatten() else {
+        return;
+    };
+    for timer in [timers.count, timers.ready, timers.start, timers.stop]
+        .into_iter()
+        .flatten()
+    {
+        cancel(world, timer);
+    }
+    toggled(world, owner, play_id, false);
+}
+
+fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
+    let toggle = ScenePlayBattleToggled {
+        owner,
+        play_id,
+        enabled,
+    };
+    emit(world, toggle);
+}
+
+/// Official `onBattlePrepare`; joining the world's players to the battle is not built.
+fn prepare(world: &mut World, scene: Entity, play_id: u32) {
+    let Some(held) = battle(world, scene, play_id) else {
+        return;
+    };
+    if held.state != BattleState::Init {
+        return;
+    }
+    let Some(row) = entry(world, held.play.entry_id) else {
+        return;
+    };
+    let single = held.kind == BattleKind::Direct && row.single_prepare_secs != 0;
+    let prepare_secs = if single {
+        row.single_prepare_secs
+    } else {
+        row.prepare_secs
+    };
+
+    let prepare_end_s = now_s(world) + u64::from(prepare_secs);
+    let timer = schedule_once(world, scene, play_id, prepare_secs, on_ready_timer);
+    with_battle(world, scene, play_id, |held| {
+        held.state = BattleState::Prepare;
+        held.prepare_end_s = prepare_end_s;
+        held.timers.ready = timer;
+    });
+
+    raise_state(world, scene, play_id);
+    broadcast_info(world, scene, play_id);
+}
+
+fn move_progress(world: &mut World, scene: Entity, play_id: u32, progress: u32) {
+    let moved = with_battle(world, scene, play_id, |held| {
+        let old = held.param.stage(held.progress);
+        held.progress = progress;
+        (
+            held.play,
+            old,
+            held.param.stage(progress),
+            held.param.progress_stages.len(),
+        )
+    });
+    let Some((play, old, current, stages)) = moved else {
+        return;
+    };
+
+    if old != current {
+        let evt = ScriptEvent {
+            param1: old,
+            param2: current,
+            param3: stages as i64 - 1,
+            ..ScriptEvent::default()
+        };
+        raise_event(
+            world,
+            scene,
+            play,
+            EventType::SceneMpPlayBattleStageChange,
+            evt,
+        );
+    }
+    broadcast_info(world, scene, play_id);
+}
+
+fn on_count_timer(world: &mut World, fired: Fired) {
+    let (scene, play_id) = (fired.owner, fired.payload as u32);
+    let Some(held) = battle(world, scene, play_id).cloned() else {
+        return;
+    };
+    let players = world_players(world);
+    if held.kind == BattleKind::Direct && players.len() > 1 {
+        if let Err(error) = interrupt(world, scene, play_id) {
+            debug!("scene play {play_id}: interrupt on a second player failed: {error}");
+        }
+        return;
+    }
+
+    let inside = players
+        .iter()
+        .filter(|&&uid| in_area(world, scene, held.play.entry_id, uid))
+        .count();
+    if held.state != BattleState::Init {
+        if inside < players.len() {
+            debug!("scene play {play_id}: players out of the area stay, born transfers not built");
+        }
+        return;
+    }
+
+    let min_players = match held.kind {
+        BattleKind::Direct => Some(1),
+        BattleKind::Match => {
+            let data = &world.resource::<GameData>().0;
+            let row = data.dungeon().mp_play_matches.get(play_id);
+            row.map(|row| row.min_players)
+        }
+    };
+    if min_players.is_some_and(|min| inside as u32 >= min) {
+        prepare(world, scene, play_id);
+    }
+}
+
+/// Official `onBattleReady`, which raises the state but sends no info.
+fn on_ready_timer(world: &mut World, fired: Fired) {
+    let (scene, play_id) = (fired.owner, fired.payload as u32);
+    let readied = with_battle(world, scene, play_id, |held| {
+        held.timers.ready = None;
+        if held.state != BattleState::Prepare {
+            return false;
+        }
+        held.state = BattleState::Ready;
+        true
+    });
+
+    if readied == Some(true) {
+        raise_state(world, scene, play_id);
+    }
+}
+
+/// Official `onBattleStart`: the duration's timer, then the state and the info.
+fn on_start_timer(world: &mut World, fired: Fired) {
+    let (scene, play_id) = (fired.owner, fired.payload as u32);
+    let state = battle(world, scene, play_id).map(|held| held.state);
+    if state != Some(BattleState::Prestart) {
+        return;
+    }
+    let duration = battle(world, scene, play_id).map_or(0, |held| held.param.duration);
+
+    let timer = schedule_once(world, scene, play_id, duration, on_stop_timer);
+    with_battle(world, scene, play_id, |held| {
+        held.state = BattleState::Start;
+        held.timers.start = None;
+        held.timers.stop = timer;
+    });
+
+    raise_state(world, scene, play_id);
+    broadcast_info(world, scene, play_id);
+}
+
+/// Official `onBattleStopTimer`: time up loses.
+fn on_stop_timer(world: &mut World, fired: Fired) {
+    let (scene, play_id) = (fired.owner, fired.payload as u32);
+    with_battle(world, scene, play_id, |held| held.timers.stop = None);
+
+    if let Err(error) = stop(world, scene, play_id, BattleEnd::Lose) {
+        debug!("scene play {play_id}: time up found no battle: {error}");
+    }
+}
+
+/// Official `isPlayerInBattleArea`: the current avatar in the battle's scene, inside the radius.
+fn in_area(world: &World, scene: Entity, entry_id: u32, uid: Uid) -> bool {
+    let Some(row) = entry(world, entry_id) else {
+        return false;
+    };
+    let Some(center) = row.center() else {
+        return false;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return false;
+    };
+    let here = world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.scene == scene);
+    let avatar = current_avatar(world, player).filter(|_| here);
+    let pos = avatar.and_then(|avatar| world.get::<Transform>(avatar));
+
+    pos.is_some_and(|pos| pos.pos.distance(center) < row.center_radius as f32)
+}
+
+fn entry(world: &World, entry_id: u32) -> Option<MpPlayGroupRow> {
+    let data = &world.resource::<GameData>().0;
+    data.dungeon().mp_play_groups.get(entry_id).cloned()
+}
+
+fn raise_state(world: &mut World, scene: Entity, play_id: u32) {
+    let Some(held) = battle(world, scene, play_id) else {
+        return;
+    };
+    let (play, state) = (held.play, held.state);
+    raise_on_groups(
+        world,
+        scene,
+        play,
+        EventType::SceneMpPlayBattleState,
+        state.code(),
+    );
+}
+
+/// Official `notifyGroupBattleState` and its kin: type, play and `param3`, the owner as uid.
+fn raise_on_groups(
+    world: &mut World,
+    scene: Entity,
+    play: ScenePlayRef,
+    kind: EventType,
+    param3: u32,
+) {
+    let evt = ScriptEvent {
+        param1: play.play_type.into(),
+        param2: play.play_id.into(),
+        param3: param3.into(),
+        ..ScriptEvent::default()
+    };
+    raise_event(world, scene, play, kind, evt);
+}
+
+/// Official `notifyGroupEvent`: each loaded group of the entry's notify list.
+fn raise_event(
+    world: &mut World,
+    scene: Entity,
+    play: ScenePlayRef,
+    kind: EventType,
+    evt: ScriptEvent,
+) {
+    let Some(row) = entry(world, play.entry_id) else {
+        return;
+    };
+    let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
+    let evt = ScriptEvent { uid: owner, ..evt };
+
+    for group_id in row.notify_groups() {
+        if let Some(group) = find_or_load_group(world, scene, group_id) {
+            raise_now(
+                world,
+                GroupEvent::new(kind, GroupTarget::Group(group), evt.clone()),
+            );
+        }
+    }
+}
+
+/// Official `broadcastBattleInfo`: every player of the scene.
+fn broadcast_info(world: &mut World, scene: Entity, play_id: u32) {
+    let Some(held) = battle(world, scene, play_id) else {
+        return;
+    };
+    let notify = ScenePlayBattleInfoNotify {
+        battle_info: Some(held.info()),
+        ..ScenePlayBattleInfoNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+fn with_battle<T>(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    change: impl FnOnce(&mut ScenePlayBattle) -> T,
+) -> Option<T> {
+    let mut battles = world.get_mut::<ScenePlayBattles>(scene)?;
+    battles.0.get_mut(&play_id).map(change)
+}
+
+fn schedule_once(
+    world: &mut World,
+    scene: Entity,
+    play_id: u32,
+    secs: u32,
+    callback: TimerFn,
+) -> Option<TimerId> {
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_secs(secs.into()),
+        repeat: Repeat::Once,
+        owner: scene,
+        callback,
+        payload: play_id.into(),
+    };
+    schedule(world, spec).ok()
+}
+
+/// Sorted, so the settle reaches the players in a fixed order.
+fn world_players(world: &World) -> Vec<Uid> {
+    let mut players: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    players.sort_unstable();
+    players
+}
+
+fn now_s(world: &World) -> u64 {
+    world.resource::<WallClock>().now().0 / 1000
+}
+
+fn whole_seconds(secs: u64) -> u32 {
+    u32::try_from(secs).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    const PLAY: ScenePlayRef = ScenePlayRef {
+        play_id: SCENE_PLAY,
+        play_type: 3,
+        entry_id: SCENE_PLAY_ENTRY,
+    };
+
+    fn enable_direct(harness: &mut Harness) {
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Direct).unwrap();
+        harness.settle();
+    }
+
+    fn state(harness: &Harness) -> BattleState {
+        battle(&harness.world, harness.scene(), SCENE_PLAY)
+            .unwrap()
+            .state
+    }
+
+    fn param(duration: u32, start_cd: u32) -> BattleParam {
+        BattleParam {
+            duration,
+            start_cd,
+            progress_stages: vec![0, 100, 200],
+            mode: 0,
+        }
+    }
+
+    /// A direct battle readied after its single prepare, prestarted and counted down.
+    fn started(harness: &mut Harness) {
+        harness.load_control_group();
+        enable_direct(harness);
+        harness.advance(SINGLE_PREPARE);
+        let scene = harness.scene();
+        prestart(&mut harness.world, scene, SCENE_PLAY, param(60, 3)).unwrap();
+        harness.advance(Duration::from_secs(3));
+        harness.sequence();
+        harness.drain();
+    }
+
+    fn play_lines(harness: &mut Harness) -> Vec<String> {
+        harness
+            .sequence()
+            .into_iter()
+            .filter(|line| line.contains("play "))
+            .collect()
+    }
+
+    #[test]
+    fn a_stage_is_the_last_threshold_reached_and_none_without_thresholds() {
+        let staged = param(0, 0);
+
+        assert_eq!(
+            [0, 99, 100, 199, 200, 500].map(|progress| staged.stage(progress)),
+            [0, 0, 1, 1, 2, 2]
+        );
+        assert_eq!(
+            [50, 150, 250].map(|progress| staged.stage_begin(progress)),
+            [0, 100, 200]
+        );
+        assert_eq!(BattleParam::default().stage(10), -1);
+        assert_eq!(BattleParam::default().stage_begin(10), -1);
+        assert!(staged.is_won(200) && !staged.is_won(199));
+    }
+
+    #[test]
+    fn a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare()
+    {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.sequence();
+
+        enable_direct(&mut harness);
+
+        assert_eq!(state(&harness), BattleState::Prepare);
+        assert_eq!(play_lines(&mut harness), ["9 play 49 3 2 2 1"]);
+        let infos = harness.sent::<ScenePlayBattleInfoNotify>();
+        let info = infos[0].1.battle_info.clone().unwrap();
+        assert_eq!((info.state, info.r#type, info.play_id), (2, 1, SCENE_PLAY));
+        harness.advance(SINGLE_PREPARE);
+        assert_eq!(state(&harness), BattleState::Ready);
+        assert_eq!(play_lines(&mut harness), ["9 play 49 3 2 3 1"]);
+    }
+
+    #[test]
+    fn a_matched_battle_waits_in_init_until_the_count_finds_its_minimum_inside() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+
+        harness.advance(COUNT_PERIOD);
+        assert_eq!(state(&harness), BattleState::Init);
+        harness.add_guest();
+        harness.advance(COUNT_PERIOD);
+
+        assert_eq!(state(&harness), BattleState::Prepare);
+    }
+
+    #[test]
+    fn a_direct_battle_is_interrupted_once_a_second_player_is_in_the_world() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        enable_direct(&mut harness);
+        harness.add_guest();
+        harness.sequence();
+
+        harness.advance(COUNT_PERIOD);
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(play_lines(&mut harness), ["9 play 54 3 2 2 1"]);
+        let interrupts = harness.sent::<ScenePlayBattleInterruptNotify>();
+        assert_eq!(interrupts[0].1.interrupt_state, 2);
+        assert!(harness.events::<ScenePlayBattleSettled>().is_empty());
+        let toggles = harness.events::<ScenePlayBattleToggled>();
+        let enabled: Vec<bool> = toggles.iter().map(|toggle| toggle.enabled).collect();
+        assert_eq!(enabled, [true, false]);
+        assert_eq!((toggles[1].owner, toggles[1].play_id), (OWNER, SCENE_PLAY));
+    }
+
+    #[test]
+    fn a_second_enable_is_refused_while_a_battle_runs() {
+        let mut harness = Harness::new();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+
+        let again = enable(&mut harness.world, scene, PLAY, BattleKind::Direct);
+
+        assert!(matches!(again, Err(PlayError::ScenePlayBattleState(_))));
+    }
+
+    #[test]
+    fn prestart_needs_a_ready_battle_then_starts_after_its_countdown_and_time_up_loses() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+        let early = prestart(&mut harness.world, scene, SCENE_PLAY, param(10, 3));
+        assert!(early.is_err());
+        harness.advance(SINGLE_PREPARE);
+        harness.sequence();
+
+        prestart(&mut harness.world, scene, SCENE_PLAY, param(10, 3)).unwrap();
+        harness.advance(Duration::from_secs(3));
+        assert_eq!(state(&harness), BattleState::Start);
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(
+            play_lines(&mut harness),
+            [
+                "9 play 49 3 2 4 1",
+                "9 play 49 3 2 5 1",
+                "9 play 51 3 2 0 1"
+            ]
+        );
+        assert_eq!(state(&harness), BattleState::None);
+        let settled = harness.events::<ScenePlayBattleSettled>();
+        assert_eq!((settled[0].is_win, settled[0].cost_time), (false, 10));
+        let results = harness.sent::<ScenePlayBattleResultNotify>();
+        assert_eq!((results[0].1.is_win, results[0].1.cost_time), (false, 10));
+    }
+
+    #[test]
+    fn progress_moves_the_stage_and_reaching_the_last_threshold_wins_with_the_time_left_as_score() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+        harness.advance(Duration::from_secs(20));
+
+        add_progress(&mut harness.world, scene, SCENE_PLAY, 150).unwrap();
+        harness.settle();
+        assert_eq!(
+            battle(&harness.world, scene, SCENE_PLAY).unwrap().progress,
+            150
+        );
+        add_progress(&mut harness.world, scene, SCENE_PLAY, 60).unwrap();
+        harness.settle();
+
+        assert_eq!(
+            play_lines(&mut harness),
+            [
+                "9 play 50 0 1 2 1",
+                "9 play 50 1 2 2 1",
+                "9 play 51 3 2 1 1"
+            ]
+        );
+        let settled = harness.events::<ScenePlayBattleSettled>();
+        assert_eq!(
+            (settled[0].is_win, settled[0].cost_time, settled[0].score),
+            (true, 20, 580)
+        );
+        assert_eq!(settled[0].players[0].uid, OWNER);
+    }
+
+    #[test]
+    fn progress_is_refused_outside_the_start_and_a_sub_floors_at_zero_in_any_state() {
+        let mut harness = Harness::new();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+
+        let refused = add_progress(&mut harness.world, scene, SCENE_PLAY, 10);
+        sub_progress(&mut harness.world, scene, SCENE_PLAY, 10).unwrap();
+
+        assert!(refused.is_err());
+        assert_eq!(
+            battle(&harness.world, scene, SCENE_PLAY).unwrap().progress,
+            0
+        );
+        assert!(add_progress(&mut harness.world, scene, 99, 10).is_err());
+    }
+
+    #[test]
+    fn uid_values_read_zero_until_set_and_reach_the_settle_then_clear_with_the_battle() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+
+        set_uid_value(&mut harness.world, scene, SCENE_PLAY, OWNER, "kills", 3).unwrap();
+        let held = battle(&harness.world, scene, SCENE_PLAY).unwrap();
+        assert_eq!(
+            (
+                held.uid_value(OWNER, "kills"),
+                held.uid_value(OWNER, "other")
+            ),
+            (3, 0)
+        );
+        fail(&mut harness.world, scene, SCENE_PLAY).unwrap();
+        harness.settle();
+
+        let settled = harness.events::<ScenePlayBattleSettled>();
+        assert_eq!(settled[0].players[0].values["kills"], 3);
+        assert_eq!(
+            battle(&harness.world, scene, SCENE_PLAY)
+                .unwrap()
+                .uid_value(OWNER, "kills"),
+            0
+        );
+        assert!(fail(&mut harness.world, scene, SCENE_PLAY).is_err());
+    }
+
+    #[test]
+    fn an_interrupt_after_the_ready_settles_the_battle_as_interrupted() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+
+        interrupt(&mut harness.world, scene, SCENE_PLAY).unwrap();
+        harness.settle();
+
+        assert_eq!(
+            play_lines(&mut harness),
+            ["9 play 54 3 2 5 1", "9 play 51 3 2 2 1"]
+        );
+        assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
+        assert!(interrupt(&mut harness.world, scene, SCENE_PLAY).is_err());
+    }
+
+    #[test]
+    fn the_team_entity_gadget_must_be_in_the_pack_and_a_direct_battle_counts_for_the_listing() {
+        let mut harness = Harness::new();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+
+        let unknown = set_team_entity_gadget(&mut harness.world, scene, SCENE_PLAY, GadgetId(1));
+        set_team_entity_gadget(&mut harness.world, scene, SCENE_PLAY, SEAL_GADGET).unwrap();
+
+        assert!(unknown.is_err());
+        assert_eq!(
+            battle(&harness.world, scene, SCENE_PLAY)
+                .unwrap()
+                .team_entity_gadget,
+            SEAL_GADGET
+        );
+        assert!(direct_battle_running(&harness.world, scene));
+    }
+
+    #[test]
+    fn a_uid_op_reaches_the_viewers_of_the_groups_gadget_and_needs_uids() {
+        let mut harness = Harness::new();
+        let group = harness.load_control_group();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+        let op = UidOp {
+            config_id: SEAL_CONFIG,
+            uids: vec![OWNER],
+            op: 0,
+            param_str: "random_buff_aster".to_owned(),
+            index: 6,
+            ..UidOp::default()
+        };
+        let empty = UidOp {
+            uids: Vec::new(),
+            ..op.clone()
+        };
+
+        uid_op(&mut harness.world, scene, SCENE_PLAY, group, op).unwrap();
+        let refused = uid_op(&mut harness.world, scene, SCENE_PLAY, group, empty);
+
+        assert!(refused.is_err());
+        let sent = harness.sent::<ScenePlayBattleUidOpNotify>();
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(
+            (sent[0].1.uid_list.clone(), sent[0].1.param_index),
+            (vec![OWNER.0], 6)
+        );
+    }
+}

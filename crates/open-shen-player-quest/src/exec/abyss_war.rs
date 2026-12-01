@@ -5,7 +5,9 @@ use open_shen_resources::QuestExec;
 use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams};
+use crate::content::ContentEvent;
 use crate::exec_state::{AbyssWar, exec_state};
+use crate::trigger::update;
 
 /// `["114,126,127", "1"]`: each listed level takes the state.
 pub(super) fn set_abyss_war_level_state(
@@ -20,6 +22,8 @@ pub(super) fn set_abyss_war_level_state(
     for level in levels {
         held.abyss_war.levels.insert(level, state);
     }
+
+    update(cx.world, cx.player, ContentEvent::ExecState);
     Ok(())
 }
 
@@ -35,6 +39,7 @@ pub(super) fn set_abyss_war_limit_region_state(
         .abyss_war
         .regions
         .insert(region, state);
+    update(cx.world, cx.player, ContentEvent::ExecState);
     Ok(())
 }
 
@@ -66,6 +71,7 @@ pub(super) fn add_abyss_war_account_data(
 
 pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     exec_state(cx.world, cx.player).abyss_war = AbyssWar::default();
+    update(cx.world, cx.player, ContentEvent::ExecState);
     Ok(())
 }
 

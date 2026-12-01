@@ -42,6 +42,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ShowReminderByUid", show_reminder_by_uid)?;
     bind(lua, lib, "StopReminder", stop_reminder)?;
     bind(lua, lib, "SetLimitOptimization", set_limit_optimization)?;
+    bind(lua, lib, "EnterCurve", enter_curve)?;
     bind(lua, lib, "sendShowCommonTipsToClient", show_common_tips)?;
     bind(lua, lib, "sendCloseCommonTipsToClient", close_common_tips)?;
     bind(lua, lib, "ShowClientGuide", show_client_guide)?;
@@ -707,6 +708,19 @@ fn set_limit_optimization(
     Ok(if here { 0 } else { -1 })
 }
 
+/// -1 for a uid not in the scene, else 0, sent nowhere: 7.2 has no message to enter a curve.
+fn enter_curve(
+    cx: &mut ScriptCx,
+    (uid, curve_id, point_id): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    if !in_scene(cx.world, cx.frame.scene, Uid(uid)) {
+        return Ok(-1);
+    }
+
+    debug!("uid {uid} enters curve {curve_id} at point {point_id}: nothing to send");
+    Ok(0)
+}
+
 /// `(reminder_id, {x, y, z}, radius)`: players whose current avatar is closer than `radius`.
 fn show_reminder_radius(
     cx: &mut ScriptCx,
@@ -1095,6 +1109,18 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
              Record(context, ScriptLib.SetLimitOptimization(context, 2, false))\n\
              Record(context, ScriptLib.SetLimitOptimization(context, 3, true))\n\
              Record(context, ScriptLib.SetLimitOptimization(context, 9, true))",
+        );
+        assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
+        assert_eq!(sent, []);
+    }
+
+    #[test]
+    fn enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.EnterCurve(context, 1, 50101001, 0, OceanCurrent))\n\
+             Record(context, ScriptLib.EnterCurve(context, 2, 50101001, 0))\n\
+             Record(context, ScriptLib.EnterCurve(context, 3, 50101001, 0, OceanCurrent))\n\
+             Record(context, ScriptLib.EnterCurve(context, 9, 50101001, 0, OceanCurrent))",
         );
         assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
         assert_eq!(sent, []);

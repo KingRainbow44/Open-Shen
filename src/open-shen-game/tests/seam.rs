@@ -531,6 +531,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         fishing_id: None,
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
+        crucible_config: None,
     }
 }
 

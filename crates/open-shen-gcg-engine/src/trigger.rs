@@ -1079,6 +1079,7 @@ impl Duel {
                 in_play,
                 token,
                 side,
+                per,
             } => {
                 let owner = self.owner(ctx.this);
                 let whose = match side {
@@ -1088,9 +1089,26 @@ impl Duel {
                 let first = self.cards.values().find(|card| {
                     card.owner == whose && card.id == in_play && self.in_play(card.guid)
                 });
-                first
+                let held = first
                     .and_then(|card| card.tokens.get(&token).copied())
-                    .unwrap_or(0)
+                    .unwrap_or(0);
+
+                held / per.max(1)
+            }
+            Value::Mastery { mastery, every } => {
+                let tokens = self
+                    .cur_character(ctx.this)
+                    .map(|character| &self.cards[&character].tokens);
+                let held = |key| {
+                    tokens
+                        .and_then(|tokens| tokens.get(&key).copied())
+                        .unwrap_or(0)
+                };
+                let added = held(TokenKey::ABC_ELEMENT_MASTERY_ADD);
+                let lost = held(TokenKey::ABC_ELEMENT_MASTERY_DOWN);
+                let raised = added.saturating_sub(lost).max(0) / every.max(1);
+
+                mastery.saturating_mul(raised.saturating_add(1))
             }
             Value::Var { token } => self
                 .cards

@@ -2335,6 +2335,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     let expected = [
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
+        ("AreaLevelOverrideMixin", (1, 0)),
         ("AttackByEnergy", (19, 0)),
         ("AvatarCombatMixin", (46, 0)),
         ("AvatarShareCDSkillStart", (52, 0)),
@@ -2398,6 +2399,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetGlobalValueByTargetDistance", (81, 0)),
         ("SetGlobalValueToOverrideMap", (1_884, 0)),
         ("SetGlobalValueV2", (15_029, 0)),
+        ("SetOvergrowDamgeToGlobalValue", (6, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetSystemValueToOverrideMap", (933, 0)),
@@ -4866,6 +4868,26 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         tables.instable_spray_buffs.get(22).unwrap().sgv,
         "SGV_ELEC_BUFF"
     );
+    let level = tables.instable_spray_levels.get(101).unwrap();
+    assert_eq!((level.gallery_id, level.buff_id_list.len()), (46001, 4));
+    let stages: Vec<(u32, u32)> = tables
+        .instable_spray_gacha
+        .iter()
+        .map(|row| (row.stage, row.stage_end_time))
+        .collect();
+    assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
+    assert_eq!(tables.mechanicus_map_points.len(), 34);
+    let irodori = &tables.irodori_chess;
+    assert_eq!(irodori.map_of_dungeon(7500).map(|map| map.map_id), Some(1));
+    assert_eq!(
+        irodori.levels.get(1).map(|level| level.hard_map_id),
+        Some(5)
+    );
+    assert!(irodori.is_tower_gadget(70350413));
+    let section = tables.fleur_fair_dungeons.get(20031).unwrap();
+    assert_eq!((section.initial_energy, section.energy_limit), (100, 500));
+    let group = tables.ability_groups.get(13).map(|row| row.activity_id);
+    assert_eq!(group, Some(2003));
 }
 
 #[test]
@@ -5342,6 +5364,12 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
     assert_eq!(realm.caps[&realm_currency], 10_000);
     assert!(realm.forbiddable.contains(&realm_currency));
+    let primogem = ItemLimitKey {
+        item_type: ItemType::Virtual,
+        index: 201,
+    };
+    assert_eq!(realm.caps[&primogem], 0);
+    assert!(!realm.forbiddable.contains(&primogem));
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
-    assert_eq!(caps, 367);
+    assert_eq!(caps, 25_299);
 }

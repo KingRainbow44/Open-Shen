@@ -395,7 +395,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement, chess or fungus fighter dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement, chess, Irodori chess or fungus fighter dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
@@ -462,6 +462,16 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.rolecombat"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(role_combat),
+    });
+    #[cfg(feature = "world-play")]
+    specs.push(CommandSpec {
+        name: "sceneplay",
+        aliases: &[],
+        usage: SCENEPLAY_USAGE,
+        summary: "open or close one of the player's scene plays, or drive its battle",
+        node: Some("command.sceneplay"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(scene_play),
     });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
@@ -849,6 +859,7 @@ const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [c
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
     | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
     | actdungeon amusement <stage_id> | actdungeon chess <map_id> \
+    | actdungeon irodori <level_id> [--hard] [card_id...] \
     | actdungeon fungus <dungeon_id> | actdungeon fungusplot <dungeon_id> <fungus_id...>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
@@ -868,7 +879,7 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy, slab, char amusement and chess starts; no fungus fighter or mist trial.
+/// The effigy, slab, char amusement, chess and Irodori chess starts; no fungus or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
@@ -880,6 +891,7 @@ fn start_of(
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
+    use open_shen_feature_activity::irodori::start_irodori_chess;
 
     let start = match request {
         ActivityDungeon::Effigy {
@@ -901,6 +913,11 @@ fn start_of(
             start_char_amusement(world, player, stage_id)
         }
         ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
+        ActivityDungeon::IrodoriChess {
+            level_id,
+            is_hard_map,
+            card_ids,
+        } => start_irodori_chess(world, player, level_id, is_hard_map, card_ids),
         ActivityDungeon::FungusFighter(_)
         | ActivityDungeon::MistTrial { .. }
         | ActivityDungeon::TrialAvatar { .. }
@@ -1184,6 +1201,71 @@ fn role_combat_arg(args: &[String]) -> Result<RoleCombatAction, String> {
     }
 }
 
+#[cfg(feature = "world-play")]
+const SCENEPLAY_USAGE: &str = "sceneplay open <play_id> | sceneplay close <play_id> | \
+     sceneplay battle <play_id> <1 direct | 2 lose | 3 win | 4 <progress>>";
+
+#[cfg(feature = "world-play")]
+#[derive(Debug, PartialEq, Eq)]
+enum ScenePlayAction {
+    Open(u32),
+    Close(u32),
+    Battle(u32, crate::seam::scene_play::GmBattle),
+}
+
+/// Official GM `SCENEPLAY`; `open` runs its `CREATE`, `ACTIVATE` and `OPEN` together.
+#[cfg(feature = "world-play")]
+fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use crate::seam::scene_play::{battle_by_gm, close_by_gm, open_by_gm};
+
+    let line = match scene_play_arg(args)? {
+        ScenePlayAction::Open(play_id) => {
+            open_by_gm(world, player, play_id)?;
+            format!("opened scene play {play_id}")
+        }
+        ScenePlayAction::Close(play_id) => {
+            close_by_gm(world, player, play_id)?;
+            format!("closed scene play {play_id}")
+        }
+        ScenePlayAction::Battle(play_id, op) => {
+            battle_by_gm(world, player, play_id, op)?;
+            format!("scene play {play_id} battle: {op:?}")
+        }
+    };
+    Ok(vec![line])
+}
+
+#[cfg(feature = "world-play")]
+fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
+    use crate::seam::scene_play::GmBattle;
+
+    let usage = || format!("usage: {SCENEPLAY_USAGE}");
+    let Some((action, rest)) = args.split_first() else {
+        return Err(usage());
+    };
+    if rest.is_empty() || rest.len() > 3 {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(rest);
+    let play_id = reader.u32("play_id").map_err(|error| error.to_string())?;
+    let numbers: Vec<&str> = rest[1..].iter().map(String::as_str).collect();
+
+    let action = match (action.to_ascii_lowercase().as_str(), numbers.as_slice()) {
+        ("open", []) => ScenePlayAction::Open(play_id),
+        ("close", []) => ScenePlayAction::Close(play_id),
+        ("battle", ["1"]) => ScenePlayAction::Battle(play_id, GmBattle::Direct),
+        ("battle", ["2"]) => ScenePlayAction::Battle(play_id, GmBattle::Lose),
+        ("battle", ["3"]) => ScenePlayAction::Battle(play_id, GmBattle::Win),
+        ("battle", ["4", progress]) => {
+            let progress = progress.parse().map_err(|_| usage())?;
+            ScenePlayAction::Battle(play_id, GmBattle::Progress(progress))
+        }
+        _ => return Err(usage()),
+    };
+    Ok(action)
+}
+
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const HIDEANDSEEK_USAGE: &str =
     "hideandseek start <map_id> | hideandseek endstage | hideandseek end";
@@ -1261,10 +1343,11 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         .to_ascii_lowercase();
     if !matches!(
         kind.as_str(),
-        "effigy" | "effigy2" | "slab" | "amusement" | "chess"
+        "effigy" | "effigy2" | "slab" | "amusement" | "chess" | "irodori"
     ) {
         return Err(usage());
     }
+    let is_hard_map = kind == "irodori" && reader.flag("hard");
     let id = reader.u32("id").map_err(text)?;
     if kind == "amusement" {
         reader.finish().map_err(text)?;
@@ -1273,6 +1356,17 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
     if kind == "chess" {
         reader.finish().map_err(text)?;
         return Ok(ActivityDungeon::Chess { map_id: id });
+    }
+    if kind == "irodori" {
+        let mut card_ids = std::collections::BTreeSet::new();
+        while reader.has_more() {
+            card_ids.insert(reader.u32("card_id").map_err(text)?);
+        }
+        return Ok(ActivityDungeon::IrodoriChess {
+            level_id: id,
+            is_hard_map,
+            card_ids,
+        });
     }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
@@ -2273,6 +2367,13 @@ mod tests {
         assert_eq!(parse("amusement 1"), Ok(amusement));
         let chess = ActivityDungeon::Chess { map_id: 9999 };
         assert_eq!(parse("Chess 9999"), Ok(chess));
+        let irodori = |is_hard_map, cards: &[u32]| ActivityDungeon::IrodoriChess {
+            level_id: 1,
+            is_hard_map,
+            card_ids: cards.iter().copied().collect(),
+        };
+        assert_eq!(parse("irodori 1"), Ok(irodori(false, &[])));
+        assert_eq!(parse("irodori 1 --hard 9 7"), Ok(irodori(true, &[7, 9])));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
@@ -2285,6 +2386,8 @@ mod tests {
             "amusement 1 2",
             "chess 1 2",
             "chess",
+            "irodori",
+            "irodori 1 x",
         ];
         for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
@@ -2423,6 +2526,47 @@ mod tests {
         for refused in ["", "lose", "win 1", "reset 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn sceneplay_parses_each_action_and_refuses_a_bad_line() {
+        use crate::seam::scene_play::GmBattle;
+
+        let parse = |line: &str| scene_play_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("open 2"), Ok(ScenePlayAction::Open(2)));
+        assert_eq!(parse("CLOSE 2"), Ok(ScenePlayAction::Close(2)));
+        assert_eq!(
+            parse("battle 2 1"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Direct))
+        );
+        assert_eq!(
+            parse("battle 2 2"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Lose))
+        );
+        assert_eq!(
+            parse("battle 2 3"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Win))
+        );
+        assert_eq!(
+            parse("battle 2 4 300"),
+            Ok(ScenePlayAction::Battle(2, GmBattle::Progress(300)))
+        );
+        let usage = Err(format!("usage: {SCENEPLAY_USAGE}"));
+        for refused in [
+            "",
+            "open",
+            "open 2 3",
+            "battle 2",
+            "battle 2 5",
+            "battle 2 4",
+            "battle 2 1 9",
+            "create 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("open x").is_err());
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]

@@ -27,7 +27,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
   drop row's rolls today, ever and per activity type since one of its schedules began) against
   the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
-  pass), and `ActivityBeginTimes`, each activity type's calendar begins.
+  pass), and `ActivityBeginTimes`, each activity type's calendar begins; `LimitTypeCounts` and
+  `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
+  under a limit type against its `OutputControlLimit` row's counts.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -88,7 +90,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (a `Material` when its buff has no row) and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
-  treasure map token, the slab token and the chess exp, obtained for their feature to apply),
+  treasure map token, the slab token, the fleur fair token and the chess exp, obtained for their
+  feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
   message type and item limit type, `limited` official's two-argument constructor) and the
   `BagLimits` (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world
@@ -121,7 +124,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `DropUtils::dropItems`, every drop roll: 017's roll, `RollError::Refused` past its row's
   counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
   obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
-  daily, weekly or monthly refresh.
+  daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
   item limit counts, the drop row counts and the obtain totals; trial gear is not saved.

@@ -628,9 +628,10 @@ and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: t
 `Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
 eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1
 whatever the set or clear answered, and tests only spheres and cubes; the native call runs that
-body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
-stub, and `tests/catalogue.rs` lists it, until its call sites or the 7.2 client make its meaning
-unambiguous; its meaning is never guessed.
+body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`, and `tests/catalogue.rs` lists it, until its call
+sites or the 7.2 client make its meaning unambiguous. It is bound to a neutral fallback (build-first
+sprint): -1 for a uid not in the scene, else 0, sending nothing, since the 7.2 protocol has no
+message that enters a curve (WLD-159).
 
 ### Executors (`exec.rs`)
 
@@ -1735,7 +1736,7 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
 | `SetPlayerStartGallery` | `(gallery_id, {uid, ...})` | `gallery::start_for` with the uids as a set | 0; -1 for a home scene, a non-integer entry, more than four uids or any refusal |
 | `SetHandballGalleryBallPosAndRot` | `(gallery_id, {x, y, z}, {x, y, z})` | `handball::set_ball` | 0; -1 without a running handball gallery or an axis |
 | `GetCoinCollectGalleryPlayerSkillInfo` | `(uid, gallery_id)` | the coin collect gallery's choice for `uid`, then its `CoinCollectSkillExcelConfigData` row | `{skill_no, recharge_speed_faster, collect_range_bigger}`, the flags 0 or 1; `{}` on any miss |
-| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then official `doBuffGacha` | `{}`: the gacha table is server-only (079#instable-spray-buff-gacha) |
+| `InstableSprayRandomBuffs` | `(gallery_id, stage)` | an instable spray gallery of the scene, then 051's `instable_spray::do_buff_gacha` | the rolled buff ids; `{}` without the gallery or where official's roll fails (WLD-343) |
 | `InstableSprayGetSGVByBuffId` | `(buff_id)` | the `InstableSprayBuffExcelConfigData` row's `sgv` | the key; `""` without the row |
 
 - A stage table entry that is not an unsigned integer is -1, as official
@@ -2057,9 +2058,11 @@ Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes throu
 script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
 `progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
 { duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
-script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
-play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
-name is bound to official's answer for a gadget without the component.
+script gadget carries one and no source holds the per-gadget values, so no 7.2 gadget holds a
+play (`079#gadget-play-configs`). Each name answers official's value for a gadget without the
+component below; with one (world-gadget's `GadgetPlay`, 051 "Gadget plays") it runs the play:
+0 on success, the read value for the getters, -1 for a refusal, and `GetGadgetPlayUidValue`
+-1 for a value past the int32 range.
 
 | Name | Lua arguments | Official answer without the component |
 |---|---|---|
@@ -2090,7 +2093,9 @@ name is bound to official's answer for a gadget without the component.
 - Tests (`play.rs`, through Lua on group 7 with a plain gadget 1):
   `every_gadget_play_name_is_bound_before_its_first_call`,
   `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
-  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
+  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
+  `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
+  `adding_zero_progress_answers_minus_one_even_on_a_started_play`.
 - In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
   something loads group 133001413.
 ### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
@@ -2700,7 +2705,7 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 | `GetMechanicusMonsterPoolVec` | `(group_id, play_index)` | the pool; `{}` without the play |
 | `SetMechanicusChallengeState` | `(group_id, play_index, card_id, effect_id, state)` | -1: without the play, and with it, since no card is ever picked |
 | `CreateFoundation` | `(param_list, config_id, point_config_id, main_group_id, play_index)` | 0 once the frame's group spawns `config_id`; -1 without the frame's group, the mechanicus play keyed `(main_group_id, play_index)`, or a spawn (already spawned, a dead one-off, no such config) |
-| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | -1: no built kind has a tower defense part |
+| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | 0 once each named gadget with its point in the frame's group is spawned (others logged and skipped); -1 without the frame's group, a whole number map, or a chess play keyed `(main_group_id, play_index)` (051 "Mechanicus stages and values", WLD-387) |
 | `AddChessBuildingPoints` | `(group_id, play_index, uid, delta)` | -1, as above |
 | `GetChessBuildingPoints` | `(group_id, play_index, uid)` | 0, as above |
 | `GetChessMonsterPoolIdVecByRound` | `(group_id, play_index, round)` | `{}`: no chess play exists |
@@ -2828,10 +2833,10 @@ Every scene play invite and owner message has a 7.2 command id: `ScenePlayOwnerC
 and `ScenePlayOwnerStartInviteReq` 22320 (009 11-24), their replies 1868 and 3522,
 `ScenePlayOwnerInviteNotify` 9925, `ScenePlayGuestReplyInviteReq` 25808 and its reply 5236,
 `ScenePlayGuestReplyNotify` 5176 and `ScenePlayInviteResultNotify` 4792. A battle still needs a
-play that an activity action opens, and no 7.2 scene play opens outside one (071), so no battle
-can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
-values, the play team entity, settle and rewards) is not built; each call answers official's
-value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
+play that an activity action opens, and no 7.2 scene play opens outside one (071); the GM
+`sceneplay open` (034) opens one. The battle is world-play's (051 "Scene play battles"); each
+call answers from it, and official's value below for a missing battle, in
+`open-shen-script-world-play`'s `scene_play.rs`.
 
 | Name | Lua arguments | Official answer without a battle |
 |---|---|---|
@@ -2884,23 +2889,22 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
 Each matches official 3.4 `script_lib.cpp`. The Irodori chess calls find
 `findPlay<SceneMultistagePlay>` keyed `(group_id, play_index)` (or `main_group_id`) and then its
 `IrodoriTowerDefensePlay` part; the fleur fair calls find `findPlay<FleurFairMultistagePlay>`.
-Neither kind is built (051 "Fleur fair and Irodori chess kinds"), so every call takes official's
-failure for a missing play, without reading its arguments, as batch 19's chess calls do.
+Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (WLD-349).
 
 | Name | Lua arguments | Returns |
 |---|---|---|
-| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | -1: no Irodori chess play exists |
-| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | 0, as above |
-| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | `{}`, as above |
-| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | -1, as above |
-| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1, as above |
-| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | -1, as above |
-| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | `{}`: no fleur fair play exists |
-| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | -1, as above |
-| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | -1, as above |
-| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
-| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
-| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
+| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | 0, 9254 for too few points, -1 past the maximum or without an Irodori chess play keyed `(group_id, play_index)` |
+| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | the play's points; 0 without the play |
+| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | the entry's cards; `{}` without the frame's group or the play |
+| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | 0 once a tower gadget (a gear's gadget) is killed; -1 without the frame's group, the play, the entity or for another gadget |
+| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1: the foundation part (048's `FoundationComp`) is not built |
+| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | 0 once the values are added to the tower's kept ones, gadget 0 to every gear's gadget; -1 without the frame's group, the play, for a gadget outside the gears or a key hashing to 0 |
+| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the gallery drawn per room; `{}` without a fleur fair play keyed `(group_id, play_index)` |
+| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | 0 once set (capped at the section's limit); -1 without the play |
+| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | 0 once added, a negative delta floored at 0; -1 without the play |
+| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | the uid's energy; 0 without the play or the uid |
+| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | 0 in a gallery stage with the uid in the scene; -1 otherwise or without the play |
+| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0: only official's unbuilt GM overrides set values |
 | `GetFleurFairDungeonSectionId` | `()` | 0 outside a dungeon or without the opening activity; else 062's latest section (`open-shen-script-feature-activity`) |
 
 - The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
@@ -2923,10 +2927,16 @@ failure for a missing play, without reading its arguments, as batch 19's chess c
   keyed `(9, 1)`, so a play of another kind at the key still fails, and an init of type 6 or 2
   answering -1 first: `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
   `the_fleur_fair_play_calls_answer_officials_failure` and
-  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`).
-- In-game: none. No 7.2 script calls the thirteen names or inits type 2 or 6: the fleur fair
-  dungeon's controller is empty (079#fleur-fair-dungeon-params-and-section-execs) and so are
-  the Irodori chess modules (079#tower-defense-controller-scripts).
+  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`). Since WLD-389 the
+  first is `the_irodori_chess_calls_answer_officials_failure_without_the_play`, beside
+  `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon. Since
+  WLD-349 the second is `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
+  beside `the_fleur_fair_calls_read_and_change_the_play` in a fleur fair dungeon.
+- In-game: none here; WLD-349 and WLD-389 hold the checks. The pack's `Common/WindFlora_Main`
+  inits type 2 and its gallery scripts call the fleur fair names
+  (079#fleur-fair-dungeon-params-and-section-execs); `Common/V2_6/TowerDefense_Challenge_V3.0`
+  inits type 6 and it and its gear module call the Irodori chess names
+  (079#tower-defense-controller-scripts).
 
 ### M8 custom dungeon and stake record bindings (batch 22, `open-shen-script-feature-ugc`, `open-shen-script-world-home`)
 
@@ -4435,6 +4445,17 @@ the feature each proves:
   `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
   Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
   `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: batch 18's thirteen calls answer
+  from 051's running battle, official 3.4 `script_lib.cpp`: the group lookup follows the frame
+  (`load_group_or_own`), the scene owner must be in the world and the play is the entry holding
+  the group. `PrestartScenePlayBattle` needs `duration` and `start_cd` and rising stage
+  thresholds led by 0; `AddScenePlayBattleProgress` cuts a float toward 0 and a negative add
+  goes to the sub; `ScenePlayBattleUidOp` reads its lists before the lookup, as before;
+  `CreateScenePlayGeneralRewardGadget` needs the entry's `generalRewardConfigId`, answers 0 for a
+  direct-to-bag entry and otherwise spawns the reward gadget in the reward group with 048's
+  `GeneralReward` of the owner's world level column (official pays each player at its own world
+  level; one drop is all 048 holds). Tests seen failing on `todo!()` first; in-game checks under
+  WLD-352, not run.
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-364, build-first sprint): `TrySetPlayerEyePoint` is bound
   in `vision.rs` as its Lua twin in the pack's `Common/TD_Lib.lua` (Design, post-3.4 names); the
   catalogue moves it to `Recovered` (455, 6, 4 and 1 by origin). The region shapes come from the
@@ -4451,3 +4472,20 @@ the feature each proves:
     `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test` and
     `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types` (split from the between test,
     which now asserts the kept point), the first three seen failing first.
+- [11-30-2026] `feat/client-recovery-gameplay-readers` (WLD-159, build-first sprint): `EnterCurve`
+  is bound to a neutral fallback in `fns/client.rs`: -1 for a uid not in the scene, else 0, and
+  nothing sent. Static reads of the 7.2 data: the base and v72 protocols name no curve message;
+  the one caller, `V4_0/Undersea_OceanCurrent`'s `SLC_EnterOceanCurrent`, is required only by
+  group 250101033 of scene 50101 (a test scene), and its curve type `OceanCurrent` is an unset
+  global, so the call passes nil there. Several 7.2 gadget ability files
+  (`ConfigAbility_Scene_V4_8_OceanCurrent`, `ConfigAbility_Scene_V6_0`,
+  `ConfigAbility_Scene_UnderSea` and others) send `SLC_EnterOceanCurrent` from their ocean current
+  entrances, so the 7.2 client's own curve move is the likely effect. Test
+  `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`, seen failing first.
+  The catalogue origin stays `Unrecovered`.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`:
+  `CreateScenePlayGeneralRewardGadget` pays each world player the reward column of its own world
+  level, through 048's `player_drops`, and leaves out a player past the columns, as official's
+  `qualify_info_map` from `findMpPlayRewardConfig`. Test
+  `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`, seen failing
+  first.

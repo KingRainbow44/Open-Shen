@@ -1789,3 +1789,16 @@ feature each proves:
   cap, and `onWeatherChange`'s `VISION_GATHER_ESCAPE` never reaches `onEnvAnimalTimeout`, so the
   flown-off butterflies give no slot back. The zone stays full until its refresh resets it, up to
   600 s after the clear; the spawner already does both. WLD-286's check now waits for that.
+- [11-30-2026] WLD-300 (open question 4) on `feat/client-recovery-gameplay-readers`, build-first
+  sprint, static reads of the 7.2 data only, not built.
+  - No file of the 7.2.0 pack's `BinOutput`, `ExcelBinOutput` or `Server` names group 133001112
+    or 133002114, so the flag's other writer reads no per-group row the pack carries.
+  - Both groups' 7.2 scripts match their 3.4 ones (one position written with decimals). They
+    differ in how the monster comes: 133002114 spawns it in its first suite (level 9, area 3),
+    133001112 raises it with `CreateMonster` from a region enter (level 22, area 2, `isOneoff`).
+  - The 7.2 client's code was not readable in this pass, so the writers of
+    `CIPDMGDJEDH.AMNJIIIALIG` (0x16D) other than `FOCDBPDGOEJ` stay untraced. Nothing the server
+    sends is known to set the flag, so there is nothing to build on a guess; the feature stays
+    open on client recovery. Static trace wanted: every write of that byte, and what the monster
+    ready path (0x14F739B10) checks before it.
+

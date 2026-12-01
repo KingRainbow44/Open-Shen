@@ -35,6 +35,8 @@ pub(crate) mod facts;
 #[cfg(feature = "feature-exploration")]
 mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod fleur_fair;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
@@ -53,6 +55,8 @@ pub(crate) mod home_world;
 mod hunting;
 mod intents;
 mod interact;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod irodori_chess;
 mod item;
 #[cfg(feature = "feature-activity")]
 mod ley_line;
@@ -79,6 +83,8 @@ pub(crate) mod role_combat;
 mod role_combat_stage;
 mod routes;
 mod scene;
+#[cfg(feature = "world-play")]
+pub(crate) mod scene_play;
 #[cfg(feature = "feature-shop")]
 mod shop;
 #[cfg(feature = "feature-gcg")]
@@ -191,6 +197,12 @@ fn build(r: &mut Registrar) {
     {
         achievement::register(r);
     }
+    #[cfg(feature = "feature-achievement")]
+    if r.has(open_shen_feature_achievement::PLUGIN.name)
+        && r.has(open_shen_player_quest::PLUGIN.name)
+    {
+        achievement::register_quest(r);
+    }
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
@@ -213,14 +225,20 @@ fn build(r: &mut Registrar) {
         coin_collect::register(r);
         crystal_link::register(r);
         effigy_v2::register(r);
+        fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
+        irodori_chess::register(r);
         luminance::register(r);
         mist_trial::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+        if r.has(open_shen_feature_match::PLUGIN.name) && r.has(open_shen_world_group::PLUGIN.name)
+        {
+            scene_play::register(r);
+        }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_play(r);
         }
@@ -283,6 +301,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         shop::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            shop::register_quest(r);
+        }
     }
     #[cfg(feature = "feature-tower")]
     if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {

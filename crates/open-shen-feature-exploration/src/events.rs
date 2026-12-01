@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::ActionReason;
-use open_shen_types::{GroupId, ItemCount, SceneId, Uid};
+use open_shen_types::{GroupId, ItemCount, MonsterId, SceneId, Uid, Vec3};
 
 use crate::CityId;
 use crate::blossom::BagReward;
@@ -129,6 +129,24 @@ pub struct HuntingAbilityGroup {
 }
 
 impl Intent for HuntingAbilityGroup {}
+
+/// The Natlan bounty monster in the owner's main scene, one per owner, run by the game seam.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NatlanBountyMonster {
+    /// `level` is the revised row level; the seam lifts it at `world_level` as a group's.
+    Spawn {
+        uid: Uid,
+        monster_id: MonsterId,
+        level: u32,
+        world_level: u32,
+        affixes: Vec<u32>,
+        pos: Vec3,
+    },
+    /// Gone already (killed, or the scene left) is fine.
+    Remove { uid: Uid },
+}
+
+impl Intent for NatlanBountyMonster {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbilityChange {

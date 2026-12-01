@@ -9,6 +9,7 @@ mod group;
 mod items;
 mod player;
 mod quest;
+mod records;
 pub(crate) mod scene;
 
 use std::sync::Arc;
@@ -21,7 +22,11 @@ use open_shen_resources::{
 };
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{
+    ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
+    UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK,
+    UNBUILT_QUEST_POT,
+};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -142,6 +147,8 @@ pub enum ContentEvent {
         coop: u32,
         point: u32,
     },
+    /// An exec wrote a scenery, Abyss war or events item state of `ExecState`.
+    ExecState,
 }
 
 impl ContentEvent {
@@ -181,6 +188,22 @@ const fn recovered(
     ContentHandler {
         kind,
         needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        update,
+        refresh,
+    }
+}
+
+/// A recovered content needing `plugin`; an `UNBUILT_*` name keeps its mains refused.
+const fn recovered_on(
+    plugin: &'static str,
+    kind: QuestContentType,
+    update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
+    refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
+) -> ContentHandler {
+    ContentHandler {
+        kind,
+        needs: Needs::Plugin(plugin),
         provenance: Provenance::Recovered,
         update,
         refresh,
@@ -521,6 +544,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         rename::avatar_rename_complete,
         Some(rename::avatar_rename_complete_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::GcgGuideProgress,
+        needs: Needs::Plugin(GCG),
+        provenance: Provenance::Recovered,
+        update: gcg::gcg_guide_progress,
+        refresh: None,
+    },
     official(
         QuestContentType::QuestGlobalVarEqual,
         quest::global_var_equal,
@@ -535,6 +565,28 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::QuestGlobalVarLess,
         quest::global_var_less,
         Some(quest::global_var_less_now),
+    ),
+    recovered_on(
+        ACHIEVEMENT,
+        QuestContentType::AchievementIsachieved,
+        player::achievement_isachieved,
+        Some(player::achievement_isachieved_now),
+    ),
+    recovered(
+        QuestContentType::EventsItemStatus,
+        records::events_item_status,
+        Some(records::events_item_status_now),
+    ),
+    recovered_on(
+        ACHIEVEMENT,
+        QuestContentType::AchievementStateEqual,
+        player::achievement_state_equal,
+        Some(player::achievement_state_equal_now),
+    ),
+    recovered(
+        QuestContentType::UnlockAnyTransPoint,
+        player::unlock_any_trans_point,
+        Some(player::unlock_any_trans_point_now),
     ),
     recovered(
         QuestContentType::ItemNumEqual,
@@ -561,16 +613,57 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::global_var_not_equal,
         Some(quest::global_var_not_equal_now),
     ),
+    recovered_on(
+        SHOP,
+        QuestContentType::ShopSellOut,
+        player::shop_sell_out,
+        Some(player::shop_sell_out_now),
+    ),
+    recovered_on(
+        UNBUILT_QUEST_CHECK,
+        QuestContentType::QuestCheckEqual,
+        records::quest_check_equal,
+        Some(records::quest_check_equal_now),
+    ),
     recovered(
         QuestContentType::PresentAtSpecificScene,
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
     ),
+    recovered_on(
+        UNBUILT_MISC_RENAME,
+        QuestContentType::MiscRenameComplete,
+        player::misc_rename_complete,
+        None,
+    ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
+    recovered_on(
+        UNBUILT_ABYSS_WAR_CLEAR,
+        QuestContentType::AbyssWarLevelStateEqual,
+        records::abyss_war_level_state_equal,
+        Some(records::abyss_war_level_state_equal_now),
+    ),
+    recovered_on(
+        UNBUILT_ABYSS_WAR_CLEAR,
+        QuestContentType::AbyssWarLimitReigonStateEqual,
+        records::abyss_war_limit_region_state_equal,
+        Some(records::abyss_war_limit_region_state_equal_now),
+    ),
     recovered(
         QuestContentType::ParentQuestStateEqual,
         quest::parent_quest_state_equal,
         Some(quest::parent_quest_state_equal_now),
+    ),
+    recovered_on(
+        UNBUILT_QUEST_POT,
+        QuestContentType::FinishAnyFoodCook,
+        craft::finish_any_food_cook,
+        None,
+    ),
+    recovered(
+        QuestContentType::SceneryStateEqual,
+        records::scenery_state_equal,
+        Some(records::scenery_state_equal_now),
     ),
     ContentHandler {
         kind: QuestContentType::ActivityEnd,
@@ -579,6 +672,22 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: activity::activity_end,
         refresh: Some(activity::activity_end_now),
     },
+    recovered_on(
+        UNBUILT_AVATAR_CATCH,
+        QuestContentType::AvatarCaptureAnimal,
+        items::avatar_capture_animal,
+        None,
+    ),
+    recovered(
+        QuestContentType::PlaceOccupied,
+        quest::place_occupied,
+        Some(quest::place_occupied_now),
+    ),
+    recovered(
+        QuestContentType::PlaceNotOccupied,
+        quest::place_not_occupied,
+        Some(quest::place_not_occupied_now),
+    ),
 ];
 
 pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler> {

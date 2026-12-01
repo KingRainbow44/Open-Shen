@@ -518,8 +518,8 @@ names that the pack's `Server/Gcg/Skill/` lacks, so a pack file of the same name
 built-in counts in the fingerprint like a pack script. The official configs are server-only
 (`079#gcg-skill-configs`); the scripts are Open Shen's reading of the 7.2 client's own rule text
 (client recovery: `GCGKeywordExcelConfigData` 101 to 107 and the descriptions of cards 106, 111,
-115, 116 and 117, from the text map), not recovered configs. Rule 3's 121 to 137 have no built-in
-and stay refused at setup.
+115, 116 and 117, from the text map), not recovered configs. Rule 3's 121 to 137 follow under
+"Rule 3 reactions (7.2)".
 
 | Skill | Reaction | On the hit | Then |
 |---|---|---|---|
@@ -579,9 +579,55 @@ the mode. The effects differ from rule 2's: Melt and Vaporize add 100% plus 100%
 Mastery, Overloaded switches the target to the previous character and swaps their places,
 Superconduct and Frozen add Frostbite stacks (ATK down 1, Physical taken up 1, no limit), Burning
 adds Perpetual Burn, Bloom deals a third of its Dendro Core stacks as Piercing to a random
-opponent, and Crystallize gives 3 Shield. They need what the engine lacks, Elemental Mastery, an
-ATK stat and automatic turns, so rule 3 stays refused at setup until Automatic Artistry is
-designed (GCG-65).
+opponent, and Crystallize gives 3 Shield.
+
+Built (GCG-65, 11-30-2026) as built-ins like rule 2's, from that text and the created cards'
+descriptions (client recovery, the text map). Elemental Mastery (keyword 62: "every 1 Elemental
+Mastery increases the effects of Elemental Reactions that the opponent receives by a factor of
+1") scales each number the text colours, so a colored `n` is `n × (1 + EM)`, written
+`Value::Mastery { mastery: n }`; Melt's is `Mastery { mastery: 1, every: 8 }` extra hits. A
+character's EM is its card's `GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD` (1001) less `_DOWN` (1002), the
+7.1 client's token numbers, floored at 0; nothing sets them until Automatic Artistry is built.
+
+| Skill | Reaction | On the hit | Then |
+|---|---|---|---|
+| 121, 122 | Melt, Vaporize | +100% and another 100% per 8 EM (`DamageBonus`) | |
+| 123 | Overloaded | +1 | if the target is its side's living active one: 1 Piercing to it and to its side's previous character, which switches in and takes its place (`CharacterOrder`) |
+| 124 | Superconduct | none | 1 Frostbite stack on each character of the target's side |
+| 125 | Electro-Charged | none | 1 Piercing to each character of the target's side, it included |
+| 126 | Frozen | none | 4 Frostbite stacks on the target |
+| 127 to 130 | Swirl | +1 | 1 of the swirled element to the rest of the target's side (not scaled) |
+| 131 to 134 (`Reaction_131`) | Crystallize | none | 3 points on the attacker's Shields (135), no limit |
+| 135 | Burning | none | 1 Perpetual Burn stack on the target |
+| 136 | Bloom | none | 1 stack on the attacker's Dendro Core (151), then Piercing of a third of its stacks, rounded down, to one random living opponent when that is 1 or more |
+| 137 | Quicken | none | 2 Catalyzing Field (131) stacks, at most 2 |
+
+Stacks are the created card's `GCG_TOKEN_LIFE`, added with `max_stack`; the cards: Catalyzing
+Field `Reaction_1311` (+1 to the owner's side's Electro or Dendro damage to any opposing
+character, one stack a hit), Perpetual Burn `Reaction_1331` (after its holder uses a skill,
+Pyro equal to its stacks to the holder) and `Reaction_1442` (End phase: the stacks halve, rounded
+down, and it leaves at 0), Shields `_Global_LifeAsShield`, Frostbite `Reaction_1501` (leaves after
+its holder uses a skill) and `Reaction_1391` (the next Physical hit its holder takes gets +stacks,
+then it leaves), Dendro Core `Reaction_1511` (after a character of the owner deals Pyro: Pyro equal
+to the stacks to every opposing character, then it leaves) and `Reaction_1512` (after Electro:
+Piercing equal to the stacks to the 2 opposing characters with the least HP, then it leaves).
+
+Vocabulary they add: `Value::Mastery`, `Effect::DamageBonus` (reaction `on_use` only, multiplied
+in after every `DamageMultiply`), `Value::InPlay.per`, the targets `EventCharacterSide`,
+`EventCharacterPrevious`, `OpponentTwoLowestHp` and `OpponentRandom` (one pick of the duel's
+random source, `Damage` only), `SwitchTo::EventCharacterPreviousSwapping`, and
+`Msg::CharacterOrder`, which multi sends as `change_character_index` (248).
+
+Not built, Automatic Artistry's own (037 "Discover refresh and character order (7.2)"): the
+automatic turns, the ATK stat Frostbite lowers (`GCG_TOKEN_ABC_ATK_DOWN`, 1006, is Frostbite's
+`tokenToShow`; its stacks are kept in `LIFE`, so the client shows no count) and what grants EM.
+Multi refuses every `PVE_ABC` game at create (12114), so rule 3 runs only in unit tests.
+
+Agent picks: Overloaded's Piercing hits both characters; Frostbite leaves whole on the Physical
+hit it raises; a Catalyzing Field stack adds 1, not its stack count, and one goes per hit (rule
+2's reading); Bloom's third is the reaction's (rule text), not the Dendro Core's (card text);
+Dendro Core hears only damage a character deals; Perpetual Burn hits after a skill, not after
+any action. The official configs would settle each (079 "GCG skill configs").
 
 ### Script vocabulary (stage 2)
 
@@ -2537,7 +2583,8 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Data: `Server/Gcg/PveIntention.json` (017, `GcgTables::pve_intentions`), one row per game,
   round and character slot: `{"gameId": 60111, "round": 1, "characterIndex": 0, "skillIds":
   [3302001]}`, keyed by all three. `characterIndex` is the slot in the side's character zone at
-  the start, so two copies of one monster stay apart. Server data: `079#gcg-pve-intentions`.
+  the start, so two copies of one monster stay apart; a row follows its character when a swap
+  (rule 3's Overloaded, op 3) moves it. Server data: `079#gcg-pve-intentions`.
 - Setup: `SeatSetup.intentions: Vec<PlannedIntention { round, character, skills }>`, filled by
   multi for the AI seat of a game with rows (037) and stored in `SeatSetupBin` field 8. A player
   seat's list is always empty.
@@ -2552,7 +2599,7 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Newcomers, as official `genOperation(false)`: `Field.round_planned` holds the characters that
   had their turn at an intention this round, the living ones at the roll. Each time the planned
   side's `Main` turn opens (`hand_turn`, after the cost notify), every living character outside
-  it joins it and takes its slot's row for the round, if one exists (the recording keeps a
+  it joins it and takes its starting slot's row for the round, if one exists (the recording keeps a
   revived monster's intention under the same round and slot); when one joined, a `SendMessage`
   pack carries `PveIntentionInfo` with every current intention of that side, as official sends
   the whole map again even when the newcomer got nothing.
@@ -2858,9 +2905,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   297 and NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
-- [ ] Rule 3's reaction skills 121 to 137: built-ins; until then rule 3 duels stay refused at
-  setup. The rule text is read (Rule 3 reactions (7.2)). Blocked: prerequisite, Automatic
-  Artistry, rule 3's only game (GCG-65).
+- [x] Rule 3's reaction skills 121 to 137: built-ins (Rule 3 reactions (7.2)); multi still
+  refuses rule 3's only game until Automatic Artistry is built (GCG-65).
 - [x] Stage 3: build the text map extraction for the card game tables (see the reminder under
   Data). Built in Open Shen as `tools/gcg-text/` (018, Design, "Card game text"; PLT-179).
 - [ ] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
@@ -3686,6 +3732,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [11-30-2026] GCG-68 on `feat/gcg-modes-tavern`: a hand card preview raises the copy's per-duel
   played count after the play resolves, as a real play does (test seen failing first). In-game:
   none new.
+- [11-30-2026] GCG-65 on `feat/gcg-engine-reactions-pve`: rule 3's reaction skills 121 to 137 and
+  their created cards run as built-ins ("Rule 3 reactions (7.2)"), with Elemental Mastery read
+  from the character's tokens; multi refuses `PVE_ABC` games at create, as Automatic Artistry's
+  turns, ATK and EM sources stay unbuilt. Tests seen failing first. In-game checks under GCG-65,
+  not run.
+- [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a PvE intention row follows the
+  character of its starting slot after a swap moves it ("PvE intentions (stage 5)"), and a
+  discover refresh drops the old offer's cards. Tests seen failing first.
 - [11-30-2026] GCG-81 slice 1 on `feat/gcg-engine-card-authoring`: 82 of the 637 deck-buildable
   cards named unwritten skills. Authored from their 7.2 text with the existing vocabulary (no new
   effect kind): Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro
@@ -3717,10 +3771,23 @@ proves; 037 (duel play) and 074 (player side) have their own:
     status on an opposing character or a shield combat status; a damage-reduction combat status
     without shield points is missed, as no condition reads combat statuses by tag. "After your
     character uses a Skill" is any of the owner's characters.
-  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`, so
-    Grieving Echo still sees it there.
+  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`;
+    Grieving Echo checks the rod on the same hit's `DealDamage`, which runs first.
   - Windcutter's Vanguard Momentum draws when any opposing combat status, or an opposing status
     tagged as a shield or damage reduction, leaves play.
+- [11-30-2026] GCG-81 slices 1 and 2 review fixes on `feat/gcg-engine-card-authoring-2`: Surging
+  Undercurrent curses on the Herald's defeat as its talent leaves play (the `CharacterDefeated`
+  trigger was never heard once the talent was stripped); Grieving Echo draws on a hit's
+  `DealDamage`, so the rod leaving on `TakeDamage` no longer depends on which side is current; Gales
+  of Reverie marks a Windfavored Charged Attack in `BeforeSkill`, so the last usage still gives
+  Descent; Swirling School of Fish's Pearl usage is a `per_round` trigger, so a round's first use
+  without a Pearl no longer spends it; Vanguard Momentum also names rule 3's Swirl reactions (127 to
+  130). Treacherous Torrent keeps the literal "lowest HP", an unhurt monster included. Pain for Pain
+  is unchanged: every dealt hit fires `TakeDamage`, a fully shielded one included, so its token
+  never stays half-armed. Defeat-path, shield, Crimson Witch, round-limit and tie tests added; the
+  ones pinning a fix seen failing first. Left open: a replaced Surging Undercurrent or Chain
+  Lightning Cascade still fires its leaving-play effect, as no condition tells a defeat from a
+  replacement. In-game: five new GCG-81 checks, not run.
 - [11-30-2026] GCG-81 slice 3 on `feat/gcg-engine-card-authoring-3`: 21 more deck-buildable cards
   authored from their 7.2 text: nine Elemental Transfiguration supports with their eighteen
   blessings, Goldflame Qucusaur Tyrant, Gluttonous Yumkasaur Mountain King, Guardian of Apep's

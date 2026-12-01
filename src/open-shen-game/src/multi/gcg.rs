@@ -26,12 +26,13 @@ use open_shen_proto::game::{
     GCGAskDuelRsp, GCGBackToDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify,
 };
 use open_shen_protobuf::Message;
+use open_shen_resources::GcgChallengeRow;
 use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
-    GcgBackToDuelReq, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify, GcgMatchDeck,
-    GcgOperateNotify, GcgPickAction, GcgPickCallReq, GcgPickStart, GcgPlayerData, GcgPushNotify,
-    GcgSettle, OfflineOp, offline_op,
+    GcgBackToDuelReq, GcgDuelChallenge, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify,
+    GcgMatchDeck, GcgOperateNotify, GcgPickAction, GcgPickCallReq, GcgPickStart, GcgPlayerData,
+    GcgPushNotify, GcgSettle, OfflineOp, offline_op,
 };
 use open_shen_transport::{BrokerError, Delivery, PartitionRpc, PartitionTopic};
 use open_shen_types::{Retcode, Uid};
@@ -475,6 +476,7 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
     let forbid = plan.forbid_finish_challenges.iter();
     let player = GcgPlayerData {
         forbid_finish_challenges: forbid.map(|challenge| challenge.0).collect(),
+        challenges: plan.challenges.iter().map(duel_challenge).collect(),
         ..seat(*uid, &plan.deck, plan.fixed_deck, player)
     };
 
@@ -491,6 +493,16 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
         ai_seat,
         ai_hp_bonus: plan.ai_hp_bonus,
         ..CreateGcgDuelReq::default()
+    }
+}
+
+/// Official `fillGCGChallengeData`: the row as the duel tracks it.
+fn duel_challenge(row: &GcgChallengeRow) -> GcgDuelChallenge {
+    GcgDuelChallenge {
+        id: row.id,
+        challenge_type: row.challenge_type.clone(),
+        progress: row.progress,
+        ..GcgDuelChallenge::default()
     }
 }
 
@@ -780,6 +792,12 @@ mod tests {
             pve: None,
             opponent: None,
             ai_hp_bonus: 4,
+            challenges: vec![GcgChallengeRow {
+                id: 15,
+                challenge_type: "GCG_CHALLENGE_ROUND_NUM".into(),
+                progress: 5,
+                ..GcgChallengeRow::default()
+            }],
         }
     }
 
@@ -815,6 +833,13 @@ mod tests {
         assert_eq!((seat.card_back_id, seat.field_id), (7, 8));
         assert!(seat.fixed_deck);
         assert_eq!(seat.forbid_finish_challenges, [13]);
+        let shown = GcgDuelChallenge {
+            id: 15,
+            challenge_type: "GCG_CHALLENGE_ROUND_NUM".into(),
+            progress: 5,
+            ..GcgDuelChallenge::default()
+        };
+        assert_eq!(seat.challenges, [shown]);
         assert_eq!(request.ai_seat, None);
     }
 
@@ -830,6 +855,7 @@ mod tests {
             plan: DuelPlan {
                 opponent: Some(opponent),
                 ai_hp_bonus: 0,
+                challenges: Vec::new(),
                 ..plan()
             },
             player: DuelProfile::default(),

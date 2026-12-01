@@ -103,12 +103,7 @@ impl ServerDynamicValues {
 }
 
 /// Official `createOrSetServerDynamicValue`: no notify, the client never sees this map.
-pub(crate) fn set_server_dynamic_value(
-    world: &mut World,
-    entity: Entity,
-    key: AbilityKey,
-    value: f32,
-) {
+pub fn set_server_dynamic_value(world: &mut World, entity: Entity, key: AbilityKey, value: f32) {
     let mut entity = world.entity_mut(entity);
     let mut values = entity
         .entry::<ServerDynamicValues>()

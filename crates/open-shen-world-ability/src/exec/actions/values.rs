@@ -66,7 +66,7 @@ pub(super) fn copy_global_value(
 }
 
 /// Official `getApplyEntityId`, looked up in the target's scene; 0 names nobody.
-fn modifier_applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
+pub fn modifier_applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     let key = ctx.modifier?;
     let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
     let scene = world.get::<InScene>(ctx.target)?.scene;

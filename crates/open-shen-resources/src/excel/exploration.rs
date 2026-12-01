@@ -99,6 +99,27 @@ impl BlossomRefreshType {
         };
         Some(code)
     }
+
+    /// The table name; `None` for a name 3.4 lacks.
+    pub const fn name(self) -> Option<&'static str> {
+        let name = match self {
+            Self::None => "BLOSSOM_REFRESH_NONE",
+            Self::Scoin => "BLOSSOM_REFRESH_SCOIN",
+            Self::Weapon => "BLOSSOM_REFRESH_WEAPON",
+            Self::Exp => "BLOSSOM_REFRESH_EXP",
+            Self::Crystal => "BLOSSOM_REFRESH_CRYSTAL",
+            Self::InfusedCrystal => "BLOSSOM_REFRESH_INFUSED_CRYSTAL",
+            Self::DragonSpineA => "BLOSSOM_REFRESH_DRAGON_SPINE_A",
+            Self::DragonSpineB => "BLOSSOM_REFRESH_DRAGON_SPINE_B",
+            Self::IslandSentryTowerA => "BLOSSOM_ISLAND_SENTRY_TOWER_A",
+            Self::IslandSentryTowerB => "BLOSSOM_ISLAND_SENTRY_TOWER_B",
+            Self::IslandBomb => "BLOSSOM_ISLAND_BOMB",
+            Self::BlitzRushA => "BLOSSOM_REFRESH_BLITZ_RUSH_A",
+            Self::BlitzRushB => "BLOSSOM_REFRESH_BLITZ_RUSH_B",
+            Self::Unknown => return None,
+        };
+        Some(name)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -918,6 +939,32 @@ mod tests {
         assert_eq!(row.refresh_cond_vec, [level]);
         assert_eq!(row.drop_vec[0].drop_id, DropId(207000400));
         assert_eq!(row.drop_vec[0].preview_reward, RewardId(4101));
+    }
+
+    #[test]
+    fn every_blossom_refresh_name_reads_back_as_its_type() {
+        let kinds = [
+            BlossomRefreshType::None,
+            BlossomRefreshType::Scoin,
+            BlossomRefreshType::Weapon,
+            BlossomRefreshType::Exp,
+            BlossomRefreshType::Crystal,
+            BlossomRefreshType::InfusedCrystal,
+            BlossomRefreshType::DragonSpineA,
+            BlossomRefreshType::DragonSpineB,
+            BlossomRefreshType::IslandSentryTowerA,
+            BlossomRefreshType::IslandSentryTowerB,
+            BlossomRefreshType::IslandBomb,
+            BlossomRefreshType::BlitzRushA,
+            BlossomRefreshType::BlitzRushB,
+        ];
+
+        for kind in kinds {
+            let name = kind.name().unwrap();
+            let read: BlossomRefreshType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
+            assert_eq!(read, kind, "{name}");
+        }
+        assert_eq!(BlossomRefreshType::Unknown.name(), None);
     }
 
     #[test]
