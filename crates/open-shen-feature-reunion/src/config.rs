@@ -83,10 +83,26 @@ pub(crate) fn watcher_set(tables: &ReunionTables, group: u32, level: u32) -> BTr
         .collect()
 }
 
+/// The only V2 schedule's watcher group, as 3.4's single schedule names its mission's group.
+pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
+    let mut schedules = tables.v2_schedules.iter();
+    let (Some(schedule), None) = (schedules.next(), schedules.next()) else {
+        return BTreeSet::new();
+    };
+
+    let group = schedule.watcher_group_id;
+    let rows = tables
+        .v2_watchers
+        .iter()
+        .filter(|row| row.watcher_group_id == group);
+    rows.map(|row| row.id).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionWatcherRow, Table,
+        Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionV2ScheduleRow,
+        ReunionV2WatcherRow, ReunionWatcherRow, Table,
     };
 
     use super::*;
@@ -172,6 +188,55 @@ mod tests {
         assert_eq!(current_schedule(&one).map(|row| row.id), Some(1005));
         assert_eq!(current_schedule(&two), None);
         assert_eq!(current_schedule(&ReunionTables::default()), None);
+    }
+
+    fn v2_tables(schedule_groups: &[u32]) -> ReunionTables {
+        let schedules = schedule_groups
+            .iter()
+            .zip(1..)
+            .map(|(group, id)| ReunionV2ScheduleRow {
+                id,
+                watcher_group_id: *group,
+            });
+        let watcher = |id, group| ReunionV2WatcherRow {
+            id,
+            watcher_group_id: group,
+            ..ReunionV2WatcherRow::default()
+        };
+        let watchers = vec![watcher(1, 10001), watcher(2, 10002), watcher(3, 10002)];
+
+        ReunionTables {
+            v2_schedules: Table::from_rows("v2 schedules", schedules.collect()).unwrap(),
+            v2_watchers: Table::from_rows("v2 watchers", watchers).unwrap(),
+            ..ReunionTables::default()
+        }
+    }
+
+    #[test]
+    fn the_only_v2_schedule_picks_its_groups_rows() {
+        assert_eq!(v2_watcher_set(&v2_tables(&[10002])), BTreeSet::from([2, 3]));
+        assert_eq!(v2_watcher_set(&v2_tables(&[10001])), BTreeSet::from([1]));
+    }
+
+    #[test]
+    fn several_or_no_v2_schedules_pick_no_watchers() {
+        assert!(v2_watcher_set(&v2_tables(&[10001, 10002])).is_empty());
+        assert!(v2_watcher_set(&v2_tables(&[])).is_empty());
+    }
+
+    #[test]
+    fn the_real_packs_v2_schedule_picks_the_ten_to_fifty_percent_locales() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+        let watchers = v2_watcher_set(&pack.activity().reunion);
+
+        assert!(watchers.contains(&53047) && watchers.contains(&53053));
+        assert!(!watchers.contains(&53002));
     }
 
     /// Official 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
