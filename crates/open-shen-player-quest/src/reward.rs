@@ -170,7 +170,7 @@ mod tests {
     const ECHO_SHELL: TypeName<NewActivityType> = TypeName::Known(NewActivityType::EchoShell);
     const HACHI_REWARD: ItemLimitType = ItemLimitType(2304);
 
-    /// Activity 5051 a Hachi, 1602 an Echo Shell; only the Hachi type has a reward limit type.
+    /// Activity 5051 a Hachi; activity 1602's type has no reward limit row in this fixture.
     fn activities() -> ActivityTables {
         let activity = |activity_id, activity_type| NewActivityRow {
             activity_id,
