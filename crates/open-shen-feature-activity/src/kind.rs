@@ -214,6 +214,7 @@ mod tests {
             NewActivityType::LeyLineChallenge,
             NewActivityType::GcgPve,
             NewActivityType::GcgFestival,
+            NewActivityType::GcgAutoBattleCard,
         ];
         for later in later_types {
             let name = TypeName::Unknown(later.excel_name().into());
