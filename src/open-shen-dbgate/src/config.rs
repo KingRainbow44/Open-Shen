@@ -55,6 +55,13 @@ impl Default for DbgateConfig {
 /// Reads `[dbgate]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
     let mut config: DbgateConfig = doc.section("dbgate")?;
+    if config.database.max_connections == Some(0) {
+        return Err(ConfigError::Invalid {
+            path: "dbgate.database".into(),
+            key: "max_connections",
+            detail: "must be above 0".into(),
+        });
+    }
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "dbgate".into(),
         key,
@@ -210,6 +217,17 @@ mod tests {
                 );
             }
             other => panic!("expected lanes refused, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_zero_max_connections_fails_to_load_under_its_own_key() {
+        match load_with_pool(1, 0) {
+            Err(ConfigError::Invalid { path, key, detail }) => {
+                assert_eq!((path.as_str(), key), ("dbgate.database", "max_connections"));
+                assert_eq!(detail, "must be above 0");
+            }
+            other => panic!("expected max_connections refused, got {other:?}"),
         }
     }
 
