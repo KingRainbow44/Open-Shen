@@ -208,7 +208,7 @@ pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) ->
         .collect()
 }
 
-/// Any game row's mode cards and reroll skip; a Heated Battle Mode with no rules refuses the game.
+/// Any game row's mode; `PVE_ABC` plays automatic, a festival mode with no rules is refused.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     if game.game_type == AUTOMATIC_ARTISTRY || game.mode_type == GcgFestivalMode::Abc {
         return Ok(DuelMode {
