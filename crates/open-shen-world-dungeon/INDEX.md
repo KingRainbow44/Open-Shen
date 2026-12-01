@@ -93,7 +93,8 @@ settle and its countdown.
   `InfoHooks::dungeon_id` (official `getDungeonId`).
 - `src/level_config.rs`: A dungeon's level entity configs: the creation's weighted
   `levelConfigMap` roll, official `tryAddLevelConfigBeforeNotify` (`add_level_config_set`, the id
-  kept only when its rows were added) and `add_level_configs` for the effigy and slab picks.
+  kept only when its rows were added), `add_level_configs` for the effigy and slab picks, and
+  `DroppedLevelConfigs`, a refused entry's configs that the same dungeon's next `create` keeps.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker` (with

@@ -14,7 +14,6 @@ use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
-use open_shen_world_scene::level_config::reset_level_configs;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
@@ -22,7 +21,7 @@ use crate::data::{notify_kills, notify_revise_level};
 use crate::def::{DungeonDef, PlayType};
 use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
-use crate::level_config::add_rolled_level_config;
+use crate::level_config::init_level_configs;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
@@ -178,12 +177,11 @@ pub(crate) fn create(
     let owner = world.resource::<WorldOwner>().uid;
     let now_s = world.resource::<WallClock>().now().0 / 1000;
     let weights = def.level_configs.clone();
+    let dungeon = def.id;
     let mut instance = DungeonScene::new(def, creator, entry_point);
     instance.transaction = transaction(instance.def.id, owner, now_s);
     world.entity_mut(scene).insert((revise, instance));
-    // drop_unused can leave the scene entity, so the last instance's configs go first.
-    reset_level_configs(world, scene);
-    add_rolled_level_config(world, scene, &weights);
+    init_level_configs(world, scene, dungeon, &weights);
     reset_instance_groups(world, scene);
     reset_instance_forces(world, scene);
     persistent::restore(world, scene);

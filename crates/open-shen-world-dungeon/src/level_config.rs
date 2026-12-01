@@ -1,15 +1,57 @@
 //! A dungeon's level entity configs: official `tryAddLevelConfigBeforeNotify` and its callers.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::DungeonDataType;
-use open_shen_world_scene::level_config::add_level_config;
+use open_shen_types::DungeonId;
+use open_shen_world_scene::level_config::{add_level_config, reset_level_configs};
 use tracing::warn;
 
 use crate::data::data_key;
 use crate::instance::DungeonScene;
 
+/// A refused entry's instance, its configs still on the scene `drop_unused` kept.
+#[derive(Component, Clone, Debug)]
+pub(crate) struct DroppedLevelConfigs {
+    dungeon: DungeonId,
+    ids: BTreeMap<u32, u32>,
+}
+
+pub(crate) fn keep_dropped_level_configs(world: &mut World, scene: Entity) {
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    let dropped = DroppedLevelConfigs {
+        dungeon: instance.def.id,
+        ids: instance.level_config_ids.clone(),
+    };
+
+    world.entity_mut(scene).insert(dropped);
+}
+
+/// At creation; the same dungeon on its dropped scene keeps the configs, so ability ids hold.
+pub(crate) fn init_level_configs(
+    world: &mut World,
+    scene: Entity,
+    dungeon: DungeonId,
+    weights: &[(u32, u32)],
+) {
+    let dropped = world.entity_mut(scene).take::<DroppedLevelConfigs>();
+    if let Some(dropped) = dropped.filter(|dropped| dropped.dungeon == dungeon) {
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+            instance.level_config_ids = dropped.ids;
+        }
+        return;
+    }
+
+    // drop_unused can leave the scene entity, so the last instance's configs go first.
+    reset_level_configs(world, scene);
+    add_rolled_level_config(world, scene, weights);
+}
+
 /// Official `randDungeonLevelConfigId` at creation, kept as `DUNGEON_DATA_LEVEL_CONFIG_ID`.
-pub(crate) fn add_rolled_level_config(world: &mut World, scene: Entity, weights: &[(u32, u32)]) {
+fn add_rolled_level_config(world: &mut World, scene: Entity, weights: &[(u32, u32)]) {
     let id = world
         .resource_mut::<WorldRng>()
         .pick_weighted(weights)
