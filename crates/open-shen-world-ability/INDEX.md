@@ -133,8 +133,8 @@ authorities read.
   which change a list of names, `attach_avatar_ability_groups` and
   `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
   alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars
-  or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify` for a changed, initialised
-  entity in a scene; a name the pack lacks warns once per world.
+  or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify`
+  for a changed, initialised entity in a scene; a name the pack lacks warns once per world.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
