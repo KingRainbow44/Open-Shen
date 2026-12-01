@@ -338,6 +338,8 @@ monster weapons and the monster death pipeline.
   resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
   `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
   outside co-op, else a `destroy_cd_s` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  Every destroy first emits `GeneralRewardDestroyed` (official `GeneralRewardDestroyEvent`, the
+  gadget's group, for the scene owner's activities).
   `CONDENSED_ROLLS`, the rolls of a condensed resin claim, shared by the blossom chest and 050's
   statue.
 - `src/reward_point.rs`: `RewardPoints` (official `PlayerWorld`'s reward points: by group and

@@ -5269,8 +5269,9 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   so a guest's seal clears the owner's battle. The settle closes the content as
   `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
   watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
-  `onGeneralRewardDestroy`) finishes a camp, but world-gadget raises no event when a general
-  reward gadget is destroyed, so nothing calls it yet and the camps refresh only once.
+  `onGeneralRewardDestroy`) finishes a camp; world-gadget's `GeneralRewardDestroyed` (official
+  `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner) reaches it
+  through the seam, so a refresh's camps finish and the mid NPC lays out the next.
 - Sumo: not built. `SumoSwitchTeamReq` switches the team of a running sumo stage dungeon, which
   is entered only through `SumoSelectTeamAndEnterDungeonReq` after `SumoSaveTeamReq`. Neither
   the 7.2 client nor the base schema carries a command for those two, so no stage can be entered

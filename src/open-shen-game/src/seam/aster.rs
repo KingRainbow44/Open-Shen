@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::aster::{
     AsterMidCampsChanged, holds_schedule, is_mid_open, mid_battle_ended, mid_camps,
-    select_mid_difficulty,
+    mid_reward_destroyed, select_mid_difficulty,
 };
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
@@ -11,6 +11,7 @@ use open_shen_proto::game::{
     SelectAsterMidDifficultyRsp, Vector,
 };
 use open_shen_types::{EntityCategory, EntityId, GroupId, Retcode, Uid};
+use open_shen_world_gadget::reward::GeneralRewardDestroyed;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
@@ -24,6 +25,7 @@ use tracing::debug;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(select_difficulty);
     r.on_event(on_seal_battle_ended);
+    r.on_event(on_reward_destroyed);
     r.on_event(on_camps_changed);
 }
 
@@ -112,6 +114,14 @@ fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
 
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         mid_battle_ended(world, player, event.group_id);
+    }
+}
+
+/// Official raises `GeneralRewardDestroyEvent` on the scene's owner, whoever took the reward.
+fn on_reward_destroyed(world: &mut World, event: &GeneralRewardDestroyed) {
+    let owner = world.resource::<WorldOwner>().uid;
+    if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
+        mid_reward_destroyed(world, player, event.group_id);
     }
 }
 

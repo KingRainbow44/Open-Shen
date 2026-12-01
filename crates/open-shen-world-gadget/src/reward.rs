@@ -107,6 +107,14 @@ pub struct GeneralRewardTaken {
 
 impl Event for GeneralRewardTaken {}
 
+/// Official `GeneralRewardDestroyEvent`, to the scene owner; `group_id` is 0 outside a group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GeneralRewardDestroyed {
+    pub group_id: GroupId,
+}
+
+impl Event for GeneralRewardDestroyed {}
+
 pub fn is_general_reward(world: &World, gadget: Entity) -> bool {
     world.get::<GeneralReward>(gadget).is_some()
 }
@@ -358,12 +366,15 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: interact off, dead and gone, then `EVENT_GENERAL_REWARD_DIE`.
+/// Official `destroySelf`: the owner's event, interact off, dead and gone, then
+/// `EVENT_GENERAL_REWARD_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
     let from = world.get::<FromGroup>(gadget).copied();
+    let group_id = from.map_or(GroupId(0), |from| from.group_id);
+    emit(world, GeneralRewardDestroyed { group_id });
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = from {
         report_death(world, gadget, from, Some(source_eid), None);
@@ -606,6 +617,10 @@ mod tests {
             gadget_id: PLAIN,
         };
         assert_eq!(harness.events::<GeneralRewardTaken>(), [taken]);
+        let destroyed = GeneralRewardDestroyed {
+            group_id: GroupId(7),
+        };
+        assert_eq!(harness.events::<GeneralRewardDestroyed>(), [destroyed]);
         let log = harness.log();
         assert_eq!(
             log,
@@ -642,9 +657,11 @@ mod tests {
         assert_eq!(taken, Err(Retcode::GENERAL_REWARD_HAS_TAKEN));
         assert_eq!(harness.log(), [format!("7 taken 1 {}", PLAIN.0)]);
 
+        assert!(harness.events::<GeneralRewardDestroyed>().is_empty());
         harness.advance(Duration::from_secs(10));
 
         assert_eq!(harness.log(), ["7 reward die 1"]);
+        assert_eq!(harness.events::<GeneralRewardDestroyed>().len(), 1);
         assert!(harness.world.get::<InScene>(gadget).is_none());
     }
 
