@@ -411,7 +411,7 @@ pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use excel::winter_camp::{
     WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    WinterCampSnowmanRow, WinterCampTables,
 };
 pub use formula::{
     BaseProps, avatar_base_props, drop, gcg_pick, monster_base_props, reward, weapon_base_props,

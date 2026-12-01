@@ -4734,6 +4734,9 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
     );
     assert_eq!(explore.drop_groups.len(), 5);
     assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
+    let snowman = camp.snowmen.get(2009001).unwrap();
+    assert_eq!(snowman.group_id_list.len(), 4);
+    assert_eq!(snowman.item_id_list.len(), 20);
 
     let hilichurl = tables.find_hilichurls.get(5024).unwrap();
     assert_eq!(hilichurl.level_ids.len(), 7);
