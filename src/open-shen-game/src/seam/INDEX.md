@@ -848,7 +848,8 @@ and info hooks, and the moderation callout.
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
   `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
-  trigger and the `widget_attached` `WorldReads` over the player's slots.
+  trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
+  world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance

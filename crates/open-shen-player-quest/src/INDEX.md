@@ -113,7 +113,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item), and the assumed `AVATAR_CAPTURE_ANIMAL` (the
   `"avatar;monster"` pair of a catch; its trigger is unbuilt, so its mains stay refused) and
-  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot, needing feature-widget).
+  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot; no widget config holds
+  220133, so its main stays refused).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
@@ -310,10 +311,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
-- `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP`, `TOWER` and `WIDGET` (the
+- `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER` (the
   plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet, which
-  keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
-  each kind's needs and provenance) and the sorted table lookup.
+  keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests
+  swap them, with each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's

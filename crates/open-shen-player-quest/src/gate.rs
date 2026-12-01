@@ -422,7 +422,8 @@ mod tests {
         };
         let shop = with_content(QuestContentType::ShopSellOut, None);
         let pot = with_content(QuestContentType::FinishAnyFoodCook, None);
-        let loaded = ["feature-craft", "feature-shop"];
+        let widget = with_content(QuestContentType::SpecificWidgetAttached, None);
+        let loaded = ["feature-craft", "feature-shop", "feature-widget"];
         let needs = |kind, plugin| {
             Startability::Blocked(vec![BlockReason::NeedsPlugin {
                 kind: HandlerKind::Content(kind),
@@ -443,6 +444,13 @@ mod tests {
             needs(
                 QuestContentType::FinishAnyFoodCook,
                 "unbuilt-quest-pot-cook"
+            )
+        );
+        assert_eq!(
+            startability_with(&widget, MAIN, &loaded, &handlers),
+            needs(
+                QuestContentType::SpecificWidgetAttached,
+                "unbuilt-widget-attach"
             )
         );
     }

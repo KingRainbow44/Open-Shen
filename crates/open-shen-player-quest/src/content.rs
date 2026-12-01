@@ -25,7 +25,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 use crate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
     UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_PLAYER_TRAIN,
-    UNBUILT_QUEST_CHECK, UNBUILT_QUEST_POT, WIDGET,
+    UNBUILT_QUEST_CHECK, UNBUILT_QUEST_POT, UNBUILT_WIDGET_ATTACH,
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
@@ -700,7 +700,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     recovered_on(
-        WIDGET,
+        UNBUILT_WIDGET_ATTACH,
         QuestContentType::SpecificWidgetAttached,
         items::specific_widget_attached,
         Some(items::specific_widget_attached_now),
