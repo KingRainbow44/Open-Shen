@@ -320,7 +320,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's `OutputControlLimit` rows lack the official 3.4 count columns; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -392,7 +392,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (3 tests): WLD-74, WLD-78, WLD-407
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (8 tests): WLD-74, WLD-78, WLD-407, WLD-409
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84, WLD-398
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
@@ -447,7 +447,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (10 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-106, CMB-111
-- [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (3 tests): CMB-114, CMB-115
+- [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (5 tests): DUN-1, DUN-2, DUN-3, DUN-5
 - [ ] **DUN 8.2** Group challenge conditions (11 tests): DUN-6, DUN-7, DUN-9, DUN-10, DUN-11, DUN-77, DUN-78
@@ -751,7 +751,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Card game card count limits"), server data (079 "GCG skill configs"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 898 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 929 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
 - [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of the points newer than 3.4): QST-232, QST-134 (test)
@@ -763,14 +763,13 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4686, 4690 and 4702): DUN-41
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4668, 4686, 4690, 4698 and 4702): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318
-- [ ] server data (079 "Fleur fair dungeon params and section execs", the ability group names): WLD-349 (test)
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
@@ -841,4 +840,4 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315
 - [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
-- [ ] server data (079 "World area ability groups"): CMB-116, WLD-409 (test)
+- [ ] server data (079 "World area ability groups", areas 60 and 61's `DynamicAbility_IceCreature_V7_2_Team`): WLD-409 (test)

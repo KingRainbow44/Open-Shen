@@ -1578,6 +1578,9 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
   `FleurFairDungeonWon` with the section's `successRewardId`, read from the running play or the
   one kept at its end; a loss or cancel grants nothing. The game seam hands both events to 062
   (`dungeon_finished`, `dungeon_won`, "Fleur fair kind").
+  (`abilityGroup`), which the 7.2 rows lack; the pack carries official 3.4's names on activity
+  2003's rows 13 to 26 (079 "Fleur fair dungeon params and section execs"). A row without a name
+  gives no group.
 - Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
   group stats, `reward_token_num`), the monster hurt stats and the GM overrides.
 - Tests (`fleur_fair.rs`):

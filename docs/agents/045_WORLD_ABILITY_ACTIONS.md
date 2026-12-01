@@ -566,8 +566,9 @@ fallback.
 - Zone attach: the 7.2 client's `WorldAreaConfigData` level 1 rows of Snezhnaya's areas 55 to 61
   name `DynamicAbility_IceCreature_V7_0_Team`, whose
   `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` is the frigid itself; "World area ability
-  groups" below holds them. The pack lacks the group definitions (`079#world-area-ability-groups`),
-  so nothing attaches until a pack carries them. Which zone adds `_Lv2`, `_Lv3`, the
+  groups" below holds them. The pack defines the group; areas 60 and 61's
+  `DynamicAbility_IceCreature_V7_2_Team` is still missing (`079#world-area-ability-groups`).
+  Which zone adds `_Lv2`, `_Lv3`, the
   `_HighPriority_*` and `_WarmArea` stays server data.
 - State, `exec/mixins/frigid.rs`: `FrigidMeter { frigid, energy }` on the player, runtime only,
   mirrored to the player's team entity as `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`
@@ -652,8 +653,9 @@ group adds and removes (044's `attach_ability_groups` and `detach_ability_groups
   as is.
 - Not built: the level 2 rows' groups. Official 3.4 has no rule for them, and whether the 7.2
   server holds them per level 2 area or with their level 1 area is not known.
-- The pack defines none of the groups the level 1 rows name (`079#world-area-ability-groups`);
-  each is warned about once per world and skipped until a pack carries them.
+- The pack defines every group the level 1 rows name but areas 60 and 61's
+  `DynamicAbility_IceCreature_V7_2_Team` (`079#world-area-ability-groups`), which is warned
+  about once per world and skipped until a pack carries it.
 
 Tests: the WLD-409 catalogue entry lists them (world-ability `area.rs`, resources
 `excel/scene.rs` and `tests/load.rs`); in-game, WLD-409's checks, one per region.
