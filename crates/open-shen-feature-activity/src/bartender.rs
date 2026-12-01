@@ -529,7 +529,8 @@ fn settle_level(world: &mut World, player: Entity) {
     let (activity, level_id, score) = (level.activity, level.level_id, level.score);
     let mut detail = read_detail::<BartenderDetailBin>(world, player, activity).unwrap_or_default();
     let Some(record) = detail.levels.get_mut(&level_id) else {
-        return warn!("bartender level {level_id} settled while locked");
+        warn!("bartender level {level_id} settled while locked");
+        return clear_level(world, player);
     };
 
     let best = record.max_score;
@@ -1486,5 +1487,20 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert!(is_running(&harness));
+    }
+
+    #[test]
+    fn a_settle_after_the_record_is_dropped_still_ends_the_level() {
+        let mut harness = start_bar_level();
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        activities.records.remove(&ActivityId(BARTENDER));
+
+        let end = u64::from(LEVEL_SECONDS) * 1000;
+        harness.advance_to(UnixMillis(
+            harness.world.resource::<WallClock>().now().0 + end,
+        ));
+
+        assert!(!is_running(&harness));
     }
 }
