@@ -156,6 +156,15 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     emit_player(world, owner_entity, changed);
 }
 
+/// Official `Avatar::getCurElementType` of an avatar entity, a copy included.
+pub fn element(world: &World, avatar: Entity) -> ElementType {
+    let Some(depots) = world.get::<AvatarDepots>(avatar) else {
+        return ElementType::None;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    depot_element(data.avatar(), depots.current)
+}
+
 /// Official `Avatar::getCurElementType`: the energy skill's element, `None` without one.
 fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
     let skill = tables
