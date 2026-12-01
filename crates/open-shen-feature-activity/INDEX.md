@@ -183,6 +183,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/echo_shell.rs`: The `ECHO_SHELL` kind (official `EchoShellActivity`): `EchoShellDetailBin`'s
   taken rewards and shells, summer time dungeon chests and shells and passed dungeons;
   `take_reward` (`EchoShellTakeRewardReq`), `take_shell` with `EchoShellUpdateNotify`,
+  the shell gadget's `check_shell_interact` and `interact_shell` (`ShellInteract`),
   `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
