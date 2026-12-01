@@ -47,6 +47,8 @@ pub enum NewActivityActionType {
     OpenVintageHuntingStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
+    OpenIrodoriChessStage,
+    OpenIrodoriMasterStage,
     OpenRegionSearch,
     CloseRegionSearch,
 }
@@ -107,6 +109,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             _ => return None,
@@ -275,6 +279,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL"),
             Some(NewActivityActionType::OpenCrystalLinkLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriChessStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriMasterStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

@@ -3230,9 +3230,10 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
   `is_common_content_closed` carries it (7.2 maps no such field). Official's kind hook
   `onContentClosed` (the fungus fighter's training observers and runtime) has nothing built to
   clear. The training and plot entries' content close checks are not built.
-- Not built: the training runtime (fungus select, backups, monster rounds, round settle, final
-  score and the per-dungeon snapshot): its three requests have no 7.2 command id, and its
-  monster spawning needs 050's dungeon play hooks no plan has designed for it.
+- Not built: the training runtime (fungus select, backups, monster rounds, round settle and the
+  per-dungeon snapshot): its three requests have no 7.2 command id, and its monster spawning
+  needs 050's dungeon play hooks no plan has designed for it. The final score and best score
+  are built (below).
 - Tests (each against a `todo!()` first): resources `the_cond_exec_names_read_as_their_actions`
   gains the cultivate name; `cond_exec.rs` `each_run_exec_reads_its_params` gains the exec;
   `fungus_fighter.rs` `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`,
@@ -3246,6 +3247,41 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
   `the_close_content_exec_closes_the_record_once_and_resends_the_info`.
 - In-game, unticked under FEA-267 and FEA-347 with `blocked: prerequisite`: the 7.2 client
   lacks both requests (PRO-176).
+
+### Fungus training final score (`fungus_fighter.rs`, agent, FEA-267, build-first sprint)
+
+Official `FungusFighterRuntimeMgr::calAndRecordFinalScore` and
+`FungusFighterActivity::recordFinalScore`, for the runtime's training gallery settle.
+
+```rust
+// 017: FungusTrainingDungeonRow gains base_score, base_time_score, time_param, defend_param,
+// die_param (f32, as official's columns)
+pub struct TrainingRun { pub used_time: u32, pub gadget_life_percentage: u32,
+    pub dead_fungus_num: u32 }
+pub fn settle_training(world: &mut World, player: Entity, dungeon_id: DungeonId,
+    run: TrainingRun) -> Option<(u32, bool)>;
+```
+
+- Score (official's floats): `baseScore`, plus `baseTimeScore - used_time * timeParam` when
+  positive, plus `gadget_life_percentage * defendParam`, less `dead_fungus_num * dieParam`,
+  floored at 0 and truncated. No training row answers `None`.
+- Record: an opening fungus fighter whose content is not closed, the dungeon open by its
+  `unlockDay`, and a score above the dungeon's best: the best is kept
+  (`FungusFighterDetailBin.training_best_scores`, `map<uint32, uint32> = 4`), the
+  `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` watchers step once where `param[0]` is the
+  dungeon and the score reaches `param[1]` (official `FungusFighterTrainingNewRecordScoreEvent`;
+  061 gains the leaf for 7.2's activity watchers from 1201731 and battle pass mission 76803),
+  and the info goes out. Answers the score and whether it was a new best.
+- Detail: each training dungeon's `best_score`.
+- Not built: the caller. The training gallery and its settle
+  (`onFungusFighterTrainingGallerySettleEvent`) wait on the runtime above, so nothing settles a
+  run on main yet.
+- Tests (each against a `todo!()` first): `fungus_fighter.rs`
+  `the_training_score_is_officials_base_time_defence_and_death_terms`,
+  `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`,
+  `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources
+  `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher
+  `fungus_training_reach_score_is_a_leaf_the_training_settle_reports`. In-game: FEA-267.
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
@@ -3952,8 +3988,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 - Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
   finished maps ascending (official's `std::set`); the exp and daily obtained exp are under
-  "Chess exp and level" below. Official's coin and punish end stay out: only the play's settle,
-  its coin reward (virtual item 130) and leaving a running play write them.
+  "Chess exp and level" below; the coin and punish end under "Chess coins and punish window".
 - `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
   close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
@@ -3974,8 +4009,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   a teach map passes; any other map before the teach map is finished
   `CHESS_TEACH_MAP_UNFINISHED`, then its `prevMapID` not finished `CHESS_PREV_MAP_UNFINISHED`.
   `check_enter_activity_dungeon` runs it for `DUNGEON_CHESS` after finding the opening record, so
-  050's candidate team refuses as official `checkEnterActivityDungeon` does. Official
-  `checkMatchDungeon`'s punish window is not built (nothing sets it).
+  050's candidate team refuses as official `checkEnterActivityDungeon` does. A dungeon match asks
+  `check_match_dungeon` instead (below).
 - `start_chess`: no opening `CHESS` record `ACTIVITY_CLOSE`; no map row `FAIL`; then
   `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
   `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
@@ -4003,9 +4038,9 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
   joins its map to the finished set and a teach map sets the flag; any settle resends the info.
   `opening_level` answers the opening chess's level for 051's `ChessReads`.
-- Not built: the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish`, and the
-  settle's exp, which official sums from the exhibition settle scores
-  (079#exhibition-keys-series-and-displays). `addExp` is built (below).
+- Not built: the settle's exp, which official sums from the exhibition settle scores
+  (079#exhibition-keys-series-and-displays). `addExp`, the coin and `dealPunish` are built
+  (below).
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `the_close_exec_closes_the_content_and_every_map`,
@@ -4018,6 +4053,55 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
+
+### Chess coins and punish window (`chess.rs`, agent, FEA-345, build-first sprint)
+
+Official `ChessActivity::addCoin`, `fillActivityCoinInfo`, `dealPunish` and `checkMatchDungeon`,
+with `ChessMultistagePlay::onLeaveScene` and `PlayerMatchComp`'s `DUNGEON_CHESS` case.
+
+```rust
+// player-core: AppliedVirtual gains ChessCoin (item 130), obtained like the chess exp
+// resources: ChessTables gains previews (`ActivityChessPreviewExcelConfigData`, `punishTime`)
+// world-play multistage/chess.rs: official `onLeaveScene`'s punish case, asked inside the leave
+pub fn leaves_running_play(world: &World, player: Entity) -> bool;
+// feature-match request.rs: the game sets it, as `CardGameCheck`
+pub struct ChessMatchCheck { pub check: Option<fn(&World, Entity, DungeonId) -> Result<(), Retcode>> }
+// chess.rs
+pub fn deal_punish(world: &mut World, player: Entity);
+pub fn check_match_dungeon(world: &World, player: Entity, dungeon_id: DungeonId)
+    -> Result<(), Retcode>;
+```
+
+- Save: `ChessDetailBin` gains `uint32 coin = 7; uint32 punish_over_time = 8;` (unix seconds).
+- Coin: item 130 obtained with an opening chess adds to `coin` and sends
+  `ActivityCoinInfoNotify`; no opening chess loses it, and an overflow (official
+  `CHESS_COIN_EXCEED_LIMIT`) is dropped with a warning. The kind's `coins` fills
+  `activity_coin_map` with `{130: coin}`. Only the play's rewards grant item 130 in official,
+  and the reward rows are 051's play settle, so a grant is its only source on main.
+- `dealPunish`: official runs `onLeaveScene` inline in every leave (a guest's move, logout,
+  kick, a disconnect past its grace, a move to another world, the last player leaving). The game
+  seam's `player_leaving` hook asks world-play's `leaves_running_play` (a running chess play
+  whose dungeon has not settled, phase `Created` or `Running`, official `DUNGEON_RESULT_NONE`)
+  and runs `deal_punish` there, while the player and the scene still exist and before a logout's
+  save snapshot; an event would land after both are gone. `deal_punish` sets `punish_over_time`
+  to now plus the activity's preview `punishTime` (600 s on 7.2) and resends the info. No opening
+  chess or no preview row does nothing. A solo quit settles the run first, so neither punishes.
+  Official's `tryUpdateStandbyPool` (the cards) is not built.
+- `check_match_dungeon` (official `PlayerMatchComp`'s chess case, then `checkMatchDungeon`): no
+  opening chess `ACTIVITY_CLOSE`; before `punish_over_time` `CHESS_IN_PUNISH_TIME` (9187, types
+  gains it); else `check_enter_dungeon`. 071's `check_dungeon` asks `ChessMatchCheck` for a
+  `DUNGEON_CHESS` dungeon (none set stays `ACTIVITY_CLOSE`); the game seam's `chess.rs` sets it.
+- The detail's `punish_over_time` carries the end; 7.2's detail has no such field.
+- Tests (each against a `todo!()` first): `chess.rs`
+  `chess_coins_obtained_while_open_show_as_item_130`,
+  `chess_coins_without_an_opening_chess_are_lost`,
+  `leaving_a_running_play_refuses_a_chess_match_for_the_punish_time`,
+  `a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody`; world-play
+  `a_guest_moving_out_of_a_running_chess_play_is_punished`,
+  `the_last_player_leaving_the_world_mid_play_is_punished_before_the_scene_goes`,
+  `leaving_after_the_settle_or_without_a_chess_play_punishes_nobody`; feature-match
+  `a_chess_dungeon_start_asks_the_chess_check`; resources `the_chess_rows_read_their_7_2_shapes`
+  reads the preview; player-core's classify test. In-game: FEA-345.
 
 ### Chess exp and level (`chess.rs`, agent, QST-181)
 
@@ -4088,8 +4172,9 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   Option<bool>`, `None` without an opening Irodori (the settle's `is_activity_end`); else the
   level's normal or hard best score (`IrodoriDetailBin.chess_levels`, an
   `IrodoriChessLevelBin` per level) takes a higher score, resends the info and answers
-  `Some(true)`; an equal or lower one `Some(false)`. Not built: official's
-  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report and the detail's chess level data. Tests
+  `Some(true)`; an equal or lower one `Some(false)`. The detail's maps show these bests and a hard
+  map opens against the normal one (below). Not built: official's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report. Tests
   `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
   `a_chess_settle_with_the_irodori_closed_records_nothing`.
 
@@ -4228,9 +4313,9 @@ fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
   step when `param[0]` is the theme; the same event drives both in official), the theme appended
   to the record's `IrodoriDetailBin.satisfied_themes` (official `satisfied_theme_id_vec`, in
   finish order), and an `ActivityInfoNotify` (official `notifyClientData`).
-- `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. Official's
-  `used_flower_list` (the edit request's shelves) and the poetry, chess and master halves stay
-  empty, as nothing builds them (agent).
+- `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. The
+  poetry half is under "Irodori poetry"; `used_flower_list` and the chess and master halves under
+  "Irodori chess cards, flower arranging and master levels".
 - Save: `IrodoriDetailBin { repeated uint32 satisfied_themes = 1; }` in `save.proto`.
 - 017: `ActivityTables::irodori_flower_themes`, `IrodoriFlowerThemeExcelConfigData` keyed by
   `themeId`, optional.
@@ -4332,6 +4417,119 @@ pub struct IrodoriPoetryFilled { pub uid: Uid, pub theme_id: u32 }
 - Tests: `irodori.rs` (a scan records its index once and raises the minimum once; each scan and
   fill refusal; a fill writes the quest var, chooses the line and moves to the next theme; a
   fill steps its theme's watcher; the detail's themes), 017's rows and fallback.
+
+### Irodori chess cards, flower arranging and master levels (`irodori.rs`, agent, FEA-358, build-first sprint)
+
+Official `IrodoriActivity`'s `equipCardForMap`, `unequipCardForMap`, `enterChessDungeon`,
+`onEditFlowerCombinationReq` past its scene checks, `execAction`'s `OPEN_IRODORI_CHESS_STAGE`
+and `OPEN_IRODORI_MASTER_STAGE`, and `toClient`'s chess, flower and master halves.
+
+```rust
+// 017: IrodoriChessMapRow gains card_pool, total_card_points; IrodoriChessLevelRow gains
+// unlock_hard_score, open_days (`open_day()`, `map_id(is_hard_map)`); IrodoriChessTables gains
+// cards (`IrodoriChessCardExcelConfigData`, `id` and `costPoints`) and `map_of_level`;
+// IrodoriFlowerThemeRow gains gadget_id, unlock_day, flower_group_id (`group_id()`);
+// ActivityTables gains irodori_flower_groups (`IrodoriFlowerGroupRow { group_id, flower_list }`,
+// each an `IrodoriFlowerSlot { slot_identifier, config_id }`) and irodori_master_levels
+// (`IrodoriMasterLevelRow { id }`, `IrodoriMasterLevelExcelConfigData`).
+// resources server/activity_exec.rs: OpenIrodoriChessStage, OpenIrodoriMasterStage.
+
+// irodori.rs
+pub fn equip_card(world: &mut World, player: Entity, card_id: u32, level_id: u32,
+    is_hard_map: bool) -> Result<(), Retcode>;
+pub fn unequip_card(world: &mut World, player: Entity, card_id: u32, level_id: u32,
+    is_hard_map: bool) -> Result<(), Retcode>;
+pub fn enter_irodori_chess(world: &World, player: Entity, level_id: u32, is_hard_map: bool)
+    -> Result<DungeonStart, Retcode>;
+pub struct FlowerArrangement {
+    pub used: BTreeMap<u32, u32>,
+    pub pass: BTreeMap<u32, u32>,
+    pub slots: Vec<(String, u32)>,
+}
+pub struct FlowerEdit { pub is_already_finished: bool, pub is_can_take_reward: bool }
+pub fn edit_flower_combination(world: &mut World, player: Entity, gadget_id: u32,
+    arrangement: &FlowerArrangement) -> Result<FlowerEdit, Retcode>;
+pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: ActivityId,
+    level_ids: &[u32]);
+```
+
+- Save: `IrodoriDetailBin` gains, after `chess_levels = 3`, `bool chess_open = 4`,
+  `repeated IrodoriChessMapBin chess_maps = 5` (`level_id`, `is_hard_map`, the equipped cards
+  ascending), `repeated IrodoriFlowerShelfBin flower_shelves = 6` (`gadget_id` ascending,
+  `map<uint32, uint32> used_flowers`) and `repeated IrodoriMasterDetailBin master_details = 7`
+  (`level_id`, `difficulty`, `is_have_try`, `is_finish`, `min_finish_time`). The map bests are
+  `chess_levels`, which `chess_dungeon_settled` writes; a detail saved with fields 1 to 3 only
+  reads unchanged.
+- Chess open: the kind's `on_exec` takes `OPEN_IRODORI_CHESS_STAGE` (cond 2012104 on 7.2), sets
+  `chess_open` once and resends the info. The chess's open day is the `DAYS_GREAT_EQUAL` param
+  of the activity's cond (through `ActivityIndex`) whose meet exec opens it (official
+  `getIrodoriChessOpenDayByActivityId`; 3 on 7.2), 0 without one.
+- Login: a record whose chess or master open cond (2012104, 2012108 to 2012111) was met while
+  those execs were unknown never ran them, and a met cond's meet execs do not run again. The
+  kind's `on_login` opens the chess and each master level its met conds' execs name, as
+  `chess.rs`'s `on_login` does for the close exec.
+- Level open (official `checkLevelMapOpen`): chess not open 10301; now before the begin of open
+  day `openDays + chess open day - 1` (official `getBeginTimeByOpenDay`) 10302; a hard map whose
+  level's `unlockHardScore` is above the normal map's best score in `chess_levels` 10303. 7.2 strips `openDays`;
+  official 3.4's rows hold each level's id, so a row without it reads that (079 "Irodori flower
+  answers and chess level days").
+- Equip, in official order: no opening Irodori `ACTIVITY_CLOSE`; no card row, level row or map 5;
+  the level open check; a card outside the map's `cardPool` 5; already equipped 10304; the
+  pooled cards with a row plus the new one past `totalCardPoints` 10305. Else the card joins the
+  map's set and the info goes out.
+- Unequip: the level, map and open checks, then card 0 clears the set (an empty set 10306), any
+  other card needs its row (5) and to be equipped (10306). The info goes out.
+- Enter: the same checks, then the equipped cards filtered by row and pool (official
+  `filterValidChessCards`) past `totalCardPoints` 10307. Else the map's dungeon with
+  `ActivityDungeon::IrodoriChess` and those cards. The game seam's `EnterIrodoriChessDungeonReq`
+  (base command 1868; no 7.2 command id) enters it with the map's `entryPointId` as the return
+  point where the current scene has it, as `EnterChessDungeonReq` does; the dungeon entry checks
+  (MP mode among them) are `enter_activity_dungeon`'s. The console's `actdungeon irodori` keeps its explicit cards.
+- The chess settle's best scores are `chess_dungeon_settled`'s ("Fleur fair and Irodori");
+  `IRODORI_CHESS_STAGE_REACH_SCORE` still has no leaf.
+- Flower edit, the activity half (official past the handler's scene, entity and world-home
+  `check_tree` checks, which wait on the request's command id): no opening Irodori
+  `ACTIVITY_CLOSE`; no theme with the shelf's gadget id or a day index below its `unlockDay` -1;
+  the other shelves' flowers plus this arrangement's past the held counts, or a pass part item
+  not held, 609 (official `checkUsedCount`). Else the shelf's usage is saved; a satisfied theme
+  answers `is_already_finished`; a theme whose group has no row answers -1 with the shelf saved
+  and no info, as official; otherwise an arrangement whose slots match the theme group's
+  `flowerList` exactly (same size, each slot once, each its config id) satisfies the theme as
+  the GM does and answers `is_can_take_reward`. The info goes out.
+- Deliberate deviation: an empty `flowerList` satisfies nothing. Official compares sizes first,
+  so an empty arrangement would satisfy a group with no slots; 7.2's stripped rows are all empty,
+  and the guard keeps an empty shelf from finishing every theme.
+- 7.2 strips the group answers (`IrodoriFlowerGroupExcelConfigData` rows hold only `groupId`),
+  so no arrangement satisfies a theme until the pack carries official 3.4's rows (079 "Irodori
+  flower answers and chess level days"). The theme's group id falls back to the theme id, as
+  every official 3.4 row has it.
+- Master open: cond execs' `OPEN_IRODORI_MASTER_STAGE` (conds 2012108 to 2012111) parse every
+  param as a level id (one bad param refuses the exec); each level not yet open with an
+  `IrodoriMasterLevelExcelConfigData` row gets difficulties 1, 2 and 3, as official
+  `IrodoriMasterLevelData::init`; a level with no row is skipped with a warning. The info goes
+  out.
+- Not built: the master galleries (official `IrodoriMasterGallery`: the trial avatars, the
+  cutscene, the timer and the settle that writes `is_finish`, `min_finish_time` and reports
+  `IRODORI_FINISH_MASTER_STAGE`), so `IrodoriMasterStartGalleryReq` stays unhandled and the
+  watcher has no leaf.
+- Detail (official `toClient`): `used_flower_list` sums every shelf; `chess_data` is open flag
+  and one entry per level row (open time, both maps' ids, best scores and filtered equipped
+  cards); `master_level_list` one entry per open level with its difficulties.
+- Tests (each against a `todo!()` first): `irodori.rs`
+  `the_chess_opens_on_its_cond_day_and_each_level_a_day_after_the_last`,
+  `equipping_needs_the_chess_the_levels_day_the_pool_and_the_points`,
+  `a_hard_map_needs_its_normal_maps_unlock_score`,
+  `unequipping_takes_one_card_or_every_card_off`,
+  `entering_plays_the_maps_dungeon_with_its_pooled_cards_within_the_points`,
+  `the_master_exec_opens_each_difficulty_of_its_level_once`,
+  `a_record_whose_open_execs_were_skipped_opens_the_chess_and_masters_on_login`,
+  `a_detail_main_saved_reads_its_themes_and_chess_bests`,
+  `an_arrangement_matching_its_group_satisfies_the_theme_once`,
+  `a_doubled_slot_a_short_arrangement_or_a_stripped_group_satisfies_nothing`,
+  `a_theme_without_its_group_row_keeps_the_shelf_and_fails_unless_satisfied`,
+  `every_shelfs_flowers_must_be_held_at_once_and_the_detail_sums_them`,
+  `an_unknown_shelf_a_locked_theme_or_a_closed_activity_is_refused`; `cond_exec.rs`'s parse
+  tests; resources' row tests. In-game: FEA-358.
 
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 

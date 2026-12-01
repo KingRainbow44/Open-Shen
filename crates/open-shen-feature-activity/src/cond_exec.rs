@@ -21,6 +21,7 @@ use crate::graven_innocence::{self, GravenExec};
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
+use crate::irodori;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::region_search;
@@ -69,6 +70,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// `IrodoriMasterLevelExcelConfigData` ids.
+    OpenIrodoriMasterStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -157,13 +160,15 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::OpenWinterCampRace
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
-        | Action::CloseChessContent => CondAction::Kind(action),
+        | Action::CloseChessContent
+        | Action::OpenIrodoriChessStage => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::OpenIrodoriMasterStage => CondAction::OpenIrodoriMasterStages(listed(params)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -365,6 +370,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
+        }
+        CondAction::OpenIrodoriMasterStages(levels) => {
+            irodori::open_master_levels(world, player, activity, &levels)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
@@ -622,6 +630,14 @@ mod tests {
                 CondAction::OpenVintageHuntingStages(vec![2, 3]),
             ),
             (
+                exec(Action::OpenIrodoriMasterStage, &["1", "2"]),
+                CondAction::OpenIrodoriMasterStages(vec![1, 2]),
+            ),
+            (
+                exec(Action::OpenIrodoriChessStage, &[]),
+                CondAction::Kind(Action::OpenIrodoriChessStage),
+            ),
+            (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
             ),
@@ -718,6 +734,10 @@ mod tests {
             (exec(Action::UnlockPoint, &[]), ExecError::BadParams),
             (exec(Action::AddSceneTag, &["4"]), ExecError::BadParams),
             (exec(Action::OpenRegionSearch, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenIrodoriMasterStage, &["1", "two"]),
+                ExecError::BadParams,
+            ),
         ];
         for (exec, expected) in refusals {
             assert_eq!(parse(&exec), Err(expected), "{exec:?}");

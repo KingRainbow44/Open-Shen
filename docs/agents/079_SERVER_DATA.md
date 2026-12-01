@@ -5266,3 +5266,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-409, CMB-116: the pack's `BinOutput/AbilityGroup/AbilityGroup_WorldArea.json`
   defines the other 44 groups the area rows name, `DynamicAbility_IceCreature_V7_0_Team` among
   them, so the Snezhnaya frigid attaches in areas 55 to 61.
+
+### Irodori flower answers and chess level days
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Irodori chess cards, flower arranging and master
+  levels", `irodori.rs`; 017's `IrodoriFlowerGroupRow`, `IrodoriFlowerThemeRow::group_id` and
+  `IrodoriChessLevelRow::open_day`).
+- **Missing:** `IrodoriFlowerGroupExcelConfigData.flowerList` (each slot's `slotIdentifier` and
+  `configId`: the arrangement that satisfies a flower theme), `IrodoriFlowerThemeExcelConfigData`'s
+  group id and `IrodoriChessLevelExcelConfigData.openDays`. Without the slot list no arrangement
+  satisfies a theme through the edit request (the GM finish still does). A theme without a group
+  id takes its own id and a level without `openDays` its level id, as every official 3.4 row has
+  them. Official 3.4's four group rows hold eight slots each (`FrontScene`, `BehindScene` and
+  `VitalFlower1` to `VitalFlower6`); the next pack should carry them.
+- **Why server-side:** the 7.2 client's rows drop these columns; only the server compares an
+  arrangement with its group and gates a chess level by day.
+- **Packets:** `ActivityInfoNotify` (down, mapped) or `GetActivityInfoRsp` for an open Irodori:
+  `irodori_info.chess_data.level_data_list[].open_time` per level. The flower answer never
+  leaves the server; `IrodoriEditFlowerCombinationRsp` (down, unmapped) only says whether an
+  arrangement satisfied its theme.
+- **Derivation:** each level's `open_time` against the schedule's day starts and the chess open
+  cond's day gives `openDays`; one recording covers every level. The slot answers can only be
+  confirmed one arrangement at a time from `is_can_take_reward`.
+- **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
+  the flower answers are guess only.
+- **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.

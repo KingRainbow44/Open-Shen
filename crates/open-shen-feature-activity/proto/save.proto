@@ -127,6 +127,8 @@ message FungusFighterDetailBin {
   uint32 capture_order = 2;
   // Ascending; official `unlock_cultivate_id_set_`.
   repeated uint32 unlocked_cultivates = 3;
+  // Official `fungus_training_dungeon_map_`'s best scores by dungeon.
+  map<uint32, uint32> training_best_scores = 4;
 }
 
 message FungusBin {
@@ -394,6 +396,10 @@ message ChessDetailBin {
   uint32 exp = 5;
   // Day index from 1 to the exp obtained that day.
   map<uint32, uint32> daily_obtained_exp = 6;
+  // Official `coin_`, virtual item 130.
+  uint32 coin = 7;
+  // Unix seconds until which a chess dungeon match is refused.
+  uint32 punish_over_time = 8;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
@@ -470,12 +476,43 @@ message IrodoriDetailBin {
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
   // By chess level; official `ChessLevelData` without its map ids.
   map<uint32, IrodoriChessLevelBin> chess_levels = 3;
+  // Official `chess_data_.is_open`.
+  bool chess_open = 4;
+  // One per level and difficulty touched, official `level_data_map`.
+  repeated IrodoriChessMapBin chess_maps = 5;
+  // Official `flower_shelf_data_map`, ascending by shelf gadget.
+  repeated IrodoriFlowerShelfBin flower_shelves = 6;
+  // Official `master_level_map_`, one per open level and difficulty.
+  repeated IrodoriMasterDetailBin master_details = 7;
 }
 
 // Official `ChessLevelData`'s two `ChessMapData` best scores.
 message IrodoriChessLevelBin {
   uint32 normal_best_score = 1;
   uint32 hard_best_score = 2;
+}
+
+// Official `ChessMapData`'s equipped cards of a level's normal or hard map.
+message IrodoriChessMapBin {
+  uint32 level_id = 1;
+  bool is_hard_map = 2;
+  // Ascending, as official's set.
+  repeated uint32 equipped_cards = 3;
+}
+
+// Official `FlowerShelfData`: flower item id to the count the shelf's arrangement uses.
+message IrodoriFlowerShelfBin {
+  uint32 gadget_id = 1;
+  map<uint32, uint32> used_flowers = 2;
+}
+
+// Official `IrodoriMasterLevelDetailData`.
+message IrodoriMasterDetailBin {
+  uint32 level_id = 1;
+  uint32 difficulty = 2;
+  bool is_have_try = 3;
+  bool is_finish = 4;
+  uint32 min_finish_time = 5;
 }
 
 // Official `IrodoriPoetryThemeBin`.

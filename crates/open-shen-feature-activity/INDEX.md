@@ -88,7 +88,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
   and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
-  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
+  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers;
+  chess coins (item 130) kept as the activity coin, `deal_punish` (the preview's `punishTime`)
+  and `check_match_dungeon` (9187 inside the punish window).
 - `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
   level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
@@ -105,7 +107,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
   score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
-  hunting stage opens, the common content close, the region search opens and closes, and the
+  hunting stage opens, the Irodori master level opens, the common content close, the region search opens and closes, and the
   notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
@@ -199,7 +201,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm` (a
   cultivate row and step),
   `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
-  context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
+  context, `settle_training` (official `calAndRecordFinalScore` over a `TrainingRun`, a new
+  best stepping the `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` watchers), and the detail's fungus,
+  stage lists and training best scores. Each open camp's `groupLinkId` bundle groups
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official
@@ -252,8 +256,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry and
-  chess entry): `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry,
+  chess cards and entry, and master levels): the chess open exec through `on_exec`, the chess
+  and master opens of conds met before their execs through `on_login`, `open_master_levels` (the
+  master open exec, difficulties 1 to 3 of a level with its row), `equip_card`,
+  `unequip_card` and `enter_irodori_chess` (official `checkLevelMapOpen`, the card pool and
+  point cap), `edit_flower_combination` (the flower edit past its scene and tree checks: the
+  held flowers of every shelf, the group's slot answer, `FlowerArrangement` and `FlowerEdit`),
+  `start_irodori_chess` (the console's stand-in for `enterChessDungeon`, the level's
   normal or hard map and the given cards, no level open or card points check),
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
@@ -261,8 +271,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
-  closed) and the detail's finished flower themes and poetry; the flower and poetry requests
-  have no 7.2 command id.
+  closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
+  requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
@@ -404,7 +414,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
-  dungeon starts and the trial avatar reward are the game seam's, the crystal link entry stubbed
+  dungeon starts (the Irodori chess one among them) and the trial avatar reward are the game seam's, the crystal link entry stubbed
   too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the

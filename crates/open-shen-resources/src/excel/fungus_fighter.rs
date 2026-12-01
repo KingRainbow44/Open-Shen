@@ -95,6 +95,12 @@ pub struct FungusTrainingDungeonRow {
     pub dungeon_id: DungeonId,
     pub unlock_day: u32,
     pub valid_fungus_id_list: Vec<u32>,
+    /// The final score's terms, official `calAndRecordFinalScore`.
+    pub base_score: f32,
+    pub base_time_score: f32,
+    pub time_param: f32,
+    pub defend_param: f32,
+    pub die_param: f32,
 }
 
 impl Row for FungusTrainingDungeonRow {
@@ -198,8 +204,10 @@ mod tests {
     #[test]
     fn the_7_2_dungeon_and_camp_rows_read_their_named_fields() {
         let training: Table<FungusTrainingDungeonRow> = rows(
-            r#"[{"dungeonId": 8101, "trainingStageId": 1, "unlockDay": 1,
-                "validFungusIdList": [1, 5, 9, 10], "roundCount": 3}]"#,
+            r#"[{"baseScore": 700, "baseTimeScore": 3300, "dieParam": 100, "dungeonId": 8101,
+                "timeParam": 5, "trainingStageId": 1, "unlockDay": 1,
+                "validFungusIdList": [1, 5, 9, 10], "roundCount": 3},
+                {"baseScore": 500, "defendParam": 30, "dieParam": 100, "dungeonId": 8106}]"#,
         );
         let plot: Table<FungusPlotDungeonRow> = rows(
             r#"[{"dungeonId": 8116, "plotStageId": 6, "unlockDay": 5,
@@ -216,9 +224,17 @@ mod tests {
                 {"cultivateId": 5, "fungusId": 2, "minStep": 1, "unlockDay": 2}]"#,
         );
 
-        let training = training.get(DungeonId(8101)).unwrap();
+        let training_rows = &training;
+        let training = training_rows.get(DungeonId(8101)).unwrap();
         assert_eq!(training.unlock_day, 1);
         assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
+        let terms = |row: &FungusTrainingDungeonRow| {
+            let floats = [row.base_score, row.base_time_score, row.time_param];
+            (floats, row.defend_param, row.die_param)
+        };
+        assert_eq!(terms(training), ([700.0, 3300.0, 5.0], 0.0, 100.0));
+        let defend = training_rows.get(DungeonId(8106)).unwrap();
+        assert_eq!(terms(defend), ([500.0, 0.0, 0.0], 30.0, 100.0));
         let plot = plot.get(DungeonId(8116)).unwrap();
         assert_eq!((plot.plot_stage_id, plot.unlock_day), (6, 5));
         assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);

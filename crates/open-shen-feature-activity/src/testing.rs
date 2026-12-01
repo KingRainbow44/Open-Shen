@@ -23,22 +23,24 @@ use open_shen_resources::{
     BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
     BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
-    ChessMapRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues,
-    CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables,
-    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
-    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
-    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
-    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
-    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow,
-    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
+    ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow,
+    ConstValueRow, ConstValues, CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow,
+    CrystalLinkTables, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
+    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionBonusRow,
+    ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow,
+    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
+    GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
     GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriChessLevelRow, IrodoriChessMapRow,
-    IrodoriChessTables, IrodoriFlowerThemeRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow, IrodoriChessLevelRow,
+    IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow, IrodoriFlowerSlot,
+    IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
     IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
     LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
     LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
@@ -403,6 +405,8 @@ pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
+/// The chess preview row's `punishTime`.
+pub(crate) const CHESS_PUNISH_S: u64 = 600;
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
 pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
 /// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
@@ -554,6 +558,14 @@ pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const IRODORI_DUNGEON: DungeonId = DungeonId(7500);
 pub(crate) const IRODORI_HARD_DUNGEON: DungeonId = DungeonId(7504);
+/// Opens the Irodori's chess on `IRODORI_CHESS_DAY`, official cond 2012104.
+pub(crate) const COND_IRODORI_CHESS: u32 = 2_012_104;
+pub(crate) const IRODORI_CHESS_DAY: u32 = 3;
+/// Opens master level 1 on `IRODORI_MASTER_DAY`, official cond 2012108.
+pub(crate) const COND_IRODORI_MASTER: u32 = 2_012_108;
+pub(crate) const IRODORI_MASTER_DAY: u32 = 5;
+/// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
+pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
@@ -639,6 +651,8 @@ pub(crate) const FUNGUS_NO_CAMP_MONSTER: MonsterId = MonsterId(26_091_091);
 /// Open on day 1 for fungus 1, 5, 9 and 10.
 pub(crate) const TRAINING_DUNGEON: DungeonId = DungeonId(8101);
 pub(crate) const LATE_TRAINING_DUNGEON: DungeonId = DungeonId(8102);
+/// `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` on `TRAINING_DUNGEON` at 3000, once.
+pub(crate) const FUNGUS_TRAINING_SCORE_WATCHER: u32 = 1_201_731;
 /// Open on day 1 for fungus 1, 2, 5, 9, 10, 11 and 12 (no row), locking 1.
 pub(crate) const PLOT_DUNGEON: DungeonId = DungeonId(8111);
 pub(crate) const PLOT_STAGE: u32 = 1;
@@ -1028,6 +1042,30 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )
         },
         ActivityCondRow {
+            meet_exec: vec![kind_exec(NewActivityActionType::OpenIrodoriChessStage)],
+            ..cond(
+                COND_IRODORI_CHESS,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&IRODORI_CHESS_DAY.to_string()],
+                )],
+            )
+        },
+        ActivityCondRow {
+            meet_exec: vec![cond_exec(
+                NewActivityActionType::OpenIrodoriMasterStage,
+                1,
+                None,
+            )],
+            ..cond(
+                COND_IRODORI_MASTER,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&IRODORI_MASTER_DAY.to_string()],
+                )],
+            )
+        },
+        ActivityCondRow {
             meet_exec: vec![kind_exec(NewActivityActionType::CloseFindHilichurlStage)],
             ..cond(
                 COND_HILICHURL_CLOSE,
@@ -1202,6 +1240,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CULTIVATE_WATCHER, cultivate, [1, 0], 2),
         exhibition_watcher(FUNGUS_OTHER_CULTIVATE_WATCHER, cultivate, [2, 0], 1),
         exhibition_watcher(FUNGUS_CULTIVATE_STEP_WATCHER, cultivate, [1, 7], 2),
+        exhibition_watcher(
+            FUNGUS_TRAINING_SCORE_WATCHER,
+            WatcherTriggerType::FungusFighterTrainingReachScore,
+            [TRAINING_DUNGEON.0, 3_000],
+            1,
+        ),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
@@ -1445,6 +1489,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 FUNGUS_CULTIVATE_WATCHER,
                 FUNGUS_OTHER_CULTIVATE_WATCHER,
                 FUNGUS_CULTIVATE_STEP_WATCHER,
+                FUNGUS_TRAINING_SCORE_WATCHER,
             ],
         ),
         with_watchers(
@@ -1476,11 +1521,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Delivery,
             vec![DELIVERY_FINISH_WATCHER],
         ),
-        with_watchers(
-            IRODORI,
-            NewActivityType::Irodori,
-            vec![IRODORI_THEME_WATCHER],
-        ),
+        NewActivityRow {
+            watchers: vec![IRODORI_THEME_WATCHER],
+            ..with_conds(
+                IRODORI,
+                NewActivityType::Irodori,
+                vec![COND_IRODORI_CHESS, COND_IRODORI_MASTER],
+            )
+        },
         NewActivityRow {
             watchers: vec![CHESS_LEVEL_WATCHER],
             ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
@@ -1642,6 +1690,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
+        irodori_flower_groups: Table::from_rows("flower groups", flower_groups()).unwrap(),
+        irodori_master_levels: Table::from_rows(
+            "irodori master levels",
+            vec![IrodoriMasterLevelRow { id: 1 }],
+        )
+        .unwrap(),
         irodori_poetry: poetry_tables(),
         irodori_chess: irodori_chess_tables(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
@@ -1652,24 +1706,55 @@ pub(crate) fn activity_tables() -> ActivityTables {
     }
 }
 
-/// Level 1 plays map 1 on `IRODORI_DUNGEON` and hard map 5 on `IRODORI_HARD_DUNGEON`.
+/// Hard map 5 opens at score 100, level 2 a day late; maps pool cards 7-9 (2, 3, 1) up to 5.
 fn irodori_chess_tables() -> IrodoriChessTables {
     let map = |map_id, dungeon_id: DungeonId| IrodoriChessMapRow {
         map_id,
         dungeon_id: dungeon_id.0,
+        card_pool: vec![7, 8, 9],
+        total_card_points: 5,
         ..IrodoriChessMapRow::default()
     };
-    let level = IrodoriChessLevelRow {
-        level_id: 1,
-        normal_map_id: 1,
-        hard_map_id: 5,
+    let level = |level_id, normal_map_id, hard_map_id| IrodoriChessLevelRow {
+        level_id,
+        normal_map_id,
+        hard_map_id,
+        unlock_hard_score: 100,
+        ..IrodoriChessLevelRow::default()
     };
-    let maps = vec![map(1, IRODORI_DUNGEON), map(5, IRODORI_HARD_DUNGEON)];
+    let card = |card_id, cost_points| IrodoriChessCardRow {
+        card_id,
+        cost_points,
+    };
+    let maps = vec![
+        map(1, IRODORI_DUNGEON),
+        map(2, IRODORI_DUNGEON),
+        map(5, IRODORI_HARD_DUNGEON),
+        map(6, IRODORI_HARD_DUNGEON),
+    ];
+    let levels = vec![level(1, 1, 5), level(2, 2, 6)];
+    let cards = vec![card(7, 2), card(8, 3), card(9, 1), card(10, 1)];
     IrodoriChessTables {
         maps: Table::from_rows("irodori chess maps", maps).unwrap(),
-        levels: Table::from_rows("irodori chess levels", vec![level]).unwrap(),
+        levels: Table::from_rows("irodori chess levels", levels).unwrap(),
+        cards: Table::from_rows("irodori chess cards", cards).unwrap(),
         ..IrodoriChessTables::default()
     }
+}
+
+/// Group 1 takes two slots; groups 2 to 4 are stripped.
+fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
+    let slot = |slot_identifier: &str, config_id| IrodoriFlowerSlot {
+        slot_identifier: slot_identifier.to_owned(),
+        config_id,
+    };
+    let answer = vec![slot("FrontScene", 10_001), slot("VitalFlower1", 10_014)];
+    let group = |group_id, flower_list| IrodoriFlowerGroupRow {
+        group_id,
+        flower_list,
+    };
+    let stripped = (2..=4).map(|group_id| group(group_id, Vec::new()));
+    std::iter::once(group(1, answer)).chain(stripped).collect()
 }
 
 fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {
@@ -1847,9 +1932,15 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
     ]
 }
 
+/// Theme 4 unlocks on day 9, the rest on day 1; theme 5 has no group row.
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
-    let theme = |theme_id| IrodoriFlowerThemeRow { theme_id };
-    (1..=4).map(theme).collect()
+    let theme = |theme_id| IrodoriFlowerThemeRow {
+        theme_id,
+        gadget_id: FLOWER_SHELF + theme_id - 1,
+        unlock_day: if theme_id == 4 { 9 } else { 1 },
+        ..IrodoriFlowerThemeRow::default()
+    };
+    (1..=5).map(theme).collect()
 }
 
 /// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);
@@ -2609,11 +2700,16 @@ fn chess_tables() -> ChessTables {
         schedule(2, second_day),
         schedule(CHESS_LAST_DAY, last_day),
     ];
+    let preview = ChessPreviewRow {
+        activity_id: CHESS,
+        punish_time: CHESS_PUNISH_S as u32,
+    };
 
     ChessTables {
         maps: Table::from_rows("chess maps", maps).unwrap(),
         levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
         schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
+        previews: Table::from_rows("chess previews", vec![preview]).unwrap(),
     }
 }
 
@@ -2799,6 +2895,11 @@ fn fungus_tables() -> FungusTables {
         dungeon_id,
         unlock_day,
         valid_fungus_id_list: valid.to_vec(),
+        base_score: 700.0,
+        base_time_score: 3_300.0,
+        time_param: 5.0,
+        die_param: 100.0,
+        ..FungusTrainingDungeonRow::default()
     };
     let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
         dungeon_id,

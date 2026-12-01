@@ -9,6 +9,7 @@ use crate::table::{Row, Table};
 const MAP_EXCEL: &str = "ExcelBinOutput/IrodoriChessMapExcelConfigData.json";
 const LEVEL_EXCEL: &str = "ExcelBinOutput/IrodoriChessLevelExcelConfigData.json";
 const GEAR_EXCEL: &str = "ExcelBinOutput/IrodoriChessGearExcelConfigData.json";
+const CARD_EXCEL: &str = "ExcelBinOutput/IrodoriChessCardExcelConfigData.json";
 
 /// `IrodoriChessMapExcelConfigData`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -21,6 +22,10 @@ pub struct IrodoriChessMapRow {
     pub exit_point_list: Vec<u32>,
     /// The return point, in the scene left, of the dungeon entry.
     pub entry_point_id: u32,
+    /// The cards a player may equip for the map.
+    pub card_pool: Vec<u32>,
+    /// The most `costPoints` the equipped cards may sum to.
+    pub total_card_points: u32,
 }
 
 impl Row for IrodoriChessMapRow {
@@ -38,6 +43,30 @@ pub struct IrodoriChessLevelRow {
     pub level_id: u32,
     pub normal_map_id: u32,
     pub hard_map_id: u32,
+    /// The normal map's best score that opens the hard map.
+    pub unlock_hard_score: u32,
+    /// From 1, counted from the chess's own open day; 7.2 strips it.
+    pub open_days: u32,
+}
+
+impl IrodoriChessLevelRow {
+    /// `openDays`, else official 3.4's value: every level opens on the day of its id.
+    pub fn open_day(&self) -> u32 {
+        if self.open_days == 0 {
+            self.level_id
+        } else {
+            self.open_days
+        }
+    }
+
+    /// The level's normal or hard map id.
+    pub fn map_id(&self, is_hard_map: bool) -> u32 {
+        if is_hard_map {
+            self.hard_map_id
+        } else {
+            self.normal_map_id
+        }
+    }
 }
 
 impl Row for IrodoriChessLevelRow {
@@ -64,11 +93,29 @@ impl Row for IrodoriChessGearRow {
     }
 }
 
+/// `IrodoriChessCardExcelConfigData`, read for its cost.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriChessCardRow {
+    #[serde(rename = "id")]
+    pub card_id: u32,
+    pub cost_points: u32,
+}
+
+impl Row for IrodoriChessCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.card_id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct IrodoriChessTables {
     pub maps: Table<IrodoriChessMapRow>,
     pub levels: Table<IrodoriChessLevelRow>,
     pub gears: Table<IrodoriChessGearRow>,
+    pub cards: Table<IrodoriChessCardRow>,
 }
 
 impl IrodoriChessTables {
@@ -77,11 +124,23 @@ impl IrodoriChessTables {
             maps: super::activity::table(pack, MAP_EXCEL, errors),
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             gears: super::activity::table(pack, GEAR_EXCEL, errors),
+            cards: super::activity::table(pack, CARD_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 3] {
-        [self.maps.len(), self.levels.len(), self.gears.len()]
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.maps.len(),
+            self.levels.len(),
+            self.gears.len(),
+            self.cards.len(),
+        ]
+    }
+
+    /// Official `findIrodoriChessMapConfigByLevelIdAndDifficulty`.
+    pub fn map_of_level(&self, level_id: u32, is_hard_map: bool) -> Option<&IrodoriChessMapRow> {
+        let level = self.levels.get(level_id)?;
+        self.maps.get(level.map_id(is_hard_map))
     }
 
     /// Official `findIrodoriChessMapConfigByDungeonId`.
@@ -106,10 +165,12 @@ mod tests {
             "presetGearMap": {"30": 11}, "totalCardPoints": 120}"#;
         let level = r#"{"hardMapId": 5, "levelId": 1, "normalMapId": 1, "unlockHardScore": 1500}"#;
         let gear = r#"{"attack": 10000, "gadgetId": 70350413, "gearId": 1, "initLevel": 1}"#;
+        let card = r#"{"cardType": "IRODORI_CHESS_CARD_STRENGTHEN", "costPoints": 10, "id": 7}"#;
 
         let map: IrodoriChessMapRow = serde_json::from_str(map).unwrap();
         let level: IrodoriChessLevelRow = serde_json::from_str(level).unwrap();
         let gear: IrodoriChessGearRow = serde_json::from_str(gear).unwrap();
+        let card: IrodoriChessCardRow = serde_json::from_str(card).unwrap();
 
         assert_eq!(
             (map.map_id, map.dungeon_id, map.init_building_points),
@@ -120,10 +181,13 @@ mod tests {
             (vec![1, 2], vec![3])
         );
         assert_eq!(map.entry_point_id, 561);
+        assert_eq!((map.card_pool, map.total_card_points), (vec![7, 8], 120));
         assert_eq!(
             (level.level_id, level.normal_map_id, level.hard_map_id),
             (1, 1, 5)
         );
+        assert_eq!((level.unlock_hard_score, level.open_day()), (1500, 1));
+        assert_eq!((card.card_id, card.cost_points), (7, 10));
         assert_eq!((gear.gear_id, gear.gadget_id), (1, 70350413));
     }
 
@@ -148,5 +212,36 @@ mod tests {
         assert!(tables.map_of_dungeon(7400).is_none());
         assert!(tables.is_tower_gadget(70350413));
         assert!(!tables.is_tower_gadget(70350414));
+    }
+
+    #[test]
+    fn a_level_finds_its_map_by_difficulty_and_opens_on_its_day() {
+        let map = |map_id| IrodoriChessMapRow {
+            map_id,
+            ..IrodoriChessMapRow::default()
+        };
+        let level = |level_id, open_days| IrodoriChessLevelRow {
+            level_id,
+            normal_map_id: 1,
+            hard_map_id: 5,
+            open_days,
+            ..IrodoriChessLevelRow::default()
+        };
+        let tables = IrodoriChessTables {
+            maps: Table::from_rows(MAP_EXCEL, vec![map(1), map(5)]).unwrap(),
+            levels: Table::from_rows(LEVEL_EXCEL, vec![level(3, 0), level(4, 2)]).unwrap(),
+            ..IrodoriChessTables::default()
+        };
+
+        let map_id = |level_id, hard| tables.map_of_level(level_id, hard).map(|row| row.map_id);
+        assert_eq!((map_id(3, false), map_id(3, true)), (Some(1), Some(5)));
+        assert_eq!(map_id(9, false), None);
+        let open_day = |level_id| {
+            tables
+                .levels
+                .get(level_id)
+                .map(IrodoriChessLevelRow::open_day)
+        };
+        assert_eq!((open_day(3), open_day(4)), (Some(3), Some(2)));
     }
 }

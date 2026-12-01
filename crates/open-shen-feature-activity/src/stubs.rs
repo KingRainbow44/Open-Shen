@@ -15,8 +15,7 @@ use open_shen_proto::game::{
     CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq, EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
-    ElectroherculesBattleSelectDifficultyRsp, EnterIrodoriChessDungeonReq,
-    EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
+    ElectroherculesBattleSelectDifficultyRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
     FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
     GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
@@ -79,7 +78,6 @@ activity_stubs! {
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
-    EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
@@ -126,8 +124,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last thirteen are the game seam's: eight dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 35] = [
+    /// The last fourteen are the game seam's: nine dungeon starts, a play, the arena, two rewards.
+    const HANDLED: [&str; 36] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -153,6 +151,7 @@ mod tests {
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
         "EnterChessDungeonReq",
+        "EnterIrodoriChessDungeonReq",
         "MistTrialSelectAvatarAndEnterDungeonReq",
         "StartEffigyChallengeReq",
         "HideAndSeekSelectSkillReq",

@@ -833,6 +833,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GcgChallengeProgress),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
+    leaf(T::FungusFighterTrainingReachScore),
     leaf(T::CoinCollectResultReach),
     server(
         T::EnterSceneNotDungeon,
@@ -1015,6 +1016,13 @@ mod tests {
     #[test]
     fn fungus_cultivate_is_a_leaf_the_gm_cultivation_reports() {
         let mode = handler(T::FungusFighterCultivateFungus).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn fungus_training_reach_score_is_a_leaf_the_training_settle_reports() {
+        let mode = handler(T::FungusFighterTrainingReachScore).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

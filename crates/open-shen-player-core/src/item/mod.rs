@@ -154,6 +154,8 @@ pub enum AppliedVirtual {
     TreasureMapToken,
     /// Official `ChessActivity::addExp`; the chess kind adds it, capped by the day.
     ChessExp,
+    /// Official `ChessActivity::addCoin`; the chess kind keeps them.
+    ChessCoin,
     /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
     SlabToken,
     /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
@@ -164,7 +166,7 @@ pub enum AppliedVirtual {
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -172,6 +174,7 @@ impl AppliedVirtual {
         Self::GcgExp,
         Self::TreasureMapToken,
         Self::ChessExp,
+        Self::ChessCoin,
         Self::SlabToken,
         Self::FleurFairToken,
     ];
@@ -186,6 +189,7 @@ impl AppliedVirtual {
             Self::GcgExp => 146,
             Self::TreasureMapToken => 114,
             Self::ChessExp => 129,
+            Self::ChessCoin => 130,
             Self::SlabToken => 122,
             Self::FleurFairToken => 119,
             Self::CityReputationExp(item) => item.0,
@@ -385,6 +389,10 @@ mod tests {
         assert_eq!(
             class(129),
             Some(ItemClass::Applied(AppliedVirtual::ChessExp))
+        );
+        assert_eq!(
+            class(130),
+            Some(ItemClass::Applied(AppliedVirtual::ChessCoin))
         );
         assert_eq!(
             class(122),
