@@ -75,10 +75,11 @@ pub enum TransferReason {
     ChallengeInterruptBack,
     GalleryBack,
     VintageHunting,
+    IrodoriMaster,
 }
 
 impl TransferReason {
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 34] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -112,6 +113,7 @@ impl TransferReason {
         Self::ChallengeInterruptBack,
         Self::GalleryBack,
         Self::VintageHunting,
+        Self::IrodoriMaster,
     ];
 
     pub const fn code(self) -> u32 {
@@ -149,6 +151,7 @@ impl TransferReason {
             Self::ChallengeInterruptBack => EnterReason::CHALLENGE_INTERRUPT_BACK,
             Self::GalleryBack => EnterReason::GALLERY_BACK,
             Self::VintageHunting => EnterReason::VINTAGE_HUNTING_TRANSFER,
+            Self::IrodoriMaster => EnterReason::IRODORI_MASTER_TRANSFER,
         };
         reason.0 as u32
     }
@@ -838,6 +841,7 @@ mod tests {
             (ChangeHomeModule, 66),
             (HomeSceneJump, 68),
             (TalkExec, 78),
+            (IrodoriMaster, 82),
             (GalleryBack, 83),
             (VintageHunting, 87),
         ];
