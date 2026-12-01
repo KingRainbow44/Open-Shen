@@ -1,0 +1,666 @@
+//! With world-play and feature-activity, the Vintage booth edit and hunting galleries.
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::ids::PlayerUid;
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::group_bundle::{RegisterGroupBundle, UnregisterGroupBundle};
+use open_shen_feature_activity::vintage::opening_vintage;
+use open_shen_feature_activity::vintage_booth::{
+    BoothDecoration, check_content_open, check_edit_group, decorate_booth,
+};
+use open_shen_feature_activity::vintage_hunting::{
+    HuntingSettled, hunting_gallery_started, hunting_settled, start_hunting,
+};
+use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGrant};
+use open_shen_player_core::avatar::{TrialId, by_guid, choose_avatar};
+use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
+use open_shen_proto::game::{
+    CustomGadgetTreeInfo, VintageDecorateBoothReq, VintageHuntingFirstStageSettleInfo,
+    VintageHuntingSecondStageSettleInfo, VintageHuntingThirdStageSettleInfo,
+    scene_gallery_vintage_hunting_settle_notify::Info,
+};
+use open_shen_resources::{AvatarTables, GadgetTables, HomeTables};
+use open_shen_types::{AvatarId, EntityId, GadgetId, GroupId, Guid, Retcode, SceneId};
+use open_shen_world_gadget::Gadget;
+use open_shen_world_gadget::custom_gadget::{CustomGadgetTree, update_tree};
+use open_shen_world_gadget::custom_tree::{TreeNode, TreeParts, check_tree, converts};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_play::gallery::vintage_hunting::{HuntingSettle, VintageHunting};
+use open_shen_world_play::gallery::{find, start_for, stop};
+use open_shen_world_play::{GalleryId, GallerySettled, GalleryStarted, SettleDetail, StopReason};
+use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::events::TransferFinished;
+use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::world::WorldState;
+use tracing::debug;
+
+use crate::console::args::ArgReader;
+
+const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
+/// Official `getDefaultWorldMainSceneId`.
+const MAIN_SCENE: SceneId = SceneId(3);
+
+pub(crate) const VINTAGE_USAGE: &str =
+    "vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] | vintage hunt <stage_id>";
+
+#[derive(Debug, PartialEq)]
+enum VintageAction {
+    Booth(VintageDecorateBoothReq),
+    Hunt(u32),
+}
+
+/// Official `transfer_context_.hunting_stage_id`: the stage a hunting transfer will start.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct WaitingHunt(u32);
+
+/// Official `is_resource_guard_` and `grant_trial_avatar_guid_` of a started hunting gallery.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct LentHunt {
+    gallery: Entity,
+    scene: Entity,
+    stage_id: u32,
+    trial: Option<(TrialId, Guid)>,
+}
+
+pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+    });
+    r.on_event(on_transfer_finished);
+    r.on_event(on_gallery_started);
+    r.on_event(on_gallery_settled);
+}
+
+/// The requests the 7.2 client has no command id for, as their handlers run them.
+pub(crate) fn console(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    match console_arg(args)? {
+        VintageAction::Booth(req) => {
+            let entity_id = req.entity_id;
+            decorate(world, player, &req)
+                .map_err(|retcode| format!("booth {entity_id} refused: {retcode:?}"))?;
+            Ok(vec![format!("decorated booth {entity_id}")])
+        }
+        VintageAction::Hunt(stage_id) => {
+            start_hunting_gallery(world, player, stage_id)
+                .map_err(|retcode| format!("hunting stage {stage_id} refused: {retcode:?}"))?;
+            Ok(vec![format!("transferring to hunting stage {stage_id}")])
+        }
+    }
+}
+
+fn console_arg(args: &[String]) -> Result<VintageAction, String> {
+    let usage = || format!("usage: {VINTAGE_USAGE}");
+    let [action, entity_id, nodes @ ..] = args else {
+        return Err(usage());
+    };
+    if action.eq_ignore_ascii_case("hunt") && nodes.is_empty() {
+        let mut reader = ArgReader::new(std::slice::from_ref(entity_id));
+        let stage_id = reader.u32("stage_id").map_err(|error| error.to_string())?;
+        return Ok(VintageAction::Hunt(stage_id));
+    }
+    if !action.eq_ignore_ascii_case("booth") {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(std::slice::from_ref(entity_id));
+    let entity_id = reader.u32("entity_id").map_err(|error| error.to_string())?;
+    let nodes = nodes
+        .iter()
+        .map(|word| node_arg(word))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(VintageAction::Booth(VintageDecorateBoothReq {
+        entity_id,
+        combination_info: Some(CustomGadgetTreeInfo {
+            node_list: nodes.iter().map(TreeNode::to_client).collect(),
+            ..CustomGadgetTreeInfo::default()
+        }),
+        ..VintageDecorateBoothReq::default()
+    }))
+}
+
+fn node_arg(word: &str) -> Result<TreeNode, String> {
+    let bad = || format!("node must look like <parent_index>:<config_id>:<slot>, got {word}");
+    let mut parts = word.splitn(3, ':');
+    let (Some(parent), Some(config), Some(slot)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return Err(bad());
+    };
+
+    Ok(TreeNode {
+        parent_index: parent.parse().map_err(|_| bad())?,
+        config_id: config.parse().map_err(|_| bad())?,
+        slot: slot.to_owned(),
+    })
+}
+
+/// Official `onVintageDecorateBoothReq`, every check in its order.
+fn decorate(
+    world: &mut World,
+    player: Entity,
+    req: &VintageDecorateBoothReq,
+) -> Result<(), Retcode> {
+    check_content_open(world, player)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::CUR_SCENE_IS_NULL)?
+        .scene;
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if uid != Some(world.resource::<WorldState>().owner) {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    let booth = entity_by_id(world, scene, EntityId::from_raw(req.entity_id))
+        .filter(|&entity| world.get::<Gadget>(entity).is_some())
+        .ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    if world.get::<CustomGadgetTree>(booth).is_none() {
+        return Err(Retcode::FAIL);
+    }
+    let from = world.get::<FromGroup>(booth).copied();
+    let group_id = from.map_or(GroupId(0), |from| from.group_id);
+    check_edit_group(world, player, group_id)?;
+
+    let nodes: Vec<TreeNode> = req
+        .combination_info
+        .iter()
+        .flat_map(|info| &info.node_list)
+        .map(TreeNode::from_client)
+        .collect();
+    let data = world.resource::<GameData>().0.clone();
+    let root = world
+        .get::<Gadget>(booth)
+        .map_or(GadgetId(0), |gadget| gadget.gadget_id);
+    let max_parts = data.item().const_values.u32(PARTS_MAX).unwrap_or(0);
+    let parts = check_booth_tree(data.home(), data.gadget(), max_parts as usize, root, &nodes)?;
+
+    let decoration = BoothDecoration {
+        group_id,
+        gadget_config_id: from.map_or(0, |from| from.config_id.0),
+        used_items: parts.needed,
+        node_count: u32::try_from(nodes.len()).unwrap_or(u32::MAX),
+    };
+    decorate_booth(world, player, &decoration)?;
+    update_tree(world, booth, nodes);
+    Ok(())
+}
+
+/// Official order: the conversion `FAIL`, a slot named twice `FAIL`, then the slot check.
+fn check_booth_tree(
+    home: &HomeTables,
+    gadgets: &GadgetTables,
+    max_parts: usize,
+    root: GadgetId,
+    nodes: &[TreeNode],
+) -> Result<TreeParts, Retcode> {
+    if !converts(nodes) {
+        return Err(Retcode::FAIL);
+    }
+    let mut slots = BTreeSet::new();
+    if !nodes.iter().all(|node| slots.insert(node.slot.as_str())) {
+        return Err(Retcode::FAIL);
+    }
+
+    check_tree(home, gadgets, max_parts, root, nodes)
+        .ok_or(Retcode::GADGET_CUSTOM_COMBINATION_INVALID)
+}
+
+/// Official `onVintageHuntingStartGalleryReq`: the checks, then the jump with reason 87.
+fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
+    let start = start_hunting(world, player, stage_id)?;
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if uid != Some(world.resource::<WorldState>().owner) {
+        return Err(Retcode::FAIL);
+    }
+    let presence = world
+        .get::<ScenePresence>(player)
+        .copied()
+        .ok_or(Retcode::FAIL)?;
+    if presence.scene_id != MAIN_SCENE {
+        return Err(Retcode::FAIL);
+    }
+    if find(world, presence.scene, GalleryId(start.gallery_id)).is_some() {
+        return Err(Retcode::FAIL);
+    }
+
+    let dest = TransferDest::Point {
+        scene_id: MAIN_SCENE,
+        point_id: start.point_id,
+    };
+    begin_transfer(world, player, dest, TransferReason::VintageHunting)
+        .map_err(|_| Retcode::FAIL)?;
+    world.entity_mut(player).insert(WaitingHunt(stage_id));
+    Ok(())
+}
+
+/// Official `onPostEnterSceneEvent`: the hunting jump starts its gallery, another stops it.
+fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(WaitingHunt(stage_id)) = world.entity_mut(player).take::<WaitingHunt>() else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().vintage_hunts.get(stage_id) else {
+        return;
+    };
+    let gallery_id = GalleryId(row.gallery_id);
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        return;
+    };
+    if presence.scene_id != MAIN_SCENE {
+        return debug!(
+            "{} left scene 3 before hunting stage {stage_id} began",
+            event.uid
+        );
+    }
+
+    if event.reason != TransferReason::VintageHunting {
+        if let Some(gallery) = find(world, presence.scene, gallery_id) {
+            stop(world, gallery, StopReason::OwnerLeaveScene, true);
+        }
+        return;
+    }
+    match start_for(world, presence.scene, gallery_id, vec![event.uid]) {
+        Ok(_) => hunting_gallery_started(world, player, stage_id),
+        Err(error) => debug!("hunting stage {stage_id} did not start: {error}"),
+    }
+}
+
+/// Official `onStart`'s trial, team lock and bundles; any of them failing stops it `INIT_FAILED`.
+fn on_gallery_started(world: &mut World, event: &GalleryStarted) {
+    let Some(stage_id) = world
+        .get::<VintageHunting>(event.gallery)
+        .map(|held| held.stage_id)
+    else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.owner) else {
+        return stop(world, event.gallery, StopReason::InitFailed, true);
+    };
+    let lent = LentHunt {
+        gallery: event.gallery,
+        scene: event.scene,
+        stage_id,
+        trial: None,
+    };
+    world.entity_mut(player).insert(lent);
+    if lend_hunt(world, player, stage_id).is_none() {
+        stop(world, event.gallery, StopReason::InitFailed, true);
+    }
+}
+
+fn lend_hunt(world: &mut World, player: Entity, stage_id: u32) -> Option<()> {
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let activity = opening_vintage(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().vintage_hunts.get(stage_id)?;
+    let chosen = by_guid(world, player, choose_avatar(world, player)?)?;
+    let avatar_id = world.get::<Avatar>(chosen)?.avatar_id;
+    let trial_id = hunt_trial(data.avatar(), &row.trial_avatar_id_list, avatar_id)?;
+
+    let grant = TrialGrant::VintageHunting;
+    let guid = trial::grant(world, player, trial_id, grant, GrantMode::Force).ok()??;
+    if let Some(mut lent) = world.get_mut::<LentHunt>(player) {
+        lent.trial = Some((trial_id, guid));
+    }
+    set_scene_team(world, player, &[guid]);
+    for &bundle_id in &row.group_bundle_id_list {
+        let register = RegisterGroupBundle {
+            uid,
+            bundle_id,
+            activity_id: activity.0,
+        };
+        request(world, register);
+    }
+    Some(())
+}
+
+/// Registered after player-core's `specified::enter_scene`, which drops the scene team.
+fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
+    let Some(lent) = world.get::<LentHunt>(player).copied() else {
+        return;
+    };
+    let Some((_, guid)) = lent.trial else {
+        return;
+    };
+    if scene_entity(world, scene_id) == Some(lent.scene) {
+        set_entry_team(world, player, &[guid]);
+    }
+}
+
+/// Official `getVintageHuntingTrialAvatarId`: the listed trial of the chosen avatar's id.
+fn hunt_trial(avatars: &AvatarTables, trials: &[u32], avatar_id: AvatarId) -> Option<TrialId> {
+    let of_avatar = |id: &&u32| {
+        let row = avatars.trials.get(**id);
+        row.is_some_and(|row| row.avatar_id() == avatar_id)
+    };
+    trials.iter().find(of_avatar).copied().map(TrialId)
+}
+
+/// Official `onStop`: `recycleGalleryResource` first, then the settle event for 062.
+fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
+    let SettleDetail::VintageHunting { stage_id, settle } = &event.result.detail else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let lent = world.get::<LentHunt>(player).copied();
+    if let Some(lent) = lent.filter(|lent| lent.gallery == event.gallery) {
+        world.entity_mut(player).remove::<LentHunt>();
+        recycle(world, player, lent);
+    }
+
+    hunting_settled(world, player, &settled(*stage_id, settle));
+}
+
+/// Official `recycleGalleryResource`: the bundles forced out, the team back, the trial gone.
+fn recycle(world: &mut World, player: Entity, lent: LentHunt) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let bundles = data.activity().vintage_hunts.get(lent.stage_id);
+    for &bundle_id in bundles
+        .map(|row| row.group_bundle_id_list.as_slice())
+        .unwrap_or_default()
+    {
+        let unregister = UnregisterGroupBundle {
+            uid,
+            bundle_id,
+            force: true,
+        };
+        request(world, unregister);
+    }
+    set_scene_team(world, player, &[]);
+    if let Some((trial_id, _)) = lent.trial {
+        trial::remove(world, player, trial_id, DelNotify::Send);
+    }
+}
+
+/// World-play's settle in 062's shape: the notify's stage oneof and the counts it leaves out.
+fn settled(stage_id: u32, settle: &HuntingSettle) -> HuntingSettled {
+    let mut settled = HuntingSettled {
+        stage_id,
+        info: Info::ThirdStageInfo(VintageHuntingThirdStageSettleInfo::default()),
+        capture_no_battle_num: 0,
+        capture_type_num: 0,
+        boss_weak_times: 0,
+    };
+    settled.info = match settle {
+        HuntingSettle::First(first) => Info::FirstStageInfo(VintageHuntingFirstStageSettleInfo {
+            score: first.score,
+            timid_cnt: first.timid_cnt,
+            brutal_cnt: first.brutal_cnt,
+            elite_cnt: first.elite_cnt,
+            ..VintageHuntingFirstStageSettleInfo::default()
+        }),
+        HuntingSettle::Second {
+            capture_animal_num,
+            total_num,
+            animal_count_map,
+            capture_no_battle_num,
+            capture_type_num,
+        } => {
+            settled.capture_no_battle_num = *capture_no_battle_num;
+            settled.capture_type_num = *capture_type_num;
+            Info::SecondStageInfo(VintageHuntingSecondStageSettleInfo {
+                capture_animal_num: *capture_animal_num,
+                total_num: *total_num,
+                animal_count_map: animal_count_map.clone().into_iter().collect(),
+                ..VintageHuntingSecondStageSettleInfo::default()
+            })
+        }
+        HuntingSettle::Third {
+            left_time_s,
+            boss_weak_times,
+            is_success,
+        } => {
+            settled.boss_weak_times = *boss_weak_times;
+            Info::ThirdStageInfo(VintageHuntingThirdStageSettleInfo {
+                left_time: *left_time_s,
+                is_success: *is_success,
+                ..VintageHuntingThirdStageSettleInfo::default()
+            })
+        }
+    };
+
+    settled
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_player_core::team::specified::{enter_scene, is_specified};
+    use open_shen_resources::{
+        CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table, TrialAvatarRow,
+    };
+    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_world_scene::scene::get_or_spawn_scene;
+
+    use super::*;
+    use crate::runtime::testing::{first_team, fixture_pack};
+
+    const BOOTH: GadgetId = GadgetId(70_800_253);
+    const SHED: u32 = 10_092;
+    const DECO: u32 = 374_702;
+
+    /// The booth's `Shed` slot takes the shed, whose `Deco1` slot takes booth furniture.
+    fn tables() -> (HomeTables, GadgetTables) {
+        let slot = |slot_id, optional: Vec<u32>| CustomSlotRow {
+            slot_id,
+            optional_parts: optional,
+            ..CustomSlotRow::default()
+        };
+        let config = |config_id, gadget_id| CustomConfigRow {
+            config_id,
+            gadget_id: GadgetId(gadget_id),
+            item_id: ItemId(config_id),
+        };
+        let home = HomeTables {
+            custom_slots: Table::from_rows(
+                "slots",
+                vec![slot(41, vec![SHED]), slot(51, vec![DECO])],
+            )
+            .unwrap(),
+            custom_configs: Table::from_rows(
+                "configs",
+                vec![config(SHED, 70_800_254), config(DECO, 70_800_255)],
+            )
+            .unwrap(),
+            ..HomeTables::default()
+        };
+        let gadget = |id, kind: &str, json_name: &str| GadgetRow {
+            id: GadgetId(id),
+            gadget_type: kind.to_owned(),
+            json_name: json_name.to_owned(),
+            ..GadgetRow::default()
+        };
+        let rows = vec![
+            gadget(BOOTH.0, "CustomGadget", "Booth"),
+            gadget(70_800_254, "CustomGadget", "Shed"),
+            gadget(70_800_255, "Gadget", "Deco"),
+        ];
+        let gadgets = GadgetTables {
+            gadgets: Table::from_rows("gadgets", rows).unwrap(),
+            configs: GadgetConfigs::default()
+                .with_custom_slots("Booth", &[("Shed", 41)])
+                .with_custom_slots("Shed", &[("Deco1", 51)]),
+            ..GadgetTables::default()
+        };
+        (home, gadgets)
+    }
+
+    fn node(parent_index: i32, config_id: u32, slot: &str) -> TreeNode {
+        TreeNode {
+            parent_index,
+            config_id,
+            slot: slot.to_owned(),
+        }
+    }
+
+    fn check(nodes: &[TreeNode]) -> Result<TreeParts, Retcode> {
+        let (home, gadgets) = tables();
+        check_booth_tree(&home, &gadgets, 20, BOOTH, nodes)
+    }
+
+    #[test]
+    fn a_booth_tree_is_refused_by_officials_tree_checks_in_order() {
+        let shed = node(-1, SHED, "Shed");
+
+        let unconverted = check(&[node(1, DECO, "Deco1"), shed.clone()]);
+        let twice = check(&[shed.clone(), node(0, DECO, "Shed")]);
+        let wrong_part = check(&[shed.clone(), node(0, SHED, "Deco1")]);
+        let decorated = check(&[shed, node(0, DECO, "Deco1")]);
+
+        assert_eq!(unconverted, Err(Retcode::FAIL));
+        assert_eq!(twice, Err(Retcode::FAIL));
+        assert_eq!(wrong_part, Err(Retcode::GADGET_CUSTOM_COMBINATION_INVALID));
+        let needed = decorated.unwrap().needed;
+        let expected = [(ItemId(SHED), 1), (ItemId(DECO), 1)];
+        assert_eq!(needed.into_iter().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn the_console_line_reads_the_booth_entity_and_its_nodes() {
+        let args = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
+
+        let parsed = console_arg(&args("booth 33554433 -1:10092:Shed 0:374702:Deco1"));
+
+        let nodes = [node(-1, SHED, "Shed"), node(0, DECO, "Deco1")];
+        let expected = VintageDecorateBoothReq {
+            entity_id: 33_554_433,
+            combination_info: Some(CustomGadgetTreeInfo {
+                node_list: nodes.iter().map(TreeNode::to_client).collect(),
+                ..CustomGadgetTreeInfo::default()
+            }),
+            ..VintageDecorateBoothReq::default()
+        };
+        assert_eq!(parsed, Ok(VintageAction::Booth(expected)));
+        assert!(console_arg(&args("booth 1 -1:x:Shed")).is_err());
+        assert!(console_arg(&args("booth")).is_err());
+        assert!(console_arg(&args("paint 1")).is_err());
+        assert_eq!(console_arg(&args("hunt 2")), Ok(VintageAction::Hunt(2)));
+        assert!(console_arg(&args("hunt two")).is_err());
+        assert!(console_arg(&args("hunt 2 3")).is_err());
+    }
+
+    #[test]
+    fn the_lent_trial_is_the_listed_one_of_the_chosen_avatar() {
+        let trial = |trial_avatar_id, avatar_id: u32| TrialAvatarRow {
+            trial_avatar_id,
+            trial_avatar_param_list: vec![avatar_id, 80],
+            ..TrialAvatarRow::default()
+        };
+        let rows = vec![trial(10_002, 10_000_005), trial(10_003, 10_000_007)];
+        let avatars = AvatarTables {
+            trials: Table::from_rows("trials", rows).unwrap(),
+            ..AvatarTables::default()
+        };
+        let listed = [10_002, 10_003];
+
+        let lumine = hunt_trial(&avatars, &listed, AvatarId(10_000_007));
+        let other = hunt_trial(&avatars, &listed, AvatarId(10_000_021));
+
+        assert_eq!((lumine, other), (Some(TrialId(10_003)), None));
+    }
+
+    /// The minimal pack's only trial row, lending the fixture avatar.
+    const TRIAL: TrialId = TrialId(1);
+    const OTHER_SCENE: SceneId = SceneId(1001);
+
+    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
+    fn hunting() -> (World, Entity, Guid) {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: Uid(1),
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(fixture_pack()),
+            now: UnixMillis(0),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, Uid(1), &envelope, WorldRole::Owner)
+            .unwrap();
+        first_team(&mut world, player);
+
+        let scene = get_or_spawn_scene(&mut world, MAIN_SCENE).unwrap();
+        let grant = TrialGrant::VintageHunting;
+        let guid = trial::grant(&mut world, player, TRIAL, grant, GrantMode::Force);
+        let guid = guid.unwrap().unwrap();
+        let lent = LentHunt {
+            gallery: world.spawn_empty().id(),
+            scene,
+            stage_id: 1,
+            trial: Some((TRIAL, guid)),
+        };
+        world.entity_mut(player).insert(lent);
+        set_scene_team(&mut world, player, &[guid]);
+
+        (world, player, guid)
+    }
+
+    #[test]
+    fn a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not() {
+        let (mut world, player, guid) = hunting();
+        let trial = trial::by_guid(&world, player, guid);
+
+        enter_scene(&mut world, player, OTHER_SCENE);
+        on_joining(&mut world, player, OTHER_SCENE);
+        let elsewhere = is_specified(&world, player);
+        enter_scene(&mut world, player, MAIN_SCENE);
+        on_joining(&mut world, player, MAIN_SCENE);
+
+        assert!(!elsewhere);
+        let team = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(team.avatars, Vec::from_iter(trial));
+    }
+
+    #[test]
+    fn each_stage_settle_reaches_the_activity_in_its_notify_shape() {
+        let second = HuntingSettle::Second {
+            capture_animal_num: 4,
+            total_num: 9,
+            animal_count_map: [(28_020_310, 4)].into(),
+            capture_no_battle_num: 1,
+            capture_type_num: 2,
+        };
+        let third = HuntingSettle::Third {
+            left_time_s: 30,
+            boss_weak_times: 2,
+            is_success: true,
+        };
+
+        let second = settled(2, &second);
+        let third = settled(3, &third);
+
+        let Info::SecondStageInfo(info) = &second.info else {
+            panic!("{second:?}");
+        };
+        assert_eq!((info.capture_animal_num, info.total_num), (4, 9));
+        assert_eq!(info.animal_count_map[&28_020_310], 4);
+        assert_eq!(
+            (second.capture_no_battle_num, second.capture_type_num),
+            (1, 2)
+        );
+        let Info::ThirdStageInfo(info) = &third.info else {
+            panic!("{third:?}");
+        };
+        assert_eq!(
+            (info.left_time, info.is_success, third.boss_weak_times),
+            (30, true, 2)
+        );
+    }
+}

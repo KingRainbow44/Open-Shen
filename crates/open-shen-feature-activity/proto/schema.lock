@@ -319,6 +319,11 @@ message VintageDetailBin
   field 10 bargains map<uint32,VintageBargainBin> repeated
   field 11 booth_gadget_id uint32 implicit
   field 12 open_hunting_stages uint32 repeated
+  field 13 hunting_records map<uint32,VintageHuntingRecordBin> repeated
+  field 14 boss_weak_times uint32 implicit
+message VintageHuntingRecordBin
+  field 1 record_value uint32 implicit
+  field 2 is_finish bool implicit
 message WaterSpiritDetailBin
   field 1 region_search_play_id uint32 implicit
 message WinterCampBattleBin

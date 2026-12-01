@@ -485,6 +485,8 @@ pub struct CustomSlotRow {
     #[serde(rename = "defaultPartsIdList")]
     pub default_parts: Vec<u32>,
     pub is_necessary: bool,
+    /// The part a new custom gadget starts with in this slot, 0 for none.
+    pub init_parts_id: u32,
 }
 
 impl Row for CustomSlotRow {

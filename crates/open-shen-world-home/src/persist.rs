@@ -6,12 +6,12 @@ use open_shen_proto::game::{HomeGroupPlayerInfo, ProfilePicture};
 use open_shen_protobuf::Message;
 use open_shen_resources::{HomeTables, ResourcePack};
 use open_shen_types::{AvatarId, GroupId, ItemId, SceneId, UnixMillis, Vec3};
+use open_shen_world_gadget::custom_tree::TreeNode;
 
 use crate::arrangement::{
     BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
     PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
 };
-use crate::custom_tree::TreeNode;
 use crate::fish::{HomeFish, Pond};
 use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, ModuleState};

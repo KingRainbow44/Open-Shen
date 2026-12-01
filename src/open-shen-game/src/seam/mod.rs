@@ -103,6 +103,8 @@ mod trial_avatar;
     expect(dead_code)
 )]
 mod txn;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod vintage;
 mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
@@ -234,6 +236,7 @@ fn build(r: &mut Registrar) {
         irodori_chess::register(r);
         luminance::register(r);
         mist_trial::register(r);
+        vintage::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {

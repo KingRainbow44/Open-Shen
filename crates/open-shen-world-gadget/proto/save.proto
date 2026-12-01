@@ -22,6 +22,19 @@ message GadgetPartBin {
   FishPoolPartBin fish_pool = 105;
   // Not official 102, which `platform` took first, nor 106 and 107, taken there.
   BossChestPartBin boss_chest = 108;
+  CustomTreePartBin custom_tree = 109;
+}
+
+// Official `CustomGadgetTreeInfoBin`.
+message CustomTreePartBin {
+  repeated CustomTreeNodePartBin node_list = 1;
+}
+
+// Official `CustomGadgetNodeInfoBin`; -1 `parent_index` is the gadget itself.
+message CustomTreeNodePartBin {
+  int32 parent_index = 1;
+  uint32 config_id = 2;
+  string slot_identifier = 3;
 }
 
 // Official `BossChestBin`.

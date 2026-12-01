@@ -14,16 +14,17 @@ use open_shen_resources::{
     AbilityConfigs, AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
     BlossomRefreshRow, BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
-    ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility,
-    EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow,
-    GatherSaveType, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
-    MaterialRow, MaterialType, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
-    PathHashRow, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
-    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
-    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Sites, SummonTag, Table as ResourceTable,
-    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables, DungeonChallengeRow,
+    DungeonTables, EntityAbility, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty,
+    GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond,
+    ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterDropTagLimits,
+    MonsterMultiPlayerRow, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
+    NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray,
+    PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
+    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -116,6 +117,13 @@ pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 /// 7.2's highest monster curve level, where official caps a group monster's level.
 pub(crate) const TOP_CURVE_LEVEL: u32 = 200;
+/// A custom gadget whose `Shed` slot starts with `SHED_PART`, like 7.2's Vintage booth.
+pub(crate) const BOOTH: GadgetId = GadgetId(70800253);
+/// The part that is itself a custom gadget: `Deco1` starts with `PLAIN_PART`, `Deco2` empty.
+pub(crate) const SHED_PART: u32 = 10092;
+pub(crate) const PLAIN_PART: u32 = 10111;
+pub(crate) const DECO_PART: u32 = 374702;
+const SHED: GadgetId = GadgetId(70800254);
 /// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
@@ -404,6 +412,8 @@ fn gadget_tables() -> GadgetTables {
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
         gadget_row(LEVELED, "Gadget", ""),
         hp_row(SKIFF, "Vehicle", "Skiff_Normal_01"),
+        hp_row(BOOTH, "CustomGadget", "Booth"),
+        hp_row(SHED, "CustomGadget", "Shed"),
         hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
@@ -540,12 +550,47 @@ fn gadget_tables() -> GadgetTables {
         .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG)
         .with_vehicle("Vehicle_RobotVacuum", ROBOT_VACUUM_CONFIG)
         .with_removable_by_client("Crate")
-        .with_removable_by_client("Removable"),
+        .with_removable_by_client("Removable")
+        .with_custom_slots("Booth", &[("Shed", 41)])
+        .with_custom_slots("Shed", &[("Deco1", 51), ("Deco2", 52)]),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
             .unwrap(),
         ..GadgetTables::default()
+    }
+}
+
+/// The booth's slots and parts; `Deco2` has no start part.
+fn custom_home_tables() -> HomeTables {
+    let slot = |slot_id, init_parts_id, optional: &[u32]| CustomSlotRow {
+        slot_id,
+        init_parts_id,
+        optional_parts: optional.to_vec(),
+        default_parts: vec![init_parts_id],
+        is_necessary: init_parts_id != 0,
+        ..CustomSlotRow::default()
+    };
+    let slots = vec![
+        slot(41, SHED_PART, &[SHED_PART]),
+        slot(51, PLAIN_PART, &[PLAIN_PART]),
+        slot(52, 0, &[DECO_PART]),
+    ];
+    let config = |part: u32, gadget_id| CustomConfigRow {
+        config_id: part,
+        gadget_id,
+        item_id: ItemId(part),
+    };
+    let configs = vec![
+        config(SHED_PART, SHED),
+        config(PLAIN_PART, PLAIN),
+        config(DECO_PART, PLAIN),
+    ];
+
+    HomeTables {
+        custom_slots: ResourceTable::from_rows("custom slots", slots).unwrap(),
+        custom_configs: ResourceTable::from_rows("custom configs", configs).unwrap(),
+        ..HomeTables::default()
     }
 }
 
@@ -1030,6 +1075,7 @@ pub(crate) fn pack() -> ResourcePack {
         ..WeaponTables::default()
     });
     pack.set_gadget(gadget_tables());
+    pack.set_home(custom_home_tables());
     pack.set_monster(monster_tables());
     pack.set_path_hashes(path_hashes());
     pack.set_exploration(exploration_tables());

@@ -11,6 +11,12 @@ message BossChestPartBin
   field 2 dead_time uint32 implicit
   field 3 dead_level uint32 implicit
   field 4 qualify_uid_list uint32 repeated
+message CustomTreeNodePartBin
+  field 1 parent_index int32 implicit
+  field 2 config_id uint32 implicit
+  field 3 slot_identifier string implicit
+message CustomTreePartBin
+  field 1 node_list CustomTreeNodePartBin repeated
 message EnvAnimalZonesCompBin
   field 1 scenes map<uint32,SceneEnvAnimalPartBin> repeated
 message EnvZonePartBin
@@ -34,6 +40,7 @@ message GadgetPartBin
   field 103 blossom_chest BlossomChestPartBin implicit
   field 105 fish_pool FishPoolPartBin implicit
   field 108 boss_chest BossChestPartBin implicit
+  field 109 custom_tree CustomTreePartBin implicit
 message GroupGadgetsCompBin
   field 1 gadgets map<uint32,GadgetPartBin> repeated
 message GroupMonstersCompBin

@@ -17,7 +17,7 @@ monster weapons and the monster death pipeline.
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
-  105), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
+  105, and a custom gadget's `CustomTreePartBin`, 109), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
   `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
@@ -99,6 +99,12 @@ monster weapons and the monster death pipeline.
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
+- `src/custom_gadget.rs`: Official `CustomGadgetComp`: `CustomGadgetTree` on every `CustomGadget`
+  gadget (its saved tree, else `default_tree`, each slot's `initPartsId` breadth first), shown as
+  the appear's `custom_gadget_tree_info`; `update_tree` (`GadgetCustomTreeInfoNotify` to viewers).
+- `src/custom_tree.rs`: `check_tree`, `converts`, `TreeNode` (with its client shape), `TreeParts`:
+  a custom gadget's part tree against its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the
+  parts limit (official `convertCustomTreeInfo`, `checkCustomTreeInfo`).
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
   script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
   script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
@@ -278,7 +284,7 @@ monster weapons and the monster death pipeline.
 - `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
-  state, worktop options, platform, blossom chest, boss chest): persistent gadgets, chests and blossom chests
+  state, worktop options, platform, blossom chest, boss chest, custom gadget tree): persistent gadgets, chests and blossom chests
   per group, saved from live
   members and applied once, to each member's first spawn after load. A part the main suite does
   not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the

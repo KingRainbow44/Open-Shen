@@ -22,11 +22,12 @@ use open_shen_resources::{
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessGearRow,
     IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow, MonsterTables,
     MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, WeaponTables,
+    Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType,
-    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
+    PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::GroupOrigin;
@@ -91,6 +92,16 @@ pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
 /// Scene 3, 180 s, a bounce conjuring row.
 pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
+/// `GALLERY_TYPE_VINTAGE_HUNTING` rows the hunting stages 1 to 3 name, and one none names.
+pub(crate) const HUNT_FIRST: GalleryId = GalleryId(27001);
+pub(crate) const HUNT_SECOND: GalleryId = GalleryId(27002);
+pub(crate) const HUNT_THIRD: GalleryId = GalleryId(27003);
+pub(crate) const HUNT_NO_STAGE: GalleryId = GalleryId(27099);
+/// Two monsters of hunting monster type 2, and one no type lists.
+pub(crate) const FOX: u32 = 28_020_310;
+pub(crate) const FOX_KIT: u32 = 28_020_311;
+pub(crate) const FOX_TYPE: u32 = 2;
+pub(crate) const UNTYPED_MONSTER: u32 = 28_030_505;
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// The chess map `DUNGEON` plays in the test pack, a teach map.
 pub(crate) const CHESS_MAP: u32 = 9999;
@@ -401,7 +412,35 @@ fn galleries() -> Vec<GalleryRow> {
             180,
             ["", "", "", ""],
         ),
+        timed(HUNT_FIRST, HUNTING, 300, ["", "", "", ""]),
+        timed(HUNT_SECOND, HUNTING, 300, ["", "", "", ""]),
+        timed(HUNT_THIRD, HUNTING, 300, ["", "", "", ""]),
+        timed(HUNT_NO_STAGE, HUNTING, 300, ["", "", "", ""]),
     ]
+}
+
+const HUNTING: &str = "GALLERY_TYPE_VINTAGE_HUNTING";
+
+fn vintage_hunts() -> ResourceTable<VintageHuntingRow> {
+    let stage = |id, gallery: GalleryId| VintageHuntingRow {
+        id,
+        gallery_id: gallery.0,
+        ..VintageHuntingRow::default()
+    };
+    let first = VintageHuntingRow {
+        boar_score_list: vec![50, 100, 300],
+        ..stage(1, HUNT_FIRST)
+    };
+    let rows = vec![first, stage(2, HUNT_SECOND), stage(3, HUNT_THIRD)];
+    ResourceTable::from_rows("vintage hunts", rows).unwrap()
+}
+
+fn vintage_hunting_monsters() -> ResourceTable<VintageHuntingMonsterRow> {
+    let foxes = VintageHuntingMonsterRow {
+        id: FOX_TYPE,
+        monster_id_list: vec![MonsterId(FOX), MonsterId(FOX_KIT)],
+    };
+    ResourceTable::from_rows("vintage hunting monsters", vec![foxes]).unwrap()
 }
 
 fn coin_collect_levels() -> ResourceTable<CoinCollectLevelRow> {
@@ -695,6 +734,8 @@ fn pack() -> ResourcePack {
         fleur_fair_dungeons: fleur_fair_sections(),
         ability_groups: activity_ability_groups(),
         coin_collect_skills: coin_collect_skills(),
+        vintage_hunts: vintage_hunts(),
+        vintage_hunting_monsters: vintage_hunting_monsters(),
         mechanicus_map_points: ResourceTable::from_rows(
             "MechanicusMapPointExcelConfigData.json",
             vec![MechanicusMapPointRow {

@@ -22,7 +22,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
-  bargains, the booth gadget, the open hunting stages) and `VintageBargainBin`, the gear's
+  bargains, the booth gadget, the open hunting stages, their records in `VintageHuntingRecordBin`,
+  the boss weak times) and `VintageBargainBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
@@ -241,7 +242,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
   Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `GroupBundleReads` (069's held and finished answers, and the relogin read), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
@@ -491,8 +492,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
   `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
   `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
-  point `HuntingStart` names) and `hunting_gallery_started`, which counts the stage's
-  `questTriggerId`. The transfer, the hunting galleries and their settle are not built.
+  point `HuntingStart` names), `hunting_gallery_started`, which counts the stage's
+  `questTriggerId`, and `hunting_settled` (`HuntingSettled`, official's three stage settle
+  events: the hunting watchers, `SceneGalleryVintageHuntingSettleNotify`, the stage's record),
+  and `unregister_held_bundles`, the login's forced drop of every still-held hunting bundle.
+  The transfer and the galleries are world-play's and the game seam's.
 - `src/vintage_market.rs`: The `VINTAGE` kind's market, cut to its bargains (official
   `VintageActivity`): a finished market bargain records its price, its parent quest's finish
   pays it once as coin A (148, kept on the activity) with the coin notify, the

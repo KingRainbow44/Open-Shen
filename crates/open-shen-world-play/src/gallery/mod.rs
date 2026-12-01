@@ -16,6 +16,7 @@ pub mod luminance;
 pub(crate) mod param;
 pub mod progress;
 pub(crate) mod revive;
+pub mod vintage_hunting;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -49,6 +50,7 @@ use crate::gallery::bounce_conjuring::BounceConjuringSettle;
 use crate::gallery::coin_collect::CoinCollectResult;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
+use crate::gallery::vintage_hunting::HuntingSettle;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GalleryId(pub u32);
@@ -194,13 +196,21 @@ pub enum SettleDetail {
     Fall(PlayerScores),
     CoinCollect(CoinCollectResult),
     BounceConjuring(BounceConjuringSettle),
+    VintageHunting {
+        stage_id: u32,
+        settle: HuntingSettle,
+    },
 }
 
 impl SettleDetail {
     /// 0 for a kind scored per player.
     pub const fn score(&self) -> u32 {
         match self {
-            Self::None | Self::Balloon(_) | Self::Fall(_) | Self::CoinCollect(_) => 0,
+            Self::None
+            | Self::Balloon(_)
+            | Self::Fall(_)
+            | Self::CoinCollect(_)
+            | Self::VintageHunting { .. } => 0,
             Self::LuminanceStone(info) => info.final_score,
             Self::BounceConjuring(settle) => settle.total_score,
         }

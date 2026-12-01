@@ -1,5 +1,5 @@
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, PointId, RewardId, Vec3,
+    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId, Vec3,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -71,6 +71,8 @@ const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelC
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
 const VINTAGE_HUNTING_EXCEL: &str = "ExcelBinOutput/ActivityVintageHuntingExcelConfigData.json";
+const VINTAGE_HUNTING_MONSTER_EXCEL: &str =
+    "ExcelBinOutput/ActivityVintageHuntingMonsterExcelConfigData.json";
 const VINTAGE_BARGAIN_EXCEL: &str = "ExcelBinOutput/VintageMarketBargainExcelConfigData.json";
 const VINTAGE_DEAL_EXCEL: &str = "ExcelBinOutput/VintageMarketDealExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
@@ -805,9 +807,32 @@ pub struct VintageHuntingRow {
     /// The `ACTIVITY_TRIGGER_UPDATE` key each started gallery counts.
     pub quest_trigger_id: u32,
     pub open_day: u32,
+    /// The gallery lends the one whose avatar is the player's current avatar.
+    pub trial_avatar_id_list: Vec<u32>,
+    /// Registered under the activity while the stage's gallery runs.
+    pub group_bundle_id_list: Vec<u32>,
+    /// Stage 1 only: the timid, brutal and elite boar scores.
+    pub boar_score_list: Vec<u32>,
+    pub watcher_ids: Vec<u32>,
 }
 
 impl Row for VintageHuntingRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityVintageHuntingMonsterExcelConfigData`: a captured animal type and its monsters.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageHuntingMonsterRow {
+    pub id: u32,
+    pub monster_id_list: Vec<MonsterId>,
+}
+
+impl Row for VintageHuntingMonsterRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -1314,6 +1339,7 @@ pub struct ActivityTables {
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
     pub vintage_hunts: Table<VintageHuntingRow>,
+    pub vintage_hunting_monsters: Table<VintageHuntingMonsterRow>,
     pub vintage_bargains: Table<VintageBargainRow>,
     pub vintage_deals: Table<VintageDealRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
@@ -1430,6 +1456,7 @@ impl ActivityTables {
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
             vintage_hunts: table(pack, VINTAGE_HUNTING_EXCEL, &mut errors),
+            vintage_hunting_monsters: table(pack, VINTAGE_HUNTING_MONSTER_EXCEL, &mut errors),
             vintage_bargains: table(pack, VINTAGE_BARGAIN_EXCEL, &mut errors),
             vintage_deals: table(pack, VINTAGE_DEAL_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
@@ -1519,6 +1546,7 @@ impl ActivityTables {
             self.vintage_camps.len(),
             self.vintage_decos.len(),
             self.vintage_hunts.len(),
+            self.vintage_hunting_monsters.len(),
             self.vintage_bargains.len(),
             self.vintage_deals.len(),
             self.luminance_stages.len(),

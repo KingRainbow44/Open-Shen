@@ -11815,10 +11815,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     (`<begin>` four 04:00 resets before now, `<end>` a month later), run `give 374702 9`; the gate
     trace shows `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
-  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec), the camp rewards (each camp's watcher reward) and the booth edit's activity half (`decorate_booth`: the edit group, the used items held, the booth open, the gadget kept and shown, `VINTAGE_DECORATION_COMPLETE` by node count) are built / the request's world half (the gadget's custom tree, its conversion and slot check, 048 and 052 design neither) and the camp notifies are not
+  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec), the camp rewards (each camp's watcher reward) the booth edit's activity half (`decorate_booth`: the edit group, the used items held, the booth open, the gadget kept and shown, `VINTAGE_DECORATION_COMPLETE` by node count) and its world half (the custom gadget's part tree, spawned from each slot's `initPartsId`, shown and saved; the request's scene, entity, conversion, slot and tree checks in official order, run by the console's `vintage booth`) are built / the camp notifies are not
   - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id: the 7.0 client handles neither, and the group bundle field's 7.0 name sits only in a reminder pair 7.2 dropped, 009 11-28)
-  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_deco_row_matches_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`, `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`, `a_decoration_is_refused_by_officials_checks_in_order`; player-watcher `vintage_decoration_complete_is_a_leaf_the_booth_reports`
-  - plan: 062 ("Vintage booth decorating, the activity half")
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_deco_row_matches_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`, `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`, `a_decoration_is_refused_by_officials_checks_in_order`, `the_split_checks_refuse_a_closed_vintage_and_another_group`; player-watcher `vintage_decoration_complete_is_a_leaf_the_booth_reports`; resources `the_real_pack_custom_slot_rows_read_their_init_part`; world-gadget `the_default_tree_walks_each_custom_part_breadth_first`, `a_custom_gadget_spawns_with_its_default_tree_and_shows_it`, `an_updated_tree_is_kept_and_shown_to_its_viewers`, `a_custom_tree_part_round_trips_its_nodes_in_order`, `converts_needs_every_parent_earlier`, `a_node_reads_from_and_back_to_the_client_shape`; game `a_booth_tree_is_refused_by_officials_tree_checks_in_order`, `the_console_line_reads_the_booth_entity_and_its_nodes`
+  - plan: 062 ("Vintage booth decorating, the activity half", "Vintage booth decorating, the world half")
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
     `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
@@ -11830,12 +11830,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     133002149 with five or more pieces of booth furniture held; the gate trace shows an
     `ActivityInfoNotify` for 2016 whose `booth_data.gadget_id` is the gadget's config id, and
     watcher 12016015 finishes.
-    - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`, and the booth's custom gadget tree is not built)
-- [ ] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
-  - partial: the activity half is built (the `OPEN_VINTAGE_HUNTING_STAGE` exec, the detail's `hunting_stage_map`, `start_hunting`'s checks naming the gallery and transfer point, and `hunting_gallery_started` counting the stage's `questTriggerId`) / the request handler, the transfer with enter reason 87, the three hunting gallery kinds (051 designs none) and their settle (`record_value`, `is_finish`, `SceneGalleryVintageHuntingSettleNotify`) are not
-  - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
-  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_open_exec_opens_each_listed_stage_and_resends_the_info`, `the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing`, `start_hunting_names_the_gallery_and_point_of_an_open_stage`, `start_hunting_is_refused_closed_or_unopened`, `a_started_hunting_gallery_counts_its_quest_trigger_each_time`, `the_detail_lists_every_hunting_stage`
-  - plan: 062 ("Vintage hunting, the activity half")
+    - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
+  - [ ] **In-game:** with the same schedule, stand by the booth of group 133002149 (gadget
+    70800253); it shows its shed. Hold five booth furniture items (`give 374702 5`), then run
+    `vintage booth <booth entity id> -1:10092:Shed 0:<part>:<slot>...` with five furniture
+    parts on the shed's slots; the reply is `decorated booth <id>`, the booth shows the parts,
+    the gate trace shows `GadgetCustomTreeInfoNotify` and an `ActivityInfoNotify` for 2016 with
+    `booth_data.gadget_id` 149002 or 149003, and watcher 12016015 finishes.
+- [x] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
+  - built: the activity half (the `OPEN_VINTAGE_HUNTING_STAGE` exec, the detail's `hunting_stage_map` with each stage's record, `start_hunting`'s checks, `hunting_gallery_started` counting the stage's `questTriggerId`), the request on the base schema run by the console's `vintage hunt` (scene 3, the transfer with enter reason 87, the gallery started on arrival or stopped by another transfer), the `GALLERY_TYPE_VINTAGE_HUNTING` kind's three stages (boars, captures, the boss), the lent traveller trial, team lock and bundles, and the settle (watchers, `record_value`, `is_finish`, `SceneGalleryVintageHuntingSettleNotify`)
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`, `the_real_pack_vintage_hunting_rows_match_the_7_2_data`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_open_exec_opens_each_listed_stage_and_resends_the_info`, `the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing`, `start_hunting_names_the_gallery_and_point_of_an_open_stage`, `start_hunting_is_refused_closed_or_unopened`, `a_started_hunting_gallery_counts_its_quest_trigger_each_time`, `the_detail_lists_every_hunting_stage`, `a_first_stage_settle_keeps_the_best_score_and_notifies_a_new_record`, `a_settle_finishing_a_row_watcher_reports_the_watcher_counts`, `a_third_stage_settle_adds_weak_times_and_counts_a_success`, `a_second_stage_settle_records_its_captures`, `a_settle_of_an_unopened_stage_or_closed_vintage_does_nothing`, `the_detail_shows_each_stage_record`, `a_login_forces_out_every_held_hunting_bundle_and_a_relogin_keeps_them`, `a_login_leaves_a_hunting_bundle_nobody_holds`; world-play `the_first_stage_scores_each_boar_kind`, `the_second_stage_counts_captures_types_and_sneaks`, `the_third_stage_adds_weak_times`, `is_finish_stops_the_gallery_finished_with_its_settle`, `an_avatar_death_stops_it_and_settles_the_counts`, `a_hunting_gallery_without_a_stage_row_does_not_start`; player-watcher `the_vintage_hunting_triggers_are_leaves_the_activity_reports`; player-core `a_vintage_hunting_grant_claims_reason_12_and_is_never_saved`; world-scene `reason_codes_match_the_enter_reason_values`; game `the_lent_trial_is_the_listed_one_of_the_chosen_avatar`, `each_stage_settle_reaches_the_activity_in_its_notify_shape`, `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`
+  - plan: 062 ("Vintage hunting, the activity half", "Vintage hunting, the gallery and the request")
   - [ ] **In-game:** with FEA-263's 2016 entry begun three days ago, log in; the gate trace's
     `ActivityInfoNotify` for 2016 lists hunting stages 1 to 3 in `hunting_stage_map`, stage 1
     open (exec 2016015) and stage 2's `open_time` on day 4.
@@ -11843,6 +11848,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     lands on scene 3's point 75028, gallery 27001 starts and activity trigger key
     101 counts once.
     - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
+  - [ ] **In-game:** with the same entry, run `vintage hunt 1` in scene 3; the avatar lands on
+    point 75028 as the lent traveller alone (trial 10002 or 10003), gallery 27001 starts and
+    group bundle 20160101 loads. Hunt boars until the script finishes the stage; the gallery
+    stops, the own team comes back, the trial goes, and the next `ActivityInfoNotify` for 2016
+    shows stage 1 with `is_finish` and the score as `record_value`.
+  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then log out mid-hunt and log in
+    again; the login's group link notifies no longer list bundle 20160101, and group 133002075
+    is gone from scene 3 with groups 133002084 and 133002085 back in its place.
+  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then teleport to a waypoint in
+    scene 3 while the gallery runs; the avatar arrives as the lent traveller alone and gallery
+    27001 keeps running.
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).
   - partial: designed in 062 "Vintage market"; the bargain half is built (FEA-356) / the requests answer `RET_ACTIVITY_CLOSE`, and stores, rounds, strategies, events, help skills, dividends and coins B and C are not built
   - blocked: prerequisite (the 7.2 client lacks the Vintage Market store and delivery requests)

@@ -67,7 +67,7 @@ pub mod treasure_map;
 pub mod treasure_seelie;
 pub mod trial_avatar;
 pub mod vintage;
-mod vintage_booth;
+pub mod vintage_booth;
 mod vintage_camp;
 pub mod vintage_hunting;
 mod vintage_market;

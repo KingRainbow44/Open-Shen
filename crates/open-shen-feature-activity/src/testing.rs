@@ -306,8 +306,17 @@ pub(crate) const HUNTING_STAGE: u32 = 1;
 pub(crate) const HUNTING_LATE_STAGE: u32 = 2;
 pub(crate) const HUNTING_GALLERY: u32 = 27_001;
 pub(crate) const HUNTING_POINT: PointId = PointId(75_028);
+/// The first and boss hunting stages' bundles, as the 7.2 rows list them.
+pub(crate) const HUNTING_BUNDLES: [u32; 2] = [20_160_101, 20_160_106];
 /// The first hunting stage's quest trigger.
 pub(crate) const HUNTING_TRIGGER: u32 = 101;
+/// The boss hunting stage, from day 5.
+pub(crate) const HUNTING_BOSS_STAGE: u32 = 3;
+/// The first stage's score watcher, 500 points; its row lists one more watcher, unknown.
+pub(crate) const HUNTING_SCORE_WATCHER: u32 = 12_016_006;
+/// The boss stage's watchers: a won boss, and three weak times over every boss run.
+pub(crate) const HUNTING_BOSS_WATCHER: u32 = 12_016_012;
+pub(crate) const HUNTING_WEAK_WATCHER: u32 = 12_016_013;
 /// Schedule 1's booth gadget group.
 pub(crate) const BOOTH_GROUP: GroupId = GroupId(133_002_149);
 /// Schedule 1's booth furniture.
@@ -1194,6 +1203,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let gear_level = WatcherTriggerType::GearFinishLevelId;
     let gear_picture = WatcherTriggerType::GearFinishJigsawPicture;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
+    let hunting_score = WatcherTriggerType::VintageHuntingScore;
+    let hunting_boss = WatcherTriggerType::VintageHuntingFinishBoss;
+    let hunting_weak = WatcherTriggerType::VintageHuntingBossGoWeak;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
     let finish_delivery = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::FinishDailyDeliveryNum),
@@ -1254,6 +1266,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(GEAR_LEVEL_WATCHER, gear_level, [1, 0], 1),
         exhibition_watcher(GEAR_PICTURE_WATCHER, gear_picture, [0, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
+        exhibition_watcher(HUNTING_SCORE_WATCHER, hunting_score, [500, 0], 1),
+        exhibition_watcher(HUNTING_BOSS_WATCHER, hunting_boss, [0, 0], 1),
+        exhibition_watcher(HUNTING_WEAK_WATCHER, hunting_weak, [3, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         ActivityWatcherRow {
             trigger_config: finish_delivery,
@@ -1466,6 +1481,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 VINTAGE_DECO_WATCHER,
                 VINTAGE_DECORATION_WATCHER,
                 VINTAGE_COIN_WATCHER,
+                HUNTING_SCORE_WATCHER,
+                HUNTING_BOSS_WATCHER,
+                HUNTING_WEAK_WATCHER,
             ],
             ..with_conds(
                 VINTAGE,
@@ -2023,17 +2041,27 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
         point_id,
         quest_trigger_id,
         open_day,
+        ..VintageHuntingRow::default()
     };
 
     vec![
-        stage(
-            HUNTING_STAGE,
-            HUNTING_GALLERY,
-            HUNTING_POINT,
-            HUNTING_TRIGGER,
-            1,
-        ),
+        VintageHuntingRow {
+            watcher_ids: vec![HUNTING_SCORE_WATCHER, 12_016_007],
+            group_bundle_id_list: vec![HUNTING_BUNDLES[0]],
+            ..stage(
+                HUNTING_STAGE,
+                HUNTING_GALLERY,
+                HUNTING_POINT,
+                HUNTING_TRIGGER,
+                1,
+            )
+        },
         stage(HUNTING_LATE_STAGE, 27_002, PointId(81_020), 102, 4),
+        VintageHuntingRow {
+            watcher_ids: vec![HUNTING_BOSS_WATCHER, HUNTING_WEAK_WATCHER],
+            group_bundle_id_list: vec![HUNTING_BUNDLES[1]],
+            ..stage(HUNTING_BOSS_STAGE, 27_003, PointId(81_021), 103, 5)
+        },
     ]
 }
 
@@ -3347,6 +3375,7 @@ pub(crate) struct Caught {
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
+    pub relogin: bool,
     /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
@@ -3359,6 +3388,7 @@ fn group_bundle_reads() -> GroupBundleReads {
             let finished = &world.resource::<Caught>().finished;
             finished.contains(&(activity_id, bundle_id))
         },
+        is_relogin: |world, _| world.resource::<Caught>().relogin,
     }
 }
 

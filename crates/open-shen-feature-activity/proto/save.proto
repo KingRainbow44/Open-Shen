@@ -164,6 +164,16 @@ message VintageDetailBin {
   uint32 booth_gadget_id = 11;
   // Ascending; official `hunting_stage_map_`'s stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
   repeated uint32 open_hunting_stages = 12;
+  // Official `hunting_stage_map_`'s settled records, by stage id.
+  map<uint32, VintageHuntingRecordBin> hunting_records = 13;
+  // Official `boss_weak_times_`: every third stage settle's weak times added up.
+  uint32 boss_weak_times = 14;
+}
+
+// A settled hunting stage: its best value (score, captures or seconds left).
+message VintageHuntingRecordBin {
+  uint32 record_value = 1;
+  bool is_finish = 2;
 }
 
 // A finished market bargain's coin and whether its parent quest paid it.

@@ -32,9 +32,6 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `createHomePlantGadget` (sprout gadget, the crop's gather gadget, or a tree's base gadget and a
   gather gadget per point left at its `child_pose`) and `HomePlantComp::gather`;
   `on_clock_rewound` moves every sown sub field back by a live rewind and notifies its field.
-- `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
-  its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
-  `convertCustomTreeInfo`, `checkCustomTreeInfo`).
 - `src/defaults.rs`: `default_grant` (official `addHomeBlockDefaultFurniture`): one furniture
   item per piece of each unlocked block of a scene not yet granted to its owner, and per door and
   stair on the scene's first entry.
