@@ -1105,10 +1105,12 @@ impl Duel {
             card: character,
             reason: Reason::SelectOnStage,
         });
+        let decreased_by = revised.used.iter().map(|used| used.card).collect();
         let mut actions = consumed(revised.used);
         actions.push(Action::Fire(Event {
             character: Some(character),
             from,
+            decreased_by,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         }));
         self.resolve(catalog, actions);

@@ -3788,3 +3788,49 @@ proves; 037 (duel play) and 074 (player side) have their own:
   ones pinning a fix seen failing first. Left open: a replaced Surging Undercurrent or Chain
   Lightning Cascade still fires its leaving-play effect, as no condition tells a defeat from a
   replacement. In-game: five new GCG-81 checks, not run.
+- [11-30-2026] GCG-81 slice 3 on `feat/gcg-engine-card-authoring-3`: 21 more deck-buildable cards
+  authored from their 7.2 text: nine Elemental Transfiguration supports with their eighteen
+  blessings, Goldflame Qucusaur Tyrant, Gluttonous Yumkasaur Mountain King, Guardian of Apep's
+  Oasis, Hydro Tulpa and Hydro Hilichurl Rogue with their talents, Trails Amidst the Forest Fog
+  (Ororon) and Embrace of Winds (Venti) (106 scripts, pack content listed for the next pack,
+  `Char_Skill_15032` among them as a replacement; tests in `pack_cards.rs`, seen failing first).
+  Engine additions: the `RemoveAura` effect (Thorn Frost and Cold Vine), the `LowestHp` target,
+  and a fix: a Discover offered by a `BeforeAction` trigger now waits before that turn's action
+  instead of after it. 25 deck-buildable cards remain. Agent picks:
+  - A Transfiguration's first script, shared with its two blessings, fixes two dice of each of
+    its elements; its second trades it for the Discover on the reactions of both reaction rows
+    (101 to 117 and 121 to 137, Bloom also on Lunar-Bloom); its third is empty.
+  - Overloaded: Thunderstrike's increase stops at 2, so it pierces for 1, 2, then 3 a round.
+  - Wild Waves puts its In Effect status on the lowest HP character, then heals it.
+  - Maximal Ferocity, Supreme Symphony and Flamelord's Blessing read the card's row cost, as no
+    condition reads a card's current cost.
+  - Embrace of Winds: Skyward Sonnet with the talent swaps Stormzone for 115032, as official 4.0's
+    `Char_Skill_15032` does; it leaves Winds of Harmony after a switch whose cost it cut and as its
+    last usage goes. Trails Amidst the Forest Fog deals its own 1 Piercing to the opposing standby
+    characters (see the review fixes below).
+  - Goldflame State burns and spends a usage only while its holder is active; Gluttonous Rex's
+    "cannot be satiated" removes Satiated after each Food; Well Fed and Strong spends up to two
+    stacks a hit.
+  - An "independent" Proliferated Organism or Half-Tulpa is one of the card's four ids, an absent
+    one first. Heart of Oasis (127029), created at battle start, counts the Organisms and gives the
+    heart and a 1-point Shield status (301026) at four, then leaves.
+  - Hydro Tulpa's hidden skills 22065 to 22068 and the slime's 1220513 are written empty; Slash of
+    Surging Tides' once-a-round energy lives in the hidden 22054.
+  - Not built: Overload Blessing (Pursuing Fire automatically plays the costliest hand card, which
+    no effect does; Columbina's talent needs the same), Skirk (a second special energy kind),
+    Columbina, Nahida, Alhaitham, Frost Operative, Wayward Hermetic Spiritspeaker, All-Devouring
+    Narwhal, Emperor of Fire and Iron, Lord of Eroded Primal Fire, Azhdaha, Experimental Field
+    Generator and Eremite Floral Ring-Dancer with their talents, left for a later slice.
+  In-game checks under GCG-81, not run.
+- [11-30-2026] GCG-81 slice 3 review fixes on `feat/gcg-engine-card-authoring-3`: `BeforeAction`
+  fires once per turn opening, so a Discover or defeat it caused no longer fires it again once
+  settled (Burst Scan discarded twice before). Winds of Harmony comes only from a switch whose cost
+  Stormzone cut: `DecreasedByThis` also reads the modifiers a player's switch used, which an effect
+  switch has none of. Turnfire counts a shield status on any own character, through the new
+  `Previous` target beside `Active` and `Next`. The Half-Tulpa heal and Heart of Oasis find their
+  character with the new `OwnCharacterWithSkill` target (Branching Flow 22064, Invokation of
+  Propagation 27024), so the NPC Hydro Tulpa (4210) and Guardians (4705, 4706) work too. Tests
+  added, each seen failing first. Left open: Trails Amidst the Forest Fog should raise the
+  Electro-Charged reaction's own Piercing by 1, but Piercing takes no revise, so it stays a separate
+  1 Piercing to the opposing standby characters: one more hit per character, and the wrong ones
+  when the reaction lands on a standby character. In-game: three new GCG-81 checks, not run.

@@ -3,6 +3,7 @@ use crate::damage::{Damage, DamageElement};
 use crate::dice::{DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
+use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
 use crate::script::{
     CardFilter, CardMark, CardTag, DeckSpot, DiceGen, Effect, HandPick, MarkPick, Modifier, Place,
@@ -528,6 +529,20 @@ impl Duel {
                 }
                 actions
             }
+
+            Effect::RemoveAura { elements, target } => {
+                for target in self.living(catalog, ctx, *target) {
+                    for element in elements {
+                        let aura = &mut self.character_mut(target).expect("living").aura;
+                        if aura.remove(*element) {
+                            let token = attach_token(*element);
+                            self.emit_token(target, token, 1, 0, Reason::Effect);
+                        }
+                    }
+                }
+                Vec::new()
+            }
+
             Effect::ActAgain => {
                 self.fields[owner.index()].round_vars.act_again = true;
                 Vec::new()
@@ -1072,6 +1087,18 @@ impl Duel {
                 .and_then(|event| event.character)
                 .and_then(|character| self.previous_character(self.owner(character)))
                 .into_iter()
+                .collect(),
+            Target::LowestHp => self.lowest_hp(owner).into_iter().collect(),
+            Target::Previous => self.previous_character(owner).into_iter().collect(),
+            Target::OwnCharacterWithSkill(skill) => self.fields[owner.index()]
+                .characters
+                .iter()
+                .copied()
+                .filter(|guid| {
+                    catalog
+                        .character(self.cards[guid].id)
+                        .is_some_and(|def| def.skills.contains(&skill))
+                })
                 .collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
@@ -2788,6 +2815,38 @@ mod tests {
         assert!(duel.character(b).unwrap().aura.is_empty());
         assert_eq!(hp(&duel, &[b]), [9]);
         assert_eq!(duel.stats[0].reactions, 1);
+    }
+
+    #[test]
+    fn remove_aura_takes_only_the_named_elements_and_sets_off_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[]);
+        aura.apply(Element::Dendro, catalog.reactions(), &[]);
+        let remove = |elements: &[Element]| Effect::RemoveAura {
+            elements: elements.to_vec(),
+            target: Target::OpponentActive,
+        };
+
+        let cryo_and_pyro = remove(&[Element::Cryo, Element::Pyro]);
+        run(&mut duel, &catalog, a, cryo_and_pyro);
+        let left = duel.character(b).unwrap().aura.elements().to_vec();
+        run(&mut duel, &catalog, a, remove(&[Element::Dendro]));
+
+        assert_eq!(left, [Element::Dendro]);
+        assert!(duel.character(b).unwrap().aura.is_empty());
+        assert_eq!(duel.stats[0].reactions, 0);
+        let gone = Msg::TokenChange {
+            card: b,
+            token: attach_token(Element::Dendro),
+            before: 1,
+            after: 0,
+            reason: Reason::Effect,
+        };
+        assert!(msgs(&duel.take_log()).contains(&&gone));
     }
 
     #[test]
@@ -5014,6 +5073,53 @@ mod tests {
 
         assert_eq!(unhurt, [own[0]]);
         assert_eq!(duel.targets(&catalog, &ctx, Target::LeastHurt), [own[1]]);
+    }
+
+    #[test]
+    fn lowest_hp_names_the_owners_living_character_with_the_least_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foes = duel.field(Controller::B).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let tied = duel.targets(&catalog, &ctx, Target::LowestHp);
+
+        set_hp(&mut duel, foes[1], 1);
+        set_hp(&mut duel, own[0], 6);
+        set_hp(&mut duel, own[1], 0);
+        set_hp(&mut duel, own[2], 4);
+
+        assert_eq!(tied, [own[0]]);
+        assert_eq!(duel.targets(&catalog, &ctx, Target::LowestHp), [own[2]]);
+    }
+
+    #[test]
+    fn previous_names_the_owners_living_character_before_the_active_one() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+
+        let wrapped = duel.targets(&catalog, &ctx, Target::Previous);
+        set_hp(&mut duel, own[2], 0);
+        let skipped = duel.targets(&catalog, &ctx, Target::Previous);
+        set_hp(&mut duel, own[1], 0);
+
+        assert_eq!((wrapped, skipped), (vec![own[2]], vec![own[1]]));
+        assert_eq!(duel.targets(&catalog, &ctx, Target::Previous), []);
+    }
+
+    #[test]
+    fn own_character_with_skill_names_the_owners_characters_whose_kit_holds_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let with = |skill| Target::OwnCharacterWithSkill(SkillId(skill));
+
+        assert_eq!(duel.cards[&own[1]].id, CardId(1201));
+        assert_eq!(duel.targets(&catalog, &ctx, with(12012)), [own[1]]);
+        assert_eq!(duel.targets(&catalog, &ctx, with(17012)), []);
     }
 
     #[test]

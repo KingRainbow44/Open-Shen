@@ -48,7 +48,7 @@ pub(crate) struct Event {
     pub(crate) holder: Option<CardGuid>,
     /// The mark a `Marked` event's card gained.
     pub(crate) mark: Option<CardMark>,
-    /// The cards whose shields took some of the damage taken.
+    /// The cards whose shields took some of the damage taken, or whose modifiers a switch used.
     pub(crate) decreased_by: Vec<CardGuid>,
 }
 
@@ -1142,6 +1142,7 @@ mod tests {
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
+    use crate::phase::Awaiting;
     use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, Target, Value};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
@@ -2543,6 +2544,74 @@ mod tests {
     }
 
     #[test]
+    fn a_discover_offered_as_a_turn_opens_waits_before_that_turns_action() {
+        let event = TestCatalog::EVENT.0;
+        let body = format!(
+            r#""triggers": [{{"point": "BeforeAction", "then": [
+                {{"type": "Discover", "cards": [{event}, {}], "offer": 2,
+                    "place": {{"type": "Hand"}}}},
+                {{"type": "DestroyCard", "target": "This"}}]}}]"#,
+            event + 1
+        );
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        assert!(matches!(
+            duel.awaiting(),
+            Awaiting::Discover {
+                who: Controller::B,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_discover_picked_as_a_turn_opens_leaves_before_action_heard_once() {
+        let event = TestCatalog::EVENT.0;
+        let offer = format!(
+            r#""triggers": [{{"point": "BeforeAction", "then": [
+                {{"type": "Discover", "cards": [{event}, {}], "offer": 2,
+                    "place": {{"type": "Hand"}}}},
+                {{"type": "DestroyCard", "target": "This"}}]}}]"#,
+            event + 1
+        );
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::OnStage, &offer);
+        let catalog = with_card(
+            catalog,
+            OTHER,
+            GcgCardType::OnStage,
+            &counting("BeforeAction"),
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let listener = create(&mut duel, &catalog, Controller::B, OTHER, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no Discover offered as B's turn opened");
+        };
+
+        let pick = Operation::Discover { card: offered[0] };
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+
+        assert_eq!(count(&duel, listener), 1);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
     fn card_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
         let summon_id = 900_003;
         let either = r#""triggers": [{"point": "CardLeavePlay", "either_side": true,
@@ -2921,6 +2990,33 @@ mod tests {
         duel.apply(&catalog, Controller::A, to(&duel, 0), T0)
             .unwrap();
 
+        assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
+    fn decreased_by_this_reads_a_switch_whose_cost_this_card_cut() {
+        let body = r#""usage": {"count": 2},
+            "modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1}],
+            "triggers": [{"point": "AfterSwitch", "when": {"type": "DecreasedByThis"},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let character = duel.field(Controller::A).characters[2];
+        let switch = Operation::SelectOnStage {
+            character,
+            dice: Vec::new(),
+        };
+        let by_effect = Effect::ChangeOnstage {
+            to: crate::script::SwitchTo::Next,
+        };
+
+        run(&mut duel, &catalog, status, by_effect);
+        let after_effect = count(&duel, status);
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        assert_eq!(after_effect, 0);
         assert_eq!(count(&duel, status), 1);
     }
 

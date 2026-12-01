@@ -436,21 +436,24 @@ impl Duel {
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
         if let Some((card, skill)) = self.preparing(catalog, self.current) {
+            self.before_action_heard = false;
             self.use_prepared(catalog, card, skill);
             return;
         }
         let opening = Event::at(TriggerPoint::BeforeAction, self.current);
-        if self.run_triggers(catalog, vec![opening]) {
+        let heard = std::mem::replace(&mut self.before_action_heard, true);
+        if !heard && self.run_triggers(catalog, vec![opening]) {
             if self.outcome.is_some() {
                 return;
             }
-            // A defeat it dealt is replaced first, and the turn then opens anew.
-            if !self.die_queue.is_empty() {
+            // A defeat it dealt or a Discover it offered is settled before the turn opens anew.
+            if !self.die_queue.is_empty() || !self.discovers.is_empty() {
                 self.hand_turn(catalog);
                 return;
             }
         }
 
+        self.before_action_heard = false;
         self.emit(Msg::UpdateController {
             allowed: vec![self.current],
         });

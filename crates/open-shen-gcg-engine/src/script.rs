@@ -557,6 +557,11 @@ pub enum Effect {
     CopyOpponentHand {
         count: Value,
     },
+    /// Living targets lose these applied elements, as no reaction.
+    RemoveAura {
+        elements: Vec<Element>,
+        target: Target,
+    },
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -734,6 +739,7 @@ impl Effect {
             | Self::Henshin { .. }
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
+            | Self::RemoveAura { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1243,7 +1249,7 @@ pub enum Condition {
     Acting,
     /// The damage goes to a character of this card's opponent.
     DamageToOpponent,
-    /// This card's shield took some of the damage taken.
+    /// This card's shield took some of the damage taken, or the switch used its modifier.
     DecreasedByThis,
     /// The event's switch left the character this card is attached to.
     SwitchedFromHolder,
@@ -1501,6 +1507,12 @@ pub enum Target {
     EventCharacterSide,
     /// The event character's side's living character before its active one, wrapping.
     EventCharacterPrevious,
+    /// The owner's living character with the least HP, the first of a tie.
+    LowestHp,
+    /// The owner's living character before its active one, wrapping; none when it is alone.
+    Previous,
+    /// The owner's characters whose kit holds this skill, an NPC variant's included.
+    OwnCharacterWithSkill(SkillId),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
