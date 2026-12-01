@@ -1,8 +1,8 @@
 //! Official `BartenderActivity`: its unlocks, the drink formulas and the orders they meet.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_quest::event::ParentQuestStateChanged;
-use open_shen_player_quest::state::ParentQuestState;
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
+use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_watcher::table::id_set;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
@@ -27,6 +27,7 @@ use crate::proto::BartenderDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start: unlock_default_formulas,
     on_login,
     cond,
     detail,
@@ -104,6 +105,70 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     if detail != before {
         write_detail(world, player, activity, &detail);
     }
+    unlock_default_formulas(world, player, activity);
+}
+
+/// Official `updateDefaultUnlockFormula`, at the start and at every login.
+fn unlock_default_formulas(world: &mut World, player: Entity, activity: ActivityId) {
+    let data = world.resource::<GameData>().0.clone();
+    let formulas = data.activity().bartender.default_unlocks();
+
+    unlock_formulas(world, player, activity, &formulas);
+}
+
+/// Official `onQuestStateChangeEvent`: a quest's start, not its finish, unlocks its formulas.
+pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Unfinished {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let formulas = data.activity().bartender.quest_unlocks(event.quest_id.0);
+    if formulas.is_empty() {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Bartender) else {
+        return;
+    };
+
+    unlock_formulas(world, player, activity, &formulas);
+    send_info(world, player, activity);
+}
+
+/// Unlocks the formulas not yet unlocked; each but the default fail one moves the watcher.
+fn unlock_formulas(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    formulas: &[u32],
+) -> bool {
+    let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
+        return false;
+    };
+    let mut unlocked = Vec::new();
+    for &formula in formulas {
+        if insert_sorted(&mut detail.unlocked_formulas, formula) {
+            unlocked.push(formula);
+        }
+    }
+    if unlocked.is_empty() {
+        return false;
+    }
+
+    write_detail(world, player, activity, &detail);
+
+    let data = world.resource::<GameData>().0.clone();
+    let fail = data.activity().bartender.default_fail_formula();
+    for formula in unlocked {
+        if Some(formula) != fail {
+            let kind = WatcherTriggerType::BartenderUnlockFormula;
+            watcher::report_with(world, player, kind, &(), formula_step);
+        }
+    }
+
+    true
 }
 
 /// Official `checkCondIsMeet`: every listed level unlocked and finished.
@@ -263,7 +328,7 @@ fn complete_order(
     req: &BartenderCompleteOrderReq,
     rsp: &mut BartenderCompleteOrderRsp,
 ) -> Retcode {
-    let (activity, mut detail) = match open_record(world, player) {
+    let (activity, detail) = match open_record(world, player) {
         Ok(open) => open,
         Err(retcode) => return retcode,
     };
@@ -285,14 +350,9 @@ fn complete_order(
         order_id = tables.meet_order(&task.order_id, &formula, req.cup_type);
     }
 
-    if insert_sorted(&mut detail.unlocked_formulas, formula[0]) {
+    if unlock_formulas(world, player, activity, &formula[..1]) {
         rsp.is_new = true;
-        write_detail(world, player, activity, &detail);
         send_info(world, player, activity);
-        if tables.default_fail_formula() != Some(formula[0]) {
-            let kind = WatcherTriggerType::BartenderUnlockFormula;
-            watcher::report_with(world, player, kind, &(), formula_step);
-        }
     }
     if req.quest_id != 0 {
         rsp.finish_order_id = order_id;
@@ -395,7 +455,7 @@ mod tests {
         BartenderTaskOrderRow, BartenderTaskRow, NewActivityActionType, NewActivityRow,
         ResourcePack, Table, TriggerConfig,
     };
-    use open_shen_types::MainQuestId;
+    use open_shen_types::{MainQuestId, QuestId};
 
     use super::*;
     use crate::proto::BartenderLevelBin;
@@ -413,6 +473,11 @@ mod tests {
     /// A coffee, a milk and a sugar; milk and sugar each add an affix past it.
     const HEAVY: u32 = 1004;
     const FAIL_FORMULA: u32 = 1022;
+    /// Two milks and a sugar, unlocked from the start.
+    const DEFAULT_FORMULA: u32 = 1016;
+    /// Three sugars, unlocked by `UNLOCK_QUEST`'s start.
+    const QUEST_FORMULA: u32 = 1006;
+    const UNLOCK_QUEST: u32 = 7_050_301;
     const PLAIN_ORDER: u32 = 10_101;
     const HEAVY_ORDER: u32 = 10_102;
     const STORY_WATCHER: u32 = 15_062_001;
@@ -440,6 +505,7 @@ mod tests {
                 base_material: materials,
                 extra_material: vec![BartenderMaterial::default()],
                 available_affix_list: affixes,
+                ..BartenderFormulaRow::default()
             };
         let affix = |id, material_id| BartenderAffixRow {
             id,
@@ -528,6 +594,31 @@ mod tests {
         watchers.push(watcher(FORMULA_WATCHER, formula, ""));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         tables.bartender = bartender_tables();
+        tables
+    }
+
+    /// `tables`, with official's default fail and default unlocks and a quest's unlock.
+    fn unlocking_tables() -> ActivityTables {
+        let mut tables = tables();
+        let material = |id, count| BartenderMaterial { id, count };
+        let mut formulas: Vec<BartenderFormulaRow> =
+            tables.bartender.formulas.iter().cloned().collect();
+        for formula in &mut formulas {
+            formula.is_default_unlock = formula.id == FAIL_FORMULA;
+        }
+        formulas.push(BartenderFormulaRow {
+            id: DEFAULT_FORMULA,
+            base_material: vec![material(MILK, 2), material(SUGAR, 1)],
+            is_default_unlock: true,
+            ..BartenderFormulaRow::default()
+        });
+        formulas.push(BartenderFormulaRow {
+            id: QUEST_FORMULA,
+            base_material: vec![material(SUGAR, 3)],
+            unlock_quest: UNLOCK_QUEST,
+            ..BartenderFormulaRow::default()
+        });
+        tables.bartender.formulas = Table::from_rows("formulas", formulas).unwrap();
         tables
     }
 
@@ -813,6 +904,60 @@ mod tests {
 
         assert_eq!(live, [COFFEE, MILK]);
         assert_eq!(current(&harness).unlock_item_list, live);
+    }
+
+    #[test]
+    fn the_start_unlocks_the_default_formulas_and_only_the_fail_one_moves_no_watcher() {
+        let mut harness = Harness::open_in(BARTENDER, pack_of(unlocking_tables()));
+        exec(&mut harness, BartenderExec::Materials(vec![MILK, SUGAR]));
+
+        let failed = complete(&mut harness, QUEST, &[(MILK, 3)]);
+
+        let unlocked = current(&harness).unlock_formula_list;
+        assert_eq!(unlocked, [DEFAULT_FORMULA, FAIL_FORMULA]);
+        assert_eq!(harness.watcher_cur(FORMULA_WATCHER), 1);
+        assert_eq!((failed.formula_id, failed.is_new), (FAIL_FORMULA, false));
+    }
+
+    #[test]
+    fn a_login_unlocks_the_default_formulas_a_record_lacks() {
+        let mut harness = Harness::open_in(BARTENDER, pack_of(unlocking_tables()));
+        let as_older_record = |world: &mut World, player: Entity| {
+            let activity = ActivityId(BARTENDER);
+            write_detail(world, player, activity, &BartenderDetailBin::default());
+        };
+
+        harness.relog_with(as_older_record);
+
+        let unlocked = current(&harness).unlock_formula_list;
+        assert_eq!(unlocked, [DEFAULT_FORMULA, FAIL_FORMULA]);
+    }
+
+    #[test]
+    fn a_quest_start_unlocks_its_formula_once_and_its_finish_unlocks_nothing() {
+        let mut harness = Harness::open_in(BARTENDER, pack_of(unlocking_tables()));
+        let quest = |harness: &mut Harness, state| {
+            let event = QuestStateChanged {
+                uid: UID,
+                quest_id: QuestId(UNLOCK_QUEST),
+                state,
+            };
+            emit(&mut harness.world, event);
+            harness.settle();
+        };
+
+        quest(&mut harness, QuestState::Finished);
+        let finished = current(&harness).unlock_formula_list;
+        harness.sent();
+        quest(&mut harness, QuestState::Unfinished);
+        let sent = infos(&mut harness);
+        quest(&mut harness, QuestState::Unfinished);
+
+        assert_eq!(finished, [DEFAULT_FORMULA, FAIL_FORMULA]);
+        let unlocked = current(&harness).unlock_formula_list;
+        assert_eq!(unlocked, [QUEST_FORMULA, DEFAULT_FORMULA, FAIL_FORMULA]);
+        assert_eq!(sent, 1);
+        assert_eq!(harness.watcher_cur(FORMULA_WATCHER), 2);
     }
 
     #[test]

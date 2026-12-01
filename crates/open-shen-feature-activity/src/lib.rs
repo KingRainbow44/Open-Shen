@@ -173,6 +173,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<TalkFinished>(aster::on_talk_finished);
     r.on_event::<TalkFinished>(retired_page::on_talk_finished);
     r.on_event::<TalkFinished>(vintage_market::on_talk_finished);
+    r.on_event::<QuestStateChanged>(bartender::on_quest_state_changed);
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
     r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
     r.on_event::<ParentQuestStateChanged>(bartender::on_parent_quest);

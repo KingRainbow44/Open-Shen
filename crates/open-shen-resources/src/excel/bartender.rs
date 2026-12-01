@@ -74,7 +74,7 @@ pub struct BartenderMaterial {
     pub count: u32,
 }
 
-/// `BartenderFormulaExcelConfigData`.
+/// `BartenderFormulaExcelConfigData`; the 7.2 client's rows lack the two official 3.4 unlocks.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BartenderFormulaRow {
@@ -82,6 +82,9 @@ pub struct BartenderFormulaRow {
     pub base_material: Vec<BartenderMaterial>,
     pub extra_material: Vec<BartenderMaterial>,
     pub available_affix_list: Vec<u32>,
+    pub is_default_unlock: bool,
+    /// The sub quest whose start unlocks the formula.
+    pub unlock_quest: u32,
 }
 
 impl Row for BartenderFormulaRow {
@@ -262,6 +265,26 @@ impl BartenderTables {
             .unwrap_or(0)
     }
 
+    /// Official `default_unlock_formula_set`, ascending.
+    pub fn default_unlocks(&self) -> Vec<u32> {
+        let rows = self.formulas.iter().filter(|row| row.is_default_unlock);
+
+        rows.map(|row| row.id).collect()
+    }
+
+    /// Official `quest_to_unlock_formual_map`: the formulas a quest unlocks, ascending.
+    pub fn quest_unlocks(&self, quest_id: u32) -> Vec<u32> {
+        if quest_id == 0 {
+            return Vec::new();
+        }
+        let rows = self
+            .formulas
+            .iter()
+            .filter(|row| row.unlock_quest == quest_id);
+
+        rows.map(|row| row.id).collect()
+    }
+
     /// Official `default_fail_formula_id`: the formula row with no materials.
     pub fn default_fail_formula(&self) -> Option<u32> {
         self.index().default_fail
@@ -390,7 +413,14 @@ mod tests {
                     "baseMaterial": [{"count": 1, "id": 410001}, {}],
                     "extraMaterial": [{"count": 1, "id": 410004}, {"count": 1, "id": 410005}],
                     "id": 1004},
-                    {"baseMaterial": [{}, {}], "extraMaterial": [{}, {}], "id": 1022}]"#,
+                    {"baseMaterial": [{"count": 3, "id": 410005}, {}], "id": 1006,
+                    "unlockQuest": 7050301},
+                    {"baseMaterial": [{"count": 2, "id": 410001}, {"count": 1, "id": 410005}],
+                    "id": 1008, "unlockQuest": 7050801},
+                    {"baseMaterial": [{"count": 2, "id": 410004}, {"count": 1, "id": 410005}],
+                    "id": 1016, "isDefaultUnlock": true},
+                    {"baseMaterial": [{}, {}], "extraMaterial": [{}, {}], "id": 1022,
+                    "isDefaultUnlock": true}]"#,
             ),
             orders: rows(
                 r#"[{"affixId": [0, 0], "formulaId": 1001, "id": 10001},
@@ -446,6 +476,17 @@ mod tests {
         assert_eq!(tables.default_fail_formula(), Some(1022));
         assert_eq!(tables.formula_of(&mix(&[(410_004, 3)])), vec![1022]);
         assert_eq!(tables.formula_of(&mix(&[(410_001, 6)])), vec![1022]);
+    }
+
+    #[test]
+    fn the_default_and_quest_unlocks_read_and_rows_without_them_unlock_nothing() {
+        let tables = tables();
+
+        assert_eq!(tables.default_unlocks(), [1016, 1022]);
+        assert_eq!(tables.quest_unlocks(7_050_301), [1006]);
+        assert_eq!(tables.quest_unlocks(7_050_801), [1008]);
+        assert!(tables.quest_unlocks(7_050_901).is_empty());
+        assert!(tables.quest_unlocks(0).is_empty());
     }
 
     #[test]
