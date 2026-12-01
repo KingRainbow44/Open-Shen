@@ -228,6 +228,19 @@ impl AsterTables {
         ascending(missions.map(|mission| mission.watcher_id))
     }
 
+    /// The missions' watchers of the phases the activity has a stage row for, ascending.
+    pub fn activity_watchers(&self, activity_id: u32) -> Vec<u32> {
+        let stages = self
+            .stages
+            .iter()
+            .filter(|row| row.activity_id == activity_id);
+        let phases: BTreeSet<u32> = stages.map(|row| row.chapter_id).collect();
+        let missions = self.missions.iter();
+        let own = missions.filter(|mission| phases.contains(&mission.phase));
+
+        ascending(own.map(|mission| mission.watcher_id))
+    }
+
     /// Official `getAsterPhaseOpenDay`: the activity's stage of that chapter, 0 without one.
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32 {
         let mut stages = self.stages.iter();
@@ -320,5 +333,23 @@ mod tests {
         assert_eq!(tables.phase_open_day(2001, 2), 3);
         assert_eq!(tables.phase_open_day(2001, 3), 0);
         assert_eq!(tables.phase_open_day(2002, 3), 7);
+    }
+
+    #[test]
+    fn an_activity_owns_the_mission_watchers_of_its_stages_phases() {
+        let tables = AsterTables {
+            stages: rows(
+                r#"[{"activityId": 2001, "chapterId": 1, "id": 1, "openday": 1},
+                    {"activityId": 2002, "chapterId": 2, "id": 2, "openday": 3}]"#,
+            ),
+            ..little_tables()
+        };
+
+        assert_eq!(
+            tables.activity_watchers(2001),
+            [1_200_101, 1_200_102, 1_200_104]
+        );
+        assert_eq!(tables.activity_watchers(2002), [1_200_110]);
+        assert_eq!(tables.activity_watchers(2003), [0u32; 0]);
     }
 }
