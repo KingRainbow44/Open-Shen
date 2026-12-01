@@ -18,6 +18,30 @@ pub struct EchoShellRow {
     /// 0 for none.
     #[serde(rename = "relatedDungeonID")]
     pub related_dungeon_id: u32,
+    pub echo_shell_type: EchoShellType,
+    pub reminder_list: Vec<u32>,
+}
+
+/// Official `EchoShellType`; a row without one is a plain echo the pick takes away.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum EchoShellType {
+    #[serde(rename = "ECHO_SHELL_TYPE_SPECIAL_ECHO")]
+    SpecialEcho = 1,
+    #[serde(rename = "ECHO_SHELL_TYPE_NORMAL_IMAGE")]
+    NormalImage = 2,
+    #[serde(rename = "ECHO_SHELL_TYPE_SPECIAL_IMAGE")]
+    SpecialImage = 3,
+    #[serde(rename = "ECHO_SHELL_TYPE_NORMAL_INTERACT")]
+    NormalInteract = 4,
+    #[default]
+    #[serde(rename = "ECHO_SHELL_TYPE_NORMAL_ECHO", other)]
+    NormalEcho = 0,
+}
+
+impl EchoShellType {
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
 }
 
 impl Row for EchoShellRow {
@@ -102,14 +126,22 @@ mod tests {
     fn the_rows_read_their_7_2_shapes() {
         let shell = r#"{"id": 30, "relatedDungeonID": 1137, "storyId": 4,
             "voiceList": [680023001], "orderID": 30}"#;
+        let image = r#"{"echoShellType": "ECHO_SHELL_TYPE_SPECIAL_IMAGE", "id": 40,
+            "reminderList": [1111271, 1111272], "storyId": 3}"#;
         let reward = r#"{"id": 12, "rewardId": 3049003, "shellCount": 12}"#;
         let dungeon = r#"{"GDLGGMDMIOO": 9, "NNDJLCLCJPD": 1, "dungeonId": 1144}"#;
 
         let shell: EchoShellRow = serde_json::from_str(shell).unwrap();
+        let image: EchoShellRow = serde_json::from_str(image).unwrap();
         let reward: EchoShellRewardRow = serde_json::from_str(reward).unwrap();
         let dungeon: EchoShellDungeonRow = serde_json::from_str(dungeon).unwrap();
 
         assert_eq!((shell.id, shell.related_dungeon_id), (30, 1137));
+        assert_eq!(shell.echo_shell_type, EchoShellType::NormalEcho);
+        assert_eq!(
+            (image.echo_shell_type.code(), image.reminder_list),
+            (3, vec![1111271, 1111272])
+        );
         assert_eq!(
             (reward.id, reward.reward_id, reward.shell_count),
             (12, 3049003, 12)
@@ -129,6 +161,7 @@ mod tests {
         let shell = |id, related_dungeon_id| EchoShellRow {
             id,
             related_dungeon_id,
+            ..EchoShellRow::default()
         };
         let tables = EchoShellTables {
             shells: Table::from_rows(SHELL_EXCEL, vec![shell(1, 0), shell(2, 1137)]).unwrap(),

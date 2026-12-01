@@ -267,7 +267,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
 - `excel/echo_shell.rs`: 062's `EchoShellTables` (`EchoShellExcelConfigData` with its related
-  dungeon, the rewards by shell count, the summer time dungeons with their scrambled chest and
+  dungeon, `EchoShellType` and reminders, the rewards by shell count, the summer time dungeons with their scrambled chest and
   shell totals) and `is_related_dungeon`.
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge with its first pass reward, difficulty, limiting condition, V2 level
   (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2

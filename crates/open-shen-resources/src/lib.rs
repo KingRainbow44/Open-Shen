@@ -181,7 +181,7 @@ pub use excel::dungeon::{
     DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
 pub use excel::echo_shell::{
-    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,
+    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables, EchoShellType,
 };
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
