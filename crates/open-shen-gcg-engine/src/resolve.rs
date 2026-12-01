@@ -222,6 +222,7 @@ impl Duel {
             *self.match_skill_uses.entry((source, skill)).or_default() += 1;
             self.skill_hits.clear();
             self.skill_damage = 0;
+            self.skill_side = Some(self.owner(source));
             self.skill_reactions.clear();
         }
 

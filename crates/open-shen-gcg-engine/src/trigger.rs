@@ -1141,6 +1141,7 @@ mod tests {
 
     use super::*;
     use crate::catalog::SkillTag;
+    use crate::damage::Damage;
     use crate::dice::{DieFace, Element};
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
@@ -2152,6 +2153,34 @@ mod tests {
 
         assert_eq!((by_tune, by_effect), (true, false));
         assert!(!holds_on(&duel, &catalog, &ctx, tuned));
+    }
+
+    #[test]
+    fn skill_damage_leaves_out_what_the_other_side_deals_during_the_skill() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 8);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let pierce = |source, target| Damage {
+            source,
+            target,
+            element: DamageElement::Piercing,
+            amount: 1,
+            skill: SkillId(11012),
+            from_seq: 0,
+        };
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        duel.deal(&catalog, pierce(b, a));
+        duel.deal(&catalog, pierce(a, b));
+
+        let dealt = r#"{"type": "Compare", "value": {"count": "SkillDamage"}, "cmp": "Eq",
+            "than": 4}"#;
+        assert!(holds_on(&duel, &catalog, &ctx, dealt));
     }
 
     #[test]

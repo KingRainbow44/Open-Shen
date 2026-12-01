@@ -72,11 +72,11 @@ impl Duel {
         let mut details = Vec::new();
         let mut decreased_by = Vec::new();
         let amount = if piercing {
-            self.skill_damage += damage.amount;
+            self.count_skill_damage(damage.source, damage.amount);
             damage.amount
         } else {
             let revision = self.revise_damage(catalog, &damage, bonus, &aura);
-            self.skill_damage += revision.amount;
+            self.count_skill_damage(damage.source, revision.amount);
             details.extend(used.iter().chain(&revision.added).map(Used::detail));
             details.extend(bonus.map(|(skill, ..)| DamageDetail { card: None, skill }));
             details.extend(revision.scaled.iter().map(Used::detail));
@@ -186,6 +186,13 @@ impl Duel {
         }
 
         actions
+    }
+
+    /// Only the last skill user's side's hits count, not what a foe's card deals back meanwhile.
+    fn count_skill_damage(&mut self, source: CardGuid, amount: u32) {
+        if self.skill_side == Some(self.owner(source)) {
+            self.skill_damage += amount;
+        }
     }
 
     /// The reaction skill's `DamageRevise` (official `getSkillDamageRevise`) and `DamageBonus`.
