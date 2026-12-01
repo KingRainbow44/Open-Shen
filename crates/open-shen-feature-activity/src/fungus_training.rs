@@ -68,19 +68,19 @@ pub struct RoundEnd {
     pub hp_percentages: BTreeMap<EntityId, f32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RoundOutcome {
     /// The dungeon had settled already.
     Unsettled,
-    /// The last round won: the seam settles the dungeon a success.
-    Won,
+    /// The last round won: the seam settles the dungeon a success, then sends the notify.
+    Won(FungusFighterTrainingGallerySettleNotify),
     /// The seam jumps the player to `point` of `group`; 0 is no transfer point.
     NextRound { group: GroupId, point: u32 },
     /// The seam settles the dungeon a failure.
     Lost,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RoundSettled {
     pub outcome: RoundOutcome,
     /// The spawned fungus the seam removes.
@@ -463,9 +463,8 @@ fn last_round_won(
         reason: end.reason,
         ..FungusFighterTrainingGallerySettleNotify::default()
     };
-    send_to(world, player, notify);
 
-    RoundOutcome::Won
+    RoundOutcome::Won(notify)
 }
 
 /// Official `saveShapshot`: the team's skill count and each alive fungus's hp, capped at 100.
@@ -973,9 +972,14 @@ mod tests {
 
         let settled = settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
 
-        assert_eq!(settled.outcome, RoundOutcome::Won);
-        let notify = harness.sent_of::<FungusFighterTrainingGallerySettleNotify>();
-        let notify = &notify[0];
+        let RoundOutcome::Won(notify) = settled.outcome else {
+            panic!("the last round did not win: {:?}", settled.outcome);
+        };
+        let sent = harness.sent_of::<FungusFighterTrainingGallerySettleNotify>();
+        assert!(
+            sent.is_empty(),
+            "the notify goes out after the dungeon's settle"
+        );
         assert!(notify.is_final_settle && notify.is_new_record);
         let shown = (
             notify.settle_round,
@@ -1065,10 +1069,11 @@ mod tests {
         let settled = training_gallery_settled(world, player, scene, LATE_TRAINING_DUNGEON, &end);
         harness.settle();
 
-        assert_eq!(settled.unwrap().outcome, RoundOutcome::Won);
-        let notify = harness.sent_of::<FungusFighterTrainingGallerySettleNotify>();
+        let Some(RoundOutcome::Won(notify)) = settled.map(|settled| settled.outcome) else {
+            panic!("the defend round did not win");
+        };
         assert_eq!(
-            (notify[0].gadget_life_percentage, notify[0].total_used_time),
+            (notify.gadget_life_percentage, notify.total_used_time),
             (80, 60)
         );
     }

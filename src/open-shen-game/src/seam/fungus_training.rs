@@ -225,7 +225,7 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
         return;
     };
 
-    apply_round(world, player, scene, settled);
+    apply_round(world, event.uid, scene, settled);
 }
 
 fn round_end(
@@ -306,13 +306,18 @@ fn defended_life(world: &World, scene: Entity, gallery_id: u32, config: ConfigId
 }
 
 /// The seam's half of a round settle: the dungeon's settle or the transfer, then the removals.
-fn apply_round(world: &mut World, player: Entity, scene: Entity, settled: RoundSettled) {
+fn apply_round(world: &mut World, uid: Uid, scene: Entity, settled: RoundSettled) {
     match settled.outcome {
         RoundOutcome::Unsettled => {}
-        RoundOutcome::Won => settle(world, scene, DungeonOutcome::Success),
+        RoundOutcome::Won(notify) => {
+            settle(world, scene, DungeonOutcome::Success);
+            send(world, Recipient::Player(uid), notify);
+        }
         RoundOutcome::Lost => settle(world, scene, DungeonOutcome::Fail(FailReason::Script)),
         RoundOutcome::NextRound { group, point } => {
-            transfer_to_point(world, player, scene, group, point)
+            if let Some(player) = player_of(world, uid) {
+                transfer_to_point(world, player, scene, group, point);
+            }
         }
     }
     for id in settled.removed {
