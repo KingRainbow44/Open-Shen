@@ -946,11 +946,12 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
 ### Projectors (`projector.rs`)
 
 `ProjectorOptionReq` (official 3.4 `onProjectorOptionReq`) answers `ProjectorOptionRsp`
-echoing `op_type` and `entity_id` whatever the retcode. Order: no scene is `FAIL`; a guest is
-only logged, as official, unless `ProjectorRules::owner_only` (`[game.world]
-strict_projector_owner`, off by default, stricter than official) refuses with
-`MP_NOT_IN_MY_WORLD`; no entity of the id in the player's scene is `ENTITY_NOT_EXIST`; an entity
-that is not a `Projector` gadget, or one outside any group, is `FAIL`. Op 1 (create the screen)
+echoing `op_type` and `entity_id` whatever the retcode. Order: no scene is `FAIL`; a home world
+is `FAIL` (official's `getCurWorld<PlayerWorld>`); a guest is only logged, as official, unless
+`ProjectorRules::owner_only` (`[game.world] strict_projector_owner`, off by default, stricter
+than official) refuses with `MP_NOT_IN_MY_WORLD`; no gadget of the id in the player's scene,
+another entity kind included (official's `findEntity<Gadget>`), is `ENTITY_NOT_EXIST`; a gadget
+that is not a `Projector`, or one outside any group, is `FAIL`. Op 1 (create the screen)
 sets `GEAR_START` (201), op 2 (destroy it) sets `DEFAULT` (0), each through `set_state`; op 1 at
 201, op 2 off 201 and any other op are `FAIL`. Official op 1 also stores the projector's entity
 id on its group, which the group's `Screen` gadgets (type 59) later carry as
@@ -4104,3 +4105,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game
   `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`. In-game check
   under WLD-410, not run.
+- [12-01-2026] WLD-410 review fixes on `feat/player-avatar-focus-anim-projector`: a home world
+  refuses with `FAIL` before the owner check, and an entity that is not a gadget is
+  `ENTITY_NOT_EXIST`, as official. Tests seen failing first: world-gadget
+  `an_entity_that_is_not_a_gadget_does_not_exist`, `a_home_world_refuses_before_the_owner_check`.
