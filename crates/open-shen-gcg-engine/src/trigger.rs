@@ -50,6 +50,8 @@ pub(crate) struct Event {
     pub(crate) mark: Option<CardMark>,
     /// The cards whose shields took some of the damage taken, or whose modifiers a switch used.
     pub(crate) decreased_by: Vec<CardGuid>,
+    /// The skill whose effect switched or played a card for the side, not its own action.
+    pub(crate) effect: Option<SkillId>,
 }
 
 impl Event {
@@ -71,6 +73,7 @@ impl Event {
             holder: None,
             mark: None,
             decreased_by: Vec::new(),
+            effect: None,
         }
     }
 }
@@ -584,6 +587,7 @@ impl Duel {
                 .is_some_and(|guid| self.cards[&guid].id == *card),
             Condition::Tuned => event
                 .is_some_and(|event| event.point == TriggerPoint::Discard && event.skill.is_none()),
+            Condition::PlayerAction => event.is_some_and(|event| event.effect.is_none()),
             Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
                 .and_then(|event| event.mark)
@@ -1147,7 +1151,7 @@ mod tests {
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
     use crate::phase::Awaiting;
-    use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, Target, Value};
+    use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, SwitchTo, Target, Value};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
@@ -2181,6 +2185,40 @@ mod tests {
         let dealt = r#"{"type": "Compare", "value": {"count": "SkillDamage"}, "cmp": "Eq",
             "than": 4}"#;
         assert!(holds_on(&duel, &catalog, &ctx, dealt));
+    }
+
+    #[test]
+    fn player_action_leaves_out_the_switches_and_plays_an_effect_made() {
+        let add = r#"[{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]"#;
+        let body = format!(
+            r#""triggers": [
+                {{"point": "AfterSwitch", "when": {{"type": "PlayerAction"}}, "then": {add}}},
+                {{"point": "AfterPlayCard", "when": {{"type": "PlayerAction"}}, "then": {add}}}]"#
+        );
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let a = duel.active(Controller::A).unwrap();
+
+        run(&mut duel, &catalog, a, Effect::PlayHighest);
+        let next = Effect::ChangeOnstage { to: SwitchTo::Next };
+        run(&mut duel, &catalog, a, next);
+        let by_effects = count(&duel, status);
+        let play = Operation::PlayCard {
+            card: duel.field(Controller::A).hand[0],
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let back = Operation::SelectOnStage {
+            character: a,
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, back, T0).unwrap();
+
+        assert_eq!((by_effects, count(&duel, status)), (0, 2));
     }
 
     #[test]

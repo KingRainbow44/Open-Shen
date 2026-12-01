@@ -715,12 +715,13 @@ impl Duel {
         Ok(())
     }
 
-    /// Plays a hand card free from an effect, on the targets the NPC would pick; no turn end.
+    /// Plays a hand card free for `skill`'s effect on the targets the NPC would pick; no turn end.
     pub(crate) fn play_free(
         &mut self,
         catalog: &CardCatalog,
         who: Controller,
         card: CardGuid,
+        skill: SkillId,
     ) -> Option<Vec<Action>> {
         let targets = free_play_targets(self, catalog, who, card)?;
         let (def, cost, placement) = self.checked_play(catalog, who, card, &targets, None).ok()?;
@@ -734,6 +735,7 @@ impl Duel {
         actions.push(Action::Fire(Event {
             card: Some(card),
             created_before: Some(self.next_guid),
+            effect: Some(skill),
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         }));
         actions.push(Action::CountPlayed { who, card: def.id });

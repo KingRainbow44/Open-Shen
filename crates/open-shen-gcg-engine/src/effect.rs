@@ -172,7 +172,7 @@ impl Duel {
                 let by_cost = self.highest_cost(catalog, hand, count);
                 by_cost
                     .into_iter()
-                    .find_map(|card| self.play_free(catalog, owner, card))
+                    .find_map(|card| self.play_free(catalog, owner, card, ctx.skill))
                     .unwrap_or_default()
             }
 
@@ -2068,6 +2068,7 @@ impl Duel {
         let event = Event {
             character: Some(card),
             from: Some(left),
+            effect: Some(skill),
             ..Event::at(TriggerPoint::AfterSwitch, side)
         };
 

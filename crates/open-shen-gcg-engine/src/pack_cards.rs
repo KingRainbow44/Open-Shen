@@ -8829,6 +8829,21 @@ fn imperial_panoply_starts_at_five_and_swallows_other_shields_after_an_action() 
 }
 
 #[test]
+fn imperial_panoply_keeps_other_shields_through_a_switch_an_effect_made() {
+    let catalog = pack!();
+    let mut duel = table(catalog, EMPEROR, FOES);
+    let shield = r#"{"type": "CreateCard", "card": 203, "usage": 2,
+        "place": {"type": "CombatStatus", "side": "Own"}}"#;
+    let switch = r#"{"type": "ChangeOnstage", "to": "Next"}"#;
+    effect(&mut duel, catalog, A, shield);
+
+    effect(&mut duel, catalog, A, switch);
+
+    assert_eq!(in_play(&duel, A, SHIELD).len(), 1);
+    assert_eq!(carapace(&duel), 5);
+}
+
+#[test]
 fn buster_blaze_adds_one_at_seven_stacks_and_searing_blast_grows_with_each_pair() {
     let catalog = pack!();
     let mut duel = table(catalog, EMPEROR, FOES);
