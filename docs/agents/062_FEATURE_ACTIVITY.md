@@ -5446,22 +5446,29 @@ Read against official 3.4 `RoguelikeMiscMgr` (`doRoguelikeDungeonCardByLua`, `do
 `modifyBySelectCardMap`, `refreshRoguelikeCard`, `selectRoguelikeCard`, `afterSelectCard`,
 `giveUpRoguelikeCard`, `triggerRoguelikeCurseByLua`, `triggetRoguelikeCurse`,
 `doRoguelikeEffectAndGetParamVec`, `clearRoguelikeEffect`, `clearLevelRelatedData`,
-`notifyRoguelikeEffectData`), `RogueLikeDungeonRuntimeMgr::afterDrawCard` and
+`notifyRoguelikeEffectData`, `onTeamServerGlobalValueChangeEvent`, `onRoguelikeEffectViewReq`,
+`onRoguelikeDungeonSettle`), `RogueLikeDungeonRuntimeMgr::afterDrawCard` and
 `ActivityRogueExcelConfigMgr`. Requests with no 7.2 command id are functions only, on the base
 schema (q368, built on the assumed answer).
 
 ```rust
 // roguelike_card.rs
-pub struct RoguelikeValues { pub team: Vec<(String, f32)>, pub avatars: Vec<(Guid, String, f32)> }
+pub enum TeamValue { Set(f32), Add(f32) }
+pub struct RoguelikeValues { pub team: Vec<(String, TeamValue)>, pub avatars: Vec<(Guid, String, f32)> }
 pub struct CardRoomDone { pub cell_id: u32, pub group_id: u32, pub state: Option<CellStateEvent> }
-pub struct CardsDrawn { pub cards: Vec<u32>, pub replaced: Option<CardRoomDone> }
+pub struct CardsDrawn { pub cards: Option<Vec<u32>>, pub replaced: Option<CardRoomDone> }
 pub struct CardPicked { pub room: CardRoomDone, pub values: RoguelikeValues }
 pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<CardsDrawn, Retcode>;
 pub fn refresh_cards(world: &mut World, player: Entity) -> Result<Vec<u32>, Retcode>;
 pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<CardPicked, Retcode>;
 pub fn give_up_cards(world: &mut World, player: Entity) -> Result<CardRoomDone, Retcode>;
 pub fn trigger_curse(world: &mut World, player: Entity) -> Result<RoguelikeValues, Retcode>;
-pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues;
+pub fn entered_level(world: &World, player: Entity) -> RoguelikeValues;
+pub fn notify_entered_level(world: &mut World, player: Entity);
+pub fn team_value_changed(world: &mut World, player: Entity, key: &str, value: f32);
+pub fn view_effects(world: &mut World, player: Entity, cards: &[u32], curses: &[u32]) -> Result<(), Retcode>;
+// world-ability values.rs
+pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub value: f32 }
 ```
 
 - Rows (017, `excel/roguelike.rs`): the 7.2 client's `RoguelikeCardExcelConfigData`,
@@ -5472,16 +5479,19 @@ pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues;
   `refreshCardCost`, and `Server/RoguelikeCardPool.json` (official `RogueCardPoolData`). Without
   them no depot has cards, so draws answer -1, and curses trigger nothing (079 "Roguelike dungeon
   weights").
-- Saved run state (`RoguelikeStageBin` 22 to 32): picked cards and curses with their counts, the
+- Saved run state (`RoguelikeStageBin` 22 to 36): picked cards and curses with their counts, the
   open offer (cards, depot, refreshable, room), the refresh count, the rooms that drew, the draws
-  since the last SSR, the level's free refreshes and the no-heal marks. The effect sums (team
-  values, rune free percent, resource bonus, card type weights, refresh and curse reductions,
-  free refresh percent, cleared mist) are rebuilt from the picks, so a resumed run keeps them.
+  since the last SSR, the level's free refreshes, the no-heal marks, official
+  `dynamic_team_sgv_map_` (each dynamic combat value as the team last held it), the viewed cards
+  and curses, and official `chosen_card_type_count_map_` (the run's picks by card type). The
+  other effect sums (static team values, rune free percent, resource bonus, card type weights,
+  refresh and curse reductions, free refresh percent, cleared mist) are rebuilt from the picks,
+  as official recovers them, so a resumed run keeps them.
 - Draw (`DoRoguelikeCardGachaByLua`): the frame group's room of the running level, won
   (`SUCCESS`), with a depot (normal, elite or the hard elite's by its fought difficulty, store,
-  boss; any other room -1). An open offer of the same room comes back as is; another room's
-  offer refuses unless it is a store offer this room has not replaced, which finishes the store
-  room first. Three distinct cards come from the depot: its plain cards, the chosen runes' and
+  boss; any other room -1). An open offer of the same room comes back as is and is sent again;
+  another room's offer refuses unless it is a store offer this room has not replaced, which
+  finishes the store room before the roll, so a failed roll still closes it (and answers -1). Three distinct cards come from the depot: its plain cards, the chosen runes' and
   the team elements' cards, minus picked cards at their stack limit and their exclusive groups,
   plus each picked card's related weight. Type odds are the pool's plus the type weight effects
   (and the room-first ones on a store's first draw); official adds the R odds to themselves, kept.
@@ -5490,34 +5500,48 @@ pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues;
 - Refresh (`refresh_cards`, no 7.2 command id): only a store offer; the cost is
   `refreshCardCost` less the reduction effects, rounded up, coin A only
   (`ROGUELIKE_COIN_A_NOT_ENOUGH`); a free refresh rolls the free percent up to the effect's
-  count per level. The cards are drawn again without the room-first weights.
+  count per level. The spend comes first, as official's, so a failed roll keeps it and the old
+  offer. The cards are drawn again without the room-first weights.
 - Pick (`select_card`, no 7.2 command id) and give-up (`give_up_cards`): a card of the offer
-  applies its effect once, counts, moves `TRIGGER_ROGUE_SELECT_CARD_NUM` by its type and sends
-  the effect notify; a store pick then rolls `shopCurseProb` less the curse reduction for a curse.
+  applies its effect once, counts, adds to its type's picks and sends the effect notify; a store
+  pick then rolls `shopCurseProb` less the curse reduction for a curse. Official
+  `RogueSelectCardWatcher`: param 0 the card type, param 1 `1` for a replaceable watcher; a pick
+  adds to the others, and a lost or given-up run's settle sets the replaceable ones to the run's
+  picks of their type (a passed stage reports nothing, as official).
   Both close the offer and finish the room (`CardRoomDone`: elite and normal rooms only once won,
   store and boss always): the caller raises `EVENT_ROGUE_CELL_STATE_CHANGE`, applies `FINISH`, then
   raises `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id.
 - Curses (`TriggerRoguelikeCurseByLua`): a weighted curse of the dungeon's pool below its
   `level` stack limit; official discards the activity's answer, so past the scene and activity
-  lookups the call is 0, without a pool, a running level or a curse left too. Official reads
+  lookups the call is 0, without a pool, a running level or a curse left too. Each curse caught,
+  by trap or store pick, moves `TRIGGER_ROGUE_CURSE_NUM` by one. Official reads
   `trapCurseProb` nowhere, so a trap curse always triggers. `TriggerRoguelikeCurseNotify` has no
   command id in either schema, so it only logs.
-- Effects: combat cards and curses add their float to a team value (the binding and the seam set
-  them on the scene's team entity); rune cards raise, refill or top up every chosen rune
+- Effects: combat cards and curses add their float to the team entity's value (`TeamValue::Add`,
+  official `addOrCreateServerGlobalValue`), a dynamic one also to the saved live value. A clear
+  sets the value to what is left, floored at 0 (`TeamValue::Set`). An add to a held team key
+  raises world-ability's `TeamServerGlobalValueChanged` (official raises it from
+  `addDynamicFloatWithRange`), and the seam hands it to `team_value_changed`, which saves a
+  dynamic key's new value in a running level and resends the effect notify, so a used trap
+  block charge stays used across picks and levels. Rune cards raise, refill or top up every chosen rune
   (`RoguelikeRuneRecordUpdateNotify`); the rune free percent skips a trigger's use; the resource
   bonus raises coin A (`RoguelikeResourceBonusPropUpdateNotify`); clear cards clear one weighted
   curse or all (`ClearRoguelikeCurseNotify`); the no-heal curse marks a fielded copy (else a
   waiting one) and sets its value on fielded copies. The gadget kinds (spring ban, traps, guards,
   gadget counts), the mist clear notify and `ADD_TALENT` are not built.
 - Level entry (game seam): `EnterRoguelikeDungeonNotify` gains the mist flag, resource bonus and
-  refresh cost; `RoguelikeEffectDataNotify` and the open offer (with `is_can_refresh`) follow,
-  then the team and no-heal values are set. 7.2 has no view request, so every entry reads new.
+  refresh cost; the team values (static sums and the saved live dynamic ones) and no-heal values
+  are set, then `RoguelikeEffectDataNotify` (a dynamic card's extra param the live value plus its
+  display offset) and the open offer (with `is_can_refresh`) follow, official's order. A record
+  is new until `view_effects` (official `onRoguelikeEffectViewReq`, no base or 7.2 command id)
+  lists it; a pick or curse makes it new again.
   The next level drops the offer, the drawn rooms, the free refreshes and the cards and curses
   marked `isClearAtNextLevel`.
 - `DisableRoguelikeTrapBySgv`: official sends `DisableRoguelikeTrapNotify` with the key's combat
   card, which has no command id in either schema, so it only logs the card.
-- Tests: feature-activity `roguelike_card.rs` (14); resources `roguelike.rs` card table tests;
-  player-watcher `the_rogue_card_pick_kind_is_a_leaf_the_roguelike_reports`. The draws, picks,
+- Tests: feature-activity `roguelike_card.rs` (20); resources `roguelike.rs` card table tests;
+  player-watcher `the_rogue_curse_and_card_pick_kinds_are_leaves_the_roguelike_reports`;
+  world-ability `only_an_add_to_a_teams_held_key_raises_the_team_change`. The draws, picks,
   curses and values are in-game checks under FEA-283.
 - [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
   columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the

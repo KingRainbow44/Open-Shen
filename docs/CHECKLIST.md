@@ -583,7 +583,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`EnterRoguelikeDungeonNotify` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify` have no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`RogueSwitchAvatarReq` has no 7.2 command id; built on the base schema, q368 assumed): FEA-283 (test)
-- [ ] client recovery (`RoguelikeCardGachaNotify` and `RoguelikeEffectDataNotify` have no 7.2 command id): FEA-283 (test)
+- [ ] client recovery (`RoguelikeCardGachaNotify`'s 7.2 command id: the 7.2 dump maps none, 7.0's is 23615): FEA-283 (test)
+- [ ] client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps none, 7.0's is 26589): FEA-283 (test)
+- [ ] client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only its reply, 7652): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
@@ -698,7 +700,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt): QST-286 (test)
 - [ ] prerequisite (a handler: `RoguelikeTakeStageFirstPassRewardReq`, `RoguelikeGiveUpReq` and `RogueResumeDungeonReq` have no 7.2 command id and no base one): FEA-283 (test)
-- [ ] prerequisite (a handler: `SelectRoguelikeDungeonCardReq` and `RefreshRoguelikeDungeonCardReq` have no 7.2 command id and no base one): FEA-283 (test)
+- [ ] prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id and no base one): FEA-283 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
 - [ ] prerequisite (a play that reports its level finishes; none on main): QST-145 (test)

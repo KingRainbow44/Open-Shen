@@ -90,7 +90,8 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   owner), the set queuing the room group's `EVENT_ROGUE_CELL_STATE_CHANGE`;
   `IsRogueBossCellPrevCellFinish` whether a passed path from the start borders the boss room;
   `DoRoguelikeCardGachaByLua` draws the frame group's won room's cards and finishes a store
-  room it replaces (-1 when no room can draw); `TriggerRoguelikeCurseByLua` triggers a curse of
+  room it replaces, even when its own roll fails (-1 then, and when no room can draw);
+  `TriggerRoguelikeCurseByLua` triggers a curse of
   the dungeon's pool and sets its values on the team and copies (0 whatever the activity says);
   `DisableRoguelikeTrapBySgv` 0, logging the key's card (no command for the trap notify); the
   three -1 outside a dungeon or without the scene owner's opening roguelike activity;

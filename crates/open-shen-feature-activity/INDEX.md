@@ -43,7 +43,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
   `RoguelikeDetailBin` with its `RoguelikeStageBin` runs, `RoguelikeRuneCountBin` rune counts,
   `RoguelikeCellBin` rooms, `RoguelikeChallengeCountBin` won challenges and the run's picked
-  cards, curses, open card offer and no-heal marks, the trial avatar activity's
+  cards, curses, open card offer, no-heal marks, live dynamic team values, viewed records and
+  picks by card type, the trial avatar activity's
   `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
@@ -486,8 +487,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/roguelike_card.rs`: Official `RoguelikeMiscMgr`'s cards and curses: `draw_cards`
   (`doRoguelikeDungeonCardByLua`, the room's depot, the SSR guarantee), `refresh_cards` (coin A
   cost, free refreshes), `select_card` and `give_up_cards` (`CardRoomDone`: the room's `FINISH`),
-  `trigger_curse`, `entered_level`, the effect sums (`RoguelikeValues` for the caller's server
-  global values) and the level clear.
+  `trigger_curse`, `entered_level` and `notify_entered_level`, `team_value_changed` (the saved
+  live dynamic values), `view_effects`, the effect sums (`RoguelikeValues` with `TeamValue` sets
+  and adds for the caller's server global values), the pick and curse watchers and the level
+  clear.
 - `src/roguelike_cell.rs`: Official `RogueLikeDungeonRuntimeMgr`'s rooms: `construct` (each
   level's room kinds and monster pools), the construct and state change events
   (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
