@@ -401,7 +401,7 @@ fn destroy_npc(world: &mut World, ctx: &HandlerCtx, req: QuestDestroyNpcReq) -> 
     }
 }
 
-/// Official 3.4 fails every miss; the 7.2 client pops up -1 for its own parentless NPCs.
+/// `SUCC` for a parentless miss (the 7.2 client pops up -1), else official 3.4's `FAIL`.
 fn miss_retcode(parent: MainQuestId) -> Retcode {
     if parent.0 == 0 {
         return Retcode::SUCC;
