@@ -382,6 +382,10 @@ pub fn training_gallery_settled(
     if let Some(mut held) = world.get_mut::<TrainingRuntime>(player) {
         *held = runtime;
     }
+    // Official resends from the transfer's entry; with no point there is no entry.
+    if matches!(outcome, RoundOutcome::NextRound { point: 0, .. }) {
+        notify_runtime(world, player);
+    }
 
     Some(RoundSettled { outcome, removed })
 }
@@ -585,9 +589,12 @@ impl TrainingRuntime {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
     use open_shen_protobuf::Message;
+    use open_shen_resources::Table;
     use open_shen_types::{EntityCategory, UnixMillis};
 
     use super::*;
@@ -597,7 +604,7 @@ mod tests {
     use crate::testing::{
         BEGIN, DAY_MS, FUNGUS, FUNGUS_SKILL_NAME, FUNGUS_TRAINING_GALLERY, FUNGUS_TRAINING_GROUP,
         FUNGUS_TRAINING_SCORE_WATCHER, FUNGUS_TRANSFER_POINT, Harness, LATE_TRAINING_DUNGEON,
-        TRAINING_DUNGEON, month,
+        TRAINING_DUNGEON, activity_tables, month, test_pack,
     };
 
     /// Fungus 1, 5, 9 and 10 held and cultivated, the scene carrying the dungeon's context.
@@ -990,6 +997,50 @@ mod tests {
         assert_eq!(notify.final_score, 3_600);
         assert_eq!(harness.watcher_cur(FUNGUS_TRAINING_SCORE_WATCHER), 1);
         assert!(snapshots(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_round_with_no_transfer_point_resends_the_runtime_and_one_with_a_point_waits() {
+        let mut harness = Harness::new();
+        let scene = running(&mut harness, TRAINING_DUNGEON);
+        select(&mut harness, &[1, 5], &[]).unwrap();
+        harness.sent();
+        settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
+        let before_transfer = harness.sent_of::<FungusFighterRuntimeDataNotify>();
+        without_transfer_points(&mut harness);
+        select(&mut harness, &[1, 5], &[]).unwrap();
+        harness.sent();
+
+        let settled = settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
+
+        let next = RoundOutcome::NextRound {
+            group: FUNGUS_TRAINING_GROUP,
+            point: 0,
+        };
+        assert_eq!(settled.outcome, next);
+        assert!(before_transfer.is_empty());
+        let resent = harness.sent_of::<FungusFighterRuntimeDataNotify>();
+        let shown = resent
+            .last()
+            .and_then(|notify| notify.progress_detail.clone());
+        assert_eq!(shown.map(|shown| shown.cur_round), Some(3));
+    }
+
+    fn without_transfer_points(harness: &mut Harness) {
+        let mut tables = activity_tables();
+        let rows = tables
+            .fungus
+            .training_dungeons
+            .iter()
+            .map(|row| FungusTrainingDungeonRow {
+                transfer_point_config_id: 0,
+                ..row.clone()
+            });
+        let rows = Table::from_rows("training dungeons", rows.collect()).unwrap();
+        tables.fungus.training_dungeons = rows;
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
     }
 
     #[test]

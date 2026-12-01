@@ -327,7 +327,7 @@ fn apply_round(world: &mut World, uid: Uid, scene: Entity, settled: RoundSettled
     }
 }
 
-/// Official `transferPlayerToSpecifiedPos`; the 7.2 rows name no point, so most rounds stay put.
+/// Official `transferPlayerToSpecifiedPos`; a row with no point stays put, the runtime resent.
 fn transfer_to_point(world: &mut World, player: Entity, scene: Entity, group: GroupId, point: u32) {
     let Some((pos, rot)) = group_point(world, scene, group, point) else {
         debug!("fungus training: no point {point} in group {group}, no transfer");
