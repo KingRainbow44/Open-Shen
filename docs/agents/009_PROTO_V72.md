@@ -767,6 +767,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
   `GCGPlayerField` 623 (12-01-2026 entry). Until then feature-gcg sends no 188 (074). Blocked
   (client recovery): GCG-103, PRO-319.
+- [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
+  (`auto_battle_card_activity_settle`): only the single-file export gives it, at 1843, a class of
+  two obfuscated uint32 fields at 1 and 3; the per-topic files have neither (input 1). Until then
+  the settle carries none (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
