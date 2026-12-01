@@ -5236,12 +5236,14 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
 - Rooms: a fresh run or a new level builds the level's rooms into `RoguelikeStageBin.cells`
   (official `constructDungeon`): each room with a `specialType` takes it, then each sequence in
   `sequence_id` order rolls each type's count in its range and, when that is below the rooms
-  still free in its list, picks that many by the cell weight row, else takes them all; what is
-  left is a normal room. A normal room draws a normal monster pool, an elite room an easy and a
-  hard one, each uniformly from the dungeon's list minus the pools this level already drew (the
-  whole list once those run out). A resumed level keeps its rooms. The effect params that move
-  a spring before the boss or force stores, and every gadget (doors, operators, guards, traps,
-  breakages, balls, screens, blast buckets), are not built.
+  still free in its list (each once), picks that many by the cell weight row, else takes them
+  all; what is left is a normal room. A normal room draws a normal monster pool, an elite room
+  an easy and a hard one, each uniformly from the dungeon's list minus the pools this level
+  already drew (the whole list once those run out). A resumed level keeps its rooms; one saved
+  without any builds them. A temporary leave puts each elite, normal or boss room in `BATTLE`
+  back to `NONE` (official `clearWhenTempLeave`). The effect params that move a spring before
+  the boss or force stores, and every gadget (doors, operators, guards, traps, breakages, balls,
+  screens, blast buckets), are not built.
 - Entry (game seam `roguelike.rs`, `EnteredScene`): each loaded room's group hears
   `EVENT_ROGUE_CELL_CONSTRUCT` (param1 the room, param2 its type), then
   `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
@@ -5262,8 +5264,9 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   changes), adds it to the explored rooms and sends the info; it also works between two levels.
   `IsRogueBossCellPrevCellFinish` walks the passed rooms from the `isInitCell` room (none in the
   level: true) and is true once one borders the single boss room; an adjacent room missing from
-  the level, or not exactly one boss, is false.
-- Coins: a won challenge in a room's group (`ChallengeSettleHook`) rolls the token row of the
+  the level, not exactly one boss, or a level with room rows but no rooms built is false.
+- Coins: a won challenge in an elite, normal or boss room's group (`ChallengeSettleHook`; any
+  other room pays nothing, as official `onChallengeSettle`) rolls the token row of the
   stage, level and difficulty (normal, the elite's started one, boss): coin A goes to the detail
   (official item 132; the resource bonus of cards is not built, so it is 1), coin B to the cached
   coins, coin C to them up to the stage's `maxCoin`, and the difficulty's count and uncapped
@@ -5280,21 +5283,23 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
 - Give-up (`give_up`, official `giveUpRoguelikeDungeon`): inside the running level it asks the
   seam to settle the level failed; a left run, or one between two levels, ends at once with its
   settle info (the request's stage, the level), its coins flushed and the runtime cleared.
-  Resume (`resume_stage`): closed content, the player inside a level, a stage not in combat or
-  without a row refuse; the saved level, or the next one picked. Neither request has a 7.2
+  Resume (`resume_stage`): closed content, the player inside a level, a stage not open, not in
+  combat or without a row refuse; the saved level, or the next one picked. Neither request has a 7.2
   command id; the 9347 resume stands in for players (q378).
 - First pass reward (`take_first_pass_reward`): no opening activity `ACTIVITY_CLOSE`, a stage
   not open `FAIL`, not passed `ROGUELIKE_STAGE_NOT_FINISHED`, taken
   `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
   `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
   command id.
-- Not built: card draws, refreshes, selection and their effects, curses and traps (the card and
+- Not built: card draws (official `afterDrawCard` sets a won combat room's `FINISH`, so until
+  then it stays at `SUCCESS` and `IsRogueBossCellPrevCellFinish` is false past combat rooms),
+  refreshes, selection and their effects, curses and traps (the card and
   curse pools, curse probabilities and refresh cost are server-only, 079 "Roguelike dungeon
   weights"; the card and curse effects are a system of their own), the spring ban, and every
   room gadget. `DoRoguelikeCardGachaByLua`, `TriggerRoguelikeCurseByLua` and
   `DisableRoguelikeTrapBySgv` keep their answers.
 - Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
-  `roguelike_cell.rs` (10), `roguelike_run.rs` give-up and resume (7), `roguelike.rs` first pass
+  `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
   reward (2); script-feature-activity
   `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run` and
   `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`. The construct events,
@@ -8282,3 +8287,9 @@ most need an operator calendar entry, set through admin:
   command id are built on the assumed answer (q368); the 9347 resume stays (q378). Each test
   failed on `todo!()` first. Cards, curses, traps, the spring ban and the room gadgets are not
   built. In-game checks under FEA-283, not run.
+- [12-01-2026] Review fixes on the same branch: a temporary leave puts a fought combat room back
+  to `NONE`, only elite, normal and boss rooms pay challenge coins, a level saved without rooms
+  builds them on resume and keeps the boss shut until it has them, a sequence's rooms are taken
+  once each, and the resume refuses a stage not open, all as official. Give-up keeps the
+  request's stage in its settle info, as official. Each new test failed before its fix.
+  In-game checks under FEA-283, not run.
