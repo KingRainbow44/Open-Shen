@@ -1481,6 +1481,16 @@ scrambled key, each with a repeat count.
   start. The duel is the stage's game with business type `PveInfinite` (16) or `PvePuzzle` (17),
   answered with `GCGStartChallengeRsp` (7.2 20162) and kept as the level to restart. The stage
   rides on `DuelPlan::pve` (no affixes) into `GcgPve::running`, as a `GCG_PVE` start's does.
+  `GCGStartChallengeByCheckRewardReq` with level type 12 or 13 skips the reward check, as its
+  level id is a stage id and not a game's.
+- Reward watchers (built 12-01-2026, agent pick; official 3.4 has none of the three kinds): the
+  7.2 activity rows of 5143, 5148 and 5152 list only their last schedule's reward watchers, so a
+  `GCG_PVE`, `GCG_PVE_INFINITE` or `GCG_PVE_PUZZLE` record registers, lists and removes its own
+  schedule's instead (feature-activity `record_watchers`): the watchers of
+  `ActivityGCGPVERewardConfigData`, `ActivityGCGPVEInfiniteRewardExcelConfigData` or
+  `ActivityGCGPVEPuzzleRewardExcelConfigData` whose challenge or stage is on the record's
+  schedule. `ActivityIndex` maps every one of them to its activity. A schedule with no reward
+  row, or a pack without the tables, keeps the row's watchers.
 - Settle (built 12-01-2026): multi lists the other seat's characters defeated at the end
   (`GcgSettle.defeated_opponent_cards`, a card per defeated character), and the game's `Settle`
   carries them.
@@ -1488,13 +1498,20 @@ scrambled key, each with a repeat count.
     for the settled game, a card without a row scoring 0, so the wiki's "points based on the
     number of opponents defeated". Every end of the running duel scores, a loss or a give up
     included (agent pick: the stage ends at its round limit, not with a win). The stage keeps its
-    best (`GcgPve::infinite_bests`), and the best goes to its
+    best (`GcgPve::infinite_bests`; an end with no defeat keeps none until the stage has one, so
+    an unplayed stage stays unlisted), and the best goes to its
     `TRIGGER_GCG_PVE_INFINITE_SCROE_REACH` watchers as the `GCG_PVE` score does (param 0 the
     stage, param 1 the score; agent pick, not recovered).
   - Puzzle (`pve::on_puzzle_settle`): a win keeps the stage (`GcgPve::puzzles_won`) and steps its
     `TRIGGER_GCG_PVE_PUZZLE_WIN` watchers whose param 0 is the stage (agent pick); a loss keeps
     nothing.
   - Save: `GcgPveCompBin` gains `infinite_bests` (stage, best) and `puzzles_won`.
+- Known limits:
+  - A stage start while a stage duel runs gives the old duel up and creates the new one. If the
+    new duel's creation lands before the old give-up's settle, `GcgPve::running` names the new
+    duel and the old run scores nothing, as with a `GCG_PVE` start (ordering not verified).
+  - A game binary from before these fields drops `GcgPveCompBin` fields 3 and 4 on its resave,
+    so a downgrade loses the Endless Swarm bests and won puzzles; the save still loads.
 - Not built:
   - The detail blocks and `pve_infinite_activity_settle`: the base schema has none of the three
     messages, business types 16 and 17 or level types 12 and 13, so they wait on a protocol
@@ -3459,3 +3476,9 @@ proves:
   the detail blocks and the infinite settle (protocol change), the reserve lineup, round limit and
   puzzle conditions (engine). Tests seen failing on `todo!()` first. Three in-game checks under
   GCG-103, not run.
+- [12-01-2026] GCG-103 review fixes on `feat/feature-gcg-pve-infinite-puzzle`: the three card game
+  PvE kinds register their own schedule's reward watchers from the reward tables ("Reward
+  watchers"); a stage start by `GCGStartChallengeByCheckRewardReq` skips the reward check; an
+  Endless Swarm end with no defeat keeps no best. The two Endless Swarm in-game checks now name
+  the pack's schedule 5148011 and stage 1101, and the puzzle check stage 1081 of schedule 5152009.
+  Tests seen failing first.
