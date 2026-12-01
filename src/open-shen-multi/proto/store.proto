@@ -74,6 +74,7 @@ message SeatBin {
   uint32 head_avatar_id = 5;
   uint32 head_costume_id = 6;
   repeated uint32 forbid_finish_challenges = 7;
+  repeated bytes challenges = 8;   // each an open_shen.transport.GcgDuelChallenge
 }
 
 message OpBin {

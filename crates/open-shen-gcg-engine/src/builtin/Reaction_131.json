@@ -1,0 +1,17 @@
+{
+  "name": "Reaction_131",
+  "on_use": [
+    {
+      "type": "CreateCard",
+      "card": 135,
+      "place": {
+        "type": "CombatStatus",
+        "side": "Own"
+      },
+      "shield": {
+        "mastery": 3
+      },
+      "max_stack": 2147483647
+    }
+  ]
+}

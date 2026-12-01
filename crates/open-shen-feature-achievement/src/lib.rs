@@ -21,6 +21,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_proto::Command;
 
+pub use achievement::watch::{AchievementMoved, status_code};
 pub use codex::record::record;
 pub use codex::types::{CodexInput, CodexType};
 pub use save::{ACHIEVEMENTS, CODEX};

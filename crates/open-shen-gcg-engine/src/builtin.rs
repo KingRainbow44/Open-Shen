@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use open_shen_resources::GcgTables;
 
 /// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
-const SCRIPTS: [(&str, &str); 27] = [
+const SCRIPTS: [(&str, &str); 48] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),
     ("Reaction_103", include_str!("builtin/Reaction_103.json")),
@@ -24,6 +24,27 @@ const SCRIPTS: [(&str, &str); 27] = [
     ("Reaction_1151", include_str!("builtin/Reaction_1151.json")),
     ("Reaction_1161", include_str!("builtin/Reaction_1161.json")),
     ("Reaction_1171", include_str!("builtin/Reaction_1171.json")),
+    ("Reaction_121", include_str!("builtin/Reaction_121.json")),
+    ("Reaction_122", include_str!("builtin/Reaction_122.json")),
+    ("Reaction_123", include_str!("builtin/Reaction_123.json")),
+    ("Reaction_124", include_str!("builtin/Reaction_124.json")),
+    ("Reaction_125", include_str!("builtin/Reaction_125.json")),
+    ("Reaction_126", include_str!("builtin/Reaction_126.json")),
+    ("Reaction_127", include_str!("builtin/Reaction_127.json")),
+    ("Reaction_128", include_str!("builtin/Reaction_128.json")),
+    ("Reaction_129", include_str!("builtin/Reaction_129.json")),
+    ("Reaction_130", include_str!("builtin/Reaction_130.json")),
+    ("Reaction_131", include_str!("builtin/Reaction_131.json")),
+    ("Reaction_135", include_str!("builtin/Reaction_135.json")),
+    ("Reaction_136", include_str!("builtin/Reaction_136.json")),
+    ("Reaction_137", include_str!("builtin/Reaction_137.json")),
+    ("Reaction_1311", include_str!("builtin/Reaction_1311.json")),
+    ("Reaction_1331", include_str!("builtin/Reaction_1331.json")),
+    ("Reaction_1391", include_str!("builtin/Reaction_1391.json")),
+    ("Reaction_1442", include_str!("builtin/Reaction_1442.json")),
+    ("Reaction_1501", include_str!("builtin/Reaction_1501.json")),
+    ("Reaction_1511", include_str!("builtin/Reaction_1511.json")),
+    ("Reaction_1512", include_str!("builtin/Reaction_1512.json")),
     (
         "Effect_Fix_Paimon_8",
         include_str!("builtin/Effect_Fix_Paimon_8.json"),
@@ -91,14 +112,16 @@ mod tests {
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
     use crate::ops::Operation;
+    use crate::output::{Msg, Pack};
     use crate::phase::Awaiting;
     use crate::reaction::Aura;
+    use crate::script::Side;
     use crate::script::{Effect, Place, Target, Value};
     use crate::setup::DuelMode;
     use crate::state::Duel;
     use crate::testing::{
-        T0, TestCatalog, add_to_hand, create, give_omni, in_main, pass_round, run, set_hp, setup,
-        started, to_main,
+        T0, TestCatalog, add_to_hand, create, give_omni, in_main, msgs, pass_round, run, set_hp,
+        setup, started, to_main,
     };
 
     use Element::{Anemo, Cryo, Dendro, Electro, Geo, Hydro, Pyro};
@@ -458,6 +481,371 @@ mod tests {
                 SkillRun::Script,
                 "{id}"
             );
+        }
+        in_main(&catalog, [0, 0]);
+    }
+
+    const RULE_3: [u32; 17] = [
+        121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137,
+    ];
+    const CATALYZING_STACKS: u32 = 131;
+    const PERPETUAL_BURN: u32 = 133;
+    const SHIELDS: u32 = 135;
+    const FROSTBITE: u32 = 150;
+    const STACKED_CORE: u32 = 151;
+    const MASTERY: TokenKey = TokenKey::ABC_ELEMENT_MASTERY_ADD;
+
+    /// The test catalog with rule 3's reaction rows, skills and created cards on its rule.
+    fn rule_3() -> TestCatalog {
+        let mut catalog = CardCatalog::for_tests().rule(TestCatalog::RULE.0, 2, &RULE_3);
+        for (row, first, second) in ROWS {
+            let id = row + 20;
+            let script = match id {
+                132..=134 => "Reaction_131".to_owned(),
+                _ => format!("Reaction_{id}"),
+            };
+            catalog = catalog.reaction(id, first, second, id).skill(
+                id,
+                &script,
+                SkillTag::Passive,
+                &[],
+                0,
+            );
+        }
+        let created: [(u32, GcgCardType, &[u32]); 5] = [
+            (CATALYZING_STACKS, GcgCardType::OnStage, &[1311]),
+            (PERPETUAL_BURN, GcgCardType::State, &[1331, 1442]),
+            (SHIELDS, GcgCardType::OnStage, &[10]),
+            (FROSTBITE, GcgCardType::State, &[1501, 1391]),
+            (STACKED_CORE, GcgCardType::OnStage, &[1511, 1512]),
+        ];
+        for (card, card_type, skills) in created {
+            for skill in skills {
+                let script = match skill {
+                    10 => "_Global_LifeAsShield".to_owned(),
+                    _ => format!("Reaction_{skill}"),
+                };
+                catalog = catalog.skill(*skill, &script, SkillTag::Passive, &[], 0);
+            }
+            catalog = catalog.card(card, card_type, &[], skills);
+        }
+
+        catalog
+    }
+
+    fn set_mastery(duel: &mut Duel, mastery: i32) {
+        let a = duel.active(Controller::A).unwrap();
+        let tokens = &mut duel.cards.get_mut(&a).unwrap().tokens;
+        tokens.insert(MASTERY, mastery);
+    }
+
+    fn set_stacks(duel: &mut Duel, card: CardGuid, stacks: i32) {
+        let tokens = &mut duel.cards.get_mut(&card).unwrap().tokens;
+        tokens.insert(TokenKey::LIFE, stacks);
+    }
+
+    fn stacks(duel: &Duel, holder: CardGuid, id: u32) -> Option<i32> {
+        let attachments = &duel.character(holder).unwrap().attachments;
+        let card = of(duel, attachments, id)?;
+        token(duel, card, TokenKey::LIFE)
+    }
+
+    fn combat_stacks(duel: &Duel, side: Controller, id: u32) -> Option<i32> {
+        let combat = &duel.field(side).combat_statuses;
+        let card = of(duel, combat, id)?;
+        token(duel, card, TokenKey::LIFE)
+    }
+
+    /// `A`'s active character uses its 3 dice Normal Attack on Omni dice.
+    fn a_attacks(duel: &mut Duel, catalog: &CardCatalog) -> Vec<Pack> {
+        give_omni(duel, Controller::A, 3);
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(catalog, Controller::A, attack, T0).unwrap()
+    }
+
+    #[test]
+    fn rule_3_melt_and_vaporize_double_the_hit_and_add_it_again_per_8_mastery() {
+        let catalog = rule_3().build();
+        for (aura, incoming, mastery, left) in [
+            (Cryo, Pyro, 0, 6),
+            (Pyro, Hydro, 0, 6),
+            (Cryo, Pyro, 7, 6),
+            (Hydro, Pyro, 8, 4),
+            (Pyro, Cryo, 16, 2),
+        ] {
+            let mut duel = in_main(&catalog, [0, 0]);
+            let target = foes(&duel)[0];
+            set_mastery(&mut duel, mastery);
+            put_aura(&mut duel, &catalog, target, aura);
+
+            hit(&mut duel, &catalog, incoming, 2, Target::OpponentActive);
+
+            assert_eq!(
+                hp(&duel)[0],
+                left,
+                "{aura:?} then {incoming:?} at {mastery}"
+            );
+        }
+    }
+
+    #[test]
+    fn rule_3_overloaded_adds_one_swaps_the_target_with_its_previous_character_and_pierces_both() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let foes = foes(&duel);
+        put_aura(&mut duel, &catalog, foes[0], Electro);
+        let a = duel.active(Controller::A).unwrap();
+
+        let effect = Effect::Damage {
+            element: DamageElement::Of(Pyro),
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+        duel.take_log();
+        run(&mut duel, &catalog, a, effect);
+        let packs = duel.take_log();
+
+        let order = vec![foes[2], foes[1], foes[0]];
+        assert_eq!(duel.field(Controller::B).characters, order);
+        assert_eq!(duel.active(Controller::B), Some(foes[2]));
+        let hp_of = |guid| duel.character(guid).unwrap().hp;
+        assert_eq!([hp_of(foes[0]), hp_of(foes[1]), hp_of(foes[2])], [7, 10, 9]);
+        let reordered = Msg::CharacterOrder {
+            controller: Controller::B,
+            characters: order,
+        };
+        assert!(msgs(&packs).contains(&&reordered));
+    }
+
+    #[test]
+    fn rule_3_overloaded_on_a_standby_target_only_adds_its_bonus() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let foes = foes(&duel);
+        put_aura(&mut duel, &catalog, foes[1], Electro);
+
+        hit(&mut duel, &catalog, Pyro, 1, Target::OpponentStandby);
+
+        assert_eq!(duel.field(Controller::B).characters, foes);
+        assert_eq!(hp(&duel), [10, 8, 9]);
+    }
+
+    #[test]
+    fn rule_3_superconduct_frostbites_the_targets_side_and_frozen_the_target_four_times() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let foes = foes(&duel);
+        put_aura(&mut duel, &catalog, foes[0], Cryo);
+
+        hit(&mut duel, &catalog, Electro, 1, Target::OpponentActive);
+        let superconducted: Vec<Option<i32>> = foes
+            .iter()
+            .map(|foe| stacks(&duel, *foe, FROSTBITE))
+            .collect();
+        put_aura(&mut duel, &catalog, foes[0], Hydro);
+        hit(&mut duel, &catalog, Cryo, 1, Target::OpponentActive);
+
+        assert_eq!(superconducted, [Some(1), Some(1), Some(1)]);
+        assert_eq!(stacks(&duel, foes[0], FROSTBITE), Some(5));
+        assert_eq!(hp(&duel), [8, 10, 10]);
+    }
+
+    #[test]
+    fn rule_3_frostbite_adds_its_stacks_to_the_next_physical_hit_then_leaves() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = foes(&duel)[0];
+        put_aura(&mut duel, &catalog, target, Cryo);
+        hit(&mut duel, &catalog, Hydro, 1, Target::OpponentActive);
+        let a = duel.active(Controller::A).unwrap();
+        let physical = Effect::Damage {
+            element: DamageElement::Physical,
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, a, physical.clone());
+        let after_first = hp(&duel)[0];
+        run(&mut duel, &catalog, a, physical);
+
+        assert_eq!(after_first, 9 - 5);
+        assert_eq!(hp(&duel)[0], 9 - 5 - 1);
+        assert_eq!(stacks(&duel, target, FROSTBITE), None);
+    }
+
+    #[test]
+    fn rule_3_frostbite_leaves_once_its_holder_uses_a_skill() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let bite = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, FROSTBITE, bite);
+        let held = stacks(&duel, a, FROSTBITE);
+
+        a_attacks(&mut duel, &catalog);
+
+        assert!(held.is_some());
+        assert_eq!(stacks(&duel, a, FROSTBITE), None);
+    }
+
+    #[test]
+    fn rule_3_electro_charged_and_swirl_hit_the_whole_side_and_grow_with_mastery() {
+        let catalog = rule_3().build();
+        let mut charged = in_main(&catalog, [0, 0]);
+        let target = foes(&charged)[0];
+        put_aura(&mut charged, &catalog, target, Hydro);
+        hit(&mut charged, &catalog, Electro, 1, Target::OpponentActive);
+        let mut swirled = in_main(&catalog, [0, 0]);
+        let foes = foes(&swirled);
+        set_mastery(&mut swirled, 2);
+        put_aura(&mut swirled, &catalog, foes[0], Cryo);
+
+        hit(&mut swirled, &catalog, Anemo, 1, Target::OpponentActive);
+
+        assert_eq!(hp(&charged), [8, 9, 9]);
+        assert_eq!(hp(&swirled), [6, 9, 9]);
+        for other in &foes[1..] {
+            assert_eq!(swirled.character(*other).unwrap().aura.elements(), [Cryo]);
+        }
+    }
+
+    #[test]
+    fn rule_3_crystallize_shields_the_attackers_side_three_points_a_mastery_without_a_limit() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = foes(&duel)[0];
+
+        let mut shields = Vec::new();
+        for (aura, mastery) in [(Cryo, 0), (Hydro, 0), (Electro, 1)] {
+            set_mastery(&mut duel, mastery);
+            put_aura(&mut duel, &catalog, target, aura);
+            hit(&mut duel, &catalog, Geo, 1, Target::OpponentActive);
+            shields.push(combat_stacks(&duel, Controller::A, SHIELDS));
+        }
+
+        assert_eq!(shields, [Some(3), Some(6), Some(12)]);
+        assert_eq!(hp(&duel), [7, 10, 10]);
+    }
+
+    #[test]
+    fn rule_3_burning_stacks_a_perpetual_burn_that_burns_after_each_skill_and_halves_at_the_end() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let burn = Place::Status { on: Target::Active };
+        let own_burn = create(&mut duel, &catalog, Controller::A, PERPETUAL_BURN, burn);
+        set_stacks(&mut duel, own_burn, 2);
+        let target = foes(&duel)[0];
+        put_aura(&mut duel, &catalog, target, Dendro);
+        hit(&mut duel, &catalog, Pyro, 1, Target::OpponentActive);
+        let foe_stacks = stacks(&duel, target, PERPETUAL_BURN);
+        let own_stacks = stacks(&duel, a, PERPETUAL_BURN);
+
+        a_attacks(&mut duel, &catalog);
+        let burnt = duel.character(a).unwrap().hp;
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(foe_stacks, Some(1));
+        assert_eq!(own_stacks, Some(2));
+        assert_eq!(burnt, 10 - 2);
+        assert_eq!(stacks(&duel, a, PERPETUAL_BURN), Some(1));
+        assert_eq!(stacks(&duel, target, PERPETUAL_BURN), None);
+    }
+
+    #[test]
+    fn rule_3_bloom_stacks_a_dendro_core_and_pierces_a_random_foe_for_a_third_of_it() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = foes(&duel)[0];
+
+        let mut cores = Vec::new();
+        for _ in 0..3 {
+            put_aura(&mut duel, &catalog, target, Hydro);
+            hit(&mut duel, &catalog, Dendro, 1, Target::OpponentActive);
+            cores.push(combat_stacks(&duel, Controller::A, STACKED_CORE));
+        }
+
+        assert_eq!(cores, [Some(1), Some(2), Some(3)]);
+        assert_eq!(hp(&duel).iter().sum::<u32>(), 30 - 3 - 1);
+    }
+
+    #[test]
+    fn rule_3_a_dendro_core_burgeons_on_pyro_and_hyperblooms_on_electro_then_leaves() {
+        let catalog = rule_3().build();
+        let core = Place::CombatStatus { side: Side::Own };
+        let mut burgeon = in_main(&catalog, [0, 0]);
+        let card = create(&mut burgeon, &catalog, Controller::A, STACKED_CORE, core);
+        set_stacks(&mut burgeon, card, 2);
+        let mut hyperbloom = in_main(&catalog, [0, 0]);
+        let card = create(&mut hyperbloom, &catalog, Controller::A, STACKED_CORE, core);
+        set_stacks(&mut hyperbloom, card, 2);
+        let foes = foes(&hyperbloom);
+        set_hp(&mut hyperbloom, foes[1], 5);
+        set_hp(&mut hyperbloom, foes[2], 6);
+
+        hit(&mut burgeon, &catalog, Pyro, 1, Target::OpponentActive);
+        hit(
+            &mut hyperbloom,
+            &catalog,
+            Electro,
+            1,
+            Target::OpponentActive,
+        );
+
+        assert_eq!(hp(&burgeon), [7, 8, 8]);
+        assert_eq!(hp(&hyperbloom), [9, 3, 4]);
+        assert_eq!(combat_stacks(&burgeon, Controller::A, STACKED_CORE), None);
+        assert_eq!(
+            combat_stacks(&hyperbloom, Controller::A, STACKED_CORE),
+            None
+        );
+    }
+
+    #[test]
+    fn rule_3_quicken_makes_two_catalyzing_stacks_each_adding_one_to_an_electro_or_dendro_hit() {
+        let catalog = rule_3().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = foes(&duel)[0];
+        put_aura(&mut duel, &catalog, target, Dendro);
+
+        hit(&mut duel, &catalog, Electro, 1, Target::OpponentActive);
+        let made = combat_stacks(&duel, Controller::A, CATALYZING_STACKS);
+        for _ in 0..3 {
+            hit(&mut duel, &catalog, Dendro, 1, Target::OpponentActive);
+        }
+
+        assert_eq!(made, Some(2));
+        assert_eq!(hp(&duel), [9 - 2 - 2 - 1, 10, 10]);
+        assert_eq!(combat_stacks(&duel, Controller::A, CATALYZING_STACKS), None);
+    }
+
+    #[test]
+    fn every_reaction_of_rule_3_runs_and_its_duel_starts() {
+        let catalog = rule_3().build();
+        let rule = catalog.rule(TestCatalog::RULE).unwrap();
+
+        assert!(catalog.unrunnable_reactions(rule).is_empty());
+        for id in RULE_3 {
+            assert_eq!(
+                catalog.skill(SkillId(id)).unwrap().run,
+                SkillRun::Script,
+                "{id}"
+            );
+        }
+        for card in [
+            CATALYZING_STACKS,
+            PERPETUAL_BURN,
+            SHIELDS,
+            FROSTBITE,
+            STACKED_CORE,
+        ] {
+            assert!(catalog.is_playable(CardId(card)), "{card}");
         }
         in_main(&catalog, [0, 0]);
     }

@@ -1,0 +1,23 @@
+{
+  "name": "Reaction_1331",
+  "triggers": [
+    {
+      "point": "AfterSkill",
+      "then": [
+        {
+          "type": "Damage",
+          "element": {
+            "Of": "Pyro"
+          },
+          "amount": {
+            "token": 8
+          },
+          "target": "Character"
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "count": 1
+  }
+}

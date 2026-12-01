@@ -448,6 +448,9 @@ message FleurFairDetailBin {
   repeated uint32 open_minigames = 3;
   // By minigame id: a balloon or fall minigame's best single player score.
   map<uint32, uint32> best_scores = 4;
+  // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
+  uint32 token = 5;
+  uint32 obtained_token = 6;
 }
 
 // `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
@@ -471,23 +474,30 @@ message IrodoriDetailBin {
   repeated uint32 satisfied_themes = 1;
   // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
+  // By chess level; official `ChessLevelData` without its map ids.
+  map<uint32, IrodoriChessLevelBin> chess_levels = 3;
   // Official `chess_data_.is_open`.
-  bool chess_open = 3;
+  bool chess_open = 4;
   // One per level and difficulty touched, official `level_data_map`.
-  repeated IrodoriChessMapBin chess_maps = 4;
+  repeated IrodoriChessMapBin chess_maps = 5;
   // Official `flower_shelf_data_map`, ascending by shelf gadget.
-  repeated IrodoriFlowerShelfBin flower_shelves = 5;
+  repeated IrodoriFlowerShelfBin flower_shelves = 6;
   // Official `master_level_map_`, one per open level and difficulty.
-  repeated IrodoriMasterDetailBin master_details = 6;
+  repeated IrodoriMasterDetailBin master_details = 7;
 }
 
-// Official `ChessMapData` of a level's normal or hard map.
+// Official `ChessLevelData`'s two `ChessMapData` best scores.
+message IrodoriChessLevelBin {
+  uint32 normal_best_score = 1;
+  uint32 hard_best_score = 2;
+}
+
+// Official `ChessMapData`'s equipped cards of a level's normal or hard map.
 message IrodoriChessMapBin {
   uint32 level_id = 1;
   bool is_hard_map = 2;
   // Ascending, as official's set.
   repeated uint32 equipped_cards = 3;
-  uint32 best_score = 4;
 }
 
 // Official `FlowerShelfData`: flower item id to the count the shelf's arrangement uses.

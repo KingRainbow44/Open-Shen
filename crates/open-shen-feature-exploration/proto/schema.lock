@@ -105,6 +105,13 @@ message NatlanBountyCompBin
   field 1 taken_region_id uint32 implicit
   field 2 taken_tribe_id uint32 implicit
   field 3 last_refresh_time uint32 implicit
+  field 4 week_finished uint32 implicit
+message NatlanDonationCompBin
+  field 1 slots NatlanDonationSlotBin repeated
+  field 2 last_refresh_time uint32 implicit
+message NatlanDonationSlotBin
+  field 1 donation_id uint32 implicit
+  field 2 tribe_id uint32 implicit
 message OfferingBin
   field 1 offering_id uint32 implicit
   field 2 level uint32 implicit

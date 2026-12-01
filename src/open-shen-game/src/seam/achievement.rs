@@ -1,8 +1,10 @@
-//! The achievement glue: monster deaths, catches and viewed viewpoints reach the players' codex.
+//! The achievement glue: kills, catches and viewpoints reach the codex, achievement moves the quests.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
+use open_shen_feature_achievement::achievement::state::AchievementId;
 use open_shen_feature_achievement::codex::index::CodexIndex;
-use open_shen_feature_achievement::{CodexInput, record};
+use open_shen_feature_achievement::{AchievementMoved, CodexInput, record, status_code};
+use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_types::MonsterId;
 use open_shen_world_gadget::interact::EnvAnimalCaught;
 use open_shen_world_gadget::{BossKilledByHate, SceneryViewed};
@@ -11,6 +13,29 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(boss_killed_by_hate);
     r.on_event(scenery_viewed);
     r.on_event(env_animal_caught);
+}
+
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(achievement_moved);
+    r.init_world(|world, _| install_quest_reads(world));
+}
+
+/// Runs after `quest::register` installed `WorldReads`, whose achievement read it fills in.
+fn install_quest_reads(world: &mut World) {
+    let mut reads = WorldReads::of(world);
+    reads.achievement_status = |world, player, id| status_code(world, player, AchievementId(id));
+    world.insert_resource(reads);
+}
+
+fn achievement_moved(world: &mut World, event: &AchievementMoved) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let moved = QuestTrigger::AchievementStatus {
+        achievement_id: event.id.0,
+        status: event.status.code(),
+    };
+    trigger(world, player, moved);
 }
 
 /// Official `PlayerCodexComp::onMonsterBeKilledByHateList`, once per uid on the list.

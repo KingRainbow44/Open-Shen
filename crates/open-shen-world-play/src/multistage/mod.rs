@@ -230,6 +230,11 @@ fn on_group_removed(world: &mut World, scene: Entity, group: GroupId) {
     }
 }
 
+/// A play kept on its scene at its end; the settle takes it, as a restart in place keeps the scene.
+pub(super) fn take_ended<T: Component>(world: &mut World, scene: Entity) -> Option<T> {
+    world.get_entity_mut(scene).ok()?.take::<T>()
+}
+
 /// Unkeyed and despawned, its timer cancelled, no notify; hide and seek tells its owner.
 pub(super) fn drop_play(world: &mut World, play: Entity) {
     if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
@@ -400,14 +405,16 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
     };
     let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
     match kind {
-        MultistageKind::Mechanicus | MultistageKind::IrodoriChess => {
+        MultistageKind::Mechanicus => mechanicus::on_end(world, scene, group, play_index, success),
+        MultistageKind::IrodoriChess => {
+            irodori_chess::on_end(world, play, scene);
             mechanicus::on_end(world, scene, group, play_index, success);
         }
         MultistageKind::Chess => {
             chess::on_end(world, play, scene);
             mechanicus::on_end(world, scene, group, play_index, success);
         }
-        MultistageKind::FleurFair => fleur_fair::on_end(world, play),
+        MultistageKind::FleurFair => fleur_fair::on_end(world, play, success),
         MultistageKind::CharAmusement => char_amusement::on_end(world, play, success),
         MultistageKind::HideAndSeek => hide_and_seek::on_end(world, play),
     }

@@ -11,10 +11,11 @@ use open_shen_gcg_engine::{
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
     GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
-    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType,
-    GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards,
-    GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie, GCGMsgClientPerform,
-    GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange,
+    GCGDiceSideType, GCGDuel, GCGDuelChallenge, GCGEndReason, GCGGameBriefData,
+    GCGGameBusinessType, GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify,
+    GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgChangeCharacterIndex,
+    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
+    GCGMsgDiceRoll, GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange,
     GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
     GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange,
     GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
@@ -28,9 +29,10 @@ use open_shen_proto::game::{
     GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
     ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
+use open_shen_transport::proto::GcgDuelChallenge;
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SeatShow {
     pub(crate) uid: u32,
     pub(crate) nickname: String,
@@ -38,10 +40,12 @@ pub(crate) struct SeatShow {
     pub(crate) head_costume_id: u32,
     /// The player's level challenges its bag cannot take; multi only carries them.
     pub(crate) forbid_finish_challenges: Vec<u32>,
+    /// Shown in the duel and updated through it; official `challenge_type_2_challenge_map_`.
+    pub(crate) challenges: Vec<GcgDuelChallenge>,
 }
 
 /// What `GCGGameBriefData` and `GCGDuel` say about the room rather than the board.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RoomMeta {
     pub(crate) duel_id: u32,
     pub(crate) verify_code: u32,
@@ -51,6 +55,27 @@ pub(crate) struct RoomMeta {
     pub(crate) seats: [SeatShow; 2],
     /// Wall clock milliseconds at `DuelTime(0)`; the client's timers read wall time.
     pub(crate) epoch_ms: u64,
+}
+
+/// The one challenge type a duel updates as it goes; the rest are judged at the settle.
+const ROUND_NUM: &str = "GCG_CHALLENGE_ROUND_NUM";
+
+/// Official `GCGChallengeRoundNum::updateProgress`: the round; other types stay at 0.
+pub(crate) fn challenge_progress(challenge: &GcgDuelChallenge, round: u32) -> u32 {
+    match challenge.challenge_type.as_str() {
+        ROUND_NUM => round,
+        _ => 0,
+    }
+}
+
+/// Official `GCGChallenge::toClient`.
+pub(crate) fn duel_challenge(challenge: &GcgDuelChallenge, round: u32) -> GCGDuelChallenge {
+    GCGDuelChallenge {
+        challenge_id: challenge.id,
+        cur_progress: challenge_progress(challenge, round),
+        total_progress: challenge.progress,
+        ..GCGDuelChallenge::default()
+    }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -105,12 +130,13 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             after,
             allowed,
             offered,
+            can_refresh,
         } => Out::PhaseChange(GCGMsgPhaseChange {
             before_phase: phase(*before),
             after_phase: phase(*after),
             allow_controller_list: allowed_list(allowed),
             allow_controller_map: allowed_map(allowed),
-            detail: (!offered.is_empty()).then(|| discover(offered)),
+            detail: (!offered.is_empty()).then(|| discover(offered, *can_refresh)),
             ..GCGMsgPhaseChange::default()
         }),
         Msg::AddCards {
@@ -381,6 +407,31 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             controller_id: controller.wire(),
             ..GCGMsgCostRevise::default()
         }),
+        Msg::DiscoverRefresh {
+            controller,
+            offered,
+            count,
+        } => Out::DiscoverRefresh(GCGMsgDiscoverRefresh {
+            guid_list: guids(offered),
+            refresh_count: *count,
+            controller_id: controller.wire(),
+            ..GCGMsgDiscoverRefresh::default()
+        }),
+        Msg::CharacterOrder {
+            controller,
+            characters,
+        } => Out::ChangeCharacterIndex(GCGMsgChangeCharacterIndex {
+            new_character_index_list: guids(characters),
+            controller_id: controller.wire(),
+            ..GCGMsgChangeCharacterIndex::default()
+        }),
+        Msg::DiscoverRefreshCount { controller, count } => {
+            Out::DiscoverRefreshCount(GCGMsgDiscoverRefreshCount {
+                controller_id: controller.wire(),
+                refresh_count: *count,
+                ..GCGMsgDiscoverRefreshCount::default()
+            })
+        }
     }
 }
 
@@ -727,6 +778,11 @@ pub(crate) fn duel_snapshot(
         controller_id: viewer.wire(),
         business_type: GCGGameBusinessType(enum_value(meta.business)),
         forbid_finish_challenge_list: meta.seats[viewer.index()].forbid_finish_challenges.clone(),
+        challenge_list: meta.seats[viewer.index()]
+            .challenges
+            .iter()
+            .map(|challenge| duel_challenge(challenge, view.round))
+            .collect(),
         intention_list: intention_list(duel),
         ..GCGDuel::default()
     }
@@ -818,10 +874,14 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
         Op::OpDiscover(discover) => Operation::Discover {
             card: card_guid(discover.card_guid)?,
         },
-        Op::OpDiscoverRefresh(_) => return Err(WireError::Unsupported("discover refresh")),
-        Op::OpChangeCharacterIndex(_) => {
-            return Err(WireError::Unsupported("change character index"));
-        }
+        Op::OpDiscoverRefresh(_) => Operation::DiscoverRefresh,
+        Op::OpChangeCharacterIndex(reorder) => Operation::ChangeCharacterIndex {
+            characters: reorder
+                .new_character_index_list
+                .iter()
+                .map(|guid| card_guid(*guid))
+                .collect::<Result<_, _>>()?,
+        },
     };
 
     Ok(operation)
@@ -974,10 +1034,11 @@ fn allowed_list(allowed: &[Controller]) -> Vec<Uint32Pair> {
         .collect()
 }
 
-fn discover(offered: &[CardGuid]) -> GCGPhaseDetail {
+fn discover(offered: &[CardGuid], can_refresh: bool) -> GCGPhaseDetail {
     GCGPhaseDetail {
         detail: Some(gcg_phase_detail::Detail::Discover(Discover {
             guid_list: guids(offered),
+            is_can_refresh: can_refresh,
             ..Discover::default()
         })),
         ..GCGPhaseDetail::default()
@@ -1032,8 +1093,8 @@ mod tests {
         PlannedIntention, Reason, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
-        GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
-        GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
+        GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
+        GCGOperationDiscoverRefresh, GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
     };
     use open_shen_proto::{Packet, Version};
     use open_shen_protobuf::Message;
@@ -1229,6 +1290,7 @@ mod tests {
             after: Phase::Discover,
             allowed: vec![Controller::A],
             offered: vec![guid(21), guid(22)],
+            can_refresh: true,
         };
 
         let gcg_message::Message::PhaseChange(out) = message(&change, &test_catalog(), 0) else {
@@ -1247,6 +1309,60 @@ mod tests {
             panic!("a discover offer");
         };
         assert_eq!(discover.guid_list, [21, 22]);
+        assert!(discover.is_can_refresh);
+    }
+
+    #[test]
+    fn a_discover_refresh_and_its_count_map_to_their_7_2_message_cases() {
+        let refresh = Msg::DiscoverRefresh {
+            controller: Controller::B,
+            offered: vec![guid(31), guid(32)],
+            count: 1,
+        };
+        let count = Msg::DiscoverRefreshCount {
+            controller: Controller::B,
+            count: 1,
+        };
+
+        let refreshed = message(&refresh, &test_catalog(), 0);
+        let counted = message(&count, &test_catalog(), 0);
+
+        let expected = GCGMsgDiscoverRefresh {
+            guid_list: vec![31, 32],
+            refresh_count: 1,
+            controller_id: Controller::B.wire(),
+            ..GCGMsgDiscoverRefresh::default()
+        };
+        assert_eq!(refreshed, gcg_message::Message::DiscoverRefresh(expected));
+        let expected = GCGMsgDiscoverRefreshCount {
+            controller_id: Controller::B.wire(),
+            refresh_count: 1,
+            ..GCGMsgDiscoverRefreshCount::default()
+        };
+        assert_eq!(
+            counted,
+            gcg_message::Message::DiscoverRefreshCount(expected)
+        );
+    }
+
+    #[test]
+    fn a_character_order_maps_to_the_change_character_index_message() {
+        let order = Msg::CharacterOrder {
+            controller: Controller::B,
+            characters: vec![guid(13), guid(12), guid(11)],
+        };
+
+        let reordered = message(&order, &test_catalog(), 0);
+
+        let expected = GCGMsgChangeCharacterIndex {
+            new_character_index_list: vec![13, 12, 11],
+            controller_id: Controller::B.wire(),
+            ..GCGMsgChangeCharacterIndex::default()
+        };
+        assert_eq!(
+            reordered,
+            gcg_message::Message::ChangeCharacterIndex(expected)
+        );
     }
 
     #[test]
@@ -1603,7 +1719,19 @@ mod tests {
         let refresh = gcg_operation::Op::OpDiscoverRefresh(GCGOperationDiscoverRefresh::default());
         assert_eq!(
             operation_from(&operation(refresh)),
-            Err(WireError::Unsupported("discover refresh"))
+            Ok(Operation::DiscoverRefresh)
+        );
+        let reorder = GCGOperationChangeCharacterIndex {
+            new_character_index_list: vec![3, 1, 2],
+            ..GCGOperationChangeCharacterIndex::default()
+        };
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpChangeCharacterIndex(
+                reorder
+            ))),
+            Ok(Operation::ChangeCharacterIndex {
+                characters: vec![guid(3), guid(1), guid(2)],
+            })
         );
         assert_eq!(
             operation_from(&GCGOperation::default()),
@@ -1625,6 +1753,7 @@ mod tests {
                     head_avatar_id: 10000007,
                     head_costume_id: 0,
                     forbid_finish_challenges: Vec::new(),
+                    challenges: Vec::new(),
                 },
                 SeatShow::default(),
             ],

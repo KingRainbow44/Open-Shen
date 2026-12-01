@@ -1,4 +1,4 @@
-use open_shen_types::{GroupId, Retcode, Uid};
+use open_shen_types::{GadgetId, GroupId, Retcode, Uid};
 
 use crate::gallery::GalleryId;
 
@@ -24,6 +24,14 @@ pub enum PlayError {
     MultistageRefused(&'static str),
     #[error("the multistage play has no setter for {0}")]
     NoPlayValueSetter(String),
+    #[error("scene play {0} has no battle")]
+    NoScenePlayBattle(u32),
+    #[error("scene play {0}'s battle is in the wrong state")]
+    ScenePlayBattleState(u32),
+    #[error("scene play entry {0} is not in the pack")]
+    UnknownScenePlayEntry(u32),
+    #[error("gadget {0} is not in the pack")]
+    UnknownGadget(GadgetId),
 }
 
 impl PlayError {
@@ -37,6 +45,10 @@ impl PlayError {
             | Self::MultistageKind(_)
             | Self::MultistageRefused(_)
             | Self::NoPlayValueSetter(_) => Retcode::FAIL,
+            Self::NoScenePlayBattle(_)
+            | Self::ScenePlayBattleState(_)
+            | Self::UnknownScenePlayEntry(_)
+            | Self::UnknownGadget(_) => Retcode::FAIL,
         }
     }
 }

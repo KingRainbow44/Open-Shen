@@ -262,7 +262,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
-  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code,
+  `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code and table name,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
   `BlossomChestRow` (resin under `FLMNDHDGGPC`, its refresh type, and a chest gadget left 0
   until 7.2's key is verified), `ReviseLevelGrowRow`,
@@ -327,7 +327,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
   `is_ignore_dice_phase` and `GcgInitHand`, the first turn, unknown values random), the
-  optional pick groups (`GcgPickGroupRow`,
+  optional tutorial level groups (`GcgGameGroupRow`, `GCGGameGroupExcelConfigData`, levels in
+  play order), the optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
   keys), the optional deck cards (`GcgDeckCardRow`, `GCGDeckCardExcelConfigData`: a talent's
   character) and journey pick stages (`GcgPickStageRow`,
@@ -416,7 +417,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key),
+  `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key,
+  `playType` as official's `MpPlayType` code), `MpPlayGroupRow` (a scene play entry: activate and
+  open groups, the born, reborn, safe and reward points under their 7.2 keys in 3.4's column
+  order, the area, prepare times, costs and one `MpPlayReward` per world level; `holds_group`,
+  `notify_groups`, `reward_for`), `MpPlayScoreRow` keyed by play type code,
   `MatchPunishRow` keyed by force quit count,
   `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
   aliases), and `DraftRow`
@@ -449,6 +454,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
+- `excel/quest_place.rs`: `QuestPlaceRow` (`QuestPlaceConfigData`): a place and the steps it
+  lists, through their scrambled 7.2 keys; a row without the list lists none.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
   string.
@@ -531,8 +538,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
   tribe and page), `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
-  obfuscated key) and `CityTotalRewardRow` (`ReputationCityTotalReward`, `finish_num` read from
-  the obfuscated key).
+  obfuscated key), `NatlanBountyMonsterRow` (`HuntingV2Monster`), `NatlanBountyBundleRow`
+  (`HuntingV2MonsterBundle`), `DonationRow` (`ReputationDonation`) and `CityTotalRewardRow`
+  (`ReputationCityTotalReward`, `finish_num` read from the obfuscated key); `TribeRow` reads the
+  bounty and donation reward ids from obfuscated keys (agent).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
@@ -588,7 +597,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  `group_var_writers`, and the sub scenery and holy soil region tables.
+  `group_var_writers`, and the sub scenery, holy soil region and quest place tables (the last
+  optional, absent reads empty).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

@@ -4,7 +4,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ResinCostType, Retcode};
 use open_shen_types::{DropId, DungeonId, ItemCount, Uid};
-use open_shen_world_gadget::reward::{CONDENSED_ROLLS, ClaimCost, claim_times, stand_in_cost};
+use open_shen_world_gadget::reward::{
+    CONDENSED_ROLLS, ClaimCost, PRIVILEGE_ROLLS, PrivilegeClaim, claim_times,
+    reunion_privilege_valid, stand_in_cost,
+};
 use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType, StatueClaims};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -54,9 +57,13 @@ pub fn plan(
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
 
-    // Official `isReunionPrivilegeValid`; no seam reads the reunion privilege yet.
     if cost_type == ResinCostType::REUNION_PRIVILEGE {
-        return Err(Retcode::FAIL);
+        let data = world.resource::<GameData>().0.clone();
+        let row = data.dungeon().dungeons.get(instance.def.id);
+        let claim = PrivilegeClaim::Dungeon(row.map_or("", |row| row.dungeon_type.as_str()));
+        if !reunion_privilege_valid(world, player, claim) {
+            return Err(Retcode::FAIL);
+        }
     }
 
     let times = claim_times(cost_type, times)?;
@@ -69,6 +76,7 @@ pub fn plan(
         ResinCostType::NORMAL => (ClaimCost::Items(original), times),
         // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
         ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
+        ResinCostType::REUNION_PRIVILEGE => (ClaimCost::Items(original), PRIVILEGE_ROLLS),
         _ => match stand_in_cost(world, cost_type, Some(original)) {
             Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
             None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
@@ -116,6 +124,7 @@ mod tests {
     use open_shen_types::GadgetId;
 
     use open_shen_types::ItemId;
+    use open_shen_world_gadget::reward::ReunionPrivilegeRead;
 
     use super::*;
     use crate::testing::{CONDENSED_RESIN, DAILY, FIGHT, Harness, OWNER, STATUE_DROP};
@@ -253,11 +262,41 @@ mod tests {
     }
 
     #[test]
-    fn a_reunion_privilege_claim_is_refused_as_no_privilege_is_ever_valid() {
+    fn a_reunion_privilege_claim_is_refused_while_no_reunion_is_read() {
         let mut harness = Harness::new();
 
-        let refused = claim(&mut harness, FIGHT, ResinCostType::REUNION_PRIVILEGE);
+        let refused = claim(&mut harness, DAILY, ResinCostType::REUNION_PRIVILEGE);
 
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    /// Valid only for a daily domain, as 7.2's privilege row lists it.
+    fn daily_privilege(_: &World, _: Entity, claim: PrivilegeClaim<'_>) -> bool {
+        claim == PrivilegeClaim::Dungeon("DUNGEON_DAILY_FIGHT")
+    }
+
+    #[test]
+    fn a_reunion_privilege_claim_pays_the_row_cost_for_two_rolls_where_it_covers_the_dungeon() {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .insert_resource(ReunionPrivilegeRead(daily_privilege));
+
+        let doubled = claim(&mut harness, DAILY, ResinCostType::REUNION_PRIVILEGE).unwrap();
+        let mut other = Harness::new();
+        other
+            .world
+            .insert_resource(ReunionPrivilegeRead(daily_privilege));
+        let refused = claim(&mut other, FIGHT, ResinCostType::REUNION_PRIVILEGE);
+
+        let cost = ItemCount {
+            item: ORIGINAL_RESIN,
+            count: 40,
+        };
+        assert_eq!(
+            (doubled.cost, doubled.drop_count),
+            (ClaimCost::Items(cost), 2)
+        );
         assert_eq!(refused, Err(Retcode::FAIL));
     }
 

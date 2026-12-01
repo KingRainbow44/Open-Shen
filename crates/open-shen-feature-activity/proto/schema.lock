@@ -125,6 +125,8 @@ message FleurFairDetailBin
   field 2 open_sections uint32 repeated
   field 3 open_minigames uint32 repeated
   field 4 best_scores map<uint32,uint32> repeated
+  field 5 token uint32 implicit
+  field 6 obtained_token uint32 implicit
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
@@ -161,18 +163,21 @@ message GravenInnocenceDetailBin
   field 4 open_carve_stages uint32 repeated
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
+message IrodoriChessLevelBin
+  field 1 normal_best_score uint32 implicit
+  field 2 hard_best_score uint32 implicit
 message IrodoriChessMapBin
   field 1 level_id uint32 implicit
   field 2 is_hard_map bool implicit
   field 3 equipped_cards uint32 repeated
-  field 4 best_score uint32 implicit
 message IrodoriDetailBin
   field 1 satisfied_themes uint32 repeated
   field 2 poetry_themes IrodoriPoetryThemeBin repeated
-  field 3 chess_open bool implicit
-  field 4 chess_maps IrodoriChessMapBin repeated
-  field 5 flower_shelves IrodoriFlowerShelfBin repeated
-  field 6 master_details IrodoriMasterDetailBin repeated
+  field 3 chess_levels map<uint32,IrodoriChessLevelBin> repeated
+  field 4 chess_open bool implicit
+  field 5 chess_maps IrodoriChessMapBin repeated
+  field 6 flower_shelves IrodoriFlowerShelfBin repeated
+  field 7 master_details IrodoriMasterDetailBin repeated
 message IrodoriFlowerShelfBin
   field 1 gadget_id uint32 implicit
   field 2 used_flowers map<uint32,uint32> repeated

@@ -257,6 +257,12 @@ pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// 7.2's coin collect: level 1 offers skills 3 and 1, level 2 none.
 pub(crate) const COIN_COLLECT: u32 = 5112;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
+/// Section 1's `FLEUR_FAIR_DUNGEON_FINISH_IN_LIMIT_TIME`, listed by no activity row.
+pub(crate) const FLEUR_SECTION_WATCHER: u32 = 1_200_351;
+/// Section 2's, on the same kind.
+pub(crate) const FLEUR_LATE_SECTION_WATCHER: u32 = 1_200_355;
+/// The 7.2 `successRewardId`, 200 of token 119; a section caps them at 300 times its number.
+pub(crate) const FLEUR_FAIR_TOKENS: RewardId = RewardId(3_011_401);
 pub(crate) const GRAVEN: u32 = 2015;
 /// Camp levels 1, 2 (stage 1) and 3 (stage 2), each bundle on its own group.
 pub(crate) const GRAVEN_CAMP_BUNDLES: [u32; 3] = [20_150_101, 20_150_102, 20_150_103];
@@ -701,7 +707,7 @@ pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
 const WATCHER_REWARD: RewardId = RewardId(50_001);
-const FIVE_GEMS: RewardId = RewardId(50_002);
+pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 
@@ -1198,6 +1204,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let chess_level = WatcherTriggerType::ChessReachLevel;
     let sprint_boat = WatcherTriggerType::GroupSummerTimeSprintBoatReachPoints;
     let camp_level = WatcherTriggerType::GravenInnocenceCampFinishLevel;
+    let in_limit_time = WatcherTriggerType::FleurFairDungeonFinishInLimitTime;
     let finish_difficulty = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
@@ -1261,6 +1268,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
             [LATE_RACE_GROUP.0, 0],
             10_000,
         ),
+        exhibition_watcher(FLEUR_SECTION_WATCHER, in_limit_time, [0, 0], 1),
+        exhibition_watcher(FLEUR_LATE_SECTION_WATCHER, in_limit_time, [0, 0], 1),
         exhibition_watcher(GRAVEN_CAMP_WATCHERS[0], camp_level, [1, 0], 1),
         exhibition_watcher(GRAVEN_CAMP_WATCHERS[1], camp_level, [2, 0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
@@ -2300,20 +2309,28 @@ pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
     ]
 }
 
-/// Sections 1 and 2 in `FLEUR_FAIR_DUNGEON` from days 1 and 4, 3 in the late one from day 7.
+/// Sections 1 and 2 in `FLEUR_FAIR_DUNGEON` from days 1 and 4 with a watcher each, 3 from day 7.
 pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
-    let section = |id, section_id, dungeon_id, open_day| FleurFairDungeonRow {
+    let section = |id, section_id, dungeon_id, open_day, watcher_id_list| FleurFairDungeonRow {
         id,
         activity_id: FLEUR_FAIR,
         section_id,
         dungeon_id,
         open_day,
+        watcher_id_list,
+        obtain_coin_limit: 300 * section_id,
         ..FleurFairDungeonRow::default()
     };
     let rows = vec![
-        section(20031, 1, FLEUR_FAIR_DUNGEON, 1),
-        section(20032, 2, FLEUR_FAIR_DUNGEON, 4),
-        section(20033, 3, FLEUR_FAIR_LATE_DUNGEON, 7),
+        section(20031, 1, FLEUR_FAIR_DUNGEON, 1, vec![FLEUR_SECTION_WATCHER]),
+        section(
+            20032,
+            2,
+            FLEUR_FAIR_DUNGEON,
+            4,
+            vec![FLEUR_LATE_SECTION_WATCHER],
+        ),
+        section(20033, 3, FLEUR_FAIR_LATE_DUNGEON, 7, Vec::new()),
     ];
 
     Table::from_rows("fleur fair dungeons", rows).unwrap()
@@ -3261,6 +3278,13 @@ pub(crate) fn test_pack() -> ResourcePack {
         reward(LOOP_FIRST_PASS_REWARD, 10),
         mixed,
         quest_item_and_gems,
+        RewardRow {
+            reward_id: FLEUR_FAIR_TOKENS,
+            reward_item_list: vec![ItemCount {
+                item: item::AppliedVirtual::FleurFairToken.item_id(),
+                count: 200,
+            }],
+        },
     ];
 
     let mut pack = ResourcePack::for_tests("7.2.0");

@@ -5,8 +5,10 @@ use open_shen_resources::QuestExec;
 use open_shen_types::AvatarId;
 
 use super::{ExecCx, ExecError, ExecParams};
+use crate::content::ContentEvent;
 use crate::exec_state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
+use crate::trigger::update;
 
 /// `["4004", "10106,10102"]`: a `QuestEventsConfigData` event, then the entries it unlocks.
 pub(super) fn unlock_events_item(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -26,6 +28,8 @@ pub(crate) fn unlock_events_item_of(
     for entry in entries {
         state.events_items.insert((event, entry));
     }
+
+    update(world, player, ContentEvent::ExecState);
 
     Ok(())
 }
@@ -57,8 +61,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::api;
     use crate::exec_state::ExecState;
-    use crate::testing::{Harness, MAIN, QUEST, UID, run_exec};
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{EVENTS_QUEST, Harness, MAIN, QUEST, UID, run_exec};
 
     fn state(harness: &Harness) -> ExecState {
         harness
@@ -109,6 +117,27 @@ mod tests {
         let wanted = BTreeSet::from([(4001, 10107), (4004, 10102), (4004, 10106), (4004, 10107)]);
         assert_eq!(state(&harness).events_items, wanted);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: EVENTS_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let unlock = unlock_events_item;
+
+        run_exec(&mut harness, QUEST, MAIN, unlock, &["4004", "10101"]).unwrap();
+        let waiting = api::state(&harness.world, harness.player, EVENTS_QUEST);
+        run_exec(&mut harness, QUEST, MAIN, unlock, &["4004", "10107"]).unwrap();
+
+        assert_eq!(waiting, QuestState::Unfinished);
+        assert_eq!(
+            api::state(&harness.world, harness.player, EVENTS_QUEST),
+            QuestState::Finished
+        );
     }
 
     #[test]

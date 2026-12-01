@@ -134,6 +134,8 @@ pub struct Field {
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
     /// Characters already dealt this round's intention: those living at the roll, or since.
     pub round_planned: BTreeSet<CardGuid>,
+    /// Discover offers this side may still redraw; only Automatic Artistry grants any.
+    pub discover_refreshes: u32,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
@@ -198,6 +200,8 @@ pub(crate) struct Seat {
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
+    /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
+    pub(crate) starting_characters: Vec<CardGuid>,
 }
 
 /// A wait's start and its end, set only while a duration is configured.
@@ -278,6 +282,8 @@ pub(crate) struct PendingDiscover {
     pub(crate) ctx: ScriptCtx,
     pub(crate) offered: Vec<CardGuid>,
     pub(crate) place: Place,
+    /// The ids a refresh draws its new offer from.
+    pub(crate) pool: Vec<CardId>,
 }
 
 impl Duel {
@@ -303,6 +309,7 @@ impl Duel {
                 card_back: seat.card_back,
                 field_show: seat.field_show,
                 intentions: seat.intentions,
+                starting_characters: Vec::new(),
             }),
             first_hand: setup.first,
             round: 1,
@@ -434,6 +441,9 @@ impl Duel {
                 attachments: Vec::new(),
             });
             self.fields[controller.index()].characters.push(guid);
+            self.seats[controller.index()]
+                .starting_characters
+                .push(guid);
         }
     }
 
@@ -850,7 +860,7 @@ mod tests {
         let catalog = CardCatalog::for_tests()
             .skill(
                 102,
-                "Reaction_122",
+                "Reaction_199",
                 crate::catalog::SkillTag::Passive,
                 &[],
                 0,

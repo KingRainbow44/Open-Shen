@@ -40,7 +40,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
   (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`).
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
-  `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
+  `GalleryTimeUp` official `GalleryTimeUpEvent`, `ScenePlayBattleSettled` and
+  `ScenePlayBattleSettleResult` official `ScenePlayBattleSettleEvent` and its result event, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
   official `VehicleDashEvent` from the game seam, `VehicleKilled`
   official `VehicleKilledEvent` (type code, killed by a monster), `GroupActionMarked`
@@ -121,7 +122,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   client types the 7.2 client reports by code are `Recovered` client entries;
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` is a `Recovered` server entry and
   `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
-  installs its refresh) `Recovered` leaves, each on an assumed reading.
+  installs its refresh) `Recovered` leaves, each on an assumed reading, as are the three
+  `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
+  (feature-activity's `play_level`).
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
@@ -145,8 +148,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_DUNGEON_MIST_TRIAL_STAT`,
   `TRIGGER_FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`,
   `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, `TRIGGER_TREASURE_SEELIE_DONE_REGION`,
-  `TRIGGER_GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` and
-  `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
+  `TRIGGER_GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`,
+  `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP`, the four
+  `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds and `TRIGGER_FLEUR_FAIR_DUNGEON_MISSION_FINISH`,
+  reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
   `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
   `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN`, `TRIGGER_SIT_DOWN_IN_POINT`
@@ -220,7 +225,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   the fewest seconds of one skiff dash), `VEHICLE_KILLED_BY_MONSTER`
   (the vehicle type), `UNLOCK_SCENE_POINT` (a listed
   domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries),
-  `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3).
+  `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3), `MP_PLAY_BATTLE_WIN` (a won
+  battle of play type p0), `MP_PLAY_GROUP_STATISTIC` (the player's uid value p0 against p1 by the
+  ordering p2, won or lost), `REACH_MP_PLAY_SCORE` (a win scoring p1 in a world no lower than the
+  player's own) and `REACH_MP_PLAY_RECORD` (a win with mp play watcher p1 finished).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
   `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the

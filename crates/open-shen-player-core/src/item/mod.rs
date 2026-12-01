@@ -158,13 +158,15 @@ pub enum AppliedVirtual {
     ChessCoin,
     /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
     SlabToken,
+    /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
+    FleurFairToken,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -174,6 +176,7 @@ impl AppliedVirtual {
         Self::ChessExp,
         Self::ChessCoin,
         Self::SlabToken,
+        Self::FleurFairToken,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -188,6 +191,7 @@ impl AppliedVirtual {
             Self::ChessExp => 129,
             Self::ChessCoin => 130,
             Self::SlabToken => 122,
+            Self::FleurFairToken => 119,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -393,6 +397,10 @@ mod tests {
         assert_eq!(
             class(122),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken))
+        );
+        assert_eq!(
+            class(119),
+            Some(ItemClass::Applied(AppliedVirtual::FleurFairToken))
         );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));

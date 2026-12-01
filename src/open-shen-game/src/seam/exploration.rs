@@ -875,7 +875,7 @@ fn can_register(world: &World, _: Uid, groups: &[GroupId]) -> bool {
 }
 
 /// Official `getMonsterShowLevel` with no scene offset: adjusted, capped by the monster curve.
-fn show_level(world: &World, base_level: u32, world_level: u32) -> u32 {
+pub(super) fn show_level(world: &World, base_level: u32, world_level: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
     let level = adjust_monster_level(data, world_level, base_level);
     let top = data.monster().curves.iter().map(|row| row.level).max();

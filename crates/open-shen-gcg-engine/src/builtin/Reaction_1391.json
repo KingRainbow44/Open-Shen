@@ -1,0 +1,35 @@
+{
+  "name": "Reaction_1391",
+  "modifiers": [
+    {
+      "type": "BeingHitDamageRevise",
+      "delta": {
+        "token": 8
+      },
+      "when": {
+        "type": "CurDamageElement",
+        "of": [
+          "Physical"
+        ]
+      },
+      "keep_usage": true
+    }
+  ],
+  "triggers": [
+    {
+      "point": "TakeDamage",
+      "when": {
+        "type": "CurDamageElement",
+        "of": [
+          "Physical"
+        ]
+      },
+      "then": [
+        {
+          "type": "DestroyCard",
+          "target": "This"
+        }
+      ]
+    }
+  ]
+}

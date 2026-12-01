@@ -628,9 +628,10 @@ and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: t
 `Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
 eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1
 whatever the set or clear answered, and tests only spheres and cubes; the native call runs that
-body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`: it stays a
-stub, and `tests/catalogue.rs` lists it, until its call sites or the 7.2 client make its meaning
-unambiguous; its meaning is never guessed.
+body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`, and `tests/catalogue.rs` lists it, until its call
+sites or the 7.2 client make its meaning unambiguous. It is bound to a neutral fallback (build-first
+sprint): -1 for a uid not in the scene, else 0, sending nothing, since the 7.2 protocol has no
+message that enters a curve (WLD-159).
 
 ### Executors (`exec.rs`)
 
@@ -2057,9 +2058,11 @@ Official 3.4 `GadgetPlayComp` (051 owns it, 048 lists it). Every call goes throu
 script entry carries a crucible config (`GadgetScriptConfig.crucible_config`, a non-empty
 `progress_stage_vec`, in `EntityMgr::addGadgetComp`). The Lua key is `crucible_config =
 { duration, start_cd, progress_stage = { ... }, mp_play_id }` per AnimeGamesLua, but no 7.2 group
-script gadget carries one and no source holds the per-gadget values, so no gadget here can hold a
-play (`079#gadget-play-configs`). The component, its stage table and timers are not built; each
-name is bound to official's answer for a gadget without the component.
+script gadget carries one and no source holds the per-gadget values, so no 7.2 gadget holds a
+play (`079#gadget-play-configs`). Each name answers official's value for a gadget without the
+component below; with one (world-gadget's `GadgetPlay`, 051 "Gadget plays") it runs the play:
+0 on success, the read value for the getters, -1 for a refusal, and `GetGadgetPlayUidValue`
+-1 for a value past the int32 range.
 
 | Name | Lua arguments | Official answer without the component |
 |---|---|---|
@@ -2090,7 +2093,9 @@ name is bound to official's answer for a gadget without the component.
 - Tests (`play.rs`, through Lua on group 7 with a plain gadget 1):
   `every_gadget_play_name_is_bound_before_its_first_call`,
   `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
-  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`.
+  `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
+  `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
+  `adding_zero_progress_answers_minus_one_even_on_a_started_play`.
 - In-game, on `play.rs`'s entry in the crate's `INDEX.md`: `BigAster.lua` on gadget 413001 once
   something loads group 133001413.
 ### M8 exhibition bindings (`open-shen-script-feature-activity`, `exhibition.rs`)
@@ -2828,10 +2833,10 @@ Every scene play invite and owner message has a 7.2 command id: `ScenePlayOwnerC
 and `ScenePlayOwnerStartInviteReq` 22320 (009 11-24), their replies 1868 and 3522,
 `ScenePlayOwnerInviteNotify` 9925, `ScenePlayGuestReplyInviteReq` 25808 and its reply 5236,
 `ScenePlayGuestReplyNotify` 5176 and `ScenePlayInviteResultNotify` 4792. A battle still needs a
-play that an activity action opens, and no 7.2 scene play opens outside one (071), so no battle
-can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
-values, the play team entity, settle and rewards) is not built; each call answers official's
-value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
+play that an activity action opens, and no 7.2 scene play opens outside one (071); the GM
+`sceneplay open` (034) opens one. The battle is world-play's (051 "Scene play battles"); each
+call answers from it, and official's value below for a missing battle, in
+`open-shen-script-world-play`'s `scene_play.rs`.
 
 | Name | Lua arguments | Official answer without a battle |
 |---|---|---|
@@ -4440,6 +4445,17 @@ the feature each proves:
   `gadget_chain_event_chain_to_groupset_map`; without one the earlier every-chain fallback stays.
   Tests `a_chain_condition_limits_the_change_event_to_the_chains_it_names` and the extended
   `block_extraction_reads_the_renamed_lua_keys`, both seen failing first.
+- [11-30-2026] WLD-352 on `feat/world-play-scene-play-battles`: batch 18's thirteen calls answer
+  from 051's running battle, official 3.4 `script_lib.cpp`: the group lookup follows the frame
+  (`load_group_or_own`), the scene owner must be in the world and the play is the entry holding
+  the group. `PrestartScenePlayBattle` needs `duration` and `start_cd` and rising stage
+  thresholds led by 0; `AddScenePlayBattleProgress` cuts a float toward 0 and a negative add
+  goes to the sub; `ScenePlayBattleUidOp` reads its lists before the lookup, as before;
+  `CreateScenePlayGeneralRewardGadget` needs the entry's `generalRewardConfigId`, answers 0 for a
+  direct-to-bag entry and otherwise spawns the reward gadget in the reward group with 048's
+  `GeneralReward` of the owner's world level column (official pays each player at its own world
+  level; one drop is all 048 holds). Tests seen failing on `todo!()` first; in-game checks under
+  WLD-352, not run.
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-364, build-first sprint): `TrySetPlayerEyePoint` is bound
   in `vision.rs` as its Lua twin in the pack's `Common/TD_Lib.lua` (Design, post-3.4 names); the
   catalogue moves it to `Recovered` (455, 6, 4 and 1 by origin). The region shapes come from the
@@ -4456,3 +4472,20 @@ the feature each proves:
     `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test` and
     `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types` (split from the between test,
     which now asserts the kept point), the first three seen failing first.
+- [11-30-2026] `feat/client-recovery-gameplay-readers` (WLD-159, build-first sprint): `EnterCurve`
+  is bound to a neutral fallback in `fns/client.rs`: -1 for a uid not in the scene, else 0, and
+  nothing sent. Static reads of the 7.2 data: the base and v72 protocols name no curve message;
+  the one caller, `V4_0/Undersea_OceanCurrent`'s `SLC_EnterOceanCurrent`, is required only by
+  group 250101033 of scene 50101 (a test scene), and its curve type `OceanCurrent` is an unset
+  global, so the call passes nil there. Several 7.2 gadget ability files
+  (`ConfigAbility_Scene_V4_8_OceanCurrent`, `ConfigAbility_Scene_V6_0`,
+  `ConfigAbility_Scene_UnderSea` and others) send `SLC_EnterOceanCurrent` from their ocean current
+  entrances, so the 7.2 client's own curve move is the likely effect. Test
+  `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`, seen failing first.
+  The catalogue origin stays `Unrecovered`.
+- [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`:
+  `CreateScenePlayGeneralRewardGadget` pays each world player the reward column of its own world
+  level, through 048's `player_drops`, and leaves out a player past the columns, as official's
+  `qualify_info_map` from `findMpPlayRewardConfig`. Test
+  `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`, seen failing
+  first.
