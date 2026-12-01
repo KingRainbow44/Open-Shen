@@ -9093,13 +9093,16 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** with a battle pass on schedule 7000 running, finish level 2 of the `RankedMatchShooting` play with 4000 or more; mission 40104 (`ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH`) completes.
     - blocked: prerequisite (a play that reports its level finishes; none on main)
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what official counts for the activity play level kinds)
-  - [ ] **In-game:** in a Stellar Reunion V2 whose watchers include 53001 (`UNLOCK_ANY_SPECIFIC_AREA` scene 3, areas 33 to 35) and 53058 (`MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` areas 43 to 46), activate the Statue of The Seven of one area in each list; both complete. On an account that unlocked one of 36 or 37 before, 53004 shows complete as soon as it is added.
-    - blocked: prerequisite (an owner adding the Stellar Reunion V2 watchers, FUT-13)
+  - [ ] **In-game:** with the server built with the `feature-reunion` cargo feature and a reunion running (FUT-13; its V2 watchers are group 10002's, 084 "V2 watchers"), activate the Statue of The Seven of area 40 or 41 and of one of areas 43 to 46; V2 watchers 53046 (`UNLOCK_ANY_SPECIFIC_AREA` scene 3, areas 40 and 41) and 53058 (`MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` areas 43 to 46) complete: after a relog the player save's watcher part holds `ReunionV2` 53046 and 53058 at 1.
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what official counts for the area and level kinds)
-  - [ ] **In-game:** in a Stellar Reunion V2 whose watchers include 53040 (`ANY_AVATAR_UPGRADE_LEVEL` 20) and 53043 (`ANY_WEAPON_UPGRADE_LEVEL` 20), raise one character from level 1 to 20 and two weapons by 10 levels each; 53040 shows 19/20 and 53043 completes.
-    - blocked: prerequisite (an owner adding the Stellar Reunion V2 watchers, FUT-13)
+    - blocked: client recovery (whether the 7.2 page shows the V2 watchers' progress, 084 open question 2)
+  - [ ] **In-game:** with the server built with the `feature-reunion` cargo feature and a reunion running (FUT-13; its V2 watchers are group 10002's, 084 "V2 watchers"), on an account that unlocked area 42 before the reunion started; V2 watcher 53052 (`MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` area 42) completes as soon as it is added: after a relog the player save's watcher part holds `ReunionV2` 53052 at 1.
     - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what official counts for the area and level kinds)
-  - [ ] **In-game:** with 53096 (`BEYOND_FINISH_PLAY_CNT_REACH` 3) open, finish three Miliastra Wonderland stages; it completes.
+    - blocked: client recovery (whether the 7.2 page shows the V2 watchers' progress, 084 open question 2)
+  - [ ] **In-game:** with the server built with the `feature-reunion` cargo feature and a reunion running (FUT-13; its V2 watchers are group 10002's, 084 "V2 watchers"), raise one character from level 1 to 20 and two weapons by 10 levels each; V2 watchers 53040 (`ANY_AVATAR_UPGRADE_LEVEL` 20) and 53043 (`ANY_WEAPON_UPGRADE_LEVEL` 20) move: after a relog the player save's watcher part holds `ReunionV2` 53040 at 19 and 53043 at 20, finished.
+    - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what official counts for the area and level kinds)
+    - blocked: client recovery (whether the 7.2 page shows the V2 watchers' progress, 084 open question 2)
+  - [ ] **In-game:** with the server built with the `feature-reunion` cargo feature and a reunion running (FUT-13; its V2 watchers are group 10002's, 084 "V2 watchers"), finish three Miliastra Wonderland stages; V2 watcher 53096 (`BEYOND_FINISH_PLAY_CNT_REACH` 3) completes: after a relog the player save's watcher part holds `ReunionV2` 53096 at 3.
     - blocked: prerequisite (a Wonderland play that reports its finishes; none on main)
     - blocked: client recovery (the Wonderland play messages main lacks)
 - [x] **QST-146** The seam routes into the watchers for the rest of the catalog's quest, commission and world rows.

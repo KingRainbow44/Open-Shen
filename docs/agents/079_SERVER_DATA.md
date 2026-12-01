@@ -1665,7 +1665,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the add count), `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (each level gained adds
   one, none before the add) and `BEYOND_FINISH_PLAY_CNT_REACH` (one per Wonderland play finished).
   What settles them: the reunion watcher update notifies (down) after a statue unlocks an area of
-  53001's or 53058's list, and on an account that unlocked one before the reunion starts; after a
+  53046's or 53058's list, and on an account that unlocked one before the reunion starts; after a
   character level-up of several levels at once and an exp add that gains none (53040), and the
   same for a weapon (53043); and after a finished Wonderland stage, set against 53095 to 53097.
 

@@ -724,7 +724,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (an activity listing watcher 1300126; no 7.2 activity does): FEA-138 (test)
 - [ ] prerequisite (an activity listing watcher 1300136; no 7.2 activity does): FEA-137 (test)
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
-- [ ] prerequisite (an owner adding the Stellar Reunion V2 watchers, FUT-13): QST-145 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)
