@@ -269,8 +269,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   `FungusCultivateReq` and `FungusRenameReq` (official `fungusCultivate`, `fungusRename`), with
   `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus (the GM's
-  too); both requests answer 10410 once the record's content is closed. The training runtime
-  and round settle are not built.
+  too); both requests answer 10410 once the record's content is closed. `start_training`
+  resumes a dungeon's snapshot, and the detail lists each snapshot as progress.
+- `src/fungus_training.rs`: The fungus training runtime (official `FungusFighterRuntimeMgr`):
+  the `TrainingRuntime` component from the snapshot or fresh, `select_fungus` and `use_backup`
+  (the fungus spawned on the dungeon's points by the caller's spawner),
+  `FungusFighterRuntimeDataNotify`, `fungus_died` naming the gallery to stop once all are dead,
+  `training_gallery_settled` (each round's snapshot and transfer point, the last round's score,
+  `FungusFighterTrainingGallerySettleNotify` for the seam to send after the dungeon's settle),
+  `valid_backup_fungus` for Lua, `clear_snapshot` and the content close's `content_closed`.
 - `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
   saved at pre-start (or at login for a record opened without a detail, with its met conds'
   stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
@@ -350,14 +357,15 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
-  closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
+  closed, a new best stepping the map's `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watchers, which
+  also count the best held when added) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
 - `src/irodori_master.rs`: The Irodori master galleries' activity half (official
   `IrodoriActivity`): `start_master` (the level, difficulty and running gallery checks,
   `MasterStart`), `master_gallery_started` (`CurrentMasterGallery`, the tried flag),
   `is_current_master`, `mark_master_cg_viewed` and `master_settled` (`MasterSettled`: the least
   finish time and the `TRIGGER_IRODORI_FINISH_MASTER_STAGE` watchers).
-- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
+- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, content close, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, gacha activity, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
@@ -555,7 +563,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
   race with the content closed flag and close time. Signals and stages are not built.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
+  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons (an attack
+  training dungeon of three rounds and a defend one), the
   `SUMMER_TIME_2_8` activity's three exhibition watchers and the exhibition rows (with the mist
   trial's server keys on its dungeon), `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
@@ -644,7 +653,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a finished one unregistered; `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked
   among the stage group's unused ones, granted, the stage finished at its last drift),
   `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
-  group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
-  Snowmen, gifts, wishes and rewards are not built.
+  group's gadgets, the explore's total), `check_snowman_group`, `edit_snowman` (official
+  `onEditSnowmanCombinationReq` past the seam's checks: every snowman's parts held, the parts
+  saved, the info sent) and `report_snowman_edit` (the `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET`
+  watchers, run after the seam's tree update, refreshed on add), the detail
+  with the snowmen's used items, and `opening_winter_camp` for 053. Gifts, wishes and rewards
+  are not built.
 - `tests/pack.rs`: Real-pack tests of the 7.2 activity tables, 5049's cond group and the 7.2
   sign-in and op activity rows, run with `OPEN_SHEN_TEST_PACK`.

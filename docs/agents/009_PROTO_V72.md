@@ -763,14 +763,18 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   by position reaches the 7.2 client with no target.
 - [x] Write `audit.ts` (algorithm step 13, PRO-148) and its tests; run it with `--export` and
   fix each mismatch it shows from the client, listing the rest under Progress.
-- [ ] Check against the 7.2 client the numbers only the single-file export gives (input 1):
+- [x] Check against the 7.2 client the numbers only the single-file export gives (input 1):
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
-  `GCGPlayerField` 623 (12-01-2026 entry). Until then feature-gcg sends no 188 (074). Blocked
-  (client recovery): GCG-103, PRO-319.
+  `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074). 188's numbers and types
+  are checked; which uint32 is the score is the export's naming.
+- [ ] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
+  the refresh count step sets (12-01-2026 entry): the reader and the step are checked, the copy
+  is not, so 623 could still be the uint32 at 62 or 1164. Blocked (client recovery): PRO-319.
 - [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
-  (`auto_battle_card_activity_settle`): only the single-file export gives it, at 1843, a class of
-  two obfuscated uint32 fields at 1 and 3; the per-topic files have neither (input 1). Until then
-  the settle carries none (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
+  (`auto_battle_card_activity_settle`): the client reads it at 1843, a class of two uint32 fields
+  at 1 and 3 (12-01-2026 entry; 1 and 3 not re-checked against its own reader), but what the
+  two hold is not read, so base has no message for it yet. Until then the settle carries none
+  (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7255,3 +7259,99 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     1468 under official's own spelling, `roguelike_dungoen_info`, which the dump names; base's
     `roguelike_dungeon_info` does not pair with it, so v72 drops the field. A `names.toml` entry
     or base rename maps it (follow-up for the protocol repository).
+- [12-01-2026] `fix/proto-v72-gcg-export-checks` (protocol 42a5725 to 58a1ae0), static analysis of
+  the 7.2 client for the card game numbers only the single-file export gives (input 1):
+  - `GCGSettleNotify` 188: the 2722 class's reader takes tag 0x5E2 into its detail oneof as case
+    188, beside 1481, 512 and 1843, and the settle handler keeps each case in a slot of its own.
+    The case 188 class reads a uint32 at 7, a bool at 12 and a uint32 at 13, at the offsets the
+    export gives `level_id`, `is_new_record` and `score`; its writer writes 7, 12, 13 in that
+    order. Numbers and types agree with the export; the names stay the export's, as the settle
+    page that shows them is not native code. The overrides now name the client as their source,
+    and feature-gcg sends the detail (074, `SEND_INFINITE_SETTLE` removed).
+  - `GCGPlayerField` 623: the player field reader takes a uint32 at tag 0x1378, and
+    `GCGMsgDiscoverRefreshCount`'s step (case 1137) sets a side's model property from its
+    `refresh_count` (11) for the side at its `controller_id` (12). Only these two halves are
+    confirmed: that the duel load copies 623 into that property, which is what places 623 and not
+    the uint32 at 62 or 1164 as the refresh count, is not re-checked (Tasks).
+  - `GCGSettleNotify` 1843 (Automatic Artistry): the reader takes tag 0x399A as case 1843; its
+    class reads a uint32 at 1 and one at 3 (not re-checked against its own reader), and the
+    settle handler keeps it in its own slot. The dump gives the two the obfuscated names of the
+    uint32s at 8 and 7 of the lineup message the activity detail carries (below). What the two
+    hold is not read; base stays without the message (Tasks).
+  - `GCGAutoBattleCardDetailInfo` (`ActivityInfo` 1700), read by the client's helpers for the
+    activity of type 5201 (`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`, activity 5230): the bool at 1 is
+    the mode's open flag, read by the same check as `GCGFestivalDetailInfo`'s
+    `is_gcg_festival_mode_open`; 9 wraps a list of lineups (the page checks it is not empty and
+    lists each); 10 wraps one lineup and 13 is one lineup, each taken only when the lineup's
+    uint32 at 7 or 8 is not 0, 10 before 13, to open the lineup page; the uint32 list at 6 fills
+    the slots of a preparation list as long as the mode's first config row's count. A lineup
+    holds a uint32 list, a list of cards (each a uint32 at 15 with its `token_list` at 13) and the
+    uint32s at 7 and 8. Names for these are not recovered; nothing is mapped.
+  - Not recovered: the request the Automatic Artistry page sends to start. No native sender sits
+    with the mode's helpers or its pages, so the page's flow is not in native code.
+  - Generator `--check` clean; bun tests pass. feature-gcg test
+    `an_endless_swarm_settle_notify_carries_the_stage_s_score` seen failing first. In-game checks
+    under PRO-319 and GCG-103, not run.
+- [12-01-2026] (13:55:02) `docs/client-recovery-sweep`, client recovery for CHECKLIST section 4's
+  client recovery lines, read statically from the 7.2 client: its message classes by field shape
+  and by the 7.2 obfuscated names of known fields (a request and its reply share their fields'
+  names, the reply adding `retcode`'s), and its packet code. Nothing enters `overrides.json`.
+  - Chess (FEA-345, WLD-388): the 7.2 client has the classes and no command for any.
+    `EnterChessDungeonReq` and its reply are named by the dump without a cmd id; they are the one
+    pair holding `map_id`'s 7.2 name alone. `ChessPlayerInfoNotify` (one `ChessPlayerInfo`),
+    `ChessSelectedCardsNotify` (a `ChessCardInfo` list), the class of `ChessPickCardNotify`'s
+    shape (the one holder of a `ChessNormalCardInfo` outside the player info) and the two classes
+    holding `left_monsters`' 7.2 name alone carry no cmd id either. `ChessPickCardReq`'s shape
+    (`card_id`'s 7.2 name and a uint32) is held by a command-less pair; the one command pair of
+    that shape, 118 and 7165, is not the pick: 7165's handler (0x14ED698C0) toasts a non-zero
+    retcode, else raises client event 2774 without reading a card. `InBattleChessInfo` and
+    `InBattleChessSettleInfo` still ride `MultistagePlayInfo` (555) and the settle (1470).
+  - Irodori chess (WLD-389, FEA-358): no 7.2 command is `EnterIrodoriChessDungeonReq` or
+    `IrodoriChessEquipCardReq`. The request and reply pairs holding `level_id`'s 7.2 name and
+    one bool are 22129 and 2275 (the puzzle fighter's, 11-27) and three command-less pairs, one
+    per bool name. 24485 and 24677 hold the level and a bool no reply holds, and their only
+    immediates in the client code are metadata indexes and a decoder constant, not sends. No
+    request of the level, a bool and a uint32 has a reply of the same names, so the equip pair
+    (and the unequip pair) has no 7.2 request and reply pair.
+  - Recommendations (ACC-177): `GetGameplayRecommendationReq` (3515)'s four variants base lacks
+    are named by the dump: `reliquary_set_request` 802 (empty), `element_reliquary_set_request`
+    1929 (`element_type` 6), `weapon_request` 1901 (empty) and `element_weapon_request` 989
+    (`element_type` 6). The set responses (28383's 492 and 776, 9326's 2 and 8) list one entry
+    type, which the dump calls `GameplayRecommendationReliquaryMainPropData` (the 11-30 override
+    pairs base's share with `ACMHNELKAAA` instead): `permillage` at 2 (the share's 7.2 name), two
+    uint32 lists at 14 and 6, a uint32 map at 4 and at 5 a map of uint32 to a message holding one
+    uint32 map at 3. The weapon entry holds the `WeaponTier` values at 13, the
+    `WeaponAvailabilityStatus` values at 11 (the dump names it `source`) and a uint32 at 15. The
+    9326 handler (0x1507E0FA0, from dispatcher 0x150809C20) copies the set response's entries
+    (the element one's for the two travelers) into the avatar's cache, then for each reliquary
+    response keyed on `equip_type` appends both of its lists (the pairs at 7 or 9 and the shares)
+    to that slot's two cached lists, stores the cache by avatar and raises client event 2344.
+    The pages reading the cache were not traced, so the pair's two uint32s and the set entry's
+    lists and maps stay unnamed.
+- [12-01-2026] `fix/proto-v72-roguelike-detail-artistry-open` (protocol 58a1ae0 to 1fa2da1):
+  follow-ups to the roguelike and card game recoveries above.
+  - `ActivityInfo.roguelike_dungeon_info` pairs with the dump's `roguelike_dungoen_info` at 1468
+    through an `overrides.json` entry with source `dump`, as `channeler_slab_info`'s spelling is
+    handled, so the roguelike detail goes out on 7.2 (FEA-283). Its rune lists stay unmapped (the
+    uint32 lists at 1 and 4), and so do `RogueStageInfo`'s other uint32s and its two bools at 5
+    and 14, `is_in_combat` among them.
+  - `RogueSwitchAvatarReq` is 7.2 1365, read statically from the 7.2 client: the class's cmd id
+    getter (0x14A84E240) returns 1365, its only fields are a repeated uint64 at 6 and the uint64 at
+    5 that carries `cur_avatar_guid`'s 7.2 name, its writer (0x14A84E2E0) puts 5 behind tag 40
+    unmasked, and its sender (0x153D34E00), called from two team pages (0x148C0D8E0, 0x149BB3270),
+    fills 6 with the page's onstage guid list after swapping one guid for the picked avatar and 5
+    with the current avatar's guid; AstaPS gives it 1365 too. The 7.2 request has no `cell_id`
+    or `dungeon_id`, so the spring check, which compares both with the running level, refuses
+    it; `RogueSwitchAvatarRsp` has no 7.2 command id (PRO-178).
+  - `GCGAutoBattleCardDetailInfo` gains base field `is_mode_open` (1), and `names.toml` maps it
+    to the 7.2 bool at 1 (`LLAGDOFKIEJ`, offset 0x38), the field 074's client recovery found the
+    mode page's open check reading for activity 5230 as it reads Heated Battle Mode's
+    `is_gcg_festival_mode_open`. The list at 6 and the messages at 9, 10 and 13 stay unmapped.
+    feature-activity's `GCG_AUTO_BATTLE_CARD` kind sets it while the schedule's mode is open
+    (GCG-65, PRO-320).
+  - Tests (proto-v72 golden, each failing before its mapping):
+    `v72_activity_info_takes_the_roguelike_detail_at_1468`,
+    `v72_rogue_switch_avatar_req_takes_the_onstage_list_at_6_and_the_current_avatar_at_5`,
+    `v72_automatic_artistry_detail_takes_its_mode_open_flag_at_1`. Generator `--check` passes;
+    the field audit with the export finds nothing new differing. In-game checks under FEA-283,
+    PRO-178, PRO-320 and GCG-65, not run.

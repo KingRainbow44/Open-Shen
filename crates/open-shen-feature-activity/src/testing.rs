@@ -34,13 +34,13 @@ use open_shen_resources::{
     ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
     FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
     FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables,
-    GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
-    GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
-    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
-    GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
-    GravenInnocenceRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp,
-    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, FungusTrainingType, FurnitureRow,
+    GachaActivityTables, GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait,
+    GachaStageRow, GachaTargetRow, GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow,
+    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
+    GravenInnocenceCarveStageRow, GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow,
+    GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow,
     IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow,
     IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType,
     IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
@@ -59,8 +59,9 @@ use open_shen_resources::{
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    VintageTraderDemand, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampSnowmanRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -614,6 +615,10 @@ pub(crate) const MASTER_TRIALS: [u32; 2] = [10_000, 10_001];
 pub(crate) const MASTER_FINISH_WATCHER: u32 = 12_012_201;
 /// Level 1 settled unfinished at any difficulty, five times.
 pub(crate) const MASTER_TRY_WATCHER: u32 = 12_012_202;
+/// Level 1's normal map reaching 300.
+pub(crate) const CHESS_SCORE_WATCHER: u32 = 12_012_218;
+/// Level 1's hard map reaching 100.
+pub(crate) const CHESS_HARD_SCORE_WATCHER: u32 = 12_012_220;
 /// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
 pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
@@ -704,6 +709,11 @@ pub(crate) const COND_WINTER_CLOSE: u32 = 2_009_014;
 pub(crate) const WINTER_CLOSE_DAY: u64 = 3;
 /// Drop ids with no drop row, so a drift that picks one grants nothing.
 pub(crate) const WINTER_DROPS: [u32; 2] = [21_801_001, 21_801_011];
+/// Schedule 1's snowman row lists this group and `WINTER_SNOWMAN_ITEMS`.
+pub(crate) const WINTER_SNOWMAN_GROUP: GroupId = GroupId(133_001_059);
+pub(crate) const WINTER_SNOWMAN_ITEMS: [ItemId; 2] = [ItemId(374_009), ItemId(374_010)];
+/// Two snowmen of at least two parts each.
+pub(crate) const SNOWMAN_WATCHER: u32 = 12_009_302;
 /// A `FIND_HILICHURL` with one level on each of days 1 and 2.
 pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
@@ -727,7 +737,13 @@ pub(crate) const FUNGUS_FIVE_MONSTER: MonsterId = MonsterId(26_090_591);
 pub(crate) const FUNGUS_NO_CAMP_MONSTER: MonsterId = MonsterId(26_091_091);
 /// Open on day 1 for fungus 1, 5, 9 and 10.
 pub(crate) const TRAINING_DUNGEON: DungeonId = DungeonId(8101);
+/// A one-round defend dungeon, open on day 2 for fungus 1 and 2.
 pub(crate) const LATE_TRAINING_DUNGEON: DungeonId = DungeonId(8102);
+pub(crate) const FUNGUS_TRAINING_GALLERY: u32 = 28_021;
+pub(crate) const FUNGUS_TRAINING_GROUP: GroupId = GroupId(247_101_002);
+pub(crate) const FUNGUS_TRAINING_POINTS: [u32; 4] = [2001, 2002, 2003, 2004];
+pub(crate) const FUNGUS_TRANSFER_POINT: u32 = 2006;
+pub(crate) const FUNGUS_SKILL_NAME: &str = "SGV_Fungus_Burst_Count";
 /// `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` on `TRAINING_DUNGEON` at 3000, once.
 pub(crate) const FUNGUS_TRAINING_SCORE_WATCHER: u32 = 1_201_731;
 /// Open on day 1 for fungus 1, 2, 5, 9, 10, 11 and 12 (no row), locking 1.
@@ -912,6 +928,27 @@ fn master_watcher(id: u32, params: [&str; 4], progress: u32) -> ActivityWatcherR
     ActivityWatcherRow {
         trigger_config: TriggerConfig {
             trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishMasterStage),
+            params: slots,
+        },
+        progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
+fn params_watcher(
+    id: u32,
+    trigger: WatcherTriggerType,
+    params: &[&str],
+    progress: u32,
+) -> ActivityWatcherRow {
+    let mut slots: [Box<str>; 5] = Default::default();
+    for (slot, param) in slots.iter_mut().zip(params) {
+        *slot = (*param).into();
+    }
+
+    ActivityWatcherRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(trigger),
             params: slots,
         },
         progress,
@@ -1343,6 +1380,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let hunting_boss = WatcherTriggerType::VintageHuntingFinishBoss;
     let hunting_weak = WatcherTriggerType::VintageHuntingBossGoWeak;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
+    let chess_score = WatcherTriggerType::IrodoriChessStageReachScore;
+    let snowman = WatcherTriggerType::WinterCampSnowmanCompleiet;
     let finish_delivery = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::FinishDailyDeliveryNum),
         params: Default::default(),
@@ -1412,6 +1451,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         master_watcher(MASTER_FINISH_WATCHER, ["1", "2", "1", "60"], 1),
         master_watcher(MASTER_TRY_WATCHER, ["1", "1", "0", ""], 5),
+        params_watcher(CHESS_SCORE_WATCHER, chess_score, &["1", "0", "300"], 1),
+        params_watcher(CHESS_HARD_SCORE_WATCHER, chess_score, &["1", "1", "100"], 1),
+        params_watcher(SNOWMAN_WATCHER, snowman, &["2"], 2),
         ActivityWatcherRow {
             trigger_config: finish_delivery,
             progress: 9,
@@ -1684,11 +1726,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![RACE_WATCHERS[0], RACE_WATCHERS[1], LATE_RACE_WATCHER],
         ),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
-        with_conds(
-            WINTER_CAMP,
-            NewActivityType::WinterCamp,
-            vec![COND_WINTER_OPEN, COND_WINTER_CLOSE],
-        ),
+        NewActivityRow {
+            watchers: vec![SNOWMAN_WATCHER],
+            ..with_conds(
+                WINTER_CAMP,
+                NewActivityType::WinterCamp,
+                vec![COND_WINTER_OPEN, COND_WINTER_CLOSE],
+            )
+        },
         NewActivityRow {
             watchers: vec![HILICHURL_DAY_WATCHER, HILICHURL_ANY_WATCHER],
             ..with_conds(
@@ -1707,6 +1752,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 IRODORI_THEME_WATCHER,
                 MASTER_FINISH_WATCHER,
                 MASTER_TRY_WATCHER,
+                CHESS_SCORE_WATCHER,
+                CHESS_HARD_SCORE_WATCHER,
             ],
             ..with_conds(
                 IRODORI,
@@ -2452,6 +2499,11 @@ fn winter_camp_tables() -> WinterCampTables {
     };
     let [first_gallery, late_gallery] = WINTER_RACE_GALLERIES;
     let [first_race, late_race] = WINTER_RACE_BUNDLES;
+    let snowman = WinterCampSnowmanRow {
+        id: 1,
+        group_id_list: vec![WINTER_SNOWMAN_GROUP],
+        item_id_list: WINTER_SNOWMAN_ITEMS.map(|item| item.0).to_vec(),
+    };
     WinterCampTables {
         explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
@@ -2468,6 +2520,7 @@ fn winter_camp_tables() -> WinterCampTables {
             ],
         )
         .unwrap(),
+        snowmen: Table::from_rows("snowmen", vec![snowman]).unwrap(),
     }
 }
 
@@ -3318,7 +3371,20 @@ fn fungus_tables() -> FungusTables {
         base_time_score: 3_300.0,
         time_param: 5.0,
         die_param: 100.0,
+        training_type: FungusTrainingType::Attack,
+        round_count: 3,
+        gallery_id: FUNGUS_TRAINING_GALLERY,
+        fungus_group_id: FUNGUS_TRAINING_GROUP,
+        point_config_id_list: FUNGUS_TRAINING_POINTS.to_vec(),
+        transfer_point_config_id: FUNGUS_TRANSFER_POINT,
+        backup_fungus_num: 1,
         ..FungusTrainingDungeonRow::default()
+    };
+    let defend = |row: FungusTrainingDungeonRow| FungusTrainingDungeonRow {
+        training_type: FungusTrainingType::Defend,
+        round_count: 1,
+        transfer_point_config_id: 0,
+        ..row
     };
     let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
         dungeon_id,
@@ -3336,6 +3402,8 @@ fn fungus_tables() -> FungusTables {
     let base = FungusBaseRow {
         activity_id: FUNGUS,
         fungus_fighter_team_num: 4,
+        skill_name: FUNGUS_SKILL_NAME.into(),
+        initial_skill_count: 3,
     };
 
     FungusTables {
@@ -3364,7 +3432,7 @@ fn fungus_tables() -> FungusTables {
             "training dungeons",
             vec![
                 training(TRAINING_DUNGEON, 1, &[1, 5, 9, 10]),
-                training(LATE_TRAINING_DUNGEON, 2, &[1, 2]),
+                defend(training(LATE_TRAINING_DUNGEON, 2, &[1, 2])),
             ],
         )
         .unwrap(),
@@ -3648,11 +3716,17 @@ pub(crate) fn item_tables() -> ItemTables {
             stack_limit: 9999,
             special_furniture_type: SpecialFurnitureType::Other,
         });
+    let snowman_parts = WINTER_SNOWMAN_ITEMS.map(|id| FurnitureRow {
+        id,
+        stack_limit: 9999,
+        special_furniture_type: SpecialFurnitureType::Other,
+    });
 
     ItemTables {
         materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff, rowless_buff])
             .unwrap(),
-        furniture: Table::from_rows("furniture", robot_furniture.collect()).unwrap(),
+        furniture: Table::from_rows("furniture", robot_furniture.chain(snowman_parts).collect())
+            .unwrap(),
         const_values: ConstValues::from_rows("const", consts).unwrap(),
         ..ItemTables::default()
     }
@@ -3729,6 +3803,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
     pack.set_activity(activity_tables());
     pack.set_dungeon(dungeon_tables());
+    pack.set_watcher(WatcherTables::default());
     pack.set_exploration(exploration_tables());
     pack
 }
@@ -4036,7 +4111,7 @@ impl Harness {
         self.settle();
     }
 
-    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst reads watcher tables not here.
+    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst adds other crates' packets.
     pub(crate) fn burst(&mut self) -> Vec<Packet> {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);

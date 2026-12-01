@@ -297,6 +297,12 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `fungus_training.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (its score update to
+  `FungusFighterTrainingInfoNotify`) and 062's training runtime on the world: the entry's skill
+  count as a team server global value, the leave, the fungus deaths, each round's gallery settle
+  (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
+  the console's `fungustrain select`, `backup` and `clear`.
 - `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
   `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
   player-core's `ClientTimeLockChanged` to `set_client_lock`.
@@ -913,3 +919,7 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
+  (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
+  tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
+  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.

@@ -637,7 +637,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | Type | 7.2 uses | Params | Effect | Stage | Ref |
 |---|---|---|---|---|---|
 | `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (official's dead avatar branch only moves the teleport) | M5 | GA |
-| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group list, optional delay flag; a 7.2 third param (27 uses) ignored, see Open questions | intent `UnregisterDynamicGroup` | M5 | GA |
+| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group list, optional delay flag; a 7.2 third param (27 uses), a quest place, ignored, see Open questions | intent `UnregisterDynamicGroup` | M5 | GA |
 | `REFRESH_GROUP_SUITE` | 3020 | scene id, `group;suite` list | intent `RefreshGroupSuite` | M5 | GA |
 | `NOTIFY_GROUP_LUA` | 2833 | scene id, group id list | intent `NotifyGroupLua` per group | M5 | GA |
 | `ADD_QUEST_PROGRESS` | 1685 | progress id, count | internal `ContentUpdate` | M5 | GA |
@@ -1167,6 +1167,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `['133719012', '1', '37190978']`), an id 3.4 never reads and not the exec's own quest. What does
   it name? Until recovered it is ignored.
   Answered (human, 11-26-2026): recover it from the 7.2 client now (QST-71, client recovery).
+  Recovered (12-01-2026 progress entry): a `QuestPlaceConfigData` place id. What official does
+  with the place when it unregisters is server code no client file holds, so it stays ignored
+  (079 "Post-3.4 quest, talk and watcher server types", 12-01 line).
 - Answered (human, 11-21-2026): a missing `finishCondComb` or `failCondComb` reads AND, as 3.4.
   The 7.2 data has none for the 103 finish and 17 fail lists that
   mix `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents, so they read as
@@ -3591,3 +3594,17 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   order; the official order is unknown. Tests first: the gate unit test, the real-pack
   `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks` and feature-craft's two publish
   tests failed before the change. In-game checks under QST-59 and QST-286, not run.
+- [12-01-2026] (13:49:41) Client recovery on `docs/client-recovery-sweep` (QST-71, open question
+  "UNREGISTER_DYNAMIC_GROUP third param"), read from the 7.2 client's quest data:
+  - Of 3,431 `UNREGISTER_DYNAMIC_GROUP` uses, 27 carry a third param: 26 a non-zero id beside
+    `params[1]` 1 (the out-of-range unregister), and 7618001 `0` beside `params[1]` 0.
+  - Every one of the 26 ids is a `QuestPlaceConfigData` place (the place a `PLACE_OCCUPIED`
+    content names, QST-59), and in 22 of them the place's quest list holds the exec's own step
+    (37190978 lists 7722609, 32200839 lists 2203011 and 2203012, 310414 lists 4025007). The
+    other four are 7780101 to 7780401, whose places (37120873, 11580001) list other steps.
+  - Official 3.4 reads only the group list and the delay flag (`execAction`), and keeps quest
+    places as a step's `exclusive_place_list` with an occupied place map; 7.2 moved the lists
+    to `QuestPlaceConfigData`. What the unregister does with the place is server code, so the
+    param stays ignored and nothing changes in `intent.rs` or the handler. 079 "Post-3.4 quest,
+    talk and watcher server types" gains the line on what settles it.
+

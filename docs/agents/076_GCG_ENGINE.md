@@ -720,8 +720,9 @@ players' own decks and no seated character carries the ABC rows' ATK.
 Also not built:
 
 - The Automatic Artistry settle detail, `GCGSettleNotify`'s `auto_battle_card_activity_settle`
-  (7.2 1843): only the single-file export gives it, a class of two obfuscated uint32 fields at 1
-  and 3, so it is not added and the settle carries none (009 Tasks, client recovery).
+  (7.2 1843): the 7.2 client reads it as a class of two uint32 fields, at 1 and 3 as the export
+  gives them (not re-checked against its own reader), but what they hold is not read, so it is
+  not added and the settle carries none (009 Tasks, client recovery).
 - Statuses that keep their bonus in `GCG_TOKEN_ABC_ATK` itself (136 "ATK Increase", 502201,
   503107) add nothing, and 152 "ATK Bonus" (`ABC_ATK_BASE`, no `LIFE`) counts once whatever its
   stacks: `attack_of` reads only `ABC_ATK_BASE`, `_ADD` and `_DOWN`. No script creates them yet;

@@ -1,8 +1,8 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId, SceneType,
-    WeaponType,
+    DungeonId, ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId,
+    SceneType, WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -11,7 +11,9 @@ use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_npc_born::NpcBornGroups;
 use crate::binout::scene_of_file;
-use crate::binout::scene_point::{FishpondPoint, ScenePointFile, ScenePointKind, ScenePoints};
+use crate::binout::scene_point::{
+    FishpondPoint, ScenePointFile, ScenePointKind, ScenePoints, dungeon_entrances,
+};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
@@ -38,8 +40,8 @@ use crate::excel::craft::{
     ForgeUpdateRow, ReliquaryDecomposeRow,
 };
 use crate::excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRosterRow,
-    DungeonRow, DungeonSerialRow, check_prev_dungeons,
+    DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryRow,
+    DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow, check_prev_dungeons,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -75,9 +77,9 @@ use crate::excel::matching::{
     MpPlayScoreRow,
 };
 use crate::excel::monster::{
-    AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
-    MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
-    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
+    AnimalDescribeRow, CaptureRow, CaptureTagsRow, EntityMultiPlayerRow, EnvAnimalGatherRow,
+    EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
+    MonsterRow, MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -95,7 +97,8 @@ use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapLayerFloorRow,
     MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow, TeamResonanceRow,
-    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
@@ -106,7 +109,7 @@ use crate::excel::tribal::{
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,
 };
-use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
+use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow, WorldWatcherRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -318,6 +321,7 @@ const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
 const RELIQUARY_POWERUP_EXCEL: &str = "ExcelBinOutput/ReliquaryPowerupExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
+const TRANS_POINT_REWARD_EXCEL: &str = "ExcelBinOutput/TransPointRewardConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
@@ -340,7 +344,7 @@ const MONSTER_RELATIONSHIP_EXCEL: &str = "ExcelBinOutput/MonsterRelationshipExce
 const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
-const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
+const ENTITY_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/EntityMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfigData.json";
 const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
@@ -353,6 +357,8 @@ const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.js
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
+const DUNGEON_ELEMENT_CHALLENGE_EXCEL: &str =
+    "ExcelBinOutput/DungeonElementChallengeExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MP_PLAY_GROUP_EXCEL: &str = "ExcelBinOutput/MpPlayGroupExcelConfigData.json";
@@ -372,6 +378,7 @@ const RELIQUARY_DECOMPOSE_EXCEL: &str = "ExcelBinOutput/ReliquaryDecomposeExcelC
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
+const WORLD_WATCHER_EXCEL: &str = "ExcelBinOutput/WorldWatcherConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -584,7 +591,7 @@ pub struct MonsterTables {
     pub special_names: MultiTable<MonsterSpecialNameRow>,
     pub animal_describes: Table<AnimalDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
-    pub multi_players: Table<MonsterMultiPlayerRow>,
+    pub multi_players: Table<EntityMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
@@ -608,6 +615,8 @@ pub struct DungeonTables {
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
+    /// Optional: a pack without it lists no element trial on the map.
+    pub element_trials: Table<DungeonElementChallengeRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
@@ -654,6 +663,7 @@ pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
     pub catalogs: Table<CatalogRow>,
+    pub worlds: Table<WorldWatcherRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -788,9 +798,13 @@ pub struct ExplorationTables {
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
+    /// `dungeon_entrances` of `points`.
+    pub dungeon_entrances: BTreeMap<DungeonId, PointId>,
     /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
+    /// Optional, as no other table needs it.
+    pub trans_point_rewards: Table<TransPointRewardRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
     /// Keyed by series id.
@@ -1381,7 +1395,7 @@ impl MonsterTables {
             ),
             animal_describes: load.read_table(ANIMAL_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
-            multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
+            multi_players: load.read_table(ENTITY_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
             captures: load.read_table(CAPTURE_EXCEL),
@@ -1497,6 +1511,7 @@ impl WatcherTables {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
             catalogs: load.read_table(CATALOG_EXCEL),
+            worlds: load.read_table(WORLD_WATCHER_EXCEL),
         };
         load.finish(tables)
     }
@@ -1506,6 +1521,7 @@ impl WatcherTables {
             self.globals.len(),
             self.push_tips.len(),
             self.catalogs.len(),
+            self.worlds.len(),
         ]
     }
 }
@@ -1845,6 +1861,7 @@ impl DungeonTables {
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),
+            element_trials: load.optional_table(DUNGEON_ELEMENT_CHALLENGE_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
@@ -1895,6 +1912,7 @@ impl DungeonTables {
             self.passes.len(),
             self.serials.len(),
             self.rosters.len(),
+            self.element_trials.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
             self.mp_play_groups.len(),
@@ -1918,6 +1936,7 @@ impl SceneTables {
         let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
         warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
+        let trans_point_rewards = load.optional_table(TRANS_POINT_REWARD_EXCEL);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
@@ -2000,9 +2019,11 @@ impl SceneTables {
             });
         load.finish(Self {
             scenes,
+            dungeon_entrances: dungeon_entrances(&points),
             points,
             fishpond_points,
             world_areas,
+            trans_point_rewards,
             scene_tags,
             level_tags,
             level_tag_groups,
@@ -2064,6 +2085,7 @@ impl SceneTables {
             self.scenes.len(),
             points,
             self.world_areas.len(),
+            self.trans_point_rewards.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
             self.level_tag_groups.len(),

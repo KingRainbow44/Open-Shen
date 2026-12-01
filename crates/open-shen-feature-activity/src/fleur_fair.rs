@@ -968,6 +968,18 @@ mod tests {
     }
 
     #[test]
+    fn the_latest_section_is_the_highest_open_one_whatever_the_order() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+
+        exec(&mut harness, FleurFairExec::OpenSection(3));
+        exec(&mut harness, FleurFairExec::OpenSection(1));
+        exec(&mut harness, FleurFairExec::OpenSection(2));
+
+        assert_eq!(saved(&harness).open_sections, [1, 2, 3]);
+        assert_eq!(latest_dungeon_section(&harness.world, harness.player), 3);
+    }
+
+    #[test]
     fn a_section_or_minigame_without_a_row_opens_nothing() {
         let mut harness = Harness::open(FLEUR_FAIR);
 

@@ -15,11 +15,11 @@ use open_shen_resources::{
     BlossomRefreshRow, BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
     ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables, DungeonChallengeRow,
-    DungeonTables, EntityAbility, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty,
-    GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond,
-    ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterDropTagLimits,
-    MonsterMultiPlayerRow, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
+    DungeonTables, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
+    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
+    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
     NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray,
     PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
     RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
@@ -785,7 +785,7 @@ fn monster_tables() -> MonsterTables {
         prop_type,
         prop_value,
     };
-    let mp = MonsterMultiPlayerRow {
+    let mp = EntityMultiPlayerRow {
         id: 1,
         prop_per: vec![
             mp_prop(FightProp::HpMpPercent, vec![0.5, 1.0, 1.5]),
@@ -845,7 +845,7 @@ fn monster_tables() -> MonsterTables {
             vec![curve(1), curve(TOP_CURVE_LEVEL)],
         )
         .unwrap(),
-        multi_players: ResourceTable::from_rows("MonsterMultiPlayerExcelConfigData.json", vec![mp])
+        multi_players: ResourceTable::from_rows("EntityMultiPlayerExcelConfigData.json", vec![mp])
             .unwrap(),
         env_animal_gathers: ResourceTable::from_rows(
             "EnvAnimalGatherExcelConfigData.json",

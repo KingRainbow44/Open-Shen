@@ -1,6 +1,6 @@
 //! The fungus fighter tables: fungus, camps, cultivation, training and plot dungeons.
 
-use open_shen_types::{DungeonId, MonsterId};
+use open_shen_types::{ConfigId, DungeonId, GroupId, MonsterId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -78,6 +78,9 @@ impl Row for FungusCultivateRow {
 pub struct FungusBaseRow {
     pub activity_id: u32,
     pub fungus_fighter_team_num: u32,
+    /// The team's server global value holding the skill uses left, `SGV_Fungus_Burst_Count`.
+    pub skill_name: String,
+    pub initial_skill_count: u32,
 }
 
 impl Row for FungusBaseRow {
@@ -101,6 +104,30 @@ pub struct FungusTrainingDungeonRow {
     pub time_param: f32,
     pub defend_param: f32,
     pub die_param: f32,
+    pub training_type: FungusTrainingType,
+    pub round_count: u32,
+    pub gallery_id: u32,
+    /// The group whose `points` place the fungus and the round transfer.
+    pub fungus_group_id: GroupId,
+    /// The i-th fighting fungus spawns on the i-th point.
+    pub point_config_id_list: Vec<u32>,
+    /// 0 when the row has none; the 7.2 rows lack it, official 3.4's attack rows name 2006.
+    pub transfer_point_config_id: u32,
+    pub backup_fungus_num: u32,
+    /// The defended gadget's config in the gallery's control group.
+    pub defend_config_id: ConfigId,
+}
+
+/// `FungusTrainingDungeonType`; a newer name reads as `Unknown`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum FungusTrainingType {
+    #[serde(rename = "FUNGUS_TRAINING_DUNGEON_ATTACK")]
+    Attack,
+    #[serde(rename = "FUNGUS_TRAINING_DUNGEON_DEFEND")]
+    Defend,
+    #[default]
+    #[serde(other)]
+    Unknown,
 }
 
 impl Row for FungusTrainingDungeonRow {
@@ -206,8 +233,13 @@ mod tests {
         let training: Table<FungusTrainingDungeonRow> = rows(
             r#"[{"baseScore": 700, "baseTimeScore": 3300, "dieParam": 100, "dungeonId": 8101,
                 "timeParam": 5, "trainingStageId": 1, "unlockDay": 1,
-                "validFungusIdList": [1, 5, 9, 10], "roundCount": 3},
-                {"baseScore": 500, "defendParam": 30, "dieParam": 100, "dungeonId": 8106}]"#,
+                "validFungusIdList": [1, 5, 9, 10], "roundCount": 3, "galleryId": 28021,
+                "fungusGroupId": 247101002, "pointConfigIdList": [2001, 2002, 2003, 2004],
+                "trainingType": "FUNGUS_TRAINING_DUNGEON_ATTACK"},
+                {"backupFungusNum": 1, "baseScore": 500, "defendConfigId": 1012, "defendParam": 30,
+                "dieParam": 100, "dungeonId": 8106, "roundCount": 1,
+                "trainingType": "FUNGUS_TRAINING_DUNGEON_DEFEND", "transferPointConfigId": 2006},
+                {"dungeonId": 8199, "trainingType": "FUNGUS_TRAINING_DUNGEON_NEXT"}]"#,
         );
         let plot: Table<FungusPlotDungeonRow> = rows(
             r#"[{"dungeonId": 8116, "plotStageId": 6, "unlockDay": 5,
@@ -217,8 +249,10 @@ mod tests {
             r#"[{"campId": 3, "groupLinkId": 20170103, "preCampId": 2, "unlockDay": 2},
                 {"campId": 1, "groupLinkId": 20170101, "taskId": 4008106, "unlockDay": 1}]"#,
         );
-        let bases: Table<FungusBaseRow> =
-            rows(r#"[{"activityId": 2017, "fungusFighterTeamNum": 4}]"#);
+        let bases: Table<FungusBaseRow> = rows(
+            r#"[{"activityId": 2017, "fungusFighterTeamNum": 4, "initialSkillCount": 3,
+                "skillName": "SGV_Fungus_Burst_Count"}]"#,
+        );
         let cultivates: Table<FungusCultivateRow> = rows(
             r#"[{"cultivateId": 1, "fungusId": 1, "minStep": 1, "taskId": 4008120},
                 {"cultivateId": 5, "fungusId": 2, "minStep": 1, "unlockDay": 2}]"#,
@@ -235,6 +269,32 @@ mod tests {
         assert_eq!(terms(training), ([700.0, 3300.0, 5.0], 0.0, 100.0));
         let defend = training_rows.get(DungeonId(8106)).unwrap();
         assert_eq!(terms(defend), ([500.0, 0.0, 0.0], 30.0, 100.0));
+        let runtime = |row: &FungusTrainingDungeonRow| {
+            let ids = (
+                row.gallery_id,
+                row.fungus_group_id,
+                row.transfer_point_config_id,
+            );
+            (
+                row.training_type,
+                row.round_count,
+                row.backup_fungus_num,
+                ids,
+            )
+        };
+        let attack = (
+            FungusTrainingType::Attack,
+            3,
+            0,
+            (28_021, GroupId(247_101_002), 0),
+        );
+        assert_eq!(runtime(training), attack);
+        assert_eq!(training.point_config_id_list, [2001, 2002, 2003, 2004]);
+        let defended = (FungusTrainingType::Defend, 1, 1, (0, GroupId(0), 2006));
+        assert_eq!(runtime(defend), defended);
+        assert_eq!(defend.defend_config_id, ConfigId(1012));
+        let next = training_rows.get(DungeonId(8199)).unwrap();
+        assert_eq!(next.training_type, FungusTrainingType::Unknown);
         let plot = plot.get(DungeonId(8116)).unwrap();
         assert_eq!((plot.plot_stage_id, plot.unlock_day), (6, 5));
         assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
@@ -242,7 +302,10 @@ mod tests {
         assert_eq!((camp.unlock_day, camp.group_link_id), (2, 20_170_103));
         assert_eq!(camp.task_id, 0);
         assert_eq!(camps.get(1).unwrap().task_id, 4_008_106);
-        assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
+        let base = bases.get(2017).unwrap();
+        let skill = (base.skill_name.as_str(), base.initial_skill_count);
+        assert_eq!(base.fungus_fighter_team_num, 4);
+        assert_eq!(skill, ("SGV_Fungus_Burst_Count", 3));
         let cultivate = cultivates.get(1).unwrap();
         let read = (cultivate.fungus_id, cultivate.min_step, cultivate.task_id);
         assert_eq!(read, (1, 1, 4_008_120));

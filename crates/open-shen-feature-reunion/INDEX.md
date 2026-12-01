@@ -14,13 +14,15 @@ breakpoints, and the daily-limited resin privilege. Off by default: out of `all-
 - `proto/save.proto`: Save messages `ReunionCompBin`, `ActiveBin`, `SignInBin`, `MissionBin`,
   `PrivilegeBin`; pinned by `proto/schema.lock`.
 - `src/config.rs`: `Rules` (`CONST_VALUE_REUNION_PARAM`'s cooldown, absence and duration days),
-  `current_schedule` (the only schedule row), `PrivilegeKind`, `level_in_range` and
-  `watcher_set` (a group's live watchers the player's level allows); a pack test
-  (`OPEN_SHEN_TEST_PACK`) that the schedule's mission reaches its last breakpoint.
-- `src/handlers.rs`: The `Login` hook (settle, activate, watchers, sign-in, privilege, settle
-  timer; a relogin skips them), the burst's owed `ReunionSettleNotify` and
-  `ReunionActivateNotify`, the daily refresh, the settle timer, `WatcherProgressed` for `Reunion`
-  watchers, the brief, sign-in and mission requests and claims, and `use_privilege`.
+  `current_schedule` (the only schedule row), `PrivilegeKind`, `level_in_range`, `watcher_set`
+  (a group's live watchers the player's level allows) and `v2_watcher_set` (the only V2
+  schedule's watcher group); pack tests (`OPEN_SHEN_TEST_PACK`) that the schedule's mission
+  reaches its last breakpoint and that the V2 schedule picks the 7.2 locales.
+- `src/handlers.rs`: The `Login` hook (settle, activate, the mission's and the V2 schedule's
+  watchers, sign-in, privilege, settle timer; a relogin skips them), the burst's owed
+  `ReunionSettleNotify` and `ReunionActivateNotify`, the daily refresh, the settle timer,
+  `WatcherProgressed` for `Reunion` watchers, the brief, sign-in and mission requests and claims,
+  and `use_privilege`.
 - `src/lib.rs`: `PLUGIN` (`feature-reunion`, burst rank 4500), `ReunionReads` (the seam's relogin
   read), and `privilege_valid` and `use_privilege`, which the game seam's privilege read and the
   statue and blossom claims call (DUN-96, WLD-397).

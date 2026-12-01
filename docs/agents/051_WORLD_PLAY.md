@@ -1502,7 +1502,8 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
 - Manual refresh (official `manualRefreshCards`): a free refresh while any remain, else the
   level's `cardCost` (effects modify it) must be held (9254); then a new offer and the player
   info. `ChessManualRefreshCardsReq` has no command id in the base schema either, so only the
-  function is built; `ChessPickCardReq` answers on its base shape (no 7.2 command id).
+  function is built; `ChessPickCardReq` answers on its base shape (no 7.2 command id: the 7.2
+  client holds the chess play notifies as classes without one, 009 12-01).
 - Effects (official `CardInfo::addEffect`, `CardEffectBase`): each non-default effect but
   `SET_HOME_HP` of the card and its extra list, rounds from the pick round (`beginRound`,
   `activeRounds`, 0 for ever), starts at once when due, else on its round; a round rise
@@ -1820,9 +1821,9 @@ pub struct IrodoriChessRecord {
 ```
 
 - Not built: the cards and their effects, the kill stage time, the player info and left monster
-  notifies (no 7.2 command), the foundation towers, and the record's
-  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher (official
-  `triggerIrodoriChessSettleNewRecord`, a refreshable watcher over the level bests).
+  notifies (no 7.2 command) and the foundation towers. The record's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report (official
+  `triggerIrodoriChessSettleNewRecord`) is 062's `chess_dungeon_settled`.
 - Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
   `building_points_add_subtract_and_answer_officials_codes`,
   `only_the_build_and_kill_stages_run`,
