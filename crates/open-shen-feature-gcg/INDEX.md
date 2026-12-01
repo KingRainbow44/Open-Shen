@@ -210,4 +210,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
   both arena tables load with rows, the value row with its fail and win limits (3, 5), and every
   PvE challenge offers three levels that are game rows and two affix lists, every level and
-  offered affix scores above 0, and every affix is a skill or names a challenge row.
+  offered affix scores above 0, every affix is a skill or names a challenge row, and
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 client's tavern sit point 8 with a stand point.
