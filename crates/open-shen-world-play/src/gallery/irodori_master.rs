@@ -13,7 +13,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     can_start: None,
     on_start: None,
     on_stop: None,
-    on_player_enter: None,
+    on_player_enter: Some(on_player_enter),
     fill_info: Some(fill_info),
     settle_detail: Some(settle_detail),
     update_score: Some(update_score),
@@ -119,6 +119,14 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
 fn whole_secs_between(start_ms: u64, end_ms: u64) -> u32 {
     let elapsed = end_ms.saturating_sub(start_ms);
     u32::try_from(elapsed.div_ceil(1000)).unwrap_or(u32::MAX)
+}
+
+/// Official `onPlayerEnter`'s last branch; the owner's own arrival is the game seam's.
+fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
+    let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
+    if owner != Some(uid) {
+        stop(world, gallery, StopReason::OtherPlayerEnter, true);
+    }
 }
 
 fn on_avatar_died(world: &mut World, gallery: Entity, _: Uid) {
@@ -287,6 +295,19 @@ mod tests {
         assert_eq!(left, MasterSettleReason::Fail);
         assert!(!MasterSettleReason::Fail.is_attempt());
         assert!(MasterSettleReason::Timeout.is_attempt());
+    }
+
+    #[test]
+    fn another_player_entering_stops_it_and_the_owner_does_not() {
+        let (mut harness, gallery) = started();
+
+        harness.transfer(OWNER, BIG_WORLD);
+        let running = find(&harness.world, harness.scene(), MASTER) == Some(gallery);
+        harness.add_guest();
+        harness.settle();
+
+        assert!(running);
+        assert_eq!(settled(&harness).0, StopReason::OtherPlayerEnter);
     }
 
     #[test]
