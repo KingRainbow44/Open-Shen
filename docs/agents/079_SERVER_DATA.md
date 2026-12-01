@@ -2148,6 +2148,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Fanged Beast, Millennial Pearl Seahorse), how the Energy Block cooldown counts Consecrated
   Fanged Beast's extra play, and which shields and damage reductions Rockbreaker Ax and
   Windcutter count.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-3` (GCG-81): slice 3 is authored from the
+  7.2 card text (nine Elemental Transfigurations and their blessings, five characters, seven
+  talents; 106 scripts); 25 of the 637 deck-buildable cards still name unwritten skills. Readings a
+  recording of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
+  character an "independent" Proliferated Organism or Half-Tulpa takes, and whether the blessings
+  and Flamelord's Blessing read a card's current or printed cost.
 
 ### GCG AI trees and timing
 
