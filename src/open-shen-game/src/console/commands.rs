@@ -488,7 +488,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "vintage",
         aliases: &[],
         usage: crate::seam::vintage::VINTAGE_USAGE,
-        summary: "decorate a Vintage market booth as the client's request would",
+        summary: "decorate a Vintage market booth or start a hunting stage, as the requests would",
         node: Some("command.vintage"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(crate::seam::vintage::console),
