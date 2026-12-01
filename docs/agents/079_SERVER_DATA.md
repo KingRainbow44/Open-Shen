@@ -733,6 +733,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,020 entries in 1,687 groups
   (1,614 in scene 3): 949 give a chest whose script has no drop its tag, and 1,071 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,060 entries in 1,718 groups
+  (1,650 in scene 3): 966 give a chest whose script has no drop its tag, and 1,094 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1417,6 +1420,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,462 of the 4,507 mains. 1,203 sub quests in 1,045 mains still have none.
 - [11-30-2026] QST-87: the pack holds accept data for 33,047 of the 34,249 sub quests, on every
   step of 3,463 of the 4,507 mains. 1,202 sub quests in 1,044 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,054 of the 34,249 sub quests, on every
+  step of 3,468 of the 4,507 mains. 1,195 sub quests in 1,039 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -2241,6 +2246,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Primal Fire's base damage (its text or its declared values), whether Pursuing Fire fires
   again after three more opposing switches, and which side a Seed of Skandha's Piercing and the
   reactions it sets off count for.
+- [12-01-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 4;
+  the 8 cards no slice covers still name unwritten skills.
 
 ### GCG AI trees and timing
 
@@ -3113,15 +3120,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   id and `revise_level_id` wait on `EnterRoguelikeDungeonNotify`'s 7.2 command id. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
   (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
-- **Recoverable:** partial (dungeon ids now; row ids and revise levels once the notify is mapped;
-  weights, pools and counts estimates).
+- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; revise levels once
+  the notify is mapped; pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 - [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
-  stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). Resources
-  reads them from the optional `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
-  `dungeonId`, `weight`), which no pack carries yet (the next pack will); without it a stage
-  start is refused. The card pools, curse pool and gadget counts wait on the cell runtime, not
-  built.
+  stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). The pack
+  carries those ten rows as `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
+  `dungeonId`, `weight`), which resources reads; without it a stage start is refused. The card
+  pools, curse pool and gadget counts are not in it and wait on the cell runtime, not built.
 
 ### Hide and seek skill gallery indexes
 
@@ -5390,12 +5396,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; resources `excel/bartender.rs`,
   feature-activity `bartender.rs`).
-- **Missing:** `BartenderFormulaExcelConfigData`'s `isDefaultUnlock` and `unlockQuest`: the
-  formulas a bartender record holds from its start and at every login, and the formulas a sub
-  quest's start unlocks. The pack carries the official 3.4 values from the next pack on; the
-  server reads both as optional columns and, without them, unlocks a formula only by completing
-  an order with it. Formulas 1023 and 1024, newer than 3.4, have neither (equal fallback: locked
-  until a later source).
+- **Missing:** `BartenderFormulaExcelConfigData`'s `isDefaultUnlock` and `unlockQuest` for
+  formulas 1023 and 1024, newer than 3.4: the formulas a bartender record holds from its start
+  and at every login, and the formulas a sub quest's start unlocks. The pack carries official
+  3.4's values for the other 22 formulas; the server reads both as optional columns and, without
+  them, unlocks a formula only by completing an order with it, so 1023 and 1024 stay locked until
+  then (equal fallback).
 - **Why server-side:** official `BartenderActivity` reads both columns from the server's config
   (hk4e-sources); the 7.2 client's formula rows carry only the materials, affixes and texts.
 - **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for the bartender activity:

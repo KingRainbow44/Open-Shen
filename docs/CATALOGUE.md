@@ -4247,8 +4247,8 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
-  - partial: the pack's `Server/ChestDropFix.json` gives 949 chests whose script has no drop a
-    drop tag (2,020 entries in 1,687 groups, 1,614 of them in scene 3; the other 1,071 name a chest
+  - partial: the pack's `Server/ChestDropFix.json` gives 966 chests whose script has no drop a
+    drop tag (2,060 entries in 1,718 groups, 1,650 of them in scene 3; the other 1,094 name a chest
     its group script lacks) / the other chests without a drop
   - blocked: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -8180,7 +8180,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - plan: 059, 062 ("Roguelike runs and the rogue diary start")
   - unit-tested: player-quest `enter_rogue_dungeon_adds_1_on_entering_its_stage_only`, `activity_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** `quest accept 4002012 --force @<uid>` (main 40020) and enter the roguelike dungeon at stage 1; 4002012 finishes as the dungeon is entered.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
 - [ ] **QST-59** The post-3.4 objectives the 7.2 data uses beyond `ITEM_NUM_*` and `PRESENT_AT_SPECIFIC_SCENE` (26 types over 205 steps of the 7.2.0 pack); each blocks its main quests until recovered. Recovered from the 7.2 client and data: `LEAVE_VEHICLE` (getting off the vehicle gadget `params[0]`, 0 for any; no refresh), `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` (their `_EQUAL` siblings with `!=`) and `ACTIVITY_END` (the schedule `params[0]` has ended, refreshed and set on an activity settle, with feature-activity).
   - crates: player-quest (`content/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `trigger.rs`, `gate.rs`, `handler.rs`, `reads.rs`), resources (`excel/gcg.rs`, `excel/quest_place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), world-gadget (`vehicle.rs`), game (seam `quest.rs`, `shop.rs`, `achievement.rs`)
@@ -8415,8 +8414,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,044 of 4,507 mains in the live pack).
-  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,047 of the 34,249 sub quests have accept data in the live pack, on every step of 3,463 mains / 1,202 sub quests in 1,044 mains still have none, listed in 079's open list (080 C1)
+- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,039 of 4,507 mains in the live pack).
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,054 of the 34,249 sub quests have accept data in the live pack, on every step of 3,468 mains / 1,195 sub quests in 1,039 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
@@ -12213,7 +12212,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     open as above and quest 202102 finished, pick four avatars for stage 1 and start it (9347);
     the client loads dungeon 3017 (scene 47001) with copies of the four as the team, and the
     gate trace's next `ActivityInfoNotify` for 2008 has stage 1 in combat at level 1.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `ActivityInfo` has no roguelike detail field)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, reach the exit whose group calls
@@ -12221,7 +12219,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     info for stage 1 level 1 and the client loads dungeon 3020 with the same copies, their HP as
     level 1 left them. Pass level 2 the same way; the stage reads passed and the player is back
     where the stage was started, with their own team.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the roguelike cell runtime the levels' groups walk to their exit)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** leave level 1 of a started stage through the dungeon's quit button; the
@@ -12229,12 +12226,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     then logs `cannot start roguelike stage 2` with `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`
     and loads nothing; starting stage 1 again loads dungeon 3017 with the run's own team, the
     stage still at level 1.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** with rune 101 equipped, start stage 1 and send `TriggerRoguelikeRuneReq`
     for 101 until it refuses; each reply carries rune 101 and one use fewer, the last
     `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH` (10037) at 0.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`TriggerRoguelikeRuneReq` has no 7.2 command id; built on the
       base schema, q368 assumed)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12323,7 +12318,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** on a pack carrying the formula unlock columns, with the bartender activity
     5062 scheduled, log in; `bartender_info` lists formulas 1005, 1016 and 1022 unlocked. Accept
     quest 7050301; the next `ActivityInfoNotify` adds formula 1006.
-    - blocked: prerequisite (the next pack's `isDefaultUnlock` and `unlockQuest` columns)
   - [ ] **In-game:** with buoyant combat 5030 scheduled, start the first day's gallery at level
     1 and kill its monsters until it ends; `BuoyantCombatSettleNotify` carries the final score
     with `is_new_record`, and the next `buoyant_combat_info` shows that day's best. A lower
