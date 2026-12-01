@@ -2219,8 +2219,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7.2 card text (eight characters, eight talents and Overload Blessing; 63 scripts); 8 of the 637
   deck-buildable cards still name unwritten skills. Readings a recording of each would settle:
   whether Blood-Bonded Shadow counts a skill's damage before or after shields, the Lord of Eroded
-  Primal Fire's base damage (its text or its declared values), and whether Pursuing Fire fires
-  again after three more opposing switches.
+  Primal Fire's base damage (its text or its declared values), whether Pursuing Fire fires
+  again after three more opposing switches, and which side a Seed of Skandha's Piercing and the
+  reactions it sets off count for.
 
 ### GCG AI trees and timing
 
