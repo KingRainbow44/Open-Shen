@@ -15,6 +15,7 @@ use crate::fungus_fighter::{
     FungusFighterDungeon, TrainingRun, opening, opening_content, read, send_info, settle_training,
     write,
 };
+use crate::ids::ActivityId;
 use crate::proto::{FungusFighterMonsterBin, FungusTrainingSnapshotBin};
 use crate::send_to;
 
@@ -104,7 +105,7 @@ pub fn training_entered(
         return None;
     }
 
-    let (activity, _) = opening(world, player).ok()?;
+    let activity = opening_content(world, player).ok()?;
     let data = world.resource::<GameData>().0.clone();
     let base = data.activity().fungus.bases.get(activity.0)?;
     let detail = read(world, player, activity).unwrap_or_default();
@@ -152,6 +153,17 @@ fn fresh_run(
         monster_pool: context.monster_pool.clone(),
         ..FungusTrainingSnapshotBin::default()
     }
+}
+
+/// Official `onContentClosed`'s `clearAll`: the run and every snapshot go, each with its notify.
+pub(crate) fn content_closed(world: &mut World, player: Entity, activity: ActivityId) {
+    world.entity_mut(player).remove::<TrainingRuntime>();
+    notify_runtime(world, player);
+
+    let mut detail = read(world, player, activity).unwrap_or_default();
+    detail.training_snapshots.clear();
+    write(world, player, activity, &detail);
+    send_info(world, player, activity);
 }
 
 /// Official `onLeaveSceneEvent`: a running runtime clears and sends the empty data.
@@ -580,6 +592,7 @@ mod tests {
     use open_shen_types::{EntityCategory, UnixMillis};
 
     use super::*;
+    use crate::cond_exec::close_content;
     use crate::fungus_fighter::{capture_by_gm, cultivate_by_gm, start_training};
     use crate::proto::FungusFighterDetailBin;
     use crate::testing::{
@@ -973,6 +986,32 @@ mod tests {
         assert_eq!(notify.final_score, 3_600);
         assert_eq!(harness.watcher_cur(FUNGUS_TRAINING_SCORE_WATCHER), 1);
         assert!(snapshots(&harness).is_empty());
+    }
+
+    #[test]
+    fn closing_the_content_clears_the_run_and_every_snapshot() {
+        let mut harness = Harness::new();
+        let scene = running(&mut harness, TRAINING_DUNGEON);
+        select(&mut harness, &[1, 5], &[]).unwrap();
+        settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
+        select(&mut harness, &[1, 5], &[]).unwrap();
+        harness.sent();
+
+        close_content(&mut harness.world, harness.player, ActivityId(FUNGUS));
+        harness.settle();
+
+        assert_eq!(runtime(&harness), None);
+        assert!(snapshots(&harness).is_empty());
+        let shown = harness.sent_of::<FungusFighterRuntimeDataNotify>();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|notify| notify.progress_detail.clone().unwrap_or_default())
+            .collect();
+        assert_eq!(shown, [FungusTrainingProgressDetail::default()]);
+        let died = fungus_died(&mut harness.world, harness.player, entity(2));
+        let entered = training_entered(&mut harness.world, harness.player, scene, TRAINING_DUNGEON);
+        assert_eq!((died, entered), (None, None));
+        assert_eq!(runtime(&harness), None);
     }
 
     #[test]

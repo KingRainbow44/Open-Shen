@@ -21,7 +21,7 @@ use tracing::warn;
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
-use crate::fungus_training::progress_detail;
+use crate::fungus_training::{content_closed, progress_detail};
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::activity_info;
 use crate::kind::ActivityKind;
@@ -35,6 +35,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: register_open_camps,
     on_settle: unregister_camps,
     on_login,
+    on_content_closed: content_closed,
     on_daily_refresh,
     detail,
     ..ActivityKind::base(NewActivityType::FungusFighter)
