@@ -22,6 +22,9 @@ map pins, gadget chain levels and tree hits a player owns.
   something, the `EnterMapLayerReq` handler (retcode 0, the layer kept nowhere), and
   `map_layer_scenes` and `map_layer_group_scenes` (every layer scene, with its unlocked layers,
   and with the asked-for groups and those of the unlocked layers).
+- `mark_tips.rs`: `element_trial_points` (each element trial dungeon's entrance point, once) and
+  the `GetMapMarkTipsReq` handler (official `onGetMapMarkTipsReq`: one `DUNGEON_ELEMENT_TRIAL`
+  entry, sent even when empty).
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the

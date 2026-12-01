@@ -2,6 +2,7 @@
 
 mod chains;
 mod map_layers;
+mod mark_tips;
 mod marks;
 mod persist;
 mod trees;
@@ -29,6 +30,7 @@ pub use chains::{
 pub use map_layers::{
     MapLayers, map_layer_group_scenes, map_layer_scenes, set_map_layers, unlock_map_layer_group,
 };
+pub use mark_tips::element_trial_points;
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
 pub use trees::{
@@ -757,6 +759,7 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_request(mark_tips::on_get_map_mark_tips);
     registrar.on_request(map_layers::on_unlock_map_layer_group);
     registrar.on_request(map_layers::on_enter_map_layer);
     registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
