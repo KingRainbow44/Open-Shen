@@ -806,6 +806,10 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::CrystalLinkLevelScoreReach),
     leaf(T::CrystalLinkTotalMaxScoreReach),
     leaf(T::LuminanceStoneChallengeScoreReach),
+    leaf(T::GachaFinishStageId),
+    leaf(T::GachaMakeRobotNum),
+    leaf(T::GachaGetRobotNum),
+    leaf(T::GachaConvertRobotNum),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocenceCampFinishLevel),
@@ -1154,6 +1158,20 @@ mod tests {
     #[test]
     fn the_gear_kinds_are_leaves_the_gear_reports() {
         for kind in [T::GearFinishLevelId, T::GearFinishJigsawPicture] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_gacha_kinds_are_leaves_the_gacha_activity_reports() {
+        let kinds = [
+            T::GachaFinishStageId,
+            T::GachaMakeRobotNum,
+            T::GachaGetRobotNum,
+            T::GachaConvertRobotNum,
+        ];
+        for kind in kinds {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

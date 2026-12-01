@@ -2866,3 +2866,9 @@ achievements) under the feature each proves:
   watchers, "Fleur fair kind"). Test
   `the_fleur_fair_dungeon_finish_kinds_are_leaves_the_play_end_reports`, written with the
   entries; 062's watcher tests were seen failing on `todo!()` first. Not run.
+- [11-30-2026] `GACHA_FINISH_STAGE_ID`, `GACHA_MAKE_ROBOT_NUM`, `GACHA_GET_ROBOT_NUM` and
+  `GACHA_CONVERT_ROBOT_NUM` (FEA-346) on `feat/feature-activity-gacha-robots`: leaves, reported by
+  062's gacha activity ("Gacha activity"; official `GachaFinishStageWatcher` on `param[0]` the
+  stage left, the others adding the event's count). `GACHA_GIVE_ROBOT_NUM` waits on the gifts.
+  Test `the_gacha_kinds_are_leaves_the_gacha_activity_reports` seen failing on the missing
+  entries first. Not run.
