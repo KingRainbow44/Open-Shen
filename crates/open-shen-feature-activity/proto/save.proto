@@ -584,7 +584,7 @@ message RoguelikeDetailBin {
   // Official `activity_coin_map_`'s coin B (virtual item 133) and coin C (134).
   uint32 coin_b = 7;
   uint32 coin_c = 8;
-  // Official coin A (virtual item 132), paid by won challenges and emptied when a run ends.
+  // Official coin A (virtual item 132), won by challenges, emptied on a run's start, win or loss.
   uint32 coin_a = 9;
 }
 
