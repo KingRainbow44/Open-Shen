@@ -481,6 +481,7 @@ pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveU
         return Err(Retcode::FAIL);
     }
 
+    // Official reports the request's stage even when the running one ended.
     let mut info = RoguelikeDungeonSettleInfo {
         stage_id,
         cur_level: stage.cur_level,
