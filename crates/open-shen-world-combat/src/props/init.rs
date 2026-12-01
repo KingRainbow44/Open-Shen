@@ -302,7 +302,7 @@ mod tests {
         }
     }
 
-    /// Hilichurl's stats under a 10x mp row, which only `EntityMultiPlayerExcelConfigData` holds.
+    /// Hilichurl's stats under an mp row in 101-109, only in `EntityMultiPlayerExcelConfigData`.
     fn centaur() -> MonsterRow {
         MonsterRow {
             id: CENTAUR,
@@ -372,7 +372,7 @@ mod tests {
         }
     }
 
-    /// Hilichurl's 7.2 row and curves at 1 and 90, the 7.2 mp rows 1 and 106, world levels 1 and 8.
+    /// Hilichurl's 7.2 row and curves at 1 and 90, mp rows 1 (3.4) and 106, world levels 1 and 8.
     fn pack(formula: [&str; 3]) -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
         let rowless = MonsterRow {
@@ -381,7 +381,7 @@ mod tests {
             ..hili()
         };
         let mp_rows = vec![
-            mp_row(1, [0.5, 1.0, 1.5], [0.0; 3]),
+            mp_row(1, [0.5, 1.0, 1.5], [0.1, 0.25, 0.4]),
             mp_row(CENTAUR_MP, [0.7, 1.35, 1.95], [0.15, 0.3, 0.45]),
         ];
         pack.set_monster(MonsterTables {
@@ -543,7 +543,7 @@ mod tests {
         close(props.max_hp(), 13.584 * 1792.851 * 1.5);
         close(
             props.get(FightProp::CurAttack, Layer::Base),
-            22.608 * 151.52367,
+            22.608 * 151.52367 * 1.1,
         );
     }
 
