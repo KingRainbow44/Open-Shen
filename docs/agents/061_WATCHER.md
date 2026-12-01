@@ -1183,6 +1183,9 @@ achievements) under the feature each proves:
    Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
    element filter reads the avatar's current element. Built on the assumed answer (2026-11-30):
    QST-234 and QST-254 are ticked, the human decision stays on QST-254's in-game check.
+   Answered (human, 11-28-2026): keep p0 the type, p1 the value, as built, and verify with
+   resources; neither the 3.4 data nor the 7.2 pack has a row of the kind, so QST-254's check
+   waits on one.
 2. `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`: which params hold the least level, the avatar ids and the
    dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
    `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
@@ -1191,6 +1194,8 @@ achievements) under the feature each proves:
    Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order. Built
    on the assumed answer (2026-11-30): QST-237 is ticked, the human decision stays on its in-game
    check.
+   Answered (human, 11-28-2026): build with p0 the level, p1 the avatars, p2 the dungeons, as
+   built.
 
 ## Progress
 

@@ -1163,6 +1163,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - `UNREGISTER_DYNAMIC_GROUP` carries a third param in 27 of its 7.2 uses (for example
   `['133719012', '1', '37190978']`), an id 3.4 never reads and not the exec's own quest. What does
   it name? Until recovered it is ignored.
+  Answered (human, 11-26-2026): recover it from the 7.2 client now (QST-71, client recovery).
 - Answered (human, 11-21-2026): a missing `finishCondComb` or `failCondComb` reads AND, as 3.4.
   The 7.2 data has none for the 103 finish and 17 fail lists that
   mix `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents, so they read as

@@ -856,6 +856,7 @@ In-game checks live in `docs/CATALOGUE.md` (14.13) under the feature each proves
 1. Past `max_handshakes`, the listener closes the dialer at once (agent). The answer gave the cap
    but not what happens past it; waiting in the listen backlog was tried first and blocked real
    gates behind idle dialers past their 5 s `hello_timeout`. Keep fail-fast, or queue with a bound?
+   Answered (human, 11-26-2026): fail fast, as built.
 2. Answered (human): move the trace from the `TunnelSessionOpen` body to a
    `TRACE_ID` header flag (0x04) on `SessionOpen`, built like `SENT_MS`, with a tunnel protocol
    version bump; body field 7 reserved; gate and game both updated, the old version refused.

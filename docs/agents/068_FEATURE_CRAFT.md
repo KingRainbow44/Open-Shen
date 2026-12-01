@@ -953,6 +953,7 @@ proves:
    rule would grant twice if both fire for one cook. Which one stays? Agent recommendation: the
    request, as AstaPS grants only on it, and the seam row drops `AbilityCookRequested`. Taken as
    an assumption until answered (11-23-2026): the seam row is removed.
+   Answered (human, 11-28-2026): keep the request, as built.
 
 ## Progress
 

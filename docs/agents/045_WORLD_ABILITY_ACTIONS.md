@@ -1725,13 +1725,15 @@ side) under the feature each proves:
   client recovery or client trace. Investigate which is proper behavior". Static result
   (Progress, 11-28-2026 17:20:00): the 7.2 invoke argument enum has no entry for this mixin, so
   no typed 7.2 payload exists; the conversion through `HealHP` stays the only path, and whether
-  the client sends an untyped entry for it is left to the live trace written there.
+  the client sends an untyped entry for it is left to the live trace written there. Settled by
+  that trace (Progress, 11-28-2026 18:12:00): the built behaviour stands.
 
 - Special energy: does the 7.2 client draw Skirk's and Mavuika's gauge from its own
   `ReviveSpecialEnergy` deltas, or from the server's `CUR_SPECIAL_ENERGY` after its
   `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` (sent `ONLY_SERVER`, which reads as a request)?
   Assumed meanwhile: the server applies each delta and sends the new value back, as it does
   for elemental energy; the in-game checks show whether the gauge then jitters.
+  Answered (human, 11-28-2026): keep the echo, as built; CMB-52's in-game check verifies it.
 - `AvatarSkillInfoNotify` on a full entry: the human ruled "follow official exactly (after
   PlayerGameTimeNotify)" (11-24-2026), asked about the send at each avatar's add, which the
   scene init rows already replaced. The seam's repeat at `PostEnterScene` is not official, but
