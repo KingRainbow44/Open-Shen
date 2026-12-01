@@ -413,7 +413,12 @@ the reply. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERIN
 the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
 uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
-reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`).
+reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`). Both level reward
+paths pass `ACTION_REASON_OFFERGING_LEVEL` with the open state row's `itemLimit`, as official
+(89, 2002, 2500 and 2600 in 3.4); a name newer than 3.4 (`ITEM_LIMIT_SILONG`,
+`ITEM_LIMIT_OFFERING_PARI_LEVEL`, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD`,
+`ITEM_LIMIT_ALTAR_OFFERING_REWARD`) reads as none until its 7.2 code is recovered from the client's
+`ItemLimitType` enum (client recovery).
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
 a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
 player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
@@ -2328,6 +2333,9 @@ feature each proves:
   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. The Natlan
   `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
   recovered (Progress 11-29-2026 01:30:00).
+- [ ] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG`, `ITEM_LIMIT_OFFERING_PARI_LEVEL`,
+  `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` from the 7.2
+  client's `ItemLimitType` enum; offerings 6, 8, 16 and 19 reward under none until then.
 - [x] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
   recovered claim rule (FEA-315); tests first. Built (Progress 11-29-2026 01:50:00); the
   refusal retcodes stay agent picks until 079's recording names the official ones.
@@ -3180,3 +3188,9 @@ None.
   so the client reads it on its own and the server needs nothing. No reader of `CADGKKNAGKF`
   (0x30, a list of ids) or `OAOIJDKDCHM` (0x9C) was found among the table's lookups and the
   classes that hold a row; their meaning stays a recovery item.
+- [12-01-2026] `fix/feature-exploration-offering-limit-type`: offering level rewards take the open
+  state row's item limit type instead of none (official `takeLevelReward` and the auto reward in
+  `playerOffering`). Every offering reward with a `Server/RewardOutputControl` row has its
+  offering's type as `sourceType`, so none is refused. The four post-3.4 names have no known code
+  and stay none (client recovery: the 7.2 client's `ItemLimitType` values); their rewards carry no
+  output control row, so nothing they would be checked against changes.
