@@ -55,6 +55,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
   `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
+- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity` without
+  its gallery's settle): `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
+  `StartBuoyantCombatGalleryReq` and settle stop, the detail of each day's level and start.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -89,8 +92,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
   and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
   by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
-- `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
-  level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
+- `src/coin_collect.rs`: The `COIN_COLLECT` kind (official `CoinCollectActivity`): each level's
+  open flag and skill choice in `CoinCollectDetailBin`, the level open exec, `check_choose` and
+  `choose_skill` for the seam's `CoinCollectChooseSkillReq`, `chosen_skill` and the detail.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, `FINISH_REGION_SEARCH` and its `_LOGIC` twin over 069's plays, and the
   post-3.4 ones matched by
@@ -145,6 +149,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
+- `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
+  `ElectroherculesBattleActivity` without its settle): open stages in `ElectroherculesDetailBin`,
+  the stage open exec, `check_stage` and `level_gallery` for the seam's difficulty pick, the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.

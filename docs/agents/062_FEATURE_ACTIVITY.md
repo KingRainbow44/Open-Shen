@@ -4365,6 +4365,83 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
 above, and its rows leave `stubs.rs` in the same change.
 
+### Stubbed kinds, part 3 (agent, FEA-285 and FEA-283, build-first sprint)
+
+Built from official 3.4 on the base schema, each request with its kind where official has one. No
+request here has a 7.2 command id, so each in-game check stays blocked on client recovery (human
+banked q368 and q369, assumed). Each built request leaves `stubs.rs`; the game seam answers those
+that need a scene or a gallery.
+
+- Coin collect (`coin_collect.rs`, `NEW_ACTIVITY_COIN_COLLECT`, 5112): `CoinCollectDetailBin`
+  keeps each level's open flag and skill choice; a level the record never touched reads as
+  official `onPreStart` seeds it (closed, its row's first skill). `OPEN_COIN_COLLECT_LEVEL`
+  (official `execAction`): a level with a row opens, then the info (a reopen resends it). The
+  detail lists every level row with both; the single and double bests are not kept (the coin
+  collect gallery's settle records none). `CoinCollectChooseSkillReq` (seam `coin_collect.rs`,
+  official `chooseCoinCollectSkill`): no opening coin collect is `ACTIVITY_CLOSE` with nothing
+  echoed; a closed content, no scene or a running coin collect gallery holding the player is
+  `FAIL`; then the reply echoes the level and skill, a closed level is `FAIL`, a rowless one
+  `NOT_FOUND_CONFIG`, an unlisted skill `FAIL`, and a changed choice is kept and the info sent.
+  The gallery reads the choice through `chosen_skill`; official's multistage play is not built.
+- Electrohercules battle (`electrohercules.rs`, `NEW_ACTIVITY_ELECTROHERCULES_BATTLE`, 3402):
+  017 loads `ElectroherculesBattleStageExcelConfigData` and `...LevelExcelConfigData`
+  (`level_of`, official `findLevelConfigByStageAndDifficulty`: the stage's first listed level of
+  the difficulty, `ElectroherculesBattleLevelDifficulty` in declaration order).
+  `ElectroherculesDetailBin` keeps the open stages. `ELECTROHERCULES_BATTLE_OPEN_LEVEL` opens
+  its stage when both a level and a stage row carry the id (official looks the param up as a
+  level first), then the info; the daily refresh resends it. The detail lists every stage with
+  its levels unfinished (`min_finish_time` `u32::MAX`, as `onPreStart` seeds it): no
+  electrohercules gallery settles here, so no finish is kept.
+  `ElectroherculesBattleSelectDifficultyReq` (seam `electrohercules.rs`, official
+  `selectGalleryDifficulty`): the stage check (`ACTIVITY_CLOSE`, `NOT_FOUND_CONFIG` for no stage,
+  `FAIL` for a closed one), the own big world out of co-op, the level of the difficulty, the
+  scene, then the level's gallery for the scene's players and `EVENT_SELECT_DIFFICULTY` on its
+  control group (param1 the gallery, param2 the difficulty). Not official: 3.4 only inits the
+  gallery and its Lua starts it; world-play has no init without a start, so it starts at once.
+  The reply always echoes the stage and difficulty, the gallery on success.
+  The level groups are not in the pack: server data, 079 "Server group, block and scene Lua".
+- Buoyant combat (`buoyant_combat.rs`, `NEW_ACTIVITY_BUOYANT_COMBAT`, 1601): 017 loads
+  `BuoyantCombatExcelConfigData` and `BuoyantCombatLevelExcelConfigData` (`levels_of`, official
+  `findLevelInfoMapByActivityId`: the activity's levels by day index, the first of a day kept).
+  The detail lists each day's level with its start (`getBeginTimeByOpenDay`) and best 0; the
+  daily refresh resends it. `StartBuoyantCombatGalleryReq` (seam `buoyant_combat.rs`, official
+  `startBuoyantCombatGallery`): the gallery check (`ACTIVITY_CLOSE`, `NOT_FOUND_CONFIG` for a
+  gallery none of the activity's levels names, `FAIL` before the level's day), the own big world
+  out of co-op, the scene, a level below the gallery's level count (official
+  `BuoyantCombatParam`: params 2 and 3, lists of the same length; checked before the start, not
+  after the init), then the gallery for the player. The activity's settle stops the player's
+  running level galleries (official `stopAllBuoyantCombatGallery`). Not built: the buoyant
+  combat gallery itself (its kills, score levels and settle), so no best is kept.
+- 3.4 arena start (seam `arena_challenge.rs`): `StartArenaChallengeLevelReq` runs the 7.2
+  enter's checks without the preview centre, finds the selector by the request's
+  `gadget_entity_id` (`ENTITY_NOT_EXIST` without a group gadget of that id) and starts the level
+  as the 7.2 enter does. The preview centre now only finds the 7.2 requests' selector.
+- Roguelike dungeon (`roguelike.rs`, `NEW_ACTIVITY_ROGUELIKE_DUNGEON`, 2201, FEA-283), without
+  the dungeon runtime: 017 loads `RogueStageExcelConfigData`, `RoguelikeRuneExcelConfigData`
+  (`default_runes`, official `getDefaultUnlockRuneVec`: the `isDefaultUnlock` rows) and
+  `NewActivityEntryConfigData` (`content_days`, official `getActivityContentStayDayCount`: the
+  entry's `duration`, 0 without a row). `RoguelikeDetailBin` keeps official
+  `RoguelikeDungeonScheduleBin`'s open stages, unlocked runes and equipped runes. The start and
+  each login unlock the default runes (official `onStart` and `onLogin`'s `updateUnlockRuneVec`);
+  the start also sends the info. `OPEN_ROGUELIKE_DUNGEON_STAGE` opens a stage with a row once,
+  then the info; `CLOSE_ROGUELIKE_DUNGEON_CONTENT` is the common content close. The detail
+  (official `toClient`) lists the unlocked and equipped runes, every stage row with its open flag,
+  the content close flag and its close time (the start of the day after the content stay).
+  `EquipRoguelikeRuneReq` (official `equipRoguelikeRune`): no opening roguelike is
+  `ACTIVITY_CLOSE`, a closed content `ROGUELIKE_ACTIVITY_CONTENT_CLOSED`; then more than three
+  runes, a rune not unlocked or one listed twice is `FAIL`, else the list is kept in its order,
+  echoed and the info sent. Not built, each waiting on the dungeon runtime (its cells, levels,
+  coins and settle): the stage's pass, combat, coin and explore fields, the revise monster level,
+  the shikigami (`UpgradeRoguelikeShikigamiReq` checks a stage in combat and the shikigami
+  unlock conds), `TriggerRoguelikeRuneReq`, `RogueSwitchAvatarReq` and the in-combat refusal of
+  the rune equip (`ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`, never met without a run).
+- Rogue diary (FEA-283): `StartRogueDiaryPlayReq` not built. It starts a run of the rogue diary
+  dungeon runtime (its rooms, rounds and cards), which does not exist here.
+- Not built here: sumo's `SumoSwitchTeamReq` (it edits the team of a running sumo stage, whose
+  runtime does not exist), Aster's `SelectAsterMidDifficultyReq` (the Aster kind's mid phase and
+  its gallery), and the bartender's formula and order (`bartender.rs` holds only its 7.2 rows; the
+  orders need the material-to-formula map and the order matching). Each stays in `stubs.rs`.
+
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
 Read against official 3.4 `TrialAvatarActivity` (`toClient`, `onStart`, `receiveFirstPassReward`,
@@ -6987,3 +7064,12 @@ most need an operator calendar entry, set through admin:
   `FleurFairDetailBin` (lock blessed) and `obtainCoinLimit` read by 017. Test
   `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit` seen failing on `todo!()`
   first. WLD-349's in-game checks reworded to the tokens, not run.
+- [11-30-2026] Stubbed kinds, part 3 on `feat/feature-activity-stub-kinds-3` (FEA-285, FEA-283,
+  build-first sprint): coin collect, electrohercules battle, buoyant combat, the 3.4 arena start
+  and the roguelike dungeon's stages and runes, each with its own commit, as "Stubbed kinds,
+  part 3" above. Read against official 3.4 (`CoinCollectActivity`,
+  `ElectroherculesBattleActivity`, `BuoyantCombatActivity`, `ArenaChallengeActivity`,
+  `RoguelikeDungeonActivity` and their `ActivityHandler` requests). Built on the base schema on
+  the banked answer (q368, q369): none of the built requests has a 7.2 command id. Each test
+  failed on `todo!()` first. Sumo, Aster, the bartender and the rogue diary start are not built
+  (see the section). In-game checks under FEA-285 and FEA-283, not run.

@@ -12153,6 +12153,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: script-feature-activity `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`, `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`, `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`, `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`, `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`, `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`, `the_rogue_diary_calls_answer_the_not_running_values`
   - blocked: server data (079 "Roguelike dungeon weights")
   - blocked: prerequisite (the 7.2 client lacks `StartRogueDiaryPlayReq`)
+  - partial: the `ROGUELIKE_DUNGEON` kind's stage open and content close execs, default runes, detail and `EquipRoguelikeRuneReq` (062 "Stubbed kinds, part 3") / the dungeon runtime, the shikigami, `TriggerRoguelikeRuneReq`, `RogueSwitchAvatarReq` and the rogue diary start
+  - unit-tested: feature-activity `the_start_unlocks_the_default_runes_and_the_detail_lists_every_stage`, `the_open_exec_opens_a_stage_with_a_row_and_sends_the_info`, `up_to_three_unlocked_distinct_runes_are_equipped_in_order`, `equipping_needs_the_opening_activity_and_its_open_content`; resources `the_default_runes_and_the_content_stay_read_their_7_2_shapes`
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <begin>
+    <end>`, with `<begin>` before now and `<end>` a month later, and log in with quest 202102
+    finished; the gate trace's `GetActivityInfoRsp` lists `roguelike_dungeon_info` with runes
+    101 to 109, stages 1 to 5 with stage 1 open, and a `content_close_time` on day 19.
+  - [ ] **In-game:** with that schedule, send `EquipRoguelikeRuneReq` with runes 101 and 102; the
+    reply echoes them with retcode 0 and the next `ActivityInfoNotify` for 2008 lists them as
+    equipped. Four runes, or one rune twice, answer retcode -1.
+    - blocked: client recovery (`EquipRoguelikeRuneReq` has no 7.2 command id)
   - [ ] **In-game:** test dungeon 2110 (scene 50055) has no 7.2 entry point: run `open-shen-cli
     activity calendar set activity 2008001 2008 <begin> <end>`, with `<begin>` before now and
     `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in, enter dungeon 2110 with
@@ -12190,6 +12200,29 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-285** The stubbed activity requests, each a kind to design: Irodori chess (`EnterChessDungeonReq`), Sea Lamp contributions and their phase and contribution rewards, Lantern Rite fireworks reform, the bartender orders and formula, the salesman, echo shell, spice, blessing picture, rhythm festival, arena challenge, buoyant combat, electrohercules battle, sumo team, coin collect skill, Aster mid difficulty, Graven Innocence photo, gacha activity reward and the roguelike runes and shikigami.
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
   - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
+  - partial: coin collect's skill choice, electrohercules battle's difficulty pick, buoyant combat's gallery start and the 3.4 `StartArenaChallengeLevelReq` (062 "Stubbed kinds, part 3") / sumo's team switch, Aster's mid difficulty and the bartender's formula and order (062 names why)
+  - unit-tested: feature-activity `the_open_exec_opens_a_level_with_a_row_and_sends_the_info`, `a_listed_skill_of_an_open_level_is_kept_and_sent_once`, `a_closed_level_or_an_unlisted_skill_is_refused`, `the_check_needs_the_opening_activity_its_content_and_a_free_player`, `the_open_exec_opens_a_stage_both_tables_know_and_sends_the_info`, `the_stage_check_follows_officials_order`, `a_stages_difficulty_names_its_gallery`, `a_gallery_starts_from_its_level_day_with_the_activity_open`, `a_gallerys_levels_are_its_two_matching_param_lists`, `the_detail_lists_each_days_level_with_its_start`, `cond_exec` `each_run_exec_reads_its_params`; resources `a_level_is_found_by_its_stage_and_difficulty`, `an_activitys_levels_read_by_day_and_gallery`, `the_cond_exec_names_read_as_their_actions`
+  - crates: feature-activity (`coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`), resources, game (seam `coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`, `arena_challenge.rs`)
+  - [ ] **In-game:** with the coin collect activity 5112 scheduled and level 1 opened by its cond
+    5112003, send `CoinCollectChooseSkillReq` for level 1 and a skill its row lists; the reply
+    echoes both with retcode 0 and the next `ActivityInfoNotify` for 5112 shows that skill on
+    level 1.
+    - blocked: client recovery (`CoinCollectChooseSkillReq` has no 7.2 command id)
+  - [ ] **In-game:** with electrohercules battle 5118 scheduled and stage 1 opened by its cond
+    5118003, send `ElectroherculesBattleSelectDifficultyReq` for stage 1 and difficulty 1 near
+    the stage's group; the reply carries retcode 0 and the level's gallery, which starts.
+    - blocked: client recovery (`ElectroherculesBattleSelectDifficultyReq` has no 7.2 command id)
+    - blocked: server data (079 "Server group, block and scene Lua")
+  - [ ] **In-game:** with buoyant combat 5030 scheduled, log in; the gate trace's
+    `GetActivityInfoRsp` lists `buoyant_combat_info` with one day per level, each starting on
+    its level's day. Send `StartBuoyantCombatGalleryReq` for the first day's gallery and level
+    0; the reply echoes both with retcode 0 and the gallery starts for the player.
+    - blocked: client recovery (`StartBuoyantCombatGalleryReq` has no 7.2 command id)
+  - [ ] **In-game:** with arena challenge 5019 scheduled as 5019001, stand at its selector and
+    send `StartArenaChallengeLevelReq` with the selector's entity id and level 1; the reply
+    echoes the ids with retcode 0 and the level's gallery starts. A wrong entity id answers
+    `ENTITY_NOT_EXIST`.
+    - blocked: client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), and a won settle of the type 5 play (WLD-388) finishing its map and teach flag / card picks, the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays"), the coin (item 130) and the punish window
   - unit-tested: feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`

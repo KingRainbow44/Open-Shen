@@ -450,6 +450,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and 220136008, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51
   block files; the 265 carry members and suites only. Scene 1019's four are in no block list (its
   7.2 block lists only 201019005), so they never load.
+- [11-30-2026] 062: the electrohercules battle level groups 133108223, 133108254 and 133108259
+  to 133108262 (scene 3) are not in the pack, so a picked difficulty's gallery starts with no
+  control group to hear `EVENT_SELECT_DIFFICULTY` (FEA-285, "Stubbed kinds, part 3").
 
 ### Common Lua module bodies
 
