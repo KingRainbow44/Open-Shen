@@ -56,7 +56,7 @@ fn cell_state(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
     Ok(OrZero(i64::from(state)))
 }
 
-/// Official `setCellStateByScript`: the room's group hears the change, then it applies.
+/// Official `setCellStateByScript`; from Lua its event is queued, so the state applies first.
 fn set_cell_state(cx: &mut ScriptCx, (group_id, state): (u32, u32)) -> Result<i64, ScriptError> {
     let Some(owner) = level_owner(cx)? else {
         return Ok(0);
