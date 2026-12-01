@@ -3938,6 +3938,9 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
 
+Both kinds are built past this since 11-30: "Stubbed kinds, part 3" and "Roguelike runs and the
+rogue diary start".
+
 ### Treasure map, winter camp and find hilichurl kinds (reduced)
 
 For 053's batch 21 (human, 2026-11-21: every `ScriptLib` function; the orchestrator's banked
@@ -5081,10 +5084,89 @@ the ones not yet applied, as Irodori's and chess's logins do.
   the rune equip (`ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`, never met without a run).
 - Rogue diary (FEA-283): `StartRogueDiaryPlayReq` not built. It starts a run of the rogue diary
   dungeon runtime (its rooms, rounds and cards), which does not exist here.
+- The roguelike runs and the diary start are built since under "Roguelike runs and the rogue
+  diary start".
 - Not built here: sumo's `SumoSwitchTeamReq` (it edits the team of a running sumo stage, whose
   runtime does not exist), Aster's `SelectAsterMidDifficultyReq` (the Aster kind's mid phase and
   its gallery), and the bartender's formula and order (`bartender.rs` holds only its 7.2 rows; the
   orders need the material-to-formula map and the order matching). Each stays in `stubs.rs`.
+
+### Roguelike runs and the rogue diary start (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMgr`,
+`RogueStageData`, `RogueDiaryActivity` and their `ActivityHandler` requests. The requests with no
+7.2 command id (`UpgradeRoguelikeShikigamiReq`, `TriggerRoguelikeRuneReq`,
+`StartRogueDiaryPlayReq`) are built on the base schema (q368, built on the assumed answer).
+
+- Rows (017, `excel/roguelike.rs`): `RogueStageExcelConfigData` gains `maxLevel`, `maxCoin`,
+  `reviseLevelId`, `preQuestId` and `unlockRuneList`; `RoguelikeRuneExcelConfigData`
+  `defaultUseCount`; `RoguelikeShikigamiExcelConfigData` (one level of a group, level 0 its
+  unlock, with its cost and unlock conds); `RogueDiaryStageExcelConfigData` (each difficulty's
+  dungeon list); and the optional server-only `Server/RoguelikeDungeonWeight.json` (official
+  `RogueDungeonWeightData`: `id`, `stage`, `level`, `dungeonId`, `weight`;
+  `079#roguelike-dungeon-weights`).
+- Run state: `RoguelikeDetailBin` gains official `RogueStageData` per stage
+  (`RoguelikeStageBin`: pass, max passed level, coin C, explore and combat flags, the current
+  level, cached coins B and C, the next level and temporary leave flags, the team, the rune
+  counts, the weight row and dungeon), the shikigami levels and coins B and C (the kind's
+  `coins` hook answers 132 to 134 from them).
+- Entry (`roguelike_run.rs` `start_stage`, game seam `roguelike.rs`):
+  `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, no reply command, so a refusal only logs) runs
+  official `selectAvatarAndEnterInitDungeon`: own world and not in co-op, then no opening
+  roguelike `ACTIVITY_CLOSE`, its closed content `ROGUELIKE_ACTIVITY_CONTENT_CLOSED`, no stage
+  row `FAIL`, a stage not open `ROGUELIKE_DUNGEON_NOT_OPEN`, any stage in combat
+  `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`, an earlier stage not passed
+  `ROGUELIKE_DUNGEON_PRE_STAGE_NOT_FINISHED`, an unfinished pre-quest
+  `ROGUELIKE_DUNGEON_PRE_QUEST_NOT_FINISHED`, then one to four formal avatars onstage and up to
+  four backstage, each once, else `FAIL`. Level 1's dungeon is a weighted pick of the stage
+  level's rows; none is `FAIL`. The revise monster level is official `findReviseLevel`: the
+  stage's `reviseLevelId` grade at the world level (`start_world_level`, standing in for
+  official `calcWorldLevelLimit`), else its last grade, else 0. The dungeon scene keeps the run
+  as `ActivityDungeon::Roguelike`.
+- Team: on joining the level, the seam mirrors the onstage then the backstage avatars (official
+  `addMirrorAvatars`) and fields the onstage mirrors; leaving the scene recalls them. Official
+  passes `AVATAR_SNAPSHOT_TYPE_NONE`; the mirrors here take the crystal link's
+  `ROGUE_ACTIVITY` kind (agent pick).
+- Entering a level sets the stage in combat and explored with the team and the equipped runes at
+  their `defaultUseCount` (level 1), the level, weight row and dungeon, and sends the info. With
+  player-quest it raises `QuestTrigger::EnterRogueDungeon` (official `PostEnterRogueDungeonEvent`,
+  QST-260).
+- Settle (game seam `dungeon.rs` settle chain): a cancel is official's temporary leave and keeps
+  the run. A win before `maxLevel` marks the next level; the last level's win or any loss ends the
+  run: the settle info is filled, coin B is flushed whole and coin C up to `maxCoin`, the runtime
+  is cleared, and a win passes the stage and unlocks its `unlockRuneList`.
+  `EnterRogueDungeonNextLevel` (053) settles the level won once and asks the seam for the next
+  level's dungeon, which keeps the stage's return point; a passed stage just leaves.
+- `TriggerRoguelikeRuneReq` needs the player in the run's level; a chosen rune with uses left
+  loses one, at 0 `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH`, else `FAIL`; the reply always echoes the rune
+  and its uses left.
+- `UpgradeRoguelikeShikigamiReq` (official `upgradeRoguelikeShikigami`): closed content, then a
+  stage in combat (also refusing `EquipRoguelikeRuneReq`), then only the held level plus one up
+  to the group's last, with its unlock conds met (activity day, stage passed, another
+  shikigami's level), paid in coin B from the detail (`ROGUELIKE_COIN_B_NOT_ENOUGH`) or any other
+  item through the item store.
+- The detail adds each stage's records, revise monster level and, in combat, its level, rune
+  counts and team (the mirrors' life state), and the shikigami list.
+- Rogue diary (`rogue_diary.rs`, `NEW_ACTIVITY_ROGUE_DIARY`, 2704): `OPEN_ROGUE_DIARY_STAGE`
+  lists a stage with a row once; `CLOSE_ROGUE_DIARY_CONTENT` is the kind's own close; login
+  catches up both and drops a held progress once the content is closed. `StartRogueDiaryPlayReq`
+  (official `startRogueDiaryPlay`): no opening diary `ACTIVITY_CLOSE`, its closed content
+  `ROGUE_DIARY_CONTENT_CLOSED`, no stage row, a difficulty outside 1 to 3 or a stage not open
+  `FAIL`; a held progress answers success again for its own stage before its dungeon is entered
+  and `FAIL` otherwise; else a progress on the difficulty's first dungeon. The detail lists the
+  stages, the progress and its cards before the dungeon is entered.
+- Not built: the cell runtime (cells, card draws and refreshes, curses, traps, the spring and with
+  it `RogueSwitchAvatarReq`, the coins cells pay, and the cell script calls of 053),
+  `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` and a stage's first pass reward; the diary dungeon
+  runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, card draws, tiredness and
+  `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data.
+- Tests: resources `a_stage_and_a_rune_read_their_7_2_run_columns`,
+  `the_weights_list_a_stage_levels_rows_and_none_for_another_level`,
+  `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`,
+  `a_diary_stages_first_dungeon_is_the_head_of_its_difficultys_list`; feature-activity
+  `roguelike_run.rs` (8), `roguelike.rs` (3) and `rogue_diary.rs` (5); script-feature-activity
+  `enter_rogue_dungeon_next_level_settles_a_runs_level_won_once`. The entry, team, settle,
+  requests and quest trigger are in-game checks under FEA-283 and QST-260.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -6394,9 +6476,9 @@ most need an operator calendar entry, set through admin:
   under "Group link bundles"; luminance and vintage camps register theirs; tests first.
   - [x] Lantern Rite's salvage bundles, as designed under "Lantern Rite salvage stages"; 017's
     salvage rows; tests first.
-- [ ] The roguelike dungeon and rogue diary kinds, as described under "Roguelike dungeon and
-  rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
-  command ids of its start requests and its round room pool fields.
+- [ ] The roguelike dungeon and rogue diary kinds past "Roguelike runs and the rogue diary
+  start": the roguelike cell runtime and the diary dungeon runtime (its round room pool fields
+  wait on client recovery, 017).
 - [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
   map, winter camp and find hilichurl kinds"). The seam for a kind to register its group link
   bundles with 069 is `group_bundle.rs` ("Group link bundles"), which the winter camp stages use.
@@ -7961,3 +8043,10 @@ most need an operator calendar entry, set through admin:
   with `met_actions` returning nothing) and
   `the_close_exec_sets_its_own_flag_and_resends_the_info_each_time`; 051's prepared gallery
   tests. In-game checks under FEA-285 and FEA-283 reworded, not run.
+- [11-30-2026] Roguelike runs and the rogue diary start on
+  `feat/feature-activity-roguelike-runtime` (FEA-283, build-first sprint), as that section says:
+  the run rows and weight loader, the 9347 entry with its mirrored team, the level settle and next
+  level, the stage records, the shikigami upgrade, the rune trigger, `ENTER_ROGUE_DUNGEON`, and
+  the rogue diary kind with its start, each piece its own commit. The three requests with no 7.2
+  command id are built on the assumed answer (q368). Each test failed on `todo!()` first. The
+  cell runtime and the diary dungeon runtime are not built. In-game checks under FEA-283, not run.
