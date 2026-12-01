@@ -241,10 +241,30 @@ pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, sta
         world.entity_mut(scene).insert(context);
     }
     open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
+    add_pick_level_configs(world, scene, &start.context);
     let mut held = world.entity_mut(scene);
     held.insert(start.context);
     if let Some(level) = start.revise_level {
         held.insert(open_shen_world_gadget::SceneReviseLevel(level));
+    }
+}
+
+/// Official effigy `initLevel` and slab `enterLoopDungeon` add each level config pick's configs.
+#[cfg(feature = "feature-activity")]
+fn add_pick_level_configs(
+    world: &mut World,
+    scene: Entity,
+    context: &open_shen_feature_activity::ActivityDungeon,
+) {
+    use open_shen_feature_activity::dungeon_context::level_config_ids;
+    use open_shen_world_dungeon::level_config::add_level_configs;
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(tables) = data.try_activity() else {
+        return;
+    };
+    for id in level_config_ids(tables, context) {
+        add_level_configs(world, scene, id);
     }
 }
 
