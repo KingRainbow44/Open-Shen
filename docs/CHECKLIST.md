@@ -577,14 +577,11 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the base and 7.2 command ids of the rogue diary dungeon requests and notifies, no handler until then): FEA-283 (test)
 - [ ] client recovery (the v72 `ActivityInfo` has no roguelike detail field, its `RoguelikeDungeonActivityDetailInfo` no rune lists): FEA-283 (test)
 - [ ] client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields): FEA-283 (test), QST-260 (test), QST-286 (test)
-- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger, shikigami upgrade and rogue diary start requests, built on the base schema, q368 assumed): FEA-283 (test), PRO-178 (test)
+- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger and shikigami upgrade requests, built on the base schema, q368 assumed): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies, the Bartender, Vintage Market, coin collect skill, Effigy Challenge, Sea Lamp, Lantern Rite fireworks and Fleur Fair requests): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-174 (test), PRO-175 (test), PRO-177 (test), PRO-179 (test), PRO-180 (test)
-- [ ] client recovery (`EnterRoguelikeDungeonNotify` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify` have no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`RogueSwitchAvatarReq` has no 7.2 command id; built on the base schema, q368 assumed): FEA-283 (test)
-- [ ] client recovery (`RoguelikeCardGachaNotify`'s 7.2 command id: the 7.2 dump maps none, 7.0's is 23615): FEA-283 (test)
-- [ ] client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps none, 7.0's is 26589): FEA-283 (test)
-- [ ] client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only its reply, 7652): FEA-283 (test)
+- [ ] client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
@@ -732,6 +729,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify` and `StartRogueDiaryPlayReq`, 009 12-01): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)

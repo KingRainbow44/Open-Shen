@@ -7218,3 +7218,40 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_gcg_player_field_takes_the_refresh_count_at_623`,
     `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`. In-game checks under
     PRO-319, PRO-320 and PRO-321, not run.
+- [12-01-2026] (12:53:41) `docs/roguelike-v72-message-recovery`, client recovery for the roguelike
+  and rogue diary messages without a 7.2 command (FEA-283, PRO-178), read statically from the
+  7.2 client: its message classes by field shape and by the 7.2 obfuscated names of known fields
+  (each field name keeps one obfuscated name across 7.2 messages, e.g. `stage_id`, `difficulty`,
+  `dungeon_id`, `cell_id`, `is_can_refresh`), and its packet code. No command id was found, so
+  nothing enters `overrides.json`.
+  - The 7.2 client has no such message:
+    - `RoguelikeCardGachaNotify`: the 7.2 name of `is_can_refresh` is in one class only,
+      `DoRoguelikeDungeonCardGachaRsp` 29382. That reply is the one roguelike reply the client
+      reads: its dispatcher (0x1534AB7E0) has cases 29382 and 21232 only; the handler
+      (0x153495D70) toasts a non-zero retcode, else posts the card list and the bool as client
+      event 197, read only by 0x148550AC0, which sends nothing itself.
+      `DoRoguelikeDungeonCardGachaReq` has no 7.2 class (none holds only `dungeon_id` and
+      `cell_id`), so 29382 can reach the client only unrequested.
+    - `RoguelikeEffectDataNotify`: nine 7.2 classes have `RogueEffectRecord`'s shape (a uint32
+      list, two uint32 and a bool); none is listed twice by any class.
+    - `EnterRoguelikeDungeonNotify`: no class holds two `uint64` lists and a map,
+      `RoguelikeRuneRecord` is held only by `RogueStageInfo`, no class of `RogueCellInfo`'s
+      shape is a map value, and the client has no `RogueCellState` enum (no enum value names a
+      rogue cell state).
+    - `StartRogueDiaryPlayReq` and its reply: no class holds `stage_id` and `difficulty` alone,
+      and `RogueDiaryAvatar` (an `ActivityDungeonAvatar`, a status list and two uint32) has no
+      7.2 class, nor its disable status enum. Every message holding that avatar
+      (`RogueDiaryRepairInfoNotify` among them) is absent with it.
+  - No command: `TriggerRoguelikeCurseNotify` (no 7.2 command has a uint32 list, a bool and two
+    uint32; official 3.4 gives it no command id either).
+  - Not placed, the shape too common and no field's 7.2 name known:
+    `SelectRoguelikeDungeonCardReq` (one uint32) and its reply (a retcode and a uint32; 7.0's was
+    7652), `DisableRoguelikeTrapNotify` (one uint32), `RoguelikeEffectViewReq` (two uint32 lists,
+    ten commands) and its reply, and
+    `RoguelikeRefreshCardCostUpdateNotify` (two uint32). The only command holding `item_id`'s 7.2
+    name beside one uint32 is 27634 (`item_id` 5, a uint32 at 9); no dispatcher case for it was
+    found, so it reads as a client request, not this notify.
+  - Found on the way, not mapped here: `ActivityInfo` holds the roguelike detail at 7.2 field
+    1468 under official's own spelling, `roguelike_dungoen_info`, which the dump names; base's
+    `roguelike_dungeon_info` does not pair with it, so v72 drops the field. A `names.toml` entry
+    or base rename maps it (follow-up for the protocol repository).
