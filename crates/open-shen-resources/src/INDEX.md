@@ -801,9 +801,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `keep_whole_hangouts` keeps only the rows of the coop series' mains (`hangout_mains`)
   whose every step has one.
 - `server/recommendation.rs`: `GameplayRecommendationRow` (`avatarId`, `skills`, `reliquaries`,
-  `elementReliquaries`) with `RecommendedSkills`, `RecommendedMainProps` and `MainPropShare`, a
-  row of the optional `Server/GameplayRecommendation.json` (official 3.4
-  `GameplayRecommendationAvatarConfig`).
+  `elementReliquaries`, the 7.2 `weapons`) with `RecommendedSkills`, `RecommendedMainProps`,
+  `MainPropShare` and `RecommendedWeapon`, a row of the optional
+  `Server/GameplayRecommendation.json` (official 3.4 `GameplayRecommendationAvatarConfig`).
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
