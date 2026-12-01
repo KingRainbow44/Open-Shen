@@ -783,7 +783,7 @@ pub(crate) fn running_with(world: &World, scene: Entity, uid: Uid) -> Vec<Entity
 pub(crate) struct InfoPending;
 
 /// Official `gallery_uid_set_`: a player plays one gallery of a scene at a time.
-fn in_running_gallery(world: &World, scene: Entity, uid: Uid) -> bool {
+pub fn in_running_gallery(world: &World, scene: Entity, uid: Uid) -> bool {
     !running_with(world, scene, uid).is_empty()
 }
 
