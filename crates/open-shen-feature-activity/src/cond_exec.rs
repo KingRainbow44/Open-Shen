@@ -26,6 +26,7 @@ use crate::info::send_info;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::region_search;
+use crate::roguelike;
 use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::vintage;
@@ -75,6 +76,8 @@ pub(crate) enum CondAction {
     OpenCoinCollectLevel(u32),
     /// An `ElectroherculesBattleStageExcelConfigData` id.
     OpenElectroherculesStage(u32),
+    /// A `RogueStageExcelConfigData` id.
+    OpenRoguelikeStage(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -174,9 +177,11 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::ElectroherculesBattleOpenLevel => {
             CondAction::OpenElectroherculesStage(nth(params, 0)?)
         }
+        Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
-        | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
+        | Action::CloseGravenInnocenceContent
+        | Action::CloseRoguelikeDungeonContent => CondAction::CloseContent,
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
     };
@@ -381,6 +386,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::OpenElectroherculesStage(stage) => {
             electrohercules::open_stage(world, player, activity, stage)
+        }
+        CondAction::OpenRoguelikeStage(stage) => {
+            roguelike::open_stage(world, player, activity, stage)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
@@ -644,6 +652,14 @@ mod tests {
             (
                 exec(Action::ElectroherculesBattleOpenLevel, &["3"]),
                 CondAction::OpenElectroherculesStage(3),
+            ),
+            (
+                exec(Action::OpenRoguelikeDungeonStage, &["2"]),
+                CondAction::OpenRoguelikeStage(2),
+            ),
+            (
+                exec(Action::CloseRoguelikeDungeonContent, &[]),
+                CondAction::CloseContent,
             ),
             (
                 exec(Action::CommonCloseContent, &[]),

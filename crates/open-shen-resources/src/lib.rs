@@ -317,6 +317,7 @@ pub use excel::reunion::{
     ReunionSignInRow, ReunionTables, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
+pub use excel::roguelike::{ActivityEntryRow, RogueStageRow, RoguelikeRuneRow, RoguelikeTables};
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
     RoleCombatScheduleRow,

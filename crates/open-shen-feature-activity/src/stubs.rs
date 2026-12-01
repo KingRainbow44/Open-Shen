@@ -14,11 +14,10 @@ use open_shen_proto::game::{
     ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CrystalLinkEnterDungeonReq,
     CrystalLinkEnterDungeonRsp, EchoShellTakeRewardReq, EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp, EnterIrodoriChessDungeonReq,
-    EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
-    FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
-    FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
-    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    EnterIrodoriChessDungeonRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
+    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
+    FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
+    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
@@ -75,7 +74,6 @@ activity_stubs! {
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
     EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
-    EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
@@ -120,7 +118,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last seventeen are the game seam's: dungeon starts, plays, the arena, rewards, a skill.
-    const HANDLED: [&str; 39] = [
+    const HANDLED: [&str; 40] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -133,6 +131,7 @@ mod tests {
         "ChannellerSlabSaveAssistInfoReq",
         "ChannellerSlabTakeoffBuffReq",
         "ChannellerSlabWearBuffReq",
+        "EquipRoguelikeRuneReq",
         "ExpeditionRecallReq",
         "ExpeditionStartReq",
         "ExpeditionTakeRewardReq",

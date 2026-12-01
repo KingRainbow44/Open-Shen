@@ -49,6 +49,8 @@ pub enum NewActivityActionType {
     OpenCrystalLinkLevel,
     OpenCoinCollectLevel,
     ElectroherculesBattleOpenLevel,
+    OpenRoguelikeDungeonStage,
+    CloseRoguelikeDungeonContent,
     OpenRegionSearch,
     CloseRegionSearch,
 }
@@ -112,6 +114,10 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL" => Self::OpenCoinCollectLevel,
             "NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL" => {
                 Self::ElectroherculesBattleOpenLevel
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_ROGUELIKE_DUNGEON_STAGE" => Self::OpenRoguelikeDungeonStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT" => {
+                Self::CloseRoguelikeDungeonContent
             }
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
@@ -289,6 +295,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL"),
             Some(NewActivityActionType::ElectroherculesBattleOpenLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_ROGUELIKE_DUNGEON_STAGE"),
+            Some(NewActivityActionType::OpenRoguelikeDungeonStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT"),
+            Some(NewActivityActionType::CloseRoguelikeDungeonContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

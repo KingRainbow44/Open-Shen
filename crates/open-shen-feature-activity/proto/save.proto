@@ -414,6 +414,16 @@ message ElectroherculesDetailBin {
   repeated uint32 open_stages = 1;
 }
 
+// `ActivityRecordBin.detail` of a roguelike dungeon: official `RoguelikeDungeonScheduleBin`'s part.
+message RoguelikeDetailBin {
+  // Ascending stage id, each once.
+  repeated uint32 open_stages = 1;
+  // Ascending unlocked rune id, each once.
+  repeated uint32 runes = 2;
+  // In the request's order.
+  repeated uint32 equipped_runes = 3;
+}
+
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
 message MistTrialDetailBin {
   // Level row id to its record.

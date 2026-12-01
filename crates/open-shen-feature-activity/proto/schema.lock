@@ -221,6 +221,10 @@ message OpActivityRecordBin
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
   field 4 bonus_drops uint32 implicit
+message RoguelikeDetailBin
+  field 1 open_stages uint32 repeated
+  field 2 runes uint32 repeated
+  field 3 equipped_runes uint32 repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit
