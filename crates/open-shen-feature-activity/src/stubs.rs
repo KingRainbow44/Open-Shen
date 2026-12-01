@@ -5,28 +5,24 @@ use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BartenderCancelOrderReq,
-    BartenderCancelOrderRsp, BartenderCompleteOrderReq, BartenderCompleteOrderRsp,
-    BartenderGetFormulaReq, BartenderGetFormulaRsp, BlessingAcceptGivePicReq,
-    BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp,
-    ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp,
-    ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
-    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
-    CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
-    EchoShellTakeRewardReq, EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq,
+    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BartenderCompleteOrderReq,
+    BartenderCompleteOrderRsp, BartenderGetFormulaReq, BartenderGetFormulaRsp,
+    BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq,
+    ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq,
+    ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq,
+    ChannelerSlabLoopDungeonTakeFirstPassRewardRsp, ChannelerSlabSaveAssistInfoReq,
+    ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp,
+    CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
     ElectroherculesBattleSelectDifficultyRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
     FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
-    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
-    SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
-    SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
-    SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
-    SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
-    SelectEffigyChallengeConditionRsp, SpiceActivityFinishMakeSpiceReq,
-    SpiceActivityFinishMakeSpiceRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
+    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
+    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
+    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
+    SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
     StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
     StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
     TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
@@ -64,7 +60,6 @@ macro_rules! activity_stubs {
 // Every command pair of the base schema's `cmd_activity.proto` the base handlers leave over.
 activity_stubs! {
     AkaFesRhythmFinishPlayReq => AkaFesRhythmFinishPlayRsp,
-    BartenderCancelOrderReq => BartenderCancelOrderRsp,
     BartenderCompleteOrderReq => BartenderCompleteOrderRsp,
     BartenderGetFormulaReq => BartenderGetFormulaRsp,
     BlessingAcceptGivePicReq => BlessingAcceptGivePicRsp,
@@ -75,7 +70,6 @@ activity_stubs! {
     CoinCollectChooseSkillReq => CoinCollectChooseSkillRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
-    EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
@@ -83,16 +77,13 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
     GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
-    GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
-    SalesmanTakeRewardReq => SalesmanTakeRewardRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
     SelectAsterMidDifficultyReq => SelectAsterMidDifficultyRsp,
     SelectEffigyChallengeConditionReq => SelectEffigyChallengeConditionRsp,
-    SpiceActivityFinishMakeSpiceReq => SpiceActivityFinishMakeSpiceRsp,
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
     StartBuoyantCombatGalleryReq => StartBuoyantCombatGalleryRsp,
     StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
@@ -124,20 +115,24 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last fourteen are the game seam's: nine dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 36] = [
+    /// The last fifteen are the game seam's: dungeon starts, a play, the arena, rewards, a photo.
+
+    const HANDLED: [&str; 41] = [
+
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
         "ActivityTakeScoreRewardReq",
         "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",
+        "BartenderCancelOrderReq",
         "ChannellerSlabLoopDungeonSelectConditionReq",
         "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
         "ChannellerSlabLoopDungeonTakeScoreRewardReq",
         "ChannellerSlabSaveAssistInfoReq",
         "ChannellerSlabTakeoffBuffReq",
         "ChannellerSlabWearBuffReq",
+        "EchoShellTakeRewardReq",
         "ExpeditionRecallReq",
         "ExpeditionStartReq",
         "ExpeditionTakeRewardReq",
@@ -148,6 +143,8 @@ mod tests {
         "GetActivityScheduleReq",
         "GetExpeditionAssistInfoListReq",
         "LeyLineChallengeSetReliquaryReq",
+        "SalesmanTakeRewardReq",
+        "SpiceActivityFinishMakeSpiceReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
         "EnterChessDungeonReq",
@@ -162,6 +159,7 @@ mod tests {
         "LeyLineChallengeConfirmTeamReq",
         "LeyLineChallengeTakeReliquaryRewardReq",
         "CrystalLinkEnterDungeonReq",
+        "GravenInnocencePhotoFinishReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

@@ -16,7 +16,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
   passes, last picks in `SlabLoopPicksBin`, last difficulty), the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the Graven Innocence's `GravenInnocenceDetailBin` and `GravenCampStageBin`, the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  best scores), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
   touch, best score and last marks), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
   `ExpeditionPathBin`, the
   fungus fighter's
@@ -24,7 +24,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
   bargains, the booth gadget, the open hunting stages) and `VintageBargainBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
-  `LanternRiteDetailBin` (salvage stages),
+  `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
+  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
@@ -51,6 +52,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
+- `src/bartender.rs`: Official `BartenderActivity`'s order cancel (`BartenderCancelOrderReq`):
+  `ACTIVITY_CLOSE` without an opening bartender, `FAIL` once its content closed, else 0.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -139,6 +142,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   candidate team); `ChallengeEnd`, `DungeonEnd`, `challenge_settle_detail` and
   `dungeon_settle_detail`, which route an effigy or slab loop context to its settle; `entered`,
   which keeps a slab loop entry's picks.
+- `src/echo_shell.rs`: The `ECHO_SHELL` kind (official `EchoShellActivity`): `EchoShellDetailBin`'s
+  taken rewards and shells, summer time dungeon chests and shells and passed dungeons;
+  `take_reward` (`EchoShellTakeRewardReq`), `take_shell` with `EchoShellUpdateNotify`,
+  `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
   `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
@@ -230,8 +237,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/graven_innocence.rs`: The `GRAVEN_INNOCENCE` kind (official `GravenInnocenceActivity`,
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
   world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
-  watchers) and opening the next, and the detail.
-  Photo objects, race scores, carve edits and coins are not built.
+  watchers) and opening the next, `finish_photo` (`GravenInnocencePhotoFinishReq`: kept photo
+  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
+  Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -315,8 +323,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   it follows an info carrying the detail, which the client's auto-pick needs: a
   `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
   `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
-- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
-  `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
+- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin,
+  `MAIN_WORLD_SCENE` (the big world, 3) and `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived (a settle, or the drop of an
   open record whose schedule ended, expires its met conds first), watchers added on open and spawn
@@ -387,6 +395,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
   player-core's `WeaponSaleRatio`.
+- `src/salesman.rs`: Official `onSalesmanTakeRewardReq`: answers 0 with nothing done.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
@@ -412,10 +421,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
   auto sign-in at login, the daily refresh, a level up and the refresh timer,
   `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
+- `src/spice.rs`: The `SPICE` kind (official `SpiceActivity`): stages opened by the
+  `OPEN_SPICE_STAGE` exec, else on the row's open day (079), and `finish_make_spice`
+  (`SpiceActivityFinishMakeSpiceReq`: materials for a spice, the two make watchers); the detail.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
-  dungeon starts (the Irodori chess one among them) and the trial avatar reward are the game seam's, the crystal link entry stubbed
-  too for builds without world-play.
+  dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
+  are the game seam's, the crystal link entry stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

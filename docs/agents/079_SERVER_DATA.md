@@ -5291,3 +5291,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
   the flower answers are guess only.
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
+
+### Spice stage opens
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 1"; `open-shen-feature-activity`
+  `spice.rs`).
+- **Missing:** the server conds of spice activity 5125 (cond group 512501): which cond opens each
+  `ActivitySpiceStageDataExcelConfigData` stage through `NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE`, and
+  what it waits on (a day, a quest). Without them the stand-in opens a stage on the row's
+  `openDayIndex`, which ignores any quest gate.
+- **Why server-side:** official opens a stage only from that cond exec (`SpiceActivity::execAction`
+  in hk4e-sources); the conds' `meetExec` lives in the server cond table, which 7.2 strips. Official
+  3.4 carries them for the earlier run, 5066 (5066003 to 5066009: day N and quest 7166302 finished).
+- **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for activity 5125:
+  `spice_info.spice_stage_data_list` (`stage_id`, `is_open`), each time it changes, with the
+  login's day index and the player's finished quests around the change.
+- **Derivation:** the first info listing a stage open gives its cond: `DAYS_GREAT_EQUAL` the day
+  index, plus `QUEST_FINISH` of a quest finished just before when the day alone came earlier; one
+  cond row per stage with an `OPEN_SPICE_STAGE` exec naming it.
+- **Recoverable:** full for the day; the quest gate only when a quest finish precedes the open.
+- **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-1` (FEA-285).

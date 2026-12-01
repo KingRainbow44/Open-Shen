@@ -10,6 +10,7 @@ use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::crystal_link::CrystalLinkTables;
 use crate::excel::delivery::DeliveryTables;
+use crate::excel::echo_shell::EchoShellTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
@@ -30,6 +31,7 @@ use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
 use crate::excel::salvage::SalvageTables;
+use crate::excel::spice::SpiceTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
 use crate::excel::watcher::TriggerConfig;
@@ -1369,6 +1371,8 @@ pub struct ActivityTables {
     pub reunion: ReunionTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
+    pub echo_shell: EchoShellTables,
+    pub spice: SpiceTables,
     pub trial_avatar: TrialAvatarActivityTables,
     pub op: OpActivityTables,
 }
@@ -1478,6 +1482,8 @@ impl ActivityTables {
             reunion: ReunionTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
+            echo_shell: EchoShellTables::load(pack, &mut errors),
+            spice: SpiceTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
             op: OpActivityTables::load(pack, &mut errors),
         };
@@ -1565,6 +1571,8 @@ impl ActivityTables {
         counts.extend(self.reunion.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
+        counts.extend(self.echo_shell.row_counts());
+        counts.extend(self.spice.row_counts());
         counts.extend(self.trial_avatar.row_counts());
         counts.extend(self.op.row_counts());
         counts

@@ -461,11 +461,18 @@ message GravenInnocenceDetailBin {
   map<uint32, uint32> race_max_scores = 2;
   repeated uint32 open_photo_stages = 3;
   repeated uint32 open_carve_stages = 4;
+  // By photographed object.
+  map<uint32, GravenPhotoObjectBin> photo_objects = 5;
 }
 
 message GravenCampStageBin {
   uint32 level_id = 1;
   bool is_finished = 2;
+}
+
+message GravenPhotoObjectBin {
+  uint32 param = 1;
+  uint32 finish_time = 2;
 }
 
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
@@ -568,6 +575,33 @@ message LeyLineClearBin {
 
 message LeyLineTeamBin {
   repeated uint32 avatar_ids = 1;
+}
+
+// Official `EchoShellActivity`'s schedule bin.
+message EchoShellDetailBin {
+  // Ascending reward ids.
+  repeated uint32 taken_rewards = 1;
+  // Ascending shell ids.
+  repeated uint32 taken_shells = 2;
+  // Dungeon id to the chests and shells taken in it.
+  map<uint32, EchoShellDungeonBin> dungeons = 3;
+  // Ascending dungeon ids.
+  repeated uint32 passed_dungeons = 4;
+}
+
+message EchoShellDungeonBin {
+  uint32 taken_chests = 1;
+  uint32 taken_shells = 2;
+}
+
+// Official `SpiceActivity`'s schedule bin.
+message SpiceDetailBin {
+  // Ascending stage ids.
+  repeated uint32 open_stages = 1;
+  // Stage id to its successful makes.
+  map<uint32, uint32> success_times = 2;
+  // Official `increase_avatar_fetter_limit_times_`: the highest open stage's limit.
+  uint32 fetter_limit_times = 3;
 }
 
 // The `feature-activity/sign-ins` part; modelled on the official `PlayerSignInCompBin`.

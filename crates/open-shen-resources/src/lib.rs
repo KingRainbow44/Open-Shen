@@ -167,6 +167,9 @@ pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
     DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
+pub use excel::echo_shell::{
+    EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,
+};
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, EffigyV2OverallRow,
@@ -340,6 +343,7 @@ pub use excel::shop::{
     ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
     ShopmallRecommendRow,
 };
+pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,

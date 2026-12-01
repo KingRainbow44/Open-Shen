@@ -801,6 +801,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::SpiceMakeFormulaTimes),
+    leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
@@ -808,6 +810,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
+    leaf(T::GravenInnocencePhotoCompleteNum),
     leaf(T::GravenInnocenceCampFinishLevel),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageDecorationComplete),
@@ -1168,6 +1171,14 @@ mod tests {
     }
 
     #[test]
+    fn the_spice_make_kinds_are_leaves_the_spice_reports() {
+        for kind in [T::SpiceMakeFormulaTimes, T::SpiceMakeFormulaSuccessfulTimes] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
     fn bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports() {
         let mode = handler(T::BounceConjuringScore).map(|entry| &entry.mode);
 
@@ -1283,6 +1294,13 @@ mod tests {
     #[test]
     fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
         let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report() {
+        let mode = handler(T::GravenInnocencePhotoCompleteNum).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

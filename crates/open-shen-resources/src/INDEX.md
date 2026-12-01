@@ -251,6 +251,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
+- `excel/echo_shell.rs`: 062's `EchoShellTables` (`EchoShellExcelConfigData` with its related
+  dungeon, the rewards by shell count, the summer time dungeons with their scrambled chest and
+  shell totals) and `is_related_dungeon`.
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
   (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
@@ -518,6 +521,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
   with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
+- `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
+  stage rows' materials, fetter limit and open day).
 - `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding,
   the client's begin conds as `TalkCond` with trailing blank params dropped, and their comb),
   `TalkExec`, `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.

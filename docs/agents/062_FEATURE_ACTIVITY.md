@@ -3364,9 +3364,9 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
   check here, so a closed content still finishes its level.
 - Detail: every camp stage (its level, the first while closed), race level, photo and carve
   stage with its open state; `is_content_closed`.
-- Not built: photo objects (no 7.2 `GravenInnocencePhotoFinishReq` command id; tracking marks
-  need the server-only `photoGroupVarName`), race scores (no race gallery settle), carve edits,
-  coins, the photo finish event and its watchers.
+- Not built: photo tracking marks (they need the server-only `photoGroupVarName`), race scores
+  (no race gallery settle), carve edits and coins. The photo objects are under "Stubbed requests,
+  part 2".
 - Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
   `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
   `a_finished_camp_level_moves_its_own_watcher_only`,
@@ -4561,7 +4561,106 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   orders, since its unlocks only matter to them.
 
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
-above, and its rows leave `stubs.rs` in the same change.
+above, and its rows leave `stubs.rs` in the same change. The bartender cancel is built on the base
+schema under "Stubbed kinds, part 1" (build-first sprint).
+
+### Stubbed kinds, part 1 (`salesman.rs`, `echo_shell.rs`, `spice.rs`, `bartender.rs`, agent, FEA-285)
+
+Build-first sprint, on the banked answer (q368): a request with no 7.2 command id is built on the
+base schema and its in-game check stays blocked on client recovery. Each part is official 3.4's
+class cut to its stubbed request and the state that request reads; the rows leave `stubs.rs`.
+
+- Salesman (`NEW_ACTIVITY_SALESMAN`, 3): official `onSalesmanTakeRewardReq` returns 0 at once,
+  no check, no grant, nothing echoed. `salesman::on_take_reward` answers the default response.
+  7.2 maps both messages (23930, 28712).
+- Echo shell (`NEW_ACTIVITY_ECHO_SHELL`, 1602; 5033 and 5084): `EchoShellDetailBin` keeps the
+  taken rewards, the taken shells, each summer time dungeon's taken chests and shells and the
+  passed dungeons. `take_reward` (official `takeReward`): no opening echo shell is
+  `ACTIVITY_CLOSE` (the reply then echoes no id); no reward row, fewer taken shells than its
+  `shellCount`, or a reward taken is `FAIL`; then `check_grant` of the row's reward
+  (`ECHO_SHELL_REWARD`, limit 1602), grant, record, info. `take_shell` (official `addVoice`,
+  for the shell gadget, not built): no row is `FAIL`, a taken shell is `Ok` with nothing done,
+  else it is recorded, counted in its summer time dungeon when the player is in one, and
+  `EchoShellUpdateNotify` (403) goes out, then the info. `on_chest_opened` and
+  `on_dungeon_finished` (official `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a
+  summer time dungeon row, and a pass of a dungeon some shell names (`relatedDungeonID`), are
+  recorded and the info sent. The detail lists every summer time dungeon row (7.2 scrambles its
+  counts: `GDLGGMDMIOO` the chests, `NNDJLCLCJPD` the shells, read against official 3.4's
+  table). Not wired: the game seam does not yet call the three entry points (no shell gadget,
+  chest or dungeon hook). Not
+  built: official `initEventObserver`'s `ClimateMeterFullEvent` half (`onClimateMeterFullEvent`:
+  `triggerHeroCourseTransfer`, `triggerSeaMistSurroundTransfer`).
+- Spice (`NEW_ACTIVITY_SPICE`, 2602; 5066 and 5125): `SpiceDetailBin` keeps the open stages,
+  each stage's successful makes and the fetter limit. A stage opens through the server-only
+  `OPEN_SPICE_STAGE` cond exec (official `openStage`: each id in turn, a rowless one stopping
+  the rest, the limit raised to the stage's `fetterIncCntLimit`, then the info). An activity
+  whose conds carry no such exec (5125: 079 "Spice stage opens") opens a stage once the
+  record's day index reaches the row's `openDayIndex`, at start, login and the daily refresh,
+  the last sending the info (agent pick). `finish_make_spice` (official
+  `onSpiceActivityFinishMakeSpiceReq`): no opening spice is `ACTIVITY_CLOSE` (no echo); no stage
+  row or a closed stage is `FAIL`; a failed make moves `SPICE_MAKE_FORMULA_TIMES` only; a
+  success checks the stage's materials (any shortfall `ITEM_COUNT_NOT_ENOUGH`, as official
+  answers 609), the activity's spice row (`FAIL` without one), the bag for one spice
+  (`SPICE_ACTIVITY_MAKE_SPICE`, limit 2602), then pays, grants, counts the stage and moves
+  `SPICE_MAKE_FORMULA_TIMES` and `SPICE_MAKE_FORMULA_SUCCESSFUL_TIMES` (both `param[0]` the
+  stage, new 061 leaves). No info after a make, as official. The food giving half
+  (`SpiceActivityProcessFoodReq`, the giving event, `current_increase_avatar_fetter_times`) is
+  not built: neither request has a base command id.
+- Bartender (`NEW_ACTIVITY_BARTENDER`, 2502; 5062): only `onBartenderCancelOrderReq`, which
+  undoes nothing: no opening bartender is `ACTIVITY_CLOSE`, a closed content `FAIL`, else 0,
+  the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` runs as the common close (its room
+  scene lock is not built). Not built: the formula table and order matching behind
+  `BartenderGetFormulaReq` and `BartenderCompleteOrderReq` (official
+  `internalGetFormulaAndAffix`, the material-to-formula map with its affix expansion,
+  `chooseMeetOrderFromTask`), the material, story, level and develop unlock execs and the
+  detail; their stubs stay.
+- Not built in part 1: the blessing picture (`BlessingAcceptGivePicReq` reads received records
+  only `BlessingGiveFriendPicReq` fills, which has no base command id), the Lantern Rite
+  fireworks reform (`LanternRiteDoFireworksReformReq` needs a reform started by
+  `LanternRiteStartFireworksReformReq`, no base command id), the rhythm festival
+  (`AkaFesRhythmFinishPlayReq`: official 3.4 has no AkaFes logic) and the Sea Lamp
+  contributions (no 3.4 logic, retire-only). Part 2 covers the arena, buoyant combat,
+  electrohercules, sumo, coin collect skill, Aster mid difficulty, Graven photo, gacha reward
+  and the roguelike runes and shikigami.
+
+Tests: `salesman.rs` `the_reward_request_answers_success_with_nothing_granted_or_echoed`;
+`echo_shell.rs` `a_reward_pays_once_its_shell_count_is_taken_and_only_once`,
+`a_reward_without_a_row_or_the_activity_closed_is_refused`,
+`a_shell_is_taken_once_notified_and_counted_in_its_summer_time_dungeon`,
+`a_taken_shell_resends_the_info_listing_it`,
+`chests_count_only_in_summer_time_dungeons_and_only_related_dungeons_pass`; `spice.rs`
+`without_an_open_exec_a_stage_opens_on_its_day_and_raises_the_fetter_limit`,
+`an_open_exec_opens_its_stages_and_no_day_does`,
+`a_successful_make_pays_the_materials_for_one_spice_and_moves_both_watchers`,
+`a_failed_make_pays_nothing_and_moves_only_the_make_watcher`,
+`a_closed_stage_a_rowless_stage_or_a_closed_activity_is_refused`; `bartender.rs`
+`a_cancel_answers_success_while_the_content_is_open_and_fail_once_closed`,
+`a_cancel_without_the_opening_activity_answers_activity_close`; 017 `echo_shell.rs` and
+`spice.rs` row reads. In-game checks under FEA-285.
+
+### Stubbed requests, part 2 (agent, FEA-285 batch 2, build-first sprint)
+
+Requests of the stub list read against official 3.4 and built on their base schema shapes. None
+has a 7.2 command id, so each in-game check stays blocked on client recovery (human banked q368,
+assumed). Each built request leaves `stubs.rs` in its own hunk.
+
+- Graven Innocence photos (`graven_innocence.rs`, seam `graven_innocence.rs`): official
+  `finishPhoto`. `finish_photo(scene, object_id, param)`: an opening 2015 with its content open
+  (else `ACTIVITY_CLOSE`), a current scene (else `AVATAR_NOT_ON_SCENE`) that is the big world 3
+  (else official's 531, `SCENE_GROUP_NOT_MATCH`), the first photo stage row listing the object,
+  open, with fewer kept objects of that stage than its `objectLimitNum` and the object not kept
+  yet (each else `FAIL`). The object keeps its param and finish time (`photo_objects` in
+  `GravenInnocenceDetailBin`), `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` (061's leaf, official
+  `GravenInnocencePhotoFinishWatcher`: one step when `param[0]`'s id list holds the object) is
+  reported and the info resent; the detail lists every kept object. Official never sets a photo
+  stage finished, so `is_finished` stays false. The tracking marks are not built (above).
+  Tests: `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`,
+  `a_stage_takes_photos_up_to_its_object_limit`,
+  `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`,
+  `a_photo_is_refused_outside_the_big_world_and_without_a_scene`,
+  `a_photo_needs_the_opening_activity_with_its_content_open`,
+  `the_detail_lists_each_photographed_object`; 061's
+  `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`. In-game: FEA-285.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -7185,3 +7284,22 @@ most need an operator calendar entry, set through admin:
   `FleurFairDetailBin` (lock blessed) and `obtainCoinLimit` read by 017. Test
   `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit` seen failing on `todo!()`
   first. WLD-349's in-game checks reworded to the tokens, not run.
+- [11-30-2026] FEA-285 part 1 on `feat/feature-activity-stub-kinds-1`, designed under "Stubbed
+  kinds, part 1": the salesman reward, the echo shell kind, the spice kind (the server exec, else
+  the row's open day, 079 "Spice stage opens") and the bartender order cancel, built on the base
+  schema on the banked answer (q368) where 7.2 has no command id. Not built: the bartender
+  formulas and orders, the blessing picture accept, the Lantern Rite fireworks reform, the rhythm
+  festival and the Sea Lamp contributions; the echo shell's gadget, chest and dungeon hooks are
+  not wired in the game seam. Tests seen failing first, except the 017 row reads and the 061
+  leaf check, written with their code. In-game checks under FEA-285, not run.
+- [11-30-2026] (build-first sprint, FEA-285 batch 2) Built the Graven Innocence photos under
+  "Stubbed requests, part 2": `finish_photo` and its seam handler, the kept objects in the
+  detail and `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` as 061's leaf; its stub row is gone. Not
+  built in this batch: buoyant combat, electrohercules, sumo, coin collect skill, Aster mid
+  difficulty, gacha reward, the 3.4 arena start, the Irodori chess entry, the roguelike runes,
+  shikigami and avatar switch, the rogue diary start and the roguelike dungeon kind (FEA-283).
+  Tests seen failing first. In-game check under FEA-285, not run.
+- [11-30-2026] Review fixes on `feat/feature-activity-stub-kinds-1`, with FEA-285 part 2 merged:
+  `take_shell` resends the info after `EchoShellUpdateNotify`, as official `addVoice` (test
+  `a_taken_shell_resends_the_info_listing_it`, seen failing first); the kinds share one
+  `MAIN_WORLD_SCENE`; the Graven photo check is blocked on PRO-181, not client recovery.

@@ -51,6 +51,8 @@ pub enum NewActivityActionType {
     OpenIrodoriMasterStage,
     OpenRegionSearch,
     CloseRegionSearch,
+    OpenSpiceStage,
+    CloseBartenderContent,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -113,6 +115,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
+            "NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE" => Self::OpenSpiceStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT" => Self::CloseBartenderContent,
             _ => return None,
         };
 
@@ -255,6 +259,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE"),
             Some(NewActivityActionType::OpenVintageHuntingStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),
+            Some(NewActivityActionType::CloseBartenderContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE"),
+            Some(NewActivityActionType::OpenSpiceStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),

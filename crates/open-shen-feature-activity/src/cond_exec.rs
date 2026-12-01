@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::MAIN_WORLD_SCENE;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gear;
@@ -27,12 +28,10 @@ use crate::record::{Activities, CondState};
 use crate::region_search;
 use crate::sale::{self, SaleChange};
 use crate::score;
+use crate::spice;
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
-
-/// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
-const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// One parsed `NewActivityExec` the base runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +71,8 @@ pub(crate) enum CondAction {
     OpenVintageHuntingStages(Vec<u32>),
     /// `IrodoriMasterLevelExcelConfigData` ids.
     OpenIrodoriMasterStages(Vec<u32>),
+    /// `ActivitySpiceStageDataExcelConfigData` ids.
+    OpenSpiceStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -169,7 +170,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
         Action::OpenIrodoriMasterStage => CondAction::OpenIrodoriMasterStages(listed(params)?),
+        Action::OpenSpiceStage => CondAction::OpenSpiceStages(readable(params)?),
         Action::CommonCloseContent
+        | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
@@ -374,6 +377,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenIrodoriMasterStages(levels) => {
             irodori::open_master_levels(world, player, activity, &levels)
         }
+        CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
@@ -640,6 +644,14 @@ mod tests {
             (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
+            ),
+            (
+                exec(Action::CloseBartenderContent, &[]),
+                CondAction::CloseContent,
+            ),
+            (
+                exec(Action::OpenSpiceStage, &["2", "x", "3"]),
+                CondAction::OpenSpiceStages(vec![2, 3]),
             ),
             (
                 exec(Action::OpenRegionSearch, &["1001"]),
