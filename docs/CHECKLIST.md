@@ -585,7 +585,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
-- [ ] client recovery (the world watcher messages, `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `TakeWorldWatcherRewardReq` with its batch form, are in neither the base schema nor the 7.2 dump's names): QST-292, QST-291 (test)
+- [ ] client recovery (the world watcher messages, `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `TakeWorldWatcherRewardReq` with its batch form, are named in the v65, v66 and v70 `name_translation.toml` but their 7.2 command ids are not recovered): QST-292, QST-291 (test)
 - [ ] client recovery (the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)

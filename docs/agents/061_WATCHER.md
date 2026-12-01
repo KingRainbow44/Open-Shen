@@ -394,9 +394,11 @@ impl PushTips {
 the 3.4 or 4.0 data has it, so this design follows the 7.2 data and the 7.2 messages' shapes.
 Its rows are open-world goals (offering quests, local legends, the holiday memory book):
 `FINISH_QUEST_AND` (54), `COMBAT_CONFIG_COMMON` (47), `FINISH_PARENT_QUEST_AND` (42),
-`FINISH_QUEST_OR` (2), `FINISH_DIFF_GALLERY` (1) and `COMBAT_MULTICOND_CONFIG_COMMON` (1). Every
-kind runs on the existing handlers; the combat rows name a level ability's modifier, whose
-`ServerFinishWatcherMixin` steps them through `add_raw` like any other kind.
+`FINISH_QUEST_OR` (2), `FINISH_DIFF_GALLERY` (1) and `COMBAT_MULTICOND_CONFIG_COMMON` (1). All but
+`FINISH_DIFF_GALLERY` run on the existing handlers; that kind has none yet (QST-145's post-3.4
+kinds), so its one row, the holiday memory book 100000000, is added but never moves. The combat
+rows name a level ability's modifier, whose `ServerFinishWatcherMixin` steps them through
+`add_raw` like any other kind.
 
 1. Owner: this crate, as for global watchers. At `PlayerPhase::Spawned` every row not
    `isDisuse` is added as `WatcherId::new(WatcherKind::World, row id)` with its
@@ -410,9 +412,11 @@ kind runs on the existing handlers; the combat rows name a level ability's modif
    `TakeWorldWatcherRewardReq` and `TakeWorldWatcherRewardBatchReq` with their replies, refused
    with `RETCODE_WORLD_WATCHER_REWARD_NOT_FINISHED` (14451) or `_TAKEN` (14452); the reward is the
    row's `rewardID` under the item limit type of its `WorldWatcherRewardedGoalConfigData` group.
-   None of these messages is in the base schema, the 7.2 dump names none of them, and the reward's
-   action reason and item limit types have no base code, so the take, its saved taken flag and the
-   notifies wait on their recovery (QST-292).
+   The v65, v66 and v70 `name_translation.toml` in the protocol crate name them (v70 also the
+   batch forms and `WorldWatcherInfoUpdateNotify`), but neither the base schema nor the 7.2 dump
+   does, so their 7.2 command ids are not recovered; the reward's action reason and item limit
+   types have no base code either. The take, its saved taken flag and the notifies wait on that
+   recovery (QST-292).
 
 ```rust
 /// Every row not disused, added as `WatcherKind::World`; a world move re-adds them.
@@ -2937,8 +2941,9 @@ achievements) under the feature each proves:
   audit of main found `WorldWatcherConfigData` never loaded and `WatcherKind::World` never
   added, so QST-139's "world watchers run on the engine" did not hold. Resources load the table
   (017, same date); `world_watcher.rs` owns it ("World watchers"): every row not disused is
-  added at `Spawned` and steps through the existing handlers, a finished one stays live. 3.4 has
-  no world watchers, so the owner and the live-from-spawn rule follow the 7.2 data; `condId` is
-  open question 3, built on the assumed answer (every row live). The reward take and the world watcher
-  notifies (QST-292) are not built: their messages are in neither the base schema nor the 7.2
-  dump's names. Tests seen failing on a `todo!()` stub first. Not run.
+  added at `Spawned` and steps through the existing handlers (`FINISH_DIFF_GALLERY` has none, so
+  its one row never moves), a finished one stays live. 3.4 has no world watchers, so the owner
+  and the live-from-spawn rule follow the 7.2 data; `condId` is open question 3, built on the
+  assumed answer (every row live). The reward take and the world watcher notifies (QST-292) are
+  not built: the v65, v66 and v70 name translations name their messages, but their 7.2 command
+  ids are not recovered. Tests seen failing on a `todo!()` stub first. Not run.

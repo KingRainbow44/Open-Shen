@@ -9229,15 +9229,15 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - unit-tested: player-watcher `taking_a_reward_finishes_the_tips_and_grants_once`, `one_bad_tip_refuses_the_whole_batch`
   - see also: PRO-154
   - [x] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list, open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip shows as claimed and its reward cannot be claimed again.
-- [x] **QST-291** World watchers (`WorldWatcherConfigData`: offering quests, local legends, the holiday memory book) are live from spawn, every row not disused, and step through the watcher engine like any other kind; a finished one stays live.
+- [x] **QST-291** World watchers (`WorldWatcherConfigData`: offering quests, local legends, the holiday memory book) are live from spawn, every row not disused, and step through the watcher engine on the existing handlers; a finished one stays live. `FINISH_DIFF_GALLERY` has no handler yet (QST-145), so its one row, the holiday memory book 100000000, is added but never moves.
   - unit-tested: player-watcher `every_world_watcher_row_not_disused_is_live_from_spawn`, `a_finish_quest_and_world_watcher_steps_once_its_quests_finish_and_stays_live`; resources `the_real_pack_world_watcher_rows_load`, `a_world_watcher_row_reads_its_trigger_target_and_reward`
   - plan: 061 ("World watchers")
-  - [ ] **In-game:** log in with the gate trace on; the burst's `WatcherAllDataNotify` lists world watcher 100001001 (`FINISH_QUEST_AND` quest 7600341).
+  - [ ] **In-game:** log in with the gate trace on; the burst's `WatcherAllDataNotify` lists world watcher 100001001 (`FINISH_QUEST_AND` quest 7600341), the client log shows no error for the world watcher ids, and the achievements menu still opens with its counts.
   - [ ] **In-game:** finish quest 7600341 on an account that has not; world watcher 100001001 reaches 1 of 1 (relog: the burst still lists it, and its progress shows done wherever the 7.2 client shows world watchers).
     - blocked: client recovery (the world watcher notifies have no base or 7.2 message, QST-292)
     - blocked: human decision (061 open question 3: what `condId` gates)
 - [ ] **QST-292** A finished world watcher's reward is taken (`TakeWorldWatcherRewardReq` and its batch form: refused while unfinished or once taken, else the row's `rewardID` under its rewarded goal's item limit), the taken flag is saved, and the client is told each world watcher's progress and taken flag (`WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify`).
-  - blocked: client recovery (none of the world watcher messages is in the base schema or named in the 7.2 dump; the reward's action reason and item limit types have no base code)
+  - blocked: client recovery (the world watcher messages are named in the v65, v66 and v70 `name_translation.toml` but in neither the base schema nor the 7.2 dump, so their 7.2 command ids are not recovered; the reward's action reason and item limit types have no base code)
   - plan: 061 ("World watchers")
   - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once and a second claim is refused.
 
