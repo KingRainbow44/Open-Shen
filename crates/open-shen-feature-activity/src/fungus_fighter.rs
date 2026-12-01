@@ -21,6 +21,7 @@ use tracing::warn;
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
+use crate::fungus_training::progress_detail;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::activity_info;
 use crate::kind::ActivityKind;
@@ -280,19 +281,36 @@ pub fn start_training(
     }
 
     let detail = read(world, player, activity).unwrap_or_default();
-    let cultivated = |id: &&u32| find(&detail, **id).is_some_and(|held| held.is_cultivate);
-    let valid = row.valid_fungus_id_list.iter().filter(cultivated);
-    let candidates: BTreeSet<u32> = valid.copied().collect();
-    let context = FungusFighterDungeon {
-        cur_round: u32::from(!candidates.is_empty()),
-        candidates,
-        ..FungusFighterDungeon::default()
+    let context = match detail.training_snapshots.get(&dungeon_id.0) {
+        Some(snapshot) => FungusFighterDungeon {
+            rand_index: snapshot.rand_index,
+            monster_pool: snapshot.monster_pool.clone(),
+            cur_round: snapshot.cur_round,
+            ..FungusFighterDungeon::default()
+        },
+        None => fresh_training_context(&detail, row),
     };
     Ok(DungeonStart {
         dungeon_id,
         context: ActivityDungeon::FungusFighter(context),
         revise_level: None,
     })
+}
+
+/// Official `isFungusValidForDungeon` over the row's fungus: held and cultivated.
+fn fresh_training_context(
+    detail: &FungusFighterDetailBin,
+    row: &FungusTrainingDungeonRow,
+) -> FungusFighterDungeon {
+    let cultivated = |id: &&u32| find(detail, **id).is_some_and(|held| held.is_cultivate);
+    let valid = row.valid_fungus_id_list.iter().filter(cultivated);
+    let candidates: BTreeSet<u32> = valid.copied().collect();
+
+    FungusFighterDungeon {
+        cur_round: u32::from(!candidates.is_empty()),
+        candidates,
+        ..FungusFighterDungeon::default()
+    }
 }
 
 /// What a training run settles with: official `cur_runtime_data_`'s time and gallery counts.
@@ -559,7 +577,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..FungusTrainingDungeonDetail::default()
         });
 
+    let progress = detail.training_snapshots.values().map(progress_detail);
+
     Some(Detail::FungusFighterInfo(FungusFighterDetailInfo {
+        training_dungeon_progress_detail_list: progress.collect(),
         fungus_detail_list: fungus.collect(),
         plot_stage_detail_list: plots.collect(),
         training_dungeon_detail_list: trainings.collect(),
@@ -568,13 +589,16 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-fn opening(world: &World, player: Entity) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
+pub(crate) fn opening(
+    world: &World,
+    player: Entity,
+) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::FungusFighter);
     opening.ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
 /// `opening`, then official `isContentClosed`: the `COMMON_CLOSE_CONTENT` exec has run.
-fn opening_content(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
+pub(crate) fn opening_content(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
     let (activity, _) = opening(world, player)?;
     let record = world
         .get::<Activities>(player)
@@ -623,7 +647,11 @@ fn capture_step(config: &WatcherConfig, fungus_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*fungus_id)).then_some(Step::Add(1))
 }
 
-fn read(world: &World, player: Entity, activity: ActivityId) -> Option<FungusFighterDetailBin> {
+pub(crate) fn read(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+) -> Option<FungusFighterDetailBin> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let detail = FungusFighterDetailBin::decode(&record.detail[..]).unwrap_or_else(|error| {
         warn!("fungus fighter {activity:?}: unreadable detail, read as fresh: {error}");
@@ -632,7 +660,12 @@ fn read(world: &World, player: Entity, activity: ActivityId) -> Option<FungusFig
     Some(detail)
 }
 
-fn write(world: &mut World, player: Entity, activity: ActivityId, detail: &FungusFighterDetailBin) {
+pub(crate) fn write(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    detail: &FungusFighterDetailBin,
+) {
     let mut bytes = Vec::new();
     detail.encode(&mut bytes);
     if let Some(mut activities) = world.get_mut::<Activities>(player)
@@ -642,7 +675,7 @@ fn write(world: &mut World, player: Entity, activity: ActivityId, detail: &Fungu
     }
 }
 
-fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
+pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };

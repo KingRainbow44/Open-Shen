@@ -30,6 +30,7 @@ pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
+pub mod fungus_training;
 pub mod gacha_activity;
 pub mod gcg_festival;
 pub mod gcg_pve;
