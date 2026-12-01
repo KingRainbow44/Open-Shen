@@ -228,6 +228,9 @@ fn build(r: &mut Registrar) {
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             activity::register_quest(r);
+            if r.has(open_shen_world_dungeon::PLUGIN.name) {
+                roguelike::register_quest(r);
+            }
         }
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]

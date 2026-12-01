@@ -8,6 +8,7 @@ use open_shen_feature_activity::roguelike_run::{
 };
 use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
+use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
     RoguelikeSelectAvatarAndEnterDungeonReq, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
@@ -32,6 +33,25 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(trigger_roguelike_rune);
     r.on_event(on_left_scene);
     r.on_intent(enter_next_level);
+}
+
+/// Official `PostEnterRogueDungeonEvent`, on every entry of a run's level, a re-entry included.
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world
+            .resource_mut::<InfoHooks>()
+            .joining
+            .push(raise_enter_trigger);
+    });
+}
+
+fn raise_enter_trigger(world: &mut World, player: Entity, scene_id: SceneId) {
+    let scene = scene_entity(world, scene_id);
+    let context = scene.and_then(|scene| world.get::<ActivityDungeon>(scene));
+    if let Some(ActivityDungeon::Roguelike(run)) = context {
+        let stage_id = run.stage_id;
+        trigger(world, player, QuestTrigger::EnterRogueDungeon { stage_id });
+    }
 }
 
 /// The 7.2 client sends 9347 but has no reply command, so a refusal only logs.

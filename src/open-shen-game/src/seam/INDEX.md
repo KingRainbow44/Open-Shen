@@ -604,7 +604,8 @@ and info hooks, and the moderation callout.
   only logs) after the own single world check, the level's mirrored team on joining (onstage
   fielded) and recalled on leaving, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
   settle detail and the `EnterRoguelikeNextLevel` executor (the next level keeping the stage's
-  return point, or out once passed).
+  return point, or out once passed); with player-quest, `QuestTrigger::EnterRogueDungeon` on
+  every entry of a run's level.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
