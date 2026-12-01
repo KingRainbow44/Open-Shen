@@ -26,12 +26,11 @@ use open_shen_proto::game::{
     SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
     SelectEffigyChallengeConditionRsp, SpiceActivityFinishMakeSpiceReq,
     SpiceActivityFinishMakeSpiceRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
-    StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
-    TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
-    UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
-    UpgradeRoguelikeShikigamiRsp, VintageMarketDeliverItemReq, VintageMarketDeliverItemRsp,
-    VintageMarketFinishStorePlayReq, VintageMarketFinishStorePlayRsp,
+    StartRogueDiaryPlayReq, StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp,
+    TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq,
+    TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
+    UpgradeRoguelikeShikigamiReq, UpgradeRoguelikeShikigamiRsp, VintageMarketDeliverItemReq,
+    VintageMarketDeliverItemRsp, VintageMarketFinishStorePlayReq, VintageMarketFinishStorePlayRsp,
     VintageMarketStartStorePlayReq, VintageMarketStartStorePlayRsp,
     VintageMarketStoreChooseStrategyReq, VintageMarketStoreChooseStrategyRsp,
     VintageMarketStoreUnlockSlotReq, VintageMarketStoreUnlockSlotRsp,
@@ -92,7 +91,6 @@ activity_stubs! {
     SelectEffigyChallengeConditionReq => SelectEffigyChallengeConditionRsp,
     SpiceActivityFinishMakeSpiceReq => SpiceActivityFinishMakeSpiceRsp,
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq => StartBuoyantCombatGalleryRsp,
     StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
     TakeEffigyFirstPassRewardReq => TakeEffigyFirstPassRewardRsp,
@@ -122,8 +120,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last fifteen are the game seam's: dungeon starts, plays, the arena, rewards, a skill.
-    const HANDLED: [&str; 37] = [
+    /// The last sixteen are the game seam's: dungeon starts, plays, the arena, rewards, a skill.
+    const HANDLED: [&str; 38] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -161,6 +159,7 @@ mod tests {
         "CrystalLinkEnterDungeonReq",
         "CoinCollectChooseSkillReq",
         "ElectroherculesBattleSelectDifficultyReq",
+        "StartBuoyantCombatGalleryReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

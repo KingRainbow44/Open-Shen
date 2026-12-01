@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer};
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
+use crate::excel::buoyant_combat::BuoyantCombatTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::crystal_link::CrystalLinkTables;
@@ -1302,6 +1303,7 @@ pub struct ActivityTables {
     pub chess: ChessTables,
     pub fungus: FungusTables,
     pub gear: GearTables,
+    pub buoyant_combat: BuoyantCombatTables,
     pub electrohercules: ElectroherculesTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
@@ -1411,6 +1413,7 @@ impl ActivityTables {
             chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
+            buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
             electrohercules: ElectroherculesTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
@@ -1497,6 +1500,7 @@ impl ActivityTables {
         counts.extend(self.irodori_chess.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gear.row_counts());
+        counts.extend(self.buoyant_combat.row_counts());
         counts.extend(self.electrohercules.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());

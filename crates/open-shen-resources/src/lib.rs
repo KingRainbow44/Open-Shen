@@ -134,6 +134,7 @@ pub use excel::bargain::BargainRow;
 pub use excel::bounce_conjuring::{
     BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
 };
+pub use excel::buoyant_combat::{BuoyantCombatLevelRow, BuoyantCombatRow, BuoyantCombatTables};
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };

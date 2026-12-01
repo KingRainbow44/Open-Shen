@@ -3,6 +3,7 @@
 pub mod arena_challenge;
 pub mod assist;
 pub mod bounce_conjuring;
+pub mod buoyant_combat;
 pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;

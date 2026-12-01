@@ -12,6 +12,8 @@ pub mod audit;
 mod avatar;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod bounce_conjuring;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod buoyant_combat;
 #[cfg(feature = "world-play")]
 mod char_amusement;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -222,6 +224,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
         bounce_conjuring::register(r);
+        buoyant_combat::register(r);
         char_amusement::register_activity(r);
         chess::register(r);
         coin_collect::register(r);
