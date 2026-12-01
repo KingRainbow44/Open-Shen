@@ -8896,3 +8896,43 @@ fn the_gcg81_slice_four_is_playable() {
 
     assert_eq!(unplayable, Vec::<u32>::new());
 }
+
+const OVERLOAD_BLESSING: u32 = 331012;
+const PURSUING_FIRE: u32 = 303121;
+
+#[test]
+fn overload_blessing_offers_pursuing_fire_or_thunderstrike_after_an_overloaded_and_leaves() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1301, 1201, 1101], FOES);
+    play_new(&mut duel, catalog, A, OVERLOAD_BLESSING, &[]);
+    aura(&mut duel, B, Element::Electro);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let offer = offered(&duel);
+    let left = in_play(&duel, A, OVERLOAD_BLESSING).len();
+    pick_card(&mut duel, catalog, A, PURSUING_FIRE);
+
+    assert_eq!(offer, [PURSUING_FIRE, THUNDERSTRIKE]);
+    assert_eq!(left, 0);
+    assert_eq!(held(&duel, A, PURSUING_FIRE).len(), 1);
+}
+
+#[test]
+fn pursuing_fire_draws_and_plays_the_costliest_card_free_after_three_opposing_switches() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    play_new(&mut duel, catalog, A, PURSUING_FIRE, &[]);
+    let switch = r#"{"type": "ChangeOnstage", "to": "OpponentNext"}"#;
+    for _ in 0..3 {
+        effect(&mut duel, catalog, A, switch);
+    }
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let (cards, rolled) = (hand_size(&duel, A), dice(&duel, A));
+
+    b_passes(&mut duel, catalog);
+
+    let fire = in_play(&duel, A, PURSUING_FIRE)[0];
+    assert_eq!(in_play(&duel, A, FILLER).len(), 1);
+    assert_eq!((hand_size(&duel, A), dice(&duel, A)), (cards, rolled));
+    assert_eq!(token(&duel, fire, COUNTER), 0);
+}
