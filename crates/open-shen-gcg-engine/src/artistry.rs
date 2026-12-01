@@ -169,8 +169,11 @@ impl Duel {
                 return;
             }
             self.auto_actions += 1;
+            self.write_attacks(catalog);
             self.auto_turn(catalog);
         }
+
+        self.write_attacks(catalog);
     }
 
     /// `current`'s next living character, left to right after its last actor, takes the turn.
@@ -701,5 +704,29 @@ mod tests {
             reason: Reason::AbcRecalculate,
         };
         assert!(msgs(&packs).contains(&&written));
+    }
+
+    #[test]
+    fn an_attack_change_during_the_battle_is_written_again_after_the_turn() {
+        let arm = r#"{"name": "Test_Arm", "on_use": [
+            {"type": "CreateCard", "card": 900001,
+                "place": {"type": "Status", "on": "Character"}}]}"#;
+        let catalog = armed()
+            .skill(11011, "Test_Arm", SkillTag::Normal, &[], 1)
+            .script("Test_Arm", arm)
+            .build();
+        let (mut duel, _) = prepared(&catalog);
+        let a = duel.field(Controller::A).characters[0];
+
+        let packs = battle(&catalog, &mut duel);
+
+        let rewritten = Msg::TokenChange {
+            card: a,
+            token: TokenKey::ABC_ATK,
+            before: 3,
+            after: 5,
+            reason: Reason::AbcRecalculate,
+        };
+        assert!(msgs(&packs).contains(&&rewritten));
     }
 }
