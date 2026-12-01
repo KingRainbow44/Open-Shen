@@ -312,7 +312,12 @@ pub(crate) struct Attendance {
 }
 pub(crate) struct Rules { daily_max: u32, stages: u32, resin_per_stage: u32 }
 pub enum PointSource { Chest(GadgetId), Quest }
-pub(crate) fn chest_points(config: &DailyAttendanceConfig, json_name: &str) -> u32;
+pub enum ChestTier { Common, Exquisite, Precious, Luxurious }
+impl ChestTier {
+    pub(crate) fn of(json_name: &str) -> Self;              // the `_Lv` digit
+    pub(crate) fn points(self, config: &DailyAttendanceConfig) -> u32;
+}
+pub fn chest_tier(data: &ResourcePack, gadget: GadgetId) -> ChestTier;
 impl Attendance {
     fn earn(&mut self, rules: Rules, points: u32);          // past the max goes to long_term
     fn spend_resin(&mut self, rules: Rules, resin: u32);    // long_term back onto the bar
@@ -337,17 +342,17 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
 - Earning (the client lists the sources, "complete quests, collect specific objects, open
   chests, or obtain event-related rewards", and no amounts): an opened chest earns its opener
   points by its tier, a quarter stage (100) for a common or exquisite chest and half a stage
-  (200) for a precious or luxurious one (human assumption for the amounts). The tier is the 7.2
-  client's chest label, the gadget's English name in the pack's name index ("Common Chest",
-  "Exquisite Chest", "Precious Chest", "Luxurious Chest"; human, 11-28-2026: follow the
-  client's labels). A chest with no label falls back to the digit after `_Lv` in its config
-  name as official 3.4's chest names read it: `Lv1` common, `Lv2` and `Lv3` exquisite, `Lv4`
-  precious, `Lv5` luxurious. A suffix after the digit (`_Lv4_V70`, `_Lv5_UnderWater`) keeps its
-  tier; a chest with neither counts as common (agent). Client recovery: the 7.2 text map carries
-  no gadget names, so the pack's name index gives chests their config names and every tier
-  comes from the digit; official 3.4 labels eight chests off their digit (`_Lv2` 70210021 to
+  (200) for a precious or luxurious one (human assumption for the amounts). The tier is the
+  digit after `_Lv` in its config name as official 3.4's chest names read it: `Lv1` common, `Lv2`
+  and `Lv3` exquisite, `Lv4` precious, `Lv5` luxurious (human, 11-28-2026: follow the client's
+  labels; the digit agrees with the 7.2 client's "Precious Chest" for the `_Lv4` chest
+  70211121, and no pack source carries the client's labels). A suffix after the digit
+  (`_Lv4_V70`, `_Lv5_UnderWater`) keeps its tier; a chest without a level counts as common
+  (agent). Known gap: official 3.4 names eight chests off their digit (`_Lv2` 70210021 to
   70210024 common; `SceneObj_Chest_NormalChest` 70210003 and 70210006 exquisite, 70210004
-  precious, 70210005 luxurious), which a pack with those labels in its name index corrects.
+  precious, 70210005 luxurious), which changes no points under the default amounts. The
+  Remarkable chests 70211150 and 70211151 (`_Lv4`) are a kind of their own in 3.4 and read
+  precious here; the night chests 70211156 to 70211163 carry their 3.4 level in the digit.
   A finished parent quest that is not a commission (`DQ`) earns 200 (agent
   guess). The daily max defaults to 1600 (400 a stage, a multiple of the client's 100 step).
   Only in the player's own world and with the page open. Collected objects and event rewards
@@ -692,8 +697,9 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
 6. Encounter chest tiers: the 7.2 client labels the `_Lv4` chest 70211121 a precious chest, while
    the build followed the 11-24 ruling (`Lv3` precious, `Lv4` luxurious). Answered (human,
    11-28-2026): follow the client's labels and official 3.4's points. Built (QST-123, 12-01
-   entry): the tier is the chest's label, else its `_Lv` digit as official 3.4 labels it. The
-   official amounts are server-only (`079#encounter-point-amounts`), so the defaults stay.
+   entry): the tier is the `_Lv` digit as official 3.4 names the chests, which agrees with the
+   client's label for 70211121. The official amounts are server-only
+   (`079#encounter-point-amounts`), so the defaults stay.
 
 ## Progress
 
@@ -1576,17 +1582,15 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   `params[1]` as a `,` list of entries; the three record-only talk execs log and skip a bad row
   instead of failing the talk; QST-102 is unbuilt again, partial (recorded, nothing reads or sends
   it).
-- [12-01-2026] (11:17:33) Encounter chest tiers by the 7.2 client's labels on
+- [12-01-2026] (11:17:33) Encounter chest tiers by official 3.4's chest names on
   `feat/player-quest-encounter-chest-labels` (open question 6, human, 11-28-2026). Design:
-  `ChestTier { Common, Exquisite, Precious, Luxurious }` with `ChestTier::of(label, json_name)`
-  (the label first, else the `_Lv` digit as official 3.4 labels it: 2 and 3 exquisite, 4
-  precious, 5 luxurious, else common) and `ChestTier::points`; `daily::chest_tier(data, gadget)`
-  reads the label as the gadget's English name from `ResourcePack::try_names` (new, `None` in a
-  pack loaded without names). Unit test
-  `a_chest_takes_its_label_else_its_level_and_one_with_neither_counts_as_common` and pack test
-  `the_7_2_client_labels_the_lv4_chest_70211121_precious`, both seen failing on `todo!()` first.
-  Pack facts: of the 321 `Chest` gadget rows none carries a chest label in the name index, so all
-  take the digit; 46 change tier (9 `_Lv3` precious to exquisite, 37 `_Lv4` luxurious to
-  precious). The eight chests official 3.4 labels off their digit are listed under Earning as
-  client recovery. Points per tier keep the defaults (`079#encounter-point-amounts`). In-game
-  check under QST-123 reworded, not run.
+  `ChestTier { Common, Exquisite, Precious, Luxurious }` with `ChestTier::of(json_name)` (the
+  `_Lv` digit as official 3.4 names the chests: 2 and 3 exquisite, 4 precious, 5 luxurious, else
+  common), `ChestTier::points` and `daily::chest_tier(data, gadget)`. Unit test
+  `a_chest_takes_its_level_and_one_without_a_known_level_counts_as_common` and pack test
+  `the_lv4_chest_70211121_reads_precious`, both seen failing on `todo!()` first. Review fix: a
+  first cut read the client's label from the pack's name index first; no pack source carries
+  those labels, so that branch and `ResourcePack::try_names` were removed. Under the default
+  amounts only `_Lv3` chests change points (200 to 100). The eight chests official 3.4 names off
+  their digit are listed under Earning as a known gap. Points per tier keep the defaults
+  (`079#encounter-point-amounts`). In-game check under QST-123 reworded, not run.

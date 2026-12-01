@@ -480,7 +480,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
 - [ ] **QST 9.16** Story co-op (hangouts) (3 tests): QST-130, QST-131, QST-135, QST-232
-- [ ] **QST 9.14** Encounter points (1 test): QST-125
+- [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
@@ -769,7 +769,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4667, 4668, 4686, 4690, 4698, 4702 and 5021): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
-- [ ] server data (079 "Encounter point amounts"): QST-123 (test), QST-231, PLT-269
+- [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
 - [ ] server data (079 "Exhibition keys, series and displays"): FEA-345 (test)
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
