@@ -486,11 +486,17 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
     }
 }
 
-/// Official `commonCloseContent`: once per schedule, then the info.
+/// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
-    if mark_content_closed(world, player, activity) {
-        send_info(world, player, activity);
+    if !mark_content_closed(world, player, activity) {
+        return;
     }
+
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(row) = data.activity().activities.get(activity.0) {
+        (kind_of(world, &row.activity_type).on_content_closed)(world, player, activity);
+    }
+    send_info(world, player, activity);
 }
 
 /// False when there is no record or its content was closed already.
@@ -941,6 +947,15 @@ mod tests {
     }
 
     #[test]
+    fn an_open_section_exec_without_a_section_number_is_refused() {
+        let bad: [&[&str]; 4] = [&[], &[""], &["section"], &["-1"]];
+        for params in bad {
+            let exec = exec(Action::FleurFairOpenDungeonSection, params);
+            assert_eq!(parse(&exec), Err(ExecError::BadParams), "{params:?}");
+        }
+    }
+
+    #[test]
     fn a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs() {
         let row = camp_cond();
         let group = GroupId(133_002_165);
@@ -1058,9 +1073,12 @@ mod tests {
 
         assert!(harness.record(FUNGUS).content_closed);
         let infos = harness.sent_of::<ActivityInfoNotify>();
-        assert_eq!(infos.len(), 1);
-        let info = infos[0].activity_info.as_ref().unwrap();
-        assert!(info.is_common_content_closed);
+        let closed = infos.iter().map(|notify| {
+            let info = notify.activity_info.as_ref();
+            info.is_some_and(|info| info.is_common_content_closed)
+        });
+        // Fungus fighter's own hook sends one more, as official's `clearBinData` does.
+        assert_eq!(closed.collect::<Vec<_>>(), [true, true]);
     }
 
     fn mail_configs(harness: &Harness) -> Vec<u32> {

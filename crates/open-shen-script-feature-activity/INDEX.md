@@ -66,12 +66,12 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   check: no 7.2 script calls it.
 - `src/fungus_fighter.rs`: `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams`
   (`{0, 0, 0}` on failure, official's), `SetCurFungusFighterTrainingParams` and
-  `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request,
-  its command id not in the maintainer-supplied 7.2 version dump, fills it) over 062's
+  `GetCurFungusFighterTrainingValidBackupFungusIdList` (the running training's alive backups,
+  062's `valid_backup_fungus`) over 062's
   `FungusFighter` context on a fungus fighter dungeon of that type, and `IsFungusCaptured` over the scene owner's opening `FUNGUS_FIGHTER` record (-1 without
   it or for a monster no fungus is captured as).
-- `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
-  changed): the Graven Innocence kind and its photo records are not built (053).
+- `src/graven.rs`: `InvaildGravenPhotoBundleMark`: the scene owner's opening Graven Innocence
+  marks the bundle invalid (062's `invalid_photo_bundle`); nil either way.
 - `src/hide_and_seek.rs`: `GetHideAndSeekPlayIndex` (the scene owner's opening `HIDEANDSEEK`
   counter, 0 without it) and `GetHideAndSeekPlayerSkillList` (`uid`'s camp's gallery indexes off
   its own activity; `{}` without one, which every 7.2 skill is, 079).

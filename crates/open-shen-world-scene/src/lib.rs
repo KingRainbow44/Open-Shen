@@ -24,6 +24,7 @@ pub mod peer;
 pub mod persist;
 pub mod players;
 pub mod proto;
+pub mod room_lock;
 pub mod scene;
 pub mod tags;
 pub mod team;

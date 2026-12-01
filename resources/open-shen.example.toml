@@ -93,6 +93,7 @@ area_polygon_check = false
 climate_meter = true
 strict_point_scene = false
 strict_force_sync = false
+strict_projector_owner = false
 world_spawns = false
 
 [game.world.speed_check]

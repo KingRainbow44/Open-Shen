@@ -30,6 +30,8 @@ mod crystal_link;
 mod draft;
 mod dungeon;
 mod dungeon_entry;
+#[cfg(feature = "feature-activity")]
+mod echo_shell;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod effigy_v2;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -44,6 +46,8 @@ mod fishing;
 mod fleur_fair;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod fungus_training;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
 #[cfg(all(feature = "feature-activity", feature = "feature-widget"))]
@@ -88,6 +92,7 @@ mod rand_task;
 pub(crate) mod rename_audit;
 #[cfg(feature = "feature-reunion")]
 mod reunion;
+mod reunion_brief;
 mod revive;
 #[cfg(feature = "feature-activity")]
 mod roguelike;
@@ -121,6 +126,8 @@ mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
 mod widget;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod winter_camp;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
@@ -153,6 +160,7 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    reunion_brief::register(r);
     weather_lock::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
@@ -222,6 +230,7 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        echo_shell::register(r);
         graven_innocence::register(r);
         trial_avatar::register_reward(r);
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
@@ -251,6 +260,7 @@ fn build(r: &mut Registrar) {
         electrohercules::register(r);
         fleur_fair::register(r);
         fungus_fighter::register(r);
+        fungus_training::register(r);
         hide_and_seek::register(r);
         irodori_chess::register(r);
         irodori_master::register(r);

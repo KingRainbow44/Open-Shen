@@ -15,6 +15,7 @@ message OwnedSceneBin
   reserved 5
   reserved 6
   field 7 weather_areas SceneWeatherAreasBin implicit
+  field 8 room_locked bool implicit
 message OwnedWorldCompBin
   field 1 scenes OwnedSceneBin repeated
   field 2 level_tags uint32 repeated
@@ -27,6 +28,7 @@ message ScenePresenceCompBin
   field 3 prev_pos open_shen.common.VecBin implicit
   field 4 prev_rot open_shen.common.VecBin implicit
   field 5 resume_at_prev bool implicit
+  field 6 pending_room_locks map<uint32,bool> repeated
 message SceneTagOpBin
   field 1 tag uint32 implicit
   field 2 remove bool implicit

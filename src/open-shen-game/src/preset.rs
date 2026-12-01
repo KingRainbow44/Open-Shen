@@ -22,6 +22,7 @@ use open_shen_world_combat::{CombatConfig, CombatLimits};
 use open_shen_world_dungeon::DungeonConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
+use open_shen_world_gadget::projector::ProjectorRules;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::dynamic::{PatternScripts, load_pattern_scripts};
@@ -64,6 +65,7 @@ pub struct WorldPreset {
     gather: GatherConfig,
     drop: DropConfig,
     interact_log: InteractLogLimit,
+    projector: ProjectorRules,
     /// `None` only in tests; a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
     region: RegionId,
@@ -161,6 +163,9 @@ impl WorldPreset {
                 interval: Duration::from_millis(game.world.interact_log.interval_ms),
                 limit: game.world.interact_log.limit,
                 min_count: game.world.interact_log.min_count,
+            },
+            projector: ProjectorRules {
+                owner_only: game.world.strict_projector_owner,
             },
             scripts: None,
             region: RegionId(game.region_id),
@@ -290,6 +295,7 @@ impl WorldPreset {
         world.insert_resource(self.gather);
         world.insert_resource(self.drop);
         world.insert_resource(self.interact_log);
+        world.insert_resource(self.projector);
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
@@ -814,13 +820,14 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_world_carries_the_group_gather_drop_and_interact_log_sections() {
+    fn a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections() {
         let game = sections(
             "[groups]\nunload_delay_ms = 5000\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n\
              unlisted_npc_born = false\n\
              [world.gather]\nrespawn_after_ms = 1000\n\
              [world.drop]\nmax_split_count = 4\n\
-             [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n",
+             [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n\
+             [world]\nstrict_projector_owner = true\n",
         );
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
         let groups = resource::<GroupLoadConfig>(&preset);
@@ -838,6 +845,7 @@ mod tests {
             (log.interval, log.limit, log.min_count),
             (Duration::from_secs(2), 3, 1)
         );
+        assert!(resource::<ProjectorRules>(&preset).owner_only);
     }
 
     #[test]

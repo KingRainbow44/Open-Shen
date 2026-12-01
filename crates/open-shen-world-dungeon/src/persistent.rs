@@ -570,6 +570,7 @@ mod tests {
             owner_location: Some(SceneLocation::default()),
             tag_ops: vec![tag],
             weather_areas: Some(WeatherAreas::default()),
+            room_locked: false,
         };
         let other = OwnedScene {
             tag_ops: vec![tag],

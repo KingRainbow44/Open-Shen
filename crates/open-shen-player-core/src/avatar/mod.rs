@@ -1,9 +1,11 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
+mod anim;
 mod depot;
 pub mod expedition;
 mod fashion;
 pub mod fetter;
+mod focus;
 pub mod force;
 mod info;
 mod level;
@@ -178,9 +180,11 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(expedition::on_call_back);
     registrar.on_request(expedition::on_get_reward);
     registrar.on_request(expedition::on_start);
+    registrar.on_request(anim::on_change_anim_hash);
     registrar.on_request(fashion::on_avatar_change_costume);
     registrar.on_request(fashion::on_avatar_wear_flycloak);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
+    registrar.on_request(focus::on_focus_avatar);
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_avatar_recommendation);

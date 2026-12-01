@@ -71,6 +71,8 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_all);
     r.on_request(handlers::on_interrupt);
     r.on_request(multistage::chess::on_pick_card_req);
+    r.on_request(multistage::foundation::on_foundation_req);
+    r.on_request(multistage::on_finish_stage_req);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -97,6 +99,9 @@ fn init(world: &mut World, _: &WorldInit) {
     register_gallery_kind(world, gallery::vintage_hunting::DEF);
 
     let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks
+        .entity
+        .push(multistage::foundation::foundation_content);
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
     hooks.leaving.push(seal::on_leaving);

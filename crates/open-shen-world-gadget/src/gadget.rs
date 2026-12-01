@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
-    StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
+    EchoShellInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
+    SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
+    scene_gadget_info,
 };
 use open_shen_resources::{ChestDropFixRow, ConfigCommon};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -40,6 +41,7 @@ use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
 use crate::custom_gadget::CustomGadgetTree;
 use crate::death::DieDrop;
+use crate::echo_shell::EchoShell;
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::fish_pool::SavedFishPool;
@@ -445,6 +447,13 @@ fn insert_kind(
         GadgetType::ViewPoint if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(View);
         }
+        GadgetType::EchoShell if script.and_then(|script| script.interact_id).is_none() => {
+            let voice_id = script.and_then(|script| script.arguments.first().copied());
+            let shell = EchoShell {
+                voice_id: voice_id.unwrap_or(0),
+            };
+            world.entity_mut(entity).insert(shell);
+        }
         GadgetType::Vehicle => {
             world.entity_mut(entity).insert(Vehicle::default());
         }
@@ -667,6 +676,11 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         Some(scene_gadget_info::Content::CustomGadgetTreeInfo(
             crate::custom_gadget::tree_info(tree),
         ))
+    } else if let Some(shell) = world.get::<EchoShell>(entity) {
+        Some(scene_gadget_info::Content::ShellInfo(EchoShellInfo {
+            shell_id: shell.voice_id,
+            ..EchoShellInfo::default()
+        }))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {

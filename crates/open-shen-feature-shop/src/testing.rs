@@ -20,7 +20,7 @@ use open_shen_resources::{
     ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
     RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
     ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
-    Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -544,6 +544,7 @@ pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
     pack.set_item(item_tables());
     pack.set_weapon(WeaponTables::default());
     pack.set_shop(shop_tables());
+    pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());
     pack
 }

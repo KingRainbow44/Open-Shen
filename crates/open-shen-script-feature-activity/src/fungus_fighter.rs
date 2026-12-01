@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::fungus_fighter::{FungusFighterDungeon, is_captured};
+use open_shen_feature_activity::fungus_training;
 use open_shen_feature_activity::{ActivityDungeon, ActivityId};
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
@@ -89,11 +90,11 @@ fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// Official's running backup list, filled only by the select request, its 7.2 id unrecovered.
+/// Official's running backup list, filled by the select request, its 7.2 id unrecovered.
 fn valid_backup_fungus(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     context(cx, TRAINING)?;
-    owner(cx)?;
-    Ok(Vec::new())
+    let (owner, _) = owner(cx)?;
+    Ok(fungus_training::valid_backup_fungus(cx.world, owner))
 }
 
 /// `uid` is unread: official asks the scene owner, as here.
@@ -138,6 +139,7 @@ fn refused(message: &str) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use open_shen_feature_activity::fungus_fighter::capture_by_gm;
+    use open_shen_types::EntityId;
 
     use super::*;
     use crate::testing::*;
@@ -249,16 +251,30 @@ mod tests {
     }
 
     #[test]
-    fn valid_backup_fungus_is_empty_with_or_without_the_context() {
+    fn valid_backup_fungus_lists_the_running_picks_alive_backups() {
         let mut harness = Harness::new(
-            "Record(context, #ScriptLib.GetCurFungusFighterTrainingValidBackupFungusIdList(context))",
+            "Record(context, table.concat(ScriptLib.GetCurFungusFighterTrainingValidBackupFungusIdList(context), ','))",
         );
-        assert_eq!(harness.call(), ["0"]);
+        assert_eq!(harness.call(), [""]);
 
         harness.put_dungeon(FUNGUS_TRAINING_DUNGEON);
-        harness.put_context(fungus_context(1));
+        harness.put_context(ActivityDungeon::FungusFighter(FungusFighterDungeon {
+            candidates: [FUNGUS_ID, 9].into(),
+            cur_round: 1,
+            ..FungusFighterDungeon::default()
+        }));
         harness.open(FUNGUS);
-        assert_eq!(harness.call(), ["0"]);
+        assert_eq!(harness.call(), [""]);
+
+        let (owner, scene) = (harness.owner(), harness.scene);
+        let world = &mut harness.world;
+        fungus_training::training_entered(world, owner, scene, FUNGUS_TRAINING_DUNGEON);
+        let monster = EntityId::from_raw(1);
+        let mut spawn = |_: &mut World, _: &fungus_training::FungusSpawn| Some(monster);
+        let dungeon = FUNGUS_TRAINING_DUNGEON;
+        fungus_training::select_fungus(world, owner, dungeon, &[FUNGUS_ID], &[9], &mut spawn)
+            .unwrap();
+        assert_eq!(harness.call(), ["9"]);
     }
 
     #[test]

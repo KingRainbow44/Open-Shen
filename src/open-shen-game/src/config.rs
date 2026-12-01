@@ -91,6 +91,7 @@ pub struct WorldSection {
     pub climate_meter: bool,
     pub strict_point_scene: bool,
     pub strict_force_sync: bool,
+    pub strict_projector_owner: bool,
     pub world_spawns: bool,
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,
@@ -106,6 +107,7 @@ impl Default for WorldSection {
             climate_meter: true,
             strict_point_scene: false,
             strict_force_sync: false,
+            strict_projector_owner: false,
             world_spawns: false,
             speed_check: SpeedCheckSection::default(),
             drop: DropSection::default(),
@@ -1022,6 +1024,7 @@ mod tests {
         assert!(game.gcg.match_punish_secs.is_empty());
         assert!(!game.gacha.general_restrict);
         assert!(!game.quest.strict_unsupported_cond);
+        assert!(!game.world.strict_projector_owner);
         assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert!(game.home.leave_room_at_main_house);

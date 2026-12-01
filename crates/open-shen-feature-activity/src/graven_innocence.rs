@@ -1,5 +1,7 @@
 //! Official `GravenInnocenceActivity`: its stage execs, the camp challenges and the detail.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::table::id_set;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -14,10 +16,11 @@ use open_shen_resources::{
     GravenInnocenceCampStageRow, GravenInnocencePhotoStageRow, NewActivityType, ResourcePack,
     WatcherTriggerType,
 };
-use open_shen_types::{GroupId, Retcode, SceneId};
+use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 use tracing::debug;
 
 use crate::MAIN_WORLD_SCENE;
+use crate::cond::in_own_world;
 use crate::dungeon_context::opening_of_type;
 use crate::group_bundle;
 use crate::ids::ActivityId;
@@ -94,6 +97,140 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
         group_bundle::register(world, player, activity, bundle);
     }
     send_info(world, player, activity);
+    if let (GravenExec::PhotoStage(stage_id), Some(&PlayerUid(uid))) =
+        (exec, world.get::<PlayerUid>(player))
+    {
+        let mark = MarkPhotoStage {
+            uid,
+            activity,
+            stage_id,
+        };
+        request(world, mark);
+    }
+}
+
+/// Official marks right after opening a photo stage; this follows the cond's queued registers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkPhotoStage {
+    uid: Uid,
+    activity: ActivityId,
+    stage_id: u32,
+}
+
+impl Intent for MarkPhotoStage {}
+
+pub(crate) fn mark_photo_stage(world: &mut World, intent: MarkPhotoStage) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    update_photo_marks(world, player, intent.activity, intent.stage_id, 0);
+}
+
+/// Official `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` with the player's uid, on the bundle's groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshPhotoGroups {
+    pub uid: Uid,
+    pub bundle_id: u32,
+}
+
+impl Intent for RefreshPhotoGroups {}
+
+/// Official `invaildGravenPhotoBundleMark`, from the script: the bundle counts as cleared.
+pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32) {
+    let opening = opening_of_type(world, player, NewActivityType::GravenInnocence);
+    let Some((activity, _)) = opening else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let objects = data.activity().graven_photo_objects.iter();
+    let first = objects
+        .filter(|object| object.group_bundle_id == bundle_id)
+        .map(|object| object.id)
+        .min();
+    let Some(first) = first else {
+        return debug!("graven innocence {activity:?}: no photo object in bundle {bundle_id}");
+    };
+
+    let stage_id = photo_stage_of(&data, first).map_or(0, |stage| stage.id);
+    update_photo_marks(world, player, activity, stage_id, bundle_id);
+}
+
+/// Official `updatePhotoBundleTrackingMark`; its reminders have no 7.2 command id.
+fn update_photo_marks(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    stage_id: u32,
+    invalid_bundle: u32,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let overall = tables.graven_overalls.get(activity.0);
+    let stage = tables.graven_photo_stages.get(stage_id);
+    let (Some(overall), Some(stage)) = (overall, stage) else {
+        return debug!("graven innocence {activity:?}: no rows to mark photo stage {stage_id}");
+    };
+    let Some(saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
+        return;
+    };
+    let objects = &tables.graven_photo_objects;
+    let bundles: BTreeSet<u32> = stage
+        .object_id_list
+        .iter()
+        .filter_map(|&object| objects.get(object))
+        .map(|object| object.group_bundle_id)
+        .filter(|&bundle| bundle != 0)
+        .collect();
+    let in_stage =
+        |object: &&u32| photo_stage_of(&data, **object).map(|row| row.id) == Some(stage_id);
+    let kept = saved.photo_objects.keys().filter(in_stage).count();
+    let full = u32::try_from(kept).is_ok_and(|kept| kept == stage.object_limit_num);
+    let reads = group_bundle::reads(world);
+    let own_world = in_own_world(world, player);
+
+    let mut target = None;
+    let mut dropped = Vec::new();
+    for &bundle in &bundles {
+        if !(reads.is_registered)(world, player, bundle) {
+            continue;
+        }
+        let mut members = objects
+            .iter()
+            .filter(|object| object.group_bundle_id == bundle);
+        if full || members.all(|object| saved.photo_objects.contains_key(&object.id)) {
+            group_bundle::unregister(world, player, bundle);
+            dropped.push(bundle);
+            continue;
+        }
+        let var = &overall.photo_group_var_name;
+        let Some(value) = (reads.hint_group_var)(world, player, bundle, var) else {
+            continue;
+        };
+
+        let cleared = bundle == invalid_bundle || value != 0;
+        if target.is_some() || (own_world && cleared) {
+            group_bundle::show_mark(world, player, bundle, false);
+            group_bundle::activate(world, player, bundle, false);
+        } else {
+            target = Some(bundle);
+        }
+    }
+
+    if target.is_none() {
+        let mut held = bundles
+            .iter()
+            .copied()
+            .filter(|bundle| !dropped.contains(bundle));
+        target = held.find(|&bundle| (reads.is_registered)(world, player, bundle));
+        if let (Some(bundle_id), Some(&PlayerUid(uid))) = (target, world.get::<PlayerUid>(player)) {
+            request(world, RefreshPhotoGroups { uid, bundle_id });
+        }
+    }
+    if let Some(bundle) = target {
+        group_bundle::show_mark(world, player, bundle, true);
+        group_bundle::activate(world, player, bundle, true);
+    }
 }
 
 /// Official `finishPhoto`, big world only; `scene` is the player's current one, `None` if none.
@@ -144,6 +281,7 @@ pub fn finish_photo(
     let kind = WatcherTriggerType::GravenInnocencePhotoCompleteNum;
     watcher::report_with(world, player, kind, &object_id, photo_step);
     send_info(world, player, activity);
+    update_photo_marks(world, player, activity, stage.id, 0);
 
     Ok(())
 }
@@ -342,8 +480,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_CAMP_WATCHERS,
-        GRAVEN_PHOTO_WATCHER, GRAVEN_RACE_BUNDLE, Harness,
+        Caught, GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_CAMP_WATCHERS,
+        GRAVEN_PHOTO_BUNDLES, GRAVEN_PHOTO_WATCHER, GRAVEN_RACE_BUNDLE, Harness,
     };
 
     const CAMP_INDEX: u32 = 99;
@@ -378,6 +516,37 @@ mod tests {
         let player = harness.player;
         on_challenge_finished(&mut harness.world, player, group, index, success);
         harness.settle();
+    }
+
+    /// Both photo bundles registered by the cond, then stage 1 opened, as 2015's exec lists them.
+    fn open_photos(harness: &mut Harness, hint_vars: &[(u32, i64)]) {
+        let player = harness.player;
+        let mut caught = harness.world.resource_mut::<Caught>();
+        caught.hint_vars.extend(hint_vars.iter().copied());
+
+        for bundle in GRAVEN_PHOTO_BUNDLES {
+            group_bundle::register(&mut harness.world, player, ActivityId(GRAVEN), bundle);
+        }
+        let stage = GravenExec::PhotoStage(1);
+        run_exec(&mut harness.world, player, ActivityId(GRAVEN), stage);
+        harness.settle();
+    }
+
+    fn marks(harness: &Harness) -> Vec<(u32, bool)> {
+        let marks = harness.caught().bundle_marks.iter();
+        marks.map(|mark| (mark.bundle_id, mark.shown)).collect()
+    }
+
+    fn activations(harness: &Harness) -> Vec<(u32, bool)> {
+        let activations = harness.caught().bundle_activations.iter();
+        activations
+            .map(|change| (change.bundle_id, change.activated))
+            .collect()
+    }
+
+    fn refreshes(harness: &Harness) -> Vec<u32> {
+        let refreshes = harness.caught().photo_refreshes.iter();
+        refreshes.map(|refresh| refresh.bundle_id).collect()
     }
 
     fn saved(harness: &Harness) -> GravenInnocenceDetailBin {
@@ -628,5 +797,97 @@ mod tests {
             .map(|object| (object.object_id, object.param))
             .collect();
         assert_eq!(objects, [(23, 123)]);
+    }
+
+    #[test]
+    fn an_opened_photo_stage_marks_its_first_held_bundle_and_hides_the_rest() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+
+        open_photos(&mut harness, &[(first, 0), (second, 0)]);
+
+        assert_eq!(marks(&harness), [(second, false), (first, true)]);
+        assert_eq!(activations(&harness), [(second, false), (first, true)]);
+        assert!(refreshes(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_cleared_photo_bundle_is_hidden_and_the_next_one_marked() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+
+        open_photos(&mut harness, &[(first, 1), (second, 0)]);
+
+        assert_eq!(marks(&harness), [(first, false), (second, true)]);
+        assert_eq!(activations(&harness), [(first, false), (second, true)]);
+    }
+
+    #[test]
+    fn with_every_photo_bundle_cleared_the_first_is_marked_and_its_groups_refreshed() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+
+        open_photos(&mut harness, &[(first, 1), (second, 1)]);
+
+        let expected = [(first, false), (second, false), (first, true)];
+        assert_eq!(marks(&harness), expected);
+        assert_eq!(refreshes(&harness), [first]);
+    }
+
+    #[test]
+    fn a_photo_bundle_whose_hint_group_is_not_found_is_left_alone() {
+        let mut harness = Harness::open(GRAVEN);
+        let [_, second] = GRAVEN_PHOTO_BUNDLES;
+
+        open_photos(&mut harness, &[(second, 0)]);
+
+        assert_eq!(marks(&harness), [(second, true)]);
+    }
+
+    #[test]
+    fn a_fully_photographed_bundle_is_unregistered_and_the_next_marked() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+        open_photos(&mut harness, &[(first, 0), (second, 0)]);
+
+        photo(&mut harness, 22).unwrap();
+
+        assert_eq!(harness.unregistered_bundles(), [first]);
+        let expected = [(second, false), (first, true), (second, true)];
+        assert_eq!(marks(&harness), expected);
+    }
+
+    #[test]
+    fn a_photo_stage_at_its_limit_unregisters_every_bundle() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+        open_photos(&mut harness, &[(first, 0), (second, 0)]);
+        photo(&mut harness, 22).unwrap();
+        let marked = marks(&harness);
+
+        photo(&mut harness, 23).unwrap();
+
+        assert_eq!(harness.unregistered_bundles(), [first, second]);
+        assert_eq!(marks(&harness), marked);
+        assert!(refreshes(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_bundle_the_script_invalidates_counts_as_cleared() {
+        let mut harness = Harness::open(GRAVEN);
+        let [first, second] = GRAVEN_PHOTO_BUNDLES;
+        open_photos(&mut harness, &[(first, 0), (second, 0)]);
+        let player = harness.player;
+
+        invalid_photo_bundle(&mut harness.world, player, first);
+        harness.settle();
+
+        let expected = [
+            (second, false),
+            (first, true),
+            (first, false),
+            (second, true),
+        ];
+        assert_eq!(marks(&harness), expected);
     }
 }

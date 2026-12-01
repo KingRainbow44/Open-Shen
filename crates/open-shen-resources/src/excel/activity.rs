@@ -26,7 +26,8 @@ use crate::excel::gacha_activity::GachaActivityTables;
 use crate::excel::gear::GearTables;
 use crate::excel::graven_innocence::{
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
-    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocenceRow,
 };
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::irodori::IrodoriPoetryTables;
@@ -117,6 +118,9 @@ const GRAVEN_PHOTO_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocencePhotoStageExcelConfigData.json";
 const GRAVEN_CARVE_STAGE_EXCEL: &str =
     "ExcelBinOutput/GravenInnocenceCarveStageExcelConfigData.json";
+const GRAVEN_EXCEL: &str = "ExcelBinOutput/GravenInnocenceExcelConfigData.json";
+const GRAVEN_PHOTO_OBJECT_EXCEL: &str =
+    "ExcelBinOutput/GravenInnocenceObjectDataExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const IRODORI_FLOWER_GROUP_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerGroupExcelConfigData.json";
 const IRODORI_MASTER_LEVEL_EXCEL: &str = "ExcelBinOutput/IrodoriMasterLevelExcelConfigData.json";
@@ -1397,6 +1401,8 @@ pub struct ActivityTables {
     pub graven_race_levels: Table<GravenInnocenceRaceLevelRow>,
     pub graven_photo_stages: Table<GravenInnocencePhotoStageRow>,
     pub graven_carve_stages: Table<GravenInnocenceCarveStageRow>,
+    pub graven_overalls: Table<GravenInnocenceRow>,
+    pub graven_photo_objects: Table<GravenInnocencePhotoObjectRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub irodori_flower_groups: Table<IrodoriFlowerGroupRow>,
     pub irodori_master_levels: Table<IrodoriMasterLevelRow>,
@@ -1521,6 +1527,8 @@ impl ActivityTables {
             graven_race_levels: table(pack, GRAVEN_RACE_LEVEL_EXCEL, &mut errors),
             graven_photo_stages: table(pack, GRAVEN_PHOTO_STAGE_EXCEL, &mut errors),
             graven_carve_stages: table(pack, GRAVEN_CARVE_STAGE_EXCEL, &mut errors),
+            graven_overalls: table(pack, GRAVEN_EXCEL, &mut errors),
+            graven_photo_objects: table(pack, GRAVEN_PHOTO_OBJECT_EXCEL, &mut errors),
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             irodori_flower_groups: table(pack, IRODORI_FLOWER_GROUP_EXCEL, &mut errors),
             irodori_master_levels: table(pack, IRODORI_MASTER_LEVEL_EXCEL, &mut errors),
@@ -1619,6 +1627,8 @@ impl ActivityTables {
             self.graven_race_levels.len(),
             self.graven_photo_stages.len(),
             self.graven_carve_stages.len(),
+            self.graven_overalls.len(),
+            self.graven_photo_objects.len(),
             self.irodori_flower_themes.len(),
             self.irodori_flower_groups.len(),
             self.irodori_master_levels.len(),

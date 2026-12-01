@@ -1,5 +1,6 @@
 use open_shen_types::{
-    AvatarId, ElementType, GadgetId, GroupId, SceneId, SceneType, TimeZone, UnixMillis,
+    AvatarId, ElementType, GadgetId, GroupId, PointId, RewardId, SceneId, SceneType, TimeZone,
+    UnixMillis,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -49,6 +50,15 @@ pub struct WorldAreaRow {
     pub team_ability_group_list: Vec<String>,
     #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
     pub avatar_ability_group_list: Vec<String>,
+}
+
+/// `TransPointRewardConfigData`: what unlocking a waypoint grants, keyed by scene and point.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TransPointRewardRow {
+    pub scene_id: SceneId,
+    pub point_id: PointId,
+    pub reward_id: RewardId,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -465,6 +475,13 @@ impl Row for WorldAreaRow {
     }
 }
 
+impl Row for TransPointRewardRow {
+    type Key = (SceneId, PointId);
+    fn key(&self) -> (SceneId, PointId) {
+        (self.scene_id, self.point_id)
+    }
+}
+
 impl Row for MapAreaRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -603,6 +620,17 @@ mod tests {
         );
         assert!(rows[1].team_ability_group_list.is_empty());
         assert!(rows[1].avatar_ability_group_list.is_empty());
+    }
+
+    #[test]
+    fn a_trans_point_reward_row_reads_its_point_and_reward_past_unknown_fields() {
+        let json = r#"{"MNGLFLKHIDK": [], "groupIdVec": [16], "pointId": 241,
+                       "rewardId": 220311, "sceneId": 3}"#;
+
+        let row: TransPointRewardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.key(), (SceneId(3), PointId(241)));
+        assert_eq!(row.reward_id, RewardId(220311));
     }
 
     #[test]

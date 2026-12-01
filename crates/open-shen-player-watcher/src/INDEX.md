@@ -125,7 +125,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
   installs its refresh) `Recovered` leaves, each on an assumed reading, as are the three
   `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
-  (feature-activity's `play_level`).
+  (feature-activity's `play_level`); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
+  `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` are `Recovered` server entries and
+  `BEYOND_FINISH_PLAY_CNT_REACH` a `Recovered` leaf nothing reports yet, likewise assumed.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
@@ -183,7 +185,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
   `SHIELD_SOURCE_NUM` (an avatar's shield abilities above 2 and at least p0),
   `FETTER_LEVEL_AVATAR_NUM` (step and refresh set it to the formal avatars at friendship p0 or
-  above) and `UPGRADE_TALENT`
+  above), the post-3.4 `ANY_AVATAR_UPGRADE_LEVEL` (every level any avatar gains) and
+  `UPGRADE_TALENT`
   (its refresh: every skill
   and core proud skill level past the first over the formal avatars' depots, the core proud
   level being the talent count).
@@ -203,6 +206,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   (refreshes read the bag), and `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and
   `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not),
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (the levels an artifact of rank p0 or above gains),
+  `ANY_WEAPON_UPGRADE_LEVEL` (the levels any weapon gains),
   `WEAR_RELIQUARY` (a wear
   reaching p0 artifacts adds, a take-off leaving one below p0 subtracts) and `RELIQUARY_SET_NUM`
   (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank
@@ -220,7 +224,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   fallen monsters kept in the watcher's vars), `BOUNCE_CONJURING_FINISH_COUNT`,
   `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
-  (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
+  (areas recorded in scene 3 count as marked), the post-3.4 `UNLOCK_ANY_SPECIFIC_AREA` (any p1
+  area of scene p0) and `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (any p0 area,
+  its refresh reading each area's level 1 scene), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
   (the type, then the fewest seconds seated before getting off), `VEHICLE_DASH` (the type, then
   the fewest seconds of one skiff dash), `VEHICLE_KILLED_BY_MONSTER`
@@ -249,10 +255,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GROUP_VARIABLE_SET_VALUE_TO` (the groups, the name, the value), `PLATFORM_START_MOVE`,
   `TALK_NUM`, `ENTER_CLIMATE_AREA`, `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids) and
   `CAPTURE_ANIMAL` (p0 the net, p2 a match tag, p3 the monsters, p1 assumed the describe ids).
-- `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
-  two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
-  and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
-  bow avatar holding a feature tag, two weapons, two artifact ranks and a five-piece artifact set
-  with an off-set circlet, worn through player-core's `wear` and `takeoff`.
+- `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and two
+  rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city with
+  one level 1 area, and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability
+  groups, one bow avatar holding a feature tag, two weapons, two artifact ranks and a five-piece
+  artifact set with an off-set circlet, worn through player-core's `wear` and `takeoff`.
 - `world_watcher.rs`: `on_spawned`, the owner of 7.2's `WorldWatcherConfigData`: every row not
   disused is a `World` watcher from spawn, and a finished one stays live.

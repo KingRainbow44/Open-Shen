@@ -67,7 +67,7 @@ Recovering the next message mechanically:
 | [open-shen-protobuf-compiler](#open-shen-protobuf-compiler) | 0 | 0 | 0 | 0 |
 | [open-shen-protobuf-fixtures](#open-shen-protobuf-fixtures) | 0 | 0 | 0 | 0 |
 | [open-shen-resources](#open-shen-resources) | 0 | 0 | 0 | 0 |
-| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 2 | 102 |
+| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 3 | 101 |
 | [open-shen-script-feature-activity](#open-shen-script-feature-activity) | 7 | 5 | 1 | 1 |
 | [open-shen-player-quest](#open-shen-player-quest) | 88 | 85 | 2 | 1 |
 | [open-shen-script](#open-shen-script) | 14 | 14 | 0 | 0 |
@@ -780,7 +780,7 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `LanternRiteDoFireworksReformRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `ReceivedTrialAvatarActivityRewardReq` | C->S | 20742 | trial_avatar_index_id | mapped | id and fields: client (sender) | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward`; src/trial_avatar.rs `receive_reward` |
 | `ReceivedTrialAvatarActivityRewardRsp` | S->C | 23468 | retcode, trial_avatar_index_id, activity_id | mapped | id and fields: dump name | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward` |
-| `RogueSwitchAvatarReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `RogueSwitchAvatarReq` | C->S | 1365 | onstage_avatar_guid_list, cur_avatar_guid, dungeon_id*, cell_id* | partial | id: cmd id getter, sender match (a team page's swap, 009 12-01), AstaPS; fields: writer tags, field shape; the 7.2 class has no dungeon or room id, so the spring check refuses it | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `RogueSwitchAvatarRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `SalesmanTakeRewardReq` | C->S | 23930 | none | mapped | id: dump name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE` although 7.2 maps it) |
 | `SalesmanTakeRewardRsp` | S->C | 28712 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |

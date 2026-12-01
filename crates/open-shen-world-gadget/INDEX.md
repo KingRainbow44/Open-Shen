@@ -111,6 +111,9 @@ monster weapons and the monster death pipeline.
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
+- `src/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument, shown
+  as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group, a
+  played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
@@ -321,6 +324,8 @@ monster weapons and the monster death pipeline.
   `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
   `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
   `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events.
+- `src/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's screen
+  to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.

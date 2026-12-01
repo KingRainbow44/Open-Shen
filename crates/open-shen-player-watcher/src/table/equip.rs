@@ -154,6 +154,19 @@ pub(super) fn any_rank_level_relic_upgrade(
     (rank >= config.param(0)? && gained > 0).then_some(Step::Add(gained))
 }
 
+/// Recovered, assumed: no params, each level any weapon gains adds one.
+pub(super) fn any_weapon_upgrade_level(
+    _: &Cx,
+    _: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::WeaponUpgraded { old, new, .. } = *event else {
+        return None;
+    };
+    let gained = new.saturating_sub(old);
+    (gained > 0).then_some(Step::Add(gained))
+}
+
 /// Official `WearReliquaryWatcher`: p0 the artifacts one avatar wears.
 pub(super) fn wear_reliquary(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::RelicChanged { change, relics, .. } = event else {
@@ -442,6 +455,25 @@ mod tests {
 
         assert_eq!(cur(&harness), 2);
         assert_eq!(harness.progress(untraced).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn any_weapon_upgrade_level_adds_every_level_any_weapon_gains() {
+        let mut harness = Harness::new();
+        let blade = harness.give_weapon(BLADE, 1, 0);
+        let other = harness.give_weapon(OTHER_BLADE, 20, 0);
+        let watcher = config(
+            WatcherTriggerType::AnyWeaponUpgradeLevel,
+            ["", "", "", "", ""],
+            20,
+        );
+        harness.add(ID, &watcher);
+
+        upgrade_weapon(&mut harness, blade, 1, 4);
+        upgrade_weapon(&mut harness, other, 20, 22);
+        upgrade_weapon(&mut harness, blade, 4, 4);
+
+        assert_eq!(cur(&harness), 5);
     }
 
     #[test]

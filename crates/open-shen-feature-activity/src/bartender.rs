@@ -19,7 +19,7 @@ use open_shen_resources::{
     ActivityCondItem, BartenderMix, BartenderTables, NewActivityActionType, NewActivityCondType,
     NewActivityType, TypeName, WatcherTriggerType,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::cond::update_conds;
@@ -35,7 +35,7 @@ use crate::send_to;
 use crate::vintage_store::shuffled;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
-    on_start: unlock_default_formulas,
+    on_start,
     on_login,
     cond,
     on_exec,
@@ -127,6 +127,39 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         write_detail(world, player, activity, &detail);
     }
     unlock_default_formulas(world, player, activity);
+}
+
+/// Official `lockPlayerRoomScene` or `unlockPlayerRoomScene` of the bar's room; the seam runs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LockRoomScene {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub locked: bool,
+}
+
+impl Intent for LockRoomScene {}
+
+fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
+    unlock_default_formulas(world, player, activity);
+    lock_room(world, player, activity, false);
+}
+
+/// Official `unlockRoomSceneOnStart` and `lockRoomSceneWhenContentClosed`: the basic row's room.
+fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bool) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(basic) = data.activity().bartender.basics.get(activity.0) else {
+        return debug!("bartender {activity:?}: no basic row, its room keeps its lock");
+    };
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    let lock = LockRoomScene {
+        uid,
+        scene_id: SceneId(basic.scene_id),
+        locked,
+    };
+    request(world, lock);
 }
 
 /// Official `updateDefaultUnlockFormula`, at the start and at every login.
@@ -580,6 +613,7 @@ fn on_exec(
 
     mark_content_closed(world, player, activity);
     settle_level(world, player);
+    lock_room(world, player, activity, true);
     send_info(world, player, activity);
 
     true
@@ -714,6 +748,7 @@ mod tests {
     const LEVEL: u32 = 1;
     const LEVEL_SECONDS: u32 = 180;
     const ORDER_SCORE: u32 = 10;
+    const BAR_ROOM: SceneId = SceneId(1068);
 
     fn watcher(id: u32, trigger: WatcherTriggerType, param: &str) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
@@ -762,6 +797,7 @@ mod tests {
                 activity_id: BARTENDER,
                 min_material_count: 3,
                 max_material_count: 5,
+                scene_id: BAR_ROOM.0,
             }],
         )
         .unwrap();
@@ -1262,6 +1298,32 @@ mod tests {
     }
 
     /// `open_bar` with `LEVEL` unlocked and started.
+    fn room_locks(harness: &Harness) -> Vec<(SceneId, bool)> {
+        let locks = harness.caught().room_locks.iter();
+        locks.map(|lock| (lock.scene_id, lock.locked)).collect()
+    }
+
+    #[test]
+    fn the_start_unlocks_the_bar_room_and_the_content_close_locks_it() {
+        let mut harness = open_bar();
+        let (player, activity) = (harness.player, ActivityId(BARTENDER));
+        let started = room_locks(&harness);
+
+        let close = NewActivityActionType::CloseBartenderContent;
+        on_exec(&mut harness.world, player, activity, close);
+        harness.settle();
+
+        assert_eq!(started, [(BAR_ROOM, false)]);
+        assert_eq!(room_locks(&harness), [(BAR_ROOM, false), (BAR_ROOM, true)]);
+        assert!(
+            harness
+                .caught()
+                .room_locks
+                .iter()
+                .all(|lock| lock.uid == UID)
+        );
+    }
+
     fn start_bar_level() -> Harness {
         let mut harness = open_bar();
         exec(&mut harness, BartenderExec::Levels(vec![LEVEL]));

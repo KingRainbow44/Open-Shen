@@ -57,7 +57,8 @@ use open_shen_world_gadget::trifle::{
     DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
 };
 use open_shen_world_group::api::{
-    can_register_groups, find_group, notify_lua, remove_by_config, spawn_by_config,
+    can_register_groups, find_group, find_or_load_group, notify_lua, remove_by_config,
+    spawn_by_config,
 };
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;
@@ -138,6 +139,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
         r.on_intent(show_group_bundle_mark);
+        r.on_intent(activate_group_bundle);
         r.on_intent(open_region_search);
         r.on_intent(close_region_search);
         r.on_event(group_bundle_finished);
@@ -670,6 +672,7 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
         is_relogin,
         hint_pos: bundle_hint_pos,
         player_pos: |world, player| Some(bundle_measure_pos(world, player)),
+        hint_group_var: bundle_hint_var,
     }
 }
 
@@ -700,6 +703,42 @@ fn bundle_hint_pos(world: &World, bundle_id: u32) -> Option<Vec3> {
     let data = &world.resource::<GameData>().0;
     let row = data.exploration().group_link_bundles.get(bundle_id)?;
     group_place(world, row.hint_group).map(|(_, pos)| pos)
+}
+
+/// Official `Scene::findGroup` on the player's own main world scene; a guest's is elsewhere.
+#[cfg(feature = "feature-activity")]
+fn bundle_hint_var(world: &mut World, player: Entity, bundle_id: u32, name: &str) -> Option<i64> {
+    let state = world.resource::<WorldState>();
+    if world.get::<PlayerUid>(player) != Some(&PlayerUid(state.owner)) {
+        return None;
+    }
+    let data = &world.resource::<GameData>().0;
+    let hint_group = data
+        .exploration()
+        .group_link_bundles
+        .get(bundle_id)?
+        .hint_group;
+    let scene = scene_entity(world, state.main_scene?)?;
+    let group = find_or_load_group(world, scene, hint_group)?;
+
+    let value = open_shen_world_group::variable::variable(world, group, name);
+    Some(value.unwrap_or(0))
+}
+
+#[cfg(feature = "feature-activity")]
+fn activate_group_bundle(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::ActivateGroupBundle,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    if intent.activated {
+        group_link::activate(world, player, intent.bundle_id);
+    } else {
+        group_link::deactivate(world, player, intent.bundle_id);
+    }
 }
 
 #[cfg(feature = "feature-activity")]
@@ -1567,7 +1606,7 @@ mod tests {
         HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
         MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
         RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
-        WeaponTables, WorldAreaAction,
+        WatcherTables, WeaponTables, WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -1757,6 +1796,7 @@ suites = {
             city_levelups: Table::from_rows("city levels", vec![level_2]).unwrap(),
             ..ExplorationTables::default()
         });
+        pack.set_watcher(WatcherTables::default());
         pack.set_quest(QuestTables::default());
         pack
     }

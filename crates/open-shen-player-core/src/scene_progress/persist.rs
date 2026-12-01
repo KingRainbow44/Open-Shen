@@ -3,11 +3,11 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::SceneRow;
-use open_shen_types::{PointId, SceneId, Vec3};
+use open_shen_types::{MonsterId, PointId, SceneId, Vec3};
 
 use super::{
     GadgetChains, MapAreas, MapLayers, MapMark, MapMarks, ObtainedWoodTypes, ScenePoints,
-    SceneProgress,
+    SceneProgress, SeenMonsters,
 };
 use crate::proto::{MapMarkBin, ScenePointsBin, SceneProgressCompBin};
 
@@ -28,6 +28,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<MapMarks>(cx)
         || changed_on_root::<GadgetChains>(cx)
         || changed_on_root::<ObtainedWoodTypes>(cx)
+        || changed_on_root::<SeenMonsters>(cx)
 }
 
 /// A transient dungeon's points stay out: official keeps them on the instance.
@@ -39,8 +40,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let chains = root.get::<GadgetChains>();
     let woods = root.get::<ObtainedWoodTypes>();
     let layers = root.get::<MapLayers>();
+    let seen = root.get::<SeenMonsters>();
     let empty = progress.is_none() && map_areas.is_none() && marks.is_none();
-    if empty && chains.is_none() && woods.is_none() && layers.is_none() {
+    if empty && chains.is_none() && woods.is_none() && layers.is_none() && seen.is_none() {
         return Ok(());
     }
     let data = &cx.world().resource::<GameData>().0;
@@ -74,6 +76,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         unlocked_map_layer_groups: layers
             .iter()
             .flat_map(|layers| layers.groups.iter().copied())
+            .collect(),
+        seen_monsters: seen
+            .iter()
+            .flat_map(|seen| seen.0.iter().map(|id| id.0))
             .collect(),
         ..Default::default()
     }
@@ -110,6 +116,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             layers: bin.unlocked_map_layers.into_iter().collect(),
             groups: bin.unlocked_map_layer_groups.into_iter().collect(),
         });
+    }
+    if !bin.seen_monsters.is_empty() {
+        let seen = bin.seen_monsters.into_iter().map(MonsterId).collect();
+        entity.insert(SeenMonsters(seen));
     }
     Ok(())
 }
@@ -331,6 +341,23 @@ mod tests {
             world.get::<ObtainedWoodTypes>(restored.player),
             Some(&woods)
         );
+    }
+
+    #[test]
+    fn seen_monsters_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let seen = SeenMonsters(BTreeSet::from([
+            MonsterId(20_010_101),
+            MonsterId(28_020_301),
+        ]));
+        harness.world.entity_mut(player).insert(seen.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(world.get::<SeenMonsters>(restored.player), Some(&seen));
     }
 
     #[test]

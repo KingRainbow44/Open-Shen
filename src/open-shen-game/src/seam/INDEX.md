@@ -19,7 +19,7 @@ and info hooks, and the moderation callout.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   The `ChangeActivityAbilityGroups` executor: world-ability's avatar filter attach or detach on
-  the uid's player.
+  the uid's player. The `LockRoomScene` executor: world-scene's `set_room_locked`.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
@@ -193,6 +193,9 @@ and info hooks, and the moderation callout.
   entrances in player-core; a level up or a finished quest releases each `entry::newly_explorable`
   one, sends `DungeonEntryToBeExploreNotify` and feeds the player `DungeonEntryToBeExplored`
   (official `onTriggerDungeonEntryEvent`).
+- `echo_shell.rs`: With feature-activity, the echo shell gadget's interact (the activity's check
+  on both ops, then `interact_shell` and the gadget's `ShellAct`, from `interact.rs`), and
+  `ChestOpened` and won `DungeonSettled` to the activity's chest and pass counts.
 - `effigy_v2.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_EFFIGY_CHALLENGE_V2`
   kind (official `EffigyChallengeV2Gallery`) on 062's `ActivityDungeon::EffigyV2`: the start reads
   the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal
@@ -255,9 +258,10 @@ and info hooks, and the moderation callout.
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
   feature-activity, the `GroupBundleReads` (with the hint group and player positions, the
-  latter the owner's main world place outside a big world scene), the `RegisterGroupBundle`
-  executor (sending its `BundleTold` notify only after a register that succeeded), the
-  `ShowGroupBundleMark` executor and `GroupBundleFinished` to the activity kinds and conds.
+  latter the owner's main world place outside a big world scene, and the hint group's variable
+  in the owner's main scene, loading the group when it is not), the `RegisterGroupBundle` executor (sending its `BundleTold`
+  notify only after a register that succeeded), the `ShowGroupBundleMark` and
+  `ActivateGroupBundle` executors and `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
@@ -293,6 +297,12 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `fungus_training.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (its score update to
+  `FungusFighterTrainingInfoNotify`) and 062's training runtime on the world: the entry's skill
+  count as a team server global value, the leave, the fungus deaths, each round's gallery settle
+  (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
+  the console's `fungustrain select`, `backup` and `clear`.
 - `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
   `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
   player-core's `ClientTimeLockChanged` to `set_client_lock`.
@@ -316,7 +326,8 @@ and info hooks, and the moderation callout.
   `opening_schedule`, to name the opening Endless Swarm or puzzle record's schedule for a stage
   start.
 - `graven_innocence.rs`: With feature-activity, `GravenInnocencePhotoFinishReq` (no 7.2 command
-  id): the player's current scene handed to 062's `finish_photo`.
+  id): the player's current scene handed to 062's `finish_photo`; `RefreshPhotoGroups` raises
+  `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` on each of the bundle's active groups.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's
@@ -609,6 +620,8 @@ and info hooks, and the moderation callout.
 - `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
   (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify; and
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
+- `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
+  reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -908,3 +921,7 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
+  (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
+  tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
+  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.

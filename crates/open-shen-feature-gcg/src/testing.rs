@@ -15,7 +15,7 @@ use open_shen_resources::{
     GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow, GcgSceneConstNpcRow,
     GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
     ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table,
-    WeaponTables,
+    WatcherTables, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -368,6 +368,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
     pack.set_gcg(gcg_tables());
     pack.set_quest(QuestTables::default());
+    pack.set_watcher(WatcherTables::default());
     pack.set_weapon(WeaponTables::default());
     pack
 }

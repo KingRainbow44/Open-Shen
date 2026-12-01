@@ -30,6 +30,7 @@ pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
+pub mod fungus_training;
 pub mod gacha_activity;
 pub mod gcg_festival;
 pub mod gcg_pve;
@@ -218,6 +219,7 @@ fn build(r: &mut Registrar) {
     r.on_request(gear::on_finish_play_picture);
     r.on_request(lantern_rite::on_do_fireworks_reform);
     r.on_request(lantern_rite::on_update_bundle_mark);
+    r.on_intent(graven_innocence::mark_photo_stage);
     r.on_intent(lantern_rite::mark_opened_stage);
     r.on_request(salesman::on_take_reward);
     r.on_request(spice::on_finish_make_spice);
@@ -283,6 +285,8 @@ fn init(world: &mut World, init: &WorldInit) {
 
     watcher::install_refreshes(world);
     bounce_conjuring::install_refresh(world);
+    irodori::install_refresh(world);
+    winter_camp::install_refresh(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

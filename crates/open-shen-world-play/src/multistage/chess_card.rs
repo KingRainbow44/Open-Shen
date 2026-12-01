@@ -106,7 +106,7 @@ pub struct ChessCards {
     pub kill_points_factor: f64,
     pub kill_points_delta: f64,
     pub round_end_points: f64,
-    /// By tower gadget id, 0 for every tower; 048's foundations would apply them.
+    /// By tower gadget id, 0 for every tower; a gear built afterwards starts with them.
     pub server_global_values: BTreeMap<u32, BTreeMap<String, f32>>,
 }
 

@@ -5,6 +5,7 @@ pub mod chess;
 pub mod chess_card;
 pub mod chess_effect;
 pub mod fleur_fair;
+pub mod foundation;
 pub mod hide_and_seek;
 pub mod irodori_chess;
 pub mod mechanicus;
@@ -17,13 +18,14 @@ use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    MultistagePlayEndNotify, MultistagePlayInfo, MultistagePlayInfoNotify,
-    MultistagePlayStageEndNotify,
+    MultistagePlayEndNotify, MultistagePlayFinishStageReq, MultistagePlayFinishStageRsp,
+    MultistagePlayInfo, MultistagePlayInfoNotify, MultistagePlayStageEndNotify,
 };
-use open_shen_types::{GroupId, Uid};
+use open_shen_types::{GroupId, Retcode, Uid};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise, raise_now};
 use open_shen_world_group::find_group;
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
@@ -464,6 +466,56 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
     world.despawn(play);
 }
 
+/// Official `onMultistagePlayFinishStageReq`: the play's group decides, the stage keeps running.
+pub(crate) fn on_finish_stage_req(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: MultistagePlayFinishStageReq,
+) -> MultistagePlayFinishStageRsp {
+    let group = GroupId(req.group_id);
+    let retcode = match request_stage_end(world, ctx, group, req.play_index) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
+    MultistagePlayFinishStageRsp {
+        retcode: retcode.0,
+        group_id: req.group_id,
+        play_index: req.play_index,
+        ..MultistagePlayFinishStageRsp::default()
+    }
+}
+
+/// Official `SceneMultistagePlay::onFinishStageReq`: the raw stage type, handled before the answer.
+fn request_stage_end(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    group: GroupId,
+    play_index: u32,
+) -> Result<(), Retcode> {
+    let scene = world
+        .get::<ScenePresence>(ctx.player)
+        .ok_or(Retcode::MULTISTAGE_PLAY_PLAYER_NOT_IN_SCENE)?
+        .scene;
+    let play = find(world, scene, group, play_index).ok_or(Retcode::MULTISTAGE_PLAY_NOT_FOUND)?;
+    let held = world
+        .get::<MultistagePlay>(play)
+        .ok_or(Retcode::MULTISTAGE_PLAY_NOT_FOUND)?;
+    let evt = ScriptEvent {
+        param1: play_index.into(),
+        param2: held.stage_type.into(),
+        uid: Some(ctx.uid),
+        source_name: held.stage_name.clone(),
+        ..ScriptEvent::default()
+    };
+    let group = find_group(world, scene, group).ok_or(Retcode::FAIL)?;
+
+    let kind = EventType::SceneMultistagePlayEndStageReq;
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+
+    Ok(())
+}
+
 fn held_kind(world: &World, play: Entity) -> Option<MultistageKind> {
     world.get::<MultistagePlay>(play).map(|held| held.kind)
 }
@@ -751,6 +803,46 @@ mod tests {
             (1, CONTROL_GROUP.0, 3, 12, 7)
         );
         assert_eq!(harness.sequence(), ["9 stage 78 1 3 0 IdleStage_1"]);
+    }
+
+    fn finish_stage(harness: &mut Harness, group: GroupId, play_index: u32) -> Retcode {
+        let req = MultistagePlayFinishStageReq {
+            group_id: group.0,
+            play_index,
+            ..MultistagePlayFinishStageReq::default()
+        };
+        let rsp: MultistagePlayFinishStageRsp = harness.request(OWNER, req);
+        assert_eq!((rsp.group_id, rsp.play_index), (group.0, play_index));
+        Retcode(rsp.retcode)
+    }
+
+    #[test]
+    fn a_finish_stage_request_raises_the_end_stage_req_event_and_keeps_the_stage() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness);
+        let params = BTreeMap::new();
+        start_stage(&mut harness.world, play, 12, 3, "IdleStage_1", &params).unwrap();
+        harness.settle();
+        harness.drain();
+        harness.sequence();
+
+        let retcode = finish_stage(&mut harness, CONTROL_GROUP, 1);
+
+        assert_eq!(retcode, Retcode::SUCC);
+        assert_eq!(harness.sequence(), ["9 req 64 1 3 1 IdleStage_1"]);
+        assert!(harness.sent::<MultistagePlayStageEndNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_finish_stage_request_for_no_play_answers_not_found() {
+        let mut harness = Harness::new();
+        play(&mut harness);
+        harness.sequence();
+
+        let retcode = finish_stage(&mut harness, CONTROL_GROUP, 2);
+
+        assert_eq!(retcode, Retcode::MULTISTAGE_PLAY_NOT_FOUND);
+        assert!(harness.sequence().is_empty());
     }
 
     #[test]

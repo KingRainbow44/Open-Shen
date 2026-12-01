@@ -2110,6 +2110,22 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
 }
 
 #[test]
+fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let rewards = &resources.scene().trans_point_rewards;
+    assert!(!rewards.is_empty());
+    let waypoint = rewards.get((SceneId(3), PointId(6))).unwrap();
+    assert_eq!(waypoint.reward_id, RewardId(220310));
+    let entrance = resources.dungeon().entries.get(1).unwrap();
+    assert_eq!(entrance.reward_data_id, RewardId(220404));
+}
+
+#[test]
 fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
     let Some(config) = real_pack() else {
         return;
@@ -3242,6 +3258,46 @@ fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
 }
 
 #[test]
+fn the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(
+        &config,
+        &[Area::Monster, Area::Npc, Area::Scene, Area::Dungeon],
+    )
+    .unwrap();
+
+    let monster = resources.monster();
+    assert_eq!(monster.multi_players.len(), 15);
+    let unscaled: Vec<MonsterId> = monster
+        .monsters
+        .iter()
+        .filter(|row| row.mp_prop_id != 0 && !monster.multi_players.contains(row.mp_prop_id))
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(unscaled, []);
+    let centaur = monster.monsters.get(MonsterId(26140105)).unwrap();
+    assert_eq!(centaur.mp_prop_id, 106);
+    let percents: Vec<(FightProp, &[f32])> = monster
+        .multi_players
+        .get(106)
+        .unwrap()
+        .prop_per
+        .iter()
+        .map(|prop| (prop.prop_type, prop.prop_value.as_slice()))
+        .collect();
+    assert_eq!(
+        percents,
+        [
+            (FightProp::HpMpPercent, &[0.7, 1.35, 1.95][..]),
+            (FightProp::AttackMpPercent, &[0.15, 0.3, 0.45][..]),
+        ]
+    );
+}
+
+#[test]
 fn the_real_pack_monster_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3297,7 +3353,6 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     );
     assert!(!monster.affixes.get(1001).unwrap().pre_add);
     assert!(monster.affixes.get(1006).unwrap().pre_add);
-    assert_eq!(monster.multi_players.len(), 5);
     assert_eq!(monster.env_animal_gathers.len(), 64);
     let lizard = monster
         .env_animal_gathers
@@ -4786,6 +4841,9 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
     );
     assert_eq!(explore.drop_groups.len(), 5);
     assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
+    let snowman = camp.snowmen.get(2009001).unwrap();
+    assert_eq!(snowman.group_id_list.len(), 4);
+    assert_eq!(snowman.item_id_list.len(), 20);
 
     let hilichurl = tables.find_hilichurls.get(5024).unwrap();
     assert_eq!(hilichurl.level_ids.len(), 7);
@@ -5447,6 +5505,23 @@ fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
     assert!(!deleting(3));
     let flagged = scenes.iter().filter(|row| row.is_delete_map_mark_point);
     assert_eq!(flagged.count(), 77);
+}
+
+#[test]
+fn the_real_pack_s_element_trials_all_enter_at_scene_3_point_22() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let trials = &resources.dungeon().element_trials;
+    let entrances = &resources.scene().dungeon_entrances;
+    let ids: Vec<u32> = trials.iter().map(|row| row.dungeon_id.0).collect();
+    assert_eq!(ids, (4022..=4029).collect::<Vec<_>>());
+    for row in trials.iter() {
+        assert_eq!(entrances.get(&row.dungeon_id), Some(&PointId(22)));
+    }
 }
 
 #[test]
