@@ -618,16 +618,95 @@ in after every `DamageMultiply`), `Value::InPlay.per`, the targets `EventCharact
 random source, `Damage` only), `SwitchTo::EventCharacterPreviousSwapping`, and
 `Msg::CharacterOrder`, which multi sends as `change_character_index` (248).
 
-Not built, Automatic Artistry's own (037 "Discover refresh and character order (7.2)"): the
-automatic turns, the ATK stat Frostbite lowers (`GCG_TOKEN_ABC_ATK_DOWN`, 1006, is Frostbite's
-`tokenToShow`; its stacks are kept in `LIFE`, so the client shows no count) and what grants EM.
-Multi refuses every `PVE_ABC` game at create (12114), so rule 3 runs only in unit tests.
+Automatic Artistry's own parts (the automatic turns, the ATK stat Frostbite lowers and the EM
+sources) are built under "Automatic Artistry (7.2)" below.
 
 Agent picks: Overloaded's Piercing hits both characters; Frostbite leaves whole on the Physical
 hit it raises; a Catalyzing Field stack adds 1, not its stack count, and one goes per hit (rule
 2's reading); Bloom's third is the reaction's (rule text), not the Dendro Core's (card text);
 Dendro Core hears only damage a character deals; Perpetual Burn hits after a skill, not after
 any action. The official configs would settle each (079 "GCG skill configs").
+
+### Automatic Artistry (7.2)
+
+Heated Battle Mode's `ABC` mode (074 "Heated Battle Mode"), game 26 (`gameType` `PVE_ABC`,
+rule 3), opened by the `ABC` festival schedules 5230001 to 5230009. Official 3.4 has none, so
+this follows the 7.2 client and tables (static) and the rule text.
+
+What is known (client recovery, static, 12-01-2026):
+
+- The rule text (rows 9 and 10): "a Preparation Phase and a Battle Phase. During the Preparation
+  Phase, you can create a lineup by selecting rewards. During the Battle Phase, you and your
+  opponent will take turns to perform automatic actions"; "Certain character skills and
+  equipment will increase your Elemental Mastery"; "skills unleashed during Extra Actions will not
+  accumulate Energy"; "If a character's skill needs to be charged, they must consume actions to
+  perform charges". The Fandom wiki adds: characters act left to right, the player's side acts
+  first, a character always uses its Burst when it can, and the lineup is reordered before a
+  battle.
+- Wire phases (7.2 `GCGPhaseType`, the maintainer-supplied 7.2 version dump):
+  `AUTO_BATTLE_CARD_START` 13, `AUTO_BATTLE_CARD_MAIN` 14, `AUTO_BATTLE_CARD_PRE_MAIN` 15. Base
+  has none of them; `Phase::wire` sends the 7.2 numbers. The 7.1 client's turn tip enum names
+  `PREPARATION_PHASE`, `ABC_DISCOVER_PHASE` and `ABC_MAIN_PHASE`.
+- Tokens (the 7.1 client's `GCGTokenType`): `ABC_ELEMENT_MASTERY_ADD` 1001, `_DOWN` 1002,
+  `ABC_ATK` 1003, `ABC_ATK_BASE` 1004, `ABC_ATK_ADD` 1005, `ABC_ATK_DOWN` 1006, then max HP,
+  max energy, the cross-round values, `ABC_CHARGE_UP` 1018 and the break-up tokens to 1025.
+  `GCG_COST_ABC_CHARGE_UP` is cost type 18; `GCGReason` `ABC_RECALCULATE` is 23 and
+  `ABC_CHARGE_UP` 24 (7.2 dump).
+- The 7.2 character rows carry their starting tokens in `persistEffectConstraintSkillIdList`
+  (`GCG_TOKEN_ABC_ATK_BASE` 2 to 4 on the 62 `GCG_TAG_ABC` characters), and so do the mode's
+  equipment rows (weapons `ABC_ATK_BASE`, artifacts `ABC_ELEMENT_MASTERY_ADD`) and Frostbite (150:
+  `ABC_ATK_DOWN` 1 beside `LIFE`, `persistEffectType` `ATTACK_DOWN`).
+- `Effect_ABC_Damage_<Element>` and `Effect_ABC_DamageAll_<Element>` name no script; their
+  declared values are the element and the token `GCG_TOKEN_ABC_ATK`.
+- `GCGMsgElementMasteryChange` (1884, `{controller_id, value}`) carries one value per side.
+- Not recovered: what grants a refresh (no 7.2 column of `ActivityGCGPVPABCOverall` is named),
+  how a charge is spent, the battle's action cap, and the run (consecutive battles, rewards,
+  remaining defeats, the other players' lineups).
+
+Design (agent, from the above; built 12-01-2026):
+
+- `DuelMode.automatic` marks the duel; multi sets it for a `PVE_ABC` game, with
+  `DuelMode.discover_refreshes`, each side's refreshes at the start.
+- One duel is one battle. `start` sends `AUTO_BATTLE_CARD_START` (no draw, no redraw, no dice),
+  round 1 and each side's refresh count, then opens the preparation.
+- Preparation (`AUTO_BATTLE_CARD_PRE_MAIN`, both sides allowed, `Awaiting::Prep`, the round's
+  timer): op 3 (`ChangeCharacterIndex`) reorders the side's character zone, the list being the
+  zone's guids in their new order, and sends `change_character_index` to both; `Pass` is "start
+  battle", the default operation. Once both passed the battle starts.
+- Battle (`AUTO_BATTLE_CARD_MAIN`, nobody allowed): each side's leftmost living character goes
+  on stage, then the sides take turns from the first side, nobody waiting. A side's turn falls
+  to its next living character left to right after its last actor, wrapping; that one switches
+  in (`SelectOnStage`, no cost) when it is not active, then uses its Burst when it can, else the
+  first other skill of its row it can use. Dice costs are not paid (no dice in the mode), energy
+  is. A character with nothing usable ends the side's turn. A fallen active character is
+  replaced by the side's leftmost living one, with no choice. A Discover an effect opens still
+  waits for its picker; the battle goes on after the pick.
+- The battle ends with the last character of a side (the duel's `Defeated` end), or after
+  `AUTO_ACTIONS_MAX` (500, agent: rule 3's unnamed 500) actions as a draw (`RoundLimit`).
+- ATK: a character's is the sum over its card and its attachments of `ABC_ATK_BASE` plus
+  `ABC_ATK_ADD` less `ABC_ATK_DOWN`, `ABC_ATK_DOWN` counted once per stack on a card holding
+  `LIFE` (Frostbite), floored at 0. A card's value is its live token, else its row's. The battle
+  start writes each character's into `ABC_ATK` (reason `ABC_RECALCULATE`) for the client.
+- `Effect_ABC_Damage_<Element>` deals the user's ATK of the element to the opposing active
+  character, `Effect_ABC_DamageAll_<Element>` to every opposing character (`SkillRun::Attack`).
+- Elemental Mastery is the side's: the sum over its cards in play of `ABC_ELEMENT_MASTERY_ADD`
+  less `_DOWN`, live or row as for ATK, floored at 0; `Value::Mastery` reads the reacting side's.
+- Discover refresh (037): each side starts with `discover_refreshes`; multi grants
+  `ARTISTRY_DISCOVER_REFRESHES` (1, agent) until the overall row's column is recovered.
+
+Agent picks, each kept on its in-game check as client recovery: one battle per duel; the first
+usable non-Burst skill in row order; a skill with a charge-up cost (no `Cost`) is never chosen;
+the 500 action cap and its draw; Frostbite's ATK down per stack; one refresh per duel.
+
+Not built: playing cards in the preparation (the mode's cards have no scripts in the pack, 079
+"GCG skill configs"), the reward offers between battles, charging, extra actions, levels and
+ranks, the run of consecutive battles and the other players' lineups it is fought against (079
+"Automatic Artistry runs").
+
+Tests: the preparation's reorder and its refusals, both passes starting the battle, the left to
+right turns and the Burst choice, the switch-in, the defeat replacement, the action cap, ATK
+with equipment and Frostbite, the ABC damage skills, the side's EM, and the setup bin's new
+fields. What the client shows of each is an in-game check (GCG-65, GCG-30).
 
 ### Script vocabulary (stage 2)
 
@@ -3892,3 +3971,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Skandha belongs to the seeded side, as Beastly Corrosion does, so its Piercing and a reaction it
   sets off count for that side and its Reaction listeners hear them; a recording would settle it
   (079). In-game: two GCG-81 checks reworded, not run.
+- [12-01-2026] GCG-65 and GCG-30 on `feat/gcg-engine-automatic-artistry`: Automatic Artistry
+  (q372, built on the assumed answer: recovered statically and built), under "Automatic Artistry
+  (7.2)". Character and card rows' starting tokens load (`ABC_*` only); a character's ATK sums
+  its card and attachments, Frostbite lowering it per stack, and `Effect_ABC_Damage*` deals it;
+  Elemental Mastery is the reacting side's sum; `DuelMode.automatic` runs a preparation (op 3,
+  ready) and a battle of automatic turns; the setup bin carries the two new mode fields. Agent
+  picks listed there; the run around the battles is server data (079 "Automatic Artistry runs").
+  Tests seen failing first. In-game checks under GCG-65 and GCG-30, not run.

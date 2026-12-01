@@ -1885,8 +1885,14 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
 - Built (11-29-2026): Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111) are in
   `GcgFestivalMode::is_built`: their match rows read as id-only rows (above), 510401 runs on its
   built-ins, and two matched players draft in multi ("Pick duels", two players).
+- Built (12-01-2026): Automatic Artistry (GCG-65, 076 "Automatic Artistry (7.2)") is in
+  `GcgFestivalMode::is_built`. Its festival row names no game by `modeType`, so match 116 and an
+  `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it as an automatic
+  duel. Client recovery: activity 5230's detail is the unmapped oneof 1700
+  (`GCGAutoBattleCardDetailInfo`), so the open flag the `GCG_FESTIVAL` detail carries may not be
+  the one its page reads, and what the `ABC` page sends to start is not recovered.
 - Not built:
-  - Automatic Artistry: GCG-65.
+  - Automatic Artistry's run around its battles (079 "Automatic Artistry runs").
   - The pick modes' AI fallback and six random action cards are built ("Pick duels",
     11-30-2026).
 - Built (11-30-2026):
@@ -3385,3 +3391,9 @@ proves:
   built (official 3.4 has neither) and `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`
   stay unrecovered. GCG-30 and GCG-65 are unticked too, as no duel reaches them until Automatic
   Artistry is built (q372). Tests seen failing first.
+- [12-01-2026] GCG-65 and GCG-30 on `feat/gcg-engine-automatic-artistry`: Automatic Artistry
+  (q372, built on the assumed answer: recovered from the client statically and built). Its
+  festival schedules open, match 116 and an `ABC` invite play game 26, and multi starts it as an
+  automatic duel with one discover refresh a side (076 "Automatic Artistry (7.2)", 037). The run
+  around its battles is server data (079 "Automatic Artistry runs"). Tests seen failing first.
+  In-game checks under GCG-65 and GCG-30, not run.

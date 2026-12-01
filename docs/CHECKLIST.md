@@ -604,7 +604,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 
-- [ ] client recovery (which Automatic Artistry phase takes op 3, which overall column is the refresh count): GCG-30
+- [ ] client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start): GCG-65 (test)
+- [ ] client recovery (the Automatic Artistry battle's guesses: its phase changes between automatic turns, the skill pick, the action cap): GCG-65 (test)
+- [ ] client recovery (Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
+- [ ] client recovery (which phase takes op 3: built on the Automatic Artistry preparation, 15): GCG-30 (test)
+- [ ] client recovery (which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
+- [ ] client recovery (which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
 - [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
 - [ ] client recovery (which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
@@ -661,7 +666,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
-- [ ] prerequisite (Automatic Artistry, q372, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
 - [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
@@ -748,6 +752,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
+- [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128
@@ -782,7 +787,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG pick draft rules"): GCG-104 (test)
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103 (test)
 - [ ] server data (079 "GCG PvE intentions"): GCG-68 (test)
-- [ ] server data (079 "GCG skill configs"): GCG-81 (test)
+- [ ] server data (079 "GCG skill configs"): GCG-81 (test), GCG-65 (test)
 - [ ] server data (079 "GCG tavern character quests"): GCG-41 (test)
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31 (test), PLT-265
