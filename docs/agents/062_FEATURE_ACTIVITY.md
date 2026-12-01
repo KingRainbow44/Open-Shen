@@ -1228,9 +1228,10 @@ message EffigyDetailBin {
 - Pack seed: the 7.2 slab difficulty rows lack `finishChallengeId`. The pack seeds it from
   official 3.4 rows (101 on ids 17 to 28, the father challenge the pack's loop group Lua
   creates); until it does, no slab loop challenge settles.
-- Not built: first pass and score rewards, `last_difficulty_id` and the slab's last picks (set at
-  entry), the effigy start's score above 0 check, the condition pick requests (no 7.2 command
-  ids) and refreshing either watcher at its add.
+- Not built: the slab's first pass and score rewards, `last_difficulty_id` and the slab's last
+  picks (set at entry), the effigy start's score above 0 check and refreshing either watcher at
+  its add. The effigy first pass reward and condition pick are built under "Stubbed requests,
+  part 5".
 - Tests: `effigy.rs` `the_challenge_score_is_base_and_picks_times_the_ratio_rounded_up`,
   `a_won_challenge_keeps_the_days_best_and_moves_the_score_watcher`,
   `a_win_out_of_time_scores_without_its_time_limit`,
@@ -4562,7 +4563,7 @@ cond 2003401 waits on quest 7065601.
   `openDay`), the content closed flag and close time (the preview's `activityStayTime` as an
   open day), every minigame row with its open time, open flag and the balloon or fall best
   score, every section row of the activity with its open time and flag, and the unlock flag.
-  Music records are not built.
+  Music records are built under "Stubbed requests, part 5".
 - Minigame settles (official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`): the
   game seam hands the owner's balloon or fall settle, co-op ones too, to `minigame_settled` as a
   `MinigameSettle` (minigame, gallery, single flag, every player's final score). With the activity
@@ -4992,7 +4993,8 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   responses (the phase reward's two shape candidates belong elsewhere, 009 11-27 second pass),
   and its `SeaLampActivityDetailInfo` keeps only `progress` and `days` (PRO-174). Only
   `SeaLampFlyLampReq` is official 3.4 logic, and 7.2 maps only its response (2966).
-- Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010): official
+- Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010; the `Do`
+  request is built under "Stubbed requests, part 5"): official
   `LanternRiteActivity::startFireworksReform`, `doFireworksReform` and `endFireworksReform` answer
   `LanternRiteStartFireworksReformReq`, `LanternRiteDoFireworksReformReq` and
   `LanternRiteEndFireworksReformReq`. 7.2 pairs no type with any of the six messages (PRO-177
@@ -5564,6 +5566,73 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   and the request stays in `stubs.rs`.
 - [11-30-2026] The requests without a 7.2 command id are built on the base schema, on q369's
   assumed answer; the electrohercules gallery stays prepared, not started, per q375 and q376.
+
+### Stubbed requests, part 5 (agent, FEA-285, build-first sprint)
+
+Read against official 3.4 `EffigyChallengeActivity`, `EffigyChallengeV2Activity`,
+`FleurFairActivity` with its `ActivityHandler` requests, `LanternRiteActivity` and
+`BlessingActivity`, with the 3.4 handler list searched for `AkaFesRhythmFinishPlayReq`. None of
+these requests has a 7.2 command id; each is built on the base schema (q369, assumed) and its
+check stays blocked on client recovery.
+
+```rust
+// resources excel/fleur_fair.rs, ActivityTables::{music_game_basics, music_infos}
+pub struct MusicGameBasicRow { pub id: u32, pub music_id: u32, pub music_level: u32,
+    pub score_level_list: Vec<u32> }
+pub struct MusicInfoRow { pub music_id: u32, pub level_id: Vec<u32> }
+// feature-activity fleur_fair.rs, for the seam
+pub fn replay_point(world: &World, player: Entity, minigame_id: u32)
+    -> Result<(GroupId, ConfigId), Retcode>;
+// feature-activity group_bundle.rs
+pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bool } // intent
+// GroupBundleReads gains hint_pos: fn(&World, u32) -> Option<Vec3>,
+//                         player_pos: fn(&World, Entity) -> Option<Vec3>
+// world-scene: TransferReason::Gallery (ENTER_REASON_GALLERY, 67)
+```
+
+- Tests: each request's checks, records and rewards are unit tests; the seam's two requests and
+  every reply's wiring are in-game checks.
+- Effigy (`effigy.rs`): `SelectEffigyChallengeConditionReq` in the player's own big world tells
+  the world `EffigyChallengeInfoNotify` with the picks' score (official answers no other field);
+  `TakeEffigyFirstPassRewardReq` pays the challenge row's `firstPassRewardId` once (reason
+  `EFFIGY_FIRST_PASS_REWARD`, limit `ACTIVITY_EFFIGY_REWARD`, 91) after a day best above 0, saved
+  as `EffigyDetailBin.first_pass_taken`; a second answers `EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN`.
+- Effigy V2 (`effigy_v2.rs`): `EffigyChallengeV2ChooseSkillReq` keeps an open level's skill from
+  its `challengeSkillIdList` as its last (`EffigyV2DetailBin.last_skills`) and resends the info.
+- Fleur fair: `FleurFairMusicGameSettleReq` keeps the level's best score and best combo (official
+  takes the larger of the best score and the combo), unlocks the next level once the first score
+  level is reached, reports `FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` and resends the info; opening a
+  music minigame unlocks its first level (`FleurFairDetailBin.musics`), and a login gives an open
+  music minigame without records the ones its open would (saves from before this part). The
+  game seam answers
+  `FleurFairMusicGameStartReq` (`ANY_GALLERY_STARTED` while a gallery of the scene runs) and
+  `FleurFairReplayMiniGameReq` (an open balloon or fall minigame; only the scene's owner jumps to
+  its gallery's revive point, reason `GALLERY`); both keep their stubs for builds without
+  world-play.
+- Lantern Rite (`lantern_rite.rs`): `LanternRiteStartFireworksReformReq` has no base command id,
+  so no reform starts; `LanternRiteDoFireworksReformReq` answers official's check on the reset
+  reform: `LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK` for stage 0 and challenge 0, else
+  `LANTERN_RITE_FIREWORKS_REFORM_PARAM_ERROR`. Salvage marks (official
+  `updateSalveBundleTrackingMark`): an opened stage marks its nearest held, unfinished land and
+  sea bundles by plane distance from the player, a finished bundle moves its type's mark, a
+  finished stage hides them all (`clearSalvageBundleMark`), and `UpdateSalvageBundleMarkReq`
+  moves a land or sea mark (any other type answers -1). The marks are saved as
+  `LanternRiteDetailBin.tracking_bundles`; 069's `set_mark_shown` shows them through the seam.
+  As official `getMainWorldScene` and `getPlayerLocation`, they measure from the player in a big
+  world scene, else from the owner's saved place in the main world scene (a login before any
+  scene, a dungeon), else from the origin. The `CLOSE_LANTERN_RITE_CONTENT` exec closes the
+  content once (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage
+  bundle is unregistered by force and the info resent. After it the reform answers
+  `LANTERN_RITE_FIREWORKS_CONTENT_CLOSED` (10101) with no echo, the mark request answers
+  `ACTIVITY_CLOSE` with its echo and moves nothing, and a finished bundle is ignored. Official's
+  vehicle recycle at the close is not built.
+- Blessing (`blessing.rs`): official fills received pictures only through
+  `BlessingGiveFriendPicReq`, which has no base command id, so `BlessingAcceptGivePicReq` finds
+  none and answers -1, echoing the sender and index.
+- Not built: Sea Lamp's three requests and `AkaFesRhythmFinishPlayReq`, which official 3.4
+  handles nowhere (no handler, no activity logic) and no reference builds; their rows stay in
+  `stubs.rs`. `SumoSwitchTeamReq` stays as part 4 says. Official `openMinigame` adding the
+  minigame row's `watcherIdList` is not built (FEA-279).
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -8489,3 +8558,16 @@ most need an operator calendar entry, set through admin:
   the master cutscene and settle notifies are built on the base schema on the assumed answer
   (q368). Each test failed on `todo!()` first. In-game checks under FEA-263, FEA-341 and FEA-358,
   not run.
+- [12-01-2026] Base-schema requests on `feat/feature-activity-base-schema-requests` (FEA-285,
+  build-first sprint), as "Stubbed requests, part 5" says: the effigy condition pick and first
+  pass reward, the effigy V2 skill choice, the fleur fair music settle, start and replay, the
+  Lantern Rite fireworks `Do` and salvage marks, and the blessing accept, built on the assumed
+  answer (q369). The fleur fair, blessing, fireworks, salvage mark and replay tests each failed on
+  `todo!()` first; the effigy and V2 ones were written with their code. Sea Lamp and
+  `AkaFesRhythmFinishPlayReq` are not built: official 3.4 has no logic for them. In-game checks
+  under FEA-246, FEA-264, FEA-279, FEA-285 and FEA-367, not run.
+- [12-01-2026] Review fixes on `feat/feature-activity-base-schema-requests`: the salvage marks
+  measure from the main world place without a big world scene, the Lantern Rite content close
+  exec and its refusals, and the login records of an old save's open music minigame. Each new
+  test failed before its fix. The effigy V2 info resend stays: official `chooseEffigyChallengeSkill`
+  calls `notifyClientData`. In-game checks under FEA-264 and FEA-279, not run.

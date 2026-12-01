@@ -125,6 +125,7 @@ impl ItemLimitType {
     pub const ACTIVITY_ASTER_DROP: Self = Self(85);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
     pub const SNOW_MOUNTAIN_TREE_TASK: Self = Self(88);
+    pub const ACTIVITY_EFFIGY_REWARD: Self = Self(91);
     pub const REUNION_REWARD: Self = Self(92);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
     pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);

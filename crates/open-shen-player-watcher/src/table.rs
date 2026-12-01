@@ -761,6 +761,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::OfferingLevel),
     leaf(T::GalleryBalloonReachScore),
     leaf(T::GalleryFallReachScore),
+    leaf(T::FleurFairMusicGameReachScore),
     leaf(T::MainCoopSavePointAnd),
     leaf(T::MainCoopSavePointOr),
     leaf(T::MainCoopVarEqual),
@@ -1398,6 +1399,13 @@ mod tests {
     #[test]
     fn the_fleur_fair_dungeon_mission_finish_kind_is_a_leaf_the_fleur_fair_reports() {
         let mode = handler(T::FleurFairDungeonMissionFinish).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_fleur_fair_music_game_reach_score_kind_is_a_leaf_the_settles_report() {
+        let mode = handler(T::FleurFairMusicGameReachScore).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

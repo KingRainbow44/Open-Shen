@@ -3,14 +3,23 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::{WorldKind, WorldOwner};
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
+use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
-    EffigyActivityDetailInfo, EffigyChallengeDungeonResultInfo, EffigyDailyInfo,
+    ActionReasonType, EffigyActivityDetailInfo, EffigyChallengeDungeonResultInfo,
+    EffigyChallengeInfoNotify, EffigyDailyInfo, SelectEffigyChallengeConditionReq,
+    SelectEffigyChallengeConditionRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp,
 };
-use open_shen_resources::{EffigyConditionType, EffigyTables, NewActivityType, WatcherTriggerType};
+use open_shen_resources::{
+    EffigyConditionType, EffigyTables, NewActivityType, WatcherTriggerType, reward,
+};
+use open_shen_types::{ItemLimitType, Retcode};
+use tracing::{debug, warn};
 
+use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ChallengeEnd, DungeonEnd, opening_of_type};
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -167,6 +176,134 @@ pub(crate) fn settle_dungeon(
     })
 }
 
+/// Official `selectEffigyChallengeCondition`: the world hears the picks' score, nothing is kept.
+pub(crate) fn on_select_condition(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SelectEffigyChallengeConditionReq,
+) -> SelectEffigyChallengeConditionRsp {
+    let selected = select_condition(world, ctx, &req);
+    if let Err(retcode) = selected {
+        debug!("{} cannot pick effigy conditions: {retcode:?}", ctx.uid);
+    }
+
+    // Official echoes nothing of the picks.
+    SelectEffigyChallengeConditionRsp {
+        retcode: selected.err().unwrap_or(Retcode::SUCC).0,
+        ..SelectEffigyChallengeConditionRsp::default()
+    }
+}
+
+fn select_condition(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &SelectEffigyChallengeConditionReq,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, ctx.player, NewActivityType::Effigy);
+    let (_, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let owner = *world.resource::<WorldOwner>();
+    if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().effigy;
+    let challenge = tables.challenges.get(req.challenge_id);
+    let challenge = challenge.ok_or(Retcode::FAIL)?;
+    if schedule_day_index(world, schedule).unwrap_or(0) < challenge.day_index {
+        return Err(Retcode::FAIL);
+    }
+
+    let score = challenge_score(
+        tables,
+        req.challenge_id,
+        req.difficulty_id,
+        &req.condition_id_list,
+        TimeLimit::Counted,
+    );
+    let notify = EffigyChallengeInfoNotify {
+        condition_id_list: req.condition_id_list.clone(),
+        challenge_score: score,
+        challenge_id: req.challenge_id,
+        difficulty_id: req.difficulty_id,
+        ..EffigyChallengeInfoNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+
+    Ok(())
+}
+
+/// Official `takeEffigyFirstPassReward`; the reply names the challenge once the effigy is open.
+pub(crate) fn on_take_first_pass_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeEffigyFirstPassRewardReq,
+) -> TakeEffigyFirstPassRewardRsp {
+    let taken = take_first_pass_reward(world, ctx.player, req.challenge_id);
+    if let Err(retcode) = taken {
+        debug!(
+            "{} cannot take an effigy first pass reward: {retcode:?}",
+            ctx.uid
+        );
+    }
+
+    let retcode = taken.err().unwrap_or(Retcode::SUCC);
+    let echoed = retcode != Retcode::ACTIVITY_CLOSE;
+    TakeEffigyFirstPassRewardRsp {
+        challenge_id: if echoed { req.challenge_id } else { 0 },
+        retcode: retcode.0,
+        ..TakeEffigyFirstPassRewardRsp::default()
+    }
+}
+
+fn take_first_pass_reward(
+    world: &mut World,
+    player: Entity,
+    challenge_id: u32,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::Effigy);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().effigy;
+    let challenge = tables.challenges.get(challenge_id).ok_or(Retcode::FAIL)?;
+    let day = challenge.day_index;
+    if day_challenges(tables).get(&day) != Some(&challenge_id) {
+        return Err(Retcode::FAIL);
+    }
+    let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
+    if saved.first_pass_taken.contains(&day) {
+        return Err(Retcode::EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN);
+    }
+    if saved.max_scores.get(&day).is_none_or(|best| *best == 0) {
+        return Err(Retcode::FAIL);
+    }
+
+    let items = reward::items(&data, challenge.first_pass_reward_id).map_err(|error| {
+        warn!("effigy challenge {challenge_id} has no first pass reward: {error}");
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::limited(
+        ActionReasonType::EFFIGY_FIRST_PASS_REWARD,
+        ItemLimitType::ACTIVITY_EFFIGY_REWARD,
+    );
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    item::grant(world, player, &items, reason);
+    saved.first_pass_taken.push(day);
+    saved.first_pass_taken.sort_unstable();
+    write_detail(world, player, activity, &saved);
+
+    send_info(world, player, activity);
+    Ok(())
+}
+
+/// Official `onPreStart` keys a daily record by day; a later row of the same day wins.
+fn day_challenges(tables: &EffigyTables) -> BTreeMap<u32, u32> {
+    let mut days = BTreeMap::new();
+    for challenge in tables.challenges.iter() {
+        days.insert(challenge.day_index, challenge.id);
+    }
+    days
+}
+
 /// Official `toClient`: each challenge day with its best, then the summed bests.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
@@ -174,16 +311,14 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let rules = *world.resource::<DailyRules>();
     let data = world.resource::<GameData>().0.clone();
 
-    let mut days = BTreeMap::new();
-    for challenge in data.activity().effigy.challenges.iter() {
-        days.insert(challenge.day_index, challenge.id);
-    }
+    let days = day_challenges(&data.activity().effigy);
     let daily_info_list = days.into_iter().map(|(day_index, challenge_id)| {
         let best = saved.max_scores.get(&day_index).copied();
         EffigyDailyInfo {
             day_index,
             challenge_id,
             challenge_max_score: best.unwrap_or(0),
+            is_first_pass_reward_taken: saved.first_pass_taken.contains(&day_index),
             begin_time: begin_secs_by_open_day(day_index, record.begin, rules),
             ..EffigyDailyInfo::default()
         }
@@ -337,6 +472,112 @@ mod tests {
         let first_begin = u32::try_from(BEGIN.0 / 1000).unwrap();
         assert_eq!(detail.daily_info_list[0].begin_time, first_begin);
         assert!(detail.daily_info_list[1].begin_time > first_begin);
+    }
+
+    fn select(
+        harness: &mut Harness,
+        challenge_id: u32,
+        condition_id_list: &[u32],
+    ) -> SelectEffigyChallengeConditionRsp {
+        let req = SelectEffigyChallengeConditionReq {
+            challenge_id,
+            difficulty_id: HARD,
+            condition_id_list: condition_id_list.to_vec(),
+            ..SelectEffigyChallengeConditionReq::default()
+        };
+        harness.request(req.into())
+    }
+
+    fn take_first_pass(harness: &mut Harness, challenge_id: u32) -> TakeEffigyFirstPassRewardRsp {
+        let req = TakeEffigyFirstPassRewardReq {
+            challenge_id,
+            ..TakeEffigyFirstPassRewardReq::default()
+        };
+        harness.request(req.into())
+    }
+
+    #[test]
+    fn a_condition_pick_tells_the_world_its_score_and_echoes_nothing() {
+        let mut harness = Harness::open(EFFIGY);
+
+        let rsp = select(&mut harness, CHALLENGE, &PICKS);
+
+        assert_eq!(rsp, SelectEffigyChallengeConditionRsp::default());
+        let told = harness.sent_of::<EffigyChallengeInfoNotify>();
+        let expected = EffigyChallengeInfoNotify {
+            condition_id_list: PICKS.to_vec(),
+            challenge_score: 353,
+            challenge_id: CHALLENGE,
+            difficulty_id: HARD,
+            ..EffigyChallengeInfoNotify::default()
+        };
+        assert_eq!(told, [expected]);
+        assert_eq!(saved(&harness), EffigyDetailBin::default());
+    }
+
+    #[test]
+    fn a_condition_pick_before_its_day_off_the_own_big_world_or_without_an_effigy_is_refused() {
+        let mut harness = Harness::open(EFFIGY);
+        let fail = Retcode::FAIL.0;
+
+        let early = select(&mut harness, LATE_CHALLENGE, &[]);
+        let unknown = select(&mut harness, 404, &[]);
+        harness.world.insert_resource(WorldOwner {
+            uid: UID,
+            kind: WorldKind::Home,
+        });
+        let home = select(&mut harness, CHALLENGE, &PICKS);
+        let mut closed = Harness::new();
+        let no_effigy = select(&mut closed, CHALLENGE, &PICKS);
+
+        let retcodes = [early, unknown, home, no_effigy].map(|rsp| rsp.retcode);
+        assert_eq!(retcodes, [fail, fail, fail, Retcode::ACTIVITY_CLOSE.0]);
+        assert!(harness.sent_of::<EffigyChallengeInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_first_pass_reward_pays_once_after_a_scored_day() {
+        let mut harness = Harness::open(EFFIGY);
+        settle(&mut harness, PRIMER, end(FINISH_INDEX, true, 1));
+        harness.sent();
+
+        let taken = take_first_pass(&mut harness, CHALLENGE);
+        let again = take_first_pass(&mut harness, CHALLENGE);
+
+        assert_eq!((taken.retcode, taken.challenge_id), (0, CHALLENGE));
+        let has_taken = Retcode::EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN.0;
+        assert_eq!((again.retcode, again.challenge_id), (has_taken, CHALLENGE));
+        assert_eq!(harness.count(GEM), 5);
+        assert_eq!(saved(&harness).first_pass_taken, [1]);
+        let details = effigy_details(&mut harness);
+        let taken_days: Vec<bool> = details[0]
+            .daily_info_list
+            .iter()
+            .map(|day| day.is_first_pass_reward_taken)
+            .collect();
+        assert_eq!(taken_days, [true, false]);
+    }
+
+    #[test]
+    fn the_first_pass_reward_refuses_an_unscored_or_unknown_challenge_or_a_closed_effigy() {
+        let mut harness = Harness::open(EFFIGY);
+        let fail = Retcode::FAIL.0;
+
+        let unscored = take_first_pass(&mut harness, CHALLENGE);
+        let unknown = take_first_pass(&mut harness, 404);
+        let mut closed = Harness::new();
+        let no_effigy = take_first_pass(&mut closed, CHALLENGE);
+
+        assert_eq!((unscored.retcode, unscored.challenge_id), (fail, CHALLENGE));
+        assert_eq!((unknown.retcode, unknown.challenge_id), (fail, 404));
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        assert_eq!((no_effigy.retcode, no_effigy.challenge_id), (close, 0));
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    fn saved(harness: &Harness) -> EffigyDetailBin {
+        let detail = read_detail(&harness.world, harness.player, ActivityId(EFFIGY));
+        detail.unwrap_or_default()
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Group link bundles a kind registers with 069's `group_link`, through the game seam.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::Uid;
+use open_shen_types::{Uid, Vec3};
 
 use crate::ids::ActivityId;
 
@@ -36,6 +36,16 @@ pub struct UnregisterGroupBundle {
 
 impl Intent for UnregisterGroupBundle {}
 
+/// Official `updateBundleMarkShowState(bundle_id, is_show)`; the seam runs 069's `set_mark_shown`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShowGroupBundleMark {
+    pub uid: Uid,
+    pub bundle_id: u32,
+    pub shown: bool,
+}
+
+impl Intent for ShowGroupBundleMark {}
+
 /// 069's answers; until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
@@ -44,6 +54,10 @@ pub struct GroupBundleReads {
     pub is_finished: fn(&World, Entity, u32, u32) -> bool,
     /// Official `Player::isRelogin`: a held player taken back, its bundles still current.
     pub is_relogin: fn(&World, Entity) -> bool,
+    /// Official `findBundleHintGroupPos`: where the bundle's hint group stands.
+    pub hint_pos: fn(&World, u32) -> Option<Vec3>,
+    /// Official `getPlayerLocation` in the player's scene; None without a world.
+    pub player_pos: fn(&World, Entity) -> Option<Vec3>,
 }
 
 impl Default for GroupBundleReads {
@@ -52,6 +66,8 @@ impl Default for GroupBundleReads {
             is_registered: |_, _, _| false,
             is_finished: |_, _, _, _| false,
             is_relogin: |_, _| false,
+            hint_pos: |_, _| None,
+            player_pos: |_, _| None,
         }
     }
 }
@@ -112,6 +128,19 @@ pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
         force: false,
     };
     request(world, unregister);
+}
+
+pub(crate) fn show_mark(world: &mut World, player: Entity, bundle_id: u32, shown: bool) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    let show = ShowGroupBundleMark {
+        uid,
+        bundle_id,
+        shown,
+    };
+    request(world, show);
 }
 
 #[cfg(test)]

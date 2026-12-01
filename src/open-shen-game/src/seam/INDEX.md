@@ -250,9 +250,10 @@ and info hooks, and the moderation callout.
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
-  feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor (sending its
-  `BundleTold` notify only after a register that succeeded) and `GroupBundleFinished` to the
-  activity kinds and conds.
+  feature-activity, the `GroupBundleReads` (with the hint group and player positions, the
+  latter the owner's main world place outside a big world scene), the `RegisterGroupBundle`
+  executor (sending its `BundleTold` notify only after a register that succeeded), the
+  `ShowGroupBundleMark` executor and `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
@@ -282,7 +283,8 @@ and info hooks, and the moderation callout.
 - `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
   opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
   `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
-  `dungeon_won`.
+  `dungeon_won`; `FleurFairMusicGameStartReq` (refused while a gallery of the scene runs) and
+  `FleurFairReplayMiniGameReq` (the scene owner's jump to the gallery's revive point).
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official

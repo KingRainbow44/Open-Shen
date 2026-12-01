@@ -19,7 +19,7 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::electrohercules::ElectroherculesTables;
 use crate::excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
-    check_fleur_fair_dungeons,
+    MusicGameBasicRow, MusicInfoRow, check_fleur_fair_dungeons,
 };
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gacha_activity::GachaActivityTables;
@@ -107,6 +107,8 @@ const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConf
 const FLEUR_FAIR_CHAPTER_EXCEL: &str = "ExcelBinOutput/FleurFairChapterExcelConfigData.json";
 const FLEUR_FAIR_MINIGAME_EXCEL: &str = "ExcelBinOutput/FleurFairMiniGameExcelConfigData.json";
 const FLEUR_FAIR_PREVIEW_EXCEL: &str = "ExcelBinOutput/FleurFairPreviewExcelConfigData.json";
+const MUSIC_GAME_BASIC_EXCEL: &str = "ExcelBinOutput/MusicGameBasicConfigData.json";
+const MUSIC_INFO_EXCEL: &str = "ExcelBinOutput/MusicInfoConfigData.json";
 const GRAVEN_CAMP_STAGE_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampStageExcelConfigData.json";
 const GRAVEN_CAMP_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampLevelExcelConfigData.json";
 const GRAVEN_RACE_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceRaceLevelExcelConfigData.json";
@@ -1382,6 +1384,8 @@ pub struct ActivityTables {
     pub fleur_fair_chapters: Table<FleurFairChapterRow>,
     pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
     pub fleur_fair_previews: Table<FleurFairPreviewRow>,
+    pub music_game_basics: Table<MusicGameBasicRow>,
+    pub music_infos: Table<MusicInfoRow>,
     pub graven_camp_stages: Table<GravenInnocenceCampStageRow>,
     pub graven_camp_levels: Table<GravenInnocenceCampLevelRow>,
     pub graven_race_levels: Table<GravenInnocenceRaceLevelRow>,
@@ -1503,6 +1507,8 @@ impl ActivityTables {
             fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
             fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),
             fleur_fair_previews: table(pack, FLEUR_FAIR_PREVIEW_EXCEL, &mut errors),
+            music_game_basics: table(pack, MUSIC_GAME_BASIC_EXCEL, &mut errors),
+            music_infos: table(pack, MUSIC_INFO_EXCEL, &mut errors),
             graven_camp_stages: table(pack, GRAVEN_CAMP_STAGE_EXCEL, &mut errors),
             graven_camp_levels: table(pack, GRAVEN_CAMP_LEVEL_EXCEL, &mut errors),
             graven_race_levels: table(pack, GRAVEN_RACE_LEVEL_EXCEL, &mut errors),
@@ -1598,6 +1604,8 @@ impl ActivityTables {
             self.fleur_fair_chapters.len(),
             self.fleur_fair_minigames.len(),
             self.fleur_fair_previews.len(),
+            self.music_game_basics.len(),
+            self.music_infos.len(),
             self.graven_camp_stages.len(),
             self.graven_camp_levels.len(),
             self.graven_race_levels.len(),

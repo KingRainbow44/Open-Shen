@@ -665,6 +665,7 @@ fn effigy_tables() -> EffigyTables {
         day_index: 1,
         dungeon_id: EFFIGY_DUNGEON,
         conditions: vec![TIME_PICK, MONSTER_PICK],
+        ..EffigyChallengeRow::default()
     };
     let difficulty = EffigyDifficultyRow {
         id: 3,

@@ -213,6 +213,7 @@ pub use excel::fish::{
 };
 pub use excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    MusicGameBasicRow, MusicInfoRow,
 };
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,

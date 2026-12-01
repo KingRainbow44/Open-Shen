@@ -65,6 +65,7 @@ pub enum TransferReason {
     EnterHome,
     ExitHome,
     ChangeHomeModule,
+    Gallery,
     HomeSceneJump,
     TalkExec,
     HideAndSeek,
@@ -79,7 +80,7 @@ pub enum TransferReason {
 }
 
 impl TransferReason {
-    const ALL: [Self; 34] = [
+    const ALL: [Self; 35] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -103,6 +104,7 @@ impl TransferReason {
         Self::EnterHome,
         Self::ExitHome,
         Self::ChangeHomeModule,
+        Self::Gallery,
         Self::HomeSceneJump,
         Self::TalkExec,
         Self::HideAndSeek,
@@ -141,6 +143,7 @@ impl TransferReason {
             Self::EnterHome => EnterReason::ENTER_HOME,
             Self::ExitHome => EnterReason::EXIT_HOME,
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
+            Self::Gallery => EnterReason::GALLERY,
             Self::HomeSceneJump => EnterReason::HOME_SCENE_JUMP,
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
             Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
@@ -839,6 +842,7 @@ mod tests {
             (EnterHome, 64),
             (ExitHome, 65),
             (ChangeHomeModule, 66),
+            (Gallery, 67),
             (HomeSceneJump, 68),
             (TalkExec, 78),
             (IrodoriMaster, 82),
