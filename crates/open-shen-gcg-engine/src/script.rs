@@ -1249,7 +1249,7 @@ pub enum Condition {
     Acting,
     /// The damage goes to a character of this card's opponent.
     DamageToOpponent,
-    /// This card's shield took some of the damage taken.
+    /// This card's shield took some of the damage taken, or the switch used its modifier.
     DecreasedByThis,
     /// The event's switch left the character this card is attached to.
     SwitchedFromHolder,

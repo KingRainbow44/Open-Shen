@@ -48,7 +48,7 @@ pub(crate) struct Event {
     pub(crate) holder: Option<CardGuid>,
     /// The mark a `Marked` event's card gained.
     pub(crate) mark: Option<CardMark>,
-    /// The cards whose shields took some of the damage taken.
+    /// The cards whose shields took some of the damage taken, or whose modifiers a switch used.
     pub(crate) decreased_by: Vec<CardGuid>,
 }
 
@@ -2990,6 +2990,33 @@ mod tests {
         duel.apply(&catalog, Controller::A, to(&duel, 0), T0)
             .unwrap();
 
+        assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
+    fn decreased_by_this_reads_a_switch_whose_cost_this_card_cut() {
+        let body = r#""usage": {"count": 2},
+            "modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1}],
+            "triggers": [{"point": "AfterSwitch", "when": {"type": "DecreasedByThis"},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let character = duel.field(Controller::A).characters[2];
+        let switch = Operation::SelectOnStage {
+            character,
+            dice: Vec::new(),
+        };
+        let by_effect = Effect::ChangeOnstage {
+            to: crate::script::SwitchTo::Next,
+        };
+
+        run(&mut duel, &catalog, status, by_effect);
+        let after_effect = count(&duel, status);
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        assert_eq!(after_effect, 0);
         assert_eq!(count(&duel, status), 1);
     }
 
