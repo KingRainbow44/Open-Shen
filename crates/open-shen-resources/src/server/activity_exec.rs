@@ -68,6 +68,8 @@ pub enum NewActivityActionType {
     OpenRegionSearch,
     CloseRegionSearch,
     OpenSpiceStage,
+    OpenAsterPhase,
+    CloseAsterContent,
     CloseBartenderContent,
     UnlockBartenderMaterial,
     UnlockBartenderStoryModule,
@@ -166,6 +168,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             "NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE" => Self::OpenSpiceStage,
+            "NEW_ACTIVITY_ACTION_OPEN_ASTER_PHASE" => Self::OpenAsterPhase,
+            "NEW_ACTIVITY_ACTION_CLOSE_ASTER_CONTENT" => Self::CloseAsterContent,
             "NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT" => Self::CloseBartenderContent,
             "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_MATERIAL" => Self::UnlockBartenderMaterial,
             "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_STORY_MODULE" => Self::UnlockBartenderStoryModule,
@@ -319,6 +323,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE"),
             Some(NewActivityActionType::OpenGachaStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_ASTER_PHASE"),
+            Some(NewActivityActionType::OpenAsterPhase)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_ASTER_CONTENT"),
+            Some(NewActivityActionType::CloseAsterContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),

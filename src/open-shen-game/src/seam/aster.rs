@@ -1,0 +1,134 @@
+//! With world-play and feature-activity, the Aster mid camps' difficulty pick, seals and positions.
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::aster::{
+    AsterMidCampsChanged, holds_schedule, is_mid_open, mid_battle_ended, mid_camps,
+    select_mid_difficulty,
+};
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    AsterMidCampInfo, AsterMidCampInfoNotify, SelectAsterMidDifficultyReq,
+    SelectAsterMidDifficultyRsp, Vector,
+};
+use open_shen_types::{EntityId, GroupId, Retcode};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::group::{FromGroup, MemberKind};
+use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_play::SealBattleEnded;
+use open_shen_world_scene::ids::EntityIndex;
+use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::world::WorldState;
+use tracing::debug;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_request(select_difficulty);
+    r.on_event(on_seal_battle_ended);
+    r.on_event(on_camps_changed);
+}
+
+/// Official `onSelectAsterMidDifficultyReq`; the 7.2 client has no command id for it.
+fn select_difficulty(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SelectAsterMidDifficultyReq,
+) -> SelectAsterMidDifficultyRsp {
+    let picked = select(world, ctx, &req);
+    if let Err(retcode) = picked {
+        debug!(
+            "{} cannot pick aster difficulty {}: {retcode:?}",
+            ctx.uid, req.difficulty_id
+        );
+    }
+
+    SelectAsterMidDifficultyRsp {
+        schedule_id: req.schedule_id,
+        gadget_entity_id: req.gadget_entity_id,
+        difficulty_id: req.difficulty_id,
+        retcode: picked.err().unwrap_or(Retcode::SUCC).0,
+        ..SelectAsterMidDifficultyRsp::default()
+    }
+}
+
+/// Official `selectAsterMidDifficulty`: the gadget's group hears the pick with its monster level.
+fn select(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &SelectAsterMidDifficultyReq,
+) -> Result<(), Retcode> {
+    let owner = *world.resource::<WorldOwner>();
+    if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    if !holds_schedule(world, ctx.player, req.schedule_id) {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    }
+    if !is_mid_open(world, ctx.player) {
+        return Err(Retcode::FAIL);
+    }
+    let main = world.resource::<WorldState>().main_scene;
+    let scene = main
+        .and_then(|id| scene_entity(world, id))
+        .ok_or(Retcode::FAIL)?;
+    let id = EntityId::from_raw(req.gadget_entity_id);
+    let gadget = world.resource::<EntityIndex>().get(scene, id);
+    let from = gadget.and_then(|gadget| world.get::<FromGroup>(gadget));
+    let from = from.filter(|from| from.kind == MemberKind::Gadget);
+    let from = *from.ok_or(Retcode::ENTITY_NOT_EXIST)?;
+
+    let monster_level = select_mid_difficulty(world, ctx.player, from.group_id, req.difficulty_id)?;
+    let evt = ScriptEvent {
+        param1: from.config_id.0.into(),
+        param2: req.difficulty_id.into(),
+        param3: monster_level.into(),
+        source_eid: Some(id),
+        uid: Some(ctx.uid),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(from.group);
+    raise_now(
+        world,
+        GroupEvent::new(EventType::SelectDifficulty, target, evt),
+    );
+
+    Ok(())
+}
+
+fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        mid_battle_ended(world, player, event.group_id);
+    }
+}
+
+/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
+fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let camps = mid_camps(world, player);
+    let scripts = world.resource::<SceneScripts>();
+    let pos = |group: GroupId| {
+        let mut scenes = scripts.0.values();
+        scenes.find_map(|scene| scene.entries.get(&group).map(|(_, entry)| entry.pos))
+    };
+    // Official stops at the first camp whose group no scene script lists.
+    let listed = camps.iter().map_while(|&(camp_id, group)| {
+        let at = pos(group)?;
+        Some(AsterMidCampInfo {
+            camp_id,
+            pos: Some(Vector {
+                x: at.x,
+                y: at.y,
+                z: at.z,
+                ..Vector::default()
+            }),
+            ..AsterMidCampInfo::default()
+        })
+    });
+    let notify = AsterMidCampInfoNotify {
+        camp_list: listed.collect(),
+        ..AsterMidCampInfoNotify::default()
+    };
+
+    send(world, Recipient::World { except: None }, notify);
+}

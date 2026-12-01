@@ -66,6 +66,11 @@ and info hooks, and the moderation callout.
   group gadget its `gadget_entity_id` names;
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
+- `aster.rs`: With world-play and feature-activity, `SelectAsterMidDifficultyReq` (official
+  `onSelectAsterMidDifficultyReq`: the own world, the schedule's Aster, the open mid, the gadget
+  in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), a seal
+  battle's end to the Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
+  world with each camp group's position.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
   `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`,
   the `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`

@@ -504,6 +504,21 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
+// `ActivityRecordBin.detail` of an Aster: official `AsterScheduleBin` without its little stage,
+// credit, token and special reward.
+message AsterDetailBin {
+  bool is_little_open = 1;
+  bool is_mid_open = 2;
+  // Official `AsterMidBin.refresh_id`; 0 before the mid NPC's first talk.
+  uint32 mid_refresh_id = 3;
+  uint32 mid_refresh_time = 4;
+  // Ascending camp id.
+  repeated uint32 mid_finished_camps = 5;
+  uint32 mid_collect_count = 6;
+  bool is_large_open = 7;
+  bool is_content_closed = 8;
+}
+
 // `ActivityRecordBin.detail` of a bartender: official `BartenderActivity`'s unlocks.
 message BartenderDetailBin {
   // Ascending item ids, each once.

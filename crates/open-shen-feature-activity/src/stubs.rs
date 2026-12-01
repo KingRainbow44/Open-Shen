@@ -73,6 +73,7 @@ activity_stubs! {
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     SelectAsterMidDifficultyReq => SelectAsterMidDifficultyRsp,
     SelectEffigyChallengeConditionReq => SelectEffigyChallengeConditionRsp,
     // The game seam answers it only with world-play; this covers the builds without.
@@ -103,7 +104,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
-    const HANDLED: [&str; 55] = [
+    const HANDLED: [&str; 56] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -159,6 +160,7 @@ mod tests {
         "ElectroherculesBattleSelectDifficultyReq",
         "StartArenaChallengeLevelReq",
         "StartBuoyantCombatGalleryReq",
+        "SelectAsterMidDifficultyReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

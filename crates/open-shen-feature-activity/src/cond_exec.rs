@@ -15,6 +15,7 @@ use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, Sce
 use tracing::{debug, warn};
 
 use crate::MAIN_WORLD_SCENE;
+use crate::aster::{self, AsterExec};
 use crate::bartender::{self, BartenderExec};
 use crate::coin_collect;
 use crate::electrohercules;
@@ -89,6 +90,7 @@ pub(crate) enum CondAction {
     OpenRoguelikeStage(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
+    Aster(AsterExec),
     Bartender(BartenderExec),
     FleurFair(FleurFairExec),
     Graven(GravenExec),
@@ -217,6 +219,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
+        Action::OpenAsterPhase => CondAction::Aster(AsterExec::OpenPhase(nth(params, 0)?)),
+        Action::CloseAsterContent => CondAction::Aster(AsterExec::CloseContent),
         Action::UnlockBartenderMaterial => {
             CondAction::Bartender(BartenderExec::Materials(listed(params)?))
         }
@@ -459,6 +463,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             roguelike::open_stage(world, player, activity, stage)
         }
         CondAction::CloseContent => close_content(world, player, activity),
+        CondAction::Aster(exec) => aster::run_exec(world, player, activity, exec),
         CondAction::Bartender(exec) => bartender::run_exec(world, player, activity, exec),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
@@ -766,6 +771,14 @@ mod tests {
             (
                 exec(Action::CloseBartenderContent, &[]),
                 CondAction::CloseContent,
+            ),
+            (
+                exec(Action::OpenAsterPhase, &["2"]),
+                CondAction::Aster(AsterExec::OpenPhase(2)),
+            ),
+            (
+                exec(Action::CloseAsterContent, &[]),
+                CondAction::Aster(AsterExec::CloseContent),
             ),
             (
                 exec(Action::UnlockBartenderMaterial, &["410001", "410004"]),

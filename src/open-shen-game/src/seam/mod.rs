@@ -8,6 +8,8 @@ pub(crate) mod activity;
 mod activity_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod arena_challenge;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod aster;
 pub mod audit;
 mod avatar;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -230,6 +232,7 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
+        aster::register(r);
         bounce_conjuring::register(r);
         buoyant_combat::register(r);
         char_amusement::register_activity(r);

@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
+use crate::excel::aster::AsterTables;
 use crate::excel::bartender::BartenderTables;
 use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::buoyant_combat::BuoyantCombatTables;
@@ -1245,7 +1246,7 @@ impl Row for IrodoriFlowerThemeRow {
     }
 }
 
-/// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget`.
+/// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget` and the pick.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AsterMidDifficultyRow {
@@ -1253,6 +1254,8 @@ pub struct AsterMidDifficultyRow {
     pub drop_id: DropId,
     pub reward_id: RewardId,
     pub resin: u32,
+    pub monster_level: u32,
+    pub world_level_vec: Vec<u32>,
 }
 
 impl Row for AsterMidDifficultyRow {
@@ -1397,6 +1400,7 @@ pub struct ActivityTables {
     pub fungus: FungusTables,
     pub gacha_activity: GachaActivityTables,
     pub gear: GearTables,
+    pub aster: AsterTables,
     pub bartender: BartenderTables,
     pub buoyant_combat: BuoyantCombatTables,
     pub electrohercules: ElectroherculesTables,
@@ -1516,6 +1520,7 @@ impl ActivityTables {
             fungus: FungusTables::load(pack, &mut errors),
             gacha_activity: GachaActivityTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
+            aster: AsterTables::load(pack, &mut errors),
             bartender: BartenderTables::load(pack, &mut errors),
             buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
             electrohercules: ElectroherculesTables::load(pack, &mut errors),
@@ -1611,6 +1616,7 @@ impl ActivityTables {
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gacha_activity.row_counts());
         counts.extend(self.gear.row_counts());
+        counts.extend(self.aster.row_counts());
         counts.extend(self.bartender.row_counts());
         counts.extend(self.buoyant_combat.row_counts());
         counts.extend(self.electrohercules.row_counts());

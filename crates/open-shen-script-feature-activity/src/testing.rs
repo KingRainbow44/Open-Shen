@@ -387,6 +387,7 @@ fn activities() -> ActivityTables {
         drop_id: ASTER_DROP,
         reward_id: RewardId(ASTER_REWARD),
         resin: 20,
+        ..AsterMidDifficultyRow::default()
     };
     let mut conds = fleur_fair_conds();
     conds.push(winter_open_cond());

@@ -3,6 +3,7 @@ pub(crate) mod achievement;
 pub(crate) mod activity;
 pub(crate) mod activity_sale;
 pub(crate) mod aranara;
+pub(crate) mod aster;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
 pub(crate) mod bartender;

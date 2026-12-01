@@ -52,6 +52,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its little stages, credit,
+  token and special reward): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login
+  catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
+  `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
+  `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
+  `AsterMidCampsChanged` for the game seam, the detail.
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
@@ -461,7 +467,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
-  3.4 arena start and buoyant combat start are stubbed too for builds without world-play.
+  3.4 arena start, buoyant combat start and Aster mid difficulty are stubbed too for builds
+  without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
