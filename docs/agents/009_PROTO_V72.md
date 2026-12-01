@@ -236,7 +236,8 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
     invoke dispatch reads for it (its parse switch case) or, for a payload the client only sends,
     the class its sender allocates beside that argument; and for a message sent outside a packet
     (`QueryCurrRegionHttpRsp`) the class its reader allocates. Each base enum value with an
-    `(open_shen.payload)` seeds that payload with its row's class in the obfuscated export.
+    `(open_shen.payload)` seeds that payload with its row's class in the obfuscated export. A
+    row no such value ties, or one naming a base type that is not a message, fails the run.
     The report counts the commands and reader rows the export seeded and the emitted messages it
     reached, and lists each emitted field that differs, each shared message no seed reaches, each
     cmd id the export shares, and each emitted message no export seed reaches with its reason: a
@@ -7140,7 +7141,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     11-29 sweep left them. The 14 combat payloads the dump has no pair for and the 3 ability
     payloads nothing reached now agree with their dispatch classes. A trial with combat 14's row
     pointed at argument 27's class listed `EvtSyncTransform`'s three fields as absent; the row was
-    then restored. With the named export the rows find no class, and each payload says so.
+    then restored. With the named export only the combat rows whose classes keep their
+    obfuscated names there (8 to 14, 18 to 21, 24 to 27) find a class; the rest say so.
   - The 86 left are recorded with their reasons: 49 commands with no 7.2 cmd id (the gate never
     sends them to a 7.2 client); the nine ability payloads base ties to no argument (official
     3.4's parse table; nothing in the server builds them); types whose holding field v72 leaves
@@ -7152,6 +7154,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     client's own `force_udpate`. The shield mixins' floats (`AbilityMixinElementShield` 9 and 13,
     `AbilityMixinGlobalShield` 8 and 10, `AbilityMixinShieldBar` 5 and 13) rest on the obfuscated
     names the three messages share, not on a read of their handlers.
-  - Generator `--check` lists `cmd_tower.proto` as differing before this change: the committed
-    `RoleCombatData` holds `won_round_count` 1, `cur_round` 7 and `team_avatar_list` 12 in
-    another order than the generator writes. Left for the branch that wrote it.
+  - Generator `--check` listed `cmd_tower.proto` as differing before this change: the committed
+    `RoleCombatData` held `won_round_count` 1, `cur_round` 7 and `team_avatar_list` 12 in
+    another order than the generator writes. Protocol ad5ed87 regenerates it; `--check` passes.
+  - Protocol 3d95ef8: a payload row whose carrier and argument tie no base payload, or a row
+    naming a base type that is not a message (a message row's missing path included), fails the
+    run with the row named. Tests (bun), seen failing first: "fails a payload row whose carrier or
+    argument ties no base payload", "fails a message row naming a message base lacks", "fails a
+    row whose class exists but whose base payload is not a message". The run over this tree is
+    unchanged.
