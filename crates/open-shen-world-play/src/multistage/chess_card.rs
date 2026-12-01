@@ -326,8 +326,10 @@ pub(super) fn pick(
     }
 
     take(chess, uid, card_id, env);
-    if let Some(player) = chess.players.get_mut(&uid) {
-        player.candidates[card_index as usize].is_picked = true;
+    let picked = chess.players.get_mut(&uid);
+    let picked = picked.and_then(|player| player.candidates.get_mut(card_index as usize));
+    if let Some(candidate) = picked {
+        candidate.is_picked = true;
     }
     let mut notify = ChessPickCardNotify {
         normal_card_info: Some(ChessNormalCardInfo {
