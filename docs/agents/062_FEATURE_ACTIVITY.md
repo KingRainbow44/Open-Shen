@@ -5178,7 +5178,8 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` (the 9347 resume stands in) and a stage's first
   pass reward; the diary dungeon
   runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, card draws, tiredness and
-  `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data.
+  `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data. The diary
+  dungeon runtime is built since 12-01: "Rogue diary dungeon runtime".
 - Tests: resources `a_stage_and_a_rune_read_their_7_2_run_columns`,
   `the_weights_list_a_stage_levels_rows_and_none_for_another_level`,
   `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`,
@@ -5189,6 +5190,86 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `leaving_the_run_by_its_way_out_takes_back_the_copies` and
   `a_logout_inside_a_level_saves_no_copies`. The entry, team, settle,
   requests and quest trigger are in-game checks under FEA-283 and QST-260.
+
+### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
+
+Read against official 3.4 `RogueDiaryActivity`, `RogueDiaryRuntimeMgr` and
+`ActivityRogueDiaryExcelConfigMgr`. `EnterRogueDiaryDungeonReq`, `ResetRogueDiaryPlayReq`,
+`GetRogueDairyRepairInfoReq`, `RogueFinishRepairReq` and `StartRogueDiaryRoomReq` have no command
+id in the base schema or in 7.2, and the replies of `ReserveRogueDiaryAvatarReq` (1230) have none
+either, so none gets a handler: each is a `pub fn` in `rogue_diary_run.rs` that a handler calls
+once the protocol gives it an id (q368, built on the assumed answer). Its checks are client
+recovery.
+
+- Rows (`excel/rogue_diary.rs`): `RogueDiaryDungeonExcelConfigData` (each dungeon's `groupList`
+  and rounds: `roomCount`, `roundRoomConfigList`); `RogueDiaryRoundRoomExcelConfigData`, its 7.2
+  keys named from official 3.4's `RogueDiaryRoundData` (`MGAPGMFEDEO` the hard room count,
+  `CECKCOGFKKI` the rooms, each with `FLKNKLONLNO` its normal-only pool and `FNMJEGAOOBA` its
+  hard-capable pool); `RogueDiaryRoomExcelConfigData` (coins by difficulty, `isBoss`);
+  `RogueDiaryCardWeightExcelConfigData` (`ILKHEKIIBOB` the SR card count, `JNFMNDBBKEA` the
+  reselect weight); `RogueDiaryResourceExcelConfigData` (the coin costs by type); the stage row
+  gains `chosenCardCount`, `optionalCardCount`, `tiredType`, `tiredReserveAvatarCount`,
+  `tiredRoundCount`, `trialAvatarList` and the server column `cardDepotId`; the server-only
+  `Server/RogueDiaryCardPool.json` (official `RogueDiaryCardDepotExcelConfig`: `id`, `depotId`,
+  `buffId`, `buffType` 1 R or 2 SR, `weight`; 079 "Rogue diary card pools"). Navigation is
+  official's config manager: rounds and rooms count from 1, (0, 0) steps to (1, 1), a round's
+  last room steps to the next round's first, the dungeon's last room has no next; the round
+  count correction is the summed round counts of the difficulty's earlier dungeons.
+- Card draw (`randNextRoundCardInfo`): the SR count is a weighted pick of the weight rows
+  (reselect weights on a retry); SR then R cards are weighted picks without repeats from the
+  stage's depot, minus the held cards, up to `optionalCardCount` in all.
+- Rooms (`randNextRoundRoomInfo`): one round room config picked from the round's list; of its
+  rooms with a hard pool, `hard room count` are picked to be hard-capable; each room is one pick
+  from its hard or its normal pool.
+- Start: a new progress draws the cards and the first round's rooms and sends
+  `RogueDiaryRepairInfoNotify` (the stage's trial avatars, the player's formal avatars, the drawn
+  and held cards, the rooms); a held progress not yet in its dungeon sends it again.
+- Enter (`enterRogueDiaryDungeon`): closed content `ROGUE_DIARY_CONTENT_CLOSED`, no progress, a
+  running run, an entered progress, more cards than `chosenCardCount`, a repeated or undrawn card,
+  0 or more than 4 avatars, an unknown or repeated trial or formal avatar, or two of one avatar,
+  are `FAIL`. Then the cards are held, the drawn ones dropped, the team kept and every stage trial
+  and formal avatar listed untired; the dungeon id goes back to the caller. Official's scene
+  checks (the world or room scene, not in co-op) and the dungeon creation are the seam's, not
+  built (no command id reaches it).
+- Run (`loadRogueDungeon`, `on_dungeon_loaded`): running, the dungeon's groups, the first step
+  to round 1 room 1, `RogueDiaryDungeonInfoNotify`. Runtime state (the group index, the room,
+  fighting, hard, the round's coin and seconds, settled) lives in a `RogueDiaryRuntime` component
+  and is not saved, as official's `clearRuntimeData`.
+- Rooms (`startSingleRoom`, `finishSingleRoom` through `FinishRogueDiaryDungeonSingleRoom`): a
+  started room needs a running run, no room fighting, the round not finished and a hard pick only
+  where hard-capable. A finish needs the current room's group fighting; a fail only stops the
+  room. A win adds the room's normal or hard coins (`RogueDiaryCoinAddNotify`) and its wall-clock
+  seconds; the stage's last room settles, a round's last room ends the round
+  (`TRIGGER_FINISH_ROGUE_DIARY_STAGE_ROUND`), any other steps to the next room on the next group.
+- Round end (`onRoundFightFinish`): the round's coins and seconds are banked and each tired count
+  drops by one.
+- Repair (`getRepairInfo`, `reserveRogueDiaryAvatar`, `finishRepair`): only after a round's last
+  room, before its repair. The first ask draws the next round's rooms and cards and tires the team
+  by `tiredType` (all: the whole team; random: `tiredReserveAvatarCount` of it; select: the player
+  keeps that many through the reserve, the rest tire), `tiredRoundCount` rounds or for good at 0,
+  with `RogueDiaryTiredAvatarNotify`. The finish needs the reserve done, at most
+  `chosenCardCount` distinct cards each drawn or held, `ROGUE_DIARY_GET_BUYCARD` coins per held
+  card kept (`ACTIVITY_COIN_NOT_ENOUGH` short), and 1 to 4 known, untired avatars of distinct
+  avatar ids; it steps to the next round, which updates the unfinished record.
+- Settle (`settle`): `RogueDiaryDungeonSettleNotify`; a finish updates the stage's record (a
+  higher difficulty, or the same one faster; unfinished: more rounds, or as many on a higher
+  difficulty) and raises `TRIGGER_FINISH_ROGUE_DIARY_STAGE`; leaving the dungeon after a settle
+  drops the progress.
+- `ResetRogueDiaryPlayReq` (`resetRogueDiaryPlay`): closed content
+  `ROGUE_DIARY_CONTENT_CLOSED`; no stage row, a running run, no progress or another stage's
+  progress `FAIL`; else the progress goes and the info is resent.
+- Agent picks: avatars are kept by avatar id or trial id, not by copies; their HP, energy, death
+  and revive (`RogueDiaryReviveAvatarReq`) are the seam's and not built. A room's seconds are
+  wall clock, not scene time.
+- Not built: the scene side (the dungeon entry and its `RogueDiaryDungeonContext`, the group
+  events that create the fight and repair gadgets, the card buffs' abilities, the room info's
+  monster list from the world scene's monster pools), `RefreshRogueDiaryCardReq`,
+  `ResumeRogueDiaryDungeonReq`, `TryInterruptRogueDiaryDungeonReq`,
+  `RetryCurRogueDiaryDungeonReq` and `TryEnterNextRogueDiaryDungeonReq` (stage 4's later
+  dungeons).
+- Tests: resources (rows and navigation); feature-activity `rogue_diary_run.rs` (draws, enter,
+  rooms, rounds, tiredness, repair, settle, reset); script-feature-activity (the two room calls).
+  The requests, notifies and scene steps are in-game checks under FEA-283.
 
 ### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
 
@@ -8165,3 +8246,12 @@ most need an operator calendar entry, set through admin:
   inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
   client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
   and QST-260, not run.
+- [12-01-2026] Rogue diary dungeon runtime on `feat/feature-activity-rogue-diary-dungeon`
+  (FEA-283 part 2, build-first sprint), as that section says: the diary's dungeon, round room,
+  room, card weight and coin rows with the stage's card and tiredness columns and the server-only
+  card pool (079 "Rogue diary card pools"), the start's draw and repair info, the entry's checks,
+  rooms, rounds, tiredness, repair, settle with records and watchers, the reset, and the two
+  room script calls. The requests have no base or 7.2 command id, so each is a `pub fn` without
+  a handler (q368, built on the assumed answer); the scene side is not built. Resources tests
+  failed on `todo!()` first; the feature-activity tests ran green on their first build. In-game
+  checks under FEA-283, not run.
