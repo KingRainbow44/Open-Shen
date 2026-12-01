@@ -225,7 +225,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
   (areas recorded in scene 3 count as marked), the post-3.4 `UNLOCK_ANY_SPECIFIC_AREA` (any p1
-  area, its refresh reading scene p0) and `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (any p0 area,
+  area of scene p0) and `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (any p0 area,
   its refresh reading each area's level 1 scene), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
   (the type, then the fewest seconds seated before getting off), `VEHICLE_DASH` (the type, then

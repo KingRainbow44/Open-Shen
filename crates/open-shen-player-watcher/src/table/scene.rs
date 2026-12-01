@@ -418,7 +418,7 @@ pub(super) fn vehicle_killed_by_monster(
 
 /// Official `UnlockAreaWatcher`: done once every area p0 lists is unlocked.
 pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::AreaUnlocked { area_id } = *event else {
+    let WatcherEvent::AreaUnlocked { area_id, .. } = *event else {
         return None;
     };
     let listed = id_set(config, 0);
@@ -453,6 +453,13 @@ pub(super) fn unlock_any_specific_area(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
+    let WatcherEvent::AreaUnlocked { scene_id, .. } = *event else {
+        return None;
+    };
+    if config.param(0) != Some(scene_id.0) {
+        return None;
+    }
+
     listed_area_unlocked(&id_set(config, 1), event)
 }
 
@@ -488,9 +495,9 @@ pub(super) fn multi_scene_unlock_any_specific_area_refresh(
         .then_some(Step::Set(1))
 }
 
-/// The event names no scene, which holds while level 1 area ids are unique across scenes.
+/// Matches the area alone, which holds while level 1 area ids are unique across scenes.
 fn listed_area_unlocked(areas: &[u32], event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::AreaUnlocked { area_id } = *event else {
+    let WatcherEvent::AreaUnlocked { area_id, .. } = *event else {
         return None;
     };
     areas.contains(&area_id).then_some(Step::Set(1))
@@ -1100,7 +1107,10 @@ mod tests {
         let mut harness = Harness::new();
         harness.add(ID, &area_watcher("600"));
 
-        harness.feed(WatcherEvent::AreaUnlocked { area_id: 600 });
+        harness.feed(WatcherEvent::AreaUnlocked {
+            scene_id: ISLAND,
+            area_id: 600,
+        });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
@@ -1120,6 +1130,21 @@ mod tests {
         harness.unlock_area(TEYVAT, FAR_AREA);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_any_specific_area_skips_a_listed_area_unlocked_in_another_scene() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::UnlockAnySpecificArea,
+            ["5", "1", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        harness.unlock_area(TEYVAT, AREA);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
     }
 
     #[test]

@@ -2963,9 +2963,11 @@ achievements) under the feature each proves:
   - `UNLOCK_ANY_SPECIFIC_AREA` (5 7.2 reunion rows, p0 the scene, p1 the areas, progress 1) and
     `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (12 rows, p0 the areas): official `UnlockAreaWatcher`
     with "any" for "all", as the goal texts' "any Statue of The Seven in A, B or C" read, on
-    `AreaUnlocked`. The event names no scene; level 1 area ids are unique across scenes in the
-    7.2 data, so the area alone matches. The refreshes count an area unlocked before the add, in
-    scene p0 or in the scene its `WorldAreaConfigData` level 1 row names, as `UNLOCK_AREA`'s does.
+    `AreaUnlocked`. The watcher event carries player-core's scene, which only
+    `UNLOCK_ANY_SPECIFIC_AREA` reads (p0); the multi-scene kind matches the area alone, as level 1
+    area ids are unique across scenes in the 7.2 data. The refreshes count an area unlocked
+    before the add, in scene p0 or in the scene its `WorldAreaConfigData` level 1 row names, as
+    `UNLOCK_AREA`'s does.
   - `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (3 rows each, no params, progress 20
     to 60): every level a character or weapon gains adds one, as "level up any characters a total
     of N levels" reads and as `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` counts; on `AvatarLevelUp`
