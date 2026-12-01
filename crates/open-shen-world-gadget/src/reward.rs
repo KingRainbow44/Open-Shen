@@ -366,8 +366,7 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: the owner's event, interact off, dead and gone, then
-/// `EVENT_GENERAL_REWARD_DIE`.
+/// Official `destroySelf`: owner's event, interact off, gone, then `EVENT_GENERAL_REWARD_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
