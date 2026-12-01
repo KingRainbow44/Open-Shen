@@ -1090,6 +1090,8 @@ pub enum Condition {
     },
     /// The cur card is this card itself, not another copy of it.
     CurCardIsThis,
+    /// The `Discard` event's card was tuned, not discarded by an effect.
+    Tuned,
     /// The mark a `Marked` event's card gained is one of these.
     MarkIn {
         marks: Vec<CardMark>,
@@ -1342,6 +1344,7 @@ impl Condition {
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
             | Self::CurCardIsThis
+            | Self::Tuned
             | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }

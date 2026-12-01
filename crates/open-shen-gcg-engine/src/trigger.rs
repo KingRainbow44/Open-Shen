@@ -582,6 +582,8 @@ impl Duel {
             Condition::CurCardIs { card } => event
                 .and_then(|event| event.card)
                 .is_some_and(|guid| self.cards[&guid].id == *card),
+            Condition::Tuned => event
+                .is_some_and(|event| event.point == TriggerPoint::Discard && event.skill.is_none()),
             Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
                 .and_then(|event| event.mark)
@@ -2131,6 +2133,25 @@ mod tests {
 
         assert!(after_elemental);
         assert!(holds_on(&duel, &catalog, &ctx, &dealt(2)));
+    }
+
+    #[test]
+    fn tuned_tells_a_tuned_card_from_a_discarded_one() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let tuned = r#"{"type": "Tuned"}"#;
+        let discard = Event::at(TriggerPoint::Discard, Controller::A);
+
+        ctx.event = Some(discard.clone());
+        let by_tune = holds_on(&duel, &catalog, &ctx, tuned);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11012)),
+            ..discard
+        });
+        let by_effect = holds_on(&duel, &catalog, &ctx, tuned);
+        ctx.event = Some(any_event());
+
+        assert_eq!((by_tune, by_effect), (true, false));
+        assert!(!holds_on(&duel, &catalog, &ctx, tuned));
     }
 
     #[test]
