@@ -105,6 +105,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::gacha_activity::KIND,
     crate::gear::KIND,
     crate::graven_innocence::KIND,
+    crate::gcg_festival::AUTO_BATTLE_CARD_KIND,
     crate::gcg_festival::KIND,
     crate::gcg_pve::INFINITE_KIND,
     crate::gcg_pve::KIND,

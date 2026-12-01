@@ -890,6 +890,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     recovered_leaf(T::TowerStarsNumCrossBpSchedule),
     recovered_leaf(T::FinishChapter),
+    recovered_leaf(T::GcgPlayFestivalMode),
     recovered_leaf(T::GcgPveModeScroeReach),
     recovered_leaf(T::GcgPveInfiniteScroeReach),
     recovered_leaf(T::GcgPvePuzzleWin),
@@ -897,6 +898,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::GcgAutoBattleCardRoundWinNumReach),
+    recovered_leaf(T::GcgAutoBattleCardFinishRoundNumReach),
     recovered_leaf(T::FinishActivityPlayLevel),
     recovered_leaf(T::ActivityPlayLevelSucc),
     recovered_leaf(T::ActivityPlayLevelSuccInTime),
@@ -1155,6 +1158,22 @@ mod tests {
     #[test]
     fn the_endless_swarm_score_and_puzzle_win_kinds_are_recovered_leaves_their_settles_report() {
         for kind in [T::GcgPveInfiniteScroeReach, T::GcgPvePuzzleWin] {
+            let entry = handler(kind);
+
+            let mode = entry.map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+            let provenance = entry.map(|entry| entry.provenance);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_festival_and_automatic_artistry_kinds_are_recovered_leaves_their_settles_report() {
+        for kind in [
+            T::GcgPlayFestivalMode,
+            T::GcgAutoBattleCardRoundWinNumReach,
+            T::GcgAutoBattleCardFinishRoundNumReach,
+        ] {
             let entry = handler(kind);
 
             let mode = entry.map(|entry| &entry.mode);

@@ -12,6 +12,7 @@ use open_shen_resources::{GcgFestivalMode, GcgTables, WatcherTriggerType};
 
 use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
+use crate::festival::AUTOMATIC_ARTISTRY;
 use crate::items::GOLD_FACE;
 use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem, GcgTavern};
 
@@ -125,6 +126,10 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         );
     }
 
+    for kind in artistry_rounds(settle, data.gcg()) {
+        report_with(world, player, kind, &(), artistry_round);
+    }
+
     let settled = QuestTrigger::GcgLevelSettle {
         level_id: settle.game_id.0,
         won: settle.is_win,
@@ -139,10 +144,15 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
     );
 }
 
+/// A match or an invite duel, the only ways a festival game is seated.
+fn is_match_or_invite(settle: &Settle) -> bool {
+    let business = BusinessType::from_wire(settle.business_type);
+    matches!(business, Some(BusinessType::Match | BusinessType::Pvp))
+}
+
 /// The festival mode a settled match or invite duel's game plays, if any.
 fn festival_mode(settle: &Settle, tables: &GcgTables) -> Option<GcgFestivalMode> {
-    let business = BusinessType::from_wire(settle.business_type);
-    if !matches!(business, Some(BusinessType::Match | BusinessType::Pvp)) {
+    if !is_match_or_invite(settle) {
         return None;
     }
     let mode = tables.games.get(settle.game_id.0)?.mode_type;
@@ -155,6 +165,26 @@ fn festival_play(config: &WatcherConfig, mode: GcgFestivalMode) -> Option<Step> 
     let wanted = config.param(0).unwrap_or(0);
 
     (wanted == 0 || wanted == mode.number()).then_some(Step::Add(1))
+}
+
+/// Activity 5230's watchers a settle steps: each Automatic Artistry duel is a round of its run.
+fn artistry_rounds(settle: &Settle, tables: &GcgTables) -> Vec<WatcherTriggerType> {
+    let game = tables.games.get(settle.game_id.0);
+    if !is_match_or_invite(settle) || game.is_none_or(|game| game.game_type != AUTOMATIC_ARTISTRY) {
+        return Vec::new();
+    }
+
+    let mut rounds = vec![T::GcgAutoBattleCardFinishRoundNumReach];
+    if settle.is_win {
+        rounds.push(T::GcgAutoBattleCardRoundWinNumReach);
+    }
+
+    rounds
+}
+
+/// Every 7.2 row's param 0 is 0; what another value asks for is not known.
+fn artistry_round(config: &WatcherConfig, (): &()) -> Option<Step> {
+    (config.param(0).unwrap_or(0) == 0).then_some(Step::Add(1))
 }
 
 fn challenge_progress_now(cx: &Cx, config: &WatcherConfig, settle: &Settle) -> Option<Step> {
@@ -393,6 +423,7 @@ fn hard_tavern_levels(tavern: &GcgTavern, ch: &GcgChallenges, tables: &GcgTables
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::sync::Arc;
 
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::{
@@ -405,7 +436,7 @@ mod tests {
     use crate::challenge::DuelStats;
     use crate::deck::tests::limits;
     use crate::model::{ChallengeId, Deck, DeckSlot, OwnedCard};
-    use crate::testing::Harness;
+    use crate::testing::{Harness, gcg_tables, test_pack};
 
     /// Character 1301 and action card 311101 owned; the character's gold face and 10 points.
     fn deck_system() -> GcgDeckSystem {
@@ -573,6 +604,93 @@ mod tests {
         assert_eq!(festival, Some(GcgFestivalMode::Paimon));
         assert_eq!(invite, Some(GcgFestivalMode::Paimon));
         assert_eq!((plain, world), (None, None));
+    }
+
+    #[test]
+    fn an_automatic_artistry_settle_steps_its_rounds_and_a_win_its_wins() {
+        let tables = GcgTables {
+            games: Table::from_rows("games", artistry_and_festival_games()).unwrap(),
+            ..GcgTables::default()
+        };
+        let rounds =
+            |business, game, is_win| artistry_rounds(&settled(business, game, is_win), &tables);
+
+        let won = rounds(BusinessType::Match, 26, true);
+        let lost = rounds(BusinessType::Pvp, 26, false);
+        let other = rounds(BusinessType::Match, 21, true);
+        let world = rounds(BusinessType::WorldChallenge, 26, true);
+
+        let finished = T::GcgAutoBattleCardFinishRoundNumReach;
+        assert_eq!(won, vec![finished, T::GcgAutoBattleCardRoundWinNumReach]);
+        assert_eq!(lost, vec![finished]);
+        assert_eq!((other, world), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn a_settled_artistry_or_festival_duel_steps_its_activity_watchers() {
+        let mut harness = Harness::new();
+        let mut pack = test_pack();
+        pack.set_gcg(GcgTables {
+            games: Table::from_rows("games", artistry_and_festival_games()).unwrap(),
+            ..gcg_tables()
+        });
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+        let id = |raw| WatcherId::new(WatcherKind::Activity, raw);
+        let watchers = [
+            (1523001, T::GcgAutoBattleCardFinishRoundNumReach),
+            (1523002, T::GcgAutoBattleCardRoundWinNumReach),
+            (1511901, T::GcgPlayFestivalMode),
+        ];
+        for (raw, kind) in watchers {
+            let config = watcher(kind, ["0", ""]);
+            open_shen_player_watcher::add(&mut harness.world, harness.player, id(raw), &config);
+        }
+        harness.settle();
+
+        for (game, is_win) in [(26, true), (26, false), (21, false)] {
+            let settle = settled(BusinessType::Match, game, is_win);
+            report_settle(&mut harness.world, harness.player, &settle);
+        }
+
+        let cur = |raw| {
+            open_shen_player_watcher::progress(&harness.world, harness.player, id(raw))
+                .map(|progress| progress.cur)
+        };
+        assert_eq!(
+            [cur(1523001), cur(1523002), cur(1511901)],
+            [Some(2), Some(1), Some(1)]
+        );
+    }
+
+    fn settled(business: BusinessType, game: u32, is_win: bool) -> Settle {
+        Settle {
+            business_type: u32::try_from(business.wire().0).unwrap(),
+            game_id: GameId(game),
+            is_win,
+            ..Settle::default()
+        }
+    }
+
+    /// Game 26 is Automatic Artistry's, game 21 plays Paimon's festival mode.
+    fn artistry_and_festival_games() -> Vec<GcgGameRow> {
+        let artistry = GcgGameRow {
+            id: 26,
+            game_type: AUTOMATIC_ARTISTRY.to_owned(),
+            ..GcgGameRow::default()
+        };
+
+        vec![artistry, festival_game(21, GcgFestivalMode::Paimon)]
+    }
+
+    #[test]
+    fn only_a_param_0_of_0_takes_an_automatic_artistry_step() {
+        let any = watcher(T::GcgAutoBattleCardRoundWinNumReach, ["0", ""]);
+        let unset = watcher(T::GcgAutoBattleCardFinishRoundNumReach, ["", ""]);
+        let other = watcher(T::GcgAutoBattleCardRoundWinNumReach, ["4", ""]);
+
+        assert_eq!(artistry_round(&any, &()), Some(Step::Add(1)));
+        assert_eq!(artistry_round(&unset, &()), Some(Step::Add(1)));
+        assert_eq!(artistry_round(&other, &()), None);
     }
 
     fn festival_game(id: u32, mode_type: GcgFestivalMode) -> GcgGameRow {

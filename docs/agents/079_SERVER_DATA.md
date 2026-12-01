@@ -5644,3 +5644,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: pools and counts from enough runs; the lineup selection rule stays a
   guess.
 - **Recorded:** `[12-01-2026]` 076, `feat/gcg-engine-automatic-artistry` (GCG-65, GCG-30).
+- [12-01-2026] 074 "Heated Battle Mode", `feat/feature-activity-gcg-auto-battle` (GCG-65): which
+  settles step activity 5230's round watchers (1523001 `_FINISH_ROUND_NUM_REACH`, 1523002
+  `_ROUND_WIN_NUM_REACH`) and when its battle watcher (1523003
+  `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
+  round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
+  through a run, beside the run's phase changes and `game_over`s, settles both.
