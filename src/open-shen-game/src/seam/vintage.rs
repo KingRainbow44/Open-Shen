@@ -509,7 +509,7 @@ mod tests {
 
         let parsed = console_arg(&args("booth 33554433 -1:10092:Shed 0:374702:Deco1"));
 
-        let nodes = vec![node(-1, SHED, "Shed"), node(0, DECO, "Deco1")];
+        let nodes = [node(-1, SHED, "Shed"), node(0, DECO, "Deco1")];
         let expected = VintageDecorateBoothReq {
             entity_id: 33_554_433,
             combination_info: Some(CustomGadgetTreeInfo {
