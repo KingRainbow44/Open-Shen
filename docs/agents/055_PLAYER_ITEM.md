@@ -689,7 +689,8 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   refuses it, as the sources ported without a type would lose every drop.
 - Each `roll_drop` call counts once under its limit type, as official `checkAndRecordBeforeDrop`
   counts each call; with the 3.4 counts in the pack (type 32 refuses past 2000 calls a day, 33
-  past 400), a monster kill must roll as many drops as official `dropItems` does.
+  past 400), a monster kill rolls as many drops as official `dropDie`: one script roll and one
+  kill drop roll per drop owner, one roll per HP threshold crossed (049, audited 12-01-2026).
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
   pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
   reward under its limit type and its reward row; the mail claim's count (official

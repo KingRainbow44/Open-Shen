@@ -417,7 +417,10 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    (official sends the kill events, then `Monster::dropDie`). The seam route rolls the script
    drop, official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the
    `drop_tag` row of 018's `Server/MonsterDropTag` at the monster's level (`dropId`, rolled
-   `dropCount` times), else none; then the excel `kill_drop` on top, as official rolls both. It
+   `dropCount` times), else none; then the excel `kill_drop` on top, as official rolls both. A
+   script `ban_excel_drop` (official `is_ban_txt_drop_`) leaves out the kill drop and the HP
+   drops, and official `dropDie`'s three named monsters (group 133103545, configs 545001, 545009
+   and 545010) roll no script drop. It
    splits each (048 `split_drops`, built) and spawns world drops at the death position
    (048 `drop_origin` gives every monster `MONSTER_DIE`; once 042's `Life` exists it must read
    `Life.state == Alive` for `MONSTER_HIT`, else an HP-threshold drop sets `origin.born` itself;
@@ -1801,4 +1804,16 @@ feature each proves:
     sends is known to set the flag, so there is nothing to build on a guess; the feature stays
     open on client recovery. Static trace wanted: every write of that byte, and what the monster
     ready path (0x14F739B10) checks before it.
-
+- [12-01-2026] Drop roll audit (ACC-101, `feat/world-drop-output-limits`): a kill rolls as many
+  drops as official 3.4 `dropDie`, one script roll (its tag row's `dropCount` as the roll count)
+  and one kill drop roll per drop owner, each counted once under its limit type, and one roll per
+  HP threshold crossed. Two extra rolls found and fixed: a script `ban_excel_drop` (official
+  `is_ban_txt_drop_`, which 7.2 group scripts set) now drops neither the kill drop nor the HP
+  drops, and official's three hardcoded monsters of group 133103545 drop no script drop. Still not
+  built: official `isBanLootByOneoff` (a one-off monster whose group's one-off version the player
+  passed drops nothing) and the activity drops on death. Tests seen failing first: lua
+  `a_monster_reads_its_ban_excel_drop_absent_as_false`, world-gadget
+  `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
+  `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`, game
+  `the_three_monsters_official_bans_roll_only_their_kill_drop`. In-game check under WLD-315, not
+  run.

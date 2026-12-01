@@ -5714,7 +5714,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     dies, before it disappears, and the challenge completes.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
-  level, then the excel kill drop; Mora and masks go to the bag on pickup.
+  level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
+  `ban_excel_drop` (official `is_ban_txt_drop_`) drops neither the kill drop nor the HP drops, and
+  official's three named monsters of group 133103545 drop no script drop.
   - unit-tested: world-gadget `drop_owners_are_the_engaged_players_and_the_killer_in_the_scene`,
     `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
     `the_kill_event_names_the_script_drop_and_the_excel_kill_drop`,
@@ -5722,13 +5724,21 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_monster_drops_born_from_its_death_or_while_alive_from_a_hit`; game
     `a_script_drop_id_wins_over_the_tag_and_rolls_once`,
     `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
-    `an_unknown_or_missing_tag_drops_nothing_from_the_script`
+    `an_unknown_or_missing_tag_drops_nothing_from_the_script`,
+    `the_three_monsters_official_bans_roll_only_their_kill_drop`; lua
+    `a_monster_reads_its_ban_excel_drop_absent_as_false`; world-gadget
+    `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
+    `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`
   - blocked: server data (079 "Monster drop tags")
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
     around where it died, picking the Mora and masks adds them to the bag, and picking the particles
     fills the burst bars.
+  - [ ] **In-game:** kill the camp of group 133001034 (scene 3, near x 1872, z -1552): the
+    hilichurl and the shaman whose script sets `ban_excel_drop` (configs 34004 and 34005) drop
+    their Mora and masks but no energy particle, as their HP falls or at their death, while the
+    camp's other two monsters drop particles.
 - [x] **WLD-316** A boss killed by its hate list reports `BossKilledByHate` with its engaged players
   and the killer, skipped on a disappear kill.
   - unit-tested: world-gadget
