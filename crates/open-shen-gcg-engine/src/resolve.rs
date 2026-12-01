@@ -4,7 +4,7 @@ use tracing::{debug, error};
 
 use crate::catalog::{CardCatalog, SkillRun};
 use crate::damage::Damage;
-use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
+use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::modifier::{Spend, Used};
 use crate::output::{Msg, Reason};
 use crate::script::{Effect, TriggerPoint};
@@ -73,6 +73,11 @@ pub(crate) enum Action {
     },
     /// A modifier that acted gives up a usage (or its `spend` token) and a per-round use.
     Spend(Used),
+    /// A free-played card joins the played count once what it set off resolved, as a play does.
+    CountPlayed {
+        who: Controller,
+        card: CardId,
+    },
 }
 
 /// `Action::UseSkill`'s fields past the source and skill.
@@ -158,6 +163,10 @@ impl Duel {
             Action::Fire(event) => self.collect(catalog, &event),
             Action::Consume { card, count } => self.consume(catalog, card, count),
             Action::Spend(used) => self.spend_use(catalog, used),
+            Action::CountPlayed { who, card } => {
+                *self.fields[who.index()].played.entry(card).or_default() += 1;
+                Vec::new()
+            }
         }
     }
 

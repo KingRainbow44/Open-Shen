@@ -4721,6 +4721,64 @@ mod tests {
     }
 
     #[test]
+    fn play_highest_counts_the_card_as_played_only_once_its_effects_resolved() {
+        const DEAR: u32 = 330_915;
+        let first_play = r#""triggers": [{"point": "AfterPlayCard",
+            "when": {"type": "Not", "of": {"type": "CurCardPlayedBefore"}},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::OnStage,
+            first_play,
+        )
+        .card(
+            DEAR,
+            GcgCardType::Event,
+            &[(CostKind::Unaligned, 3)],
+            &[TestCatalog::EVENT_SKILL],
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let listener = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+        add_to_hand(&mut duel, Controller::A, DEAR);
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        assert_eq!(duel.cards[&listener].tokens.get(&STAT), Some(&1));
+        assert_eq!(
+            duel.field(Controller::A).played.get(&CardId(DEAR)),
+            Some(&1)
+        );
+    }
+
+    #[test]
+    fn play_highest_spends_the_matchs_legend_and_skips_a_legend_card_once_it_is_spent() {
+        const ARCANE: u32 = 330_916;
+        let catalog = CardCatalog::for_tests()
+            .card(
+                ARCANE,
+                GcgCardType::Event,
+                &[(CostKind::Unaligned, 3), (CostKind::Legend, 1)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let first = add_to_hand(&mut duel, Controller::A, ARCANE);
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+        let spent = duel.field(Controller::A).used_legend;
+        let second = add_to_hand(&mut duel, Controller::A, ARCANE);
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        assert!(spent);
+        let zones = (duel.cards[&first].zone, duel.cards[&second].zone);
+        assert_eq!(zones, (Zone::Removed, Zone::Hand));
+    }
+
+    #[test]
     fn mark_cards_on_the_deck_marks_its_top_card_or_random_ones() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);

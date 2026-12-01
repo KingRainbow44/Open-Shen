@@ -723,7 +723,12 @@ impl Duel {
         card: CardGuid,
     ) -> Option<Vec<Action>> {
         let targets = free_play_targets(self, catalog, who, card)?;
-        let (def, _, placement) = self.checked_play(catalog, who, card, &targets, None).ok()?;
+        let (def, cost, placement) = self.checked_play(catalog, who, card, &targets, None).ok()?;
+        let field = &mut self.fields[who.index()];
+        if cost.legend() && field.used_legend {
+            return None;
+        }
+        field.used_legend |= cost.legend();
 
         let mut actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
         actions.push(Action::Fire(Event {
@@ -731,7 +736,7 @@ impl Duel {
             created_before: Some(self.next_guid),
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         }));
-        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
+        actions.push(Action::CountPlayed { who, card: def.id });
 
         Some(actions)
     }
