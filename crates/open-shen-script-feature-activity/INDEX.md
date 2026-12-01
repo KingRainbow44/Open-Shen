@@ -89,9 +89,11 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   rooms (-1, `GetRogueCellState` 0, for a group with no room; enter and set 0 without the scene
   owner), the set queuing the room group's `EVENT_ROGUE_CELL_STATE_CHANGE`;
   `IsRogueBossCellPrevCellFinish` whether a passed path from the start borders the boss room;
-  `DoRoguelikeCardGachaByLua` -1;
-  `TriggerRoguelikeCurseByLua` and `DisableRoguelikeTrapBySgv` 0 in a dungeon with the scene
-  owner's opening roguelike activity (no curse pool, no command for the trap notify), else -1;
+  `DoRoguelikeCardGachaByLua` draws the frame group's won room's cards and finishes a store
+  room it replaces (-1 when no room can draw); `TriggerRoguelikeCurseByLua` triggers a curse of
+  the dungeon's pool and sets its values on the team and copies (-1 without a pool);
+  `DisableRoguelikeTrapBySgv` 0, logging the key's card (no command for the trap notify); the
+  three -1 outside a dungeon or without the scene owner's opening roguelike activity;
   the diary's round and room `{}` and room finish -1, as no diary play runs, and the stage the
   progress's (0 without one). The
   gacha, curse and trap calls answer 0 without the scene owner, as official.
