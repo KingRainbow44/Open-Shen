@@ -2587,4 +2587,5 @@ feature each proves:
   stub: player-core `the_set_variants_answer_succ_with_no_sets_and_echo_the_element`,
   `the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element`; resources
   `a_recommendation_row_reads_its_weapons_plain_and_per_element` was written with the serde row it
-  reads. In-game checks under ACC-177, not run.
+  reads. Which screen sends the 1901/989 weapon variants is unread (client recovery), so the
+  weapons check names the page by its request. In-game checks under ACC-177, not run.

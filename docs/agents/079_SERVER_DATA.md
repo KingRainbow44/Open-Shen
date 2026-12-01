@@ -3898,8 +3898,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`elementType`, 0 for the plain list, `useWeaponId`, `weaponTier`), which answer the 7.2 weapon
   requests (1901, and 989 for the asked element) in row order; the set requests (802, 1929)
   answer no sets, since the set entry's fields past `permillage` are unread (client recovery).
-  Still missing: each avatar's weapons and sets; a recording of 28383's weapon answers per avatar
-  (per element for the travelers) would settle the weapons.
+  Still missing: each avatar's weapons and sets (per element for the travelers).
 
 ### GCG tavern character quests
 

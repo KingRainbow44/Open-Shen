@@ -981,8 +981,10 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
     - blocked: client recovery (what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
     - blocked: server data (079 "Gameplay recommendation config": the artifact sets and weapons)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row listing an avatar's
-    `weapons`, open that avatar's recommended weapons on the character screen; the page lists the
-    row's weapons in order with their tiers, and an avatar without a row lists none.
+    `weapons`, open the page that asks 28383's weapon variant (1901, or 989 for an element) for that
+    avatar; the page lists the row's weapons in order with their tiers, and an avatar without a row
+    lists none.
+    - blocked: client recovery (which screen sends the 1901/989 weapon variants)
     - blocked: server data (079 "Gameplay recommendation config": the weapons)
 
 ### 1.31 Party setup
