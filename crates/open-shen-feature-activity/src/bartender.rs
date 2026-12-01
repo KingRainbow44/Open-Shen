@@ -23,7 +23,7 @@ use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::{BartenderDetailBin, BartenderLevelBin};
+use crate::proto::BartenderDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
@@ -36,10 +36,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 /// Official `execAction`'s bartender unlocks; its content close runs as the common close.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BartenderExec {
-    UnlockMaterials(Vec<u32>),
-    UnlockTasks(Vec<u32>),
-    UnlockLevels(Vec<u32>),
-    UnlockDevelopModule,
+    Materials(Vec<u32>),
+    Tasks(Vec<u32>),
+    Levels(Vec<u32>),
+    DevelopModule,
 }
 
 pub(crate) fn run_exec(
@@ -60,22 +60,22 @@ pub(crate) fn run_exec(
 /// Official keeps an unlocked task's or level's progress when it is unlocked again.
 fn apply(detail: &mut BartenderDetailBin, exec: &BartenderExec) {
     match exec {
-        BartenderExec::UnlockMaterials(items) => {
+        BartenderExec::Materials(items) => {
             for &item in items {
                 insert_sorted(&mut detail.unlocked_materials, item);
             }
         }
-        BartenderExec::UnlockTasks(tasks) => {
+        BartenderExec::Tasks(tasks) => {
             for &task in tasks {
                 detail.tasks.entry(task).or_default();
             }
         }
-        BartenderExec::UnlockLevels(levels) => {
+        BartenderExec::Levels(levels) => {
             for &level in levels {
                 detail.levels.entry(level).or_default();
             }
         }
-        BartenderExec::UnlockDevelopModule => detail.is_develop_module_open = true,
+        BartenderExec::DevelopModule => detail.is_develop_module_open = true,
     }
 }
 
@@ -398,6 +398,7 @@ mod tests {
     use open_shen_types::MainQuestId;
 
     use super::*;
+    use crate::proto::BartenderLevelBin;
     use crate::testing::*;
 
     const BARTENDER: u32 = 5062;
@@ -541,9 +542,9 @@ mod tests {
         let mut harness = Harness::open_in(BARTENDER, pack_of(tables()));
         exec(
             &mut harness,
-            BartenderExec::UnlockMaterials(vec![COFFEE, MILK, SUGAR]),
+            BartenderExec::Materials(vec![COFFEE, MILK, SUGAR]),
         );
-        exec(&mut harness, BartenderExec::UnlockTasks(vec![1, 2]));
+        exec(&mut harness, BartenderExec::Tasks(vec![1, 2]));
         harness.sent();
         harness
     }
@@ -620,9 +621,9 @@ mod tests {
     fn the_unlock_execs_open_materials_tasks_levels_and_the_develop_module() {
         let mut harness = open_bar();
 
-        exec(&mut harness, BartenderExec::UnlockLevels(vec![2]));
-        exec(&mut harness, BartenderExec::UnlockDevelopModule);
-        exec(&mut harness, BartenderExec::UnlockMaterials(vec![MILK]));
+        exec(&mut harness, BartenderExec::Levels(vec![2]));
+        exec(&mut harness, BartenderExec::DevelopModule);
+        exec(&mut harness, BartenderExec::Materials(vec![MILK]));
 
         let info = current(&harness);
         assert_eq!(infos(&mut harness), 3);
@@ -767,7 +768,7 @@ mod tests {
     #[test]
     fn finish_bartender_level_holds_only_when_every_listed_level_finished() {
         let mut harness = open_bar();
-        exec(&mut harness, BartenderExec::UnlockLevels(vec![1, 2]));
+        exec(&mut harness, BartenderExec::Levels(vec![1, 2]));
         let player = harness.player;
         let activity = ActivityId(BARTENDER);
         let mut saved =

@@ -218,17 +218,15 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::UnlockBartenderMaterial => {
-            CondAction::Bartender(BartenderExec::UnlockMaterials(listed(params)?))
+            CondAction::Bartender(BartenderExec::Materials(listed(params)?))
         }
         Action::UnlockBartenderStoryModule => {
-            CondAction::Bartender(BartenderExec::UnlockTasks(listed(params)?))
+            CondAction::Bartender(BartenderExec::Tasks(listed(params)?))
         }
         Action::UnlockBartenderLevel => {
-            CondAction::Bartender(BartenderExec::UnlockLevels(listed(params)?))
+            CondAction::Bartender(BartenderExec::Levels(listed(params)?))
         }
-        Action::UnlockBartenderDevelopModule => {
-            CondAction::Bartender(BartenderExec::UnlockDevelopModule)
-        }
+        Action::UnlockBartenderDevelopModule => CondAction::Bartender(BartenderExec::DevelopModule),
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
     };
@@ -771,19 +769,19 @@ mod tests {
             ),
             (
                 exec(Action::UnlockBartenderMaterial, &["410001", "410004"]),
-                CondAction::Bartender(BartenderExec::UnlockMaterials(vec![410_001, 410_004])),
+                CondAction::Bartender(BartenderExec::Materials(vec![410_001, 410_004])),
             ),
             (
                 exec(Action::UnlockBartenderStoryModule, &["1", "2"]),
-                CondAction::Bartender(BartenderExec::UnlockTasks(vec![1, 2])),
+                CondAction::Bartender(BartenderExec::Tasks(vec![1, 2])),
             ),
             (
                 exec(Action::UnlockBartenderLevel, &["3"]),
-                CondAction::Bartender(BartenderExec::UnlockLevels(vec![3])),
+                CondAction::Bartender(BartenderExec::Levels(vec![3])),
             ),
             (
                 exec(Action::UnlockBartenderDevelopModule, &[]),
-                CondAction::Bartender(BartenderExec::UnlockDevelopModule),
+                CondAction::Bartender(BartenderExec::DevelopModule),
             ),
             (
                 exec(Action::OpenSpiceStage, &["2", "x", "3"]),
