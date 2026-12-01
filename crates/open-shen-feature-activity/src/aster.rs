@@ -321,6 +321,16 @@ pub fn mid_camps(world: &World, player: Entity) -> Vec<(u32, GroupId)> {
     camps.map(|(camp, group)| (camp, GroupId(group))).collect()
 }
 
+/// Official `isAsterMidCampValid`: an unfinished camp of the current refresh.
+fn is_camp_valid(world: &World, detail: &AsterDetailBin, camp_id: u32) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().aster.mids.get(detail.mid_refresh_id) else {
+        return false;
+    };
+
+    row.camp_vec.contains(&camp_id) && !detail.mid_finished_camps.contains(&camp_id)
+}
+
 /// Official `findActivity<AsterActivity>` by the request's schedule.
 pub fn holds_schedule(world: &World, player: Entity, schedule_id: u32) -> bool {
     let Some(all) = world.get::<Activities>(player) else {
@@ -353,14 +363,17 @@ pub fn select_mid_difficulty(
     group_id: GroupId,
     difficulty_id: u32,
 ) -> Result<u32, Retcode> {
-    if !is_mid_open(world, player) {
+    let Some((record, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
+        return Err(Retcode::FAIL);
+    };
+    let detail = read_detail::<AsterDetailBin>(world, player, record).unwrap_or_default();
+    if detail.is_content_closed || !detail.is_mid_open {
         return Err(Retcode::FAIL);
     }
     let data = world.resource::<GameData>().0.clone();
     let activity = data.activity();
     let camp_id = activity.aster.camp_of_group(group_id.0).unwrap_or(0);
-    let camps = mid_camps(world, player);
-    if !camps.iter().any(|&(camp, _)| camp == camp_id) {
+    if !is_camp_valid(world, &detail, camp_id) {
         return Err(Retcode::FAIL);
     }
     if world.get::<AsterMidBattle>(player).is_some() {
@@ -404,15 +417,13 @@ pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId
     let Some(camp_id) = data.activity().aster.camp_of_group(group_id.0) else {
         return;
     };
-    if !mid_camps(world, player)
-        .iter()
-        .any(|&(camp, _)| camp == camp_id)
-    {
-        return debug!("aster mid camp {camp_id} is not valid");
-    }
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+    let open = !detail.is_content_closed && detail.is_mid_open;
+    if !open || !is_camp_valid(world, &detail, camp_id) {
+        return debug!("aster mid camp {camp_id} is not valid");
+    }
 
     vintage::insert_sorted(&mut detail.mid_finished_camps, camp_id);
     write_detail(world, player, activity, &detail);
@@ -548,6 +559,11 @@ mod tests {
     const DIFFICULTY: u32 = 2;
 
     fn pack() -> ResourcePack {
+        pack_with(vec![1011, 1012])
+    }
+
+    /// The refresh's camps are `camp_vec`.
+    fn pack_with(camp_vec: Vec<u32>) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
         activities.push(NewActivityRow {
@@ -568,14 +584,7 @@ mod tests {
             openday,
         };
         tables.aster = AsterTables {
-            mids: Table::from_rows(
-                "mids",
-                vec![AsterMidRow {
-                    id: 1,
-                    camp_vec: vec![1011, 1012],
-                }],
-            )
-            .unwrap(),
+            mids: Table::from_rows("mids", vec![AsterMidRow { id: 1, camp_vec }]).unwrap(),
             mid_groups: Table::from_rows(
                 "mid groups",
                 vec![
@@ -779,6 +788,20 @@ mod tests {
             select(&mut harness, CAMP_GROUP, DIFFICULTY),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_camp_listed_after_one_without_groups_is_still_valid() {
+        let mut harness = Harness::open_in(ASTER, pack_with(vec![1010, 1011, 1012]));
+        exec(&mut harness, AsterExec::OpenPhase(MID));
+        talk(&mut harness, TALK);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(WorldLevel(2));
+
+        let picked = select(&mut harness, CAMP_GROUP, DIFFICULTY);
+
+        assert!(camps(&harness).is_empty());
+        assert_eq!(picked, Ok(24));
     }
 
     #[test]
