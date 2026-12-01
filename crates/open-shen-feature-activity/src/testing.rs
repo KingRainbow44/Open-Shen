@@ -78,6 +78,7 @@ use crate::index::ActivityIndex;
 use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
 use crate::record::{Activities, ActivityRecord};
 use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
+use crate::vintage_market::SendVintageDividend;
 use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
@@ -1908,7 +1909,11 @@ fn vintage_bargains() -> Vec<VintageBargainRow> {
 
 /// Trader 30235 asks for 100001 and 100002, trader 30236 for 100001 as well.
 fn vintage_deals() -> Vec<VintageDealRow> {
-    let demand = |id, num| VintageTraderDemand { id, num };
+    let demand = |id, num| VintageTraderDemand {
+        id,
+        num,
+        price: 140,
+    };
     let deal = |item, trader_config| VintageDealRow {
         item_id: ItemId(item),
         trader_config,
@@ -3213,6 +3218,7 @@ pub(crate) struct Caught {
     pub mails: Vec<SendMail>,
     pub friend_briefs: Vec<FetchFriendBriefs>,
     pub expedition_assists: Vec<SendExpeditionAssist>,
+    pub vintage_dividends: Vec<SendVintageDividend>,
     pub region_opens: Vec<OpenRegionSearch>,
     pub region_closes: Vec<CloseRegionSearch>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
@@ -3301,6 +3307,12 @@ const CATCHER: Plugin = Plugin {
             world
                 .resource_mut::<Caught>()
                 .expedition_assists
+                .push(intent)
+        });
+        r.on_intent(|world, intent: SendVintageDividend| {
+            world
+                .resource_mut::<Caught>()
+                .vintage_dividends
                 .push(intent)
         });
         r.on_intent(|world, intent: OpenRegionSearch| {

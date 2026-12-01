@@ -332,7 +332,7 @@ fn evaluate(
 }
 
 /// 069's world-owner parts, which these items read, load only in the player's own world.
-fn in_own_world(world: &World, player: Entity) -> bool {
+pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
         .get::<PlayerUid>(player)

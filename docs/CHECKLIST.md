@@ -589,6 +589,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`TrialAvatarActivityRewardDetailInfo` passed and received flags: readers unknown; no bool carries `is_can_take_reward`'s 7.2 name): PRO-308
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
+- [ ] client recovery (the Vintage Market store and delivery requests have no 7.2 command id): FEA-341 (test)
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
@@ -723,7 +724,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)
-- [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
+- [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): FEA-283, PRO-178

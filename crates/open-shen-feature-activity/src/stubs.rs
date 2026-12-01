@@ -32,12 +32,7 @@ use open_shen_proto::game::{
     StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
     TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
     UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
-    UpgradeRoguelikeShikigamiRsp, VintageMarketDeliverItemReq, VintageMarketDeliverItemRsp,
-    VintageMarketFinishStorePlayReq, VintageMarketFinishStorePlayRsp,
-    VintageMarketStartStorePlayReq, VintageMarketStartStorePlayRsp,
-    VintageMarketStoreChooseStrategyReq, VintageMarketStoreChooseStrategyRsp,
-    VintageMarketStoreUnlockSlotReq, VintageMarketStoreUnlockSlotRsp,
-    VintageMarketStoreViewStrategyReq, VintageMarketStoreViewStrategyRsp,
+    UpgradeRoguelikeShikigamiRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -103,12 +98,6 @@ activity_stubs! {
     TriggerRoguelikeRuneReq => TriggerRoguelikeRuneRsp,
     UpdateSalvageBundleMarkReq => UpdateSalvageBundleMarkRsp,
     UpgradeRoguelikeShikigamiReq => UpgradeRoguelikeShikigamiRsp,
-    VintageMarketDeliverItemReq => VintageMarketDeliverItemRsp,
-    VintageMarketFinishStorePlayReq => VintageMarketFinishStorePlayRsp,
-    VintageMarketStartStorePlayReq => VintageMarketStartStorePlayRsp,
-    VintageMarketStoreChooseStrategyReq => VintageMarketStoreChooseStrategyRsp,
-    VintageMarketStoreUnlockSlotReq => VintageMarketStoreUnlockSlotRsp,
-    VintageMarketStoreViewStrategyReq => VintageMarketStoreViewStrategyRsp,
 }
 
 /// One `debug!` per request name per process.
@@ -127,7 +116,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last thirteen are the game seam's: eight dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 35] = [
+    const HANDLED: [&str; 41] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -150,6 +139,12 @@ mod tests {
         "GetActivityScheduleReq",
         "GetExpeditionAssistInfoListReq",
         "LeyLineChallengeSetReliquaryReq",
+        "VintageMarketDeliverItemReq",
+        "VintageMarketFinishStorePlayReq",
+        "VintageMarketStartStorePlayReq",
+        "VintageMarketStoreChooseStrategyReq",
+        "VintageMarketStoreUnlockSlotReq",
+        "VintageMarketStoreViewStrategyReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
         "EnterChessDungeonReq",

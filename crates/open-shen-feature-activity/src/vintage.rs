@@ -28,7 +28,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::VintageDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
-use crate::{vintage_booth, vintage_camp, vintage_hunting, vintage_market};
+use crate::{vintage_booth, vintage_camp, vintage_hunting, vintage_market, vintage_store};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
@@ -130,7 +130,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
 }
 
 /// Official `closeContent`, its groups unloaded at once.
-fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
     };
@@ -146,7 +146,7 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     unregister(world, player, groups.collect(), GroupUnload::Now);
 }
 
-/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A.
+/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A and store.
 fn cond(
     world: &World,
     player: Entity,
@@ -160,6 +160,10 @@ fn cond(
     match cond_type {
         NewActivityCondType::FinishSeekPresentStage => Some(seek_met(world, &detail, item)),
         NewActivityCondType::VintageMarketCoinA => Some(vintage_market::coin_a_met(&detail, item)),
+        NewActivityCondType::VintageStoreRound => Some(vintage_store::round_met(&detail, item)),
+        NewActivityCondType::VintageStoreRoundSettle => {
+            Some(vintage_store::settle_met(world, player, &detail))
+        }
         _ => None,
     }
 }

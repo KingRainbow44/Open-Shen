@@ -7060,3 +7060,10 @@ most need an operator calendar entry, set through admin:
   with an official `isContainsWatcher` override, aster (2001, its mission and little stage
   watchers) has no kind on main and stays unlisted; mist trial, summer time and sumo rows list
   theirs. Tests seen failing first. In-game checks under FEA-281 and QST-145, not run.
+- [11-30-2026] `feat/feature-activity-vintage-market-store` (FEA-341): "Vintage market store" is
+  built on the base schema, on the assumed answer to q368 (none of the six requests has a 7.2
+  command id). The market cond execs, rounds and aim draws, the store play start and finish,
+  slots, strategies, deliveries, env and npc events, help cooldowns, dividends and coins A, B
+  and C on the activity; player-core classifies coins 148 to 150 as applied virtual items and
+  061 gains the `VINTAGE_MARKET_CONTENT_FINISH` leaf. The game seam does not deliver
+  `SendVintageDividend` yet. In-game checks under FEA-341, blocked on client recovery, not run.
