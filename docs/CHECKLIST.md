@@ -319,7 +319,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.14** Encounter points (M8): QST-123 (chest tiers by the 7.2 client's chest labels and official 3.4's points per tier, 060 open question 6)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request and their detail and settle messages, a protocol change; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
-- [ ] **GCG 12.8** The Cat's Tail tavern (M8): GCG-41 (the invited character seated on point 8 and stood on 9 for the 7.2 client, 1 or 4 kept for older clients, as a per-protocol option; 074 open question 3)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
 
