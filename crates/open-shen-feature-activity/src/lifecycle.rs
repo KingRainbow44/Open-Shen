@@ -10,6 +10,7 @@ use open_shen_proto::game::{ActivityInfo, ActivityInfoNotify, ActivityScheduleIn
 use open_shen_resources::ResourcePack;
 use open_shen_types::{GadgetId, GroupId, Uid, UnixMillis};
 
+use crate::ability_group;
 use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{
     Notify, eval_item, expire_record_conds, update_conds, update_record_conds, with_ctx,
@@ -211,7 +212,7 @@ pub fn refresh_all(world: &mut World, first: bool) {
         // A record this calendar opened already ran its start and its conds' execs.
         if first {
             replay_cond_execs(world, player, &refreshed.opened);
-            run_opening_hooks(world, player, &refreshed.opened, |kind| kind.on_login);
+            run_login_hooks(world, player, &refreshed.opened);
         }
     }
 }
@@ -258,6 +259,7 @@ pub(crate) fn open_activity(
     if let Some(kind) = kind {
         (kind.on_start)(world, player, activity);
     }
+    ability_group::attach(world, player, activity);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let started = ActivityStarted {
             uid,
@@ -276,6 +278,7 @@ pub(crate) fn settle_activity(
     notify: Notify,
 ) {
     expire_record_conds(world, player, activity, notify);
+    ability_group::detach(world, player, activity);
 
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.activity().activities.get(activity.0) {
@@ -320,6 +323,9 @@ fn drop_record(
     // Official `settle` expires them only on a finished schedule; a live one keeps its conds.
     if open && ended {
         expire_record_conds(world, player, activity, notify);
+    }
+    if open {
+        ability_group::detach(world, player, activity);
     }
     let data = world.resource::<GameData>().0.clone();
     if open && let Some(row) = data.activity().activities.get(activity.0) {
@@ -403,7 +409,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(LoggingIn);
     let refreshed = refresh(world, player, now, Sends::Nothing);
     replay_cond_execs(world, player, &refreshed.opened);
-    run_opening_hooks(world, player, &[], |kind| kind.on_login);
+    run_login_hooks(world, player, &[]);
     world.entity_mut(player).remove::<LoggingIn>();
 }
 
@@ -433,6 +439,14 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 }
 
 type KindHook = fn(&mut World, Entity, ActivityId);
+
+/// Official `onLogin` of each opening record but `except`'s: its ability groups, then the kind's.
+fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
+    for (activity, kind) in opening_kinds(world, player, except) {
+        ability_group::attach(world, player, activity);
+        (kind.on_login)(world, player, activity);
+    }
+}
 
 /// The hook `pick` names, of each opening record's kind but `except`, by activity id.
 fn run_opening_hooks(

@@ -743,6 +743,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (PLT-281: a released 7.2.0 pack for the job to download and validate): PLT-178
 - [ ] prerequisite (the rogue diary's scene side: the dungeon entry and its fight and repair gadgets): FEA-283 (test)
+- [ ] prerequisite (the pack's `abilityGroup` on activity 2001's `ActivityAbilityGroupExcelConfigData` rows): FEA-369 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256, WLD-325 (test), WLD-326 (test), WLD-329 (test), WLD-335

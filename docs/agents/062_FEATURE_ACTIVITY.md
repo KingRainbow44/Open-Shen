@@ -6530,6 +6530,61 @@ fn apply_changes(world: &mut World, player: Entity, activity: ActivityId,
   window leaves them alone; a guest's recheck holds a met region search or bundle cond that the
   same reads at home expire; a guest's settle still expires it.
 
+### Activity ability groups (`ability_group.rs`, agent, FEA-369, build-first sprint)
+
+Read against official 3.4 `AsterActivity::initAbilityGroup` and `clearAbilityGroup`, the only
+activity reading `findAbilityGroupRuleConfigVecByActivityId`: each of the activity's
+`ActivityAbilityGroupExcelConfigData` rows adds its `abilityGroup` for its `avatarId` through
+`addAvatarFilterAbilityGroup` (044), then one `tryRefreshAbilityGroup`. It runs on `onStart`
+and on `onLogin` of an opening record (the groups are runtime only), and `clearAbilityGroup` on
+`onSettle`. The base runs it for every kind, so a kind whose rows name groups for avatars gets
+them without code of its own; Aster's rows are the 3.4 ones.
+
+```rust
+// ability_group.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbilityGroupChange { Attach, Detach }
+/// The seam runs it through world-ability's avatar filter (official `addAvatarFilterAbilityGroup`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeActivityAbilityGroups {
+    pub uid: Uid,
+    pub change: AbilityGroupChange,
+    /// The activity's rows naming both, in `index` order.
+    pub groups: Vec<(AvatarId, String)>,
+}
+impl Intent for ChangeActivityAbilityGroups {}
+pub(crate) fn attach(world: &mut World, player: Entity, activity: ActivityId);
+pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
+```
+
+- A row needs both a group and an avatar. Fleur fair's rows (2003) name no avatar and are drawn
+  by index in its multistage play (051). The dragonspine's (3001) name a weapon and feed
+  official's guid filter (`addGuidFilterAbilityGroup`, for the weapon's holders), not built.
+  Official Aster files a row without an avatar under avatar 0, which no avatar matches, so
+  skipping it changes nothing; official's MP play join (`base_scene_play_battle`) gives such a row
+  to every avatar instead, and is not this path. No intent goes out for an activity without such
+  rows.
+- `open_activity` attaches after the kind's `on_start`; each login hook pass (`on_login`, and
+  `refresh_all` for a login before the first calendar) attaches before the kind's `on_login`, as
+  official `onLogin` calls `initAbilityGroup` first; `settle_activity` and the drop of an open
+  record detach before the kind's `on_settle`, as official `onSettle` clears first. A login after
+  an attach in the same pass is refused by 044 as held, as official logs the duplicate.
+- Official Aster's login skips the add once its own content closed (`is_content_closed_`, the
+  `ASTER` kind's detail), so a relog after `CLOSE_ASTER_CONTENT` and before the settle keeps no
+  groups there; the base cannot read a kind's detail, so it adds them back. Not built; it is a
+  one-line gate in `aster.rs`, which this change does not touch.
+- The seam (`seam/activity.rs`) executes the intent with 044's `attach_avatar_ability_groups`
+  or `detach_avatar_ability_groups` on the uid's player.
+- Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
+  (official 3.4: `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on rows 1 to 9); the pack's
+  `AbilityGroup_Activity_Aster.json` defines the group. The next pack seeds the official 3.4
+  names, like the other stripped 7.2 columns; until then no intent goes out for Aster. A later
+  activity's names are server data (`079#activity-ability-group-names`).
+- Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
+  rows without a group or an avatar; a login attaches them again for an opening record; a settle
+  detaches them; a record dropped for a newer schedule detaches them; an activity without rows
+  sends nothing. The seam call is wiring (in-game check under FEA-369).
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -6598,7 +6653,9 @@ cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`,
 `ActivityTriggerUpdated { uid, activity_id, key }`.
 
 Pushed (intents, mechanism 2): `StartGallery { uid, gallery_id }` (this crate);
-`player_core::intent::EnterDungeon` (player-core). None from the base; kinds push them.
+`player_core::intent::EnterDungeon` (player-core). Kinds push them; the base pushes only
+`ChangeActivityAbilityGroups { uid, change, groups }` ("Activity ability groups"), which the
+game seam executes with 044's avatar filter.
 
 Consumed: `QuestStateChanged` and `QuestGlobalVarChanged` (058), `PlayerEventKind::{LevelUp,
 DailyRefresh}` (054), `WatcherProgressed` (061); the `PlayerPhase::Login` hook (031).
@@ -8668,3 +8725,9 @@ most need an operator calendar entry, set through admin:
   a handler (q368, built on the assumed answer); the scene side is not built. Resources tests
   failed on `todo!()` first; the feature-activity tests ran green on their first build. In-game
   checks under FEA-283, not run.
+- [12-01-2026] FEA-369 on `feat/world-ability-avatar-filter-groups` (build-first sprint): the
+  activity ability groups for every kind, as "Activity ability groups" says, over 044's new avatar
+  filter (CMB-167); `ActivityAbilityGroupRow` reads `avatarId`, and the game seam executes the
+  intent. Each test failed on `todo!()` first. Aster's rows lack the server column until the next
+  pack seeds it from official 3.4, and Aster's content close gate at login is left to `aster.rs`.
+  In-game check under FEA-369, not run.

@@ -5515,3 +5515,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** only while an Aster activity runs; a recording of one take per reward
   settles it.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+
+### Activity ability group names
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Activity ability groups"; resources `excel/activity.rs`,
+  feature-activity `ability_group.rs`), `044_WORLD_ABILITY_RUNTIME.md` (the avatar filter).
+- **Missing:** the server column `abilityGroup` of `ActivityAbilityGroupExcelConfigData` rows for
+  an activity after 3.4 (the 7.2 table adds none yet). Without it the activity's start and login
+  attach nothing for the row's avatar (neutral fallback). Not here: activity 2001's rows 1 to 9
+  (Aster, official 3.4 `ActivityAbility_Aster_SpecialAvatarDamageUp_60`) are official 3.4 values
+  the next pack seeds like the other stripped 7.2 columns, a pack prerequisite for FEA-369.
+- **Why server-side:** official reads the column from its own copy of the table
+  (`ActivityAbilityGroupExcelConfigMgr` in hk4e-sources); the 7.2 client's rows keep only the
+  index, activity, avatar or weapon and the name text.
+- **Packets:** `AbilityChangeNotify` (down, 3232) for each of the player's avatars right after the
+  activity's first login or start: `ability_embryo_list` gains the group's ability on the listed
+  avatars only.
+- **Derivation:** the added embryo's `ability_name_hash` against the hashes of every ability name
+  in the 7.2 client's ability configs gives the ability, and the pack's group files the group
+  naming it; one recording per activity, with each listed avatar in the team at least once.
+- **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
+  listed avatars.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).

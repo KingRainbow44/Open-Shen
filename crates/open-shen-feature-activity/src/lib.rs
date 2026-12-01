@@ -1,5 +1,6 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
+pub mod ability_group;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
@@ -103,6 +104,7 @@ use open_shen_player_quest::event::{
 use open_shen_proto::Command;
 use open_shen_types::SceneId;
 
+pub use ability_group::{AbilityGroupChange, ChangeActivityAbilityGroups};
 pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
 };
