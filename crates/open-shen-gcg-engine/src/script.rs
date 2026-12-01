@@ -1439,7 +1439,7 @@ pub enum Value {
     Event {
         event: EventValue,
     },
-    /// `mastery` raised by itself per `every` Elemental Mastery of the cur character.
+    /// `mastery` raised by itself per `every` Elemental Mastery of the reacting side.
     Mastery {
         mastery: i32,
         #[serde(default = "one_i32")]
