@@ -18,16 +18,18 @@ use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode};
 use tracing::debug;
 
 use crate::cond::update_conds;
+use crate::cond_exec::{self, CondAction};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{GachaActivityDetailBin, GachaStageBin};
 use crate::quest_content::update_quest_content;
-use crate::record::{read_detail, write_detail};
+use crate::record::{Activities, CondState, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_pre_start,
+    on_login,
     on_daily_refresh: send_info,
     cond,
     detail,
@@ -63,6 +65,32 @@ fn on_pre_start(world: &mut World, player: Entity, activity: ActivityId) {
 
     world.entity_mut(player).remove::<KeptFull>();
     write_detail(world, player, activity, &detail);
+}
+
+/// A record the base kind opened has no detail: official's start setup, then its met opens.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    if !record.detail.is_empty() {
+        return;
+    }
+    let met = record.conds_in(CondState::Met);
+
+    on_pre_start(world, player, activity);
+
+    let data = world.resource::<GameData>().0.clone();
+    let rows = met
+        .iter()
+        .filter_map(|&cond| data.activity().conds.get(cond));
+    for exec in rows.flat_map(|row| &row.meet_exec) {
+        if let Ok(CondAction::OpenGachaStages(stages)) = cond_exec::parse(exec) {
+            open_stages(world, player, activity, &stages);
+        }
+    }
 }
 
 /// Official `execAction`'s `OPEN_GACHA_STAGE`: a stage without an entry stops the exec.
@@ -711,7 +739,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
-    use crate::record::CondState;
+    use crate::record::{Activities, CondState};
     use crate::testing::{
         COND_GACHA_ROBOT, DAY_MS, GACHA, GACHA_CONVERT_WATCHER, GACHA_ELEM, GACHA_FURNITURE,
         GACHA_GATHER, GACHA_GATHER_B, GACHA_GET_WATCHER, GACHA_HIDDEN_ROBOTS, GACHA_MAKE_WATCHER,
@@ -879,6 +907,30 @@ mod tests {
         let stage_ids: Vec<u32> = detail.stages.iter().map(|stage| stage.stage_id).collect();
         assert_eq!(stage_ids, [1, 2, 3, 4, 5, 6]);
         assert_eq!((detail.item_stage, detail.sub_stage), (1, 0));
+    }
+
+    #[test]
+    fn a_record_the_base_kind_opened_gets_the_start_setup_and_its_met_opens_on_login() {
+        let mut harness = Harness::open(GACHA);
+        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
+        activities
+            .records
+            .get_mut(&ACTIVITY)
+            .unwrap()
+            .detail
+            .clear();
+
+        harness.relog();
+
+        let detail = saved(&harness);
+        assert_eq!((detail.item_stage, detail.robot_nums.len()), (1, 4));
+        assert_eq!(opened(&detail), [1, 2, 3]);
+        hit(&mut harness, GachaTargetType::Gather, GACHA_GATHER);
+        harness.relog();
+        assert_eq!(
+            counts(&saved(&harness), 1),
+            BTreeMap::from([(GACHA_GATHER, 1)])
+        );
     }
 
     #[test]
