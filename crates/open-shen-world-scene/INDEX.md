@@ -90,7 +90,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order;
   a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
-  reasons, the home scene jump and the gallery back), `resolve` to a scene and position (a
+  reasons, the home scene jump, the gallery and the gallery back), `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a dungeon's born point is its `SceneBornPoints` entry,
   as official `DungeonScene::getBornPoint`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
