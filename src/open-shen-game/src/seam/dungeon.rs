@@ -210,9 +210,26 @@ pub(crate) fn enter_activity_dungeon(
     point_id: PointId,
 ) -> Result<Entity, Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
+    let joined = instance_running(world, start.dungeon_id);
     let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
+    if !joined {
+        add_pick_level_configs(world, scene, &start.context);
+    }
     attach_start(world, player, scene, start);
     Ok(scene)
+}
+
+/// An entry joins the instance its dungeon's scene already runs, as `enter_led` does.
+#[cfg(feature = "feature-activity")]
+fn instance_running(world: &World, dungeon_id: DungeonId) -> bool {
+    use open_shen_world_scene::scene::scene_entity;
+
+    let data = &world.resource::<GameData>().0;
+    data.dungeon()
+        .dungeons
+        .get(dungeon_id)
+        .and_then(|row| scene_entity(world, row.scene_id))
+        .is_some_and(|scene| world.get::<DungeonScene>(scene).is_some())
 }
 
 /// The start's picks and monster level on the entered scene, the entry recorded.
@@ -241,7 +258,6 @@ pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, sta
         world.entity_mut(scene).insert(context);
     }
     open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
-    add_pick_level_configs(world, scene, &start.context);
     let mut held = world.entity_mut(scene);
     held.insert(start.context);
     if let Some(level) = start.revise_level {

@@ -164,7 +164,8 @@ and info hooks, and the moderation callout.
   `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
-  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then `attach_start`: the
+  transfer), `enter_activity_dungeon` (with feature-activity: that entry, the effigy and slab
+  picks' level entity configs when it created the instance, then `attach_start`: the
   start's `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
   feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team and an Irodori
