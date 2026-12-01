@@ -926,8 +926,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7.2 `activityId` names, standing in for the missing activity type. Still missing: the activity
   type of an activity main whose 7.2 row names no activity, and the mains whose official activity
   type differs from their activity's (official passes `QUEST` for a main naming an activity but no
-  type). The reward rows of those mains are left out of `Server/RewardOutputControl.json`, so their
-  rewards are neither type-checked nor counted. Not recordable: the type stays on the server.
+  type). The reward rows of those mains keep their caps in `Server/RewardOutputControl.json` with
+  no source type (`sourceType` 0 admits every limit type), so their rewards are not type-checked.
+  Not recordable: the type stays on the server.
 
 ### Gather respawn and gather point lists
 

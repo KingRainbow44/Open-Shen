@@ -2370,9 +2370,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   a `NewActivityExcelConfigData` row, else `QUEST` or `REPEATABLE_QUEST_REWARD` as before.
   Not official: 3.4 keeps the activity id and activity type in separate columns, and a few 3.4
   mains name an activity but no type (official `QUEST` there); with only the id in 7.2 those take
-  the activity's type. The pack's reward rows drop the rewards this still refuses (activity mains
-  whose 7.2 row has no `activityId`, and such a main naming an activity), so those pass uncapped
-  (079 "Item output limits"). Tests seen failing on a `todo!()` stub first: player-quest
+  the activity's type. Mains that name a 7.2 activity but had none in 3.4 (40089-40091 and
+  72728-72729 under 3300, 72730-72731 and 73686-73688 under `NONE`) take it too; their rewards
+  have no control row, so nothing is refused. The pack's rows for the rewards this still refuses
+  (activity mains whose 7.2 row has no `activityId`, and such a main naming an activity) keep
+  their daily, history and activity caps with no source type (`sourceType` 0 admits every limit
+  type) (079 "Item output limits"). Tests seen failing on a `todo!()` stub first: player-quest
   `a_parent_quest_of_an_activity_rewards_under_its_types_reward_limit_even_repeatable`,
   `an_activity_type_without_a_reward_limit_type_rewards_under_none`,
   `a_parent_quest_naming_an_activity_without_a_row_keeps_the_quest_types`, and the reworked
